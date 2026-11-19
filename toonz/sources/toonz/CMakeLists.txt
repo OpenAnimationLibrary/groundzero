@@ -211,7 +211,9 @@ set(HEADERS
     automation_storyboard.h
     automation_lipsync.h
     automation_drawing_analysis.h
+    automation_drawing_common.h
     automation_drawing_inspection.h
+    automation_vector_groups.h
     automation_vector_opacity.h
     automation_dispatch.h
     automation_effects.h
@@ -336,8 +338,17 @@ set(SOURCES
     automation_storyboard.cpp
     automation_lipsync.cpp
     automation_drawing_analysis.cpp
+    automation_drawing_common.cpp
     automation_drawing_inspection.cpp
+    automation_drawing_renumber.cpp
+    automation_palette.cpp
+    automation_raster.cpp
+    automation_vector_edit.cpp
+    automation_vector_fill.cpp
+    automation_vector_groups.cpp
     automation_vector_opacity.cpp
+    automation_vector_selection.cpp
+    automation_vector_transform.cpp
     automation_scene.cpp
     automation_scene_shared.cpp
     automation_sheet_record.cpp
