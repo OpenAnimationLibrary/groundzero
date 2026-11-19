@@ -59,7 +59,7 @@ def _setup(case: NativeAcceptance) -> tuple[str, dict[str, str]]:
     return document, target
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def breakdown_splits_each_segment_and_keeps_the_rest(case: NativeAcceptance) -> None:
     """Insert breakdowns into speed, ease, linear and constant segments; reopen unchanged."""
     document, target = _setup(case)
@@ -96,7 +96,7 @@ def breakdown_splits_each_segment_and_keeps_the_rest(case: NativeAcceptance) -> 
         case.assertAlmostEqual(actual, expected, delta=NATIVE_DELTA)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def breakdown_by_value_and_retries(case: NativeAcceptance) -> None:
     """An explicit value works, an exact retry replays, and refusals change nothing."""
     document, target = _setup(case)
@@ -160,7 +160,7 @@ def _refused(
     case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def move_keys_keep_every_other_key_and_segment(case: NativeAcceptance) -> None:
     """Move one key, a group and a value only; untouched keys and segments stay identical."""
     document, target = _setup(case)
@@ -214,7 +214,7 @@ def _check_group_shape(case: NativeAcceptance, document: str, target: dict[str, 
     case.assertEqual(before, original)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def move_and_duplicate_refusals_change_nothing(case: NativeAcceptance) -> None:
     """Colliding, crossing, out of range and kind changing edits are refused with a reason."""
     document, target = _setup(case)
@@ -255,7 +255,7 @@ def move_and_duplicate_refusals_change_nothing(case: NativeAcceptance) -> None:
         )
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def duplicate_keys_copy_records_verbatim(case: NativeAcceptance) -> None:
     """Copy keys past the end and into a segment; existing keys and earlier samples stay."""
     document, target = _setup(case)
@@ -316,7 +316,7 @@ def _cycled_scene(case: NativeAcceptance) -> tuple[str, dict[str, str], list[flo
     return document, target, reference
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def cyclic_curves_sample_edit_and_reopen(case: NativeAcceptance) -> None:
     """Cycle a curve; samples repeat, edits keep the cycle, a saved copy reopens identical."""
     document, target, reference = _cycled_scene(case)
@@ -354,7 +354,7 @@ def cyclic_curves_sample_edit_and_reopen(case: NativeAcceptance) -> None:
     case.assertEqual(plain[-1], plain[4 * 60])
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def cycle_requests_refusals_and_copies(case: NativeAcceptance) -> None:
     """Idempotent set_cycle, whole-curve copy and retime carry the cycle, sampling is bounded."""
     document, target, _reference = _cycled_scene(case)
@@ -417,7 +417,7 @@ def _descriptor(descriptors: dict[str, Any], channel: str) -> dict[str, Any]:
     return next(item for item in descriptors["channels"] if item["channel"] == channel)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def fx_remap_and_offset_layer_targets_are_described(case: NativeAcceptance) -> None:
     """Descriptors name every target and its tool; effect and remap curves read and sample."""
     document, _level, column = case.populated_scene()
@@ -509,7 +509,7 @@ def fx_remap_and_offset_layer_targets_are_described(case: NativeAcceptance) -> N
     case.assertEqual(_descriptor(layered, "rotation")["edit_via"], "animation.set_keys")
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def whole_curve_edits_on_incompatible_units_are_refused_as_invalid_unit(
     case: NativeAcceptance,
 ) -> None:

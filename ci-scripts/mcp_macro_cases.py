@@ -92,7 +92,7 @@ def _assert_retired(case: NativeAcceptance, document: str, handles: list[str]) -
     case.assertEqual(fx._graph(case, document), graph)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def macro_roundtrip_preserves_pixels_and_mapping(case: NativeAcceptance) -> None:
     """Keep keyed rendering, boundaries, identities and terminal routing through native reload.
 
@@ -142,7 +142,7 @@ def _roundtrip_group(
     _assert_frames(case, final, before)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def macro_retries_retire_handles_without_reapplying(case: NativeAcceptance) -> None:
     """Replay original create/expand receipts even after their published handles retire.
 
@@ -186,7 +186,7 @@ def _reject(
     case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def macro_preflight_and_boundary_edits_preserve_scene(case: NativeAcceptance) -> None:
     """Reject invalid selections and cycles while allowing explicit edits to macro boundaries.
 

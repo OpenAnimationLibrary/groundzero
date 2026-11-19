@@ -197,7 +197,7 @@ def read_only_recursive_sub_xsheets_are_refused_at_open(case: NativeAcceptance) 
     """A sub-xsheet that contains itself is refused as a cycle; one that exposes a sub-xsheet
     not yet defined, as in two that contain each other, or one that does not exist, is refused
     as malformed. No document or host is left behind."""
-    base = access.base_package(case)
+    base = access.kept_base_package(case)
     text = (base / "scene.tnz").read_text()
     for name, broken in _recursive_scenes(text).items():
         details = access._refused_open(
@@ -225,7 +225,7 @@ def _sparse(text: str) -> str:
 def read_only_inventory_keeps_sparse_columns_in_place(case: NativeAcceptance) -> None:
     """Empty columns between used ones keep their index, report no frames and no levels, and
     reading them creates no stage object."""
-    base = access.base_package(case)
+    base = access.kept_base_package(case)
     text = _sparse((base / "scene.tnz").read_text())
     path = access._variant(case, base, "sparse", text)
     document = access.open_scene(case, case.worker, path, "standalone")["document_id"]
@@ -259,7 +259,7 @@ def _many_objects(base: Path, folder: Path) -> Path:
 @acceptance_case
 def read_only_inventory_bounds_its_rows(case: NativeAcceptance) -> None:
     """A section past 65,536 rows is cut there and says so; pages stay within 1 MiB."""
-    base = access.base_package(case)
+    base = access.kept_base_package(case)
     path = _many_objects(base, case.inputs / "objects")
     document = access.open_scene(case, case.worker, path, "standalone")["document_id"]
     rows = inventory(case, document, "stage_objects", offset=65536 - 128)
@@ -386,7 +386,7 @@ def read_only_source_status_checks_content_within_bounds(case: NativeAcceptance)
 
 def _budget_scene(case: NativeAcceptance, count: int) -> Path:
     """The base package plus count PNG levels, each one frame padded to the per-file bound."""
-    base = access.base_package(case)
+    base = access.kept_base_package(case)
     folder = case.inputs / "budget"
     shutil.copytree(base / "assets", folder / "assets")
     png = (base / "assets" / "level-2.0001.png").read_bytes()
@@ -547,7 +547,7 @@ def _dependency_scene(case: NativeAcceptance, base: Path) -> Path:
 def read_only_dependencies_list_every_file_read(case: NativeAcceptance) -> None:
     """Hook sidecars, textures, sound sources and FX file resources are listed with their
     resolution and pin state."""
-    base = access.base_package(case)
+    base = access.kept_base_package(case)
     scene = _dependency_scene(case, base)
     document = access.open_scene(case, case.worker, scene, "standalone")["document_id"]
     rows = read(case, "scene.dependencies", document, expected_revision="0", limit=128)["items"]

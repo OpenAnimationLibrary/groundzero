@@ -109,7 +109,32 @@ def tiff(width: int, height: int, samples: int, bits: int) -> bytes:
     return header + b"".join(entries) + struct.pack("<I", 0) + sizes + data
 
 
-def base_package(case: NativeAcceptance) -> Path:
+_BASE_CACHE: dict[Path, Path] = {}
+
+
+def kept_base_package(case: NativeAcceptance) -> Path:
+    """Return a copy of the base package in the case's own `base` folder.
+
+    The first call of a test process builds the package through the case's worker, as
+    `base_package` does, and keeps a copy; later calls copy that one without a worker. The copy
+    is a plain folder the worker never registered, so it only serves a case that reads or
+    rewrites the package's files (as the read-only scene cases do) and never one that opens it
+    with `scene.open`, which needs the worker's own `base_package`.
+    """
+    kept = _BASE_CACHE.get(case.output)
+    if kept is None:
+        built = base_package(case)
+        kept = case.output / "base-package-cache" / built.name
+        shutil.copytree(built, kept)
+        _BASE_CACHE[case.output] = kept
+        return built
+    case.worker.call("automation.list_documents", {})
+    copy = case.workspace / "base" / kept.name
+    shutil.copytree(kept, copy)
+    return copy
+
+
+def base_package(case: NativeAcceptance, folder: str = "base") -> Path:
     """Save a real scene with vector, Toonz raster and PNG levels and a blur."""
     document = case.create("Base")
     vector = case.mutate("level.create", document, name="Ink", format="vector")
@@ -173,7 +198,7 @@ def base_package(case: NativeAcceptance) -> Path:
     case.mutate("fx.connect", document, fx_id=blur, port="Source", source_fx_id=paint)
     case.mutate("fx.terminal.set", document, fx_id=blur, enabled=True)
     case.mutate("fx.terminal.set", document, fx_id=paint, enabled=False)
-    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "base"))
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / folder))
     case.mutate("scene.discard", document)
     return Path(saved["package_directory"])
 
@@ -296,16 +321,37 @@ def _unsafe(base: Path, folder: Path, program: Path) -> Path:
     return path
 
 
+class Corpus(dict[str, Path]):
+    """The corpus scenes, plus `base`: the worker-registered base package, built on first use.
+
+    The scenes derive from a copy of the base package, which needs no worker. A case that opens
+    `corpus["base"]` with the worker (scene.open admits only a package the worker saved) gets
+    the package its own worker builds and registers.
+    """
+
+    def __init__(self, case: NativeAcceptance, scenes: dict[str, Path]) -> None:
+        super().__init__(scenes)
+        self.case = case
+
+    def __missing__(self, key: str) -> Path:
+        if key != "base":
+            raise KeyError(key)
+        self[key] = base_package(self.case, "registered-base")
+        return self[key]
+
+
 def corpus(case: NativeAcceptance) -> dict[str, Path]:
-    base = base_package(case)
+    base = kept_base_package(case)
     root = case.inputs / "corpus"
-    return {
-        "A": _project(base, root, "ShowA", "drawings"),
-        "A2": _project(base, root, "ShowB", "art", WORKER_RULES),
-        "B": _standalone(base, root / "Solo"),
-        "C": _unsafe(base, root / "Unsafe", case.inputs / "never-run"),
-        "base": base,
-    }
+    return Corpus(
+        case,
+        {
+            "A": _project(base, root, "ShowA", "drawings"),
+            "A2": _project(base, root, "ShowB", "art", WORKER_RULES),
+            "B": _standalone(base, root / "Solo"),
+            "C": _unsafe(base, root / "Unsafe", case.inputs / "never-run"),
+        },
+    )
 
 
 # ---------------------------------------------------------------- helpers
@@ -613,7 +659,7 @@ def _admitted(
 def read_only_render_admission_refuses_unsafe_content(case: NativeAcceptance) -> None:
     """External programs and file effects block anywhere; other unsupported content only
     when the current output renders it. Nothing is ever executed."""
-    base = base_package(case)
+    base = kept_base_package(case)
     text = (base / "scene.tnz").read_text()
     program = case.inputs / "never-run"
     worker = case.worker
@@ -1107,7 +1153,7 @@ def _level(identifier: int, name: str, path: str) -> str:
 def read_only_level_prechecks_refuse_before_native_load(case: NativeAcceptance) -> None:
     """Partial vector levels, five-sample images and oversized first frames are refused
     by the reader pre-check, before native load could open a dialog or decode them."""
-    base = base_package(case)
+    base = kept_base_package(case)
     folder = case.inputs / "prechecks"
     shutil.copytree(base / "assets", folder / "assets")
     assets = folder / "assets"
@@ -1274,7 +1320,7 @@ def _sound(case: NativeAcceptance) -> None:
 def read_only_content_rows_cover_columns_levels_and_styles(case: NativeAcceptance) -> None:
     """Sound, sound-text, palette and mesh columns, a linked Library origin and texture
     styles are each reported, and block renders only by their rule."""
-    base = base_package(case)
+    base = kept_base_package(case)
     _special(case, base)
     _styles(case, base)
     _sound(case)
@@ -1370,7 +1416,7 @@ def _bound(
 def read_only_structure_limits_hold_at_their_bounds(case: NativeAcceptance) -> None:
     """Columns, effects per sheet and per scene, sheets and stage objects: the bound opens,
     one more is a scene_limit; rows past 999,999 are refused by the native parser."""
-    base = base_package(case)
+    base = kept_base_package(case)
     text = (base / "scene.tnz").read_text()
     plain = open_scene(case, case.worker, _variant(case, base, "plain", text), "standalone")
     discard(case, case.worker, plain["document_id"])
