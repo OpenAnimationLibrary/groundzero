@@ -1,14 +1,18 @@
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstat, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { once } from "node:events";
+import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { crc32, inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
+import { setupLines } from "#mcp/doctor";
 import { isObject } from "#mcp/errors";
+import { defaultWorkspacePath } from "#mcp/workspace";
 
 const previewSize = 32;
 const previewColor = [24, 72, 192, 255];
@@ -768,3 +772,177 @@ test("advertises a catalog that Claude Code and Codex can both load", async () =
     }
   }
 }, 30_000);
+
+const adapterCli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+
+/** A person's machine as the quick start meets it: an empty home folder and the application
+ * named only by GROUNDZERO_EXECUTABLE, no option given. */
+async function cleanHome(): Promise<{ home: string; env: Record<string, string> }> {
+  const executable = process.env["GROUNDZERO_EXECUTABLE"];
+  if (!executable) throw new Error("test:native requires GROUNDZERO_EXECUTABLE");
+  const home = await realpath(await mkdtemp(join(tmpdir(), "gz-home-")));
+  const env: Record<string, string> = {
+    ...environment(),
+    HOME: home,
+    GROUNDZERO_EXECUTABLE: executable,
+  };
+  delete env["XDG_DATA_HOME"];
+  return { home, env };
+}
+
+async function quickClient(env: Record<string, string>, args: string[] = []): Promise<Client> {
+  const client = new Client({ name: "groundzero-quickstart-test", version: "1.0.0" });
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [adapterCli, ...args],
+      env,
+      stderr: "inherit",
+    }),
+  );
+  return client;
+}
+
+/** Render frame 0 of a new color-card scene and return the frame file the job wrote. */
+async function renderedFrame(client: Client, workspace: string): Promise<string> {
+  const created = await call(client, "scene.create", {
+    name: "Quick start",
+    operation_id: "quick-create",
+    width_px: previewSize,
+    height_px: previewSize,
+  });
+  const revision = await colorCard(client, created["document_id"], created["revision"]);
+  const job = await call(client, "render.preview", {
+    document_id: created["document_id"],
+    expected_revision: revision,
+    operation_id: "quick-render",
+    frame: 0,
+    width: previewSize,
+    height: previewSize,
+  });
+  await completedJob(client, job);
+  const status = await call(client, "job.status", { job_id: job["job_id"] });
+  const result = await call(client, "job.result", { job_id: job["job_id"] });
+  const artifact = (result["artifacts"] as Record<string, unknown>[])[0];
+  const outputs = status["outputs"] as Record<string, unknown>;
+  const frames = join(workspace, String(outputs["directory"]), "frames");
+  const names = await readdir(frames);
+  expect(names.length).toBe(1);
+  const file = join(frames, names[0] ?? "");
+  const bytes = await readFile(file);
+  expect(createHash("sha256").update(bytes).digest("hex")).toBe(artifact?.["sha256"]);
+  expect(decodePreview(bytes)).toEqual(
+    Buffer.alloc(previewSize * previewSize * 4).fill(Buffer.from(previewColor)),
+  );
+  return file;
+}
+
+async function importArtwork(client: Client, path: string) {
+  const key = createHash("sha256").update(path).digest("hex").slice(0, 16);
+  const created = await call(client, "scene.create", {
+    name: "Artwork",
+    operation_id: `artwork-${key}`,
+  });
+  return client.callTool({
+    name: "level.import",
+    arguments: {
+      document_id: created["document_id"],
+      expected_revision: created["revision"],
+      operation_id: `import-${key}`,
+      path,
+      name: "Artwork",
+    },
+  });
+}
+
+test("starts with no options in a clean home and works only in the default workspace", async () => {
+  const { home, env } = await cleanHome();
+  const machine = { env, platform: process.platform, home, adapterFile: adapterCli };
+  const client = await quickClient(env);
+  try {
+    const names = (await client.listTools()).tools.map((tool) => tool.name);
+    expect(names).toEqual(expect.arrayContaining(["scene.create", "render.preview"]));
+    expect(names).toContain("toolsets.enable");
+    expect(names).not.toContain("audio.import");
+    const capabilities = await call(client, "automation.capabilities", { limit: 1 });
+    const workspace = await realpath(defaultWorkspacePath(machine));
+    expect(capabilities["authority"]).toMatchObject({
+      workspace,
+      input_roots: [],
+      output_roots: [],
+      shared_roots: [],
+      media_tools: null,
+    });
+    const frame = await renderedFrame(client, workspace);
+    expect(frame.startsWith(join(workspace, "renders"))).toBe(true);
+    const art = join(home, "Art");
+    await mkdir(art);
+    await copyFile(frame, join(art, "artwork.png"));
+    const refused = await importArtwork(client, join(art, "artwork.png"));
+    expect(refused.isError).toBe(true);
+    expect(refused.structuredContent).toMatchObject({ error: { code: "path_denied" } });
+    const inside = await importArtwork(client, frame);
+    expect(inside.isError, JSON.stringify(inside)).not.toBe(true);
+  } finally {
+    try {
+      await client.close();
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  }
+}, 120_000);
+
+test("--folder lets a session read artwork and render in a person's own folder", async () => {
+  const { home, env } = await cleanHome();
+  const folder = join(home, "Shot");
+  await mkdir(folder);
+  const first = await quickClient(env, ["--folder", folder]);
+  try {
+    const frame = await renderedFrame(first, folder);
+    expect(frame.startsWith(join(folder, "renders"))).toBe(true);
+    await copyFile(frame, join(folder, "artwork.png"));
+    const imported = await importArtwork(first, join(folder, "artwork.png"));
+    expect(imported.isError, JSON.stringify(imported)).not.toBe(true);
+    await copyFile(frame, join(home, "elsewhere.png"));
+    const outside = await importArtwork(first, join(home, "elsewhere.png"));
+    const missing = await importArtwork(first, join(home, "missing.png"));
+    expect(missing.structuredContent).toMatchObject({ error: { code: "path_denied" } });
+    expect(outside.structuredContent).toMatchObject({ error: { code: "path_denied" } });
+  } finally {
+    await first.close();
+  }
+  try {
+    await expect(lstat(join(home, "Library"))).rejects.toThrow("ENOENT");
+    await expect(lstat(join(home, ".local"))).rejects.toThrow("ENOENT");
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+}, 120_000);
+
+test("doctor checks a clean home and prints the line for each client", async () => {
+  const { home, env } = await cleanHome();
+  try {
+    const child = spawn(process.execPath, [adapterCli, "doctor"], { env });
+    let stdout = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
+    child.stderr.pipe(process.stderr);
+    const [code] = (await once(child, "close")) as [number | null];
+    expect(code, stdout).toBe(0);
+    const workspace = await realpath(
+      defaultWorkspacePath({ env, platform: process.platform, home, adapterFile: adapterCli }),
+    );
+    expect(stdout).toContain(`ok    Workspace    ${workspace} (default, created now)`);
+    expect(stdout).toMatch(/ok {4}Build {8}GroundZero \S+, build digest [0-9a-f]{64}/u);
+    expect(stdout).toContain(`ok    Render       test frame written to ${workspace}`);
+    const lines = setupLines(
+      process.execPath,
+      [adapterCli, "--executable", env["GROUNDZERO_EXECUTABLE"] ?? ""],
+      process.platform,
+    );
+    expect(stdout).toContain(`  ${lines.claude}\n`);
+    expect(stdout).toContain(`  ${lines.codex}\n`);
+    expect(stdout).toContain(lines.codexToml.replaceAll("\n", "\n  "));
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+}, 120_000);

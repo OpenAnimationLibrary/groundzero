@@ -36,8 +36,7 @@ export async function defaultWorkspace(environment: LaunchEnvironment): Promise<
   let created = false;
   try {
     created = (await mkdir(wanted, { recursive: true, mode: 0o700 })) !== undefined;
-    const info = await lstat(wanted);
-    if (!info.isDirectory() || info.isSymbolicLink()) {
+    if (!(await lstat(wanted)).isDirectory()) {
       throw new Error("it exists and is not a plain directory");
     }
   } catch (error) {
