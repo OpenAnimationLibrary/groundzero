@@ -12,14 +12,21 @@
 // preset files the tools start from: presets written by the editor, and
 // older and damaged records. expected/ holds what the tools read from them
 // and every file after a removal and after additions, byte for byte.
+//
+// The same records and managers are exported for callers without a tool
+// (tools/brushpresetdata.h). expected/resaved holds each input file read and
+// written back by its manager, and expected/records.txt each record read into
+// a record of its own.
 
 #include "../brushstroke/harness.h"
 
+#include "tools/brushpresetdata.h"
 #include "toonz/imagestyles.h"
 #include "toonzqt/brushpresetbridge.h"
 #include "toonzqt/menubarcommand.h"
 #include "tenv.h"
 #include "timagecache.h"
+#include "tstream.h"
 
 #include <QApplication>
 #include <QDir>
@@ -233,12 +240,80 @@ void addPresets(Fixture& f, const Brush& brush) {
   addPreset("Added texture");
 }
 
+// A copy of an input file read and written back by the exported manager.
+template <class Manager>
+QByteArray resave(const QString& dataDir, const Brush& brush,
+                  const QString& folder) {
+  const QString copy = folder + "/" + brush.file;
+  writeFile(copy, readStored(dataDir + "/input/" + brush.file));
+  Manager manager;
+  manager.load(TFilePath(copy.toStdWString()));
+  manager.save();
+  return readPresets(copy);
+}
+
+// Every <brush> of an input file read into a record of its own, as a caller
+// that must not carry values from one preset to the next reads them.
+template <class Data>
+std::string readRecords(const QString& dataDir, const Brush& brush,
+                        const QString& folder) {
+  const QString copy = folder + "/" + brush.file;
+  writeFile(copy, readStored(dataDir + "/input/" + brush.file));
+  std::string text = std::string("file ") + brush.file + "\n";
+  TIStream is(TFilePath(copy.toStdWString()));
+  std::string tag;
+  try {
+    while (is.matchTag(tag)) {
+      if (tag != "brushes") {
+        is.skipCurrentTag();
+        continue;
+      }
+      while (is.matchTag(tag)) {
+        if (tag != "brush") {
+          is.skipCurrentTag();
+          continue;
+        }
+        Data data;
+        is >> data;
+        text += "  " + QString::fromStdWString(data.m_name).toStdString() +
+                ": size " + QString::number(data.m_min).toStdString() + " to " +
+                QString::number(data.m_max).toStdString() + ", style version " +
+                std::to_string(data.m_styleInfoVersion) + ", " +
+                std::to_string(data.m_snapshotParams.size()) +
+                " snapshot parameters\n";
+        is.matchEndTag();
+      }
+      is.matchEndTag();
+    }
+  } catch (...) {
+    text += "  reading stopped at a damaged record\n";
+  }
+  return text;
+}
+
 struct Outcome {
   QString path;      // below the data folder
   QByteArray bytes;  // what the tools produced
 };
 
-std::vector<Outcome> run(Fixture& f) {
+void runExported(const QString& dataDir, std::vector<Outcome>& outcomes) {
+  QTemporaryDir folder;
+  require(folder.isValid(), "cannot create a folder for the resaved files");
+  const QString path = folder.path();
+  outcomes.push_back(
+      {QString("expected/resaved/") + brushes[0].file,
+       resave<VectorBrushPresetManager>(dataDir, brushes[0], path)});
+  for (int i = 1; i < 3; ++i)
+    outcomes.push_back({QString("expected/resaved/") + brushes[i].file,
+                        resave<BrushPresetManager>(dataDir, brushes[i], path)});
+  std::string records = readRecords<VectorBrushData>(dataDir, brushes[0], path);
+  for (int i = 1; i < 3; ++i)
+    records += readRecords<BrushData>(dataDir, brushes[i], path);
+  outcomes.push_back(
+      {"expected/records.txt", QByteArray::fromStdString(records)});
+}
+
+std::vector<Outcome> run(Fixture& f, const QString& dataDir) {
   std::vector<Outcome> outcomes;
   QByteArray loaded;
   for (const Brush& brush : brushes)
@@ -255,6 +330,7 @@ std::vector<Outcome> run(Fixture& f) {
                         readPresets(configFile(brush))});
   }
   f.begin();
+  runExported(dataDir, outcomes);
   return outcomes;
 }
 
@@ -266,7 +342,7 @@ int check(const QString& dataDir, bool update) {
   Application application;
   Fixture fixture(application, QString());
   int failed = 0;
-  for (const Outcome& outcome : run(fixture)) {
+  for (const Outcome& outcome : run(fixture, dataDir)) {
     const QString path = dataDir + "/" + outcome.path;
     if (update) {
       writeStored(path, outcome.bytes);

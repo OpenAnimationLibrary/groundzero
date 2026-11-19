@@ -52,6 +52,7 @@ set(HEADERS
     ../include/tools/vectoralignmentpreview.h
     ../include/tools/fluidwidth.h
     ../include/tools/brushpaintmode.h
+    ../include/tools/brushpresetdata.h
     ../include/tools/widthprofile.h
     ../include/tools/gradienthandles.h
     ../include/tools/uniquestyle.h
@@ -147,6 +148,7 @@ set(SOURCES
     shifttracetool.cpp
     toonzrasterbrushtool.cpp
     toonzvectorbrushtool.cpp
+    brushpresetdata.cpp
     tooltimer.cpp
     inputstate.cpp
     track.cpp

@@ -13,6 +13,7 @@
 #include <toonz/strokegenerator.h>
 #include "toonz/preferences.h"
 #include <tools/tool.h>
+#include <tools/brushpresetdata.h>
 #include <tools/cursors.h>
 
 #include <tools/inputmanager.h>
@@ -43,88 +44,6 @@ class RasterStrokeGenerator;
 class BluredBrush;
 
 //--------------------------------------------------------------
-
-//************************************************************************
-//    Brush Data declaration
-//************************************************************************
-
-struct VectorBrushData final : public TPersist {
-  PERSIST_DECLARATION(VectorBrushData)
-  // frameRange, snapSensitivity and snap are not included
-  // Those options are not really a part of the brush settings,
-  // just the overall tool.
-
-  std::wstring m_name;
-  double m_min, m_max, m_acc, m_smooth;
-  int m_drawOrder;
-  bool m_breakAngles, m_pressure;
-  int m_cap, m_join, m_miter;
-  // Fluid Width (speed sensitive width), 0 = off. Only saved when not 0, so
-  // presets that do not use it are written exactly as before.
-  int m_fluidWidth;
-  // Paint mode (BrushPaintMode::Mode), 0 = Normal. Only saved when not Normal,
-  // so presets that do not use it are written exactly as before.
-  int m_paintMode;
-
-  // Style snapshot information (for strict preset restoration)
-  int m_styleInfoVersion;       // 0 = old, 1 = full snapshot
-  
-  // Vector style info: Generated, Trail, or VectorBrush
-  bool m_hasVectorStyle;        // true if non-solid style was active
-  int m_vectorStyleTagId;       // TagId of the style (e.g., 3000 for VectorBrush)
-  std::string m_vectorStyleName; // brush/pattern name for VectorBrush/Trail styles
-  
-  // Texture style info (kept for backward compatibility)
-  bool m_hasTexture;            // true if Texture style was active
-  std::string m_texturePath;    // path to texture image
-  double m_textureScale;
-  double m_textureRotation;
-  double m_textureDispX;
-  double m_textureDispY;
-  double m_textureContrast;
-  int m_textureType;            // 0=FIXED, 1=AUTOMATIC, 2=RANDOM
-  bool m_textureIsPattern;
-  
-  // Generic style snapshot (version >= 2)
-  // Replaces individual vector/texture fields for new presets.
-  // Captures ALL parameters of ANY TColorStyle generically.
-  bool m_hasStyleSnapshot;             // true if generic snapshot present
-  int m_snapshotStyleTagId;            // TColorStyle::getTagId() for recreation
-  std::string m_snapshotBrushIdName;   // TColorStyle::getBrushIdName()
-  std::string m_snapshotFilePath;      // Primary file (texture image, VectorBrush)
-  std::vector<std::pair<int, double>> m_snapshotParams; // (paramIndex, numericValue)
-
-  VectorBrushData();
-  VectorBrushData(const std::wstring &name);
-
-  bool operator<(const VectorBrushData &other) const {
-    return m_name < other.m_name;
-  }
-
-  void saveData(TOStream &os) override;
-  void loadData(TIStream &is) override;
-};
-
-//************************************************************************
-//    Brush Preset Manager declaration
-//************************************************************************
-
-class VectorBrushPresetManager {
-  TFilePath m_fp;                       //!< Presets file path
-  std::set<VectorBrushData> m_presets;  //!< Current presets container
-
-public:
-  VectorBrushPresetManager() {}
-
-  void load(const TFilePath &fp);
-  void save();
-
-  const TFilePath &path() { return m_fp; };
-  const std::set<VectorBrushData> &presets() const { return m_presets; }
-
-  void addPreset(const VectorBrushData &data);
-  void removePreset(const std::wstring &name);
-};
 
 //************************************************************************
 //    Brush Tool declaration
