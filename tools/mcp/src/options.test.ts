@@ -212,8 +212,11 @@ test.each(["--workspace", "--input-root", "--media-tools", "--shared-root", "--s
 test("live attachment requires an explicit executable and a single absolute session path", async () => {
   const path = await workspace();
   const session = join(path, "session.json");
-  await expect(parseOptions(["--live-session", session], await bareMachine())).rejects.toThrow(
-    "GroundZero application not found",
+  await expect(parseOptions(["--live-session", session])).rejects.toThrow("Usage:");
+  const installed = await bareMachine();
+  installed.env["GROUNDZERO_EXECUTABLE"] = process.execPath;
+  await expect(parseOptions(["--live-session", session], installed)).rejects.toThrow(
+    "Usage: groundzero-mcp --executable ABSOLUTE_FILE --live-session ABSOLUTE_SESSION_FILE",
   );
   const prefix = ["--executable", process.execPath, "--live-session"];
   await expect(parseOptions([...prefix, "relative"])).rejects.toThrow("absolute");

@@ -77,6 +77,8 @@ used; one that is named but does not work is an error, never skipped:
 
 `--executable` and `GROUNDZERO_EXECUTABLE` take `GroundZero.app` itself on macOS;
 the adapter starts the executable its `Info.plist` names.
+This lookup is for detached sessions only: a live attachment (`--live-session`) starts
+the trusted connector and still needs `--executable`.
 
 The `core` toolset lists over a hundred tools, which cannot be split further; doctor
 prints the exact count and the size of their definitions. Claude Code loads MCP

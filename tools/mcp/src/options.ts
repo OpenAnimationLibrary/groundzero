@@ -380,8 +380,9 @@ export interface ResolvedLaunch {
   workspace?: WorkspaceOrigin;
 }
 
-/** Validate a launch and fill in what was not given: the application from the environment
- * variable or an install location, and the default workspace, created on first use.
+/** Validate a launch and fill in what a detached session was not given: the application from
+ * the environment variable or an install location, and the default workspace, created on first
+ * use. A live attachment still needs an explicit --executable.
  *
  * Args:
  *   args: CLI arguments without the Node executable and script.
@@ -395,6 +396,12 @@ export async function resolveLaunch(
   environment: LaunchEnvironment = processEnvironment(),
 ): Promise<ResolvedLaunch> {
   const values = launchArguments(args);
+  // A live attachment starts the trusted connector, so it is always named, never looked up.
+  if (values["live-session"] !== undefined && values.executable === undefined) {
+    throw new Error(
+      "Usage: groundzero-mcp --executable ABSOLUTE_FILE --live-session ABSOLUTE_SESSION_FILE",
+    );
+  }
   const application = await locateApplication(values.executable, environment);
   if (values["live-session"] !== undefined) {
     return { options: liveOptions(application.executable, values), application };
