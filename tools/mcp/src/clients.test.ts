@@ -7,6 +7,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "vitest";
 import { locateApplication } from "#mcp/locate";
+import { STARTER_TOOLS } from "#mcp/toolsets";
 
 interface DocumentedClient {
   command: string;
@@ -186,4 +187,10 @@ test("the README names error codes the adapter still reports", async () => {
     expect(readmeText).toContain(code);
     expect(sources.join("")).toContain(code);
   }
+});
+
+test("the README lists exactly the starter tools", () => {
+  const block = /<!-- starter-tools -->\n([\s\S]*?)\n\n/u.exec(readmeText)?.[1] ?? "";
+  const listed = [...block.matchAll(/`([^`]+)`/gu)].map((match) => match[1]);
+  expect(listed).toEqual([...STARTER_TOOLS]);
 });

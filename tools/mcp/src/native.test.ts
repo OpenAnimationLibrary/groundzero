@@ -3,15 +3,26 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { crc32, inflateSync } from "node:zlib";
+import { crc32, deflateSync, inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import { setupLines } from "#mcp/doctor";
 import { isObject } from "#mcp/errors";
+import { STARTER_TOOLS, TOOLSET_TOOLS } from "#mcp/toolsets";
 import { defaultWorkspacePath } from "#mcp/workspace";
 
 const previewSize = 32;
@@ -860,10 +871,12 @@ test("starts with no options in a clean home and works only in the default works
   const machine = { env, platform: process.platform, home, adapterFile: adapterCli };
   const client = await quickClient(env);
   try {
-    const names = (await client.listTools()).tools.map((tool) => tool.name);
-    expect(names).toEqual(expect.arrayContaining(["scene.create", "render.preview"]));
-    expect(names).toContain("toolsets.enable");
-    expect(names).not.toContain("audio.import");
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual(
+      [...STARTER_TOOLS, ...TOOLSET_TOOLS.map((tool) => tool.name)].sort(),
+    );
+    expect(tools.length).toBeLessThanOrEqual(DEFAULT_LISTING_TOOLS);
+    expect(Buffer.byteLength(JSON.stringify({ tools }))).toBeLessThanOrEqual(DEFAULT_LISTING_BYTES);
     const capabilities = await call(client, "automation.capabilities", { limit: 1 });
     const workspace = await realpath(defaultWorkspacePath(machine));
     expect(capabilities["authority"]).toMatchObject({
@@ -873,6 +886,7 @@ test("starts with no options in a clean home and works only in the default works
       shared_roots: [],
       media_tools: null,
     });
+    await call(client, "toolsets.enable", { names: ["core"] });
     const frame = await renderedFrame(client, workspace);
     expect(frame.startsWith(join(workspace, "renders"))).toBe(true);
     const art = join(home, "Art");
@@ -896,7 +910,7 @@ test("--folder lets a session read artwork and render in a person's own folder",
   const { home, env } = await cleanHome();
   const folder = join(home, "Shot");
   await mkdir(folder);
-  const first = await quickClient(env, ["--folder", folder]);
+  const first = await quickClient(env, ["--folder", folder, "--toolsets", "core"]);
   try {
     const frame = await renderedFrame(first, folder);
     expect(frame.startsWith(join(folder, "renders"))).toBe(true);
@@ -946,3 +960,133 @@ test("doctor checks a clean home and prints the line for each client", async () 
     await rm(home, { recursive: true, force: true });
   }
 }, 120_000);
+
+/** Ceilings of the listing a session gets with no options: small enough for any client's
+ * context. Raise them only together with the quick-start contract. */
+const DEFAULT_LISTING_TOOLS = 30;
+const DEFAULT_LISTING_BYTES = 32 * 1024;
+
+/** A plain RGBA PNG of one color, standing in for a person's artwork. */
+function artworkPng(size: number, color: number[]): Buffer {
+  const chunk = (kind: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(kind, "ascii"), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const check = Buffer.alloc(4);
+    check.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, check]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header.set([8, 6, 0, 0, 0], 8);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(size * 4).fill(Buffer.from(color))]);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: size }, () => row)))),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/** A first session's steps, each through a tool the session's listing offers. */
+class FirstSession {
+  document: unknown;
+  revision: unknown;
+  private writes = 0;
+  constructor(
+    readonly client: Client,
+    private readonly listed: Set<string>,
+  ) {}
+
+  async read(name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+    expect(this.listed.has(name), `${name} is not in the default listing`).toBe(true);
+    return call(this.client, name, args);
+  }
+
+  /** A write to the session's document at its current revision. */
+  async write(name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+    this.writes += 1;
+    const result = await this.read(name, {
+      document_id: this.document,
+      expected_revision: this.revision,
+      operation_id: `first-${this.writes}`,
+      ...args,
+    });
+    if (typeof result["revision"] === "string") this.revision = result["revision"];
+    return result;
+  }
+}
+
+async function firstJob(session: FirstSession, folder: string): Promise<void> {
+  const scene = await session.read("scene.create", {
+    name: "First shot",
+    operation_id: "first-create",
+    width_px: previewSize,
+    height_px: previewSize,
+    frame_rate: 24,
+  });
+  session.document = scene["document_id"];
+  session.revision = scene["revision"];
+  const level = await session.write("level.import", { path: join(folder, "art.png"), name: "Art" });
+  const column = await session.write("column.create", { name: "Art" });
+  await session.write("column.expose", {
+    column_id: column["column_id"],
+    level_id: level["level_id"],
+    drawing_id: { number: 1, suffix: "" },
+    start_frame: 0,
+    length: 12,
+  });
+  await session.write("camera.update", { width_px: previewSize * 2, height_px: previewSize * 2 });
+  const summary = await session.read("scene.summary", { document_id: session.document });
+  const columns = summary["columns"] as Record<string, unknown>[];
+  const object = columns.find((entry) => entry["column_id"] === column["column_id"]);
+  await session.write("animation.set_keys", {
+    object_id: object?.["object_id"],
+    channel: "x",
+    unit: "inch",
+    keys: [
+      { frame: 0, value: 0, interpolation: "linear" },
+      { frame: 11, value: 1, interpolation: "linear" },
+    ],
+  });
+  const job = await session.write("render.preview", { frame: 6, width: 32, height: 32 });
+  await completedJob(session.client, job);
+  const result = await session.read("job.result", { job_id: job["job_id"] });
+  expect((result["artifacts"] as unknown[]).length).toBe(1);
+  await session.write("scene.save_copy", { directory: join(folder, "first-shot") });
+  expect((await lstat(join(folder, "first-shot"))).isDirectory()).toBe(true);
+}
+
+test("a first session does the whole first job with the default listing alone", async () => {
+  const { home, env } = await cleanHome();
+  const folder = join(home, "Shot");
+  await mkdir(folder);
+  await writeFile(join(folder, "art.png"), artworkPng(previewSize, [200, 40, 40, 255]));
+  const client = await quickClient(env, ["--folder", folder]);
+  try {
+    const listed = new Set((await client.listTools()).tools.map((tool) => tool.name));
+    expect(listed.has("fx.create")).toBe(false);
+    await firstJob(new FirstSession(client, listed), folder);
+    const hidden = await client.callTool({ name: "fx.catalog", arguments: {} });
+    expect(hidden.structuredContent).toMatchObject({
+      error: { code: "TOOLSET_DISABLED", details: { toolset: "core" } },
+    });
+    const changed = new Promise<void>((resolve) =>
+      client.setNotificationHandler("notifications/tools/list_changed", async () => resolve()),
+    );
+    expect(await call(client, "toolsets.enable", { names: ["core"] })).toMatchObject({
+      changed: true,
+    });
+    await changed;
+    const more = (await client.listTools()).tools.map((tool) => tool.name);
+    expect(more).toContain("fx.create");
+    expect(await call(client, "fx.catalog", {})).toBeTruthy();
+  } finally {
+    try {
+      await client.close();
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  }
+}, 180_000);

@@ -44,7 +44,7 @@ Every default is the narrowest one with which a first prompt works.
 | Other readable folders | none | `--input-root DIR`, repeatable |
 | Output roots, shared roots | none | `--output-root NAME=DIR`, `--shared-root ROLE=DIR` |
 | Movie output | off | `--media-tools DIR` |
-| Toolsets listed | `core` | `--toolsets`, or `toolsets.enable` during a session |
+| Tools listed | the starter tools below | `--toolsets`, or `toolsets.enable` during a session |
 | Grants and domains | every grant class, every toolset | `--grants`, `--domains` |
 
 The default workspace is in the per-user application data folder, not in
@@ -80,11 +80,28 @@ the adapter starts the executable its `Info.plist` names.
 This lookup is for detached sessions only: a live attachment (`--live-session`) starts
 the trusted connector and still needs `--executable`.
 
-The `core` toolset lists over a hundred tools, which cannot be split further; doctor
-prints the exact count and the size of their definitions. Claude Code loads MCP
-tools on demand through its tool search; Codex lists them all. The other
-toolsets are listed by `toolsets.list`, switched on with `toolsets.enable`, and
-`tool.describe` returns any tool's full declaration.
+With no `--toolsets`, a session lists the starter tools: the part of the `core`
+toolset a first session needs to create or open a scene, import artwork, expose it
+in cells, set the camera, key a move, render and save, plus the three `toolsets.*`
+tools. That keeps the listing to 28 tools and about 25 KiB; the whole of `core` is
+over a hundred tools. The starter tools are:
+
+<!-- starter-tools -->
+`automation.capabilities`, `automation.list_documents`, `tool.describe`, `operation.status`, `scene.create`,
+`scene.open`, `scene.summary`, `scene.settings`, `scene.save_copy`, `scene.discard`,
+`level.create`, `level.import`, `column.create`, `column.expose`, `column.cells`,
+`camera.inspect`, `camera.update`, `animation.channels`, `animation.keys`,
+`animation.set_keys`, `render.preview`, `render.submit`, `job.status`, `job.result`,
+`artifact.read`.
+
+The rest is one step away, under the same grants: `toolsets.list` lists every
+toolset, `toolsets.enable` with `core` (or `audio`, `rigging` and so on) lists its
+tools in the running session, and `tool.describe` returns any tool's full
+declaration. Claude Code reloads its tool list when the server reports the change.
+Codex's documentation does not say that it does, so in Codex start the server with
+the toolsets you want instead, for example `--toolsets core` or `--toolsets all`
+after `cli.js`. Naming any toolset in `--toolsets` without `starter` lists `core`
+whole, as before.
 
 `doctor` takes the same options as the server and checks, in order: the Node.js
 version; that the application is found and executable; the workspace; that the
@@ -154,7 +171,8 @@ tool_timeout_sec = 120
   it the session uses its default workspace.
 - `--input-root` adds one more existing directory the session may read; repeat it for
   each directory.
-- `--toolsets` names the optional toolsets to advertise. The default is `core`.
+- `--toolsets` names the toolsets to advertise. Without it a session lists the
+  starter tools (see Defaults); naming toolsets lists `core` whole plus those.
 - `startup_timeout_sec` is how long Codex waits for the server to start and list its
   tools, 10 seconds unless set; the first listing starts the native worker, which can
   take several seconds on a busy machine.
@@ -349,8 +367,12 @@ domains, the workspace, input roots, shared roots and media tools, and their
 SHA-256 `digest`. Write receipts are bound to that digest.
 
 Native tools are grouped into toolsets, so a session only carries the tool
-definitions it needs. The `core` toolset is always enabled. Add others at launch
-with `--toolsets audio,rigging`, or use `--toolsets all` for every granted toolset.
+definitions it needs. With no `--toolsets` only the `starter` view of `core` is
+listed; `toolsets.enable` with `core` lists the rest. Any `--toolsets` list that does
+not name `starter` lists `core` whole, which is always granted and cannot be
+disabled: add others at launch with `--toolsets audio,rigging`, or use
+`--toolsets all` for every granted toolset. `starter` itself is listed by
+`toolsets.list`, cannot be disabled, and widens no grant: its tools are core tools.
 Unknown names, and toolsets outside `--domains`, stop the adapter at startup.
 During a session:
 

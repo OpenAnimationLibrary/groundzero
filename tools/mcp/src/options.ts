@@ -165,7 +165,7 @@ function liveOptions(executable: string, values: LaunchArguments): LiveOptions {
 }
 
 function toolsetNames(value: string | undefined): string[] {
-  if (value === undefined) return ["core"];
+  if (value === undefined) return ["starter"];
   const names = value.split(",");
   if (
     names.length > 64 ||
@@ -210,7 +210,7 @@ function domainNames(value = "all"): string[] {
 function grantedToolsets(toolsets: string[], domains: string[]): string[] {
   if (domains.includes("all")) return toolsets;
   const outside = toolsets.filter(
-    (name) => name !== "all" && name !== "core" && !domains.includes(name),
+    (name) => !["all", "core", "starter"].includes(name) && !domains.includes(name),
   );
   if (outside.length > 0) {
     throw new Error(`--toolsets names toolsets outside --domains: ${outside.join(", ")}`);

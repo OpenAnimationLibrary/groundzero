@@ -154,7 +154,7 @@ test("canonicalizes executable and deduplicates explicit input roots", async () 
     inputRoots: [path],
     grants: ["draft", "file", "inspect", "job"],
     domains: ["all"],
-    toolsets: ["core"],
+    toolsets: ["starter"],
     strictResults: false,
   });
 });
@@ -226,12 +226,12 @@ test("live attachment requires an explicit executable and a single absolute sess
   );
 });
 
-test("selects core toolsets by default and accepts a distinct toolset list", async () => {
+test("selects the starter view by default and accepts a distinct toolset list", async () => {
   const path = await workspace();
   const base = ["--executable", process.execPath, "--workspace", path];
   const defaults = await parseOptions(base);
   assert(!("liveSession" in defaults));
-  expect(defaults.toolsets).toEqual(["core"]);
+  expect(defaults.toolsets).toEqual(["starter"]);
   const chosen = await parseOptions([...base, "--toolsets", "audio,rigging"]);
   assert(!("liveSession" in chosen));
   expect(chosen.toolsets).toEqual(["audio", "rigging"]);
@@ -547,7 +547,7 @@ test("a launch with only the application works in the default workspace and nowh
   expect(launch.options.outputRoots).toBeUndefined();
   expect(launch.options.sharedRoots).toBeUndefined();
   expect(launch.options.mediaToolsDirectory).toBeUndefined();
-  expect(launch.options.toolsets).toEqual(["core"]);
+  expect(launch.options.toolsets).toEqual(["starter"]);
   expect(workerArguments(launch.options)).toEqual([
     "--automation-worker",
     "--workspace",

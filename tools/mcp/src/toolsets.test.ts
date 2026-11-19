@@ -1,8 +1,9 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { readFile } from "node:fs/promises";
 import { afterEach, expect, test, vi } from "vitest";
 import { outputSchema, sessionEffects } from "#mcp/declarations";
 import { createServer } from "#mcp/server";
-import { MAX_EXPOSED_TOOLS, TOOLSET_TOOLS } from "#mcp/toolsets";
+import { MAX_EXPOSED_TOOLS, STARTER_TOOLS, TOOLSET_TOOLS } from "#mcp/toolsets";
 
 function nativeTool(name: string) {
   return {
@@ -74,6 +75,12 @@ async function names(client: Client): Promise<string[]> {
 }
 
 const toolsetNames = TOOLSET_TOOLS.map((tool) => tool.name);
+const starterRow = {
+  name: "starter",
+  description: expect.stringContaining("Always listed"),
+  enabled: true,
+  granted: true,
+};
 
 test("exposes only core and the toolset tools by default", async () => {
   const { client } = await session();
@@ -95,6 +102,7 @@ test("lists toolsets with counts and enabled state", async () => {
   const result = await client.callTool({ name: "toolsets.list", arguments: {} });
   expect(result.structuredContent).toEqual({
     toolsets: [
+      { ...starterRow, tool_count: 2 },
       { name: "core", description: "The core tools", tool_count: 2, enabled: true, granted: true },
       {
         name: "audio",
@@ -188,6 +196,7 @@ test("toolsets.enable refuses an ungranted toolset", async () => {
   const listed = await client.callTool({ name: "toolsets.list", arguments: {} });
   expect(listed.structuredContent).toMatchObject({
     toolsets: [
+      { name: "starter", granted: true },
       { name: "core", granted: true },
       { name: "audio", granted: true },
       { name: "rigging", granted: false },
@@ -327,3 +336,105 @@ test.each(["oneOf", "anyOf", "allOf", "not", "$ref"])(
     await expect(names(client)).rejects.toThrow(`${first.name} must be a plain object`);
   },
 );
+
+const starterGroups: Group[] = [
+  { name: "core", tools: ["scene.summary", "fx.create", "scene.create"] },
+  { name: "audio", tools: ["audio.inspect"] },
+  { name: "rigging", tools: ["rig.inspect"] },
+];
+
+test("the starter view lists only the starter tools of core until core is enabled", async () => {
+  const { client, request, changes } = await session(["starter"], capabilities(starterGroups));
+  expect(await names(client)).toEqual(["scene.summary", "scene.create", ...toolsetNames]);
+  const hidden = await client.callTool({ name: "fx.create", arguments: {} });
+  expect(hidden.structuredContent).toMatchObject({
+    error: { code: "TOOLSET_DISABLED", details: { toolset: "core" } },
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+  const listed = await client.callTool({ name: "toolsets.list", arguments: {} });
+  expect(listed.structuredContent).toEqual({
+    toolsets: [
+      { ...starterRow, tool_count: 2 },
+      { name: "core", description: "The core tools", tool_count: 3, enabled: false, granted: true },
+      {
+        name: "audio",
+        description: "The audio tools",
+        tool_count: 1,
+        enabled: false,
+        granted: true,
+      },
+      {
+        name: "rigging",
+        description: "The rigging tools",
+        tool_count: 1,
+        enabled: false,
+        granted: true,
+      },
+    ],
+    exposed_tool_count: 2,
+  });
+  const enabled = await client.callTool({
+    name: "toolsets.enable",
+    arguments: { names: ["core"] },
+  });
+  expect(enabled.structuredContent).toMatchObject({ changed: true, exposed_tool_count: 3 });
+  await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(1));
+  expect(await names(client)).toEqual([
+    "scene.summary",
+    "fx.create",
+    "scene.create",
+    ...toolsetNames,
+  ]);
+  const called = await client.callTool({ name: "fx.create", arguments: {} });
+  expect(called.structuredContent).toEqual({ ok: "fx.create" });
+  for (const name of ["starter", "core"]) {
+    const refused = await client.callTool({
+      name: "toolsets.disable",
+      arguments: { names: [name] },
+    });
+    expect(refused.structuredContent).toMatchObject({ error: { code: "TOOLSET_REQUIRED" } });
+  }
+});
+
+test("the starter view widens no grant", async () => {
+  const catalog = capabilities(starterGroups);
+  const { client } = await session(["starter", "audio"], catalog, undefined, ["audio"]);
+  expect(await names(client)).toEqual([
+    "scene.summary",
+    "scene.create",
+    "audio.inspect",
+    ...toolsetNames,
+  ]);
+  const refused = await client.callTool({
+    name: "toolsets.enable",
+    arguments: { names: ["rigging"] },
+  });
+  expect(refused.structuredContent).toMatchObject({ error: { code: "GRANT_REQUIRED" } });
+  const hidden = await client.callTool({ name: "rig.inspect", arguments: {} });
+  expect(hidden.structuredContent).toMatchObject({ error: { code: "TOOLSET_DISABLED" } });
+});
+
+test("naming a toolset without starter still lists core whole", async () => {
+  const { client } = await session(["audio"], capabilities(starterGroups));
+  expect(await names(client)).toEqual([
+    "scene.summary",
+    "fx.create",
+    "scene.create",
+    "audio.inspect",
+    ...toolsetNames,
+  ]);
+});
+
+test("a native toolset may not take the starter name", async () => {
+  const catalog = capabilities([...groups, { name: "starter", tools: ["x.y"] }]);
+  const { client } = await session(undefined, catalog);
+  await expect(names(client)).rejects.toThrow("Toolset starter is reserved");
+});
+
+test("every starter tool is a core tool in the census", async () => {
+  const census = JSON.parse(
+    await readFile(new URL("../../../ci-scripts/mcp_census.json", import.meta.url), "utf8"),
+  ) as { tools: Record<string, { toolset?: string }> };
+  for (const name of STARTER_TOOLS) expect(census.tools[name]?.toolset, name).toBe("core");
+  expect(new Set(STARTER_TOOLS).size).toBe(STARTER_TOOLS.length);
+});
