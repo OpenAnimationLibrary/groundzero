@@ -1182,6 +1182,18 @@ if(BUILD_RELIABILITY_TESTS)
     add_test(NAME brushstroke COMMAND brushstroke_test
         ${CMAKE_CURRENT_SOURCE_DIR}/tnztools/tests/brushstroke/golden)
     set_tests_properties(brushstroke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+    # Reads, applies and rewrites the brush preset files through the Brush
+    # tools. Record the expected files with:
+    #   brushpreset_test <sources>/tnztools/tests/brushpreset --update
+    add_executable(brushpreset_test
+        tnztools/tests/brushpreset/main.cpp
+        tnztools/tests/brushstroke/harness.cpp)
+    target_link_libraries(brushpreset_test PRIVATE tnztools toonzqt toonzlib tnzext tnzbase tnzcore
+        Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::OpenGL ${OT_QT_OPENGLWIDGETS_LIB})
+    add_test(NAME brushpreset COMMAND brushpreset_test
+        ${CMAKE_CURRENT_SOURCE_DIR}/tnztools/tests/brushpreset)
+    set_tests_properties(brushpreset PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 endif()
 
 add_subdirectory(${SDKROOT}/lzo/driver lzodriver)

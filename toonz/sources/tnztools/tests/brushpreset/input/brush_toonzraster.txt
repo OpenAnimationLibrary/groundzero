@@ -1,0 +1,402 @@
+<version>$
+  1 19 $
+</version>$
+<brushes>$
+  <brush>$
+    <Name>$
+      "Editor plain"$
+    </Name>$
+    <Thickness>$
+      2 7.5 $
+    </Thickness>$
+    <Smooth>$
+      4 $
+    </Smooth>$
+    <Hardness>$
+      42.5 $
+    </Hardness>$
+    <Opacity>$
+      0 0 $
+    </Opacity>$
+    <Draw_Order>$
+      2 $
+    </Draw_Order>$
+    <Pencil>$
+      1 $
+    </Pencil>$
+    <Pressure_Sensitivity>$
+      0 $
+    </Pressure_Sensitivity>$
+    <Modifier_Size>$
+      -1.25 $
+    </Modifier_Size>$
+    <Modifier_Opacity>$
+      0 $
+    </Modifier_Opacity>$
+    <Modifier_Eraser>$
+      1 $
+    </Modifier_Eraser>$
+    <Eraser_Mode>$
+      1 $
+    </Eraser_Mode>$
+    <Modifier_LockAlpha>$
+      1 $
+    </Modifier_LockAlpha>$
+    <Assistants>$
+      0 $
+    </Assistants>$
+    <StyleInfoVersion>$
+      3 $
+    </StyleInfoVersion>$
+    <HasMyPaint>$
+      0 $
+    </HasMyPaint>$
+    <HasTexture>$
+      0 $
+    </HasTexture>$
+    <StyleSnapshot>$
+      0 $
+    </StyleSnapshot>$
+    </brush>$
+  <brush>$
+    <Name>$
+      "Editor texture"$
+    </Name>$
+    <Thickness>$
+      2 7.5 $
+    </Thickness>$
+    <Smooth>$
+      4 $
+    </Smooth>$
+    <Hardness>$
+      42.5 $
+    </Hardness>$
+    <Opacity>$
+      0 0 $
+    </Opacity>$
+    <Draw_Order>$
+      2 $
+    </Draw_Order>$
+    <Pencil>$
+      1 $
+    </Pencil>$
+    <Pressure_Sensitivity>$
+      0 $
+    </Pressure_Sensitivity>$
+    <Modifier_Size>$
+      -1.25 $
+    </Modifier_Size>$
+    <Modifier_Opacity>$
+      0 $
+    </Modifier_Opacity>$
+    <Modifier_Eraser>$
+      1 $
+    </Modifier_Eraser>$
+    <Eraser_Mode>$
+      1 $
+    </Eraser_Mode>$
+    <Modifier_LockAlpha>$
+      1 $
+    </Modifier_LockAlpha>$
+    <Assistants>$
+      0 $
+    </Assistants>$
+    <StyleInfoVersion>$
+      3 $
+    </StyleInfoVersion>$
+    <HasMyPaint>$
+      0 $
+    </HasMyPaint>$
+    <HasTexture>$
+      1 $
+    </HasTexture>$
+    <TexturePath>$
+      "fixture/weave.png"$
+    </TexturePath>$
+    <TextureScale>$
+      1 $
+    </TextureScale>$
+    <TextureRotation>$
+      0 $
+    </TextureRotation>$
+    <TextureDispX>$
+      0 $
+    </TextureDispX>$
+    <TextureDispY>$
+      0 $
+    </TextureDispY>$
+    <TextureContrast>$
+      1 $
+    </TextureContrast>$
+    <TextureType>$
+      1 $
+    </TextureType>$
+    <TextureIsPattern>$
+      0 $
+    </TextureIsPattern>$
+    <StyleSnapshot>$
+      1 $
+    </StyleSnapshot>$
+    <SnapshotTagId>$
+      4 $
+    </SnapshotTagId>$
+    <SnapshotBrushId>$
+      "TextureStyle:fixture/weave.png"$
+    </SnapshotBrushId>$
+    <SnapshotFile>$
+      "fixture/weave.png"$
+    </SnapshotFile>$
+    <SnapshotParamCount>$
+      9 $
+    </SnapshotParamCount>$
+    <SNP>$
+      0 0 $
+    </SNP>$
+    <SNP>$
+      1 1 $
+    </SNP>$
+    <SNP>$
+      2 1 $
+    </SNP>$
+    <SNP>$
+      3 0 $
+    </SNP>$
+    <SNP>$
+      4 0 $
+    </SNP>$
+    <SNP>$
+      5 0 $
+    </SNP>$
+    <SNP>$
+      6 1 $
+    </SNP>$
+    <SNP>$
+      8 0 $
+    </SNP>$
+    <SNP>$
+      9 1 $
+    </SNP>$
+    </brush>$
+  <brush>$
+    <Name>$
+      "Editor texture two"$
+    </Name>$
+    <Thickness>$
+      2 7.5 $
+    </Thickness>$
+    <Smooth>$
+      4 $
+    </Smooth>$
+    <Hardness>$
+      42.5 $
+    </Hardness>$
+    <Opacity>$
+      0 0 $
+    </Opacity>$
+    <Draw_Order>$
+      2 $
+    </Draw_Order>$
+    <Pencil>$
+      1 $
+    </Pencil>$
+    <Pressure_Sensitivity>$
+      0 $
+    </Pressure_Sensitivity>$
+    <Modifier_Size>$
+      -1.25 $
+    </Modifier_Size>$
+    <Modifier_Opacity>$
+      0 $
+    </Modifier_Opacity>$
+    <Modifier_Eraser>$
+      1 $
+    </Modifier_Eraser>$
+    <Eraser_Mode>$
+      1 $
+    </Eraser_Mode>$
+    <Modifier_LockAlpha>$
+      1 $
+    </Modifier_LockAlpha>$
+    <Assistants>$
+      0 $
+    </Assistants>$
+    <StyleInfoVersion>$
+      3 $
+    </StyleInfoVersion>$
+    <HasMyPaint>$
+      0 $
+    </HasMyPaint>$
+    <HasTexture>$
+      1 $
+    </HasTexture>$
+    <TexturePath>$
+      "fixture/weave.png"$
+    </TexturePath>$
+    <TextureScale>$
+      1 $
+    </TextureScale>$
+    <TextureRotation>$
+      0 $
+    </TextureRotation>$
+    <TextureDispX>$
+      0 $
+    </TextureDispX>$
+    <TextureDispY>$
+      0 $
+    </TextureDispY>$
+    <TextureContrast>$
+      1 $
+    </TextureContrast>$
+    <TextureType>$
+      1 $
+    </TextureType>$
+    <TextureIsPattern>$
+      0 $
+    </TextureIsPattern>$
+    <StyleSnapshot>$
+      1 $
+    </StyleSnapshot>$
+    <SnapshotTagId>$
+      4 $
+    </SnapshotTagId>$
+    <SnapshotBrushId>$
+      "TextureStyle:fixture/weave.png"$
+    </SnapshotBrushId>$
+    <SnapshotFile>$
+      "fixture/weave.png"$
+    </SnapshotFile>$
+    <SnapshotParamCount>$
+      9 $
+    </SnapshotParamCount>$
+    <SNP>$
+      0 0 $
+    </SNP>$
+    <SNP>$
+      1 1 $
+    </SNP>$
+    <SNP>$
+      2 2.5 $
+    </SNP>$
+    <SNP>$
+      3 0 $
+    </SNP>$
+    <SNP>$
+      4 0 $
+    </SNP>$
+    <SNP>$
+      5 0 $
+    </SNP>$
+    <SNP>$
+      6 1 $
+    </SNP>$
+    <SNP>$
+      8 0 $
+    </SNP>$
+    <SNP>$
+      9 1 $
+    </SNP>$
+    </brush>$
+  <brush>$
+    <Name>$
+      "Remove me"$
+    </Name>$
+    <Thickness>$
+      3 4.5 $
+    </Thickness>$
+    <Smooth>$
+      4 $
+    </Smooth>$
+    <Hardness>$
+      42.5 $
+    </Hardness>$
+    <Opacity>$
+      0 0 $
+    </Opacity>$
+    <Draw_Order>$
+      2 $
+    </Draw_Order>$
+    <Pencil>$
+      1 $
+    </Pencil>$
+    <Pressure_Sensitivity>$
+      0 $
+    </Pressure_Sensitivity>$
+    <Modifier_Size>$
+      -1.25 $
+    </Modifier_Size>$
+    <Modifier_Opacity>$
+      0 $
+    </Modifier_Opacity>$
+    <Modifier_Eraser>$
+      1 $
+    </Modifier_Eraser>$
+    <Eraser_Mode>$
+      1 $
+    </Eraser_Mode>$
+    <Modifier_LockAlpha>$
+      1 $
+    </Modifier_LockAlpha>$
+    <Assistants>$
+      0 $
+    </Assistants>$
+    <StyleInfoVersion>$
+      3 $
+    </StyleInfoVersion>$
+    <HasMyPaint>$
+      0 $
+    </HasMyPaint>$
+    <HasTexture>$
+      0 $
+    </HasTexture>$
+    <StyleSnapshot>$
+      0 $
+    </StyleSnapshot>$
+    </brush>$
+  <brush>$
+    <Name>$
+      "Older"$
+    </Name>$
+    <Thickness>$
+      2 7.5 $
+    </Thickness>$
+    <Smooth>$
+      4 $
+    </Smooth>$
+    <Hardness>$
+      42.5 $
+    </Hardness>$
+    <Opacity>$
+      0 0 $
+    </Opacity>$
+    <Draw_Order>$
+      2 $
+    </Draw_Order>$
+    <Pencil>$
+      1 $
+    </Pencil>$
+    <Pressure_Sensitivity>$
+      0 $
+    </Pressure_Sensitivity>$
+    <Modifier_Size>$
+      -1.25 $
+    </Modifier_Size>$
+    <Modifier_Opacity>$
+      0 $
+    </Modifier_Opacity>$
+    <Modifier_Eraser>$
+      1 $
+    </Modifier_Eraser>$
+    <Eraser_Mode>$
+      1 $
+    </Eraser_Mode>$
+    <Modifier_LockAlpha>$
+      1 $
+    </Modifier_LockAlpha>$
+    <Assistants>$
+      0 $
+    </Assistants>$
+    <Retired_Option>$
+      1 2 "three"$
+    </Retired_Option>$
+    </brush>$
+  </brushes>$

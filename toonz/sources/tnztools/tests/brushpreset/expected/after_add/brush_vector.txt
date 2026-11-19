@@ -1,0 +1,515 @@
+<version>$
+  1 21 $
+</version>$
+<brushes>$
+  <brush>$
+    <Name>$
+      "Added plain"$
+    </Name>$
+    <Thickness>$
+      2 7.5 $
+    </Thickness>$
+    <Accuracy>$
+      62.5 $
+    </Accuracy>$
+    <Smooth>$
+      3 $
+    </Smooth>$
+    <Draw_Order>$
+      1 $
+    </Draw_Order>$
+    <Break_Sharp_Angles>$
+      1 $
+    </Break_Sharp_Angles>$
+    <Pressure_Sensitivity>$
+      0 $
+    </Pressure_Sensitivity>$
+    <Cap>$
+      2 $
+    </Cap>$
+    <Join>$
+      0 $
+    </Join>$
+    <Miter>$
+      9 $
+    </Miter>$
+    <Fluid_Width>$
+      35 $
+    </Fluid_Width>$
+    <Paint_Mode>$
+      PaintBehind $
+    </Paint_Mode>$
+    <StyleInfoVersion>$
+      2 $
+    </StyleInfoVersion>$
+    <HasVectorStyle>$
+      0 $
+    </HasVectorStyle>$
+    <HasTexture>$
+      0 $
+    </HasTexture>$
+    <StyleSnapshot>$
+      0 $
+    </StyleSnapshot>$
+    </brush>$
+  <brush>$
+    <Name>$
+      "Added texture"$
+    </Name>$
+    <Thickness>$
+      2 7.5 $
+    </Thickness>$
+    <Accuracy>$
+      62.5 $
+    </Accuracy>$
+    <Smooth>$
+      3 $
+    </Smooth>$
+    <Draw_Order>$
+      1 $
+    </Draw_Order>$
+    <Break_Sharp_Angles>$
+      1 $
+    </Break_Sharp_Angles>$
+    <Pressure_Sensitivity>$
+      0 $
+    </Pressure_Sensitivity>$
+    <Cap>$
+      2 $
+    </Cap>$
+    <Join>$
+      0 $
+    </Join>$
+    <Miter>$
+      9 $
+    </Miter>$
+    <Fluid_Width>$
+      35 $
+    </Fluid_Width>$
+    <Paint_Mode>$
+      PaintBehind $
+    </Paint_Mode>$
+    <StyleInfoVersion>$
+      2 $
+    </StyleInfoVersion>$
+    <HasVectorStyle>$
+      0 $
+    </HasVectorStyle>$
+    <HasTexture>$
+      1 $
+    </HasTexture>$
+    <TexturePath>$
+      "fixture/weave.png"$
+    </TexturePath>$
+    <TextureScale>$
+      1 $
+    </TextureScale>$
+    <TextureRotation>$
+      0 $
+    </TextureRotation>$
+    <TextureDispX>$
+      0 $
+    </TextureDispX>$
+    <TextureDispY>$
+      0 $
+    </TextureDispY>$
+    <TextureContrast>$
+      1 $
+    </TextureContrast>$
+    <TextureType>$
+      1 $
+    </TextureType>$
+    <TextureIsPattern>$
+      0 $
+    </TextureIsPattern>$
+    <StyleSnapshot>$
+      1 $
+    </StyleSnapshot>$
+    <SnapshotTagId>$
+      4 $
+    </SnapshotTagId>$
+    <SnapshotBrushId>$
+      "TextureStyle:fixture/weave.png"$
+    </SnapshotBrushId>$
+    <SnapshotFile>$
+      "fixture/weave.png"$
+    </SnapshotFile>$
+    <SnapshotParamCount>$
+      9 $
+    </SnapshotParamCount>$
+    <SNP>$
+      0 0 $
+    </SNP>$
+    <SNP>$
+      1 1 $
+    </SNP>$
+    <SNP>$
+      2 1 $
+    </SNP>$
+    <SNP>$
+      3 0 $
+    </SNP>$
+    <SNP>$
+      4 0 $
+    </SNP>$
+    <SNP>$
+      5 0 $
+    </SNP>$
+    <SNP>$
+      6 1 $
+    </SNP>$
+    <SNP>$
+      8 0 $
+    </SNP>$
+    <SNP>$
+      9 1 $
+    </SNP>$
+    </brush>$
+  <brush>$
+    <Name>$
+      "Editor plain"$
+    </Name>$
+    <Thickness>$
+      2 7.5 $
+    </Thickness>$
+    <Accuracy>$
+      62.5 $
+    </Accuracy>$
+    <Smooth>$
+      3 $
+    </Smooth>$
+    <Draw_Order>$
+      1 $
+    </Draw_Order>$
+    <Break_Sharp_Angles>$
+      1 $
+    </Break_Sharp_Angles>$
+    <Pressure_Sensitivity>$
+      0 $
+    </Pressure_Sensitivity>$
+    <Cap>$
+      2 $
+    </Cap>$
+    <Join>$
+      0 $
+    </Join>$
+    <Miter>$
+      9 $
+    </Miter>$
+    <Fluid_Width>$
+      35 $
+    </Fluid_Width>$
+    <Paint_Mode>$
+      PaintBehind $
+    </Paint_Mode>$
+    <StyleInfoVersion>$
+      2 $
+    </StyleInfoVersion>$
+    <HasVectorStyle>$
+      0 $
+    </HasVectorStyle>$
+    <HasTexture>$
+      0 $
+    </HasTexture>$
+    <StyleSnapshot>$
+      0 $
+    </StyleSnapshot>$
+    </brush>$
+  <brush>$
+    <Name>$
+      "Editor texture"$
+    </Name>$
+    <Thickness>$
+      2 7.5 $
+    </Thickness>$
+    <Accuracy>$
+      62.5 $
+    </Accuracy>$
+    <Smooth>$
+      3 $
+    </Smooth>$
+    <Draw_Order>$
+      1 $
+    </Draw_Order>$
+    <Break_Sharp_Angles>$
+      1 $
+    </Break_Sharp_Angles>$
+    <Pressure_Sensitivity>$
+      0 $
+    </Pressure_Sensitivity>$
+    <Cap>$
+      2 $
+    </Cap>$
+    <Join>$
+      0 $
+    </Join>$
+    <Miter>$
+      9 $
+    </Miter>$
+    <Fluid_Width>$
+      35 $
+    </Fluid_Width>$
+    <Paint_Mode>$
+      PaintBehind $
+    </Paint_Mode>$
+    <StyleInfoVersion>$
+      2 $
+    </StyleInfoVersion>$
+    <HasVectorStyle>$
+      0 $
+    </HasVectorStyle>$
+    <HasTexture>$
+      1 $
+    </HasTexture>$
+    <TexturePath>$
+      "fixture/weave.png"$
+    </TexturePath>$
+    <TextureScale>$
+      1 $
+    </TextureScale>$
+    <TextureRotation>$
+      0 $
+    </TextureRotation>$
+    <TextureDispX>$
+      0 $
+    </TextureDispX>$
+    <TextureDispY>$
+      0 $
+    </TextureDispY>$
+    <TextureContrast>$
+      1 $
+    </TextureContrast>$
+    <TextureType>$
+      1 $
+    </TextureType>$
+    <TextureIsPattern>$
+      0 $
+    </TextureIsPattern>$
+    <StyleSnapshot>$
+      1 $
+    </StyleSnapshot>$
+    <SnapshotTagId>$
+      4 $
+    </SnapshotTagId>$
+    <SnapshotBrushId>$
+      "TextureStyle:fixture/weave.png"$
+    </SnapshotBrushId>$
+    <SnapshotFile>$
+      "fixture/weave.png"$
+    </SnapshotFile>$
+    <SnapshotParamCount>$
+      9 $
+    </SnapshotParamCount>$
+    <SNP>$
+      0 0 $
+    </SNP>$
+    <SNP>$
+      1 1 $
+    </SNP>$
+    <SNP>$
+      2 1 $
+    </SNP>$
+    <SNP>$
+      3 0 $
+    </SNP>$
+    <SNP>$
+      4 0 $
+    </SNP>$
+    <SNP>$
+      5 0 $
+    </SNP>$
+    <SNP>$
+      6 1 $
+    </SNP>$
+    <SNP>$
+      8 0 $
+    </SNP>$
+    <SNP>$
+      9 1 $
+    </SNP>$
+    </brush>$
+  <brush>$
+    <Name>$
+      "Editor texture two"$
+    </Name>$
+    <Thickness>$
+      2 7.5 $
+    </Thickness>$
+    <Accuracy>$
+      62.5 $
+    </Accuracy>$
+    <Smooth>$
+      3 $
+    </Smooth>$
+    <Draw_Order>$
+      1 $
+    </Draw_Order>$
+    <Break_Sharp_Angles>$
+      1 $
+    </Break_Sharp_Angles>$
+    <Pressure_Sensitivity>$
+      0 $
+    </Pressure_Sensitivity>$
+    <Cap>$
+      2 $
+    </Cap>$
+    <Join>$
+      0 $
+    </Join>$
+    <Miter>$
+      9 $
+    </Miter>$
+    <Fluid_Width>$
+      35 $
+    </Fluid_Width>$
+    <Paint_Mode>$
+      PaintBehind $
+    </Paint_Mode>$
+    <StyleInfoVersion>$
+      2 $
+    </StyleInfoVersion>$
+    <HasVectorStyle>$
+      0 $
+    </HasVectorStyle>$
+    <HasTexture>$
+      1 $
+    </HasTexture>$
+    <TexturePath>$
+      "fixture/weave.png"$
+    </TexturePath>$
+    <TextureScale>$
+      1 $
+    </TextureScale>$
+    <TextureRotation>$
+      0 $
+    </TextureRotation>$
+    <TextureDispX>$
+      0 $
+    </TextureDispX>$
+    <TextureDispY>$
+      0 $
+    </TextureDispY>$
+    <TextureContrast>$
+      1 $
+    </TextureContrast>$
+    <TextureType>$
+      1 $
+    </TextureType>$
+    <TextureIsPattern>$
+      0 $
+    </TextureIsPattern>$
+    <StyleSnapshot>$
+      1 $
+    </StyleSnapshot>$
+    <SnapshotTagId>$
+      4 $
+    </SnapshotTagId>$
+    <SnapshotBrushId>$
+      "TextureStyle:fixture/weave.png"$
+    </SnapshotBrushId>$
+    <SnapshotFile>$
+      "fixture/weave.png"$
+    </SnapshotFile>$
+    <SnapshotParamCount>$
+      18 $
+    </SnapshotParamCount>$
+    <SNP>$
+      0 0 $
+    </SNP>$
+    <SNP>$
+      1 1 $
+    </SNP>$
+    <SNP>$
+      2 1 $
+    </SNP>$
+    <SNP>$
+      3 0 $
+    </SNP>$
+    <SNP>$
+      4 0 $
+    </SNP>$
+    <SNP>$
+      5 0 $
+    </SNP>$
+    <SNP>$
+      6 1 $
+    </SNP>$
+    <SNP>$
+      8 0 $
+    </SNP>$
+    <SNP>$
+      9 1 $
+    </SNP>$
+    <SNP>$
+      0 0 $
+    </SNP>$
+    <SNP>$
+      1 1 $
+    </SNP>$
+    <SNP>$
+      2 2.5 $
+    </SNP>$
+    <SNP>$
+      3 0 $
+    </SNP>$
+    <SNP>$
+      4 0 $
+    </SNP>$
+    <SNP>$
+      5 0 $
+    </SNP>$
+    <SNP>$
+      6 1 $
+    </SNP>$
+    <SNP>$
+      8 0 $
+    </SNP>$
+    <SNP>$
+      9 1 $
+    </SNP>$
+    </brush>$
+  <brush>$
+    <Name>$
+      Older $
+    </Name>$
+    <Thickness>$
+      2 7.5 $
+    </Thickness>$
+    <Accuracy>$
+      62.5 $
+    </Accuracy>$
+    <Smooth>$
+      3 $
+    </Smooth>$
+    <Draw_Order>$
+      1 $
+    </Draw_Order>$
+    <Break_Sharp_Angles>$
+      1 $
+    </Break_Sharp_Angles>$
+    <Pressure_Sensitivity>$
+      0 $
+    </Pressure_Sensitivity>$
+    <Cap>$
+      2 $
+    </Cap>$
+    <Join>$
+      0 $
+    </Join>$
+    <Miter>$
+      9 $
+    </Miter>$
+    <StyleInfoVersion>$
+      2 $
+    </StyleInfoVersion>$
+    <HasVectorStyle>$
+      0 $
+    </HasVectorStyle>$
+    <HasTexture>$
+      0 $
+    </HasTexture>$
+    <StyleSnapshot>$
+      0 $
+    </StyleSnapshot>$
+    </brush>$
+  </brushes>$
