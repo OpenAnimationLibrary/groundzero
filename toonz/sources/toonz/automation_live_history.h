@@ -1,0 +1,131 @@
+#pragma once
+
+// The live core's history model (shared rules R-U and R-C of the W4 live core
+// contract). Every live edit that changes the scene becomes exactly one
+// top-level entry in TUndoManager::manager(), and the owned-entry table proves
+// which entries this service instance added. Domains never call
+// beginBlock()/endBlock() or TUndoManager::add() themselves: they call
+// commitUndo() or commitBlock() after their preflight.
+
+#include "automation.h"
+#include "tundo.h"
+
+#include <QObject>
+
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <memory>
+
+namespace GroundzeroAutomation {
+namespace Live {
+
+class SceneState;
+class OwnedEntries;
+
+// Base of every undo entry the live service adds itself (shape (a) of R-U2).
+// Its destructor marks the owned record dead, so a freed pointer is never
+// mistaken for a live owned entry. Undo and redo never read the service.
+class LiveUndo : public TUndo {
+public:
+  LiveUndo(QString domain, QString label, std::shared_ptr<void> lease);
+  ~LiveUndo() override;
+  LiveUndo(const LiveUndo&)            = delete;
+  LiveUndo& operator=(const LiveUndo&) = delete;
+
+  const QString& domain() const { return m_domain; }
+  const QString& label() const { return m_label; }
+  QString getHistoryString() override;
+  // Called by the core once the entry is in the history.
+  void attach(std::weak_ptr<OwnedEntries> owner, QString entryId);
+
+private:
+  QString m_domain;
+  QString m_label;
+  std::shared_ptr<void> m_lease;
+  std::weak_ptr<OwnedEntries> m_owner;
+  QString m_entryId;
+};
+
+// The last child of a native block (shape (b) of R-U2): labels the entry and
+// proves its ownership. Its undo and redo do nothing.
+class LiveMark final : public LiveUndo {
+public:
+  using LiveUndo::LiveUndo;
+  void undo() const override {}
+  void redo() const override {}
+  int getSize() const override { return static_cast<int>(sizeof(*this)); }
+};
+
+struct OwnedRecord final {
+  QString entryId;
+  QString operationId;
+  QString domain;
+  QString clientId;
+  QString label;
+  qint64 createdAt = 0;
+  // The top-level history entry while the record is alive; never read after.
+  const TUndo* pointer = nullptr;
+  // in_history, undone, discarded, trimmed or reset.
+  QString state;
+  bool alive                    = false;
+  std::uint64_t resetGeneration = 0;
+};
+
+// GUI thread only. One table per service instance (D-LC-25); entries hold it
+// by weak pointer, so records end with their instance.
+class OwnedEntries final : public QObject,
+                           public std::enable_shared_from_this<OwnedEntries> {
+public:
+  static constexpr int maximumRecords = 4096;
+  OwnedEntries();
+  QString add(const TUndo* head, LiveUndo* owner, OwnedRecord record);
+  void released(const QString& entryId);
+  // Recompute in_history/undone from the native cursor.
+  void observe();
+  const OwnedRecord* find(const QString& entryId) const;
+  const OwnedRecord* findAlive(const TUndo* pointer) const;
+  // Newest first, at most `count` records.
+  QJsonArray recent(int count) const;
+  quint64 version() const { return m_version; }
+
+private:
+  std::deque<OwnedRecord> m_records;
+  quint64 m_version = 0;
+};
+
+// What one commit is: the caller's operation, domain and a short label shown
+// in the person's History panel as "Live Automation: <label>".
+struct CommitLabel final {
+  QString domain;
+  QString operationId;
+  QString label;
+};
+
+// Shape (a): `apply` performs the change and returns its one LiveUndo, which
+// the core adds. Returns the `history` result object (R-T3, §5.2).
+QJsonObject commitUndo(SceneState& state, const CommitLabel& label,
+                       const std::function<std::unique_ptr<LiveUndo>()>& apply);
+// Shape (b): the core opens one native block, runs `run` (editor commands that
+// add their own undos), adds a LiveMark as the block's last child only when the
+// block received a native entry, and closes the block. On a failure after the
+// first native change the block still closes with its marker and the error
+// carries `history` (compound-edit rule).
+QJsonObject commitBlock(SceneState& state, const CommitLabel& label,
+                        const std::function<void()>& run);
+// The no-change result: no block, no entry, nothing discarded (R-U4).
+QJsonObject unchangedHistory(SceneState& state);
+
+// {token, index, count, head_entry_id, redo_entry_id} for status and inspect.
+QJsonObject historyStatus(SceneState& state);
+QString historyToken(SceneState& state);
+
+// live.history.undo / live.history.redo (R-U6).
+QJsonObject historyStep(SceneState& state, const QJsonObject& params,
+                        bool redo);
+
+// Test hooks: a commit observes events dispatched while it runs (R-C2).
+int eventsDuringLastCommit();
+
+}  // namespace Live
+}  // namespace GroundzeroAutomation

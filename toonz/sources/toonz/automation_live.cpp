@@ -1,5 +1,7 @@
 #include "automation_live.h"
 #include "automation_build_identity.h"
+#include "automation_live_core.h"
+#include "automation_live_history.h"
 #include "automation_live_protocol.h"
 #include "automation_live_security.h"
 #include "automation_live_state.h"
@@ -8,6 +10,7 @@
 #include "texception.h"
 
 #include <QApplication>
+#include <QDateTime>
 #include <QDebug>
 #include <QJsonDocument>
 #include <QMetaObject>
@@ -36,7 +39,8 @@ QJsonObject errorContext(const Ticket& ticket, QJsonObject details) {
   if (!ticket.write) return details;
   details.insert("operation_id", ticket.operationId);
   const QJsonObject params = ticket.request.value("params").toObject();
-  for (const char* key : {"object_id", "fx_id", "channel", "parameter"})
+  for (const char* key :
+       {"object_id", "fx_id", "channel", "parameter", "entry_id"})
     if (params.contains(key)) details.insert(key, params.value(key));
   return details;
 }
@@ -79,6 +83,7 @@ public:
     m_thread.start();
     startTransport();
     m_running     = true;
+    m_since       = QDateTime::currentMSecsSinceEpoch();
     m_statusTimer = new QTimer(this);
     m_statusTimer->setInterval(50);
     connect(m_statusTimer, &QTimer::timeout, this,
@@ -121,7 +126,86 @@ public:
 
   bool running() const { return m_running; }
 
+  QJsonObject panelState() const {
+    QJsonObject result{{"running", m_running},
+                       {"mode", m_options.mode},
+                       {"roots", QJsonArray::fromStringList(m_options.roots)},
+                       {"since", double(m_since)}};
+    if (!m_running || !m_state) return result;
+    result.insert("instance_id", m_security->instanceId());
+    result.insert("status", m_state->status());
+    result.insert("admission_open", m_state->admissionOpen());
+    QJsonArray clients;
+    for (const ClientInfo& client : m_state->clients())
+      clients.append(QJsonObject{{"client_id", client.clientId},
+                                 {"pid", double(client.pid)},
+                                 {"chain", client.chain},
+                                 {"since", double(client.since)},
+                                 {"calls", client.calls},
+                                 {"last_call", client.lastCall}});
+    result.insert("clients", clients);
+    result.insert("applying",
+                  m_applyingTool.isEmpty()
+                      ? QJsonValue()
+                      : QJsonValue(QJsonObject{{"tool", m_applyingTool},
+                                               {"client", m_applyingClient}}));
+    result.insert("steps", ownedEntries(*m_scene)->recent(50));
+    return result;
+  }
+
+  void revokeClient(const QString& clientId) {
+    requireGuiThread();
+    if (!m_running || !m_transport) return;
+    std::exception_ptr failure;
+    QMetaObject::invokeMethod(
+        m_transport,
+        [this, &clientId, &failure]() {
+          try {
+            m_transport->revokeClient(clientId);
+          } catch (...) {
+            failure = std::current_exception();
+          }
+        },
+        Qt::BlockingQueuedConnection);
+    if (failure) std::rethrow_exception(failure);
+  }
+
+  void allowNewClients() {
+    if (m_state) m_state->setAdmissionOpen(true);
+  }
+
+  void setApplyingListener(ApplyingListener listener) {
+    m_applying = std::move(listener);
+  }
+
 private:
+  // Tells the panel a commit started or ended; the listener runs on the GUI
+  // thread inside the commit interval and must not process events.
+  class Applying final {
+  public:
+    Applying(Impl& owner, const std::shared_ptr<Ticket>& ticket)
+        : m_owner(owner) {
+      if (!ticket->write) return;
+      m_owner.m_applyingTool   = ticket->request.value("method").toString();
+      m_owner.m_applyingClient = ticket->clientId;
+      if (m_owner.m_applying)
+        m_owner.m_applying(m_owner.m_applyingTool, m_owner.m_applyingClient,
+                           true);
+    }
+    ~Applying() {
+      if (m_owner.m_applyingTool.isEmpty()) return;
+      const QString tool = m_owner.m_applyingTool;
+      m_owner.m_applyingTool.clear();
+      if (m_owner.m_applying)
+        m_owner.m_applying(tool, m_owner.m_applyingClient, false);
+    }
+    Applying(const Applying&)            = delete;
+    Applying& operator=(const Applying&) = delete;
+
+  private:
+    Impl& m_owner;
+  };
+
   void requireGuiThread() const {
     if (!qApp || QThread::currentThread() != qApp->thread())
       throw Error(
@@ -188,14 +272,24 @@ private:
       throw Error("scene_changed",
                   "The edit belongs to another live instance. Reconnect and "
                   "reinspect.");
-    QJsonObject result = method == "live.stage.set_key_value"
-                             ? editStage(*m_scene, params)
-                             : editFx(*m_scene, params);
+    QJsonObject result = dispatchWrite(method, params);
     result.insert("instance_id", m_security->instanceId());
     result.insert("scene_epoch", params.value("scene_epoch"));
     result.insert("operation_id", params.value("operation_id"));
     result.insert("state", "completed");
     return result;
+  }
+
+  QJsonObject dispatchWrite(const QString& method, const QJsonObject& params) {
+    if (method == "live.stage.set_key_value")
+      return editStage(*m_scene, params);
+    if (method == "live.fx.set_scalar_value") return editFx(*m_scene, params);
+    if (method == "live.history.undo")
+      return historyStep(*m_scene, params, false);
+    if (method == "live.history.redo")
+      return historyStep(*m_scene, params, true);
+    if (method == "live.session.set") return sessionSet(*m_scene, params);
+    throw Error("invalid_params", "The live write is not in the catalog.");
   }
 
   QJsonObject invoke(const std::shared_ptr<Ticket>& ticket) {
@@ -207,10 +301,14 @@ private:
           {{"reasons", reasonsArray(busy)}});
     QScopedValueRollback<bool> active(m_active, true);
     refreshStatus();
+    setCaller(*m_scene, ticket->clientId);
+    const Applying applying(*this, ticket);
     const QString method     = ticket->request.value("method").toString();
     const QJsonObject params = ticket->request.value("params").toObject();
-    QJsonObject result =
-        ticket->write ? edit(method, params) : inspectScene(*m_scene, params);
+    QJsonObject result       = ticket->write ? edit(method, params)
+                               : method == "live.session.get"
+                                   ? sessionGet(*m_scene, params)
+                                   : inspectScene(*m_scene, params);
     if (!ticket->write) result.insert("instance_id", m_security->instanceId());
     return {{"result", result}};
   }
@@ -295,6 +393,10 @@ private:
   bool m_running         = false;
   bool m_active          = false;
   bool m_stopRequested   = false;
+  qint64 m_since         = 0;
+  ApplyingListener m_applying;
+  QString m_applyingTool;
+  QString m_applyingClient;
 };
 
 Service::Service(Options options, BusyProbe busyProbe)
@@ -307,6 +409,18 @@ void Service::start() { m_impl->start(); }
 void Service::stop() noexcept { m_impl->stop(); }
 
 bool Service::running() const { return m_impl->running(); }
+
+QJsonObject Service::panelState() const { return m_impl->panelState(); }
+
+void Service::revokeClient(const QString& clientId) {
+  m_impl->revokeClient(clientId);
+}
+
+void Service::allowNewClients() { m_impl->allowNewClients(); }
+
+void Service::setApplyingListener(ApplyingListener listener) {
+  m_impl->setApplyingListener(std::move(listener));
+}
 
 }  // namespace Live
 }  // namespace GroundzeroAutomation

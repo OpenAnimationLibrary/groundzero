@@ -108,6 +108,11 @@ Admission SharedState::admit(const QString& clientId,
     }
   }
   validateParams(method, params);
+  for (auto& client : m_clients) {
+    if (client.clientId != clientId) continue;
+    ++client.calls;
+    client.lastCall = method.left(64);
+  }
   const Admission cached = cachedRead(request);
   if (!cached.immediate.isEmpty()) return cached;
   return enqueue(clientId, request, replyAvailable);
@@ -287,6 +292,40 @@ void SharedState::disableWrites() {
 bool SharedState::writesDisabled() const {
   std::lock_guard<std::mutex> lock(m_mutex);
   return m_writesDisabled;
+}
+
+QJsonObject SharedState::status() const {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_status;
+}
+
+void SharedState::clientAttached(const ClientInfo& client) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_clients.append(client);
+}
+
+void SharedState::clientDetached(const QString& clientId) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  for (int index = 0; index < m_clients.size(); ++index)
+    if (m_clients.at(index).clientId == clientId) {
+      m_clients.removeAt(index);
+      return;
+    }
+}
+
+QList<ClientInfo> SharedState::clients() const {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_clients;
+}
+
+void SharedState::setAdmissionOpen(bool open) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_admissionOpen = open;
+}
+
+bool SharedState::admissionOpen() const {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_admissionOpen;
 }
 
 }  // namespace Live

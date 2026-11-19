@@ -1,0 +1,445 @@
+#include "tests/mcp_live_panel_test.h"
+
+#include <QAbstractButton>
+#include <QAction>
+#include <QApplication>
+#include <QClipboard>
+#include <QComboBox>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLabel>
+#include <QLocalSocket>
+#include <QMainWindow>
+#include <QPointer>
+#include <QTimer>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <QtEndian>
+
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
+#include "automation_build_identity.h"
+#include "automation_live.h"
+#include "automation_live_discovery.h"
+#include "automation_live_protocol.h"
+#include "automation_live_security.h"
+#include "automation_live_startup.h"
+#include "liveautomationpanel.h"
+#include "menubarcommandids.h"
+#include "tapp.h"
+#include "toonz/txsheethandle.h"
+#include "toonzqt/menubarcommand.h"
+#include "tundo.h"
+
+#ifndef Q_OS_WIN
+#include <sys/stat.h>
+#endif
+
+namespace {
+
+namespace Live = GroundzeroAutomation::Live;
+
+void require(bool condition, const char* message) {
+  if (!condition) throw std::runtime_error(message);
+}
+
+QString uuid(int value) {
+  return "00000000-0000-4000-8000-" +
+         QString::number(value, 16).rightJustified(12, '0');
+}
+
+// A connector's side of the bridge, on the GUI thread, never blocking on a
+// reply that needs the GUI: replies are polled by the step runner.
+class RawClient final {
+public:
+  void connect(const QString& endpoint, const QString& instance,
+               const QString& token, int id) {
+    m_socket = std::make_unique<QLocalSocket>();
+    m_socket->connectToServer(endpoint);
+    require(m_socket->waitForConnected(3000), "Cannot reach the live endpoint");
+    send({{"protocol", Live::liveProtocol},
+          {"build", GroundzeroAutomation::buildIdentity()},
+          {"instance_id", instance},
+          {"client_id", uuid(id)},
+          {"token", token}});
+  }
+  void send(const QJsonObject& message) {
+    const QByteArray frame =
+        Live::frameMessage(message, Live::maximumRequestBytes);
+    require(m_socket->write(frame) == frame.size(), "Cannot write a frame");
+    m_socket->flush();
+  }
+  void request(const QString& id, const QString& method,
+               const QJsonObject& params) {
+    send({{"id", id}, {"method", method}, {"params", params}});
+  }
+  // The next complete frame, or an empty object while none has arrived.
+  QJsonObject frame() {
+    m_input += m_socket->readAll();
+    if (m_input.size() < 4) return {};
+    const quint32 size = qFromBigEndian<quint32>(
+        reinterpret_cast<const uchar*>(m_input.constData()));
+    if (m_input.size() < int(size) + 4) return {};
+    const QByteArray body = m_input.mid(4, int(size));
+    m_input.remove(0, int(size) + 4);
+    return Live::parseMessage(body, Live::maximumResponseBytes);
+  }
+  bool connected() const {
+    return m_socket && m_socket->state() == QLocalSocket::ConnectedState;
+  }
+
+private:
+  std::unique_ptr<QLocalSocket> m_socket;
+  QByteArray m_input;
+};
+
+class PanelRun final : public QObject {
+public:
+  PanelRun(QMainWindow* window, QString root,
+           std::function<void(const QString&)> done)
+      : QObject(window)
+      , m_window(window)
+      , m_root(std::move(root))
+      , m_done(std::move(done)) {
+    m_timer.setInterval(10);
+    QObject::connect(&m_timer, &QTimer::timeout, this, [this]() { tick(); });
+  }
+
+  void start() {
+    plan();
+    m_clock.start();
+    m_timer.start();
+  }
+
+private:
+  struct Step {
+    const char* name;
+    std::function<bool()> poll;
+  };
+
+  void tick() {
+    try {
+      if (m_index >= m_steps.size()) return finish({});
+      if (!m_steps[m_index].poll()) {
+        if (m_clock.elapsed() > 8000)
+          throw std::runtime_error(std::string("Panel step timed out: ") +
+                                   m_steps[m_index].name);
+        return;
+      }
+      ++m_index;
+      m_clock.restart();
+    } catch (const std::exception& error) {
+      finish(QString::fromUtf8(error.what()));
+    }
+  }
+
+  void finish(const QString& error) {
+    m_timer.stop();
+    QObject::disconnect(m_applyingSpy);
+    m_clients.clear();
+    if (!error.isEmpty() && Live::LiveUi::current())
+      Live::LiveUi::current()->stop();
+    auto done = m_done;
+    deleteLater();
+    done(error);
+  }
+
+  template <typename T>
+  T* child(const char* name) {
+    T* found = m_panel ? m_panel->findChild<T*>(name) : nullptr;
+    require(found, "A Live Automation panel control is missing");
+    return found;
+  }
+
+  QString status() { return child<QLabel>("liveStatus")->text(); }
+
+  Live::Service& service() {
+    require(Live::LiveUi::current() && Live::LiveUi::current()->service(),
+            "The panel did not create a live service");
+    return *Live::LiveUi::current()->service();
+  }
+
+  QString sessionPath() {
+    const QString instance =
+        service().panelState().value("instance_id").toString();
+    for (const auto& found : Live::discoverInstances())
+      if (found.instanceId == instance) return found.sessionPath;
+    return {};
+  }
+
+  void attach(RawClient& client, int id) {
+    const auto session = Live::SecuritySession::read(sessionPath());
+    client.connect(session->endpoint(), session->instanceId(),
+                   QString::fromLatin1(session->token()), id);
+  }
+
+  QJsonObject reply(RawClient& client) {
+    const QJsonObject frame = client.frame();
+    return frame;
+  }
+
+  QTreeWidgetItem* stepRow() {
+    auto* steps = child<QTreeWidget>("liveSteps");
+    return steps->topLevelItemCount() ? steps->topLevelItem(0) : nullptr;
+  }
+
+  QToolButton* revokeButton() {
+    for (auto* button : child<QTreeWidget>("liveClients")
+                            ->findChildren<QToolButton*>("liveRevoke"))
+      if (button->property("client_id") == uuid(0xa1)) return button;
+    return nullptr;
+  }
+
+  void plan() {
+    // Open the panel by its command; before Connect nothing listens.
+    m_steps.push_back(
+        {"open", [this]() {
+           require(!Live::LiveUi::current(),
+                   "A live owner exists before the person pressed Connect");
+           QAction* open = CommandManager::instance()->getAction(
+               MI_OpenLiveAutomationPanel, false);
+           require(open, "Window > Live Automation is not registered");
+           open->trigger();
+           for (QWidget* widget : QApplication::allWidgets())
+             if (auto* panel = dynamic_cast<LiveAutomationPanel*>(widget))
+               m_panel = panel;
+           require(m_panel && status() == QObject::tr("Off"),
+                   "The Live Automation panel did not open Off");
+           require(!m_window->findChild<QLabel*>("automationLiveStatus"),
+                   "The status bar indicator exists before Connect");
+           return true;
+         }});
+    m_steps.push_back(
+        {"connect", [this]() {
+           m_panel->setRoots({m_root});
+           auto* mode = child<QComboBox>("liveMode");
+           mode->setCurrentIndex(mode->findData("edit"));
+           child<QAbstractButton>("liveConnect")->click();
+           require(
+               Live::LiveUi::current() && Live::LiveUi::current()->running(),
+               "Connect did not start the live service");
+           const QByteArray path = QFile::encodeName(sessionPath());
+           require(!path.isEmpty(), "Connect did not publish a session file");
+#ifndef Q_OS_WIN
+           struct stat info{};
+           require(::stat(path.constData(), &info) == 0 &&
+                       (info.st_mode & 0777) == 0600,
+                   "Connect did not publish a private session file");
+#endif
+           require(status() == QObject::tr("Listening"),
+                   "The panel does not say Listening after Connect");
+           require(service().panelState().value("roots") == QJsonArray{m_root},
+                   "Connect did not grant the chosen folder");
+           m_oldToken = QString::fromLatin1(
+               Live::SecuritySession::read(sessionPath())->token());
+           return true;
+         }});
+    m_steps.push_back({"attach", [this]() {
+                         m_clients.resize(4);
+                         attach(m_clients[0], 0xa1);
+                         return true;
+                       }});
+    m_steps.push_back(
+        {"hello", [this]() {
+           const QJsonObject hello = reply(m_clients[0]);
+           if (hello.isEmpty()) return false;
+           require(hello.value("client_id") == uuid(0xa1),
+                   "The panel's service did not authenticate the client");
+           m_panel->refresh();
+           return child<QTreeWidget>("liveClients")->topLevelItemCount() == 1;
+         }});
+    m_steps.push_back({"inspect", [this]() {
+                         m_clients[0].request("status", "live.status", {});
+                         return true;
+                       }});
+    m_steps.push_back({"epoch", [this]() {
+                         const QJsonObject status = reply(m_clients[0]);
+                         if (status.isEmpty()) return false;
+                         m_epoch = status.value("result")
+                                       .toObject()
+                                       .value("scene_epoch")
+                                       .toString();
+                         m_clients[0].request("inspect", "live.inspect",
+                                              {{"scene_epoch", m_epoch}});
+                         return true;
+                       }});
+    m_steps.push_back(
+        {"edit", [this]() {
+           const QJsonObject inspected = reply(m_clients[0]);
+           if (inspected.isEmpty()) return false;
+           const QJsonObject result = inspected.value("result").toObject();
+           for (const QJsonValue& item :
+                result.value("editable_targets").toArray()) {
+             const QJsonObject target = item.toObject();
+             if (target.value("tool") != "live.stage.set_key_value" ||
+                 target.value("channel") != "x")
+               continue;
+             m_edit = {
+                 {"instance_id", result.value("instance_id")},
+                 {"scene_epoch", m_epoch},
+                 {"operation_id", uuid(0xe1)},
+                 {"expected_fingerprint", target.value("expected_fingerprint")},
+                 {"object_id", target.value("object_id")},
+                 {"channel", "x"},
+                 {"frame", 10},
+                 {"value", 7},
+                 {"unit", "inch"}};
+             break;
+           }
+           require(!m_edit.isEmpty(), "The panel run found no editable key");
+           m_applyingSpy =
+               QObject::connect(TApp::instance()->getCurrentXsheet(),
+                                &TXsheetHandle::xsheetChanged, this,
+                                [this]() { m_applyingSeen = status(); });
+           m_clients[0].request("write", "live.stage.set_key_value", m_edit);
+           return true;
+         }});
+    m_steps.push_back(
+        {"applied", [this]() {
+           const QJsonObject written = reply(m_clients[0]);
+           if (written.isEmpty()) return false;
+           require(written.contains("result"), "The panel run's edit failed");
+           QObject::disconnect(m_applyingSpy);
+           require(
+               m_applyingSeen ==
+                   QObject::tr("Applying: %1").arg("live.stage.set_key_value"),
+               "The panel did not show Applying during the commit");
+           m_panel->refresh();
+           return stepRow() &&
+                  stepRow()->data(2, Qt::UserRole).toString() == "in_history";
+         }});
+    m_steps.push_back({"undo", [this]() {
+                         QAction* undo = CommandManager::instance()->getAction(
+                             MI_Undo, false);
+                         require(undo, "The editor's Undo is unavailable");
+                         undo->trigger();
+                         m_panel->refresh();
+                         return stepRow() &&
+                                stepRow()->data(2, Qt::UserRole) == "undone";
+                       }});
+    m_steps.push_back(
+        {"revoke", [this]() {
+           // A write queued but not yet run when the person revokes is refused.
+           QJsonObject queued = m_edit;
+           queued.insert("operation_id", uuid(0xe2));
+           m_clients[0].request("queued", "live.stage.set_key_value", queued);
+           QElapsedTimer wait;
+           wait.start();
+           while (wait.elapsed() < 200) m_clients[0].frame();
+           QToolButton* revoke = revokeButton();
+           require(revoke, "The client row has no Revoke button");
+           revoke->click();
+           require(!service().panelState().value("admission_open").toBool(),
+                   "Revoke did not close admission of new clients");
+           return true;
+         }});
+    m_steps.push_back(
+        {"revoked", [this]() {
+           m_clients[0].frame();
+           if (m_clients[0].connected()) return false;
+           const auto session = Live::SecuritySession::read(sessionPath());
+           m_newToken         = QString::fromLatin1(session->token());
+           require(m_newToken != m_oldToken, "Revoke did not rotate the token");
+           m_clients[1].connect(session->endpoint(), session->instanceId(),
+                                m_newToken, 0xa2);
+           return true;
+         }});
+    m_steps.push_back(
+        {"closed", [this]() {
+           const QJsonObject refused = reply(m_clients[1]);
+           if (refused.isEmpty()) return false;
+           require(refused.value("error").toObject().value("code") ==
+                       "admission_closed",
+                   "A new client was admitted while admission was closed");
+           m_panel->refresh();
+           child<QAbstractButton>("liveAllowClients")->click();
+           const auto session = Live::SecuritySession::read(sessionPath());
+           m_clients[2].connect(session->endpoint(), session->instanceId(),
+                                m_oldToken, 0xa3);
+           m_clients[3].connect(session->endpoint(), session->instanceId(),
+                                m_newToken, 0xa4);
+           return true;
+         }});
+    m_steps.push_back({"allowed", [this]() {
+                         const QJsonObject hello = reply(m_clients[3]);
+                         m_clients[2].frame();
+                         if (hello.isEmpty() || m_clients[2].connected())
+                           return false;
+                         require(
+                             hello.value("client_id") == uuid(0xa4),
+                             "Allow New Clients did not admit the new token");
+                         m_clients[3].request("receipt", "live.receipt",
+                                              {{"operation_id", uuid(0xe2)}});
+                         return true;
+                       }});
+    m_steps.push_back(
+        {"queued-refused", [this]() {
+           const QJsonObject receipt = reply(m_clients[3]);
+           if (receipt.isEmpty()) return false;
+           const QString state =
+               receipt.value("result").toObject().value("state").toString();
+           require(state == "rejected" || state == "unknown",
+                   "A call queued by a revoked client was applied");
+           return true;
+         }});
+    m_steps.push_back(
+        {"copy", [this]() {
+           const QStringList lines = LiveAutomationPanel::setupLines();
+           const char* buttons[]   = {"liveCopyClaude", "liveCopyCodex"};
+           for (int index = 0; index < 2; ++index) {
+             child<QAbstractButton>(buttons[index])->click();
+             const QString copied = QApplication::clipboard()->text();
+             require(
+                 copied == lines.at(index) &&
+                     copied.contains("--live-discover") &&
+                     copied.contains(QCoreApplication::applicationFilePath()),
+                 "A copy button did not put its setup line on the clipboard");
+           }
+           require(
+               lines.at(0).startsWith("claude mcp add ") &&
+                   lines.at(1).startsWith("codex mcp add "),
+               "The setup lines are not the Claude Code and Codex commands");
+           return true;
+         }});
+    m_steps.push_back({"disconnect", [this]() {
+                         m_sessionPath = sessionPath();
+                         child<QAbstractButton>("liveDisconnect")->click();
+                         require(!Live::LiveUi::current()->running() &&
+                                     status() == QObject::tr("Off"),
+                                 "Disconnect left the service running");
+                         require(!QFileInfo::exists(m_sessionPath),
+                                 "Disconnect left the session file");
+                         return true;
+                       }});
+    m_steps.push_back({"cut", [this]() {
+                         m_clients[3].frame();
+                         return !m_clients[3].connected();
+                       }});
+  }
+
+  QMainWindow* m_window;
+  QString m_root;
+  std::function<void(const QString&)> m_done;
+  QPointer<LiveAutomationPanel> m_panel;
+  std::vector<Step> m_steps;
+  std::vector<RawClient> m_clients;
+  size_t m_index = 0;
+  QTimer m_timer;
+  QElapsedTimer m_clock;
+  QString m_epoch, m_oldToken, m_newToken, m_applyingSeen, m_sessionPath;
+  QJsonObject m_edit;
+  QMetaObject::Connection m_applyingSpy;
+};
+
+}  // namespace
+
+void runNativeLivePanelTests(QMainWindow* window, const QString& root,
+                             std::function<void(const QString&)> done) {
+  auto* run = new PanelRun(window, root, std::move(done));
+  run->start();
+}

@@ -421,7 +421,8 @@ test("retains native live permission decisions", async () => {
 
 test("rejects a live catalog that adds detached authority or omits an approved method", async () => {
   const entries = liveCatalog();
-  for (const tools of [entries.slice(1), [...entries.slice(1), tool]]) {
+  const repeated = [...entries, entries[0] ?? tool];
+  for (const tools of [entries.slice(1), [...entries.slice(1), tool], repeated]) {
     await expect(
       createLiveServer(
         { request: async () => ({}), close: () => {} },
@@ -437,4 +438,35 @@ test("rejects a live catalog that adds detached authority or omits an approved m
       ),
     ).rejects.toMatchObject({ code: "INVALID_CATALOG" });
   }
+});
+
+test("accepts a live catalog that adds known live tools to the core", async () => {
+  const history = ["live.history.undo", "live.history.redo"].map((name) => ({
+    ...tool,
+    name,
+    inputSchema: { type: "object" as const, additionalProperties: false, properties: {} },
+  }));
+  const server = await createLiveServer(
+    { request: async () => ({}), close: () => {} },
+    {
+      protocol: "groundzero-live-v2",
+      build: liveBuild,
+      instanceId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      clientId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      mode: "edit",
+      tools: [...liveCatalog(), ...history],
+      limits: {},
+    },
+  );
+  const client = new Client({ name: "live-adapter-test", version: "1.0.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  closers.push(async () => {
+    await client.close();
+    await server.close();
+  });
+  const names = (await client.listTools()).tools.map((entry) => entry.name);
+  expect(names).toContain("live.history.undo");
+  expect(names).toContain("live.history.redo");
 });

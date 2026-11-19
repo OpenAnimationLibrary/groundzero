@@ -8,12 +8,18 @@ import { parseArgs } from "node:util";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { verifyLiveSecurity } from "#fixtures/live-security";
+import { sessionJourney } from "#fixtures/live-session";
+import { undoJourney } from "#fixtures/live-undo";
 
 const tools = [
   "live.capabilities",
   "live.fx.set_scalar_value",
+  "live.history.redo",
+  "live.history.undo",
   "live.inspect",
   "live.receipt",
+  "live.session.get",
+  "live.session.set",
   "live.stage.set_key_value",
   "live.status",
 ];
@@ -59,14 +65,19 @@ function options() {
   return values;
 }
 
-async function connect(context, label) {
+async function connect(context, label, discover = false) {
   const client = new Client(
     { name: `groundzero-live-${label}`, version: "1.0.0" },
     { versionNegotiation: { mode: { pin: "2026-07-28" } } },
   );
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [context.adapter, "--executable", context.executable, "--live-session", context.session],
+    args: [
+      context.adapter,
+      "--executable",
+      context.executable,
+      ...(discover ? ["--live-discover"] : ["--live-session", context.session]),
+    ],
     env: { ...process.env },
     stderr: "inherit",
   });
@@ -75,7 +86,9 @@ async function connect(context, label) {
     await client.connect(transport);
     const catalog = await client.listTools();
     assert.equal(catalog.nextCursor, undefined);
-    assert.deepEqual(catalog.tools.map((tool) => tool.name).sort(), tools);
+    const listed = catalog.tools.map((tool) => tool.name).sort();
+    if (discover) assert.deepEqual(listed, [...tools, "live.attach"].sort());
+    else assert.deepEqual(listed, tools);
     return slot;
   } catch (error) {
     await client.close();
@@ -466,6 +479,17 @@ async function destructiveSceneReplacement(client, report) {
   );
 }
 
+function journeyHelpers(report) {
+  return {
+    phase,
+    stage,
+    edit,
+    inspect: (slot) => inspect(slot, report),
+    success: (slot, name, args) => success(slot, name, args, report),
+    failure: (slot, name, args, code) => failure(slot, name, args, code, report),
+  };
+}
+
 async function journey(context, report, slots) {
   assert.equal((await verifyLiveSecurity(context, phase)).status, "passed");
   await connectPair(context, report, slots);
@@ -479,6 +503,8 @@ async function journey(context, report, slots) {
   report.capabilities_build = capabilities.build;
   assert(capabilities.fingerprint_exclusions.includes("pixels"));
   assert(capabilities.fingerprint_exclusions.includes("palette_colors_and_animation"));
+  await undoJourney(journeyHelpers(report), first, second);
+  await sessionJourney(journeyHelpers(report), first, second);
   await stageJourney(first, second, report);
   await effectJourney(second, report, "Live default blur", 4, "blur");
   await effectJourney(second, report, "Live keyed blur", 8, "keyed_blur");
@@ -552,11 +578,18 @@ async function stopDuringCommit(context, report, slots) {
   return { curve: target.curve, value };
 }
 
+// The last editor session is found through the per-user discovery directory, as the
+// panel's setup lines connect: --live-discover, then live.attach if several editors listen.
 async function activeShutdown(context, report, slots, stoppedEdit) {
-  await phase("restart");
-  const client = await connect(context, "shutdown");
+  const restarted = await phase("restart-discover");
+  const client = await connect(context, "shutdown", true);
   slots.push(client);
   report.clients = slots.length;
+  const status = await success(client, "live.status", {}, report);
+  if (status.instance_id !== restarted.instance_id) {
+    await success(client, "live.attach", { instance_id: restarted.instance_id }, report);
+  }
+  report.discovered = true;
   const snapshot = await inspect(client, report);
   metadataPreserved(stoppedEdit.curve, stage(snapshot, "camera").curve, 10, stoppedEdit.value);
   await destructiveSceneReplacement(client, report);

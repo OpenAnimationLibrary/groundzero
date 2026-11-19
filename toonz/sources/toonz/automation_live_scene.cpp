@@ -1,4 +1,6 @@
 #include "automation_live.h"
+#include "automation_live_core.h"
+#include "automation_live_history.h"
 
 #include "tapp.h"
 #include "tdoubleparam.h"
@@ -263,6 +265,8 @@ public:
   quint64 historySeen  = 0;
   QString membership;
   QString observed;
+  QString caller;
+  std::shared_ptr<OwnedEntries> owned;
   bool started = false;
   int issued   = 0;
   Handles<TStageObject> objects;
@@ -274,7 +278,8 @@ public:
   std::map<QString, IssuedFingerprint> fingerprints;
   QJsonArray reasons;
 
-  explicit SceneState(QString id) : instance(std::move(id)) {}
+  explicit SceneState(QString id)
+      : instance(std::move(id)), owned(std::make_shared<OwnedEntries>()) {}
   void retire() {
     fingerprints.clear();
     objects.clear();
@@ -376,6 +381,8 @@ void refresh(SceneState& state) {
   }
 }
 
+}  // namespace
+
 void requireEpoch(SceneState& state, const QJsonObject& params) {
   refresh(state);
   if (params.contains("instance_id") &&
@@ -390,6 +397,17 @@ void requireEpoch(SceneState& state, const QJsonObject& params) {
     throw Error("scene_changed",
                 "The editor scene changed; inspect its current epoch.");
 }
+
+void requireWritable(SceneState& state, const QJsonObject& params) {
+  requireEpoch(state, params);
+  if (TApp::instance()->getCurrentXsheet()->getXsheet() != state.sheet)
+    throw Error("gui_busy",
+                "The person is inside a sub-xsheet; live writes wait for the "
+                "root sheet.",
+                {{"reasons", QJsonArray{"sub_xsheet_open"}}});
+}
+
+namespace {
 
 QJsonObject cameraJson(SceneState& state) {
   auto* tree   = state.sheet->getStageObjectTree();
@@ -797,6 +815,8 @@ QJsonObject stageTarget(const QString& id, const Channel& value) {
   return {{"object_id", id}, {"channel", value.name}, {"unit", value.unit}};
 }
 
+QJsonObject documentTarget() { return {{"kind", "document"}}; }
+
 QJsonObject fxTarget(const QString& id) {
   return {{"fx_id", id}, {"parameter", "value"}, {"unit", "fxLength_native"}};
 }
@@ -978,13 +998,12 @@ void notifyNative(ToonzScene* scene, bool fx) {
   app->getCurrentScene()->notifySceneChanged();
 }
 
-class ScalarUndo final : public TUndo {
+class ScalarUndo final : public LiveUndo {
   TDoubleParamP m_curve;
   TDoubleKeyframe m_before, m_after;
   int m_index;
   ToonzScene* m_scene;
   bool m_fx;
-  std::shared_ptr<void> m_lease;
 
   void setScalar(double value) const {
     if (m_index < 0) {
@@ -1006,11 +1025,12 @@ class ScalarUndo final : public TUndo {
 
 public:
   ScalarUndo(TDoubleParam* curve, int index, ToonzScene* scene, bool fx)
-      : m_curve(curve)
+      : LiveUndo(fx ? "fx" : "stage", fx ? "Blur Value" : "Stage Key",
+                 TSceneHandle::retainScene(scene))
+      , m_curve(curve)
       , m_index(index)
       , m_scene(scene)
-      , m_fx(fx)
-      , m_lease(TSceneHandle::retainScene(scene)) {
+      , m_fx(fx) {
     if (index < 0) {
       m_before.m_prevType = TDoubleKeyframe::None;
       m_before.m_value    = curve->getDefaultValue();
@@ -1029,10 +1049,6 @@ public:
   void undo() const override { restore(m_before); }
   void redo() const override { restore(m_after); }
   int getSize() const override { return static_cast<int>(sizeof(*this)); }
-  QString getHistoryString() override {
-    return m_fx ? QObject::tr("Live Automation: Blur Value")
-                : QObject::tr("Live Automation: Stage Key");
-  }
 };
 
 void verifyCommitOwner(SceneState& state) {
@@ -1059,10 +1075,11 @@ QJsonObject commitScalar(SceneState& state, const Snapshot& before,
                      {"after_value", value},
                      {"undo_entry_added", false},
                      {"observation_serial", QString::number(state.serial)}};
-  if (previous == value) return result;
+  if (previous == value) {
+    result["history"] = unchangedHistory(state);
+    return result;
+  }
   const bool fx = target.contains("fx_id");
-  auto undo     = std::make_unique<ScalarUndo>(curve, index, state.scene, fx);
-  undo->setValue(value);
   ReadBudget checkBudget;
   auto expected = curveJson(curve, checkBudget);
   if (index < 0)
@@ -1074,16 +1091,24 @@ QJsonObject commitScalar(SceneState& state, const Snapshot& before,
     keys[index]      = key;
     expected["keys"] = keys;
   }
-  undo->apply(state);
-  verifyCommitOwner(state);
-  if (TUndoManager::manager()->changeGeneration() != state.historySeen)
-    throw Error("native_error",
-                "Native ownership or history changed during the scalar edit.");
-  ReadBudget afterBudget;
-  if (curveJson(curve, afterBudget) != expected)
-    throw Error("native_error",
-                "Native scalar edit changed unexpected curve metadata.");
-  TUndoManager::manager()->add(undo.release());
+  const CommitLabel label{fx ? "fx" : "stage",
+                          edit.value("operation_id").toString(),
+                          fx ? "Blur Value" : "Stage Key"};
+  result["history"] = commitUndo(state, label, [&]() {
+    auto undo = std::make_unique<ScalarUndo>(curve, index, state.scene, fx);
+    undo->setValue(value);
+    undo->apply(state);
+    verifyCommitOwner(state);
+    if (TUndoManager::manager()->changeGeneration() != state.historySeen)
+      throw Error(
+          "native_error",
+          "Native ownership or history changed during the scalar edit.");
+    ReadBudget afterBudget;
+    if (curveJson(curve, afterBudget) != expected)
+      throw Error("native_error",
+                  "Native scalar edit changed unexpected curve metadata.");
+    return std::unique_ptr<LiveUndo>(std::move(undo));
+  });
   verifyCommitOwner(state);
   notifyNative(state.scene, fx);
   verifyCommitOwner(state);
@@ -1119,7 +1144,9 @@ QJsonObject refreshScene(SceneState& state) {
           {"observation_serial", QString::number(state.serial)},
           {"admission_observation_cached", true},
           {"write_admission", state.scene && state.reasons.isEmpty()},
-          {"reasons", state.reasons}};
+          {"reasons", state.reasons},
+          {"history",
+           state.scene ? QJsonValue(historyStatus(state)) : QJsonValue()}};
 }
 
 /// Read one bounded root metadata observation without loading drawing images.
@@ -1139,6 +1166,9 @@ QJsonObject inspectScene(SceneState& state, const QJsonObject& params) {
   result["observation_serial"] = QString::number(state.serial);
   result["consistency"]        = "qualified_target_dependencies_v1";
   result["unsupported"]        = data.reasons;
+  result["document_fingerprint"] =
+      issue(state, data, documentTarget(), nullptr);
+  result["history"] = historyStatus(state);
   QJsonArray targets;
   if (data.reasons.isEmpty()) {
     targets = editableStages(state, data);
@@ -1160,7 +1190,7 @@ QJsonObject inspectScene(SceneState& state, const QJsonObject& params) {
 /// Returns:
 ///   Exact before/after values and fingerprints, including unchanged outcomes.
 QJsonObject editStage(SceneState& state, const QJsonObject& params) {
-  requireEpoch(state, params);
+  requireWritable(state, params);
   auto* object             = stageObject(state, params);
   const auto& valueChannel = channel(requiredString(params, "channel"));
   if (requiredString(params, "unit") != valueChannel.unit)
@@ -1177,7 +1207,9 @@ QJsonObject editStage(SceneState& state, const QJsonObject& params) {
       stageTarget(requiredString(params, "object_id"), valueChannel);
   requireFresh(state, before, target, curve, params);
   auto result = commitScalar(state, before, target, curve,
-                             {{"key_index", index}, {"value", value}});
+                             {{"key_index", index},
+                              {"value", value},
+                              {"operation_id", params.value("operation_id")}});
   for (auto it = target.begin(); it != target.end(); ++it)
     result[it.key()] = it.value();
   result["frame"] = params.value("frame");
@@ -1191,7 +1223,7 @@ QJsonObject editStage(SceneState& state, const QJsonObject& params) {
 /// Returns:
 ///   Exact before/after values and fingerprints, including unchanged outcomes.
 QJsonObject editFx(SceneState& state, const QJsonObject& params) {
-  requireEpoch(state, params);
+  requireWritable(state, params);
   auto* curve        = fxCurve(state, params);
   const int index    = fxKey(curve, params);
   const double value = newValue(params, curve, 10000);
@@ -1204,7 +1236,9 @@ QJsonObject editFx(SceneState& state, const QJsonObject& params) {
   const auto target = fxTarget(requiredString(params, "fx_id"));
   requireFresh(state, before, target, curve, params);
   auto result = commitScalar(state, before, target, curve,
-                             {{"key_index", index}, {"value", value}});
+                             {{"key_index", index},
+                              {"value", value},
+                              {"operation_id", params.value("operation_id")}});
   for (auto it = target.begin(); it != target.end(); ++it)
     result[it.key()] = it.value();
   result["location"] = params.value("location");
@@ -1213,6 +1247,79 @@ QJsonObject editFx(SceneState& state, const QJsonObject& params) {
 }
 
 void resetMutationStarted(SceneState& state) { state.started = false; }
+
+void setCaller(SceneState& state, const QString& clientId) {
+  state.caller = clientId;
+}
+
+QString documentFingerprint(SceneState& state) {
+  const auto data = snapshot(state);
+  observe(state, data);
+  return issue(state, data, documentTarget(), nullptr);
+}
+
+void requireDocumentFresh(SceneState& state, const QJsonObject& params) {
+  const auto data        = snapshot(state);
+  const QString expected = requiredString(params, "expected_fingerprint");
+  if (expected == fingerprint(data, documentTarget())) return;
+  const QString reason = staleReason(state, data, nullptr, expected);
+  throw Error(
+      "stale_target",
+      "The document changed since it was read; inspect again, or "
+      "retry with current_fingerprint after checking it.",
+      {{"reason", reason},
+       {"current_fingerprint", issue(state, data, documentTarget(), nullptr)}});
+}
+
+std::shared_ptr<OwnedEntries> ownedEntries(SceneState& state) {
+  return state.owned;
+}
+
+QString instanceOf(const SceneState& state) { return state.instance; }
+
+quint64 epochOf(const SceneState& state) { return state.epoch; }
+
+QString callerOf(const SceneState& state) { return state.caller; }
+
+std::shared_ptr<void> sceneLease(const SceneState& state) {
+  return state.lease;
+}
+
+void markMutationStarted(SceneState& state) { state.started = true; }
+
+TXsheet* rootSheet(const SceneState& state) { return state.sheet; }
+
+ToonzScene* sceneOf(const SceneState& state) { return state.scene; }
+
+QString columnHandle(SceneState& state, TXshColumn* column) {
+  return state.columnId(column);
+}
+
+QString objectHandle(SceneState& state, TStageObject* object) {
+  return state.objectId(object);
+}
+
+QString fxHandle(SceneState& state, TFx* fx) { return state.fxId(fx); }
+
+QString levelHandle(SceneState& state, TXshLevel* level) {
+  return state.levelId(level);
+}
+
+TXshColumn* resolveColumn(SceneState& state, const QString& id) {
+  return resolve(state.columns, id);
+}
+
+TStageObject* resolveObject(SceneState& state, const QString& id) {
+  return resolve(state.objects, id);
+}
+
+TFx* resolveFx(SceneState& state, const QString& id) {
+  return resolve(state.effects, id);
+}
+
+QString documentDigest(SceneState& state) {
+  return snapshot(state).metadataDigest;
+}
 bool mutationStarted(const SceneState& state) { return state.started; }
 
 }  // namespace Live

@@ -2,6 +2,7 @@
 #include "automation_build_identity.h"
 #include "automation_live_security.h"
 
+#include <QDateTime>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QRegularExpression>
@@ -196,6 +197,7 @@ void Transport::authenticate(Connection& connection,
     connection.socket->disconnectFromServer();
     return;
   }
+  if (refuseClosedAdmission(connection)) return;
   validateGrant(message);
   const QString id = message.value("client_id").toString();
   for (const auto& other : m_connections)
@@ -203,6 +205,13 @@ void Transport::authenticate(Connection& connection,
       throw Error("authentication_failed",
                   "The live client identity is already attached.");
   connection.clientId = id;
+  ClientInfo client;
+  client.clientId = id;
+  client.pid =
+      SecuritySession::peerProcessId(connection.socket->socketDescriptor());
+  client.chain = SecuritySession::processChain(client.pid);
+  client.since = QDateTime::currentMSecsSinceEpoch();
+  m_state->clientAttached(client);
   send(connection, {{"protocol", liveProtocol},
                     {"build", buildIdentity()},
                     {"instance_id", m_security->instanceId()},
@@ -210,6 +219,28 @@ void Transport::authenticate(Connection& connection,
                     {"mode", m_security->mode()},
                     {"tools", operations()},
                     {"limits", limits()}});
+}
+
+// After a revoke no new client is admitted until the person reopens
+// admission; the refusal names the cause and carries no grant detail.
+bool Transport::refuseClosedAdmission(Connection& connection) {
+  if (m_state->admissionOpen()) return false;
+  send(connection,
+       {{"error",
+         QJsonObject{{"code", "admission_closed"},
+                     {"details", QJsonObject{{"editor", liveIdentity()}}}}}});
+  connection.refused = true;
+  connection.socket->disconnectFromServer();
+  return true;
+}
+
+void Transport::revokeClient(const QString& clientId) {
+  m_state->setAdmissionOpen(false);
+  m_security->rotateToken();
+  m_state->disconnect(clientId);
+  const auto connections = m_connections;
+  for (const auto& connection : connections)
+    if (connection->clientId == clientId) connection->socket->abort();
 }
 
 void Transport::validateGrant(const QJsonObject& message) const {
@@ -281,8 +312,10 @@ void Transport::sweep() {
 
 void Transport::disconnected(QLocalSocket* socket) {
   const auto connection = m_connections.take(socket);
-  if (connection && !connection->clientId.isEmpty())
+  if (connection && !connection->clientId.isEmpty()) {
     m_state->disconnect(connection->clientId);
+    m_state->clientDetached(connection->clientId);
+  }
   socket->deleteLater();
 }
 

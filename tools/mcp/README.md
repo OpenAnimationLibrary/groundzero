@@ -1469,8 +1469,30 @@ have no verified helper containment.
 
 ## Live editor sessions
 
-Launch the normal application with an explicit permission mode and a new session
-file in an existing private directory:
+The simplest way: in the editor, open **Window > Live Automation**, choose Inspect only
+or Edit, add the folders the agent may open and save, and press **Connect**. Live
+automation is off at every launch until you do. The panel shows the attached clients
+(with a Revoke button each), the agent's steps and whether each is still in the
+editor's history, what the agent may do, and two buttons that copy the setup line for
+Claude Code and for Codex. Both start the same server:
+
+```sh
+claude mcp add --scope user groundzero-live -- node /path/to/dist/cli.js \
+  --executable /path/to/Groundzero --live-discover
+codex mcp add groundzero-live -- node /path/to/dist/cli.js \
+  --executable /path/to/Groundzero --live-discover
+```
+
+With `--live-discover` the connector finds the editor in a per-user private folder
+(`/private/tmp/gz-live-<uid>` on macOS, `/tmp/gz-live-<uid>` on Linux); the adapter never
+reads the session file. With one editor listening it attaches at once. With none or
+several, only `live.status` (which lists up to eight editors: `instance_id`, `pid`,
+`mode`, `connected_since`, `build_matches`) and `live.attach` (`instance_id`) are listed;
+after an attach the tool list changes and the client is told. Revoke closes that
+client, refuses its queued calls, replaces the session token and refuses new clients
+(`admission_closed`) until you press Allow New Clients. Disconnect ends the session.
+
+A launcher can still start live automation explicitly with an existing private directory:
 
 ```sh
 /opt/groundzero/bin/Groundzero --automation-live inspect \
@@ -1521,9 +1543,14 @@ other failure before the hello is `LIVE_UNAVAILABLE` with the connector's refusa
 code as `cause`. `live.status` and `live.capabilities` also report `protocol`
 and `build`.
 
-Both permission modes advertise exactly `live.status`, `live.inspect`,
-`live.stage.set_key_value`, `live.fx.set_scalar_value`, `live.receipt`, and
-`live.capabilities`. Inspect mode rejects writes with `permission_denied`.
+Without `--automation-live-session` the session file goes into the per-user discovery
+folder. `--automation-live-root DIR` (repeatable) grants a folder for the live file
+tools, as the panel's folder list does.
+
+Both permission modes advertise `live.status`, `live.inspect`,
+`live.stage.set_key_value`, `live.fx.set_scalar_value`, `live.receipt`,
+`live.capabilities`, `live.history.undo`, `live.history.redo`, `live.session.get` and
+`live.session.set`. Inspect mode rejects writes with `permission_denied`.
 Edit mode can change an existing camera/pegbar x, y, or rotation key, or the
 qualified native Blur scalar. A changed value creates one native undo entry;
 same-value edits preserve history. Use the returned schemas and editable-target
@@ -1540,11 +1567,38 @@ issue), `history_changed` (the metadata is the same but the history moved), or
 current value with `live.inspect`, then retry with `current_fingerprint` under a
 new operation UUID.
 
+Every edit that changes the scene is exactly one step in the editor's own history, named
+"Live Automation: ..." in the History panel. Write results carry `history`:
+`index_before`, `index_after`, `count_before`, `count_after`, `entries_added`,
+`entry_id` (the agent's step, or null), `redo_discarded` (redo steps of the person the
+edit dropped), `trimmed` and `token`. `live.status` and `live.inspect` carry `history`
+(`token`, `index`, `count`, `head_entry_id`, `redo_entry_id`; an id is null when that
+step is not the agent's), and `live.inspect` a `document_fingerprint`.
+
+`live.history.undo` and `live.history.redo` take an `entry_id` and the `history_token`
+last read. They reverse one step this client added, only while it is the newest step
+(or the next redo step) and nothing moved: a person's step in the way is
+`history_not_owned`, any other movement or another client's step is `history_changed`,
+and a step no longer in the history is `history_trimmed` (its `state` detail: `discarded`,
+`trimmed`, `reset` or `unknown`). They never undo the person's work and never loop.
+The person's own Undo and Redo work on agent steps as on any other, also after the
+session ends. A route that processes events during a commit is refused (`gui_busy`,
+reason `event_loop_during_commit`). While the person is inside a sub-xsheet every live
+write is `gui_busy` (`sub_xsheet_open`).
+
+`live.session.get` reads the frame, frame type, selection (by live handle; members that
+left the scene are counted as `gone`), current column, object, FX and level, onion skin
+and open panels, with a `session_token`. `live.session.set` sets the frame or a `none`,
+`cells` or `columns` selection only if the person changed nothing since that token
+(`session_changed` otherwise). It never touches the document: no history step, no
+dirty flag, the same fingerprint. No other live tool reads or sets the selection,
+frame or clipboard.
+
 The editor accepts two authenticated clients sharing handles and operation
 receipts. Each connection permits four pending requests, with 64 KiB requests
 and 1 MiB native responses. Busy GUI work is rejected with `gui_busy`;
 `live.status` and `live.receipt` remain available with their documented cached
-semantics. There is no live rendering, filesystem operation, or generic undo tool.
+semantics. There is no live rendering or filesystem operation.
 
 Disconnecting an adapter leaves the editor and admitted edits running. After a
 lost reply, reconnect to the same instance and query `live.receipt` with the
@@ -1619,7 +1673,8 @@ the adapter and the live editor bridge add the rest.
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
-  `live.capabilities`, `live.fx.set_scalar_value`, `live.inspect`, `live.receipt`,
+  `live.attach`, `live.capabilities`, `live.fx.set_scalar_value`, `live.history.redo`,
+  `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`, `live.session.set`,
   `live.stage.set_key_value`, `live.status`
 <!-- tool-index:end -->
 

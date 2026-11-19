@@ -3297,6 +3297,8 @@ void MainWindow::defineActions() {
                           "comboviewer");
   createMenuWindowsAction(MI_OpenHistoryPanel, QT_TR_NOOP("&History"), "Ctrl+H",
                           "history");
+  createMenuWindowsAction(MI_OpenLiveAutomationPanel,
+                          QT_TR_NOOP("&Live Automation"), "");
 
   // Shortcut keys will be assigned once the feature is complete.
   QAction *brushPresetAct = createMenuWindowsAction(
