@@ -725,6 +725,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   "shared-library": 103_900,
   sheet: 122_900,
   storyboard: 102_700,
+  vector: 104_800,
 };
 // The c704d6ce1 average (146,898 bytes over 209 tools, 703) plus 10 %, the same headroom the
 // toolset budgets have; 703 itself left none, so any tool richer than the average failed it.
