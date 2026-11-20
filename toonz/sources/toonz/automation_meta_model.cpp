@@ -234,6 +234,9 @@ void setPropertyValue(TVariant& data, const PropertySpec& property,
   if (property.kind == "string" || property.kind == "enum") {
     if (!value.isString())
       refuseValue("wrong_type", property.name, property.name + " is text.");
+    if (value.toString().size() > 128)
+      refuseValue("out_of_range", property.name,
+                  property.name + " holds at most 128 characters.");
     if (property.kind == "enum" && !property.items.contains(value.toString()))
       refuseValue("out_of_range", property.name,
                   property.name + " takes one of its listed items.");
@@ -242,6 +245,9 @@ void setPropertyValue(TVariant& data, const PropertySpec& property,
   }
   if (!value.isDouble())
     refuseValue("wrong_type", property.name, property.name + " is a number.");
+  if (std::fabs(value.toDouble()) > 1000000)
+    refuseValue("out_of_range", property.name,
+                property.name + " is a number of at most 1000000 in size.");
   TVariant number(value.toDouble());
   if (property.kind == "int" &&
       std::floor(value.toDouble()) != value.toDouble())

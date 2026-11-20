@@ -433,14 +433,13 @@ QJsonArray assistantsOperations() {
   preview.insert("guide_samples", boundedArray(polylinePoint(), 0, 64));
   return {
       operation("assistants.types",
-                "List the assistant and replicator types this build "
-                "registers, each with its named points and default positions, "
-                "its typed properties with ranges and defaults, and whether "
-                "the worker can create it (profile assistants-v1). Reads no "
-                "document.",
+                "List the assistant and replicator types. Each comes with its "
+                "named points and typed properties, default positions, "
+                "ranges and defaults, and whether the worker can create it "
+                "(profile assistants-v1); reads no document.",
                 {}, {}),
       operation("assistants.inspect",
-                "Read the ordered objects of one META drawing: each with its "
+                "Read the objects of one META drawing. Each has its "
                 "index and object_digest (a reference valid while the object "
                 "is unchanged), type, family, enabled, points in drawing "
                 "space, properties, multiplier, whether the worker can edit "
@@ -450,8 +449,8 @@ QJsonArray assistantsOperations() {
                 {"document_id", "expected_revision", "level_id", "drawing_id"}),
       operation(
           "assistants.edit",
-          "Apply up to 32 add, update, remove and move operations to the "
-          "objects of one META drawing, all or nothing. Objects are named "
+          "Edit the objects of one META drawing, all or nothing. It applies "
+          "up to 32 add, update, remove and move operations. Objects are named "
           "{index, object_digest} as assistants.inspect returned them before "
           "the batch; a changed object is stale_target. add inserts a "
           "creatable type at at_index of the list as it stands; move puts an "
@@ -465,9 +464,10 @@ QJsonArray assistantsOperations() {
           true),
       operation(
           "assistants.preview",
-          "Apply a META drawing's replicators to a polyline and its "
-          "assistants' guidelines to sample points, in drawing space, with "
-          "each object's own geometry. Copies come in the editor's order, "
+          "Preview a META drawing's copies and guidelines. It applies the "
+          "replicators to a polyline and the guidelines to sample points "
+          "and uses each object's own geometry in drawing space. Copies come "
+          "in the editor's order, "
           "each with the replicators that made it; a replicator past 256 "
           "copies is skipped as the editor skips it, and disabled or "
           "uneditable objects take no part. Returns points, not strokes.",
