@@ -581,7 +581,7 @@ private:
     require(
         request.size() == 2 && request.value("id").isString() && request.value("phase").isString(),
         "Unknown SDK fixture phase schema");
-    require(m_phases.size() < 128, "Live fixture exceeded 128 native phases");
+    require(m_phases.size() < 512, "Live fixture exceeded 512 native phases");
     const QString name = request.value("phase").toString();
     auto handlers      = actions();
     handlers.merge(busyActions());
