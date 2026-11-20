@@ -1124,6 +1124,29 @@ linked `on` and marks an `off` copy as edited; `palette.clone_style` makes an
 unlinked copy. Saved packages keep link names, original names and the edited
 flag.
 
+Three tools add files to a studio palette root and never replace one; they need
+the role granted with `--shared-write` (otherwise `path_denied` with
+`details.reason: "write_not_granted"`) and the `file` grant.
+`studio_palette.publish` writes a document level palette and
+`studio_palette.import` a `.tpl` palette or a vector `.pli` level's palette
+(from the workspace or an input root) as `<folder>/<name>.tpl` with a new palette
+id `<unix seconds>_<19 random digits>`; every style becomes a source style of
+that id and any link it had is reported in `dropped_links`. Only solid,
+unanimated, non-cleanup palettes are written. `on_collision: "reject"` refuses an
+existing or case-folded name with `already_exists`; `suffix` counts up trailing
+digits as the editor does (`Hero` becomes `Hero2`). The file is written natively
+in a `.gz-stage-*` folder beside the target, reloaded by the parse helper and
+compared, then moved to a name that did not exist. `studio_palette.folder.create`
+makes one folder; an existing folder of that name returns `created: false`. Each
+write holds `<root>/.groundzero.lock` (created exclusively) while it commits;
+another holder returns `locked` with `details.kind: "shared_lock"` and the
+holder, and a lock is reclaimed only when it names this host and a process that
+no longer runs. `shared.consumers` lists the open documents whose styles link
+to a palette id (or, for `kind: "library_item"`, scene files that record an
+item id) and scans the shared roots, the workspace and the input roots for
+`.tpl` files that link to it; its completeness is always `partial`, because
+unopened scenes elsewhere and `.pli` palettes are not seen.
+
 User scenes open read-only in the `core` toolset. `project.list` lists the read
 roots (the workspace and each `--input-root`) and the native projects under them,
 at most depth 4, 20,000 entries and 10 seconds per call, paged at 64. A folder is
@@ -2100,11 +2123,12 @@ the adapter and the live editor bridge add the rest.
   `object.group`, `object.group.rename`, `object.groups`, `object.handles.set`,
   `object.pivot.set`, `object.rename`, `object.ungroup`, `offset_layer.create`,
   `offset_layer.delete`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.inspect`
-- `shared-library` toolset (12):
+- `shared-library` toolset (16):
   `library.inspect`, `library.list`, `library.thumbnail`, `palette.link.set`,
   `palette.link.update`, `palette.links`, `palette.reference_colors.apply`,
-  `palette.studio.load`, `shared.roots`, `studio_palette.find`, `studio_palette.inspect`,
-  `studio_palette.list`
+  `palette.studio.load`, `shared.consumers`, `shared.roots`, `studio_palette.find`,
+  `studio_palette.folder.create`, `studio_palette.import`, `studio_palette.inspect`,
+  `studio_palette.list`, `studio_palette.publish`
 - `sheet` toolset (22):
   `camera.create`, `camera.duplicate`, `camera.list`, `camera.remove`, `camera.select`,
   `cells.clear`, `cells.copy`, `cells.insert`, `cells.remove`, `cells.replace`, `cells.retime`,

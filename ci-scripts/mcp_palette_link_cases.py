@@ -83,7 +83,9 @@ def links(case: NativeAcceptance, document: str, level_id: str) -> dict[str, Any
     return case.success("palette.links", params)
 
 
-def refuse(case: NativeAcceptance, method: str, document: str, code: str, **params: Any) -> Any:
+def refuse(
+    case: NativeAcceptance, method: str, document: str | None, code: str, **params: Any
+) -> Any:
     details = case.failure(method, case.write_params(document, params))
     case.assertEqual(details["code"], code, details)
     return details["details"]

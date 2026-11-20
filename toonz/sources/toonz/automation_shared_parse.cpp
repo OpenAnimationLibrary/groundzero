@@ -7,6 +7,8 @@
 
 #include "tcolorstyles.h"
 #include "texception.h"
+#include "tlevel.h"
+#include "tlevel_io.h"
 #include "tpalette.h"
 #include "tsimplecolorstyles.h"
 #include "toonz/levelset.h"
@@ -66,6 +68,7 @@ QString extension(const QString& kind) {
   if (kind == "studio_palette") return "tpl";
   if (kind == "template") return "tnz";
   if (kind == "project") return "path";
+  if (kind == "pli_palette") return "pli";
   return "tposes";
 }
 
@@ -116,9 +119,25 @@ QJsonObject styleSummary(TPalette& palette, int id) {
   return summary;
 }
 
+QJsonObject paletteSummary(TPalette* palette);
+
 QJsonObject paletteSummary(const TFilePath& path) {
   std::unique_ptr<TPalette> palette(StudioPalette::load(path));
   if (!palette) throw Error("rejected", "The studio palette cannot be read.");
+  return paletteSummary(palette.get());
+}
+
+// The palette of a vector PLI level, read by the native level reader.
+QJsonObject pliPaletteSummary(const TFilePath& path) {
+  TLevelReaderP reader(path);
+  if (!reader) throw Error("rejected", "The PLI file cannot be opened.");
+  TLevelP level = reader->loadInfo();
+  if (!level || !level->getPalette())
+    throw Error("rejected", "The PLI file has no palette.");
+  return paletteSummary(level->getPalette());
+}
+
+QJsonObject paletteSummary(TPalette* palette) {
   if (palette->getStyleCount() > MaxStyles ||
       palette->getPageCount() > MaxPages)
     outOfBounds("The palette exceeds 4096 styles or 128 pages.");
@@ -233,14 +252,15 @@ QJsonObject summarize(Context& context, const QString& kind) {
   if (kind.startsWith("image_decode:"))
     return intakeDecodeSummary(context, kind.mid(13));
   static const QRegularExpression shape(QRegularExpression::anchoredPattern(
-      "(studio_palette|template|project|pose_set|pose_thumbnail:([0-9]{1,4})"
-      ")"));
+      "(studio_palette|pli_palette|template|project|pose_set|"
+      "pose_thumbnail:([0-9]{1,4}))"));
   const auto match = shape.match(kind);
   if (!match.hasMatch()) throw Error("rejected", "Unknown parse kind.");
   const TFilePath path(QDir(context.workspace())
                            .filePath("input." + extension(kind))
                            .toStdWString());
   if (kind == "studio_palette") return paletteSummary(path);
+  if (kind == "pli_palette") return pliPaletteSummary(path);
   if (kind == "template") return templateSummary(context, path);
   if (kind == "project") return projectSummary(path);
   const int thumbnail =

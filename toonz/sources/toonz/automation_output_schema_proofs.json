@@ -2499,6 +2499,19 @@
     "handler": null,
     "read": []
   },
+  "shared.consumers": {
+    "handler": "consumers",
+    "read": [
+      "file_kind",
+      "item_id",
+      "occurrences",
+      "palette_id",
+      "path",
+      "relationship",
+      "scope",
+      "style_ids"
+    ]
+  },
   "shared.roots": {
     "handler": "sharedRoots",
     "read": []
@@ -2523,6 +2536,24 @@
     "handler": "findPalette",
     "read": []
   },
+  "studio_palette.folder.create": {
+    "handler": "createFolder",
+    "read": [
+      "action",
+      "created",
+      "destination",
+      "file_revision",
+      "path",
+      "previous_file_revision",
+      "root"
+    ]
+  },
+  "studio_palette.import": {
+    "handler": "importPalette",
+    "read": [
+      "style_id"
+    ]
+  },
   "studio_palette.inspect": {
     "handler": "inspectPalette",
     "read": []
@@ -2530,6 +2561,12 @@
   "studio_palette.list": {
     "handler": "listPalettes",
     "read": []
+  },
+  "studio_palette.publish": {
+    "handler": "publishPalette",
+    "read": [
+      "style_id"
+    ]
   },
   "text.fonts": {
     "handler": "fonts",

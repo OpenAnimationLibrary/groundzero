@@ -268,9 +268,10 @@ TColorStyle* rebuiltStyle(const QJsonObject& summary) {
   return style;
 }
 
-// The source palette as the native loader made it: every style is a native
-// solid style (checked by the caller), so the summary holds all its state.
-TPaletteP rebuiltPalette(const QJsonObject& summary, const QString& name) {
+}  // namespace
+
+TPaletteP rebuildStudioPalette(const QJsonObject& summary,
+                               const QString& name) {
   TPaletteP palette(new TPalette);
   while (palette->getPageCount() > 0) palette->erasePage(0);
   const QJsonArray styles = summary.value("styles").toArray();
@@ -293,6 +294,8 @@ TPaletteP rebuiltPalette(const QJsonObject& summary, const QString& name) {
   palette->setPaletteName(name.toStdWString());
   return palette;
 }
+
+namespace {
 
 // The native state of one style that a load or link change can alter.
 QJsonObject styleState(const TColorStyle& style, int keys) {
@@ -332,6 +335,8 @@ bool documentStyleName(const QString& name) {
          !name.contains(QChar::Null);
 }
 
+}  // namespace
+
 void requireSourceStyles(const QJsonArray& styles, const QString& link) {
   if (styles.size() < 2)
     throw Error("unsupported_palette",
@@ -351,6 +356,8 @@ void requireSourceStyles(const QJsonArray& styles, const QString& link) {
                   "A linked style's original name cannot begin with @.");
   }
 }
+
+namespace {
 
 void requirePageNames(const QJsonArray& pages) {
   for (const QJsonValue& value : pages) {
@@ -514,7 +521,7 @@ QJsonObject loadStudioPalette(Context& context, const QJsonObject& params) {
   if (link == "on")
     requireUniqueSource(context, paletteId, source.role, source.path);
   const QString stem      = source.path.section('/', -1).chopped(4);
-  const TPaletteP rebuilt = rebuiltPalette(summary, stem);
+  const TPaletteP rebuilt = rebuildStudioPalette(summary, stem);
   LoadPlan plan = mode == "merge" ? mergePlan(target.palette, rebuilt)
                                   : replacePlan(target.palette, rebuilt);
   QJsonArray styleMap;

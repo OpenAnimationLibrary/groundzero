@@ -8718,6 +8718,94 @@
     "policy": "preserves",
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
    }
+  },
+  "studio_palette.publish": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_write_cases.py runs it",
+   "no_noop": "never overwrites; a repeat with on_collision reject is refused as already_exists",
+   "kind": "file",
+   "fixture": "pal_style",
+   "changes": "a new .tpl file in a granted studio palette root",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "root": "studio_palettes",
+      "folder": "",
+      "name": "Hero",
+      "on_collision": "reject"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "studio_palette.import": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_write_cases.py runs it",
+   "no_noop": "never overwrites; a repeat with on_collision reject is refused as already_exists",
+   "kind": "file",
+   "fixture": "scene",
+   "changes": "a new .tpl file in a granted studio palette root",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "reject": [
+    {
+     "args": {
+      "source_path": "${workspace}/absent.tpl",
+      "root": "studio_palettes",
+      "folder": "",
+      "name": "Hero",
+      "on_collision": "reject"
+     },
+     "code": "not_found"
+    }
+   ]
+  },
+  "studio_palette.folder.create": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_write_cases.py runs it",
+   "no_noop": "an existing folder returns created false; mcp_studio_write_cases.py checks it",
+   "kind": "file",
+   "fixture": "scene",
+   "changes": "a new folder in a granted studio palette root",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "reject": [
+    {
+     "args": {
+      "root": "studio_palettes",
+      "parent": "",
+      "name": "Props"
+     },
+     "code": "root_unavailable"
+    }
+   ]
   }
  },
  "known_violations": []

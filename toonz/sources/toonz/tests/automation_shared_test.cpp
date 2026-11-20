@@ -395,6 +395,7 @@ void runAutomationSharedTests(Context& context) {
   checkStudio(context, dispatcher);
   checkLibrary(context, dispatcher);
   runAutomationPaletteLinksTests(context);
+  runAutomationStudioWriteTests(context);
   std::cerr << "automation-shared-test: PASS\n";
 }
 

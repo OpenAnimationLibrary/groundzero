@@ -331,12 +331,18 @@ QJsonArray sharedOperations() {
   for (const QJsonValue& value : studioPaletteOperations())
     operations.append(value);
   for (const QJsonValue& value : libraryOperations()) operations.append(value);
+  for (const QJsonValue& value : studioWriteOperations())
+    operations.append(value);
   return operations;
 }
 
 QJsonValue executeShared(Context& context, const QString& method,
                          const QJsonObject& params) {
   if (method == "shared.roots") return sharedRoots(context);
+  if (method == "shared.consumers" || method == "studio_palette.publish" ||
+      method == "studio_palette.import" ||
+      method == "studio_palette.folder.create")
+    return executeStudioWrite(context, method, params);
   if (method.startsWith("studio_palette."))
     return executeStudioPalette(context, method, params);
   if (method.startsWith("library."))

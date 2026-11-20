@@ -323,7 +323,7 @@ QString domainToolset(const QString& name) {
       name == "object.rename" || name == "object.delete" ||
       name.startsWith("object.group") || name == "object.ungroup")
     return "rigging";
-  if (name == "shared.roots" || name.startsWith("studio_palette.") ||
+  if (name.startsWith("shared.") || name.startsWith("studio_palette.") ||
       name.startsWith("library.") || name == "palette.links" ||
       name == "palette.studio.load" || name.startsWith("palette.link.") ||
       name == "palette.reference_colors.apply")

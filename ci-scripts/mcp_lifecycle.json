@@ -1335,12 +1335,16 @@
       "studio_palette.find",
       "library.list",
       "library.inspect",
-      "library.thumbnail"
+      "library.thumbnail",
+      "shared.consumers"
      ]
     },
     "create": {
-     "disposition": "planned",
-     "outcome": "library.publish_and_insert"
+     "tools": [
+      "studio_palette.publish",
+      "studio_palette.import",
+      "studio_palette.folder.create"
+     ]
     },
     "modify": {
      "disposition": "planned",
@@ -1355,16 +1359,18 @@
      "reason": "shared items have no order"
     },
     "remove": {
-     "disposition": "restricted",
-     "reason": "shared roots are read-only to every tool"
+     "disposition": "planned",
+     "outcome": "library.publish_and_insert"
     },
     "persist": {
-     "disposition": "restricted",
-     "reason": "shared roots are read-only to every tool"
+     "tools": [
+      "studio_palette.publish"
+     ],
+     "evidence": "mcp_studio_write_cases.py"
     },
     "recover": {
-     "disposition": "restricted",
-     "reason": "shared roots are read-only to every tool"
+     "disposition": "planned",
+     "outcome": "library.publish_and_insert"
     }
    }
   },

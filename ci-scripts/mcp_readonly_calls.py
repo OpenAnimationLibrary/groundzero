@@ -597,6 +597,15 @@ def _studio_inspect(_f: Fixture) -> list[Call]:
     ]
 
 
+def _consumers(_f: Fixture) -> list[Call]:
+    palette = {"kind": "studio_palette", "palette_id": "1700000000_1234567890123456789"}
+    return [
+        Call("palette id", {"target": palette}),
+        Call("library item", {"target": {"kind": "library_item", "item_id": "rig-1"}}),
+        Call("both ids", {"target": {**palette, "item_id": "rig-1"}}, "invalid_params"),
+    ]
+
+
 def _studio_find(_f: Fixture) -> list[Call]:
     return [
         Call("two roots", {"palette_id": "1700000000_1234567890123456789"}),
@@ -953,6 +962,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "studio_palette.list": _studio_list,
     "studio_palette.inspect": _studio_inspect,
     "studio_palette.find": _studio_find,
+    "shared.consumers": _consumers,
     "library.list": _library_list,
     "library.inspect": _library_inspect,
     "library.thumbnail": _library_thumbnail,

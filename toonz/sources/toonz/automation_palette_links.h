@@ -5,6 +5,8 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
+#include "tpalette.h"
+
 class TColorStyle;
 
 namespace GroundzeroAutomation {
@@ -30,6 +32,20 @@ void validateStyleLinkProfile(const TColorStyle& style);
 // package manifest entry. Styles without a global name are left unchanged,
 // so manifests of earlier packages stay equal.
 QJsonObject withStyleLinkManifest(const TColorStyle& style, QJsonObject entry);
+
+// Rebuild a studio palette in the worker from the parse helper's summary, as
+// the native loader made it. Every style must be rebuildable (a native solid
+// style without other state); requireSourceStyles checks that.
+TPaletteP rebuildStudioPalette(const QJsonObject& summary, const QString& name);
+
+// Refuse a summary's styles unless every one is rebuildable and its name can
+// be kept in a level palette; with link other than none, no name may start
+// with @.
+//
+// Throws:
+//   Error: unsupported_palette when there is no style beyond style 0,
+//   unsupported_style with details.style_id and details.reason otherwise.
+void requireSourceStyles(const QJsonArray& styles, const QString& link);
 
 #ifdef BUILD_UI_PORT_TESTS
 void runAutomationPaletteLinksTests(Context& context);

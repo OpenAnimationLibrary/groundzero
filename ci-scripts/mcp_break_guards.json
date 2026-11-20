@@ -3108,5 +3108,70 @@
     ]
    }
   ]
+ },
+ {
+  "id": "studio-publish-rebinds-styles",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "find": "    style->setGlobalName(own.toStdWString());",
+  "replace": "",
+  "why": "A published or imported studio palette's styles name its own new id (D-LP-3).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_publish_rebinds_and_never_overwrites"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-write-takes-the-lock",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "find": "    if (create(holder)) return;",
+  "replace": "    m_held = false; return;",
+  "why": "Shared writes take the root's lock and honour another holder (D-LP-4).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_writes_need_the_write_grant_and_the_lock",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-write-needs-write-grant",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "find": "  if (!context.sharedRoots.value(role).writable)",
+  "replace": "  if (false)",
+  "why": "A shared root is written only with --shared-write.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_writes_need_the_write_grant_and_the_lock"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-write-collision-folds-case",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "find": "  if (!taken.contains(foldedName(stem + extension))) return stem;",
+  "replace": "  return stem;",
+  "why": "A new name never equals an existing one after case folding.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_publish_rebinds_and_never_overwrites"
+    ]
+   }
+  ]
  }
 ]

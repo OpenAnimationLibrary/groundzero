@@ -178,6 +178,11 @@ StudioPaletteSource readStudioPalette(Context& context, const QString& role,
 QJsonArray studioPaletteOperations();
 QJsonValue executeStudioPalette(Context& context, const QString& method,
                                 const QJsonObject& params);
+// shared.consumers and the additive studio palette writes (library-palettes
+// slice 3): studio_palette.publish, .import and .folder.create.
+QJsonArray studioWriteOperations();
+QJsonValue executeStudioWrite(Context& context, const QString& method,
+                              const QJsonObject& params);
 QJsonArray libraryOperations();
 QJsonValue executeLibrary(Context& context, const QString& method,
                           const QJsonObject& params);
@@ -190,6 +195,7 @@ QJsonValue executeShared(Context& context, const QString& method,
 
 #ifdef BUILD_UI_PORT_TESTS
 void runAutomationSharedTests(Context& context);
+void runAutomationStudioWriteTests(Context& context);
 #endif
 
 }  // namespace GroundzeroAutomation
