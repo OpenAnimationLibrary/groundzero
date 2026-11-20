@@ -89,7 +89,7 @@ void parserFailures() {
     expectError([&]() { parseMessage(input, maximumRequestBytes); },
                 "invalid_params");
   QByteArray deep("0");
-  for (int index = 0; index < 20; ++index) deep = "{\"x\":" + deep + "}";
+  for (int index = 0; index < 30; ++index) deep = "{\"x\":" + deep + "}";
   expectError([&]() { parseMessage(deep, maximumRequestBytes); },
               "invalid_params");
 }
@@ -190,6 +190,10 @@ void plainSchemaRoots() {
   qualified.sort();
   require(names == qualified && qualified.removeDuplicates() == 0,
           "The live catalog is not the qualified tool set");
+  // The hello that lists the catalog passes the frame parser's own limits.
+  const QJsonObject hello{{"tools", operations(true)}};
+  parseMessage(QJsonDocument(hello).toJson(QJsonDocument::Compact),
+               maximumResponseBytes);
   for (const QJsonValue& tool : tools) {
     const QJsonObject schema = tool.toObject().value("inputSchema").toObject();
     require(schema.value("type") == "object",

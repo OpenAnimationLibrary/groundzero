@@ -131,7 +131,7 @@ export function exactFields(value: Record<string, unknown>, fields: string[]): v
 }
 
 function checkDepth(value: unknown, depth: number): void {
-  if (depth > 16) throw new Error("Live JSON nesting exceeds 16 levels");
+  if (depth > 24) throw new Error("Live JSON nesting exceeds 24 levels");
   if (typeof value === "number" && !Number.isFinite(value)) {
     throw new Error("Live JSON contains a non-finite number");
   }

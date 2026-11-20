@@ -152,8 +152,8 @@ def validate_clients(sdk: dict[str, Any]) -> None:
     Args:
         sdk: Evidence written by the official SDK journey process.
     """
-    if sdk.get("clients") != 4 or sdk.get("clients_closed") != 4:
-        raise AssertionError("All four sequential SDK clients must close their transports")
+    if sdk.get("clients") != 5 or sdk.get("clients_closed") != 5:
+        raise AssertionError("All five sequential SDK clients must close their transports")
     if sdk.get("concurrent_clients") != 2:
         raise AssertionError("The live service must be exercised by two concurrent SDK clients")
     for key in (

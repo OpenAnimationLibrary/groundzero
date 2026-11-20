@@ -269,9 +269,11 @@ void readableCurveProfile(LiveSheetTest::Session& session) {
   for (const QJsonValue& target : snapshot.value("editable_targets").toArray())
     require(target["channel"].toString() != "y" || target["object_id"] != pegId,
             "A scalar target was offered on an ease curve");
+  // The core follows the detached cycle policy (stageChannelCyclePolicy): a
+  // base channel may cycle; its own scene test covers the path position.
   curve->enableCycle(true);
-  require(!session.inspect()["unsupported"].toArray().isEmpty(),
-          "A cycled curve kept the scene qualified");
+  require(session.inspect()["unsupported"].toArray().isEmpty(),
+          "A cycle on a base stage channel left the qualified profile");
   curve->enableCycle(false);
   curve->clearKeyframes();
 }
@@ -302,12 +304,14 @@ void admissionOrder(LiveSheetTest::Session& session) {
   LiveSheetTest::rootSheet()->getColumn(0)->setOpacity(255);
   auto* peg = LiveSheetTest::rootSheet()->getStageObjectTree()->getStageObject(
       TStageObjectId::PegbarId(0), false);
-  peg->getParam(TStageObject::T_X)->setValue(0, 1);
-  peg->getParam(TStageObject::T_X)->enableCycle(true);
+  // A cycle on the path position is outside the profile (the detached
+  // cycle policy); one on a base channel is not.
+  peg->getParam(TStageObject::T_Path)->setValue(0, 1);
+  peg->getParam(TStageObject::T_Path)->enableCycle(true);
   require(admit(anyWrite(session)) == "unsupported_target",
           "A scene outside the profile was admitted");
-  peg->getParam(TStageObject::T_X)->enableCycle(false);
-  peg->getParam(TStageObject::T_X)->clearKeyframes();
+  peg->getParam(TStageObject::T_Path)->enableCycle(false);
+  peg->getParam(TStageObject::T_Path)->clearKeyframes();
   require(admit(anyWrite(session), {"no_such_reason"}) == "native_error",
           "An unknown busy reason was accepted");
   require(LiveSheetTest::history() == before &&

@@ -256,7 +256,8 @@ void waitGraph(QMainWindow* window, const QString& directory) {
     }
     Client client(path);
     client.start();
-    require(client.waitSent(5000), "The wait-graph client did not send");
+    require(client.waitSent(5000),
+            ("The wait-graph client did not send: " + client.failure()).c_str());
     QThread::msleep(100);
     {
       Watchdog guard("Stop", 10000);

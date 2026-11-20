@@ -529,7 +529,12 @@ async function journey(context, report, slots) {
   await membershipRetirement(second, report, "fx-reinsert", (snapshot) =>
     blur(snapshot, "Live default blur"),
   );
-  await sheetJourney(journeyHelpers(report), first, second);
+  // The stage journey closed the first client; the domain journeys run with two again.
+  const partner = await connect(context, "domains");
+  slots.push(partner);
+  report.clients = slots.length;
+  await sheetJourney(journeyHelpers(report), partner, second);
+  await close(partner, report);
   await sceneRetirement(second, report);
   const before = (await phase("snapshot")).native;
   const stopped = (await phase("stop")).native;

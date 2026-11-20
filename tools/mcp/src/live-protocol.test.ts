@@ -13,7 +13,7 @@ test("counts request limits in serialized UTF-8 bytes and refuses non-finite val
 test("rejects malformed UTF-8 and excessive response nesting", () => {
   expect(() => decodeLiveJson(Buffer.from([0xff]))).toThrow();
   let nested: unknown = {};
-  for (let index = 0; index < 18; index += 1) nested = { nested };
+  for (let index = 0; index < 26; index += 1) nested = { nested };
   expect(() => decodeLiveJson(Buffer.from(JSON.stringify(nested)))).toThrow("nesting");
   expect(() => decodeLiveJson(Buffer.from('{"number":1e999}'))).toThrow("non-finite");
 });

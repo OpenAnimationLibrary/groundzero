@@ -339,7 +339,9 @@ QJsonObject parseMessage(const QByteArray& bytes, int maximumBytes) {
   const QJsonDocument document = QJsonDocument::fromJson(bytes, &error);
   if (error.error != QJsonParseError::NoError || !document.isObject())
     invalid("A live frame must contain exactly one valid JSON object.");
-  JsonShape(bytes, {16, true, liveAdvice}).validate();
+  // The hello carries every tool's input schema; the deepest (the cell
+  // tools' drawing runs) nests 17 levels inside it.
+  JsonShape(bytes, {24, true, liveAdvice}).validate();
   return document.object();
 }
 
