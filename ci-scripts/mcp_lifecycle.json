@@ -196,7 +196,8 @@
      "tools": [
       "level.settings.set",
       "level.rename",
-      "live.level.settings.set"
+      "live.level.settings.set",
+      "level.canvas.resize"
      ]
     },
     "duplicate": {
@@ -259,7 +260,11 @@
       "brush.stroke.range",
       "raster.patch",
       "drawing.renumber",
-      "vector.gap_tolerance.set"
+      "vector.gap_tolerance.set",
+      "drawing.merge",
+      "raster.fill",
+      "raster.area.clear",
+      "raster.area.copy"
      ]
     },
     "duplicate": {
@@ -268,8 +273,9 @@
      ]
     },
     "reorder": {
-     "disposition": "planned",
-     "outcome": "drawing.reorder_merge_replace"
+     "tools": [
+      "drawing.renumber"
+     ]
     },
     "remove": {
      "tools": [
@@ -1213,16 +1219,19 @@
       "vector.fill",
       "vector.opacity.set",
       "vector.opacity.profile.set",
-      "vector.stroke.edit"
+      "vector.stroke.edit",
+      "vector.role.set"
      ]
     },
     "duplicate": {
-     "disposition": "unsupported",
-     "reason": "no tool copies strokes between drawings"
+     "tools": [
+      "vector.strokes.copy"
+     ]
     },
     "reorder": {
      "tools": [
-      "vector.order.move"
+      "vector.order.move",
+      "vector.role.set"
      ]
     },
     "remove": {
@@ -1263,8 +1272,9 @@
      "reason": "a group is ungrouped and grouped again"
     },
     "duplicate": {
-     "disposition": "unsupported",
-     "reason": "no tool copies a group"
+     "tools": [
+      "vector.strokes.copy"
+     ]
     },
     "reorder": {
      "tools": [
@@ -1287,56 +1297,6 @@
       "scene.open"
      ],
      "evidence": "mcp_group_cases.py"
-    }
-   }
-  },
-  {
-   "id": "meta_object",
-   "name": "Assistant or replicator object of a META drawing",
-   "cells": {
-    "inspect": {
-     "tools": [
-      "assistants.inspect",
-      "assistants.types",
-      "assistants.preview"
-     ]
-    },
-    "create": {
-     "tools": [
-      "assistants.edit"
-     ]
-    },
-    "modify": {
-     "tools": [
-      "assistants.edit"
-     ]
-    },
-    "duplicate": {
-     "tools": [
-      "assistants.edit"
-     ]
-    },
-    "reorder": {
-     "tools": [
-      "assistants.edit"
-     ]
-    },
-    "remove": {
-     "tools": [
-      "assistants.edit"
-     ]
-    },
-    "persist": {
-     "tools": [
-      "scene.save_copy"
-     ],
-     "evidence": "mcp_meta_cases.py"
-    },
-    "recover": {
-     "tools": [
-      "scene.open"
-     ],
-     "evidence": "mcp_meta_cases.py"
     }
    }
   },
@@ -1547,223 +1507,52 @@
    }
   },
   {
-   "id": "vector_stroke",
-   "name": "Vector stroke",
+   "id": "meta_object",
+   "name": "Assistant or replicator object of a META drawing",
    "cells": {
     "inspect": {
      "tools": [
-      "vector.inspect",
-      "vector.select",
-      "vector.opacity.inspect"
+      "assistants.inspect",
+      "assistants.types",
+      "assistants.preview"
      ]
     },
     "create": {
      "tools": [
-      "vector.edit"
+      "assistants.edit"
      ]
     },
     "modify": {
      "tools": [
-      "vector.edit",
-      "vector.transform",
-      "vector.fill",
-      "vector.opacity.set",
-      "vector.opacity.profile.set",
-      "vector.role.set"
+      "assistants.edit"
      ]
     },
     "duplicate": {
      "tools": [
-      "vector.strokes.copy"
+      "assistants.edit"
      ]
     },
     "reorder": {
      "tools": [
-      "vector.order.move",
-      "vector.role.set"
+      "assistants.edit"
      ]
     },
     "remove": {
      "tools": [
-      "vector.edit"
+      "assistants.edit"
      ]
     },
     "persist": {
      "tools": [
       "scene.save_copy"
      ],
-     "evidence": "mcp_group_cases.py"
+     "evidence": "mcp_meta_cases.py"
     },
     "recover": {
      "tools": [
       "scene.open"
      ],
-     "evidence": "mcp_group_cases.py"
-    }
-   }
-  },
-  {
-   "id": "vector_group",
-   "name": "Vector stroke group",
-   "cells": {
-    "inspect": {
-     "tools": [
-      "vector.structure"
-     ]
-    },
-    "create": {
-     "tools": [
-      "vector.group.create"
-     ]
-    },
-    "modify": {
-     "disposition": "unsupported",
-     "reason": "a group is ungrouped and grouped again"
-    },
-    "duplicate": {
-     "tools": [
-      "vector.strokes.copy"
-     ]
-    },
-    "reorder": {
-     "tools": [
-      "vector.order.move"
-     ]
-    },
-    "remove": {
-     "tools": [
-      "vector.group.remove"
-     ]
-    },
-    "persist": {
-     "tools": [
-      "scene.save_copy"
-     ],
-     "evidence": "mcp_group_cases.py"
-    },
-    "recover": {
-     "tools": [
-      "scene.open"
-     ],
-     "evidence": "mcp_group_cases.py"
-    }
-   }
-  },
-  {
-   "id": "level",
-   "name": "Level",
-   "cells": {
-    "inspect": {
-     "tools": [
-      "level.inspect",
-      "scene.summary",
-      "intake.provenance"
-     ]
-    },
-    "create": {
-     "tools": [
-      "level.create",
-      "level.import",
-      "intake.import",
-      "live.intake.import"
-     ]
-    },
-    "modify": {
-     "tools": [
-      "level.settings.set",
-      "level.rename",
-      "live.level.settings.set",
-      "level.canvas.resize"
-     ]
-    },
-    "duplicate": {
-     "tools": [
-      "level.duplicate"
-     ]
-    },
-    "reorder": {
-     "disposition": "planned",
-     "outcome": "cast.organize_and_relink"
-    },
-    "remove": {
-     "tools": [
-      "level.remove"
-     ]
-    },
-    "persist": {
-     "tools": [
-      "scene.save_copy"
-     ],
-     "evidence": "mcp_acceptance.py"
-    },
-    "recover": {
-     "tools": [
-      "scene.open"
-     ],
-     "evidence": "mcp_acceptance.py"
-    }
-   }
-  },
-  {
-   "id": "drawing",
-   "name": "Drawing",
-   "cells": {
-    "inspect": {
-     "tools": [
-      "drawing.inspect",
-      "level.inspect",
-      "vector.inspect",
-      "raster.read_pixels"
-     ]
-    },
-    "create": {
-     "tools": [
-      "drawing.create",
-      "raster.import_png",
-      "vector.text.create"
-     ]
-    },
-    "modify": {
-     "tools": [
-      "vector.edit",
-      "vector.fill",
-      "vector.transform",
-      "vector.opacity.set",
-      "vector.opacity.profile.set",
-      "raster.patch",
-      "drawing.renumber",
-      "drawing.merge",
-      "raster.fill",
-      "raster.area.clear",
-      "raster.area.copy"
-     ]
-    },
-    "duplicate": {
-     "tools": [
-      "drawing.clone"
-     ]
-    },
-    "reorder": {
-     "tools": [
-      "drawing.renumber"
-     ]
-    },
-    "remove": {
-     "tools": [
-      "drawing.remove"
-     ]
-    },
-    "persist": {
-     "tools": [
-      "scene.save_copy"
-     ],
-     "evidence": "mcp_drawing_cases.py"
-    },
-    "recover": {
-     "tools": [
-      "scene.open"
-     ],
-     "evidence": "mcp_drawing_cases.py"
+     "evidence": "mcp_meta_cases.py"
     }
    }
   }

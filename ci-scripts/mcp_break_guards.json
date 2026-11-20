@@ -3197,7 +3197,7 @@
  },
  {
   "id": "brush-times-never-decrease",
-  "file": "toonz/sources/toonz/automation_brush.cpp",
+  "file": "toonz/sources/toonz/automation_brush_common.cpp",
   "find": "if (index > 0 && parsed.tMs < last)",
   "replace": "if (false)",
   "why": "A gesture whose sample times decrease is refused before any engine runs.",
@@ -3214,7 +3214,7 @@
  },
  {
   "id": "brush-pressure-input-is-all-or-none",
-  "file": "toonz/sources/toonz/automation_brush.cpp",
+  "file": "toonz/sources/toonz/automation_brush_common.cpp",
   "find": "if (sample.contains(\"pressure\") != pressure)",
   "replace": "if (false)",
   "why": "pressure_input samples needs pressure on every sample and none takes none.",

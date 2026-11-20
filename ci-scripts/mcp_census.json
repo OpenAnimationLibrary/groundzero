@@ -3069,18 +3069,6 @@
    }
   },
   {
-   "id": "vector.transform_drawing",
-   "domain": "Vector drawing",
-   "outcome": "Apply an affine transform to a whole drawing with an explicit thickness rule.",
-   "classification": "exposed",
-   "tools": [
-    "vector.transform"
-   ],
-   "disposition": {
-    "kind": "implemented"
-   }
-  },
-  {
    "id": "vector.edit_opacity",
    "domain": "Vector drawing",
    "outcome": "Read and set stroke opacity and opacity envelopes.",
@@ -3089,20 +3077,6 @@
     "vector.opacity.inspect",
     "vector.opacity.set",
     "vector.opacity.profile.set"
-   ],
-   "disposition": {
-    "kind": "implemented"
-   }
-  },
-  {
-   "id": "vector.groups_and_order",
-   "domain": "Vector drawing",
-   "outcome": "Group adjacent strokes, ungroup them and reorder strokes or groups.",
-   "classification": "exposed",
-   "tools": [
-    "vector.group.create",
-    "vector.group.remove",
-    "vector.order.move"
    ],
    "disposition": {
     "kind": "implemented"
