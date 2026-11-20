@@ -17,7 +17,9 @@ constexpr int MaxLevels    = 256;
 // Exposure runs of the whole root sheet: maximal holds of one drawing
 // (AM-LS-1; probe P-LS12 measured the inspection cost per run).
 constexpr int MaxExposureRuns = 1024;
-constexpr int MaxCurveKeys = 4096;
+// 3072 keeps the slowest scalar edit at every limit at once under 17 ms of
+// the 20 ms commit rule (AM-LC-1-5: 4096 left 16.9 ms, no margin).
+constexpr int MaxCurveKeys = 3072;
 // Parameters of the root graph's FX; stage curves are bounded by the stage
 // objects (MaxStageObjects * MaxStageChannels).
 constexpr int MaxFxParameters = 32 * MaxFxNodes;

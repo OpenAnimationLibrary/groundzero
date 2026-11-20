@@ -2,6 +2,7 @@
 
 #include "automation_live_core.h"
 #include "automation_live_limits.h"
+#include "automation_live_snapshot.h"
 
 #include "tdoublekeyframe.h"
 #include "tfxattributes.h"
@@ -40,13 +41,17 @@ QJsonObject colorRecord(const TPixel32& color) {
           {"a", int(color.m)}};
 }
 
-QJsonObject runRecord(SceneState& state, int start, int length,
-                      const TXshCell& cell) {
-  return {{"start", start},
-          {"length", length},
-          {"level_id", levelHandle(state, cell.m_level.getPointer())},
-          {"drawing_id", QJsonObject{{"number", cell.m_frameId.getNumber()},
-                                     {"suffix", cell.m_frameId.getLetter()}}}};
+void writeRun(SceneState& state, SnapshotWriter& writer, int start, int length,
+              const TXshCell& cell) {
+  writer.object(nullptr, [&]() {
+    writer.integer("start", start);
+    writer.integer("length", length);
+    writer.string("level_id", levelHandle(state, cell.m_level.getPointer()));
+    writer.object("drawing_id", [&]() {
+      writer.integer("number", cell.m_frameId.getNumber());
+      writer.string("suffix", cell.m_frameId.getLetter());
+    });
+  });
 }
 
 bool sameCell(const TXshCell& left, const TXshCell& right) {
@@ -54,17 +59,17 @@ bool sameCell(const TXshCell& left, const TXshCell& right) {
          left.m_frameId == right.m_frameId;
 }
 
-// AM-LS-1: maximal runs of one held cell; blank rows are not listed.
-QJsonArray exposureRuns(SceneState& state, TXshColumn* column,
-                        SnapshotReader& reader) {
+// AM-LS-1: maximal runs of one held cell; blank rows are not listed. Written
+// straight into the snapshot: a write's freshness check builds no JSON.
+void writeExposureRuns(SceneState& state, SnapshotWriter& writer,
+                       TXshColumn* column, SnapshotReader& reader) {
   auto* cells = column->getCellColumn();
-  if (!cells) return {};
+  if (!cells) return;
   int first = 0, last = -1;
   cells->getRange(first, last);
   if (first < 0 || last > LastRow)
     throw Error("resource_limit",
                 "A live column exposes rows past frame 999999.");
-  QJsonArray result;
   int start = first;
   TXshCell held;
   for (int row = first; row <= last + 1; ++row) {
@@ -76,12 +81,11 @@ QJsonArray exposureRuns(SceneState& state, TXshColumn* column,
         throw Error("resource_limit",
                     QString("Live inspection exceeds %1 exposure runs.")
                         .arg(MaxExposureRuns));
-      result.append(runRecord(state, start, row - start, held));
+      writeRun(state, writer, start, row - start, held);
     }
     held  = cell;
     start = row;
   }
-  return result;
 }
 
 QString columnKind(TXshColumn* column) {
@@ -134,30 +138,33 @@ bool readableKey(const TDoubleKeyframe& key) {
          key.m_expressionText.empty() && key.m_fileParams.m_path.isEmpty();
 }
 
-QJsonObject sheetColumnFields(SceneState& state, TXsheet& sheet, int index,
-                              SnapshotReader& reader) {
+void writeSheetColumnFields(SceneState& state, SnapshotWriter& writer,
+                            TXsheet& sheet, int index, SnapshotReader& reader) {
   TXshColumn* column = sheet.getColumn(index);
   // Reading never creates the column's stage object (a user scene can lack
   // one); the editor's default name stands in.
   TStageObject* object = sheet.getStageObjectTree()->getStageObject(
       TStageObjectId::ColumnId(index), false);
   TFx* fx = column->getFx();
-  return {{"exposures", exposureRuns(state, column, reader)},
-          {"name", object ? QString::fromStdString(object->getName()).left(4096)
-                          : QString("Col%1").arg(index + 1)},
-          {"kind", columnKind(column)},
-          {"camstand_visible", column->isCamstandVisible()},
-          {"preview_visible", column->isPreviewVisible()},
-          {"opacity", column->getOpacity() / 255.0},
-          {"color_filter_id", column->getColorFilterId()},
-          {"object_locked", object ? object->isLocked() : false},
-          {"group_stack", object ? groupStack(object->getGroupIdStack(),
-                                              object->getGroupNameStack())
-                                 : groupStack({}, {})},
-          {"fx_group_stack",
-           fx ? groupStack(fx->getAttributes()->getGroupIdStack(),
-                           fx->getAttributes()->getGroupNameStack())
-              : groupStack({}, {})}};
+  writer.array("exposures", [&]() {
+    writeExposureRuns(state, writer, column, reader);
+  });
+  writer.string("name",
+                object ? QString::fromStdString(object->getName()).left(4096)
+                       : QString("Col%1").arg(index + 1));
+  writer.string("kind", columnKind(column));
+  writer.boolean("camstand_visible", column->isCamstandVisible());
+  writer.boolean("preview_visible", column->isPreviewVisible());
+  writer.number("opacity", column->getOpacity() / 255.0);
+  writer.integer("color_filter_id", column->getColorFilterId());
+  writer.boolean("object_locked", object ? object->isLocked() : false);
+  writer.json("group_stack", object ? groupStack(object->getGroupIdStack(),
+                                                 object->getGroupNameStack())
+                                    : groupStack({}, {}));
+  writer.json("fx_group_stack",
+              fx ? groupStack(fx->getAttributes()->getGroupIdStack(),
+                              fx->getAttributes()->getGroupNameStack())
+                 : groupStack({}, {}));
 }
 
 QJsonObject sheetStageFields(TStageObject& object) {

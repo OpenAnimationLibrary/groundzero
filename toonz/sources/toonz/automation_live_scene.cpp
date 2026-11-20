@@ -650,10 +650,7 @@ void writeColumns(SceneState& state, SnapshotWriter& writer,
         writer.boolean("locked", column->isLocked());
         writer.boolean("visible", column->isPreviewVisible());
         // Exposure runs and the sheet domain's column fields (AM-LS-1).
-        const QJsonObject fields =
-            sheetColumnFields(state, *state.sheet, index, reader);
-        for (auto it = fields.begin(); it != fields.end(); ++it)
-          writer.json(it.key().toUtf8().constData(), it.value());
+        writeSheetColumnFields(state, writer, *state.sheet, index, reader);
       });
     }
   });

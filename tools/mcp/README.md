@@ -1829,6 +1829,35 @@ session ends. A route that processes events during a commit is refused (`gui_bus
 reason `event_loop_during_commit`). While the person is inside a sub-xsheet every live
 write is `gui_busy` (`sub_xsheet_open`).
 
+The live sheet tools are the detached tools of the same name run in the open editor, on its
+root sheet: cells (`live.cells.set`, `live.cells.insert`, `live.cells.remove`,
+`live.cells.replace`, `live.cells.retime`), columns (`live.column.create`,
+`live.column.move`, `live.column.update`, `live.column.delete`, `live.column.duplicate`),
+scene settings (`live.scene.settings`, `live.scene.output.set`), stage objects
+(`live.object.create`, `live.object.rename`, `live.object.parent`, `live.object.delete`,
+`live.object.group`, `live.object.pivot.set`, `live.object.handles.set`), cameras
+(`live.camera.create`, `live.camera.update`, `live.camera.select`, `live.camera.duplicate`,
+`live.camera.remove`) and curves (`live.animation.set_keys`, `live.animation.delete_keys`,
+`live.animation.move_keys`, `live.animation.duplicate_keys`,
+`live.animation.insert_breakdown`, `live.animation.set_cycle`). Each takes the detached
+tool's arguments without `document_id`, `expected_revision` and `sheet_path`, plus
+`instance_id`, `scene_epoch`, `operation_id` and the document's `expected_fingerprint`, with
+handles from `live.inspect`. It refuses what the detached tool refuses before anything
+changes, is one history step the person's Undo restores exactly, and leaves the saved scene
+equal to the detached tool's and to the editor's own command. The result adds `changed`,
+`undo_entry_added`, `before_fingerprint`, `after_fingerprint`, `observation_serial` and
+`history` to the detached result's fields, and `context_reset` when the edit removed what
+the person had current (a deleted pegbar, column or camera: the editor falls back as it
+does for its own command). The person's frame, selection and current column, object, level
+and effect are kept, following a target the edit renumbers. `live.inspect` lists exposures
+as runs (`start`, `length`, `level_id`, `drawing_id`; at most 1024 runs in the scene) and at
+most 3072 curve keys. `live.column.delete` deletes level columns only; `live.camera.duplicate`
+refuses a camera with offset layers; the curve tools address the base channels of root
+stage objects (no offset layers, weights or `path_position`). `live.scene.settings` and
+`live.scene.output.set` change what the detached tools of those names change. An edit the
+person is in the middle of (a drag in the Xsheet, the timeline, the schematic or the
+function editor, an open cell editor or settings window) is `gui_busy` with its `reasons`.
+
 The live FX tools are the detached FX tools of the same name run in the open editor:
 `live.fx.parameter.set`, `live.fx.parameter.set_key`, `live.fx.connect`,
 `live.fx.disconnect`, `live.fx.terminal.set`, `live.fx.create`, `live.fx.delete`,

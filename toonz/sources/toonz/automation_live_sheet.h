@@ -35,6 +35,7 @@ namespace GroundzeroAutomation {
 namespace Live {
 
 class SceneState;
+class SnapshotWriter;
 
 // --- Snapshot sections (R-S3; AM-LS-1, AM-LS-2),
 // automation_live_sheet_snapshot.cpp. The core's root snapshot calls these, so
@@ -50,8 +51,8 @@ struct SnapshotReader final {
 // (at most 1024 runs in the scene), name, kind, camstand_visible,
 // preview_visible, opacity, color_filter_id, object_locked, group_stack and
 // fx_group_stack.
-QJsonObject sheetColumnFields(SceneState& state, TXsheet& sheet, int index,
-                              SnapshotReader& reader);
+void writeSheetColumnFields(SceneState& state, SnapshotWriter& writer,
+                            TXsheet& sheet, int index, SnapshotReader& reader);
 // stage_objects[] fields: group_stack, cycle and, on a camera, the rest of
 // its TCamera (x_prevalence, interest_rect).
 QJsonObject sheetStageFields(TStageObject& object);

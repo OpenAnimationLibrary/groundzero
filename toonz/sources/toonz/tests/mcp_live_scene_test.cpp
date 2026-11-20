@@ -166,7 +166,7 @@ int sceneKeys() {
 constexpr int LimitRows = 64;
 
 // Every root limit reached at once: 64 columns with 1024 exposure runs, 256
-// levels, 128 stage objects, 4096 curve keys and 64 effect nodes.
+// levels, 128 stage objects, 3072 curve keys and 64 effect nodes.
 void buildSceneAtLimits() {
   for (int index = scene()->getLevelSet()->getLevelCount();
        index < Live::MaxLevels; ++index)
@@ -179,6 +179,9 @@ void buildSceneAtLimits() {
     for (int row = 0; row < rows; ++row)
       sheet()->setCell(row, column,
                        TXshCell(level, TFrameId(1 + (row / hold) % 2)));
+    // Every column's stage object counts against the object limit, keyed or
+    // not.
+    sheet()->getStageObject(TStageObjectId::ColumnId(column));
   }
   require(sheet()->getColumnCount() == Live::MaxRootColumns,
           "The limit scene does not have exactly the column limit");
@@ -291,17 +294,23 @@ void inspectAtDeclaredLimits() {
               inspected.value("document_fingerprint"),
           "A second inspection of an unchanged scene moved its fingerprint");
   const double digestMs    = fastestMs([&] { session.digest(); });
-  const QJsonObject target = cameraTarget(session.inspect());
-  QElapsedTimer timer;
-  timer.start();
-  const QJsonObject edited = session.editCameraX(target, 5);
-  const double editMs      = elapsedMs(timer);
-  require(edited.value("changed") == true,
-          "The scalar edit at the limits did not change the key");
+  // Five edits, each from a fresh read: the rule holds for the slowest.
+  double fastestEdit = 1e9, editMs = 0;
+  for (int value = 5; value < 10; ++value) {
+    const QJsonObject target = cameraTarget(session.inspect());
+    QElapsedTimer timer;
+    timer.start();
+    const QJsonObject edited = session.editCameraX(target, value);
+    const double elapsed     = elapsedMs(timer);
+    require(edited.value("changed") == true,
+            "The scalar edit at the limits did not change the key");
+    fastestEdit = std::min(fastestEdit, elapsed);
+    editMs      = std::max(editMs, elapsed);
+  }
   qInfo(
-      "live limits: inspect %.2f ms, fingerprint %.2f ms, edit %.2f ms, "
-      "inspection %d bytes",
-      inspectMs, digestMs, editMs,
+      "live limits: inspect %.2f ms, fingerprint %.2f ms, edit %.2f to %.2f "
+      "ms over five, inspection %d bytes",
+      inspectMs, digestMs, fastestEdit, editMs,
       int(QJsonDocument(inspected).toJson(QJsonDocument::Compact).size()));
   requireRefusalsPastLimits(session);
   // What each part of the scene costs the fingerprint, to say which limit

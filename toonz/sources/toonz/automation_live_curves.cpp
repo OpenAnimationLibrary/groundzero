@@ -1,3 +1,4 @@
+#include "automation_live_limits.h"
 #include "automation_live_sheet.h"
 
 #include "automation_animation_keys.h"
@@ -49,7 +50,6 @@ namespace {
 
 constexpr int MaxKeysPerCall    = 512;
 constexpr int MaxKeysPerCurve   = 1024;
-constexpr int MaxInspectedKeys  = 4096;
 constexpr int ResultListBytes   = 1536;
 constexpr unsigned CurveSignals = XsheetChanged | SceneDirty | ObjectChanged;
 const QString Domain            = "curves";
@@ -212,7 +212,7 @@ int keysIn(const QJsonValue& value) {
 }
 
 // D-LS-18: 1024 keys on the curve after the edit, and the scene still within
-// live.inspect's 4096 keys.
+// live.inspect's curve key limit.
 void requireRoom(const QJsonObject& before, const TDoubleParam& curve,
                  const TDoubleParam& after) {
   if (after.getKeyframeCount() > MaxKeysPerCurve)
@@ -220,9 +220,11 @@ void requireRoom(const QJsonObject& before, const TDoubleParam& curve,
                 "A live curve edit leaves at most 1024 keys on the curve.");
   const int total =
       keysIn(before) - curve.getKeyframeCount() + after.getKeyframeCount();
-  if (total > MaxInspectedKeys)
+  if (total > MaxCurveKeys)
     throw Error("resource_limit",
-                "A live curve edit leaves at most 4096 keys in the scene.");
+                QString("A live curve edit leaves at most %1 keys in the "
+                        "scene.")
+                    .arg(MaxCurveKeys));
 }
 
 // R-C3, the scope half: everything but the target curve and the dirty flag.
