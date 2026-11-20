@@ -23,13 +23,19 @@ INPUT_REFUSALS = {"invalid_asset", "asset_unavailable", "io_error"}
 
 
 def _hooked_worker(case: NativeAcceptance, swap: Path, target: Path, stage: str) -> None:
-    """Replace the case's worker with one that swaps `swap` for a link to `target` at `stage`."""
+    """Replace the case's worker with one that swaps `swap` for a link to `target` at `stage`.
+
+    The arguments stay on the case, so a tool that starts its own worker with shared roots
+    (mcp_file_tools._root_worker) is raced the same way.
+    """
+    arguments = ("--test-path-swap", str(swap), str(target), stage)
+    case.path_swap_arguments = arguments
     worker = Worker(
         case.executable,
         case.workspace,
         case.inputs,
         case.directory / f"race-{uuid.uuid4().hex[:6]}.stderr.log",
-        test_arguments=("--test-path-swap", str(swap), str(target), stage),
+        test_arguments=arguments,
     )
     case.addCleanup(worker.close)
     case.worker = worker

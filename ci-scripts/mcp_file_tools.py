@@ -22,8 +22,8 @@ from mcp_library_cases import _package_scene
 from mcp_lipsync_cases import Cue, tsv_file
 from mcp_png import write_fixture
 from mcp_scene_access_cases import project_xml
-from mcp_studio_palette_cases import shared_worker
 from mcp_vector_opacity_cases import _fixture as _vector_fixture
+from mcp_worker import Worker
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -70,11 +70,30 @@ def invoke(
     return response
 
 
+def _root_worker(case: NativeAcceptance, roots: dict[str, Path], write: tuple[str, ...]) -> Worker:
+    """A second worker with explicit shared roots, closed with the case.
+
+    It carries the race's --test-path-swap arguments when a race case armed them, so a tool that
+    needs a shared root is raced on the worker that calls it.
+    """
+    worker = Worker(
+        case.executable,
+        case.workspace,
+        case.inputs,
+        case.directory / f"file-roots-{uuid.uuid4().hex[:6]}.stderr.log",
+        shared_roots=roots,
+        shared_write=write,
+        test_arguments=getattr(case, "path_swap_arguments", ()),
+    )
+    case.addCleanup(worker.close)
+    return worker
+
+
 def _preset_root(case: NativeAcceptance) -> State:
     """A writable brush_presets root and a worker that may write it."""
     root = case.directory / f"file-presets-{case.operations}"
     root.mkdir()
-    worker = shared_worker(case, {"brush_presets": root}, ("brush_presets",))
+    worker = _root_worker(case, {"brush_presets": root}, ("brush_presets",))
     return {"worker": worker, "root": root}
 
 
@@ -105,7 +124,7 @@ def _library_root(case: NativeAcceptance) -> State:
     """A writable library root and a worker that may write it."""
     root = case.directory / f"file-library-{case.operations}"
     root.mkdir()
-    return {"worker": shared_worker(case, {"library": root}, ("library",)), "root": root}
+    return {"worker": _root_worker(case, {"library": root}, ("library",)), "root": root}
 
 
 def _write_library(case: NativeAcceptance, state: State, method: str, **params: Any) -> Any:
