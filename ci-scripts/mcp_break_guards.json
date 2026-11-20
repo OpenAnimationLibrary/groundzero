@@ -4929,5 +4929,21 @@
    }
   ],
   "native": true
+ },
+ {
+  "id": "group-write-stepwise-redo",
+  "file": "toonz/sources/toonz/automation_vector_groups.cpp",
+  "find": "    candidate = stepwiseRedo(reference, edit, structure);",
+  "replace": "    (void)0;",
+  "why": "A group write whose once-computed regions lose paint is redone with the native upkeep of every call (AM-NG-1-8).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]
