@@ -1,4 +1,5 @@
 #include "automation_drawing_common.h"
+#include "automation_palette_types.h"
 
 #include "tcolorstyles.h"
 #include "tpalette.h"
@@ -62,7 +63,13 @@ QJsonObject inspectPalette(Context&, Document& document,
   const int total  = palette->getStyleCount();
   const int end    = std::min(offset + limit, total);
   QJsonArray styles;
-  for (int id = offset; id < end; ++id) styles.append(styleJson(palette, id));
+  for (int id = offset; id < end; ++id) {
+    auto style = styleJson(palette, id);
+    const auto types = PaletteTypes::inspectFields(palette, id);
+    for (auto it = types.begin(); it != types.end(); ++it)
+      style.insert(it.key(), it.value());
+    styles.append(style);
+  }
   return {{"styles", styles},
           {"total", total},
           {"next_offset", end < total ? QJsonValue(end) : QJsonValue()},
@@ -443,7 +450,9 @@ void paletteCatalog(QJsonArray& tools) {
   properties.insert("limit", range(1, 128));
   tools.append(
       operation("palette.inspect",
-                "Read level palette styles and zero-based animation keys",
+                "Read level palette styles with their class (kind, native tag, "
+                "admission), typed parameters and colors, page membership and "
+                "zero-based animation keys",
                 properties, {"document_id", "level_id"}));
   properties = target(false);
   properties.insert("color", rgbaSchema());

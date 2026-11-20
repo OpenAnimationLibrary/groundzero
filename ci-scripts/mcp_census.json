@@ -1261,6 +1261,11 @@
    "toolset": "core",
    "writes": true
   },
+  "palette.style_types": {
+   "origin": "worker",
+   "toolset": "core",
+   "writes": false
+  },
   "palette.update_style": {
    "origin": "worker",
    "toolset": "core",
@@ -2983,11 +2988,12 @@
   {
    "id": "palette.read",
    "domain": "Raster artwork and palettes",
-   "outcome": "Read a level palette's styles, animation keys, pages and membership.",
+   "outcome": "Read a level palette's styles, animation keys, pages and membership, and the style classes a palette can hold.",
    "classification": "exposed",
    "tools": [
     "palette.inspect",
-    "palette.pages"
+    "palette.pages",
+    "palette.style_types"
    ],
    "disposition": {
     "kind": "implemented"

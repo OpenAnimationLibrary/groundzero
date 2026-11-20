@@ -2126,7 +2126,34 @@
   },
   "palette.inspect": {
     "handler": "inspectPalette",
-    "read": []
+    "read": [
+      "a",
+      "admission",
+      "animation",
+      "b",
+      "color",
+      "colors",
+      "editable",
+      "file_sha256",
+      "g",
+      "height",
+      "index",
+      "keyframes",
+      "kind",
+      "name",
+      "native_name",
+      "native_tag",
+      "paged",
+      "params",
+      "r",
+      "removed",
+      "style_id",
+      "tag",
+      "texture",
+      "type",
+      "value",
+      "width"
+    ]
   },
   "palette.page.create": {
     "handler": "createPage",
@@ -2155,6 +2182,16 @@
   "palette.style.move": {
     "handler": "moveStyle",
     "read": []
+  },
+  "palette.style_types": {
+    "handler": "styleTypes",
+    "read": [
+      "next_offset",
+      "profile",
+      "total",
+      "types",
+      "unregistered_tags_seen"
+    ]
   },
   "palette.update_style": {
     "handler": "updateStyle",

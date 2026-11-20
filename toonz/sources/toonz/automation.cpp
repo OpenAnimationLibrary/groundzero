@@ -83,6 +83,7 @@
 #include "automation_storyboard.h"
 #include "automation_lipsync.h"
 #include "automation_text.h"
+#include "automation_palette_types.h"
 #include "automation_vector_opacity.h"
 #include "automation_vector_regions.h"
 #include "automation_drawing_digest.h"
@@ -820,6 +821,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationPngAlphaTests(context); }},
       {"AutomationVectorOpacityTests",
        [&context] { runAutomationVectorOpacityTests(context); }},
+      {"AutomationPaletteTypesTests",
+       [&context] { runAutomationPaletteTypesTests(context); }},
       {"AutomationDrawingDigestTests",
        [&context] { runAutomationDrawingDigestTests(context); }},
       {"AutomationVectorRegionsTests",

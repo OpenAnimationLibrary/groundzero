@@ -49969,6 +49969,43 @@
               "required": [],
               "type": "object"
             },
+            "colors": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "a": {
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "b": {
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "g": {
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "r": {
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "r",
+                  "g",
+                  "b",
+                  "a"
+                ],
+                "type": "object"
+              },
+              "maxItems": 8,
+              "minItems": 0,
+              "type": "array"
+            },
             "editable": {
               "type": "boolean"
             },
@@ -49982,6 +50019,65 @@
               "minItems": 0,
               "type": "array"
             },
+            "kind": {
+              "enum": [
+                "solid",
+                "centerline",
+                "moving_solid",
+                "shadow",
+                "shadow2",
+                "rubber_fill",
+                "point_shadow_fill",
+                "dotted_fill",
+                "checked_fill",
+                "artistic_solid",
+                "chalk_fill",
+                "chess_fill",
+                "stripe_fill",
+                "circle_stripe_fill",
+                "mosaic_fill",
+                "patch_fill",
+                "linear_gradient",
+                "radial_gradient",
+                "fur",
+                "chain",
+                "spray",
+                "graphic_pen",
+                "dotted_line",
+                "rope",
+                "crystallize",
+                "braid",
+                "sketch",
+                "bubble",
+                "tissue",
+                "bicolor",
+                "normal",
+                "chalk",
+                "blend",
+                "twirl",
+                "saw_tooth",
+                "multi_line",
+                "zigzag",
+                "sin",
+                "frieze",
+                "dual_color",
+                "long_blend",
+                "matrioska",
+                "flow_line",
+                "texture",
+                "raster_pattern",
+                "vector_pattern",
+                "vector_brush",
+                "mypaint",
+                "airbrush_raster",
+                "no_color_raster",
+                "blend_raster",
+                "cleanup_color",
+                "cleanup_black",
+                "unregistered"
+              ],
+              "type": "string"
+            },
             "name": {
               "maxLength": 65536,
               "minLength": 0,
@@ -49992,20 +50088,131 @@
               "minimum": -1.7976931348623157e+308,
               "type": "number"
             },
+            "paged": {
+              "type": "boolean"
+            },
+            "params": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "index": {
+                    "maximum": 63,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "native_name": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "value": {
+                    "oneOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "maximum": 1000000000.0,
+                        "minimum": -1000000000.0,
+                        "type": "number"
+                      },
+                      {
+                        "maxLength": 128,
+                        "minLength": 0,
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "index",
+                  "native_name",
+                  "value"
+                ],
+                "type": "object"
+              },
+              "maxItems": 64,
+              "minItems": 0,
+              "type": "array"
+            },
+            "removed": {
+              "type": "boolean"
+            },
             "style_id": {
               "maximum": 1.7976931348623157e+308,
               "minimum": -1.7976931348623157e+308,
               "type": "number"
+            },
+            "texture": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "file_sha256": {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "height": {
+                      "maximum": 8192,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "width": {
+                      "maximum": 8192,
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "file_sha256",
+                    "width",
+                    "height"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "additionalProperties": false,
+              "properties": {
+                "admission": {
+                  "enum": [
+                    "admitted",
+                    "refused"
+                  ],
+                  "type": "string"
+                },
+                "tag": {
+                  "maximum": 100000,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "tag",
+                "admission"
+              ],
+              "type": "object"
             }
           },
           "required": [
             "animation",
-            "color",
+            "colors",
             "editable",
             "keyframes",
+            "kind",
             "name",
             "native_tag",
-            "style_id"
+            "paged",
+            "params",
+            "removed",
+            "style_id",
+            "texture",
+            "type"
           ],
           "type": "object"
         },
@@ -50653,6 +50860,356 @@
       "revision",
       "sharing",
       "style_count"
+    ],
+    "type": "object"
+  },
+  "palette.style_types": {
+    "additionalProperties": false,
+    "properties": {
+      "next_offset": {
+        "oneOf": [
+          {
+            "maximum": 256,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "profile": {
+        "const": "styles-v1"
+      },
+      "total": {
+        "maximum": 256,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "types": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "admission": {
+              "enum": [
+                "admitted",
+                "refused"
+              ],
+              "type": "string"
+            },
+            "category": {
+              "enum": [
+                "solid",
+                "region_procedural",
+                "stroke_procedural",
+                "gradient",
+                "texture",
+                "pattern",
+                "brush_resource",
+                "raster_special",
+                "cleanup"
+              ],
+              "type": "string"
+            },
+            "color_params": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "index": {
+                    "maximum": 7,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "native_name": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "index",
+                  "native_name"
+                ],
+                "type": "object"
+              },
+              "maxItems": 8,
+              "minItems": 0,
+              "type": "array"
+            },
+            "file_reference": {
+              "enum": [
+                "none",
+                "document_file",
+                "library_resource"
+              ],
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "solid",
+                "centerline",
+                "moving_solid",
+                "shadow",
+                "shadow2",
+                "rubber_fill",
+                "point_shadow_fill",
+                "dotted_fill",
+                "checked_fill",
+                "artistic_solid",
+                "chalk_fill",
+                "chess_fill",
+                "stripe_fill",
+                "circle_stripe_fill",
+                "mosaic_fill",
+                "patch_fill",
+                "linear_gradient",
+                "radial_gradient",
+                "fur",
+                "chain",
+                "spray",
+                "graphic_pen",
+                "dotted_line",
+                "rope",
+                "crystallize",
+                "braid",
+                "sketch",
+                "bubble",
+                "tissue",
+                "bicolor",
+                "normal",
+                "chalk",
+                "blend",
+                "twirl",
+                "saw_tooth",
+                "multi_line",
+                "zigzag",
+                "sin",
+                "frieze",
+                "dual_color",
+                "long_blend",
+                "matrioska",
+                "flow_line",
+                "texture",
+                "raster_pattern",
+                "vector_pattern",
+                "vector_brush",
+                "mypaint",
+                "airbrush_raster",
+                "no_color_raster",
+                "blend_raster",
+                "cleanup_color",
+                "cleanup_black",
+                "unregistered"
+              ],
+              "type": "string"
+            },
+            "obsolete_tags": {
+              "items": {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 8,
+              "minItems": 0,
+              "type": "array"
+            },
+            "palettes": {
+              "items": {
+                "enum": [
+                  "vector",
+                  "toonz_raster",
+                  "cleanup"
+                ],
+                "type": "string"
+              },
+              "maxItems": 3,
+              "minItems": 0,
+              "type": "array"
+            },
+            "params": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "default": {
+                    "oneOf": [
+                      {
+                        "oneOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "maximum": 1000000000.0,
+                            "minimum": -1000000000.0,
+                            "type": "number"
+                          },
+                          {
+                            "maxLength": 128,
+                            "minLength": 0,
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "index": {
+                    "maximum": 63,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "items": {
+                    "items": {
+                      "maxLength": 128,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    "maxItems": 64,
+                    "minItems": 0,
+                    "type": "array"
+                  },
+                  "maximum": {
+                    "oneOf": [
+                      {
+                        "maximum": 1000000000.0,
+                        "minimum": -1000000000.0,
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "minimum": {
+                    "oneOf": [
+                      {
+                        "maximum": 1000000000.0,
+                        "minimum": -1000000000.0,
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "native_name": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "bool",
+                      "int",
+                      "enum",
+                      "double",
+                      "file_path"
+                    ],
+                    "type": "string"
+                  },
+                  "writable": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "index",
+                  "native_name",
+                  "type",
+                  "minimum",
+                  "maximum",
+                  "items",
+                  "default",
+                  "writable"
+                ],
+                "type": "object"
+              },
+              "maxItems": 64,
+              "minItems": 0,
+              "type": "array"
+            },
+            "raster": {
+              "type": "boolean"
+            },
+            "refusal": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "library_resource",
+                    "reserved_brush_resources",
+                    "not_offered_by_editor",
+                    "cleanup_palette_only",
+                    "probe_failed",
+                    "not_in_profile"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "region": {
+              "type": "boolean"
+            },
+            "stroke": {
+              "type": "boolean"
+            },
+            "tag": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writer_tools": {
+              "items": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 4,
+              "minItems": 0,
+              "type": "array"
+            }
+          },
+          "required": [
+            "tag",
+            "kind",
+            "category",
+            "obsolete_tags",
+            "palettes",
+            "region",
+            "stroke",
+            "raster",
+            "file_reference",
+            "admission",
+            "refusal",
+            "params",
+            "color_params",
+            "writer_tools"
+          ],
+          "type": "object"
+        },
+        "maxItems": 128,
+        "minItems": 0,
+        "type": "array"
+      },
+      "unregistered_tags_seen": {
+        "items": {
+          "maximum": 100000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maxItems": 16,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "profile",
+      "types",
+      "total",
+      "next_offset",
+      "unregistered_tags_seen"
     ],
     "type": "object"
   },

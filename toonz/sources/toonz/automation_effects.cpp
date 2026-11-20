@@ -406,6 +406,7 @@ const QHash<QString, Declaration>& declarations() {
       {"palette.pages", {kInspect, {"unsupported_type"}}},
       {"palette.rename_style", {kEdit, {}}},
       {"palette.style.move", {kEdit, {}}},
+      {"palette.style_types", {kInspectWorker, {}}},
       {"palette.update_style", {kEdit, {}}},
       {"project.inspect", {kInspectWorker, {"not_found", "path_denied"}}},
       {"project.create",

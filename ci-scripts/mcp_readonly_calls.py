@@ -188,6 +188,16 @@ def _no_arguments(_f: Fixture) -> list[Call]:
     return [Call("no arguments", {})]
 
 
+def _style_types(_f: Fixture) -> list[Call]:
+    return [
+        Call("default page", {}),
+        Call("Toonz raster classes", {"palette": "toonz_raster", "limit": 4}),
+        Call("past the catalog", {"offset": 256}),
+        Call("zero limit", {"limit": 0}, SCHEMA),
+        Call("unknown palette kind", {"palette": "cleanup"}, SCHEMA),
+    ]
+
+
 def _capabilities(_f: Fixture) -> list[Call]:
     return [
         Call("default page", {}),
@@ -890,6 +900,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "animation.keys": _keys,
     "animation.sample": _sample,
     "fx.catalog": _no_arguments,
+    "palette.style_types": _style_types,
     "column.kinds": _no_arguments,
     "fx.graph": _per_document,
     "fx.graph.delta": _delta,

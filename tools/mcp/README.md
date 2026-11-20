@@ -754,6 +754,17 @@ Page names use 1–128 characters without NUL; vector page zero cannot begin wit
 `refimage`, which the native PLI reader reserves. Physical style deletion and
 unpaged styles are not supported.
 
+`palette.style_types` lists every color style class the build registers (no document
+needed): native tag, kind name, the palettes it suits, whether it refers to a file,
+typed parameters (index, untranslated native name, type, range, enum items, default,
+whether it is writable) and color parameters, and the profile `styles-v1` decision:
+`admitted`, or `refused` with a named `refusal` (`library_resource`,
+`reserved_brush_resources`, `not_offered_by_editor`, `cleanup_palette_only`,
+`not_in_profile`, `probe_failed`). A registered class the table does not know is
+counted in `unregistered_tags_seen`, never omitted silently. `palette.inspect` adds the
+same view to each style: `kind`, `type {tag, admission}`, current `params` and `colors`,
+`paged`, `removed` (an unpaged slot) and `texture`.
+
 The `rigging` toolset holds the hook, handle, pivot, offset-layer and rig tools below;
 the `object.parent`, `animation.*` and `drawing.*` behavior they rely on is in `core`.
 `rig.inspect` and `rig.evaluate` read the actual stage hierarchy: parents, handles,
@@ -2023,7 +2034,7 @@ exits, and a new instance requires fresh inspection. Use the editor's visible
 Every tool a session can advertise. Worker tools belong to the toolset named here;
 the adapter and the live editor bridge add the rest.
 
-- `core` toolset (131):
+- `core` toolset (132):
   `animation.channels`, `animation.copy_curve`, `animation.delete_keys`,
   `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.keys`,
   `animation.move_keys`, `animation.retime_curve`, `animation.sample`, `animation.set_cycle`,
@@ -2043,15 +2054,15 @@ the adapter and the live editor bridge add the rest.
   `operation.status`, `package.remove`, `palette.clone_style`, `palette.create_style`,
   `palette.inspect`, `palette.page.create`, `palette.page.move`, `palette.page.remove`,
   `palette.page.rename`, `palette.pages`, `palette.rename_style`, `palette.style.move`,
-  `palette.update_style`, `project.create`, `project.duplicate`, `project.inspect`,
-  `project.list`, `project.scenes`, `raster.export_png`, `raster.import_png`, `raster.patch`,
-  `raster.read_pixels`, `render.capabilities`, `render.preflight`, `render.preview`,
-  `render.submit`, `review.compare.submit`, `runtime.inspect`, `scene.check.submit`,
-  `scene.create`, `scene.dependencies`, `scene.discard`, `scene.import_editable`,
-  `scene.import_plan`, `scene.inventory`, `scene.open`, `scene.open_read_only`,
-  `scene.package_info`, `scene.save_copy`, `scene.save_preflight`, `scene.settings`,
-  `scene.source_status`, `scene.summary`, `scene.validate`, `text.fonts`, `tool.describe`,
-  `vector.edit`, `vector.export_svg`, `vector.fill`, `vector.group.create`,
+  `palette.style_types`, `palette.update_style`, `project.create`, `project.duplicate`,
+  `project.inspect`, `project.list`, `project.scenes`, `raster.export_png`, `raster.import_png`,
+  `raster.patch`, `raster.read_pixels`, `render.capabilities`, `render.preflight`,
+  `render.preview`, `render.submit`, `review.compare.submit`, `runtime.inspect`,
+  `scene.check.submit`, `scene.create`, `scene.dependencies`, `scene.discard`,
+  `scene.import_editable`, `scene.import_plan`, `scene.inventory`, `scene.open`,
+  `scene.open_read_only`, `scene.package_info`, `scene.save_copy`, `scene.save_preflight`,
+  `scene.settings`, `scene.source_status`, `scene.summary`, `scene.validate`, `text.fonts`,
+  `tool.describe`, `vector.edit`, `vector.export_svg`, `vector.fill`, `vector.group.create`,
   `vector.group.remove`, `vector.inspect`, `vector.opacity.inspect`,
   `vector.opacity.profile.set`, `vector.opacity.set`, `vector.order.move`, `vector.select`,
   `vector.structure`, `vector.text.create`, `vector.transform`

@@ -23,6 +23,7 @@
 #include "automation_shared.h"
 #include "automation_storyboard.h"
 #include "automation_lipsync.h"
+#include "automation_palette_types.h"
 #include "automation_runtime.h"
 
 #include "texception.h"
@@ -313,6 +314,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(fxRecipeOperations(), executeFx, "fx-finishing");
   add(fxGraphOperations(), executeFx, "fx-graph");
   add(drawingOperations(), executeDrawing, "core");
+  add(paletteTypeOperations(), executePaletteTypes, "core");
   add(vectorToolsetOperations(), executeDrawing, "vector");
   add(svgExportOperations(), executeSvgExport, "core");
   add(intakeOperations(), executeIntake, "intake");
