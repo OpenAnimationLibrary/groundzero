@@ -335,9 +335,11 @@ QString domainToolset(const QString& name) {
       "camera.list",      "camera.create",    "camera.duplicate",
       "camera.select",    "camera.remove",    "scene.properties.inspect",
       "scene.output.set", "scene.guides.set", "level.settings.set",
-      "level.rename",     "level.duplicate",  "level.remove"};
+      "level.rename",     "level.duplicate",  "level.remove",
+      "drawing.merge"};
   if (name.startsWith("cells.") || sheet.contains(name)) return "sheet";
   if (name.startsWith("intake.")) return "intake";
+  if (name == "raster.fill" || name.startsWith("raster.area.")) return "raster";
   return "core";
 }
 

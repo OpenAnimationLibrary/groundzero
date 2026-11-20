@@ -2259,8 +2259,16 @@
     "handler": "listScenes",
     "read": []
   },
+  "raster.area.clear": {
+    "handler": "clearRaster",
+    "read": []
+  },
   "raster.export_png": {
     "handler": "exportPng",
+    "read": []
+  },
+  "raster.fill": {
+    "handler": "fillRaster",
     "read": []
   },
   "raster.import_png": {

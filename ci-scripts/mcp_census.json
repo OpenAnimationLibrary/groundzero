@@ -76,6 +76,20 @@
    }
   },
   {
+   "id": "tlv",
+   "tokens": [
+    "TLV"
+   ],
+   "role": "storage of Toonz raster levels in saved packages; refused by image intake",
+   "state": "supported",
+   "evidence": {
+    "kind": "enum",
+    "tool": "level.create",
+    "property": "format",
+    "value": "toonzRaster"
+   }
+  },
+  {
    "id": "tnz",
    "tokens": [
     "TNZ"
@@ -1296,9 +1310,19 @@
    "toolset": "core",
    "writes": false
   },
+  "raster.area.clear": {
+   "origin": "worker",
+   "toolset": "raster",
+   "writes": true
+  },
   "raster.export_png": {
    "origin": "worker",
    "toolset": "core",
+   "writes": true
+  },
+  "raster.fill": {
+   "origin": "worker",
+   "toolset": "raster",
    "writes": true
   },
   "raster.import_png": {
@@ -3046,11 +3070,13 @@
    "id": "raster.tools_and_selections",
    "domain": "Raster artwork and palettes",
    "outcome": "Paint, erase, fill and transform raster areas with selections and masks.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "raster.area.clear",
+    "raster.fill"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
+    "kind": "implemented"
    }
   },
   {

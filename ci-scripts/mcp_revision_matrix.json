@@ -6798,6 +6798,218 @@
    ],
    "tool": "raster.patch"
   },
+  "raster.area.clear": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "pixels of a raster drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "raster.read_pixels",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "coordinate_space": "raster_pixels_lower_left",
+      "x": 0,
+      "y": 0,
+      "width": 2,
+      "height": 2
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "mask": {
+      "kind": "rect",
+      "rect": {
+       "x": 0,
+       "y": 0,
+       "width": 2,
+       "height": 2
+      }
+     },
+     "channels": "all"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "coordinate_space": "raster_pixels_lower_left",
+      "mask": {
+       "kind": "rect",
+       "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 2,
+        "height": 2
+       }
+      },
+      "channels": "paint_only"
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "mask": {
+      "kind": "polygon",
+      "points": [
+       {
+        "x": 0,
+        "y": 0
+       },
+       {
+        "x": 0.4,
+        "y": 0
+       },
+       {
+        "x": 0,
+        "y": 0.4
+       }
+      ]
+     },
+     "channels": "all"
+    },
+    "documented": "Stated: a mask that selects no pixel changes nothing."
+   }
+  },
+  "raster.fill": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "pixels of a raster drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "raster.read_pixels",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "coordinate_space": "raster_pixels_lower_left",
+      "x": 0,
+      "y": 0,
+      "width": 2,
+      "height": 2
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "mode": {
+      "kind": "point",
+      "x": 0,
+      "y": 0
+     },
+     "toonz_raster": null,
+     "rgba8": {
+      "color": {
+       "r": 10,
+       "g": 20,
+       "b": 30,
+       "a": 255
+      },
+      "fill_depth": 0,
+      "empty_only": false
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "coordinate_space": "raster_pixels_lower_left",
+      "mode": {
+       "kind": "point",
+       "x": 0,
+       "y": 0
+      },
+      "toonz_raster": null,
+      "rgba8": null
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "mode": {
+      "kind": "area",
+      "mask": {
+       "kind": "rect",
+       "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 2,
+        "height": 2
+       }
+      }
+     },
+     "toonz_raster": null,
+     "rgba8": {
+      "color": {
+       "r": 10,
+       "g": 20,
+       "b": 30,
+       "a": 255
+      },
+      "fill_depth": 0,
+      "empty_only": true
+     }
+    },
+    "documented": "Stated: a fill that changes no pixel returns changed false and keeps the revision."
+   }
+  },
   "render.preview": {
    "group": "render",
    "kind": "file",

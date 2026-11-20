@@ -255,7 +255,9 @@
       "vector.opacity.profile.set",
       "raster.patch",
       "drawing.renumber",
-      "drawing.merge"
+      "drawing.merge",
+      "raster.fill",
+      "raster.area.clear"
      ]
     },
     "duplicate": {

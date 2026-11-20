@@ -1040,6 +1040,24 @@ composited with the native premultiplied over; they have no plan (`plan`, `plan_
 `topology_digest` are null). Toonz raster is refused (`unsupported_type`, reason
 `toonz_raster_merge`), because the editor's Merge Tlv Levels renumbers and loses suffixes.
 
+The `raster` toolset edits rgba8 and Toonz raster drawings in place; every call is computed
+on a copy, publishes only when a pixel changes (`changed: false` keeps the revision) and
+returns `changed_rect`, `changed_pixels`, the `savebox` (computed for Toonz raster, the full
+raster for rgba8) and the `content_digest`. Masks select pixels by their centres: a `rect`,
+a `polygon` (even-odd, up to 1024 points) or, for Toonz raster, `styles` by `ink`, `paint`
+or `ink_or_paint`, optionally `within` a rectangle. `raster.fill` with `mode: point` runs
+the native flood fill: Toonz raster `target` `areas`, `lines` or `lines_and_areas` with
+`empty_only`, `fill_depth`, `prevailing` and `region_defined_by_paint` all given (paint
+prevails under the pure ink at the ends of each filled row, as in the editor; style 0
+fills areas only), rgba8 a straight `color` written premultiplied with `fill_depth` and
+`empty_only`. `mode: area` fills a mask: paint on every masked pixel that is not pure ink
+(`empty_only`: unpainted ones), ink on masked inked pixels, or the colour behind the masked
+rgba8 pixels. The options of the other format must be null (`invalid_params`, reason
+`options_format`). `raster.area.clear` clears a mask as the Selection tool's Delete does,
+by `channels`: `all`, or for Toonz raster `paint_only` or `ink_only` (ink 0, tone 255,
+paint kept). 16-bit and float rasters are `unsupported_precision`; a drawing a locked
+column shows is `locked`. Neither is a brush or eraser.
+
 `scene.save_copy` writes a new package directory containing `scene.tnz`, its
 artwork, and a hash manifest. It checks every saved drawing through the native
 reader and compares palette styles, pages, and keys before publishing. Existing
@@ -2100,6 +2118,8 @@ the adapter and the live editor bridge add the rest.
   `intake.import`, `intake.preflight`, `intake.provenance`
 - `lipsync` toolset (3):
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
+- `raster` toolset (2):
+  `raster.area.clear`, `raster.fill`
 - `rigging` toolset (18):
   `hook.delete`, `hook.inspect`, `hook.set`, `object.delete`, `object.duplicate`,
   `object.group`, `object.group.rename`, `object.groups`, `object.handles.set`,

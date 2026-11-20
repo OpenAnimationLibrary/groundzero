@@ -3156,5 +3156,53 @@
     ]
    }
   ]
+ },
+ {
+  "id": "raster-mask-pixel-centres",
+  "file": "toonz/sources/toonz/automation_raster.cpp",
+  "find": "    const double row = y + 0.5;",
+  "replace": "    const double row = y;",
+  "why": "Masks select pixels by their centres.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "raster-fill-written-premultiplied",
+  "file": "toonz/sources/toonz/automation_raster.cpp",
+  "find": "        raster->pixels(y)[x] = premultiplied;",
+  "replace": "        raster->pixels(y)[x] = raster->pixels(y)[x];",
+  "why": "A translucent rgba8 fill is stored premultiplied.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "raster_fill_and_clear_reopen_and_render_as_the_batch_renderer"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "raster-edit-locked",
+  "file": "toonz/sources/toonz/automation_raster.cpp",
+  "find": "  requireEditableUsage(document, scanLevelUsage(document, level, &one));\n",
+  "replace": "",
+  "why": "A drawing a locked column shows is not edited.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "raster_edit_refusals_change_nothing"
+    ]
+   }
+  ]
  }
 ]

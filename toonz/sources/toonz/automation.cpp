@@ -824,6 +824,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationDrawingDigestTests(context); }},
       {"AutomationVectorRegionsTests",
        [&context] { runAutomationVectorRegionsTests(context); }},
+      {"AutomationRasterTests",
+       [&context] { runAutomationRasterTests(context); }},
       {"AutomationAnimationTests", [] { runAutomationAnimationTests(); }},
       {"AutomationPathTests", [&context] { runAutomationPathTests(context); }},
       {"AutomationAudioTests",
