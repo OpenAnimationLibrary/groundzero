@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { handoffJourney } from "#fixtures/live-document";
 import { blurParameters, fxDependencies, fxGraph, fxRefusals } from "#fixtures/live-fx";
 import { verifyLiveSecurity } from "#fixtures/live-security";
 import { levelSettingsJourney } from "#fixtures/live-intake";
@@ -15,8 +16,8 @@ import { sheetJourney } from "#fixtures/live-sheet";
 import { liveEditorCatalog } from "#mcp/live-protocol";
 import { undoJourney } from "#fixtures/live-undo";
 
-// The exact catalog of an editor with no granted folder.
-const tools = liveEditorCatalog(false);
+// The exact catalog of an editor that granted a folder, as the journey's editor does.
+const tools = liveEditorCatalog(true);
 const pending = new Map();
 let sequence = 0;
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -48,12 +49,13 @@ function options() {
       executable: { type: "string" },
       adapter: { type: "string" },
       session: { type: "string" },
+      root: { type: "string" },
       evidence: { type: "string" },
     },
     strict: true,
     allowPositionals: false,
   });
-  for (const name of ["executable", "adapter", "session", "evidence"]) {
+  for (const name of ["executable", "adapter", "session", "root", "evidence"]) {
     assert(values[name] && isAbsolute(values[name]), `Fixture ${name} must be absolute`);
   }
   return values;
@@ -597,6 +599,7 @@ async function activeShutdown(context, report, slots, stoppedEdit) {
   const snapshot = await inspect(client, report);
   metadataPreserved(stoppedEdit.curve, stage(snapshot, "camera").curve, 10, stoppedEdit.value);
   await destructiveSceneReplacement(client, report);
+  report.handoff = await handoffJourney(journeyHelpers(report), context, client);
   const before = (await phase("snapshot")).native;
   assert.deepEqual((await phase("shutdown")).native, before);
   await failure(client, "live.status", {}, "LIVE_UNAVAILABLE", report);

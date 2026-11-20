@@ -51,6 +51,7 @@
 #include "toonz/tfxhandle.h"
 #include "toonz/tframehandle.h"
 #include "toonz/toonzscene.h"
+#include "toonz/tproject.h"
 #include "toonz/tscenehandle.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
@@ -183,6 +184,7 @@ class LiveFixture final : public QObject {
   QTimer m_deadline;
   QByteArray m_pending;
   QString m_session;
+  QString m_root;
   QString m_error;
   QJsonArray m_phases;
   QMetaObject::Connection m_historyStop;
@@ -236,6 +238,10 @@ public:
       const QJsonObject settings = readObject(fixturePath("config.json"));
       m_session = settings.value("session").toString();
       require(QFileInfo(m_session).isAbsolute(), "Live fixture grant path is not absolute");
+      m_root = settings.value("root").toString();
+      require(QFileInfo(m_root).isDir() &&
+                  QFileInfo(m_root).canonicalFilePath() == m_root,
+              "Live fixture granted folder is not a canonical folder");
       prepareMcpLivePrivateDirectory(QFileInfo(m_session).absolutePath());
       runNativeLiveLifecycleTests(m_window,
                                   QFileInfo(m_session).absolutePath());
@@ -346,7 +352,8 @@ private:
   void restart(const QString& mode, const QString& session) {
     if (m_live) m_live->stop();
     m_live.reset();
-    m_live = std::make_unique<LiveUi>(*qApp, *m_window, Options{mode, session});
+    m_live = std::make_unique<LiveUi>(*qApp, *m_window,
+                                      Options{mode, session, {m_root}});
     m_live->start();
     require(m_live->running(), "Production LiveUi did not start its service");
   }
@@ -355,8 +362,9 @@ private:
     m_client.setProgram(configuredFile(settings, "node"));
     m_client.setArguments({configuredFile(settings, "client"), "--executable",
                            QCoreApplication::applicationFilePath(), "--adapter",
-                           configuredFile(settings, "adapter"), "--session", m_session,
-                           "--evidence", fixturePath("")});
+                           configuredFile(settings, "adapter"), "--session",
+                           m_session, "--root", m_root, "--evidence",
+                           fixturePath("")});
     m_client.setStandardErrorFile(fixturePath("sdk.stderr.log"));
     connect(&m_client, &QProcess::readyReadStandardOutput, this,
             [this]() { guard([this]() { readPhases(); }); });
@@ -391,10 +399,65 @@ private:
     }
   }
 
-  void humanStageEdit() {
-    auto* parameter = m_peg->getParam(TStageObject::T_X);
+  static void moveKey(TDoubleParam* parameter) {
     KeyframeSetter edit(parameter, parameter->getClosestKeyframe(10));
     edit.setValue(parameter->getValue(10) + 0.25);
+  }
+
+  void humanStageEdit() { moveKey(m_peg->getParam(TStageObject::T_X)); }
+
+  // J16: the x curve of the current camera of the scene the editor shows
+  // now, which after the handoff is the opened package, not the fixture's.
+  static TDoubleParam* handoffCurve() {
+    ToonzScene* scene = TApp::instance()->getCurrentScene()->getScene();
+    require(scene, "The handoff has no current scene");
+    auto* tree = scene->getXsheet()->getStageObjectTree();
+    return tree->getStageObject(tree->getCurrentCameraId(), false)
+        ->getParam(TStageObject::T_X);
+  }
+
+  // The person keeps working in the opened scene: one key moves, with its
+  // own undo step, and the scene has unsaved changes.
+  static void handoffArtistEdit() {
+    moveKey(handoffCurve());
+    TApp::instance()->getCurrentScene()->setDirtyFlag(true);
+  }
+
+  // What the editor itself holds after a handoff step, read without the
+  // live service.
+  static QJsonObject handoffState() {
+    auto* handle      = TApp::instance()->getCurrentScene();
+    ToonzScene* scene = handle->getScene();
+    require(scene, "The handoff has no current scene");
+    const QString file =
+        scene->decodeFilePath(scene->getScenePath()).getQString();
+    QJsonArray keys;
+    TDoubleParam* curve = handoffCurve();
+    for (int index = 0; index < curve->getKeyframeCount(); ++index)
+      keys.append(QJsonArray{curve->getKeyframe(index).m_frame,
+                             curve->getKeyframe(index).m_value});
+    auto project = scene->getProject();
+    return {{"scene_file", QFileInfo(file).canonicalFilePath()},
+            {"untitled", scene->isUntitled()},
+            {"scene_sha256",
+             QFileInfo(file).isFile()
+                 ? QString::fromLatin1(
+                       QCryptographicHash::hash(readFile(file),
+                                                QCryptographicHash::Sha256)
+                           .toHex())
+                 : QString()},
+            {"project_current", project && project->isCurrent()},
+            {"dirty", handle->getDirtyFlag()},
+            {"history_count", TUndoManager::manager()->getHistoryCount()},
+            {"levels", scene->getLevelSet()->getLevelCount()},
+            {"columns", scene->getXsheet()->getColumnCount()},
+            {"camera_x_keys", keys}};
+  }
+
+  std::map<QString, std::function<void()>> handoffActions() {
+    return {{"handoff-open", []() {}},
+            {"handoff-artist-edit", []() { handoffArtistEdit(); }},
+            {"handoff-reinspect", []() {}}};
   }
 
   // A person's edit with an undo memory of zero trims every older entry.
@@ -587,6 +650,7 @@ private:
     const QString name = request.value("phase").toString();
     auto handlers      = actions();
     handlers.merge(busyActions());
+    handlers.merge(handoffActions());
     handlers.merge(liveSheetPhases());
     const auto found = handlers.find(name);
     require(found != handlers.end(), "Unknown fixed native live phase");
@@ -595,10 +659,13 @@ private:
                        {"native", nativeState()},
                        {"stop_during_history", m_historyStopObserved}};
     if (name == "security-files") result["files"] = createMcpLiveInsecureFiles(m_session);
+    if (name.startsWith("handoff-")) result["handoff"] = handoffState();
     if (m_live && m_live->service())
       result["instance_id"] =
           m_live->service()->panelState().value("instance_id");
-    m_phases.append(QJsonObject{{"phase", name}, {"native", result.value("native")}});
+    QJsonObject entry{{"phase", name}, {"native", result.value("native")}};
+    if (result.contains("handoff")) entry["handoff"] = result.value("handoff");
+    m_phases.append(entry);
     const QByteArray response =
         QJsonDocument(QJsonObject{{"id", request.value("id")}, {"result", result}})
             .toJson(QJsonDocument::Compact) +
