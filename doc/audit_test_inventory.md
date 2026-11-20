@@ -37,13 +37,19 @@ running after a failure.
 | CI diagnostic classification and API pagination | [test_ci_audit.py](../ci-scripts/tests/test_ci_audit.py), Python `unittest` discovery | Explicit Linux PR step with `-p test_ci_audit.py -v`; not a CTest target. |
 | Automatic-check budget and workflow parsing | [test_ci_budget.rb](../ci-scripts/tests/test_ci_budget.rb), Ruby Minitest | Explicit Linux PR step after the read-only budget checker; not a CTest target or a pre-commit test-suite invocation. |
 
-The required platform lists are in [Linux Build](../.github/workflows/workflow_linux.yml),
+[Linux Build](../.github/workflows/workflow_linux.yml),
 [MacOS Build](../.github/workflows/workflow_macos.yml), and
-[Windows Build](../.github/workflows/workflow_windows.yml).
+[Windows Build](../.github/workflows/workflow_windows.yml) run every registered test
+with the CTest label `regression`, and every registered `ui_` test in their UI step.
+A test is added by registering it with `LABELS regression`; a registered test that
+no step of these workflows runs is listed with its reason in
+[regression_exempt.txt](../ci-scripts/regression_exempt.txt), and
+[test_regression_registration.py](../ci-scripts/tests/test_regression_registration.py)
+fails for one that is neither.
 [run_regression_tests.py](../ci-scripts/run_regression_tests.py) enumerates CTest
-registrations first, fails for missing required names, and checks JUnit for
-missing, failed, or skipped cases. Keep these checks: a broad regex or successful
-build alone would not establish execution of the required fixtures.
+registrations first, fails when nothing is selected or an executable is missing, and
+checks JUnit for missing, failed, or skipped cases. Keep these checks: a broad regex or
+successful build alone would not establish execution of the required fixtures.
 
 The nightly/manual [Linux Tests](../.github/workflows/tests_linux.yml) workflow
 configures `BUILD_TESTS=ON` for Qt 5 and Qt 6 and runs all registered CTest cases.
@@ -211,21 +217,19 @@ state transitions and undo operations remain real.
 ## CI commands and outstanding qualification
 
 Run these only in configured CI builds, preserving the platform workflow's Qt,
-library-path, display, and debugger environment. The commands below are a focused
-subset; they do not replace the existing platform manifests.
+library-path, display, and debugger environment. The command below is the selection
+the platform workflows run; it does not replace their other steps.
 
 ```sh
 cd toonz/build
-python3 ../../ci-scripts/run_regression_tests.py \
-  deformer autopatchoutline tiio_psd ffmpeg_public \
-  externfx_process plugin_probe_single plugin_probe_empty
+python3 ../../ci-scripts/run_regression_tests.py --label regression
 ```
 
 Linux uses its Xvfb/software-GL wrapper. Windows uses `python` with
 `--config RelWithDebInfo`. Run the retained `tiio_ffmpeg` target on non-MSVC
 builds. Native task and undo cases require the existing platform
 `run_native_ui_test.py` step with its required-workflow flags; they are not covered
-by the subset above.
+by the command above.
 
 ```sh
 python3 -m unittest discover -s ci-scripts/tests -p test_ci_audit.py -v
