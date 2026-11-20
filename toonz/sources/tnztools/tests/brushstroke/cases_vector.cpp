@@ -1,6 +1,7 @@
 #include "cases.h"
 
 #include "tools/assistant.h"
+#include "tools/replicator.h"
 #include "tools/strokeselection.h"
 #include "tools/vectorbrushbuilder.h"
 #include "toonz/tcamera.h"
@@ -413,6 +414,9 @@ struct AloneVariant {
   const char* gesture;
   int smooth, fluidWidth;
   bool breakAngles;
+  // An assistant or a replicator: in a column of the scene for the tool,
+  // given as a drawing to the builder.
+  TMetaObjectP (*assistance)();
 };
 
 }  // namespace
@@ -430,14 +434,17 @@ void feed(TInputManager& manager, const Gesture& samples) {
 
 void checkVectorBuilderAlone(Fixture& f) {
   const AloneVariant variants[] = {
-      {"pressure", "curve", 0, 0, false},
-      {"smooth and fluid", "zigzag", 12, 50, true}};
+      {"pressure", "curve", 0, 0, false, nullptr},
+      {"smooth and fluid", "zigzag", 12, 50, true, nullptr},
+      {"line assistant", "line", 0, 0, false, &lineAssistant},
+      {"mirror replicator", "curve", 0, 0, false, &mirrorReplicator}};
   for (const AloneVariant& variant : variants) {
     f.begin();
     vectorBrush(f);
     f.setNumber("Smooth:", variant.smooth);
     f.setNumber("Fluid Width:", variant.fluidWidth);
     f.setBool("Break", variant.breakAngles);
+    if (variant.assistance) f.addMetaColumn({variant.assistance()});
     f.play(variant.gesture);
     Record tool;
     recordVector(tool, "drawing", f.image());
@@ -448,8 +455,20 @@ void checkVectorBuilderAlone(Fixture& f) {
     setup.pixelSize    = f.viewer.pixelSize;
     setup.cameraDpi    = f.app.scene.getScene()->getCurrentCamera()->getDpi().x;
     setup.smoothRadius = variant.smooth;
-    setup.assistants   = false;
+    setup.assistants   = variant.assistance != nullptr;
     setup.fluidWidth   = variant.fluidWidth;
+    std::shared_ptr<TModifierAssistants::FixedSource> assistance;
+    if (variant.assistance) {
+      TMetaImage* drawing = new TMetaImage;
+      {
+        TMetaImage::Writer writer(*drawing);
+        writer->push_back(variant.assistance());
+      }
+      assistance = std::make_shared<TModifierAssistants::FixedSource>();
+      assistance->sources.push_back({TImageP(drawing), TAffine()});
+      TReplicator::scanReplicators(assistance->sources, nullptr,
+                                   &setup.replicators, true);
+    }
     const Gesture& samples = f.gesture(variant.gesture);
 
     Record alone;
@@ -458,6 +477,7 @@ void checkVectorBuilderAlone(Fixture& f) {
       caller.point.minSize      = 2;
       caller.point.maxSize      = 6;
       caller.insert.breakAngles = variant.breakAngles;
+      caller.gesture.setAssistantSource(assistance);
       caller.gesture.setup(setup);
       feed(caller.gesture.manager(), samples);
       recordVector(alone, "drawing", caller.image);
