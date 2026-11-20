@@ -186,8 +186,14 @@ public:
     RasterStrokeGenerator m_rasterTrack(ras, ERASE, m_colorType, 0, m_points[0],
                                         m_selective, m_colorSelected, false,
                                         !m_isPencil);
-    m_rasterTrack.setPointsSequence(m_points);
-    m_rasterTrack.generateStroke(m_isPencil);
+    // The tool drew the stroke one piece per pointer position and never the
+    // half segment after the last of them. Drawing the whole sequence at once
+    // adds that half segment and joins the pieces differently.
+    m_rasterTrack.generateLastPieceOfStroke(m_isPencil);
+    for (size_t i = 2; i < m_points.size(); i += 2) {
+      m_rasterTrack.add(m_points[i]);
+      m_rasterTrack.generateLastPieceOfStroke(m_isPencil);
+    }
     image->setSavebox(image->getSavebox() +
                       m_rasterTrack.getBBox(m_rasterTrack.getPointsSequence()));
     ToolUtils::updateSaveBox();
