@@ -82,6 +82,21 @@ public:
     return Live::documentDigest(*m_state);
   }
 
+  Live::SceneState& state() {
+    epoch();
+    return *m_state;
+  }
+
+  // One domain write from a fresh read `inspected`.
+  QJsonObject write(const QString& method, const QJsonObject& inspected,
+                    QJsonObject fields) {
+    fields["instance_id"]          = instance;
+    fields["scene_epoch"]          = epoch();
+    fields["operation_id"]         = operation(++m_operations);
+    fields["expected_fingerprint"] = inspected.value("document_fingerprint");
+    return Live::runDomainTool(*m_state, method, fields);
+  }
+
   // live.animation.set_keys on the camera x key at frame 10.
   QJsonObject editCameraX(const QJsonObject& target, double value) {
     return Live::runDomainTool(
@@ -271,6 +286,150 @@ void requireRefusalsPastLimits(Session& session) {
       [&] { scene()->getLevelSet()->removeLevel(level); });
 }
 
+QString memberId(const QJsonObject& inspected, const char* section,
+                 const char* idField, const char* field, const QString& value) {
+  for (const QJsonValue& item : inspected.value(section).toArray())
+    if (item.toObject().value(field).toString() == value)
+      return item.toObject().value(idField).toString();
+  throw std::runtime_error(std::string("The limit scene has no ") + section +
+                           " member with " + field + " " + value.toStdString());
+}
+
+QJsonObject firstOf(const QJsonObject& inspected, const char* section) {
+  return inspected.value(section).toArray().at(0).toObject();
+}
+
+// One representative write of a live domain: its tool and, from a fresh
+// read and a round number that makes every call a change, its input.
+struct LimitWrite final {
+  const char* domain;
+  const char* method;
+  std::function<QJsonObject(const QJsonObject& inspected, int round)> fields;
+  // False for a write timed for the record only.
+  bool representative = true;
+};
+
+// One blank row before the first hold: every later cell of the column
+// moves, and the scene keeps exactly its exposure runs.
+QJsonObject cellsWrite(const QJsonObject& inspected, int) {
+  const QJsonValue column = firstOf(inspected, "columns").value("column_id");
+  return {
+      {"column_ids", QJsonArray{column}}, {"start_frame", 0}, {"length", 1}};
+}
+
+std::vector<LimitWrite> limitWrites() {
+  const auto camera = [](const QJsonObject& inspected) {
+    return memberId(inspected, "stage_objects", "object_id", "kind", "camera");
+  };
+  const auto pegbar = [](const QJsonObject& inspected) {
+    return memberId(inspected, "stage_objects", "object_id", "kind", "pegbar");
+  };
+  return {
+      {"curves", "live.animation.set_keys",
+       [camera](const QJsonObject& inspected, int round) {
+         const QJsonObject key{
+             {"frame", 10}, {"value", 5 + round}, {"interpolation", "linear"}};
+         return QJsonObject{{"object_id", camera(inspected)},
+                            {"channel", "x"},
+                            {"unit", "inch"},
+                            {"keys", QJsonArray{key}}};
+       }},
+      {"cells", "live.cells.insert", cellsWrite},
+      {"columns", "live.column.update",
+       [](const QJsonObject& inspected, int round) {
+         return QJsonObject{
+             {"column_id", firstOf(inspected, "columns").value("column_id")},
+             {"opacity", 0.25 + 0.125 * round}};
+       }},
+      {"settings", "live.scene.settings",
+       [](const QJsonObject&, int round) {
+         return QJsonObject{{"frame_rate", 25 + round}};
+       }},
+      {"settings (camera size)", "live.scene.settings",
+       [](const QJsonObject&, int round) {
+         return QJsonObject{{"width_px", 1280 + 2 * round},
+                            {"height_px", 720},
+                            {"width_in", 12.8},
+                            {"height_in", 7.2}};
+       }},
+      {"objects", "live.object.rename",
+       [pegbar](const QJsonObject& inspected, int round) {
+         return QJsonObject{{"object_id", pegbar(inspected)},
+                            {"name", QString("Limit peg %1").arg(round)}};
+       }},
+      {"cameras", "live.camera.update",
+       [camera](const QJsonObject& inspected, int round) {
+         return QJsonObject{{"camera_id", camera(inspected)},
+                            {"width_px", 800 + 2 * round}};
+       }},
+      {"intake", "live.level.settings.set",
+       [](const QJsonObject& inspected, int round) {
+         return QJsonObject{
+             {"level_id", firstOf(inspected, "levels").value("level_id")},
+             {"settings", QJsonObject{{"premultiply", round % 2 == 0}}}};
+       }},
+      {"fx", "live.fx.parameter.set",
+       [](const QJsonObject& inspected, int round) {
+         return QJsonObject{{"fx_id", memberId(inspected, "fx", "fx_id", "type",
+                                               "STD_blurFx")},
+                            {"parameter", "value"},
+                            {"value", 5 + round}};
+       }},
+      {"objects (removal)", "live.object.delete",
+       [pegbar](const QJsonObject& inspected, int) {
+         return QJsonObject{{"object_id", pegbar(inspected)},
+                            {"children_policy", "reattach_to_parent"},
+                            {"report_frames", QJsonArray{0}}};
+       },
+       false}};
+}
+
+// 15 percent under the 20 ms commit rule (R-C1).
+constexpr double WriteBudgetMs = 17;
+
+QJsonObject timedWrite(Session& session, const LimitWrite& write, int round,
+                       double& elapsed) {
+  const QJsonObject inspected = session.inspect();
+  const QJsonObject fields    = write.fields(inspected, round);
+  QElapsedTimer timer;
+  timer.start();
+  try {
+    const QJsonObject written = session.write(write.method, inspected, fields);
+    elapsed                   = elapsedMs(timer);
+    return written;
+  } catch (const Error& error) {
+    throw std::runtime_error(
+        std::string(write.method) + " at the limits was refused: " +
+        error.code.toStdString() + ": " + error.message.toStdString() + " " +
+        QJsonDocument(error.details)
+            .toJson(QJsonDocument::Compact)
+            .toStdString());
+  }
+}
+
+// Times one write of every domain three times, each from a fresh read, with
+// every declared limit reached at once; returns the slowest. The writes
+// timed for the record only are a separate pass: they leave the limits.
+double timeDomainWrites(Session& session, bool representative) {
+  double slowest = 0;
+  for (const LimitWrite& write : limitWrites()) {
+    if (write.representative != representative) continue;
+    double fastest = 1e9, worst = 0;
+    for (int round = 0; round < 3; ++round) {
+      double elapsed            = 0;
+      const QJsonObject written = timedWrite(session, write, round, elapsed);
+      require(written.value("changed") == true,
+              std::string(write.method) + " at the limits changed nothing");
+      fastest = std::min(fastest, elapsed);
+      worst   = std::max(worst, elapsed);
+    }
+    qInfo("live limits write: %s %s %.2f to %.2f ms over three", write.domain,
+          write.method, fastest, worst);
+    slowest = std::max(slowest, worst);
+  }
+  return slowest;
+}
+
 // AM-LC-1-2: a root scene at every declared limit can be inspected within
 // the inspection deadline, its document fingerprint is cheap, a key edit
 // (live.animation.set_keys) at the limits fits the commit-time rule, and one
@@ -294,25 +453,13 @@ void inspectAtDeclaredLimits() {
               inspected.value("document_fingerprint"),
           "A second inspection of an unchanged scene moved its fingerprint");
   const double digestMs    = fastestMs([&] { session.digest(); });
-  // Five edits, each from a fresh read: the rule holds for the slowest.
-  double fastestEdit = 1e9, editMs = 0;
-  for (int value = 5; value < 10; ++value) {
-    const QJsonObject target = cameraTarget(session.inspect());
-    QElapsedTimer timer;
-    timer.start();
-    const QJsonObject edited = session.editCameraX(target, value);
-    const double elapsed     = elapsedMs(timer);
-    require(edited.value("changed") == true,
-            "The key edit at the limits did not change the key");
-    fastestEdit = std::min(fastestEdit, elapsed);
-    editMs      = std::max(editMs, elapsed);
-  }
   qInfo(
-      "live limits: inspect %.2f ms, fingerprint %.2f ms, edit %.2f to %.2f "
-      "ms over five, inspection %d bytes",
-      inspectMs, digestMs, fastestEdit, editMs,
+      "live limits: inspect %.2f ms, fingerprint %.2f ms, inspection %d bytes",
+      inspectMs, digestMs,
       int(QJsonDocument(inspected).toJson(QJsonDocument::Compact).size()));
+  const double slowestWrite = timeDomainWrites(session, true);
   requireRefusalsPastLimits(session);
+  timeDomainWrites(session, false);
   // What each part of the scene costs the fingerprint, to say which limit
   // to lower if the edit is too slow.
   for (int column = 0; column < Live::MaxRootColumns; ++column)
@@ -328,9 +475,104 @@ void inspectAtDeclaredLimits() {
       "live limits: fingerprint without column keys %.2f ms, also without "
       "exposures %.2f ms",
       withoutKeys, withoutCells);
-  require(editMs <= 20,
-          "A key edit at the declared limits took more than 20 ms: " +
-              std::to_string(editMs));
+  require(slowestWrite <= WriteBudgetMs,
+          "A live write at the declared limits took more than 17 ms: " +
+              std::to_string(slowestWrite));
+}
+
+// The path of the scope check's refusal of `change` made between its two
+// reads, or "accepted". The change is undone before returning.
+QString scopeRefusal(
+    Session& session, const Live::EditScope& scope,
+    const std::function<void()>& change, const std::function<void()>& restore,
+    const std::function<QJsonObject(QJsonObject)>& outside = {}) {
+  QString path = "accepted";
+  {
+    Live::ScopeCheck check(session.state(), scope);
+    change();
+    try {
+      check.verify(outside);
+    } catch (const Error& error) {
+      require(
+          error.code == "native_error",
+          "A scope refusal is not native_error: " + error.code.toStdString());
+      path = error.details.value("path").toString();
+    }
+  }
+  restore();
+  return path;
+}
+
+void requirePath(const QString& path, const QString& expected,
+                 const char* what) {
+  require(path == expected, std::string(what) + ": " + path.toStdString() +
+                                " instead of " + expected.toStdString());
+}
+
+// R-C3, the scope half, in the core for every domain: a change to a section
+// or member the edit did not declare is refused by name, a change inside
+// the declared scope passes, and a part declared with a filter is compared
+// outside what the filter removes.
+void scopeCheckCatchesUndeclared() {
+  Session session;
+  const QJsonObject inspected = session.inspect();
+  const QString camera =
+      memberId(inspected, "stage_objects", "object_id", "kind", "camera");
+  TStageObject* cameraObject =
+      tree()->getStageObject(tree()->getCurrentCameraId(), false);
+  TStageObject* table = tree()->getStageObject(TStageObjectId::TableId, true);
+  const QString tableId =
+      memberId(inspected, "stage_objects", "object_id", "name",
+               QString::fromStdString(table->getName()));
+  const std::string cameraName = cameraObject->getName();
+  const std::string tableName  = table->getName();
+  const auto renameCamera      = [&] { cameraObject->setName("Scope camera"); };
+  const auto restoreCamera     = [&] { cameraObject->setName(cameraName); };
+  const auto renameTable       = [&] { table->setName("Scope table"); };
+  const auto restoreTable      = [&] { table->setName(tableName); };
+
+  Live::EditScope levelsOnly;
+  levelsOnly.sections = {"levels"};
+  requirePath(scopeRefusal(session, levelsOnly, renameCamera, restoreCamera),
+              "stage_objects",
+              "A change to an undeclared section was not refused");
+
+  Live::EditScope cameraOnly;
+  cameraOnly.members["stage_objects"] = {camera};
+  requirePath(scopeRefusal(session, cameraOnly, renameCamera, restoreCamera),
+              "accepted", "A change to the declared member was refused");
+  requirePath(scopeRefusal(session, cameraOnly, renameTable, restoreTable),
+              "stage_objects[" + tableId + "]",
+              "A change to an undeclared member was not refused");
+
+  Live::EditScope cameraPart;
+  cameraPart.partMembers["stage_objects"] = {camera};
+  const auto withoutName                  = [](QJsonObject view) {
+    QJsonArray objects;
+    for (const QJsonValue& value : view.value("stage_objects").toArray()) {
+      QJsonObject object = value.toObject();
+      object.remove("name");
+      objects.append(object);
+    }
+    view["stage_objects"] = objects;
+    return view;
+  };
+  requirePath(scopeRefusal(session, cameraPart, renameCamera, restoreCamera,
+                           withoutName),
+              "accepted", "A change the filter removes was refused");
+  requirePath(scopeRefusal(session, cameraPart, renameCamera, restoreCamera),
+              ".stage_objects[0].name",
+              "A change outside the declared part was not refused");
+
+  bool refused = false;
+  try {
+    Live::ScopeCheck::verifyAfter(session.state(), levelsOnly);
+  } catch (const Error& error) {
+    refused = error.code == "native_error";
+  }
+  require(refused,
+          "A scope check after the edit ran without a read from "
+          "before it");
 }
 
 // P-LC-7, COV-05 F4: the editor creates stage objects lazily, for an existing
@@ -465,6 +707,7 @@ void runNativeLiveSceneTests() {
   named("compactCurvesStayCovered", compactCurvesStayCovered);
   named("lazyStageObjectsKeepDocument", lazyStageObjectsKeepDocument);
   named("cyclesFollowTheDetachedPolicy", cyclesFollowTheDetachedPolicy);
+  named("scopeCheckCatchesUndeclared", scopeCheckCatchesUndeclared);
   named("inspectAtDeclaredLimits", inspectAtDeclaredLimits);
   TUndoManager::manager()->reset();
 }

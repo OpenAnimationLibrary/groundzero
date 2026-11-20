@@ -11,6 +11,9 @@
 #include "automation_live.h"
 #include "toonz/tstageobjectid.h"
 
+#include <QMap>
+#include <QSet>
+
 #include <functional>
 #include <map>
 #include <memory>
@@ -81,9 +84,52 @@ QString documentDigest(SceneState& state);
 // earlier read: to name what a change that must not touch the document did.
 QJsonObject documentParts(SceneState& state);
 QStringList documentDifferences(SceneState& state, const QJsonObject& before);
-// The current qualified root snapshot (what live.inspect reports, without
-// targets).
-QJsonObject snapshotValue(SceneState& state);
+
+// R-C3, the scope half, for every domain. What an edit declares it may
+// change, by snapshot section (scene, levels, columns, stage_objects, fx,
+// scene_properties, camera_roles) and, in levels, columns, stage_objects and
+// fx, by member (its live handle).
+struct EditScope final {
+  // Sections and members the edit may change in any way.
+  QSet<QString> sections;
+  QMap<QString, QSet<QString>> members;
+  // Sections and members it may change in part: what live.inspect shows of
+  // them, before and after, goes through verify()'s `outside`, which removes
+  // the part the edit may change.
+  QSet<QString> partSections;
+  QMap<QString, QSet<QString>> partMembers;
+  // A marked part that may change in every member of a section: a curve's
+  // "display_unit" in stage_objects, which follows the output camera's dpi.
+  QMap<QString, QString> markedParts;
+};
+
+// Constructed after the admission and before the commit, it keeps the
+// document as the freshness check read it and the view of the declared
+// parts. verify(), after the native calls and the edit's notifications,
+// reads every section again and throws native_error when a section or
+// member the edit did not declare differs, or when the declared parts differ
+// outside what `outside` removes. Only the declared parts are built as JSON;
+// everything else is compared as digested bytes. The call's
+// after-fingerprint (documentFingerprint) reuses verify()'s read.
+class ScopeCheck final {
+public:
+  ScopeCheck(SceneState& state, EditScope scope);
+  ~ScopeCheck();
+  // Curve keys in the whole snapshot before the edit, a shared curve counted
+  // once per owner record, as live.inspect's key limit counts them.
+  int curveKeys() const;
+  // A member the edit created: it may differ in any way.
+  void allowMember(const QString& section, const QString& id);
+  void verify(const std::function<QJsonObject(QJsonObject)>& outside = nullptr);
+  // For an edit that declares only whole sections and members: one call
+  // after the commit and its notifications, against the read of this call's
+  // freshness check (native_error without one).
+  static void verifyAfter(SceneState& state, const EditScope& scope);
+
+private:
+  struct Impl;
+  std::unique_ptr<Impl> m_impl;
+};
 
 // R-X2, COV-05 #4: run a native route that needs a current selection with a
 // private one, then restore the person's selection. Must be called inside a

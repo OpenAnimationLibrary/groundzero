@@ -319,6 +319,27 @@ QJsonObject outsideScope(QJsonObject snapshot, const Scope& scope) {
   return snapshot;
 }
 
+// What the core is told before the commit: the scene record and the linked
+// objects in part (outsideScope() leaves out what may change), the roles and
+// the edit's own objects whole.
+EditScope declared(const Scope& scope) {
+  EditScope result;
+  result.partSections.insert("scene");
+  if (scope.roles) result.sections.insert("camera_roles");
+  if (!scope.objects.isEmpty()) result.members["stage_objects"] = scope.objects;
+  if (!scope.links.isEmpty()) result.partMembers["stage_objects"] = scope.links;
+  return result;
+}
+
+// After the commit and its notifications; `scope` may name objects the edit
+// created.
+void verifyScope(ScopeCheck& check, const Scope& scope) {
+  for (const QString& object : scope.objects)
+    check.allowMember("stage_objects", object);
+  check.verify(
+      [&](QJsonObject value) { return outsideScope(std::move(value), scope); });
+}
+
 // R-C3, the result half: the scene holds what the detached plan asked for.
 void requirePlanned(bool holds) {
   if (!holds)
@@ -354,7 +375,7 @@ SheetOutcome applyCreate(SceneState& state, const QJsonObject& params) {
   LiveCameras stage(state);
   const CameraCreatePlan plan = planCameraCreate(stage, params);
   requireObjectRoom(stage);
-  const QJsonObject before = snapshotValue(state);
+  ScopeCheck check(state, declared(Scope()));
   TXsheet* sheet           = rootSheet(state);
   TStageObject* created    = nullptr;
   const QJsonObject history =
@@ -367,10 +388,8 @@ SheetOutcome applyCreate(SceneState& state, const QJsonObject& params) {
   requirePlanned(created->getName() == plan.name.toStdString() &&
                  sameValues(*created->getCamera(), plan.values));
   const Scope scope = objectScope(state, created);
-  requireOutsideUnchanged(before, snapshotValue(state), [&](QJsonObject value) {
-    return outsideScope(std::move(value), scope);
-  });
   notifySheet(sceneOf(state), sheet, CameraSignals);
+  verifyScope(check, scope);
   return {history, [created](SceneState& after) {
             LiveCameras described(after);
             return QJsonObject{{"camera", cameraRecord(described, created)}};
@@ -388,10 +407,10 @@ SheetOutcome applyUpdate(SceneState& state, const QJsonObject& params) {
     return record;
   };
   if (!plan.changed) return {unchangedHistory(state), describe};
-  const QJsonObject before = snapshotValue(state);
-  TXsheet* sheet           = rootSheet(state);
-  Scope scope              = objectScope(state, camera);
+  TXsheet* sheet     = rootSheet(state);
+  Scope scope        = objectScope(state, camera);
   scope.outputCamera = stage.tree().getCurrentCameraId() == camera->getId();
+  ScopeCheck check(state, declared(scope));
   auto undo = std::make_unique<LiveCameraUndo>(sceneOf(state), sheet, camera);
   const QJsonObject history =
       commitUndo(state, label(params, "Update camera"), [&]() {
@@ -402,10 +421,8 @@ SheetOutcome applyUpdate(SceneState& state, const QJsonObject& params) {
   requirePlanned(camera->getName() == plan.name &&
                  sameValues(*camera->getCamera(), plan.values) &&
                  camera->getCamera()->getInterestRect() == plan.interest);
-  requireOutsideUnchanged(before, snapshotValue(state), [&](QJsonObject value) {
-    return outsideScope(std::move(value), scope);
-  });
   notifySheet(sceneOf(state), sheet, CameraSignals);
+  verifyScope(check, scope);
   return {history, describe};
 }
 
@@ -418,7 +435,7 @@ SheetOutcome applyDuplicate(SceneState& state, const QJsonObject& params) {
                 "offset layers with camera.duplicate.",
                 {{"reason", "offset_layers"}});
   requireObjectRoom(stage);
-  const QJsonObject before = snapshotValue(state);
+  ScopeCheck check(state, declared(Scope()));
   TXsheet* sheet           = rootSheet(state);
   TStageObject* copy       = nullptr;
   const QJsonObject history =
@@ -432,10 +449,8 @@ SheetOutcome applyDuplicate(SceneState& state, const QJsonObject& params) {
                  copy->getCamera()->getRes() ==
                      plan.source->getCamera()->getRes());
   const Scope scope = objectScope(state, copy);
-  requireOutsideUnchanged(before, snapshotValue(state), [&](QJsonObject value) {
-    return outsideScope(std::move(value), scope);
-  });
   notifySheet(sceneOf(state), sheet, CameraSignals);
+  verifyScope(check, scope);
   return {history, [plan, copy](SceneState& after) {
             LiveCameras described(after);
             return describeCameraDuplicate(described, plan, copy);
@@ -450,8 +465,10 @@ SheetOutcome applySelect(SceneState& state, const QJsonObject& params) {
     return cameraRoles(described);
   };
   if (!plan.changed) return {unchangedHistory(state), describe};
-  const QJsonObject before = snapshotValue(state);
-  TXsheet* sheet           = rootSheet(state);
+  Scope scope;
+  scope.roles = true;
+  ScopeCheck check(state, declared(scope));
+  TXsheet* sheet = rootSheet(state);
   auto undo = std::make_unique<LiveCameraRolesUndo>(sceneOf(state), sheet);
   const QJsonObject history =
       commitUndo(state, label(params, "Select camera"), [&]() {
@@ -463,24 +480,20 @@ SheetOutcome applySelect(SceneState& state, const QJsonObject& params) {
   requirePlanned(
       (!plan.output || stage.tree().getCurrentCameraId() == id) &&
       (!plan.preview || stage.tree().getCurrentPreviewCameraId() == id));
-  Scope scope;
-  scope.roles = true;
-  requireOutsideUnchanged(before, snapshotValue(state), [&](QJsonObject value) {
-    return outsideScope(std::move(value), scope);
-  });
   notifySheet(sceneOf(state), sheet, CameraSignals);
+  verifyScope(check, scope);
   return {history, describe};
 }
 
 SheetOutcome applyRemove(SceneState& state, const QJsonObject& params) {
   LiveCameras stage(state);
   const CameraRemovePlan plan = planCameraRemove(stage, params);
-  const QJsonObject before    = snapshotValue(state);
   TXsheet* sheet              = rootSheet(state);
   Scope scope                 = objectScope(state, plan.camera);
   scope.roles                 = true;
   for (TStageObject* child : plan.children)
     scope.links.insert(objectHandle(state, child));
+  ScopeCheck check(state, declared(scope));
   const int cameras = int(stageCameras(stage.tree()).size());
   auto undo = std::make_unique<LiveCameraRemoveUndo>(sceneOf(state), sheet);
   int renumbered = 0;
@@ -500,10 +513,8 @@ SheetOutcome applyRemove(SceneState& state, const QJsonObject& params) {
       (!plan.output || tree.getCurrentCameraId() == plan.output->getId()) &&
       (!plan.preview ||
        tree.getCurrentPreviewCameraId() == plan.preview->getId()));
-  requireOutsideUnchanged(before, snapshotValue(state), [&](QJsonObject value) {
-    return outsideScope(std::move(value), scope);
-  });
   notifySheet(sceneOf(state), sheet, CameraSignals);
+  verifyScope(check, scope);
   return {history,
           [plan, renumbered](SceneState& after) {
             LiveCameras described(after);

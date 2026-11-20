@@ -334,9 +334,19 @@ QJsonObject receipt(SceneState& state, const QJsonObject& params,
                     const QJsonObject& history,
                     const std::function<QJsonObject()>& fields,
                     FxGraphChange* change, const Names* names) {
+  const bool added = history.value("entries_added").toInt() > 0;
+  // R-C3, the scope half: an FX edit changes the fx section; a generator
+  // also has its column and that column's stage object.
+  if (added) {
+    const QString method = params.value("method").toString();
+    EditScope scope;
+    scope.sections = {"fx"};
+    if (method == "live.fx.create" || method == "live.fx.delete")
+      scope.sections += QSet<QString>{"columns", "stage_objects"};
+    ScopeCheck::verifyAfter(state, scope);
+  }
   refreshScene(state);
   QJsonObject result           = fields();
-  const bool added             = history.value("entries_added").toInt() > 0;
   result["changed"]            = added;
   result["undo_entry_added"]   = added;
   result["before_fingerprint"] = params.value("expected_fingerprint");

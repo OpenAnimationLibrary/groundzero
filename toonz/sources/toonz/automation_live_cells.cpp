@@ -203,9 +203,6 @@ void requireLiveBounds(const std::vector<const CellPlan*>& changed) {
 
 // R-C3: outside the changed columns' exposures the scene is as it was.
 QJsonObject outsideCells(QJsonObject snapshot, const QSet<QString>& columns) {
-  QJsonObject scene = snapshot.value("scene").toObject();
-  scene.remove("dirty");
-  snapshot["scene"] = scene;
   QJsonArray kept;
   for (const QJsonValue& value : snapshot.value("columns").toArray()) {
     QJsonObject column = value.toObject();
@@ -232,9 +229,12 @@ SheetOutcome applyCells(SceneState& state, const QString& method,
   const QJsonObject fields = describeCellCall(call);
   const auto describe      = [fields](SceneState&) { return fields; };
   if (changed.empty()) return {unchangedHistory(state), describe};
-  const QJsonObject before = snapshotValue(state);
-  TXsheet* sheet           = rootSheet(state);
-  auto undo = std::make_unique<LiveCellsUndo>(sceneOf(state), sheet);
+  // R-C3: only the changed columns, and of them only their exposures.
+  EditScope declared;
+  declared.partMembers["columns"] = changedIds;
+  ScopeCheck scope(state, declared);
+  TXsheet* sheet = rootSheet(state);
+  auto undo      = std::make_unique<LiveCellsUndo>(sceneOf(state), sheet);
   for (const CellPlan* plan : changed) undo->addPlan(*plan);
   const ContextRemap rows = shiftedRows(method, params);
   undo->setRows(rows.rowsAt, rows.rowsDelta);
@@ -249,13 +249,10 @@ SheetOutcome applyCells(SceneState& state, const QString& method,
         undo->captureAfter();
         return std::unique_ptr<LiveUndo>(std::move(undo));
       });
-  // Checked before the notification: the editor answers it by creating any
-  // missing column stage objects, which is not this edit's change.
-  requireOutsideUnchanged(
-      before, snapshotValue(state), [&](QJsonObject snapshot) {
-        return outsideCells(std::move(snapshot), changedIds);
-      });
   notifySheet(sceneOf(state), sheet, FrameCount | XsheetChanged | SceneDirty);
+  scope.verify([&](QJsonObject snapshot) {
+    return outsideCells(std::move(snapshot), changedIds);
+  });
   return {history, describe, reset};
 }
 

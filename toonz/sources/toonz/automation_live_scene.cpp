@@ -97,12 +97,23 @@ void point(SnapshotWriter& writer, const char* key, const TPointD& value) {
   });
 }
 
+// One member of a snapshot section and where its digested bytes start.
+struct MemberRecord final {
+  QString id;
+  int start;
+};
+
 struct ReadBudget final {
   QElapsedTimer timer;
   int parameters = 0;
   int keys       = 0;
   std::map<TParam*, int> owners;
   QJsonArray reasons;
+  // The members of the section being written (a level, column, stage object
+  // or FX each) and where each one's bytes start; with `only`, the members
+  // to write.
+  std::vector<MemberRecord> members;
+  const QSet<QString>* only = nullptr;
   int deadline;
   int calls = 0;
   explicit ReadBudget(int milliseconds = FingerprintDeadlineMs)
@@ -117,6 +128,12 @@ struct ReadBudget final {
                   QString("Live inspection exceeded its %1 ms traversal "
                           "budget.")
                       .arg(deadline));
+  }
+  // Whether to write this member; records where its bytes start.
+  bool member(const QString& id, const SnapshotWriter& writer) {
+    if (only && !only->contains(id)) return false;
+    members.push_back({id, writer.bytes().size()});
+    return true;
   }
   void unsupported(const QString& reason) {
     if (!reasons.contains(reason)) {
@@ -160,12 +177,17 @@ void writeKey(SnapshotWriter& writer, const TDoubleKeyframe& key,
 }
 
 void writeDisplayUnit(SnapshotWriter& writer, TDoubleParam* curve) {
-  writer.object("display_unit", [&]() {
-    if (!curve->getMeasure() || !curve->getMeasure()->getCurrentUnit()) return;
-    const auto* unit = curve->getMeasure()->getCurrentUnit();
-    writer.string("name", text(unit->getDefaultExtension()));
-    writer.number("zero", finite(unit->convertTo(0)));
-    writer.number("one", finite(unit->convertTo(1)));
+  // Marked: a length unit follows the output camera's dpi, so a camera
+  // edit changes it on every curve (EditScope::markedParts).
+  writer.marked("display_unit", [&]() {
+    writer.object("display_unit", [&]() {
+      if (!curve->getMeasure() || !curve->getMeasure()->getCurrentUnit())
+        return;
+      const auto* unit = curve->getMeasure()->getCurrentUnit();
+      writer.string("name", text(unit->getDefaultExtension()));
+      writer.number("zero", finite(unit->convertTo(0)));
+      writer.number("one", finite(unit->convertTo(1)));
+    });
   });
 }
 
@@ -277,6 +299,15 @@ struct IssuedFingerprint final {
   QString content;
 };
 
+// A section's digested bytes as last read, with their digest: a section
+// whose bytes did not change is not hashed again.
+struct DigestedSection final {
+  QByteArray bytes;
+  QString digest;
+};
+
+struct Snapshot;
+
 class SceneState final {
 public:
   QString instance;
@@ -309,6 +340,15 @@ public:
   quint64 nextParameter = 0;
   std::map<QString, IssuedFingerprint> fingerprints;
   QJsonArray reasons;
+  std::map<QString, DigestedSection> digested;
+  // The snapshot a write's freshness check read, for the scope check of the
+  // same call, and the one its scope check read after the edit, for the
+  // call's after-fingerprint while no handle retired and no native
+  // membership moved since (`verifiedAt`).
+  std::shared_ptr<Snapshot> admitted;
+  std::shared_ptr<Snapshot> verified;
+  QString verifiedAt;
+  quint64 retirements = 0;
 
   explicit SceneState(QString id)
       : instance(std::move(id)), owned(std::make_shared<OwnedEntries>()) {}
@@ -321,6 +361,9 @@ public:
     levels.clear();
     columns.clear();
     observed.clear();
+    admitted.reset();
+    verified.reset();
+    ++retirements;
     // R-S4: the budget bounds the handles that exist, not those retired.
     issued = 0;
     ++serial;
@@ -367,6 +410,11 @@ QString generations(SceneState& state) {
     parts.append(QString::number(qulonglong(value)));
   }
   return parts.join(':');
+}
+
+// Moves when a handle retires or a native membership generation moves.
+QString scopeStamp(SceneState& state) {
+  return QString::number(state.retirements) + "/" + generations(state);
 }
 
 // A stage object belongs to the document unless it is the object of a column
@@ -569,7 +617,7 @@ void writeScene(SceneState& state, SnapshotWriter& writer) {
                                     ->getOutputProperties()
                                     ->getFrameRate()));
     writer.object("camera", [&]() {
-      writer.string("object_id", state.objectId(object));
+      writer.handle("object_id", object, state.objectId(object));
       writeCameraSize(writer, object->getCamera());
     });
   });
@@ -584,6 +632,7 @@ void writeLevels(SceneState& state, SnapshotWriter& writer,
     for (int index = 0; index < levels->getLevelCount(); ++index) {
       budget.check();
       auto* level    = levels->getLevel(index);
+      if (!budget.member(state.levelId(level), writer)) continue;
       const int type = level->getType();
       const bool supported =
           type == PLI_XSHLEVEL || type == TZP_XSHLEVEL || type == OVL_XSHLEVEL;
@@ -591,7 +640,7 @@ void writeLevels(SceneState& state, SnapshotWriter& writer,
         budget.unsupported(
             "The root scene contains an unsupported level type.");
       writer.object(nullptr, [&]() {
-        writer.string("level_id", state.levelId(level));
+        writer.handle("level_id", level, state.levelId(level));
         writer.string("name", text(level->getName()));
         writer.integer("native_type", type);
         writer.integer("drawing_count", level->getFrameCount());
@@ -619,11 +668,12 @@ void writeColumns(SceneState& state, SnapshotWriter& writer,
       budget.check();
       auto* column = state.sheet->getColumn(index);
       if (!column) continue;
+      if (!budget.member(state.columnId(column), writer)) continue;
       if (!column->getLevelColumn() && !column->getZeraryFxColumn())
         budget.unsupported("A root column has an unsupported native type.");
       writer.object(nullptr, [&]() {
         writer.integer("index", index);
-        writer.string("column_id", state.columnId(column));
+        writer.handle("column_id", column, state.columnId(column));
         writer.boolean("locked", column->isLocked());
         writer.boolean("visible", column->isPreviewVisible());
         // Exposure runs and the sheet domain's column fields (AM-LS-1).
@@ -702,10 +752,10 @@ void writeStage(SceneState& state, SnapshotWriter& writer, TStageObject* object,
                        : id.isPegbar() ? "pegbar"
                                        : "other";
   writer.object(nullptr, [&]() {
-    writer.string("object_id", state.objectId(object));
+    writer.handle("object_id", object, state.objectId(object));
     writer.string("kind", kind);
     writer.string("name", text(object->getName()));
-    writer.string("parent_id", state.objectId(parent));
+    writer.handle("parent_id", parent, state.objectId(parent));
     writer.boolean("locked", object->isLocked());
     writer.object("camera", [&]() {
       if (object->getCamera()) writeCameraSize(writer, object->getCamera());
@@ -737,6 +787,7 @@ void writeStages(SceneState& state, SnapshotWriter& writer,
   writer.array("stage_objects", [&]() {
     for (auto* object : objects) {
       budget.check();
+      if (!budget.member(state.objectId(object), writer)) continue;
       writeStage(state, writer, object, budget);
     }
   });
@@ -841,7 +892,7 @@ void writePorts(SceneState& state, SnapshotWriter& writer, TFx* fx,
                     "An FX port refers outside the root graph.");
       writer.object(nullptr, [&]() {
         writer.string("name", text(fx->getInputPortName(index)));
-        writer.string("source_fx_id", state.fxId(source));
+        writer.handle("source_fx_id", source, state.fxId(source));
       });
     }
   });
@@ -867,8 +918,8 @@ void writeFx(SceneState& state, SnapshotWriter& writer, TFx* fx,
     budget.unsupported(
         "The root graph contains an unsupported global FX control.");
   writer.object(nullptr, [&]() {
-    writer.string("fx_id", state.fxId(fx));
-    writer.string("native_identity", state.nativeFxId(native));
+    writer.handle("fx_id", fx, state.fxId(fx));
+    writer.handle("native_identity", native, state.nativeFxId(native));
     writer.string("type", text(native->getFxType()));
     writer.string("name", text(native->getName()));
     writer.boolean("supported", supported);
@@ -892,19 +943,26 @@ void writeEffects(SceneState& state, SnapshotWriter& writer,
   writer.array("fx", [&]() {
     for (auto* fx : members) {
       budget.check();
+      if (!budget.member(state.fxId(fx), writer)) continue;
       writeFx(state, writer, fx, budget, members);
     }
   });
 }
 
-// What one section of the snapshot contributed, so an edit can re-read only
-// the section it changed (R-C3: its declared scope).
+}  // namespace
+
+// What one section of the snapshot contributed: its digest and budget, and
+// its digested bytes with where each member's start, so the scope check can
+// compare a section, or one member of it, before and after an edit (R-C3).
 struct SectionRecord final {
   QString digest;
   std::map<TParam*, int> owners;
   QJsonArray reasons;
   int parameters = 0;
   int keys       = 0;
+  QByteArray bytes;
+  std::vector<MemberRecord> members;
+  std::vector<SnapshotWriter::Mark> marks;
 };
 
 struct Snapshot final {
@@ -919,6 +977,8 @@ struct Snapshot final {
   QString metadataDigest;
   QString contentDigest;
 };
+
+namespace {
 
 QString parameterIdentities(SceneState& state, const Snapshot& data) {
   std::vector<std::pair<quint64, int>> identities;
@@ -989,44 +1049,160 @@ void writeSection(SceneState& state, const QString& name,
   writeEffects(state, writer, budget);
 }
 
-// The whole snapshot, or with `reuse` and `only` the snapshot after an edit
-// whose declared scope is that one section: the other sections are taken
-// from `reuse`, read before the edit in the same commit.
-Snapshot snapshot(SceneState& state, SnapshotWriter::Mode mode,
-                  const Snapshot* reuse = nullptr, const char* only = nullptr) {
+// Digests the section's bytes unless they are the bytes last digested.
+QString sectionDigest(SceneState& state, const char* name,
+                      const QByteArray& bytes) {
+  DigestedSection& known = state.digested[name];
+  if (known.digest.isEmpty() || known.bytes != bytes)
+    known = {bytes, snapshotDigest(bytes)};
+  return known.digest;
+}
+
+// The whole snapshot: every section's record, the digests and, in View mode,
+// what live.inspect shows.
+Snapshot snapshot(SceneState& state, SnapshotWriter::Mode mode) {
   if (int(state.parameters.size()) > MaxParameterIdentities)
     state.parameters.clear();
   ReadBudget budget(mode == SnapshotWriter::Mode::View ? InspectionDeadlineMs
                                                        : FingerprintDeadlineMs);
   SnapshotWriter writer(mode);
   Snapshot result;
-  if (reuse) {
-    result.sections = reuse->sections;
-    for (const auto& entry : reuse->sections)
-      if (entry.first != only) {
-        budget.parameters += entry.second.parameters;
-        budget.keys += entry.second.keys;
-      }
-  }
   for (const char* name : sectionNames()) {
-    if (reuse && name != QString(only)) continue;
     const int start      = writer.bytes().size();
     const int parameters = budget.parameters, keys = budget.keys;
     budget.owners.clear();
+    budget.members.clear();
     budget.reasons = {};
     writeSection(state, name, writer, budget);
-    result.sections[name] = {
-        snapshotDigest(QByteArray::fromRawData(
-            writer.bytes().constData() + start, writer.bytes().size() - start)),
-        std::move(budget.owners),
-        budget.reasons,
-        budget.parameters - parameters,
-        budget.keys - keys};
+    SectionRecord& section = result.sections[name];
+    section.bytes          = writer.bytes().mid(start);
+    section.digest         = sectionDigest(state, name, section.bytes);
+    section.owners         = std::move(budget.owners);
+    section.reasons        = budget.reasons;
+    section.parameters     = budget.parameters - parameters;
+    section.keys           = budget.keys - keys;
+    for (const MemberRecord& member : budget.members)
+      section.members.push_back({member.id, member.start - start});
+    for (const SnapshotWriter::Mark& mark : writer.marks())
+      if (mark.start >= start)
+        section.marks.push_back(
+            {mark.name, mark.start - start, mark.end - start});
   }
   digestSnapshot(state, result);
   result.value = writer.take();
   budget.check();
   return result;
+}
+
+// What live.inspect shows of the parts an edit may change in part.
+QJsonObject partView(SceneState& state, const EditScope& scope) {
+  ReadBudget budget(InspectionDeadlineMs);
+  SnapshotWriter writer(SnapshotWriter::Mode::View);
+  for (const char* name : sectionNames()) {
+    const auto members = scope.partMembers.constFind(name);
+    const bool whole   = scope.partSections.contains(name);
+    if (!whole && members == scope.partMembers.constEnd()) continue;
+    budget.only = whole ? nullptr : &members.value();
+    writeSection(state, name, writer, budget);
+  }
+  return writer.take();
+}
+
+// The path of the first difference between two JSON values, for the error.
+QString firstDifference(const QJsonValue& left, const QJsonValue& right,
+                        const QString& path) {
+  if (left.isObject() && right.isObject()) {
+    const QJsonObject a = left.toObject(), b = right.toObject();
+    QStringList keys = a.keys() + b.keys();
+    keys.removeDuplicates();
+    for (const QString& key : keys)
+      if (a.value(key) != b.value(key))
+        return firstDifference(a.value(key), b.value(key), path + "." + key);
+  }
+  if (left.isArray() && right.isArray()) {
+    const QJsonArray a = left.toArray(), b = right.toArray();
+    for (int index = 0; index < std::min(a.size(), b.size()); ++index)
+      if (a.at(index) != b.at(index))
+        return firstDifference(a.at(index), b.at(index),
+                               path + "[" + QString::number(index) + "]");
+    if (a.size() != b.size()) return path + ".length";
+  }
+  return path;
+}
+
+[[noreturn]] void outsideScope(const QString& path) {
+  throw Error("native_error",
+              "The live edit changed scene data outside its declared scope: " +
+                  path + ".",
+              {{"path", path}});
+}
+
+// Each member's bytes by handle: from its start to the next member's.
+std::map<QString, QByteArray> memberBytes(const SectionRecord& section) {
+  std::map<QString, QByteArray> result;
+  for (size_t index = 0; index < section.members.size(); ++index) {
+    const int start = section.members[index].start;
+    const int end   = index + 1 < section.members.size()
+                          ? section.members[index + 1].start
+                          : section.bytes.size();
+    result[section.members[index].id] =
+        QByteArray::fromRawData(section.bytes.constData() + start, end - start);
+  }
+  return result;
+}
+
+// The section without its parts marked `name`: bytes and member starts.
+SectionRecord withoutMarked(const SectionRecord& section, const QString& name) {
+  SectionRecord result;
+  size_t member     = 0;
+  int from          = 0;
+  const auto copyTo = [&](int end) {
+    for (;
+         member < section.members.size() && section.members[member].start < end;
+         ++member)
+      result.members.push_back(
+          {section.members[member].id,
+           int(result.bytes.size()) + section.members[member].start - from});
+    result.bytes.append(section.bytes.constData() + from, end - from);
+  };
+  for (const SnapshotWriter::Mark& mark : section.marks) {
+    if (name != QLatin1String(mark.name)) continue;
+    copyTo(mark.start);
+    from = mark.end;
+  }
+  copyTo(section.bytes.size() + 1);
+  return result;
+}
+
+// A section that differs is declared whole, or differs only in the members
+// the edit declared and in its marked parts; members are matched by handle,
+// not by position.
+void requireSectionInScope(const EditScope& scope, const QString& name,
+                           const SectionRecord& before,
+                           const SectionRecord& after) {
+  if (before.bytes == after.bytes || scope.sections.contains(name) ||
+      scope.partSections.contains(name))
+    return;
+  const QString marked = scope.markedParts.value(name);
+  if (!marked.isEmpty()) {
+    EditScope rest = scope;
+    rest.markedParts.remove(name);
+    return requireSectionInScope(rest, name, withoutMarked(before, marked),
+                                 withoutMarked(after, marked));
+  }
+  const QSet<QString> declared =
+      scope.members.value(name) + scope.partMembers.value(name);
+  if (declared.isEmpty()) outsideScope(name);
+  const auto left = memberBytes(before), right = memberBytes(after);
+  for (const auto& member : left) {
+    if (declared.contains(member.first)) continue;
+    const auto found = right.find(member.first);
+    if (found == right.end() || found->second != member.second)
+      outsideScope(name + "[" + member.first + "]");
+  }
+  for (const auto& member : right)
+    if (!declared.contains(member.first) && !left.count(member.first))
+      outsideScope(name + "[" + member.first + "]");
 }
 
 QJsonObject documentTarget() { return {{"kind", "document"}}; }
@@ -1122,7 +1298,11 @@ QJsonObject inspectScene(SceneState& state, const QJsonObject& params) {
   return result;
 }
 
-void resetMutationStarted(SceneState& state) { state.started = false; }
+void resetMutationStarted(SceneState& state) {
+  state.started = false;
+  state.admitted.reset();
+  state.verified.reset();
+}
 
 void setCaller(SceneState& state, const QString& clientId) {
   state.caller = clientId;
@@ -1149,19 +1329,92 @@ QList<LiveRoot> labelRoots(const QStringList& roots) {
 }
 
 QString documentFingerprint(SceneState& state) {
-  const auto data = snapshot(state, SnapshotWriter::Mode::Digest);
-  observe(state, data);
-  return issue(state, data);
+  // The scope check of this call read the scene after the edit: that read
+  // stands while no handle retired and no native membership moved since.
+  std::shared_ptr<Snapshot> verified = std::move(state.verified);
+  state.verified.reset();
+  if (!verified || state.verifiedAt != scopeStamp(state))
+    verified = std::make_shared<Snapshot>(
+        snapshot(state, SnapshotWriter::Mode::Digest));
+  observe(state, *verified);
+  return issue(state, *verified);
+}
+
+struct ScopeCheck::Impl final {
+  SceneState& state;
+  EditScope scope;
+  std::shared_ptr<Snapshot> before;
+  QJsonObject view;
+  bool parts() const {
+    return !scope.partSections.isEmpty() || !scope.partMembers.isEmpty();
+  }
+};
+
+ScopeCheck::ScopeCheck(SceneState& state, EditScope scope)
+    : m_impl(new Impl{state, std::move(scope), std::move(state.admitted), {}}) {
+  state.admitted.reset();
+  state.verified.reset();
+  if (!m_impl->before)
+    m_impl->before = std::make_shared<Snapshot>(
+        snapshot(state, SnapshotWriter::Mode::Digest));
+  if (m_impl->parts()) m_impl->view = partView(state, m_impl->scope);
+}
+
+ScopeCheck::~ScopeCheck() = default;
+
+void ScopeCheck::verifyAfter(SceneState& state, const EditScope& scope) {
+  if (!state.admitted || !scope.partSections.isEmpty() ||
+      !scope.partMembers.isEmpty())
+    throw Error("native_error",
+                "A live edit's scope check has no read from before the edit.");
+  ScopeCheck(state, scope).verify();
+}
+
+int ScopeCheck::curveKeys() const {
+  int keys = 0;
+  for (const auto& section : m_impl->before->sections)
+    keys += section.second.keys;
+  return keys;
+}
+
+void ScopeCheck::allowMember(const QString& section, const QString& id) {
+  m_impl->scope.members[section].insert(id);
+}
+
+void ScopeCheck::verify(
+    const std::function<QJsonObject(QJsonObject)>& outside) {
+  SceneState& state = m_impl->state;
+  auto after =
+      std::make_shared<Snapshot>(snapshot(state, SnapshotWriter::Mode::Digest));
+  for (const char* name : sectionNames())
+    requireSectionInScope(m_impl->scope, name,
+                          m_impl->before->sections.at(name),
+                          after->sections.at(name));
+  if (m_impl->parts()) {
+    const QJsonObject now   = partView(state, m_impl->scope);
+    const QJsonObject left  = outside ? outside(m_impl->view) : m_impl->view;
+    const QJsonObject right = outside ? outside(now) : now;
+    if (left != right) outsideScope(firstDifference(left, right, ""));
+  }
+  state.verified   = std::move(after);
+  state.verifiedAt = scopeStamp(state);
 }
 
 void requireDocumentFresh(SceneState& state, const QJsonObject& params) {
-  const auto data = snapshot(state, SnapshotWriter::Mode::Digest);
+  state.admitted.reset();
+  auto read =
+      std::make_shared<Snapshot>(snapshot(state, SnapshotWriter::Mode::Digest));
+  const Snapshot& data = *read;
   if (!data.reasons.isEmpty())
     throw Error("unsupported_target",
                 "Live writes require the admitted root metadata profile.",
                 {{"reasons", data.reasons}});
   const QString expected = requiredString(params, "expected_fingerprint");
-  if (expected == fingerprint(data, documentTarget())) return;
+  if (expected == fingerprint(data, documentTarget())) {
+    // The scope check of this call starts from this read.
+    state.admitted = std::move(read);
+    return;
+  }
   const QString reason = staleReason(state, data, expected);
   throw Error(
       "stale_target",
@@ -1218,10 +1471,6 @@ TFx* resolveFx(SceneState& state, const QString& id) {
 
 TXshLevel* resolveLevel(SceneState& state, const QString& id) {
   return resolve(state.levels, id);
-}
-
-QJsonObject snapshotValue(SceneState& state) {
-  return snapshot(state, SnapshotWriter::Mode::View).value;
 }
 
 QString documentDigest(SceneState& state) {

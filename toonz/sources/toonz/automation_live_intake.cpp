@@ -178,18 +178,6 @@ QJsonObject settingsResult(SceneState& state, const QString& id,
            plan.changed.contains("dpi") ? levelHookCount(*level) : 0}};
 }
 
-// R-C3: the edit changed nothing outside its declared document sections.
-void requireScope(SceneState& state, const QJsonObject& before,
-                  const QStringList& scope) {
-  QJsonArray outside;
-  for (const QString& part : documentDifferences(state, before))
-    if (!scope.contains(part)) outside.append(part);
-  if (!outside.isEmpty())
-    throw Error("native_error",
-                "The live edit changed the document outside its scope.",
-                {{"sections", outside}});
-}
-
 // ------------------------------------------------------------ import (LI2)
 
 constexpr int MaxLiveFrames  = 32;
@@ -455,7 +443,6 @@ QJsonObject levelSettingsSet(SceneState& state, const QJsonObject& params) {
   const LevelUsage usage       = scanLevelUsage(*sceneOf(state), level);
   if (!plan.changed.isEmpty()) requireEditable(state, usage);
   requireDocumentFresh(state, params);
-  const QJsonObject parts  = documentParts(state);
   QJsonObject result       = settingsResult(state, id, level, usage, plan);
   const QStringList fields = orderedFields(plan);
   const CommitLabel label{"intake", params.value("operation_id").toString(),
@@ -473,7 +460,12 @@ QJsonObject levelSettingsSet(SceneState& state, const QJsonObject& params) {
                             "The level settings differ "
                             "from level.settings.set's.");
             }));
-  requireScope(state, parts, {"levels", "history_generation"});
+  // R-C3: a settings edit changes the level records and nothing else.
+  if (!fields.isEmpty()) {
+    EditScope scope;
+    scope.sections = {"levels"};
+    ScopeCheck::verifyAfter(state, scope);
+  }
   result.insert("settings", levelSettingsRecord(level, usage, false));
   result.insert("stage_size_in_after", levelStageSize(*level));
   result.insert("pixels_resampled", false);
@@ -571,6 +563,11 @@ QJsonObject intakeImport(SceneState& state, const QJsonObject& params) {
     throw;
   }
   placed.keep();
+  // R-C3: an import adds a level and a column with its stage object and
+  // column effect; the scene record and the settings stay as they were.
+  EditScope scope;
+  scope.sections = {"levels", "columns", "stage_objects", "fx"};
+  ScopeCheck::verifyAfter(state, scope);
   TXshSimpleLevel* level = loadedLevel(state, request, staged, loaded);
   result.insert("level_id", levelHandle(state, level));
   const QJsonObject exposure = exposureJson(state, request, level, column);

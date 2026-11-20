@@ -2105,8 +2105,8 @@
  {
   "id": "live-objects-notify-once",
   "file": "toonz/sources/toonz/automation_live_objects.cpp",
-  "find": "  requireScope(state, before, scope, true);\n  notifyObjects(state, ObjectSignals);",
-  "replace": "  requireScope(state, before, scope, true);",
+  "find": "  notifyObjects(state, ObjectSignals);\n  requireScope(check, scope, true);",
+  "replace": "  requireScope(check, scope, true);",
   "why": "A live object edit notifies the editor once (R-C4).",
   "tests": [
    {
@@ -2719,6 +2719,70 @@
     "kind": "live",
     "names": [
      "lockedMemberColumn"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "scope-check-undeclared-section",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "  if (declared.isEmpty()) outsideScope(name);",
+  "replace": "  if (declared.isEmpty()) return;",
+  "why": "A live edit that changes a snapshot section it did not declare is refused by the core's scope check, whatever the domain (R-C3).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "scopeCheckCatchesUndeclared"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "scope-check-undeclared-member",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "    if (found == right.end() || found->second != member.second)",
+  "replace": "    if (false)",
+  "why": "Inside a section an edit declared by member, a change to any other member is refused (R-C3).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "scopeCheckCatchesUndeclared"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "scope-check-needs-before-read",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "  if (!state.admitted || !scope.partSections.isEmpty() ||",
+  "replace": "  if (!scope.partSections.isEmpty() ||",
+  "why": "A scope check made after the commit compares with the read of the call's freshness check; without one it would compare the edited scene with itself.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "scopeCheckCatchesUndeclared"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-write-digest-reuse",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "  if (known.digest.isEmpty() || known.bytes != bytes)",
+  "replace": "  if (true)",
+  "why": "A section whose bytes did not change is not hashed again: hashing every section on each of a write's reads puts a write at the declared limits over the commit rule (AM-LC-1-6).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "inspectAtDeclaredLimits"
     ]
    }
   ],

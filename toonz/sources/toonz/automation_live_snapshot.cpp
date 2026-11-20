@@ -59,6 +59,13 @@ void SnapshotWriter::string(const char* key, const QString& value) {
   if (view()) put(key, value);
 }
 
+void SnapshotWriter::handle(const char* key, const void* member,
+                            const QString& id) {
+  tag('h', key);
+  raw(&member, sizeof member);
+  if (view()) put(key, id);
+}
+
 void SnapshotWriter::encode(const QJsonValue& value) {
   const char kind = char('0' + int(value.type()));
   m_bytes.append(kind);

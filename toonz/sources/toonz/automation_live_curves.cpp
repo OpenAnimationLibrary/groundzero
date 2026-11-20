@@ -283,29 +283,16 @@ TDoubleParamP prospective(const AnimationKeyPlan& plan) {
   return copy;
 }
 
-int keysIn(const QJsonValue& value) {
-  int count = 0;
-  if (value.isArray())
-    for (const QJsonValue& item : value.toArray()) count += keysIn(item);
-  if (!value.isObject()) return count;
-  const QJsonObject object = value.toObject();
-  for (auto it = object.begin(); it != object.end(); ++it)
-    count += it.key() == "keys" && it.value().isArray()
-                 ? it.value().toArray().size()
-                 : keysIn(it.value());
-  return count;
-}
-
 // D-LS-18: 1024 keys on the curve after the edit, and the scene still within
 // live.inspect's curve key limit, which counts a shared curve once per owner
 // record (each member of a linked group).
-void requireRoom(const QJsonObject& before, const TDoubleParam& curve,
+void requireRoom(int sceneKeys, const TDoubleParam& curve,
                  const TDoubleParam& after, int owners) {
   if (after.getKeyframeCount() > MaxKeysPerCurve)
     throw Error("resource_limit",
                 "A live curve edit leaves at most 1024 keys on the curve.");
-  const int total = keysIn(before) + owners * (after.getKeyframeCount() -
-                                               curve.getKeyframeCount());
+  const int total = sceneKeys + owners * (after.getKeyframeCount() -
+                                          curve.getKeyframeCount());
   if (total > MaxCurveKeys)
     throw Error("resource_limit",
                 QString("A live curve edit leaves at most %1 keys in the "
@@ -313,17 +300,9 @@ void requireRoom(const QJsonObject& before, const TDoubleParam& curve,
                     .arg(MaxCurveKeys));
 }
 
-QJsonObject withoutDirty(QJsonObject snapshot) {
-  QJsonObject scene = snapshot.value("scene").toObject();
-  scene.remove("dirty");
-  snapshot["scene"] = scene;
-  return snapshot;
-}
-
-// R-C3, the scope half: everything but the target curve and the dirty flag.
+// R-C3, the scope half: the target object but for the target curve.
 QJsonObject outsideScope(QJsonObject snapshot, const QString& object,
                          const QString& channel) {
-  snapshot = withoutDirty(std::move(snapshot));
   QJsonArray objects;
   for (const QJsonValue& value : snapshot.value("stage_objects").toArray()) {
     QJsonObject record = value.toObject();
@@ -355,10 +334,9 @@ QJsonObject withoutChannel(QJsonObject record, int component) {
 }
 
 // R-C3 for an effect channel: everything but that channel in each member of
-// the linked group (each record holds the shared curve) and the dirty flag.
+// the linked group (each record holds the shared curve).
 QJsonObject outsideEffect(QJsonObject snapshot, const QSet<QString>& ring,
                           const AutomationFxChannel& channel) {
-  snapshot = withoutDirty(std::move(snapshot));
   QJsonArray effects;
   for (const QJsonValue& value : snapshot.value("fx").toArray()) {
     QJsonObject record = value.toObject();
@@ -549,6 +527,18 @@ std::function<QJsonObject(QJsonObject)> scopeOf(SceneState& state,
   };
 }
 
+// What the call declares it changes: its stage object, or every member of
+// its effect's linked group; scopeOf() then leaves out the curve itself.
+EditScope declaredScope(SceneState& state, const CurveCall& call) {
+  EditScope scope;
+  if (call.isEffect())
+    scope.partMembers["fx"] = ringHandles(state, call.effect.fx);
+  else
+    scope.partMembers["stage_objects"] = {
+        objectHandle(state, call.plan.target.object)};
+  return scope;
+}
+
 SheetOutcome applyKeys(SceneState& state, const QJsonObject& params,
                        AnimationKeyTool tool, const QString& mirrors,
                        const QString& text) {
@@ -563,11 +553,11 @@ SheetOutcome applyKeys(SceneState& state, const QJsonObject& params,
     return {unchangedHistory(state), fields};
   }
   TDoubleParam* curve         = plan.target.curve;
-  const QJsonObject before    = snapshotValue(state);
+  ScopeCheck scope(state, declaredScope(state, call));
   const TDoubleParamP planned = prospective(plan);
   const int owners =
       call.isEffect() ? ringHandles(state, call.effect.fx).size() : 1;
-  requireRoom(before, *curve, *planned, owners);
+  requireRoom(scope.curveKeys(), *curve, *planned, owners);
   const auto outside      = scopeOf(state, call);
   const unsigned notified = call.isEffect() ? EffectSignals : CurveSignals;
   std::unique_ptr<FxGraphChange> change;
@@ -582,11 +572,11 @@ SheetOutcome applyKeys(SceneState& state, const QJsonObject& params,
     return std::unique_ptr<LiveUndo>(std::move(undo));
   });
   requirePlanned(sameCurve(*curve, *planned));
-  requireOutsideUnchanged(before, snapshotValue(state), outside);
   const QJsonObject delta =
       call.isEffect() ? effectDelta(state, *change, mirrors, call, params)
                       : emptyGraphStep(mirrors);
   notifySheet(sceneOf(state), sheet, notified);
+  scope.verify(outside);
   return {history, committedFields(call, params, delta)};
 }
 
@@ -601,14 +591,14 @@ SheetOutcome applyCycle(SceneState& state, const QJsonObject& params) {
   };
   if (!plan.changed) return {unchangedHistory(state), fields};
   TDoubleParam* curve       = plan.target.curve;
-  const QJsonObject before  = snapshotValue(state);
+  ScopeCheck scope(state, declaredScope(state, call));
   const QString object      = objectHandle(state, plan.target.object);
   const QJsonObject history = commitBlock(state, label(params, "Cycle"), [&]() {
     KeyframeSetter::enableCycle(curve, plan.cycle,
                                 TApp::instance()->getCurrentScene());
   });
   requirePlanned(curve->isCycleEnabled() == plan.cycle);
-  requireOutsideUnchanged(before, snapshotValue(state), [&](QJsonObject value) {
+  scope.verify([&](QJsonObject value) {
     return outsideScope(std::move(value), object, call.channel);
   });
   return {history, fields};

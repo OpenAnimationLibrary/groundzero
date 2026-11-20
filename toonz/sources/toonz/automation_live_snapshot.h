@@ -28,6 +28,10 @@ public:
   void integer(const char* key, qint64 value);
   void boolean(const char* key, bool value);
   void string(const char* key, const QString& value);
+  // A live handle: shown as `id`, digested as the member's identity, so a
+  // re-issue of handles alone leaves the bytes as they were (the fingerprint
+  // still moves: it also digests the membership).
+  void handle(const char* key, const void* member, const QString& id);
   // A value already built as JSON (for example a domain's section), digested
   // by its structure.
   void json(const char* key, const QJsonValue& value);
@@ -46,6 +50,21 @@ public:
     body();
     close();
   }
+
+  // A named part of the bytes that the scope check can leave out of a
+  // comparison (EditScope::markedParts).
+  struct Mark final {
+    const char* name;
+    int start;
+    int end;
+  };
+  template <typename Body>
+  void marked(const char* name, Body&& body) {
+    const int start = m_bytes.size();
+    body();
+    m_marks.push_back({name, start, m_bytes.size()});
+  }
+  const std::vector<Mark>& marks() const { return m_marks; }
 
   // The digested bytes written so far; a section is a range of them.
   const QByteArray& bytes() const { return m_bytes; }
@@ -70,6 +89,7 @@ private:
   Mode m_mode;
   QByteArray m_bytes;
   std::vector<Frame> m_frames;
+  std::vector<Mark> m_marks;
 };
 
 // The SHA-256 of bytes as 64 lower-case hex characters.

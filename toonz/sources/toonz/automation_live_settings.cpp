@@ -204,40 +204,9 @@ unsigned settingsFieldsWritten(const SettingsChange& change) {
   return fields;
 }
 
-// The paths, at most `depth` levels deep, where two snapshot values differ,
-// so a failed scope check says where (at most 16).
-void changedPaths(const QJsonValue& left, const QJsonValue& right,
-                  const QString& path, int depth, QJsonArray& paths) {
-  if (left == right || paths.size() >= 16) return;
-  if (depth > 0 && left.isObject() && right.isObject()) {
-    const QJsonObject a = left.toObject(), b = right.toObject();
-    QStringList keys = a.keys() + b.keys();
-    keys.removeDuplicates();
-    for (const QString& key : keys)
-      changedPaths(a.value(key), b.value(key),
-                   path.isEmpty() ? key : path + "." + key, depth - 1, paths);
-    return;
-  }
-  if (depth > 0 && left.isArray() && right.isArray() &&
-      left.toArray().size() == right.toArray().size()) {
-    const QJsonArray a = left.toArray(), b = right.toArray();
-    for (int index = 0; index < a.size(); ++index)
-      changedPaths(a.at(index), b.at(index),
-                   path + "[" + QString::number(index) + "]", depth - 1, paths);
-    return;
-  }
-  if (left.isArray() && right.isArray())
-    paths.append(QString("%1 (%2 -> %3 items)")
-                     .arg(path)
-                     .arg(left.toArray().size())
-                     .arg(right.toArray().size()));
-  else
-    paths.append(path);
-}
-
 // Notify (R-C4), then verify (R-C3): the planner now finds nothing to change,
 // and nothing outside the declared scope moved.
-void finish(SceneState& state, const QJsonObject& before,
+void finish(SceneState& state, ScopeCheck& check,
             const std::function<bool()>& reachedPlan,
             const std::function<QJsonObject(QJsonObject)>& outside) {
   // The settings windows' order: the scene first, then the sheet.
@@ -246,14 +215,7 @@ void finish(SceneState& state, const QJsonObject& before,
   if (!reachedPlan())
     throw Error("native_error",
                 "The live settings edit did not reach the planned state.");
-  const QJsonObject left  = outside(before);
-  const QJsonObject right = outside(snapshotValue(state));
-  if (left == right) return;
-  QJsonArray sections;
-  changedPaths(left, right, QString(), 5, sections);
-  throw Error("native_error",
-              "The live edit changed scene data outside its declared scope.",
-              {{"sections", sections}});
+  check.verify(outside);
 }
 
 SheetOutcome applySettings(SceneState& state, const QJsonObject& params) {
@@ -268,8 +230,16 @@ SheetOutcome applySettings(SceneState& state, const QJsonObject& params) {
   if (change.cameraChanged && change.camera->isLocked())
     throw Error("locked", "Unlock the target before modifying it.");
   SceneShared::requireSettingsTiming(scene, change);
-  const QJsonObject before = snapshotValue(state);
-  const QString camera     = objectHandle(state, change.camera);
+  const QString camera = objectHandle(state, change.camera);
+  // The scene record, the properties and the output camera's own record in
+  // part; a camera change also moves the display unit of every length
+  // curve, which follows the camera's dpi.
+  EditScope declared;
+  declared.partSections                 = {"scene", "scene_properties"};
+  declared.partMembers["stage_objects"] = {camera};
+  if (change.cameraChanged)
+    declared.markedParts["stage_objects"] = "display_unit";
+  ScopeCheck check(state, declared);
   auto undo                = std::make_unique<LiveScenePropertiesUndo>(
       &scene, rootSheet(state), change.camera, settingsFieldsWritten(change));
   const QJsonObject history = commitUndo(
@@ -281,7 +251,7 @@ SheetOutcome applySettings(SceneState& state, const QJsonObject& params) {
         return std::unique_ptr<LiveUndo>(std::move(undo));
       });
   finish(
-      state, before,
+      state, check,
       [&]() {
         return !SceneShared::planSceneSettings(scene, params).changed();
       },
@@ -309,8 +279,10 @@ SheetOutcome applyOutput(SceneState& state, const QJsonObject& params) {
     return SceneShared::describeOutput(*sceneOf(current), changed);
   };
   if (changed.isEmpty()) return {unchangedHistory(state), describe};
-  const QJsonObject before = snapshotValue(state);
-  auto undo                = std::make_unique<LiveScenePropertiesUndo>(
+  EditScope declared;
+  declared.partSections = {"scene", "scene_properties"};
+  ScopeCheck check(state, declared);
+  auto undo = std::make_unique<LiveScenePropertiesUndo>(
       &scene, rootSheet(state), nullptr, outputFieldsWritten(change));
   const QJsonObject history = commitUndo(
       state,
@@ -321,7 +293,7 @@ SheetOutcome applyOutput(SceneState& state, const QJsonObject& params) {
         return std::unique_ptr<LiveUndo>(std::move(undo));
       });
   finish(
-      state, before,
+      state, check,
       [&]() {
         return SceneShared::planOutput(scene, params).changed.isEmpty();
       },

@@ -46,7 +46,8 @@ void writeRun(SceneState& state, SnapshotWriter& writer, int start, int length,
   writer.object(nullptr, [&]() {
     writer.integer("start", start);
     writer.integer("length", length);
-    writer.string("level_id", levelHandle(state, cell.m_level.getPointer()));
+    TXshLevel* level = cell.m_level.getPointer();
+    writer.handle("level_id", level, levelHandle(state, level));
     writer.object("drawing_id", [&]() {
       writer.integer("number", cell.m_frameId.getNumber());
       writer.string("suffix", cell.m_frameId.getLetter());

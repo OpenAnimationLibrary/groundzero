@@ -228,6 +228,15 @@ QJsonObject rootScope() {
           {"shared", false}};
 }
 
+// R-C3, the scope half: an edit that inserts, removes or moves a column may
+// change the columns, their stage objects and their column effects, and
+// nothing else.
+EditScope structureScope() {
+  EditScope scope;
+  scope.sections = {"columns", "stage_objects", "fx"};
+  return scope;
+}
+
 CommitLabel label(const QJsonObject& params, const QString& name) {
   return {"columns", params.value("operation_id").toString(), name};
 }
@@ -268,6 +277,7 @@ SheetOutcome createColumn(SceneState& state, const QJsonObject& params) {
             sceneOf(state), sheet, index, "Column Create", ColumnSignals));
       });
   notifySheet(sceneOf(state), sheet, ColumnSignals);
+  ScopeCheck::verifyAfter(state, structureScope());
   return {history,
           [created](SceneState& now) {
             return describe(now, created.getPointer());
@@ -322,6 +332,7 @@ SheetOutcome moveColumns(SceneState& state, const QJsonObject& params) {
             new LiveColumnOrderUndo(sceneOf(state), sheet, before, after));
       });
   notifySheet(sceneOf(state), sheet, ColumnSignals);
+  ScopeCheck::verifyAfter(state, structureScope());
   return {history, fields, reset};
 }
 
@@ -343,6 +354,10 @@ SheetOutcome updateColumn(SceneState& state, const QJsonObject& params) {
     return describe(now, kept.getPointer());
   };
   if (current == next) return {unchangedHistory(state), fields};
+  // Only this column's record and its stage object's (name, lock).
+  EditScope scope;
+  scope.members["columns"]       = {columnHandle(state, column)};
+  scope.members["stage_objects"] = {objectHandle(state, object)};
   const QJsonObject history =
       commitUndo(state, label(params, "Column Update"), [&]() {
         writeColumnState(column, object, next);
@@ -352,6 +367,7 @@ SheetOutcome updateColumn(SceneState& state, const QJsonObject& params) {
             sceneOf(state), sheet, column, current, next));
       });
   notifySheet(sceneOf(state), sheet, ColumnSignals);
+  ScopeCheck::verifyAfter(state, scope);
   return {history, fields};
 }
 
@@ -484,6 +500,7 @@ SheetOutcome deleteColumn(SceneState& state, const QJsonObject& params) {
         {"expressions_blocking", QJsonArray()},
         {"notes_reanchored", 0}};
   };
+  ScopeCheck::verifyAfter(state, structureScope());
   return {history, fields, reset};
 }
 
@@ -587,6 +604,7 @@ SheetOutcome duplicateColumn(SceneState& state, const QJsonObject& params) {
         {"independent_curves", true},
         {"scope", rootScope()}};
   };
+  ScopeCheck::verifyAfter(state, structureScope());
   return {history, fields, reset};
 }
 

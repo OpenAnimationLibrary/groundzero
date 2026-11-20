@@ -152,12 +152,5 @@ private:
   SceneState& m_state;
 };
 
-// R-C3, the scope half: throws native_error when a snapshot taken after the
-// edit differs from the one before outside the edit's declared scope.
-// `outside` removes the declared scope from a snapshot value.
-void requireOutsideUnchanged(
-    const QJsonObject& before, const QJsonObject& after,
-    const std::function<QJsonObject(QJsonObject)>& outside);
-
 }  // namespace Live
 }  // namespace GroundzeroAutomation
