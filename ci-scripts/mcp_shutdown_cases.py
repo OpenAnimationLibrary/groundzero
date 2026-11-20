@@ -320,7 +320,9 @@ def end_of_input_during_a_region_rebuild(case: NativeAcceptance) -> None:
     """Input ending while one large drawing's regions are being built exits in time with
     nothing left behind: the job is cancelled and the rebuild, on a private clone, ends with
     the process."""
-    document, level = mcp_analysis_cases._heavy_level(case, drawings=1, strokes=2400)
+    # 1,600 squares: the most a drawing takes under its 4,096-region bound in steps of 128
+    # strokes, and still a rebuild of seconds.
+    document, level = mcp_analysis_cases._heavy_level(case, drawings=1, strokes=1600)
     began = time.monotonic()
     job = mcp_analysis_cases._submit(case, document, level, check="regions")["job_id"]
     submitted = time.monotonic() - began
