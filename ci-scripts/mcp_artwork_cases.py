@@ -230,7 +230,7 @@ def _assert_fill_ids(
     case.assertEqual(case.revisions[document], revision)
 
 
-@acceptance_case(name="compound_artwork_edits_preserve_native_roundtrip")
+@acceptance_case(shared_worker=True, name="compound_artwork_edits_preserve_native_roundtrip")
 def artwork_transform_renumber_palette_roundtrip(case: NativeAcceptance) -> None:
     """Render independently edited animated paint after renumber, transform, and PLI reopen.
 

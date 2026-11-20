@@ -34,7 +34,8 @@ afterEach(async () => {
 async function nativeGrants(): Promise<{ args: string[]; log: string }> {
   const { directory, workspace, executable } = await fixture.fakeNativeExecutable();
   scratch.push(directory);
-  const args = ["--executable", executable, "--workspace", workspace];
+  // The fake catalog's core has none of the starter tools, so list core whole.
+  const args = ["--executable", executable, "--workspace", workspace, "--toolsets", "core"];
   return { args, log: join(directory, "native-requests.log") };
 }
 

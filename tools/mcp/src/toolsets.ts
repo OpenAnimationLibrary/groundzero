@@ -7,6 +7,41 @@ export const MAX_EXPOSED_TOOLS = 256;
 const MAX_TOOLSETS = 64;
 const TOOLSET_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const REQUIRED_TOOLSET = "core";
+/** The adapter's always-listed view of core: what a first session needs, and no more. */
+export const STARTER_TOOLSET = "starter";
+/** The core tools the starter view lists, in the order of a first job: open or create a
+ * scene, bring in artwork, lay out cells, set the camera, key a move, render, save. */
+export const STARTER_TOOLS: readonly string[] = [
+  "automation.capabilities",
+  "automation.list_documents",
+  "tool.describe",
+  "operation.status",
+  "scene.create",
+  "scene.open",
+  "scene.summary",
+  "scene.settings",
+  "scene.save_copy",
+  "scene.discard",
+  "level.create",
+  "level.import",
+  "column.create",
+  "column.expose",
+  "column.cells",
+  "camera.inspect",
+  "camera.update",
+  "animation.channels",
+  "animation.keys",
+  "animation.set_keys",
+  "render.preview",
+  "render.submit",
+  "job.status",
+  "job.result",
+  "artifact.read",
+];
+const STARTER_DESCRIPTION =
+  "Always listed: the core tools a first session needs to create or open a scene, import " +
+  "artwork, expose it in cells, set the camera, key a move, render and save. Enable core for " +
+  "every other core tool.";
 
 export interface ToolsetDescriptor {
   name: string;
@@ -78,9 +113,14 @@ interface ToolsetToolSpec {
 const DECLARATIONS = new Map<string, Record<string, unknown>>();
 
 function toolsetTool({ name, description, changes, errors }: ToolsetToolSpec): Tool {
+  const inputSchema = changes
+    ? namesSchema
+    : { type: "object" as const, additionalProperties: false, properties: {} };
   DECLARATIONS.set(name, {
     name,
+    description,
     toolset: "adapter",
+    inputSchema,
     effects: sessionEffects(changes ? "session" : "read"),
     errors: [...LOAD_ERRORS, ...errors],
     outputSchema: listingSchema(changes),
@@ -88,9 +128,7 @@ function toolsetTool({ name, description, changes, errors }: ToolsetToolSpec): T
   return {
     name,
     description,
-    inputSchema: changes
-      ? namesSchema
-      : { type: "object", additionalProperties: false, properties: {} },
+    inputSchema,
     outputSchema: listingSchema(changes),
     annotations: {
       readOnlyHint: !changes,
@@ -119,15 +157,18 @@ export const TOOLSET_TOOLS: Tool[] = [
   toolsetTool({
     name: "toolsets.enable",
     description:
-      "Expose the tools of the named toolsets in this session. The tool list then changes. " +
-      "Only toolsets the launch grants (--domains) can be enabled.",
+      "Expose the tools of the named toolsets in this session, for example core for every " +
+      "scene, drawing, palette, FX, animation and package tool. The tool list then changes; " +
+      "a client that does not reload its tool list shows them after a restart with " +
+      "--toolsets. Only toolsets the launch grants (--domains) can be enabled.",
     changes: true,
     errors: ["UNKNOWN_TOOLSET", "TOOLSET_LIMIT", "GRANT_REQUIRED"],
   }),
   toolsetTool({
     name: "toolsets.disable",
     description:
-      "Hide the tools of the named toolsets in this session. The core toolset stays enabled.",
+      "Hide the tools of the named toolsets in this session. The starter tools and, once " +
+      "enabled, the core toolset stay listed.",
     changes: true,
     errors: ["UNKNOWN_TOOLSET", "TOOLSET_REQUIRED"],
   }),
@@ -196,37 +237,60 @@ export function parseToolsets(value: unknown, tools: Tool[]): ToolsetDescriptor[
   if (reserved !== undefined) throw invalidCatalog(`Native tool ${reserved} is reserved`);
   const toolsets = value.map(parseDescriptor);
   const names = new Set(toolsets.map((toolset) => toolset.name));
+  if (names.has(STARTER_TOOLSET)) throw invalidCatalog(`Toolset ${STARTER_TOOLSET} is reserved`);
   if (names.size !== toolsets.length) throw invalidCatalog("Duplicate native toolset name");
   if (!names.has(REQUIRED_TOOLSET)) throw invalidCatalog("The native catalog has no core toolset");
   owners(toolsets, catalog);
   return toolsets;
 }
 
-/** Which native toolsets one MCP session exposes. */
+/** Core is listed whole unless the launch asked for the starter view without it. */
+function listsCoreWhole(requested: string[]): boolean {
+  const whole = ["all", REQUIRED_TOOLSET].some((name) => requested.includes(name));
+  return whole || !requested.includes(STARTER_TOOLSET);
+}
+
+/** Which native toolsets one MCP session exposes. Core is listed whole unless the launch names
+ * the starter view without core, the adapter's default; then only the starter tools of core
+ * are listed until core is enabled. Grants follow the native toolsets, so the view never
+ * reaches a tool the launch does not grant. */
 export class ToolsetState {
-  private readonly enabled = new Set<string>([REQUIRED_TOOLSET]);
+  private readonly enabled = new Set<string>();
   private readonly owners = new Map<string, string>();
+  private readonly starter: Set<string>;
 
   /**
    * Args:
    *   toolsets: The native toolsets.
    *   tools: The validated native tools.
-   *   requested: Toolsets enabled at start; "all" enables every granted toolset.
+   *   requested: Toolsets enabled at start; "all" enables every granted toolset. Core is
+   *     implied unless "starter" is named without core or all.
    *   domains: The toolsets the launch grants, or ["all"].
+   *   starterView: Whether core has the starter view; a live session has none, since it
+   *     cannot enable the rest of core later.
    */
   constructor(
     private readonly toolsets: ToolsetDescriptor[],
     private readonly tools: Tool[],
     requested: string[],
     private readonly domains: string[] = ["all"],
+    private readonly starterView = true,
   ) {
     for (const toolset of toolsets) {
       for (const tool of toolset.tools) this.owners.set(tool, toolset.name);
     }
+    this.starter = this.starterTools();
+    if (starterView) this.enabled.add(STARTER_TOOLSET);
+    if (listsCoreWhole(requested)) this.enabled.add(REQUIRED_TOOLSET);
     const names = requested.includes("all")
       ? toolsets.map((toolset) => toolset.name).filter((name) => this.isGranted(name))
       : requested;
     this.enable(names);
+  }
+
+  private starterTools(): Set<string> {
+    if (!this.starterView) return new Set();
+    return new Set(STARTER_TOOLS.filter((name) => this.owners.get(name) === REQUIRED_TOOLSET));
   }
 
   /** Every native tool plus the toolset tools, for argument validation. */
@@ -260,7 +324,8 @@ export class ToolsetState {
       if (!isObject(entry) || typeof entry["name"] !== "string" || !isObject(entry["state"])) {
         return entry;
       }
-      const enabled = this.enabled.has(entry["name"]);
+      // Core is always usable: its starter view is always listed.
+      const enabled = entry["name"] === REQUIRED_TOOLSET || this.enabled.has(entry["name"]);
       const state = entry["state"];
       const reasons = Array.isArray(state["reasons"])
         ? state["reasons"].filter((reason) => reason !== "toolset_disabled")
@@ -285,21 +350,31 @@ export class ToolsetState {
   /** Reject a native tool whose toolset this session has not enabled. */
   requireEnabled(name: string): void {
     const owner = this.owners.get(name);
-    if (owner === undefined || this.enabled.has(owner)) return;
+    if (owner === undefined || this.isEnabled(name)) return;
     throw new WorkerError("TOOLSET_DISABLED", `Enable the "${owner}" toolset to use ${name}`, {
       toolset: owner,
     });
   }
 
   list(): Record<string, unknown> {
+    const starter = {
+      name: STARTER_TOOLSET,
+      description: STARTER_DESCRIPTION,
+      tool_count: this.starter.size,
+      enabled: true,
+      granted: true,
+    };
     return {
-      toolsets: this.toolsets.map((toolset) => ({
-        name: toolset.name,
-        description: toolset.description,
-        tool_count: toolset.tools.length,
-        enabled: this.enabled.has(toolset.name),
-        granted: this.isGranted(toolset.name),
-      })),
+      toolsets: [
+        starter,
+        ...this.toolsets.map((toolset) => ({
+          name: toolset.name,
+          description: toolset.description,
+          tool_count: toolset.tools.length,
+          enabled: this.enabled.has(toolset.name),
+          granted: this.isGranted(toolset.name),
+        })),
+      ],
       exposed_tool_count: this.exposedCount(this.enabled),
     };
   }
@@ -331,31 +406,38 @@ export class ToolsetState {
   /** Disable toolsets other than core; returns whether the exposed tools changed. */
   disable(names: string[]): boolean {
     this.requireKnown(names);
-    if (names.includes(REQUIRED_TOOLSET)) {
-      throw new WorkerError("TOOLSET_REQUIRED", "The core toolset cannot be disabled");
+    const required = names.find((name) => name === REQUIRED_TOOLSET || name === STARTER_TOOLSET);
+    if (required !== undefined) {
+      throw new WorkerError("TOOLSET_REQUIRED", `The ${required} toolset cannot be disabled`);
     }
     return this.replace(new Set([...this.enabled].filter((name) => !names.includes(name))));
   }
 
   private isGranted(toolset: string): boolean {
     return (
-      toolset === REQUIRED_TOOLSET || this.domains.includes("all") || this.domains.includes(toolset)
+      toolset === REQUIRED_TOOLSET ||
+      toolset === STARTER_TOOLSET ||
+      this.domains.includes("all") ||
+      this.domains.includes(toolset)
     );
   }
 
   private isEnabled(tool: string): boolean {
     const owner = this.owners.get(tool);
-    return owner !== undefined && this.enabled.has(owner);
+    if (owner === undefined) return false;
+    return this.enabled.has(owner) || this.starter.has(tool);
   }
 
   private exposedCount(enabled: Set<string>): number {
-    return this.toolsets
+    const native = this.toolsets
       .filter((toolset) => enabled.has(toolset.name))
       .reduce((total, toolset) => total + toolset.tools.length, 0);
+    return enabled.has(REQUIRED_TOOLSET) ? native : native + this.starter.size;
   }
 
   private requireKnown(names: string[]): void {
-    const known = new Set(this.toolsets.map((toolset) => toolset.name));
+    const native = this.toolsets.map((toolset) => toolset.name);
+    const known = new Set(this.starterView ? [STARTER_TOOLSET, ...native] : native);
     const unknown = names.filter((name) => !known.has(name));
     if (unknown.length > 0) {
       throw new WorkerError("UNKNOWN_TOOLSET", `Unknown toolset: ${unknown.join(", ")}`, {

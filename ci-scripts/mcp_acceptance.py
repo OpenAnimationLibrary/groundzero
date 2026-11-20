@@ -27,6 +27,7 @@ import mcp_renumber_cases
 import mcp_revision_cases
 from mcp_case import MARK
 from mcp_png import decode_png, fixture_pixel, write_fixture
+from mcp_shared_worker import SharedWorkers
 from mcp_worker import FULL_AUTHORITY, Worker, joined_capabilities
 from run_harness_tests import Tee, annotation
 
@@ -74,9 +75,16 @@ def worker_only(reason: str) -> Callable[[CaseMethod], CaseMethod]:
                 case.skipTest(f"worker-only: {reason}")
             test(case)
 
+        setattr(run, "worker_only_reason", reason)
         return run
 
     return mark
+
+
+def shared_worker(test: CaseMethod) -> CaseMethod:
+    """Mark a case that leases the process's shared worker; see `mcp_shared_worker.py`."""
+    setattr(test, "shared_worker", True)
+    return test
 
 
 class NativeAcceptance(unittest.TestCase):
@@ -85,13 +93,17 @@ class NativeAcceptance(unittest.TestCase):
     executable: Path
     output: Path
     media_tools: Path | None = None
+    pool: SharedWorkers = SharedWorkers()
 
+    @shared_worker
     def test_vector_renumber_preserves_exposures_and_native_roundtrip(self) -> None:
         mcp_renumber_cases.check_renumber_roundtrip(self, "vector")
 
+    @shared_worker
     def test_rgba_renumber_preserves_exposures_and_native_roundtrip(self) -> None:
         mcp_renumber_cases.check_renumber_roundtrip(self, "rgba8")
 
+    @shared_worker
     def test_toonz_renumber_preserves_exposures_and_native_roundtrip(self) -> None:
         mcp_renumber_cases.check_renumber_roundtrip(self, "toonzRaster")
 
@@ -103,8 +115,29 @@ class NativeAcceptance(unittest.TestCase):
         mcp_file_project_cases.project_list_stays_in_the_folder_it_pinned(self)
         mcp_file_project_cases.project_scenes_stays_in_the_folder_it_pinned(self)
 
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.pool.close()
+
+    @property
+    def failed(self) -> bool:
+        """Whether the running case has already failed (an assertion, an error or a subtest)."""
+        return not getattr(self, "_outcome").success
+
     def setUp(self) -> None:
+        method = getattr(self, self._testMethodName)
+        reason = getattr(method, "worker_only_reason", "")
+        if reason and self.through_sdk:
+            self.skipTest(f"worker-only: {reason}")
         self.directory = Path(tempfile.mkdtemp(prefix=self._testMethodName + "-", dir=self.output))
+        self.revisions: dict[str, str] = {}
+        self.operations = 0
+        if getattr(method, "shared_worker", False):
+            self.pool.lease(self)
+            self.addCleanup(self.pool.release, self)
+            self.fixture = self.inputs / "quadrants.png"
+            write_fixture(self.fixture)
+            return
         self.workspace = self.directory / "workspace"
         self.inputs = self.directory / "inputs"
         self.workspace.mkdir()
@@ -115,8 +148,6 @@ class NativeAcceptance(unittest.TestCase):
             self.executable, self.workspace, self.inputs, self.directory / "worker.stderr.log"
         )
         self.addCleanup(self.worker.close)
-        self.revisions: dict[str, str] = {}
-        self.operations = 0
 
     def success(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         """Require a successful, object-shaped domain response."""
@@ -355,6 +386,7 @@ class NativeAcceptance(unittest.TestCase):
     def test_revision_matrix_scene(self) -> None:
         mcp_revision_cases.check_group(self, "scene")
 
+    @shared_worker
     def test_capabilities_are_strict_and_implemented(self) -> None:
         capabilities = self.capabilities()
         self.assertEqual(capabilities["protocol_version"], 5)
@@ -414,6 +446,7 @@ class NativeAcceptance(unittest.TestCase):
             with self.subTest(native_case=report["case"]):
                 self.assertEqual(report["status"], "passed", report)
 
+    @shared_worker
     def test_vector_edits_validate_the_whole_batch(self) -> None:
         document = self.create()
         level = self.mutate("level.create", document, name="Vector", format="vector")
@@ -457,6 +490,7 @@ class NativeAcceptance(unittest.TestCase):
             self.success("vector.inspect", {"document_id": document, **target})["total"], 0
         )
 
+    @shared_worker
     def test_palette_updates_preserve_other_animation_keys(self) -> None:
         document = self.create()
         level = self.mutate("level.create", document, name="Palette", format="vector")
@@ -483,6 +517,7 @@ class NativeAcceptance(unittest.TestCase):
         current = next(item for item in palette["styles"] if item["style_id"] == style["style_id"])
         self.assertEqual(current["animation"], after["animation"])
 
+    @shared_worker
     def test_vector_fill_and_quadratic_geometry_validation(self) -> None:
         document = self.create()
         level = self.mutate("level.create", document, name="Closed", format="vector")
@@ -521,6 +556,7 @@ class NativeAcceptance(unittest.TestCase):
             "vector.fill", self.write_params(document, {**edits, "x": 50, "y": 50, "style_id": 1})
         )
 
+    @shared_worker
     def test_raster_png_roundtrip_and_source_precision_admission(self) -> None:
         document, level, _column = self.populated_scene()
         target = {"level_id": level["level_id"], "drawing_id": {"number": 1, "suffix": ""}}
@@ -578,6 +614,7 @@ class NativeAcceptance(unittest.TestCase):
             ),
         )
 
+    @shared_worker
     def test_glow_without_light_preserves_source_pixels(self) -> None:
         document, _level, _column = self.populated_scene()
         baseline = decode_png(self.preview(document))
@@ -602,6 +639,7 @@ class NativeAcceptance(unittest.TestCase):
         self.assertIn("GLOW_WITHOUT_LIGHT", [item["code"] for item in node["diagnostics"]])
         self.assertEqual(decode_png(self.preview(document)), baseline)
 
+    @shared_worker
     def test_native_raster_pixels_and_atomic_patch_rejection(self) -> None:
         for image_format in ("rgba8", "toonzRaster"):
             with self.subTest(format=image_format):
@@ -669,6 +707,7 @@ class NativeAcceptance(unittest.TestCase):
                     observed,
                 )
 
+    @shared_worker
     def test_held_drawing_clone_is_independent_and_preserves_suffix(self) -> None:
         document, level, _column = self.populated_scene()
         target = {"level_id": level["level_id"], "drawing_id": {"number": 1, "suffix": ""}}
@@ -752,6 +791,7 @@ class NativeAcceptance(unittest.TestCase):
         self.assertEqual(self.worker.exchange(oversized)["error"]["code"], "request_too_large")
         self.assertEqual(self.worker.process.wait(timeout=30), 2)
 
+    @shared_worker
     def test_revision_conflicts_noops_and_receipt_replay(self) -> None:
         document = self.create()
         original = self.revisions[document]
@@ -793,6 +833,7 @@ class NativeAcceptance(unittest.TestCase):
         self.assertEqual(summary["levels"], [])
         self.failure("scene.open", self.write_params(None, {"path": str(self.fixture)}))
 
+    @shared_worker
     def test_native_decoder_failure_leaves_document_usable(self) -> None:
         document = self.create()
         level = self.mutate("level.create", document, name="Broken input", format="rgba8")
@@ -826,6 +867,7 @@ class NativeAcceptance(unittest.TestCase):
         self.assertEqual(self.success("scene.summary", {"document_id": document}), before)
         self.assertEqual(self.success("automation.capabilities", {})["protocol_version"], 5)
 
+    @shared_worker
     def test_exposures_animation_and_document_isolation(self) -> None:
         document, level, column = self.populated_scene()
         other = self.create("Isolated")
@@ -868,6 +910,7 @@ class NativeAcceptance(unittest.TestCase):
         self.assertNotEqual(self.revisions[document], before)
         self.assertEqual(self.success("scene.summary", {"document_id": other})["levels"], [])
 
+    @shared_worker
     def test_scene_edit_failures_leave_native_state_unchanged(self) -> None:
         document, level, column = self.populated_scene()
         self.mutate("column.update", document, column_id=column["column_id"], locked=True)
@@ -927,6 +970,7 @@ class NativeAcceptance(unittest.TestCase):
         )
         self.assertEqual(self.success("scene.summary", {"document_id": document}), before)
 
+    @shared_worker
     def test_save_reopen_and_native_preview_pixels(self) -> None:
         document, _level, _column = self.populated_scene()
         preview = self.preview(document)
@@ -956,6 +1000,7 @@ class NativeAcceptance(unittest.TestCase):
         self.failure("scene.open", self.write_params(None, {"path": str(package)}))
         self.assertEqual(self.success("automation.list_documents", {}), before)
 
+    @shared_worker
     def test_multiletter_drawing_suffix_survives_native_save_and_exposure(self) -> None:
         for image_format in ("vector", "rgba8", "toonzRaster"):
             with self.subTest(format=image_format):
@@ -1084,13 +1129,15 @@ class NativeAcceptance(unittest.TestCase):
         self.failure("scene.summary", {"document_id": document})
 
 
-def _method(function: CaseMethod, reason: str) -> CaseMethod:
+def _method(function: CaseMethod, reason: str, shared: bool) -> CaseMethod:
     # No docstring: unittest would print it in place of the test's name.
     def run(case: NativeAcceptance) -> None:
         if reason and case.through_sdk:
             case.skipTest(f"worker-only: {reason}")
         function(case)
 
+    setattr(run, "worker_only_reason", reason)
+    setattr(run, "shared_worker", shared)
     return run
 
 
@@ -1107,7 +1154,8 @@ def register_cases() -> None:
             name = f"test_{mark['name']}"
             if name in vars(NativeAcceptance):
                 raise RuntimeError(f"{path.name}: {name} is already a test of the suite")
-            setattr(NativeAcceptance, name, _method(function, mark["worker_only"]))
+            method = _method(function, mark["worker_only"], mark["shared_worker"])
+            setattr(NativeAcceptance, name, method)
 
 
 register_cases()

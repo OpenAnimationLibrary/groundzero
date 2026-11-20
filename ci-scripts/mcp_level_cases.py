@@ -139,7 +139,7 @@ def _applicable(settings: dict[str, Any]) -> set[str]:
     return {name for name in SETTINGS if settings[name]["applicable"]}
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def level_settings_report_native_applicability(case: NativeAcceptance) -> None:
     """level.inspect reports each interpretation setting with the applicability the native
     Level Settings popup gives its format, and why it cannot be written (SCN-05 #6, F9)."""
@@ -162,7 +162,7 @@ def level_settings_report_native_applicability(case: NativeAcceptance) -> None:
     reopen_settings(case, document, "formats")
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def level_usage_lists_exposures_and_locks(case: NativeAcceptance) -> None:
     """With include_usage, level.inspect lists each exposing column; a locked one makes the
     settings unwritable with locked_exposure (SCN-05 F1)."""
@@ -224,7 +224,7 @@ def _refused(case: NativeAcceptance, document: str, level: str, code: str, **par
     return case.handler_failure(method, params, code)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def level_settings_change_interpretation_not_pixels(case: NativeAcceptance) -> None:
     """Premultiply, white transparency and DPI change how the level renders, never its pixels
     or the camera; the premultiply/white coupling is explicit; every value survives a reopen
@@ -266,7 +266,7 @@ def level_settings_change_interpretation_not_pixels(case: NativeAcceptance) -> N
     case.assertEqual(case.preview(reopened), rendered)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def level_settings_refuse_what_native_disables(case: NativeAcceptance) -> None:
     """Settings a format does not have, colour-space gamma outside linear raster, subsampling
     on an unsaved level and any setting under a locked exposure are refused with the reason,
@@ -292,7 +292,7 @@ def level_settings_refuse_what_native_disables(case: NativeAcceptance) -> None:
     case.assertEqual(error["details"]["column_ids"], [column])
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def level_rename_keeps_identity(case: NativeAcceptance) -> None:
     """A rename keeps the level's handle, cast id and exposures; it is admitted under a locked
     exposure since no picture changes; a used name is refused; renaming to its own name keeps
@@ -342,7 +342,7 @@ def _patch(case: NativeAcceptance, document: str, level: str) -> None:
     )
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def level_duplicate_is_independent_and_reopens(case: NativeAcceptance) -> None:
     """A duplicate copies every drawing and setting under a new cast id, is exposed nowhere,
     and later edits of either level never reach the other; both reopen (SCN-05 #2, COV-02 F2).
@@ -427,7 +427,7 @@ def level_remove_needs_an_explicit_plan(case: NativeAcceptance) -> None:
     case.assertEqual(names, {"Ink"})
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def level_remove_replaces_exposures_by_another_level(case: NativeAcceptance) -> None:
     """replace rewrites every exposure to the same drawing of the replacement, keeping timing;
     a replacement lacking a drawing, or of another format without allow_type_change, is
@@ -487,7 +487,7 @@ def level_remove_replaces_exposures_by_another_level(case: NativeAcceptance) -> 
     case.assertIn((255, 0, 0, 255), pixels)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def drawing_remove_states_what_happens_to_exposures(case: NativeAcceptance) -> None:
     """drawing.remove refuses an exposed drawing by default, and with clear or remap rewrites
     every exposure first, so none ever names a removed drawing (DRW-03 #3)."""

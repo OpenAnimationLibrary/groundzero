@@ -9,7 +9,13 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_file_cases import Observation
-from mcp_scene_access_cases import _project, base_package, project_id, project_xml, scenes_xml
+from mcp_scene_access_cases import (
+    _project,
+    kept_base_package,
+    project_id,
+    project_xml,
+    scenes_xml,
+)
 from mcp_worker import Worker
 
 if TYPE_CHECKING:
@@ -25,7 +31,7 @@ NAME_BYTES = 255
 def _show(case: NativeAcceptance, worker: Worker) -> tuple[str, Path]:
     """Create a project with scenes, folders and links in its scenes folder."""
     case.worker = worker
-    base = base_package(case)
+    base = kept_base_package(case)
     _project(base, case.inputs, "Show", "drawings")
     scenes = case.inputs / "Show" / "scenes"
     outside = case.directory / "outside"

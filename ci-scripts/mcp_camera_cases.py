@@ -58,7 +58,7 @@ def _refused(case: NativeAcceptance, method: str, document: str, code: str, **pa
     return case.handler_failure(method, case.write_params(document, params), code)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def landscape_output_and_portrait_preview_cameras_reopen(case: NativeAcceptance) -> None:
     """A landscape output camera and a portrait preview camera keep their roles and sizes
     through a save, in both loaders (SCN-10 #1)."""
@@ -86,7 +86,7 @@ def _x_keys(case: NativeAcceptance, document: str, camera: str) -> list:
     )["keys"]
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def duplicated_camera_has_independent_curves(case: NativeAcceptance) -> None:
     """A duplicate of an animated, parented camera keeps the parent and the keys, and later
     edits of the copy leave the source alone (SCN-10 #2)."""
@@ -130,7 +130,7 @@ def duplicated_camera_has_independent_curves(case: NativeAcceptance) -> None:
     _reopened_rows(case, document, "copies")
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def camera_interest_rect_and_dpi_are_explicit(case: NativeAcceptance) -> None:
     """DPI follows pixels per inch on each axis; a resolution change never drops an interest
     rectangle silently; names are checked (SCN-10 #3, F1)."""
@@ -196,7 +196,7 @@ def camera_interest_rect_and_dpi_are_explicit(case: NativeAcceptance) -> None:
     _reopened_rows(case, document, "interest")
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def removing_the_output_camera_needs_a_replacement(case: NativeAcceptance) -> None:
     """The output camera is removed only with a replacement; the numbers stay packed, so the
     scene reopens with no phantom camera; the removed handle is stale (SCN-10 #4, F2, F3)."""
@@ -246,7 +246,7 @@ def removing_the_output_camera_needs_a_replacement(case: NativeAcceptance) -> No
     _reopened_rows(case, document, "removal")
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def a_removed_parent_or_camera_leaves_no_usable_handle(case: NativeAcceptance) -> None:
     """A camera under a column keeps working when the column is deleted, now parented as the
     column was; a peg under a camera moves to the camera's parent when the camera goes; the

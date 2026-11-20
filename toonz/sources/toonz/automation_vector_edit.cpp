@@ -379,7 +379,7 @@ void vectorEditCatalog(QJsonArray& tools) {
     properties.insert(it.key(), it.value());
   tools.append(operation(
       "vector.edit",
-      "Atomically add, reshape or delete original stroke indices; native "
+      "Atomically add, reshape or delete strokes by original index. Native "
       "thickness is radius, and geometry indices expire after mutation. "
       "Every call returns its plan: regions restyled, lost and created, "
       "derived role changes and strokes hidden, revealed or newly covered. "

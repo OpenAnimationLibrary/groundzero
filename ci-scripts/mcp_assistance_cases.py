@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def passive_inspection_preserves_state(case: NativeAcceptance) -> None:
     """Inspect selected components without changing documents or claiming readiness.
 
