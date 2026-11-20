@@ -31,13 +31,30 @@ no run says so. A run on one platform is no evidence about another.
 
 | Platform | Label | Latest run | Commit | Cited cases passed in both modes |
 | --- | --- | --- | --- | --- |
-| macOS | no run | none | none | 0 |
+| macOS | incomplete | macOS-20261120-130739 | a6f1a48b5 | 81 of 82 |
 | Linux | no run | none | none | 0 |
 | Windows | no run | none | none | 0 |
 
+Cited cases that failed in the latest macOS run: `test_revision_matrix_scene`.
+
 ## Identity of the latest runs
 
-No run is recorded.
+### macOS, macOS-20261120-130739
+
+Recorded 2026-11-20 13:07:39: First recorded run of the drawing matrix's cited cases on macOS, lane batch 7c584b15b
+
+| Field | Reported by `runtime.inspect` |
+| --- | --- |
+| build | groundzero 1.8 digest 490ee06642af507c1b444f22ee8f87c0e7a6b76c9b51a3d96778cf8187f8caa6 |
+| operating_system | macos 27.2 |
+| cpu | arm64 (built for arm64) |
+| qt | built 5.15.19, running 5.15.19 |
+| graphics_backend | cocoa, probe {'elapsed_ms': 512, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'} |
+| fonts | usable True |
+| codec | mp4 media tools configured False, encoder None, writer registered False |
+
+- worker: 84 passed, 1 failed, 0 skipped, binary `de81416d3762`
+- sdk: 81 passed, 1 failed, 3 skipped, binary `de81416d3762`
 
 ## Totals
 

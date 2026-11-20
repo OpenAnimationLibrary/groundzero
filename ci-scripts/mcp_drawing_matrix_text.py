@@ -62,7 +62,12 @@ def _platforms(data: dict[str, Any], summaries: dict[str, dict[str, Any]]) -> li
         label = "complete" if found["complete"] else "incomplete"
         rows.append([platform, label, latest, commit, f"{found['verified']} of {found['cited']}"])
     header = ["Platform", "Label", "Latest run", "Commit", "Cited cases passed in both modes"]
-    return ["## Platforms", "", *_table(header, rows)]
+    lines = ["## Platforms", "", *_table(header, rows)]
+    for platform, found in summaries.items():
+        if found["failed"]:
+            names = ", ".join(f"`{case.partition('::')[2]}`" for case in found["failed"])
+            lines += [f"Cited cases that failed in the latest {platform} run: {names}.", ""]
+    return lines
 
 
 def _identity(data: dict[str, Any]) -> list[str]:

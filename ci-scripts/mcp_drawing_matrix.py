@@ -381,12 +381,28 @@ def verified_cases(data: dict[str, Any], platform: str) -> set[str]:
     return verified
 
 
+def failed_cases(data: dict[str, Any], platform: str) -> list[str]:
+    """The cited cases the platform's latest run saw fail, in either client mode."""
+    latest = data["platforms"][platform].get("latest_run")
+    if latest is None:
+        return []
+    failed = {
+        name for entry in data["runs"][latest]["clients"].values() for name in entry["failed"]
+    }
+    return [case for case in cited_cases(data) if case_test(case) in failed]
+
+
 def platform_summary(data: dict[str, Any], platform: str) -> dict[str, Any]:
-    """Cases cited, cases the latest run verified, and whether that is all of them."""
+    """Cases cited, cases the latest run verified, those it saw fail, and whether all passed."""
     cited = cited_cases(data)
     verified = verified_cases(data, platform) & set(cited)
     complete = bool(cited) and len(verified) == len(cited)
-    return {"cited": len(cited), "verified": len(verified), "complete": complete}
+    return {
+        "cited": len(cited),
+        "verified": len(verified),
+        "complete": complete,
+        "failed": failed_cases(data, platform),
+    }
 
 
 def check_platforms(data: dict[str, Any], census: dict[str, Any]) -> list[str]:

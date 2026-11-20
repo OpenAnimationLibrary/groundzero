@@ -44,7 +44,8 @@ def identity_of(worker: Worker) -> dict[str, str]:
         "graphics_backend": f"{report['graphics']['qpa_platform']}, probe "
         f"{report['graphics']['probe'] or 'not run'}",
         "fonts": f"usable {report['fonts']['state']['usable']}",
-        "codec": f"mp4 encoder {codec['encoder']}, available {codec['encoder_available']}",
+        "codec": f"mp4 media tools configured {codec['media_tools_configured']}, "
+        f"encoder {codec['encoder']}, writer registered {codec['writer_registered']}",
     }
 
 
