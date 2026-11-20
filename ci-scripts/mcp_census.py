@@ -309,7 +309,7 @@ def check_adapter_sources(census: dict[str, Any], root: Path = ROOT) -> list[str
         ),
         "live_bridge": (
             root / "tools/mcp/src/live-protocol.ts",
-            r'^\s+"(live\.[a-z_.]+)",$',
+            r'"(live\.[a-z_.]+)"',
         ),
     }
     problems: list[str] = []

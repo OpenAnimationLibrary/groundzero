@@ -148,18 +148,24 @@ void SecuritySession::publish() {
   if (!m_impl->publisher || m_impl->published || m_impl->token.isEmpty())
     throw Error("live_security", "The live grant cannot be published again.");
   m_impl->files->captureSocket(m_impl->endpoint);
-  const QJsonObject grant{{"protocol", liveProtocol},
-                          {"build", buildIdentity()},
-                          {"instance_id", m_impl->instance},
-                          {"endpoint", m_impl->endpoint},
-                          {"pid", double(QCoreApplication::applicationPid())},
-                          {"mode", m_impl->mode},
-                          {"token", QString::fromLatin1(m_impl->token)}};
-  const QByteArray bytes = QJsonDocument(grant).toJson(QJsonDocument::Compact);
-  if (bytes.size() > SecurityDetail::maximumSessionBytes)
-    throw Error("live_security", "The live grant exceeds its size limit.");
-  m_impl->files->publish(bytes);
+  m_impl->files->publish(grantBytes(*m_impl));
   m_impl->published = true;
+}
+
+void SecuritySession::rotateToken() {
+  if (!m_impl->publisher || !m_impl->published)
+    throw Error("live_security", "Only a published grant can rotate.");
+  m_impl->token.fill('\0');
+  m_impl->token = secureRandomBytes(32).toHex();
+  m_impl->files->rewrite(grantBytes(*m_impl));
+}
+
+qint64 SecuritySession::peerProcessId(qintptr descriptor) {
+  return SecurityDetail::peerProcessId(descriptor);
+}
+
+QString SecuritySession::processChain(qint64 pid) {
+  return SecurityDetail::processChain(pid);
 }
 
 void SecuritySession::verifyClient(qintptr descriptor) const {
@@ -169,6 +175,20 @@ void SecuritySession::verifyClient(qintptr descriptor) const {
 void SecuritySession::verifyServer(qintptr descriptor) const {
   m_impl->files->verifySocket(m_impl->endpoint);
   SecurityDetail::verifyPeer(descriptor, false);
+}
+
+QByteArray SecuritySession::grantBytes(const Impl& impl) {
+  const QJsonObject grant{{"protocol", liveProtocol},
+                          {"build", buildIdentity()},
+                          {"instance_id", impl.instance},
+                          {"endpoint", impl.endpoint},
+                          {"pid", double(QCoreApplication::applicationPid())},
+                          {"mode", impl.mode},
+                          {"token", QString::fromLatin1(impl.token)}};
+  const QByteArray bytes = QJsonDocument(grant).toJson(QJsonDocument::Compact);
+  if (bytes.size() > SecurityDetail::maximumSessionBytes)
+    throw Error("live_security", "The live grant exceeds its size limit.");
+  return bytes;
 }
 
 bool SecuritySession::revoke() noexcept {

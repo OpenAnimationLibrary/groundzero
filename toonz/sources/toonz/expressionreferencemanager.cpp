@@ -1,5 +1,6 @@
 #include "toonzqt/uitranslations.h"
 #include "expressionreferencemanager.h"
+#include "transitionchoices.h"
 
 #include "tapp.h"
 
@@ -1127,6 +1128,11 @@ bool ExpressionReferenceManager::askIfParamIsIgnoredOnSave(bool saveSubXsheet) {
 
   // return if there is not ignored parameters
   if (ignoredParamNames.isEmpty()) return true;
+
+  if (IoCmd::transitionQuiet()) {
+    IoCmd::transitionStopped("broken_expression_references");
+    return false;
+  }
 
   // open warning popup
   QString warningTxt =

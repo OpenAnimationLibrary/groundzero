@@ -816,12 +816,32 @@
    "toolset": "lipsync",
    "writes": false
   },
+  "live.attach": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": false
+  },
   "live.capabilities": {
    "origin": "live_bridge",
    "toolset": "live",
    "writes": false
   },
+  "live.document.save": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
   "live.fx.set_scalar_value": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
+  "live.history.redo": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
+  "live.history.undo": {
    "origin": "live_bridge",
    "toolset": "live",
    "writes": true
@@ -835,6 +855,16 @@
    "origin": "live_bridge",
    "toolset": "live",
    "writes": false
+  },
+  "live.session.get": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": false
+  },
+  "live.session.set": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
   },
   "live.stage.set_key_value": {
    "origin": "live_bridge",
@@ -1485,12 +1515,15 @@
    "id": "session.live_undo_redo",
    "domain": "Session and capability discovery",
    "outcome": "Undo and redo editor history through a typed operation, with stale-edit detection.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "optional",
+   "tools": [
+    "live.history.undo",
+    "live.history.redo"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W4"
-   }
+    "kind": "implemented"
+   },
+   "requires": "an editor connected to live automation in edit mode"
   },
   {
    "id": "session.live_document_lifecycle",
@@ -1507,23 +1540,28 @@
    "id": "session.navigation_and_selection",
    "domain": "Session and capability discovery",
    "outcome": "Read and set the editor selection, current frame, viewer and panels without it acting as a hidden edit target.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "optional",
+   "tools": [
+    "live.session.get",
+    "live.session.set"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W4"
-   }
+    "kind": "implemented"
+   },
+   "requires": "an editor connected to live automation; setting needs edit mode"
   },
   {
    "id": "session.instance_discovery",
    "domain": "Session and capability discovery",
    "outcome": "Find authorized running editor instances without a session file passed by hand.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "optional",
+   "tools": [
+    "live.attach"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W4"
-   }
+    "kind": "implemented"
+   },
+   "requires": "an editor connected through Window > Live Automation or launched with live automation"
   },
   {
    "id": "session.generic_command_dispatch",
@@ -1735,12 +1773,14 @@
    "id": "scene.save_in_place",
    "domain": "Projects and scenes",
    "outcome": "Save the live scene and its assets in place with a per-asset result.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "optional",
+   "tools": [
+    "live.document.save"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W4"
-   }
+    "kind": "implemented"
+   },
+   "requires": "an editor connected to live automation in edit mode with a granted folder"
   },
   {
    "id": "scene.output_settings",

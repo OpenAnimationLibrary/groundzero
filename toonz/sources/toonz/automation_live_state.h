@@ -21,6 +21,16 @@ struct Ticket final {
   bool counted = false;
 };
 
+// One attached client as the panel shows it; display only.
+struct ClientInfo final {
+  QString clientId;
+  qint64 pid = 0;
+  QString chain;
+  qint64 since = 0;
+  int calls    = 0;
+  QString lastCall;
+};
+
 struct Admission final {
   std::shared_ptr<Ticket> ticket;
   QJsonObject immediate;
@@ -30,7 +40,8 @@ struct Admission final {
 // Every member is protected by the mutex. Native callbacks never run under it.
 class SharedState final {
 public:
-  SharedState(QString instanceId, QString mode);
+  SharedState(QString instanceId, QString mode, bool fileTools = false);
+  bool fileTools() const { return m_fileTools; }
   Admission admit(const QString& clientId, const QJsonObject& request,
                   bool replyAvailable);
   std::shared_ptr<Ticket> takeNext();
@@ -42,6 +53,13 @@ public:
   void updateStatus(QJsonObject status);
   void disableWrites();
   bool writesDisabled() const;
+  QJsonObject status() const;
+  void clientAttached(const ClientInfo& client);
+  void clientDetached(const QString& clientId);
+  QList<ClientInfo> clients() const;
+  // Revoke closes admission of new clients until the person reopens it.
+  void setAdmissionOpen(bool open);
+  bool admissionOpen() const;
 
 private:
   QJsonObject replay(const std::shared_ptr<Ticket>& ticket) const;
@@ -60,11 +78,14 @@ private:
   mutable std::mutex m_mutex;
   const QString m_instanceId;
   const QString m_mode;
+  const bool m_fileTools;
   QHash<QString, std::shared_ptr<Ticket>> m_receipts;
   QList<std::shared_ptr<Ticket>> m_queued;
   QHash<QString, int> m_pendingByClient;
   int m_pendingTotal = 0;
   QJsonObject m_status;
+  QList<ClientInfo> m_clients;
+  bool m_admissionOpen  = true;
   bool m_stopped        = false;
   bool m_writesDisabled = false;
   bool m_wakeQueued     = false;

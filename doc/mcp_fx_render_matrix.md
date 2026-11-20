@@ -192,9 +192,15 @@ A tool listed here has no acceptance case that calls it expecting a refusal. The
 
 | Tool | Why there is none |
 | --- | --- |
+| `live.attach` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |
 | `live.capabilities` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; it takes no input and no suite asserts a refusal for it |
+| `live.document.save` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |
 | `live.fx.set_scalar_value` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested by the ctest mcp_live_protocol suite (automation_live_protocol_test.cpp) |
+| `live.history.redo` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |
+| `live.history.undo` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |
 | `live.inspect` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |
 | `live.receipt` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested by the ctest mcp_live_protocol and mcp_live_race suites |
+| `live.session.get` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |
+| `live.session.set` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |
 | `live.stage.set_key_value` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |
 | `live.status` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |

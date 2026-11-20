@@ -47,7 +47,8 @@ export interface DetachedOptions extends WorkerOptions {
 
 export interface LiveOptions {
   executable: string;
-  liveSession: string;
+  /** An explicit session file, or undefined to find the editor (--live-discover). */
+  liveSession: string | undefined;
   strictResults: boolean;
 }
 
@@ -90,6 +91,7 @@ const LAUNCH_OPTIONS = {
   "output-root": { type: "string", multiple: true },
   "output-modify": { type: "string", multiple: true },
   "live-session": { type: "string" },
+  "live-discover": { type: "boolean" },
   toolsets: { type: "string" },
   grants: { type: "string" },
   domains: { type: "string" },
@@ -126,11 +128,13 @@ function launchArguments(args: string[]) {
   }
   if (
     !values.executable ||
-    (values.workspace === undefined && values["live-session"] === undefined)
+    (values.workspace === undefined &&
+      values["live-session"] === undefined &&
+      values["live-discover"] !== true)
   ) {
     throw new Error(
       "Usage: groundzero-mcp --executable ABSOLUTE_FILE " +
-        "(--workspace ABSOLUTE_DIR | --live-session ABSOLUTE_SESSION_FILE)",
+        "(--workspace ABSOLUTE_DIR | --live-session ABSOLUTE_SESSION_FILE | --live-discover)",
     );
   }
   return values;
@@ -154,15 +158,23 @@ const DETACHED_ONLY = [
 function liveOptions(executable: string, values: LaunchArguments): LiveOptions {
   if (DETACHED_ONLY.some((name) => values[name] !== undefined)) {
     throw new Error(
-      "--live-session cannot be combined with workspace, input-root, media-tools, " +
-        "shared-root, shared-write, output-root, output-modify, toolsets, grants, or domains",
+      "--live-session and --live-discover cannot be combined with workspace, input-root, " +
+        "media-tools, shared-root, shared-write, output-root, output-modify, toolsets, " +
+        "grants, or domains",
     );
   }
+  const strictResults = values["strict-results"] === true;
   const liveSession = values["live-session"];
+  if (values["live-discover"] === true) {
+    if (liveSession !== undefined) {
+      throw new Error("Use either --live-session or --live-discover, not both");
+    }
+    return { executable, liveSession: undefined, strictResults };
+  }
   if (liveSession === undefined || !isAbsolute(liveSession) || liveSession.includes("\0")) {
     throw new Error("--live-session must be an absolute session-file path");
   }
-  return { executable, liveSession, strictResults: values["strict-results"] === true };
+  return { executable, liveSession, strictResults };
 }
 
 function toolsetNames(value: string | undefined): string[] {
@@ -364,6 +376,8 @@ export async function parseOptions(args: string[]): Promise<AdapterOptions> {
   const executable = await realpath(values.executable);
   if (!(await lstat(executable)).isFile()) throw new Error("--executable must name a regular file");
   await access(executable, constants.X_OK);
-  if (values["live-session"] !== undefined) return liveOptions(executable, values);
+  if (values["live-session"] !== undefined || values["live-discover"] === true) {
+    return liveOptions(executable, values);
+  }
   return detachedOptions(executable, values);
 }

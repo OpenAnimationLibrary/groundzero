@@ -62,6 +62,7 @@ set(MOC_HEADERS
     fxparameditorpopup.h
     histogrampopup.h
     historypane.h
+    liveautomationpanel.h
     imageviewer.h
     layerfooterpanel.h
     layerheaderpanel.h
@@ -401,10 +402,15 @@ set(SOURCES
     automation_live_state.cpp
     automation_live_transport.cpp
     automation_live_scene.cpp
+    automation_live_history.cpp
+    automation_live_session.cpp
+    automation_live_document.cpp
+    automation_schema_check.cpp
     automation_live_security.cpp
     automation_live_security_posix.cpp
     automation_live_security_windows.cpp
     automation_live_connector.cpp
+    automation_live_discovery.cpp
     automation_live_startup.cpp
     activechecks.cpp
     languagemanager.cpp
@@ -630,6 +636,7 @@ set(SOURCES
     mergecmapped.cpp
     comboviewerpane.cpp
     historypane.cpp
+    liveautomationpanel.cpp
     cleanupsettingspane.cpp
     audiorecordingpopup.cpp
     locatorpopup.cpp
@@ -1271,7 +1278,8 @@ if(BUILD_UI_PORT_TESTS)
     add_dependencies(OpenToonz mcp_path_test)
     add_executable(mcp_live_protocol_test
         automation_build_identity.cpp
-        automation_error.cpp automation_live_protocol.cpp automation_live_state.cpp
+        automation_error.cpp automation_schema_check.cpp
+        automation_live_protocol.cpp automation_live_state.cpp
         tests/automation_live_protocol_test.cpp)
     target_compile_definitions(mcp_live_protocol_test PRIVATE
         AUTOMATION_LIVE_PROTOCOL_STANDALONE AUTOMATION_IDENTITY_EXECUTABLE_ONLY)
@@ -1285,7 +1293,8 @@ if(BUILD_UI_PORT_TESTS)
     add_dependencies(OpenToonz mcp_live_protocol_test)
     add_executable(mcp_live_race_test
         automation_build_identity.cpp
-        automation_error.cpp automation_live_protocol.cpp automation_live_state.cpp
+        automation_error.cpp automation_schema_check.cpp
+        automation_live_protocol.cpp automation_live_state.cpp
         tests/automation_live_race_test.cpp)
     target_compile_definitions(mcp_live_race_test PRIVATE
         AUTOMATION_LIVE_RACE_STANDALONE AUTOMATION_IDENTITY_EXECUTABLE_ONLY)
@@ -1332,9 +1341,11 @@ if(BUILD_UI_PORT_TESTS)
         add_dependencies(OpenToonz mcp_containment_test)
         add_executable(mcp_live_security_test
             automation_build_identity.cpp
-            automation_error.cpp automation_live_protocol.cpp
+            automation_error.cpp automation_schema_check.cpp
+            automation_live_protocol.cpp
             automation_live_security.cpp automation_live_security_posix.cpp
-            automation_live_connector.cpp automation_live_state.cpp
+            automation_live_connector.cpp automation_live_discovery.cpp
+            automation_live_state.cpp
             automation_live_transport.cpp tests/automation_live_security_test.cpp)
         target_include_directories(mcp_live_security_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
         target_compile_definitions(mcp_live_security_test PRIVATE
@@ -1411,6 +1422,9 @@ if(BUILD_UI_PORT_TESTS)
         tests/mcp_live_generation_test.cpp tests/mcp_live_generation_test.h)
     target_sources(OpenToonz PRIVATE
         tests/mcp_live_history_test.cpp tests/mcp_live_history_test.h
+        tests/mcp_live_session_test.cpp tests/mcp_live_session_test.h
+        tests/mcp_live_panel_test.cpp tests/mcp_live_panel_test.h
+        tests/mcp_live_document_test.cpp tests/mcp_live_document_test.h
         tests/mcp_live_lifecycle_test.cpp tests/mcp_live_lifecycle_test.h
         tests/mcp_live_disabled_test.cpp tests/mcp_live_disabled_test.h)
     target_sources(OpenToonz PRIVATE

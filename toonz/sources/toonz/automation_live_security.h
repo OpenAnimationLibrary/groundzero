@@ -26,6 +26,13 @@ class SecuritySession final {
   qintptr acceptDescriptor();
   // Publish after listening. Windows uses QLocalServer::UserAccessOption.
   void publish();
+  // Rewrites the published grant with a new token; an old copy of the file
+  // no longer authenticates (D-LC-22).
+  void rotateToken();
+  // The connector process of an accepted connection and its parents' names,
+  // display only.
+  static qint64 peerProcessId(qintptr descriptor);
+  static QString processChain(qint64 pid);
   void verifyClient(qintptr descriptor) const;
   void verifyServer(qintptr descriptor) const;
   bool revoke() noexcept;
@@ -33,6 +40,7 @@ class SecuritySession final {
  private:
   explicit SecuritySession(const QString& sessionPath);
   struct Impl;
+  static QByteArray grantBytes(const Impl& impl);
   std::unique_ptr<Impl> m_impl;
 };
 

@@ -9,6 +9,7 @@
 
 #include "automation.h"
 #include "automation_build_identity.h"
+#include "automation_live_discovery.h"
 #include "automation_live_protocol.h"
 #include "automation_live_security.h"
 
@@ -141,8 +142,11 @@ void rejectEditorRefusal(const QJsonObject& message) {
   if (error.keys() != QStringList{"code", "details"} ||
       error.value("details").toObject().keys() != QStringList{"editor"} ||
       editor.keys() != QStringList{"build", "protocol"} ||
-      (code != "protocol_mismatch" && code != "build_mismatch"))
+      (code != "protocol_mismatch" && code != "build_mismatch" &&
+       code != "admission_closed"))
     failed("authentication_failed");
+  if (code == "admission_closed")
+    throw Error(code, "The editor closed admission of new clients.");
   mismatch(code, peerIdentity(editor.value("protocol"), editor.value("build")));
 }
 
@@ -160,7 +164,9 @@ void validateHello(const QJsonObject& hello, const SecuritySession& session,
     mismatch("protocol_mismatch", editor);
   if (hello.value("build") != QJsonValue(buildIdentity()))
     mismatch("build_mismatch", editor);
-  if (hello.value("tools") != QJsonValue(operations()) ||
+  const QJsonValue tools = hello.value("tools");
+  if ((tools != QJsonValue(operations(false)) &&
+       tools != QJsonValue(operations(true))) ||
       hello.value("limits") != QJsonValue(limits()))
     failed("invalid_capabilities");
 }
@@ -193,10 +199,11 @@ QByteArray authenticate(QLocalSocket& socket, const SecuritySession& session) {
 }
 
 QString refusalCode(const QString& code) {
-  static const QStringList codes{"protocol_mismatch",     "build_mismatch",
-                                 "authentication_failed", "live_unavailable",
-                                 "invalid_capabilities",  "live_security",
-                                 "connector_io",          "invalid_frame"};
+  static const QStringList codes{
+      "protocol_mismatch", "build_mismatch",       "authentication_failed",
+      "live_unavailable",  "invalid_capabilities", "live_security",
+      "connector_io",      "invalid_frame",        "admission_closed",
+      "no_instance",       "several_instances"};
   if (codes.contains(code)) return code;
   if (code == "live_disconnected") return "live_unavailable";
   if (code == "invalid_params") return "invalid_frame";
@@ -224,7 +231,15 @@ QString refusalMessage(const QString& code) {
        "The live session file or endpoint failed its security checks. Start "
        "a new live session."},
       {"connector_io", "The live connector cannot use its own process I/O."},
-      {"invalid_frame", "The editor sent a malformed handshake frame."}};
+      {"invalid_frame", "The editor sent a malformed handshake frame."},
+      {"admission_closed",
+       "The person revoked a client in the editor and has not allowed new "
+       "clients. Ask them to press Allow new clients."},
+      {"no_instance",
+       "No editor is listening. Open Window > Live Automation in the editor "
+       "and press Connect."},
+      {"several_instances",
+       "Several editors are listening. Choose one with live.attach."}};
   return messages.value(code);
 }
 
@@ -243,11 +258,11 @@ void writeRefusal(const Error& error) {
       error.code == code && error.details.contains("editor")
           ? error.details.value("editor")
           : QJsonValue();
+  QJsonObject details{{"connector", connectorIdentity()}, {"editor", editor}};
+  if (error.details.contains("instances"))
+    details.insert("instances", error.details.value("instances"));
   const QJsonObject refusal{
-      {"code", code},
-      {"message", refusalMessage(code)},
-      {"details",
-       QJsonObject{{"connector", connectorIdentity()}, {"editor", editor}}}};
+      {"code", code}, {"message", refusalMessage(code)}, {"details", details}};
   writeOutput(frameMessage({{"refusal", refusal}}, maximumResponseBytes));
 }
 
@@ -370,6 +385,29 @@ class Forwarder final {
   QElapsedTimer m_clock;
 };
 
+// `PATH`, `--discover` or `--discover --instance ID`: the session file named,
+// the one listening editor, or the chosen one; otherwise a refusal listing
+// the instances without paths or tokens.
+QString sessionPath(const QStringList& arguments) {
+  if (arguments.size() == 3 && arguments[2] != "--discover")
+    return arguments[2];
+  if (arguments[2] != "--discover" ||
+      (arguments.size() == 5 && arguments[3] != "--instance"))
+    failed("invalid_arguments");
+  const QString wanted = arguments.size() == 5 ? arguments[4] : QString();
+  const auto instances = discoverInstances();
+  QList<DiscoveredInstance> matching;
+  for (const auto& instance : instances)
+    if (wanted.isEmpty() || instance.instanceId == wanted)
+      matching.append(instance);
+  const QJsonObject details{{"instances", describeInstances(instances)}};
+  if (matching.isEmpty())
+    throw Error("no_instance", "No editor is listening.", details);
+  if (matching.size() > 1)
+    throw Error("several_instances", "Several editors are listening.", details);
+  return matching.first().sessionPath;
+}
+
 int failedConnector(const Error& error, bool helloSent) {
   if (helloSent) {
     reportFailure(error.code.toUtf8());
@@ -388,14 +426,14 @@ int failedConnector(const Error& error, bool helloSent) {
 int runConnector(int argc, char* argv[]) {
   bool helloSent = false;
   try {
-    if (argc != 3) failed("invalid_arguments");
+    if (argc != 3 && argc != 5) failed("invalid_arguments");
     QCoreApplication application(argc, argv);
     const QStringList arguments = application.arguments();
-    if (arguments.size() != 3 || arguments[1] != "--automation-live-connect")
+    if (arguments.size() != argc || arguments[1] != "--automation-live-connect")
       failed("invalid_arguments");
     prepareInput();
     buildIdentity();
-    const auto session = SecuritySession::read(arguments[2]);
+    const auto session = SecuritySession::read(sessionPath(arguments));
     QLocalSocket socket;
     writeOutput(authenticate(socket, *session));
     helloSent = true;

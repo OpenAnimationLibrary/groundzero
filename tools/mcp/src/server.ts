@@ -17,7 +17,7 @@ import { WorkerError, errorResult, isObject } from "#mcp/errors";
 import { boundedResult, toolResult } from "#mcp/results";
 import { JobLedger } from "#mcp/jobs-ledger";
 import type { WorkerLoss } from "#mcp/jobs-ledger";
-import { LIVE_TOOL_NAMES } from "#mcp/live-protocol";
+import { validLiveCatalog } from "#mcp/live-protocol";
 import type { LiveHello } from "#mcp/live-protocol";
 import { ToolsetState, parseToolsets, toolsetDeclaration } from "#mcp/toolsets";
 
@@ -192,7 +192,7 @@ export function createServer(
   return serverWithTools(worker, load, { live: false, strict });
 }
 
-/** Expose only the authenticated editor's exact six-tool live catalog.
+/** Expose only the authenticated editor's live catalog.
  *
  * Args:
  *   connection: Native connector whose closure leaves the editor running.
@@ -206,14 +206,143 @@ export async function createLiveServer(
   strict = false,
 ): Promise<Server> {
   const tools = await catalog(hello.tools, false);
-  if (
-    tools.length !== LIVE_TOOL_NAMES.size ||
-    tools.some((tool) => !LIVE_TOOL_NAMES.has(tool.name))
-  ) {
-    throw new WorkerError("INVALID_CATALOG", "Expected the exact six-tool live editor catalog");
+  if (!validLiveCatalog(tools.map((tool) => tool.name))) {
+    throw new WorkerError("INVALID_CATALOG", "Expected a known live editor catalog");
   }
   const compiled = compile(tools);
   return serverWithTools(connection, async () => compiled, { live: true, strict });
+}
+
+const LIVE_UUID = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
+const READ_ONLY = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
+/** The adapter-side live.attach tool of --live-discover. */
+export const ATTACH_TOOL: Tool = {
+  name: "live.attach",
+  description:
+    "Attach to one listening editor by its instance_id when several are listening " +
+    "(live.status lists them).",
+  inputSchema: {
+    type: "object",
+    properties: {
+      instance_id: { type: "string", minLength: 1, maxLength: 128, pattern: LIVE_UUID },
+    },
+    required: ["instance_id"],
+    additionalProperties: false,
+  },
+  annotations: READ_ONLY,
+};
+
+const UNATTACHED_STATUS: Tool = {
+  name: "live.status",
+  description: "Read whether an editor is attached and list the listening editors.",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  annotations: READ_ONLY,
+};
+
+/** One --live-discover session: the connector finds the editor, live.attach chooses one.
+ *
+ * With no editor or several, every call but live.status and live.attach is LIVE_UNAVAILABLE
+ * with the cause, and live.status lists the instances; nothing in it depends on the client.
+ */
+class DiscoverSession implements NativeApi {
+  private connection: LiveConnectionLike | undefined;
+  private refusal: WorkerError | undefined;
+  catalog: Catalog = compile([UNATTACHED_STATUS, ATTACH_TOOL]);
+
+  constructor(
+    private readonly launch: (instanceId?: string) => LiveConnectionLike,
+    private readonly changed: () => Promise<void>,
+  ) {}
+
+  async attach(instanceId?: string): Promise<Record<string, unknown>> {
+    const next = this.launch(instanceId);
+    let hello: LiveHello;
+    try {
+      hello = await next.ready;
+    } catch (error) {
+      next.close();
+      if (error instanceof WorkerError && instanceId === undefined) this.refusal = error;
+      throw error;
+    }
+    const tools = await catalog(hello.tools, false);
+    if (!validLiveCatalog(tools.map((tool) => tool.name))) {
+      next.close();
+      throw new WorkerError("INVALID_CATALOG", "Expected a known live editor catalog");
+    }
+    this.connection?.close();
+    this.connection = next;
+    this.refusal = undefined;
+    this.catalog = compile([...tools, ATTACH_TOOL]);
+    await this.changed();
+    return {
+      instance_id: hello.instanceId,
+      mode: hello.mode,
+      protocol: hello.protocol,
+      build: hello.build,
+    };
+  }
+
+  async request(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+    if (method === "live.attach") return this.attach(String(params["instance_id"]));
+    if (this.connection) return this.connection.request(method, params);
+    const unattached = this.unattached();
+    if (method === "live.status") return { attached: false, ...unattached };
+    throw new WorkerError("LIVE_UNAVAILABLE", "No editor is attached; use live.attach", {
+      ...unattached,
+      outcome_unknown: false,
+    });
+  }
+
+  private unattached(): { cause: unknown; instances: unknown } {
+    const details = this.refusal?.details ?? {};
+    return { cause: details["cause"] ?? "no_instance", instances: details["instances"] ?? [] };
+  }
+
+  close(): void {
+    this.connection?.close();
+  }
+}
+
+/** The part of a live connection the discover session uses. */
+export interface LiveConnectionLike {
+  readonly ready: Promise<LiveHello>;
+  request(method: string, params?: Record<string, unknown>): Promise<unknown>;
+  close(): void;
+}
+
+/** Serve --live-discover: attach to the one listening editor, or wait for live.attach.
+ *
+ * Args:
+ *   launch: Starts the native connector, for one chosen instance or to find the only one.
+ *   strict: Refuse results outside their output schema (tests).
+ * Returns:
+ *   An MCP server that announces its new catalog after each attach.
+ */
+export async function createDiscoverServer(
+  launch: (instanceId?: string) => LiveConnectionLike,
+  strict = false,
+): Promise<Server> {
+  let server: Server | undefined;
+  const session = new DiscoverSession(launch, async () => {
+    await server?.sendToolListChanged().catch(() => undefined);
+  });
+  try {
+    await session.attach();
+  } catch (error) {
+    if (!(error instanceof WorkerError) || error.code !== "LIVE_UNAVAILABLE") throw error;
+  }
+  server = serverWithTools(session, async () => session.catalog, {
+    live: true,
+    strict,
+    listChanged: true,
+  });
+  return server;
 }
 
 interface Compiled {
@@ -282,6 +411,8 @@ async function toolsetCall(
 interface Mode {
   live: boolean;
   strict: boolean;
+  /** Announce catalog changes (the detached toolsets and --live-discover attach). */
+  listChanged?: boolean;
 }
 
 /** A listed tool: no output schema, which the adapter keeps for its own result checks. */
@@ -316,7 +447,7 @@ function serverWithTools(worker: NativeApi, load: () => Promise<Catalog>, mode: 
   const { live, strict } = mode;
   const server = new Server(
     { name: "groundzero", version: "0.1.0" },
-    { capabilities: { tools: live ? {} : { listChanged: true } } },
+    { capabilities: { tools: live && !mode.listChanged ? {} : { listChanged: true } } },
   );
   server.onclose = () => worker.close();
   const ledger = new JobLedger();

@@ -1435,6 +1435,10 @@
  ],
  "outside": {
   "toolsets.enable": "session configuration; it changes which tools are advertised, not a scene resource",
-  "toolsets.disable": "session configuration; it changes which tools are advertised, not a scene resource"
+  "toolsets.disable": "session configuration; it changes which tools are advertised, not a scene resource",
+  "live.document.save": "live editor session tool of the unfinished W4 core; it gets its lifecycle cell when W4's families are settled",
+  "live.history.redo": "live editor session tool of the unfinished W4 core; it gets its lifecycle cell when W4's families are settled",
+  "live.history.undo": "live editor session tool of the unfinished W4 core; it gets its lifecycle cell when W4's families are settled",
+  "live.session.set": "live editor session tool of the unfinished W4 core; it gets its lifecycle cell when W4's families are settled"
  }
 }

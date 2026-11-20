@@ -24,8 +24,10 @@ QJsonObject failure(const QString& code, const QString& message,
 
 }  // namespace
 
-SharedState::SharedState(QString instanceId, QString mode)
-    : m_instanceId(std::move(instanceId)), m_mode(std::move(mode)) {
+SharedState::SharedState(QString instanceId, QString mode, bool fileTools)
+    : m_instanceId(std::move(instanceId))
+    , m_mode(std::move(mode))
+    , m_fileTools(fileTools) {
   m_status = {{"instance_id", m_instanceId},
               {"mode", m_mode},
               {"scene_epoch", QJsonValue()},
@@ -80,7 +82,7 @@ Admission SharedState::cachedRead(const QJsonObject& request) const {
   const QString method = request.value("method").toString();
   if (method == "live.status") return {{}, {{"result", m_status}}};
   if (method == "live.capabilities")
-    return {{}, {{"result", capabilities(m_mode)}}};
+    return {{}, {{"result", capabilities(m_mode, m_fileTools)}}};
   if (method == "live.receipt")
     return {{},
             {{"result", receipt(request.value("params")
@@ -107,7 +109,16 @@ Admission SharedState::admit(const QString& clientId,
       return {{}, replay(found.value())};
     }
   }
+  if (isFileTool(method) && !m_fileTools)
+    throw Error("invalid_params",
+                "The requested method is not in the live catalog: no folder "
+                "is granted for file tools.");
   validateParams(method, params);
+  for (auto& client : m_clients) {
+    if (client.clientId != clientId) continue;
+    ++client.calls;
+    client.lastCall = method.left(64);
+  }
   const Admission cached = cachedRead(request);
   if (!cached.immediate.isEmpty()) return cached;
   return enqueue(clientId, request, replyAvailable);
@@ -287,6 +298,40 @@ void SharedState::disableWrites() {
 bool SharedState::writesDisabled() const {
   std::lock_guard<std::mutex> lock(m_mutex);
   return m_writesDisabled;
+}
+
+QJsonObject SharedState::status() const {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_status;
+}
+
+void SharedState::clientAttached(const ClientInfo& client) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_clients.append(client);
+}
+
+void SharedState::clientDetached(const QString& clientId) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  for (int index = 0; index < m_clients.size(); ++index)
+    if (m_clients.at(index).clientId == clientId) {
+      m_clients.removeAt(index);
+      return;
+    }
+}
+
+QList<ClientInfo> SharedState::clients() const {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_clients;
+}
+
+void SharedState::setAdmissionOpen(bool open) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_admissionOpen = open;
+}
+
+bool SharedState::admissionOpen() const {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_admissionOpen;
 }
 
 }  // namespace Live

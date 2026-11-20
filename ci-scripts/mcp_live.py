@@ -170,9 +170,13 @@ def validate_clients(sdk: dict[str, Any]) -> None:
         "live.receipt",
         "live.stage.set_key_value",
         "live.fx.set_scalar_value",
+        "live.history.undo",
+        "live.history.redo",
+        "live.session.get",
+        "live.session.set",
     }
-    if tools != expected:
-        raise AssertionError("The SDK journey must exercise the exact six-tool catalog")
+    if tools - {"live.attach"} != expected:
+        raise AssertionError("The SDK journey must exercise the exact live catalog")
 
 
 def validate_phases(native: dict[str, Any]) -> None:
@@ -187,6 +191,8 @@ def validate_phases(native: dict[str, Any]) -> None:
         "human-redo",
         "human-stage-edit",
         "history-reset",
+        "history-trim",
+        "person-frame",
         "peg-reinsert",
         "fx-reinsert",
         "fx-suppressed-edit",
@@ -203,6 +209,7 @@ def validate_phases(native: dict[str, Any]) -> None:
         "admission-timeout",
         "stop",
         "restart",
+        "restart-discover",
         "arm-stop-on-history",
         "shutdown",
         "camera-lock",
@@ -220,6 +227,8 @@ def validate_phases(native: dict[str, Any]) -> None:
     }
     if not expected.issubset(phases):
         raise AssertionError(f"Missing native journey phases: {sorted(expected - phases)}")
+    if native.get("panel") is not True:
+        raise AssertionError("The Live Automation panel run did not pass")
     if native.get("stop_during_history") is not True:
         raise AssertionError("Native Stop was not observed inside a committing history callback")
 

@@ -182,7 +182,16 @@ void schemas() {
 
 void plainSchemaRoots() {
   const QJsonArray tools = capabilities("edit").value("tools").toArray();
-  require(tools.size() == 6, "The live catalog has six tools");
+  QStringList names;
+  for (const QJsonValue& tool : tools)
+    names.append(tool.toObject().value("name").toString());
+  names.sort();
+  require(names == QStringList({"live.capabilities", "live.fx.set_scalar_value",
+                                "live.history.redo", "live.history.undo",
+                                "live.inspect", "live.receipt",
+                                "live.session.get", "live.session.set",
+                                "live.stage.set_key_value", "live.status"}),
+          "The live catalog is not the qualified tool set");
   for (const QJsonValue& tool : tools) {
     const QJsonObject schema = tool.toObject().value("inputSchema").toObject();
     require(schema.value("type") == "object",
@@ -191,6 +200,72 @@ void plainSchemaRoots() {
       require(!schema.contains(keyword),
               "A live input schema has a combinator at its root");
   }
+}
+
+// Nested session arguments go through the worker's full validator: arrays,
+// booleans and objects are checked, unknown nested fields refused.
+void sessionSchemas() {
+  const QJsonObject valid{
+      {"instance_id", "00000000-0000-4000-8000-000000000001"},
+      {"scene_epoch", "1"},
+      {"operation_id", "00000000-0000-4000-8000-000000000002"},
+      {"expected_session_token", QString(64, 'a')},
+      {"selection",
+       QJsonObject{{"kind", "cells"},
+                   {"column_ids", QJsonArray{"c1"}},
+                   {"rows", QJsonObject{{"first", 0}, {"last", 2}}}}},
+      {"onion_skin", QJsonObject{{"enabled", true}}}};
+  validateParams("live.session.set", valid);
+  QJsonObject params = valid;
+  params.insert("onion_skin", QJsonObject{{"enabled", "yes"}});
+  expectError([&]() { validateParams("live.session.set", params); },
+              "invalid_params");
+  params = valid;
+  params.insert("selection", QJsonObject{{"kind", "cells"}, {"extra", 1}});
+  expectError([&]() { validateParams("live.session.set", params); },
+              "invalid_params");
+  params = valid;
+  QJsonArray many;
+  for (int index = 0; index < 65; ++index) many.append("c");
+  params.insert("selection",
+                QJsonObject{{"kind", "columns"}, {"column_ids", many}});
+  expectError([&]() { validateParams("live.session.set", params); },
+              "invalid_params");
+  require(isWrite("live.session.set") && !isWrite("live.session.get") &&
+              isWrite("live.history.undo") && isWrite("live.history.redo"),
+          "The live write set is wrong");
+}
+
+// R-F1: live.document.save is in the catalog only when a folder is granted,
+// and a session without one refuses it before admission.
+void documentToolNeedsRoot() {
+  const auto names = [](const QJsonObject& catalog) {
+    QStringList result;
+    for (const QJsonValue& tool : catalog.value("tools").toArray())
+      result.append(tool.toObject().value("name").toString());
+    return result;
+  };
+  require(
+      names(capabilities("edit", true)).contains("live.document.save") &&
+          !names(capabilities("edit", false)).contains("live.document.save"),
+      "live.document.save is not gated on a granted folder");
+  require(isFileTool("live.document.save") && isWrite("live.document.save"),
+          "live.document.save is not a writing file tool");
+  const QJsonObject request{
+      {"id", "save"},
+      {"method", "live.document.save"},
+      {"params",
+       QJsonObject{{"instance_id", instance},
+                   {"scene_epoch", "1"},
+                   {"operation_id", "00000000-0000-4000-8000-000000000031"},
+                   {"expected_fingerprint", QString(64, 'a')},
+                   {"mode", "scene_only"}}}};
+  SharedState rootless(instance, "edit", false);
+  expectError([&]() { rootless.admit("client-a", request, true); },
+              "invalid_params");
+  SharedState rooted(instance, "edit", true);
+  require(rooted.admit("client-a", request, true).ticket != nullptr,
+          "live.document.save was not admitted with a granted folder");
 }
 
 void fxSchemas() {
@@ -454,6 +529,8 @@ void runAutomationLiveProtocolTests() {
       {"parser bounds", parserBounds},
       {"stage schemas", schemas},
       {"FX schemas", fxSchemas},
+      {"Session schemas", sessionSchemas},
+      {"Document tool needs a root", documentToolNeedsRoot},
       {"plain schema roots", plainSchemaRoots},
       {"shared replay", sharedReplay},
       {"queue deadline and disconnect", queueAndDeadline},

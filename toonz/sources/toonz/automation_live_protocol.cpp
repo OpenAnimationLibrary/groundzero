@@ -1,6 +1,7 @@
 #include "automation_live_protocol.h"
 
 #include "automation_build_identity.h"
+#include "automation_schema_check.h"
 
 #include <QJsonDocument>
 #include <QJsonParseError>
@@ -234,6 +235,67 @@ QJsonObject fxOperation() {
       {"fx_id", "parameter", "location", "value", "unit"});
 }
 
+QJsonObject historyOperation(const QString& name, const QString& rule) {
+  const QJsonObject common = commonWrite();
+  return descriptor(name, rule,
+                    {{"instance_id", common.value("instance_id")},
+                     {"scene_epoch", common.value("scene_epoch")},
+                     {"operation_id", common.value("operation_id")},
+                     {"entry_id", common.value("operation_id")},
+                     {"history_token", common.value("expected_fingerprint")}},
+                    {"instance_id", "scene_epoch", "operation_id", "entry_id",
+                     "history_token"},
+                    true);
+}
+
+QJsonObject arrayOf(const QJsonObject& items, int maximum) {
+  return {{"type", "array"}, {"items", items}, {"maxItems", maximum}};
+}
+
+QJsonObject objectOf(const QJsonObject& properties,
+                     const QJsonArray& required) {
+  return {{"type", "object"},
+          {"properties", properties},
+          {"required", required},
+          {"additionalProperties", false}};
+}
+
+QJsonObject selectionSchema() {
+  const QJsonObject row = numberSchema(0, 999999, true);
+  return objectOf(
+      {{"kind", choices({"none", "cells", "columns", "stage_objects", "fx",
+                         "keyframes"})},
+       {"column_ids", arrayOf(stringSchema(), 64)},
+       {"object_ids", arrayOf(stringSchema(), 128)},
+       {"fx_ids", arrayOf(stringSchema(), 64)},
+       {"rows", objectOf({{"first", row}, {"last", row}}, {"first", "last"})}},
+      {"kind"});
+}
+
+QJsonObject sessionSetOperation() {
+  const QJsonObject common = commonWrite();
+  return descriptor(
+      "live.session.set",
+      "Set the person's frame, selection (none, cells or columns), onion "
+      "skin, open panels or viewer fit if nothing changed since "
+      "expected_session_token; give at least one. Never changes the "
+      "document. Edit mode only.",
+      {{"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_session_token", common.value("expected_fingerprint")},
+       {"frame", numberSchema(0, 999999, true)},
+       {"selection", selectionSchema()},
+       {"onion_skin",
+        objectOf({{"enabled", QJsonObject{{"type", "boolean"}}}}, {"enabled"})},
+       {"panels", objectOf({{"open", arrayOf(stringSchema(64), 8)},
+                            {"raise", stringSchema(64)}},
+                           {})},
+       {"viewer_fit", QJsonObject{{"type", "boolean"}}}},
+      {"instance_id", "scene_epoch", "operation_id", "expected_session_token"},
+      true);
+}
+
 void checkConditionalParams(const QString& method, const QJsonObject& params) {
   if (method == "live.fx.set_scalar_value" &&
       params.contains("frame") != (params.value("location") == "existing_key"))
@@ -243,40 +305,6 @@ void checkConditionalParams(const QString& method, const QJsonObject& params) {
         params.value("channel") == "rotation" ? "degree" : "inch";
     if (params.value("unit") != unit)
       invalid("The stage channel requires its exact native unit.");
-  }
-}
-
-void checkNumber(double value, const QJsonObject& schema) {
-  if (!std::isfinite(value) || value < schema.value("minimum").toDouble() ||
-      value > schema.value("maximum").toDouble())
-    invalid("A numeric argument is outside the live schema bounds.");
-  if (schema.value("type") == "integer" && std::floor(value) != value)
-    invalid("The frame must be an integer.");
-}
-
-void checkValue(const QJsonValue& value, const QJsonObject& schema) {
-  const QString type = schema.value("type").toString();
-  if (type == "string") {
-    if (!value.isString()) invalid("An argument must be a string.");
-    checkString(value.toString(), schema);
-  } else {
-    if (!value.isDouble()) invalid("An argument must be a number.");
-    checkNumber(value.toDouble(), schema);
-  }
-  if (schema.contains("enum") &&
-      !schema.value("enum").toArray().contains(value))
-    invalid("An argument is not one of the admitted values.");
-}
-
-void checkObject(const QJsonObject& params, const QJsonObject& schema) {
-  const QJsonObject properties = schema.value("properties").toObject();
-  for (const QJsonValue& required : schema.value("required").toArray())
-    if (!params.contains(required.toString()))
-      invalid("A required argument is missing.");
-  for (auto it = params.constBegin(); it != params.constEnd(); ++it) {
-    if (!properties.contains(it.key()))
-      invalid("Unknown argument: " + it.key());
-    checkValue(it.value(), properties.value(it.key()).toObject());
   }
 }
 
@@ -335,7 +363,32 @@ QJsonObject limits() {
           {"receipt_storage_bytes", 8 * 1024 * 1024}};
 }
 
-QJsonArray operations() {
+QJsonArray baseOperations();
+
+QJsonObject documentSaveOperation() {
+  const QJsonObject common = commonWrite();
+  return descriptor(
+      "live.document.save",
+      "Save the live scene in place inside a granted folder: scene_only "
+      "writes the scene file, save_all also its changed levels and palettes. "
+      "Asks the person nothing and adds no undo step. Edit mode only.",
+      {{"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_fingerprint", common.value("expected_fingerprint")},
+       {"mode", choices({"scene_only", "save_all"})}},
+      {"instance_id", "scene_epoch", "operation_id", "expected_fingerprint",
+       "mode"},
+      true);
+}
+
+QJsonArray operations(bool fileTools) {
+  QJsonArray result = baseOperations();
+  if (fileTools) result.append(documentSaveOperation());
+  return result;
+}
+
+QJsonArray baseOperations() {
   return {
       descriptor("live.status",
                  "Read cached editor admission and scene identity.", {}, {}),
@@ -350,12 +403,30 @@ QJsonArray operations() {
                  {"operation_id"}),
       descriptor("live.capabilities",
                  "Read this live session's exact scoped native catalog.", {},
-                 {})};
+                 {}),
+      historyOperation("live.history.undo",
+                       "Undo one step this live service added, only if it is "
+                       "still the newest step the caller saw. Edit mode only."),
+      historyOperation("live.history.redo",
+                       "Redo one step this live service added, only if it is "
+                       "the next redo step the caller saw. Edit mode only."),
+      descriptor("live.session.get",
+                 "Read the editor's frame, selection, current objects, onion "
+                 "skin and open panels as information only; no tool acts on "
+                 "them.",
+                 {{"scene_epoch", patterned("^[0-9]+$")}}, {"scene_epoch"}),
+      sessionSetOperation()};
 }
 
 bool isWrite(const QString& method) {
   return method == "live.stage.set_key_value" ||
-         method == "live.fx.set_scalar_value";
+         method == "live.fx.set_scalar_value" ||
+         method == "live.history.undo" || method == "live.history.redo" ||
+         method == "live.session.set" || isFileTool(method);
+}
+
+bool isFileTool(const QString& method) {
+  return method == "live.document.save";
 }
 
 void validateRequest(const QJsonObject& request) {
@@ -373,21 +444,26 @@ void validateRequest(const QJsonObject& request) {
 }
 
 void validateParams(const QString& method, const QJsonObject& params) {
-  for (const QJsonValue& item : operations()) {
+  for (const QJsonValue& item : operations(true)) {
     const QJsonObject entry = item.toObject();
     if (entry.value("name") != method) continue;
-    checkObject(params, entry.value("inputSchema").toObject());
+    try {
+      validate(params, entry.value("inputSchema").toObject(), "params", 0);
+    } catch (const Error& error) {
+      if (error.code != "invalid_params") throw;
+      invalid(error.message);
+    }
     checkConditionalParams(method, params);
     return;
   }
   invalid("The requested method is not in the live catalog.");
 }
 
-QJsonObject capabilities(const QString& mode) {
+QJsonObject capabilities(const QString& mode, bool fileTools) {
   return {{"mode", mode},
           {"protocol", liveProtocol},
           {"build", buildIdentity()},
-          {"tools", operations()},
+          {"tools", operations(fileTools)},
           {"limits", limits()},
           {"profiles", QJsonArray{"qualified_target_dependencies_v1",
                                   "live_root_metadata_v1"}},
