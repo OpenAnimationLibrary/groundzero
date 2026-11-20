@@ -213,6 +213,32 @@ QJsonValue runDemo(Context&, const QJsonObject&) { return QJsonObject{{"status",
         self.assertEqual(len(self.problems({"read": [], "carried": {"detail": "if_block"}})), 1)
 
 
+class RegistrationsTest(unittest.TestCase):
+    TABLED = (
+        "namespace GroundzeroAutomation {\n"
+        'QJsonValue runDemo(Context& c) { return QJsonObject{{"a", 1}, {"b", 2}}; }\n'
+        + TABLE
+        + "}\n"
+    )
+    DISPATCHED = (
+        "namespace GroundzeroAutomation {\n"
+        'QJsonValue dispatched(Context& c) { return QJsonObject{{"a", 1}}; }\n'
+        "QJsonValue route(Context& context, const QString& method) {\n"
+        '  if (method == "demo.tool") return dispatched(context);\n'
+        "  return {};\n"
+        "}\n"
+        "}\n"
+    )
+
+    def test_a_tool_registered_twice_proves_only_what_both_write(self) -> None:
+        """A table entry and a dispatcher branch for one tool: a field only the table's handler
+        writes is not proven, in either file order (the Linux and macOS orders differed)."""
+        first = keys({"automation_a.cpp": self.TABLED, "automation_b.cpp": self.DISPATCHED})
+        second = keys({"automation_a.cpp": self.DISPATCHED, "automation_b.cpp": self.TABLED})
+        self.assertEqual(first, {"a"})
+        self.assertEqual(second, {"a"})
+
+
 class IndexTest(unittest.TestCase):
     def test_definitions_keep_their_namespace_and_class(self) -> None:
         code = masked(

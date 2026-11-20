@@ -49,8 +49,10 @@ def written_keys(text: str) -> set[str]:
 
 
 def sources() -> dict[Path, str]:
-    """Read every automation source file."""
-    return {path: path.read_text(encoding="utf-8") for path in SOURCES.glob("automation_*.cpp")}
+    """Read every automation source file, in name order."""
+    return {
+        path: path.read_text(encoding="utf-8") for path in sorted(SOURCES.glob("automation_*.cpp"))
+    }
 
 
 def adapter_keys() -> set[str]:

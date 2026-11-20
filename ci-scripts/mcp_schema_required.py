@@ -207,26 +207,52 @@ def required_keys(schema: Any) -> set[str]:
     return keys
 
 
-def handlers(source: Tree) -> Iterator[tuple[str, str, list[Definition]]]:
-    """Each tool a handler table or method dispatch names, its handler and its definitions."""
+Registration = tuple[str, list[Definition], int, int]
+
+
+def handlers(source: Tree) -> Iterator[tuple[str, Registration]]:
+    """Each tool a handler table or method dispatch names, with its handler, the handler's
+    definitions and the file and offset of the registration."""
     for file, (text, _code) in enumerate(source.files):
         for match in [*HANDLER.finditer(text), *METHOD.finditer(text)]:
             tool, handler = match.group(1), match.group(2)
             name = handler.split("::")[-1]
             position = match.start(2) + len(handler) - len(name)
-            yield tool, handler, source.index.resolve(file, position, name)
+            yield tool, (handler, source.index.resolve(file, position, name), file, match.start())
+
+
+def _forwards(registration: Registration, others: list[Registration]) -> bool:
+    """Whether a registration's handler is a dispatcher that registers the same tool again."""
+    places = [(file, position) for _handler, _targets, file, position in others]
+    return any(
+        item.file == file and item.start <= position < item.end
+        for item in registration[1]
+        for file, position in places
+    )
 
 
 Found = tuple[str, set[str], list[Definition]]
 
 
 def proven(source: Tree) -> dict[str, Found]:
-    """Map each tool with a handler entry to its handler, its unconditional keys and its code."""
-    result = {}
-    for tool, handler, targets in handlers(source):
-        if tool not in result:
-            keys = intersection(unconditional(source, item) for item in targets)
-            result[tool] = (handler, keys, targets)
+    """Map each tool with a handler entry to its handler, its unconditional keys and its code.
+
+    A tool registered in more than one place (a table entry and a dispatcher branch) keeps only
+    the keys every registration proves; its handler is the first registration's. A registration
+    whose handler only dispatches to another registration of the same tool is left out.
+    """
+    registrations: dict[str, list[Registration]] = {}
+    for tool, registration in handlers(source):
+        registrations.setdefault(tool, []).append(registration)
+    result: dict[str, Found] = {}
+    for tool, found in registrations.items():
+        kept = [item for item in found if not _forwards(item, found)] or found
+        keys = intersection(
+            intersection(unconditional(source, item) for item in targets)
+            for _handler, targets, _file, _position in kept
+        )
+        code = [item for _handler, targets, _file, _position in kept for item in targets]
+        result[tool] = (kept[0][0], keys, code)
     return result
 
 
