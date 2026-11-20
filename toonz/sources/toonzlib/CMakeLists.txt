@@ -714,6 +714,12 @@ if(BUILD_RELIABILITY_TESTS)
     add_test(NAME centerline_colors COMMAND centerline_colors_test)
     set_tests_properties(centerline_colors PROPERTIES TIMEOUT 60)
 
+    add_executable(vectorizer_cancel_test tests/vectorizer_cancel_test.cpp)
+    target_link_libraries(vectorizer_cancel_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME vectorizer_cancel COMMAND vectorizer_cancel_test)
+    set_tests_properties(vectorizer_cancel PROPERTIES TIMEOUT 60)
+
     add_executable(save_transaction_test tests/save_transaction_test.cpp)
     target_link_libraries(save_transaction_test PRIVATE
         toonzlib tnzbase tnzcore image Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)

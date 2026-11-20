@@ -1637,8 +1637,8 @@ TVectorImageP VectorizerCore::vectorize(const TImageP &img,
       applyFillColors(vi, img2, plt, c);
     }
   }
-  // align boundary strokes direction
-  if (c.m_alignBoundaryStrokesDirection) {
+  // align boundary strokes direction; a cancelled run has no image to align
+  if (c.m_alignBoundaryStrokesDirection && vi) {
     alignBoundariesDirection(vi);
     vi->validateRegions(false);
     vi->findRegions();
