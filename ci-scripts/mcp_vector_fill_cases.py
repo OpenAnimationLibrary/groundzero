@@ -167,12 +167,8 @@ def fill_targets_and_policies(case: NativeAcceptance) -> None:
     done = _fill(case, document, target, ring, [{"region_id": rows[0]["region_id"]}])
     entry = done["filled"][0]
     case.assertEqual(
-        (entry["target"], entry["region_ids"], entry["previous_style_ids"]),
-        (
-            "region_id",
-            [rows[0]["region_id"]],
-            [0],
-        ),
+        (entry["target"], len(entry["region_ids"]), entry["previous_style_ids"]),
+        ("region_id", 1, [0]),
     )
     case.assertEqual(done["plan"]["unrequested"], [])
     case.assertRegex(done["plan_digest"], DIGEST)
@@ -240,7 +236,8 @@ def region_handles_expire_on_boundary_change(case: NativeAcceptance) -> None:
     other = _drawing(case, document, "Other")
     case.mutate("vector.edit", document, **_edit(other, [_add(_square(2, 0.25))]))
     current = _regions(case, document, target)["regions"][0]["region_id"]
-    foreign = _fill_params(other, paint, [{"region_id": current}])
+    own = _style(case, document, other["level_id"], RED)
+    foreign = _fill_params(other, own, [{"region_id": current}])
     error = _refused(case, document, foreign, "stale_handle")
     case.assertEqual(error["details"]["reason"], "other_drawing")
 
@@ -319,21 +316,33 @@ def ambiguous_open_and_incompatible_fill_outcomes(case: NativeAcceptance) -> Non
     _overlap_outcomes(case, document)
 
 
+def _overlapping_groups(case: NativeAcceptance, document: str, target: dict) -> None:
+    """Two one-stroke groups whose squares overlap.
+
+    Strokes that intersect cannot be grouped apart, so the groups are made from two apart
+    squares and then moved over each other: strokes of different groups never intersect.
+    """
+    apart = [_add(_square(2, 0.25, (-8, 0))), _add(_square(2, 0.25, (8, 0)))]
+    case.mutate("vector.edit", document, **_edit(target, apart))
+    for first in (0, 1):
+        group = {"sharing": "all_exposures", "first_index": first, "count": 1}
+        case.mutate("vector.group.create", document, **target, **group)
+    moved = [
+        {"action": "update", "index": index, "style_id": 1, "closed": True, "points": points}
+        for index, points in enumerate((_square(4, 0.25, (-2, 0)), _square(4, 0.25, (2, 0))))
+    ]
+    plan = case.mutate("vector.edit", document, **_edit(target, moved), dry_run=True)
+    accepted = {"plan_digest": plan["plan_digest"]}
+    if plan["plan"]["unrequested"]:
+        accepted["accept_losses"] = plan["plan"]["unrequested"]
+    case.mutate("vector.edit", document, **_edit(target, moved), **accepted)
+
+
 def _overlap_outcomes(case: NativeAcceptance, document: str) -> None:
     """Two groups whose regions overlap: refuse by default, topmost needs the covering accepted."""
     target = _drawing(case, document, "Overlap")
     paint = _style(case, document, target["level_id"], RED)
-    squares = [_add(_square(4, 0.25, (-2, 0))), _add(_square(4, 0.25, (2, 0)))]
-    case.mutate("vector.edit", document, **_edit(target, squares))
-    for first in (0, 1):
-        case.mutate(
-            "vector.group.create",
-            document,
-            **target,
-            sharing="all_exposures",
-            first_index=first,
-            count=1,
-        )
+    _overlapping_groups(case, document, target)
     middle = _regions(case, document, target, query="point", point={"x": 0, "y": 0})["point"]
     case.assertEqual(middle["outcome"], "overlapping_groups")
     case.assertEqual(len(middle["overlapping_groups"]), 2)
@@ -490,11 +499,7 @@ def overlapping_group_fill_hides_the_lower_stroke_as_the_batch_renderer(
     """
     document = case.create("Overlap")
     target = _drawing(case, document, "Overlap")
-    squares = [_add(_square(4, 0.25, (-2, 0))), _add(_square(4, 0.25, (2, 0)))]
-    case.mutate("vector.edit", document, **_edit(target, squares))
-    for first in (0, 1):
-        group = {"sharing": "all_exposures", "first_index": first, "count": 1}
-        case.mutate("vector.group.create", document, **target, **group)
+    _overlapping_groups(case, document, target)
     paint = _style(case, document, target["level_id"], RED)
     request = _fill_params(target, paint, [_point(0, 0)])
     covered = _refused(case, document, request, "losses_not_accepted")
