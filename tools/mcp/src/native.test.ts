@@ -727,8 +727,12 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   storyboard: 102_700,
   vector: 104_300,
 };
-// 146,898 bytes over 209 tools when set, rounded up.
-const AVERAGE_TOOL_BUDGET_BYTES = 703;
+// The c704d6ce1 average (146,898 bytes over 209 tools, 703) plus 10 %, the same headroom the
+// toolset budgets have; 703 itself left none, so any tool richer than the average failed it.
+const AVERAGE_TOOL_BUDGET_BYTES = 775;
+// No single tool's entry may exceed this, which catches one bloated tool that the average
+// hides: the largest entry on c704d6ce1 (animation.set_keys, 2,963 bytes) plus 10 %.
+const TOOL_ENTRY_BUDGET_BYTES = 3_260;
 
 interface Listing {
   tools: Awaited<ReturnType<Client["listTools"]>>["tools"];
@@ -788,6 +792,14 @@ test("keeps every toolset's tools/list within its byte budget and free of declar
 test("keeps the whole catalog within the average byte budget of a tool", async () => {
   const all = await listing("all");
   expect(all.bytes / all.tools.length).toBeLessThanOrEqual(AVERAGE_TOOL_BUDGET_BYTES);
+});
+
+test("keeps every tool's listing entry within the ceiling of one tool", async () => {
+  const all = await listing("all");
+  for (const tool of all.tools) {
+    const bytes = Buffer.byteLength(JSON.stringify(tool));
+    expect(bytes, `tool ${tool.name}`).toBeLessThanOrEqual(TOOL_ENTRY_BUDGET_BYTES);
+  }
 });
 
 type ListedTool = Awaited<ReturnType<Client["listTools"]>>["tools"][number];
