@@ -44,6 +44,9 @@ const ToolEffects kImport{
     "none",           {},       false};
 const ToolEffects kExport{"document_write", "reads", {"writes_caller_path"},
                           "none",           {},      false};
+const ToolEffects kConvert{"job_start",           "reads",
+                           {"writes_private"},    "starts",
+                           {"conversion_helper"}, false};
 
 // The animation key writes also address effect channels (fx_id), which
 // answer the FX profile's refusals.
@@ -138,6 +141,24 @@ const QHash<QString, Declaration>& declarations() {
       {"automation.capabilities", {kInspectWorker, {}}},
       {"automation.list_documents", {kInspectWorker, {}}},
       {"camera.create", {kAdd, {"name_conflict", "unsupported_target"}}},
+      {"conversion.capabilities",
+       {ToolEffects{"read", "none", {}, "none", {"parse_helper"}, false}, {}}},
+      {"conversion.publish",
+       {ToolEffects{
+            "document_write", "writes", {"reads_private"}, "none", {}, false},
+        {"invalid_artifact", "job_discarded", "locked", "missing_drawing",
+         "name_conflict", "result_unavailable", "source_changed",
+         "unsupported_target", "unsupported_type"}}},
+      {"conversion.rasterize",
+       {kConvert,
+        {"conversion_busy", "invalid_handle", "io_error", "job_discarded",
+         "missing_drawing", "render_unavailable", "source_changed",
+         "unknown_job", "unsupported_target", "unsupported_type"}}},
+      {"conversion.vectorize",
+       {kConvert,
+        {"conversion_busy", "invalid_handle", "io_error", "job_discarded",
+         "missing_drawing", "source_changed", "unknown_job",
+         "unsupported_drawing_id", "unsupported_type"}}},
       {"camera.duplicate", {kAdd, {"name_conflict", "unsupported_target"}}},
       {"camera.inspect", {kInspect, {"unsupported_target"}}},
       {"camera.list", {kInspect, {"stale_revision", "unsupported_target"}}},
@@ -914,7 +935,7 @@ QJsonObject effectsSchema() {
       "reads_private",       "writes_private",     "writes_caller_path",
       "writes_shared_roots", "reads_output_roots", "writes_output_roots"};
   const QStringList processes{"parse_helper", "media_tools", "neural_helper",
-                              "scene_host"};
+                              "scene_host", "conversion_helper"};
   const QStringList grants{"inspect", "draft",        "file",
                            "job",     "live_inspect", "live_edit"};
   return strictObject(

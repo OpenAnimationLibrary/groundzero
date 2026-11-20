@@ -189,7 +189,8 @@
       "level.create",
       "level.import",
       "intake.import",
-      "live.intake.import"
+      "live.intake.import",
+      "conversion.publish"
      ]
     },
     "modify": {
@@ -1365,7 +1366,7 @@
   },
   {
    "id": "render_job",
-   "name": "Render, check or analysis job",
+   "name": "Render, check, analysis or conversion job",
    "cells": {
     "inspect": {
      "tools": [
@@ -1384,7 +1385,9 @@
       "scene.check.submit",
       "drawing.analysis.submit",
       "assistance.neural.preview",
-      "review.compare.submit"
+      "review.compare.submit",
+      "conversion.vectorize",
+      "conversion.rasterize"
      ]
     },
     "modify": {

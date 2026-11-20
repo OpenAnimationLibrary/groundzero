@@ -904,6 +904,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "palette.pages": _pages,
     "raster.read_pixels": _pixels,
     "render.capabilities": _no_arguments,
+    "conversion.capabilities": _no_arguments,
     "render.preflight": _preflight,
     "runtime.inspect": _runtime,
     "tool.describe": _describe,

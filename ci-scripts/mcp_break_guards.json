@@ -3044,5 +3044,69 @@
     ]
    }
   ]
+ },
+ {
+  "id": "conversion-skips-verification",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  startVerify();",
+  "replace": "  end(State::Completed, QJsonValue());",
+  "why": "A conversion job completes only after a fresh helper verified its staged output.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "conversion_cancel_and_helper_faults_publish_nothing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "conversion-publish-skips-staged-rehash",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  if (folderFiles(folder) != job.stagedFiles())",
+  "replace": "  if (false)",
+  "why": "Publication re-hashes every staged file against the verified digests.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "conversion_publish_checks_the_source_and_the_name"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "conversion-retarget-ignores-source-change",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "    if (!image || drawingContentDigest(image) != drawing.digest)",
+  "replace": "    if (!image)",
+  "why": "Retargeting needs the source level's content to equal the snapshot's.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "conversion_publish_checks_the_source_and_the_name"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "conversion-retarget-ignores-missing-drawings",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  if (retarget) requireExposedPublished(usage, published);",
+  "replace": "",
+  "why": "Retargeting refuses when an exposed drawing was not converted.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "conversion_publish_checks_the_source_and_the_name"
+    ]
+   }
+  ]
  }
 ]

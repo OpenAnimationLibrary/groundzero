@@ -398,6 +398,49 @@ folder, role, frame, size_bytes, sha256, media_type}`, `not_included` and `total
 `not_included` names what a delivery never holds: the render snapshot
 (`private_to_job`), the scene package (`publish_with_scene_save_copy`), audio
 (`renders_are_video_only`) and the job records (`in_the_journal`).
+
+The `conversion` toolset converts levels as jobs on their own lane (one active
+conversion job, 32 retained, busy answer `conversion_busy`, beside the render and
+analysis lanes; start the adapter with `--toolsets conversion`). A job never changes
+the document: at submission the worker writes a snapshot of the source drawings into a
+private job folder, a helper process (this executable with `--conversion-helper
+convert`, at most 2 GiB and `deadline_ms`, 10 s to 600 s, default 300 s) converts the
+snapshot with the native converters and writes a staged level, and a second, fresh
+helper (`--conversion-helper verify`) decodes every staged drawing, checks it against
+the document profile and records each file's SHA-256 and each drawing's
+`content_digest`. Only then is the job `completed`. A helper ends with its worker,
+contained launch or not.
+
+- `conversion.capabilities` lists each mode (`centerline`, `outline`,
+  `rasterize_rgba8`, `rasterize_toonz_raster`) with its parameters (kind, bounds,
+  editor default, unit, native mapping), formats, whether it needs OpenGL, palette
+  behaviour and known losses, plus limits and the converters left out.
+- `conversion.vectorize` (RGBA or Toonz raster source) and `conversion.rasterize`
+  (vector source; `output_format` `rgba8` or `toonzRaster`, `camera {width, height,
+  dpi}`, `antialias`; RGBA needs `background {kind: opaque, color}`, a transparent
+  background is `unsupported_target` until it is qualified) take `source` `{kind:
+  level, level_id, drawings?}` (at most 256 drawings) or `{kind: job_input, job_id}`
+  (the earlier job's snapshot again, other settings on identical bytes) and
+  `on_drawing_failure` (`fail_job` or `continue`). Every vectorizer setting is
+  required; no default is applied. Drawing ids are kept exactly, suffixes included; a
+  Toonz raster source's palette is cloned with its style ids. `job.result` returns a
+  `summary` (settings and input digests, palette, background, whether OpenGL was used,
+  helper time and peak memory, staged files) and one row per drawing (outcome,
+  failure, losses, output counts, size, DPI and `content_digest`, source facts).
+- `conversion.publish` adds a completed job's output as a new level named `name`; it
+  re-hashes every staged file and each decoded drawing against what the verify helper
+  recorded (`invalid_artifact` otherwise). `exposures: retarget_source_exposures`
+  rewrites every cell showing the source level to the new level with the same drawing
+  id, only when the source still has the snapshot's content (`source_changed`), every
+  exposed drawing was converted (`missing_drawing`) and no exposing column is locked
+  (`locked`). `failed_drawings: refuse` refuses a job with failed drawings; `omit`
+  publishes the rest and lists them. A job publishes any number of times until
+  `job.discard` releases it.
+
+A cancelled job (`job.cancel` kills its helper: `termination.forced_processes`
+`["conversion_helper"]`), a job past its deadline and a failed one stage nothing;
+`failure.code` is `conversion_failed` with `failure.cause` `crashed`, `memory`,
+`rejected`, `unverified` or `native`.
 `ci-scripts/mcp_delivery_verify.py DIR [--manifest-sha256 X] [--ffprobe PATH]`
 checks a delivery with the standard library alone.
 
@@ -2207,6 +2250,9 @@ the adapter and the live editor bridge add the rest.
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
+- `conversion` toolset (4):
+  `conversion.capabilities`, `conversion.publish`, `conversion.rasterize`,
+  `conversion.vectorize`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
 - `fx-finishing` toolset (1):

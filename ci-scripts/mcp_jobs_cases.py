@@ -250,7 +250,12 @@ def job_list_filters_and_paging(case: NativeAcceptance) -> None:
     case.assertEqual(missing["code"], "document_not_found")
     case.assertEqual(
         listed["limits"],
-        {"retained_render_jobs": 32, "retained_analysis_jobs": 32, "active_per_lane": 1},
+        {
+            "retained_render_jobs": 32,
+            "retained_analysis_jobs": 32,
+            "retained_conversion_jobs": 32,
+            "active_per_lane": 1,
+        },
     )
 
 

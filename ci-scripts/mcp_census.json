@@ -31,7 +31,10 @@
   "details.stage",
   "details.status",
   "details.toolset",
-  "formats.admitted"
+  "failure.cause",
+  "failure.code",
+  "formats.admitted",
+  "termination.forced_processes"
  ],
  "formats": [
   {
@@ -514,6 +517,26 @@
   "column.update": {
    "origin": "worker",
    "toolset": "core",
+   "writes": true
+  },
+  "conversion.capabilities": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": false
+  },
+  "conversion.publish": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
+  "conversion.rasterize": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
+  "conversion.vectorize": {
+   "origin": "worker",
+   "toolset": "conversion",
    "writes": true
   },
   "delivery.preflight": {
@@ -3050,11 +3073,16 @@
    "id": "raster.conversion_jobs",
    "domain": "Raster artwork and palettes",
    "outcome": "Vectorize, rasterize and convert levels as cancellable jobs.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "conversion.capabilities",
+    "conversion.publish",
+    "conversion.rasterize",
+    "conversion.vectorize",
+    "job.discard"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
+    "kind": "implemented"
    }
   },
   {

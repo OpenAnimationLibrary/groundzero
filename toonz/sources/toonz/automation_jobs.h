@@ -12,9 +12,9 @@
 
 namespace GroundzeroAutomation {
 
-// Jobs run in one of two lanes; each lane admits one active job at a time
+// Jobs run in one of three lanes; each lane admits one active job at a time
 // and retains at most JobsPerLane jobs per worker, scene hosts included.
-enum class JobLane { Render, Analysis };
+enum class JobLane { Render, Analysis, Conversion };
 
 constexpr int JobsPerLane      = 32;
 constexpr int ExpiredJobIds    = 256;
@@ -201,7 +201,7 @@ void refuseDiscardedArtifact(Context& context, const QString& artifactId);
 QJsonObject recordHostDiscard(Context& context, const QString& id,
                               QJsonObject record, QJsonObject result);
 
-// Cancel every job this process runs, on both lanes.
+// Cancel every job this process runs, on every lane.
 void cancelAllJobs(Context& context);
 // Cancel every job and run the event loop until none is active or budgetMs
 // has passed; true when none is active. Jobs remove their unfinished output

@@ -17,6 +17,7 @@
 #include "automation_level_lifecycle.h"
 #include "automation_scene_host.h"
 #include "automation_compare.h"
+#include "automation_conversion.h"
 #include "automation_import.h"
 #include "automation_render_profile.h"
 #include "automation_runtime.h"
@@ -119,6 +120,8 @@ struct Options {
   QStringList outputModify;
   Authority authority;
   QString parseHelper;
+  // convert or verify: a conversion job's helper step.
+  QString conversionHelper;
   QString sceneHost;
   // A scene host's worker instance and monotonic start time.
   QString workerInstance;
@@ -293,6 +296,14 @@ void addAuthority(Options& options, const QString& key, const QString& value) {
                            : parseDomains(value, toolsetNames());
 }
 
+void addConversionHelper(Options& options, const QString& role) {
+  if (role != "convert" && role != "verify")
+    throw Error("invalid_argument",
+                "--conversion-helper takes convert or verify.",
+                {{"option", "--conversion-helper"}});
+  options.conversionHelper = role;
+}
+
 void addOption(Options& options, const QString& key, const QString& value) {
   if (key == "--grants" || key == "--domains")
     addAuthority(options, key, value);
@@ -308,6 +319,8 @@ void addOption(Options& options, const QString& key, const QString& value) {
     options.outputModify.append(value);
   else if (key == "--parse-helper")
     options.parseHelper = value;
+  else if (key == "--conversion-helper")
+    addConversionHelper(options, value);
   else if (key == "--scene-host")
     options.sceneHost = value;
   else if (key == "--worker-instance")
@@ -322,9 +335,10 @@ bool valueOption(const QString& key) {
   return key == "--workspace" || key == "--input-root" ||
          key == "--media-tools" || key == "--shared-root" ||
          key == "--shared-write" || key == "--parse-helper" ||
-         key == "--output-root" || key == "--output-modify" ||
-         key == "--scene-host" || key == "--worker-instance" ||
-         key == "--worker-epoch" || key == "--grants" || key == "--domains";
+         key == "--conversion-helper" || key == "--output-root" ||
+         key == "--output-modify" || key == "--scene-host" ||
+         key == "--worker-instance" || key == "--worker-epoch" ||
+         key == "--grants" || key == "--domains";
 }
 
 bool overlapping(const QString& first, const QString& second) {
@@ -382,15 +396,17 @@ void validateOutputRoots(Options& options) {
   }
 }
 
-// A worker and its scene hosts never run with implicit authority; a parse
-// helper accepts no catalog requests and takes none.
+// A worker and its scene hosts never run with implicit authority; a parse or
+// conversion helper accepts no catalog requests and takes none.
 void validateAuthority(const Options& options) {
   const bool grants  = !options.authority.grants.isEmpty();
   const bool domains = !options.authority.domains.isEmpty();
-  if (!options.parseHelper.isEmpty() && (grants || domains))
+  const bool helper =
+      !options.parseHelper.isEmpty() || !options.conversionHelper.isEmpty();
+  if (helper && (grants || domains))
     throw Error("invalid_argument",
-                "A parse helper takes neither --grants nor --domains.");
-  if (options.parseHelper.isEmpty() && (!grants || !domains))
+                "A helper takes neither --grants nor --domains.");
+  if (!helper && (!grants || !domains))
     throw Error("invalid_argument",
                 "Automation worker requires --grants LIST (inspect plus any "
                 "of draft, file, job) and --domains LIST (toolset names or "
@@ -867,12 +883,18 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationLevelLifecycleTests(context); }},
       {"AutomationIntakeTests",
        [&context] { runAutomationIntakeTests(context); }},
+      {"AutomationConversionTests",
+       [&context] { runAutomationConversionTests(context); }},
       // Last: its retention case fills the analysis lane of this shared worker.
       {"AutomationDrawingAnalysisTests",
        [&context] { runAutomationDrawingAnalysisTests(context); }},
   };
+  // GROUNDZERO_DOMAIN_TESTS=Name,Name runs only the named tests.
+  const QStringList only = qEnvironmentVariable("GROUNDZERO_DOMAIN_TESTS")
+                               .split(',', Qt::SkipEmptyParts);
   int failed = 0;
   for (const auto& [name, run] : tests) {
+    if (!only.isEmpty() && !only.contains(QString::fromLatin1(name))) continue;
     try {
       run();
     } catch (...) {
@@ -1007,6 +1029,8 @@ int executeWorker(QApplication& application, QFile& output,
   context.runtimeDirectory    = runtime;
   if (!options.parseHelper.isEmpty())
     return runSharedParseHelper(context, options.parseHelper, output);
+  if (!options.conversionHelper.isEmpty())
+    return runConversionHelper(context, options.conversionHelper, output);
   if (!options.sceneHost.isEmpty()) {
     context.sceneHostDocument = options.sceneHost;
     context.workerInstance    = options.workerInstance;
@@ -1017,6 +1041,7 @@ int executeWorker(QApplication& application, QFile& output,
   if (options.testDomains) return executeDomainTests(application, context);
 #endif
   sweepAbandonedRenders(context);
+  sweepAbandonedConversions(context);
   JobRegistry& jobs = jobRegistry(context);
   prefetchBuildIdentity();
   const bool host = !context.sceneHostDocument.isEmpty();
@@ -1092,8 +1117,9 @@ int runWorker(int argc, char* argv[]) {
     prepareHeadlessProcess();
     // Parse helpers and scene hosts are children of a worker and share its
     // containment.
-    const bool helpersContained = options.parseHelper.isEmpty() &&
-                                  options.sceneHost.isEmpty() &&
+    const bool helper =
+        !options.parseHelper.isEmpty() || !options.conversionHelper.isEmpty();
+    const bool helpersContained = !helper && options.sceneHost.isEmpty() &&
                                   establishAutomationContainment();
 #ifndef _WIN32
     if (std::signal(SIGPIPE, SIG_IGN) == SIG_ERR)
@@ -1111,7 +1137,7 @@ int runWorker(int argc, char* argv[]) {
     if (!runtimeClaim.acquire(runtime))
       throw Error("io_error",
                   "Could not claim the private worker runtime directory.");
-    if (options.parseHelper.isEmpty() && options.sceneHost.isEmpty())
+    if (!helper && options.sceneHost.isEmpty())
       OwnershipClaim::removeAbandoned(options.workspace, {"runtime_*"});
     if (!QDir::setCurrent(runtime))
       throw Error("io_error", "Could not enter the private worker runtime directory.");

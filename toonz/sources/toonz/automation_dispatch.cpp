@@ -1,4 +1,5 @@
 #include "automation_dispatch.h"
+#include "automation_conversion.h"
 #include "automation_effects.h"
 #include "automation_grants.h"
 #include "automation_production.h"
@@ -48,8 +49,8 @@ constexpr qint64 maximumReceiptBytes = 64 * 1024 * 1024;
 // memoryReceipts limit, past which the oldest it holds are dropped.
 constexpr int MaximumMemoryReceipts  = 2048;
 constexpr qint64 maximumResultBytes  = 8 * 1024 * 1024 - 1024;
-// One reserved first cancellation per retained job: two lanes of 32.
-constexpr int maximumControlReceipts = 2 * JobsPerLane;
+// One reserved first cancellation per retained job: three lanes of 32.
+constexpr int maximumControlReceipts = 3 * JobsPerLane;
 constexpr qint64 maximumControlBytes = 16 * 1024;
 // The error envelope of every outputSchema bounds messages to 2048 characters.
 constexpr int maximumErrorMessage   = 2048;
@@ -178,7 +179,10 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"delivery",
        "Publication of completed render jobs into a granted output root: a "
        "preflight of every file and check, and a verified no-replace "
-       "publication with its delivery.json manifest."}};
+       "publication with its delivery.json manifest."},
+      {"conversion",
+       "Vectorize and rasterize levels as cancellable jobs in helper "
+       "processes, with staged, verified output published as a new level."}};
   return descriptions;
 }
 
@@ -323,6 +327,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(jobOperations(), executeJobs, "core");
   add(persistenceOperations(), executePersistence, "core");
   add(deliveryOperations(), executeDelivery, "delivery");
+  add(conversionOperations(), executeConversion, "conversion");
   add(importOperations(), executeImport, "core");
   add(journalOperations(), executeJournal, "core");
   add(productionOperations(), executeProduction, "core");

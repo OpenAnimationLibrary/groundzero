@@ -83,7 +83,7 @@ def job_discard_releases_a_completed_render(case: NativeAcceptance) -> None:
         (job, "render_preview", "completed", True),
     )
     case.assertEqual(released["freed_bytes"], held)
-    case.assertEqual(released["retained_jobs"], {"render": 0, "analysis": 0})
+    case.assertEqual(released["retained_jobs"], {"render": 0, "analysis": 0, "conversion": 0})
     case.assertFalse(directory.exists(), "the job's private directory is still there")
     case.assertEqual(case.success("job.discard", params), released)
     for method in ("job.status", "job.result"):
@@ -140,7 +140,9 @@ def job_discard_releases_analysis_jobs(case: NativeAcceptance) -> None:
     _require_releasable(case, refused, "analysis", checks)
     released = _discard(case, checks[0])
     case.assertEqual((released["kind"], released["freed_bytes"]), ("scene_check", 0))
-    case.assertEqual(released["retained_jobs"], {"render": 0, "analysis": RETAINED - 1})
+    case.assertEqual(
+        released["retained_jobs"], {"render": 0, "analysis": RETAINED - 1, "conversion": 0}
+    )
     _require_discarded(case, case.failure("job.result", {"job_id": checks[0]}), checks[0])
     case.mutate("scene.check.submit", document, check="inventory")
 
@@ -221,7 +223,7 @@ def job_discard_releases_a_scene_host_job(case: NativeAcceptance) -> None:
     released = _discard(case, job)
     case.assertEqual((released["final_status"], released["discarded"]), ("completed", True))
     case.assertGreater(released["freed_bytes"], 0)
-    case.assertEqual(released["retained_jobs"], {"render": 0, "analysis": 0})
+    case.assertEqual(released["retained_jobs"], {"render": 0, "analysis": 0, "conversion": 0})
     _require_discarded(case, case.failure("job.status", {"job_id": job}), job)
     _require_discarded(case, case.failure("artifact.read", {"artifact_id": artifact}), job)
     case.assertEqual(case.success("job.list", {"document_id": document})["total"], 0)
