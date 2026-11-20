@@ -3072,5 +3072,20 @@
     ]
    }
   ]
+ },
+ {
+  "id": "meta-tzm-writer-finalize",
+  "file": "toonz/sources/image/tzm/tiio_tzm.cpp",
+  "find": "    void finalize() override {\n      if (!m_stream) return;",
+  "replace": "    void finalize() override {\n      return;",
+  "why": "The tzm writer writes and reports failures in finalize(), never by throwing from its destructor (N-M1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

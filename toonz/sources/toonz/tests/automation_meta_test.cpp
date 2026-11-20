@@ -2,10 +2,22 @@
 #include "automation_dispatch.h"
 #include "automation_meta.h"
 
+#include "tlevel_io.h"
+#include "tmetaimage.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QSet>
 
+#include <csignal>
 #include <stdexcept>
+#include <string>
+
+#ifndef _WIN32
+#include <sys/resource.h>
+#endif
 
 namespace GroundzeroAutomation {
 namespace {
@@ -101,11 +113,71 @@ void typesRegisterInTheWorker(Dispatcher& dispatcher) {
           "assistants.types accepts an unknown argument");
 }
 
+// A META level with one object whose data is larger than any stream buffer.
+TImageP bulkyMetaImage() {
+  TMetaImage* image = new TMetaImage();
+  TMetaObjectP object(new TMetaObject("unregisteredForWriterTest"));
+  object->data()["note"].setString(std::string(64 * 1024, 'x'));
+  TMetaImage::Writer(*image)->push_back(object);
+  return TImageP(image);
+}
+
+void writeLevel(TLevelWriterP& writer, const QString& path) {
+  writer = TLevelWriterP(TFilePath(path.toStdWString()));
+  require(bool(writer), "No level writer for .tzm");
+  writer->getFrameWriter(TFrameId(1))->save(bulkyMetaImage());
+}
+
+// N-M1, probe P-M3: the tzm writer writes in finalize(), reports a failed
+// write there as an exception, and its destructor neither throws nor writes
+// again. Before the fix a failed write threw from the destructor, which ends
+// the process. The failure is a real one: the file size limit stops the
+// write (EFBIG, with SIGXFSZ ignored).
+void tzmWriterReportsWriteFailure(Context& context) {
+  const QString folder = context.scratchDirectory() + "/meta-writer";
+  require(QDir().mkpath(folder), "Cannot create the writer test folder");
+  const QString written = folder + "/written.tzm";
+  {
+    TLevelWriterP writer;
+    writeLevel(writer, written);
+    writer->finalize();
+    require(QFileInfo(written).size() > 64 * 1024,
+            "finalize() did not write the level");
+    QFile::remove(written);
+    writer->finalize();
+  }
+  require(!QFileInfo::exists(written),
+          "A finalized tzm writer wrote again when destroyed");
+#ifndef _WIN32
+  const QString failing = folder + "/failing.tzm";
+  TLevelWriterP writer;
+  writeLevel(writer, failing);
+  rlimit original{};
+  require(getrlimit(RLIMIT_FSIZE, &original) == 0, "getrlimit failed");
+  rlimit small       = original;
+  small.rlim_cur     = 1024;
+  const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+  require(setrlimit(RLIMIT_FSIZE, &small) == 0, "setrlimit failed");
+  bool reported = false;
+  try {
+    writer->finalize();
+  } catch (const TException&) {
+    reported = true;
+  }
+  setrlimit(RLIMIT_FSIZE, &original);
+  std::signal(SIGXFSZ, handler);
+  require(reported, "A failed tzm write was not reported by finalize()");
+  writer = TLevelWriterP();
+#endif
+  QDir(folder).removeRecursively();
+}
+
 }  // namespace
 
 void runAutomationMetaTests(Context& context) {
   Dispatcher dispatcher(context);
   typesRegisterInTheWorker(dispatcher);
+  tzmWriterReportsWriteFailure(context);
 }
 
 }  // namespace GroundzeroAutomation
