@@ -10,6 +10,7 @@ platform, D-DT-12).
 from __future__ import annotations
 
 import math
+import uuid
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
@@ -113,6 +114,8 @@ def expose(case: NativeAcceptance, document: str, level: str) -> None:
 
 
 def _fresh_call(worker: Worker, method: str, params: dict[str, Any]) -> dict[str, Any]:
+    if "operation_id" in params:
+        params = {**params, "operation_id": f"{params['operation_id']}-{uuid.uuid4().hex}"}
     response = worker.call(method, params)
     if "error" in response:
         raise AssertionError(f"{method}: {response}")
