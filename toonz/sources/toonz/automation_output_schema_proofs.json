@@ -425,6 +425,47 @@
       "y"
     ]
   },
+  "brush.preset.inspect": {
+    "handler": "inspectPreset",
+    "read": [
+      "brush_id",
+      "engine",
+      "file_revision",
+      "index",
+      "info_version",
+      "kind",
+      "name",
+      "occurrence",
+      "parameters",
+      "parse",
+      "path",
+      "present",
+      "record_digest",
+      "resources",
+      "status",
+      "style",
+      "tag",
+      "value"
+    ]
+  },
+  "brush.preset.list": {
+    "handler": "listPresets",
+    "read": [
+      "cause",
+      "engine",
+      "file_revision",
+      "files",
+      "name",
+      "next_offset",
+      "occurrence",
+      "parse",
+      "path",
+      "preset_count",
+      "presets",
+      "record_digest",
+      "root"
+    ]
+  },
   "brush.stroke": {
     "handler": "brushStroke",
     "read": [

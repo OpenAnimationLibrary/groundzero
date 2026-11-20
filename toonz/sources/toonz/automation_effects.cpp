@@ -149,6 +149,14 @@ const QHash<QString, Declaration>& declarations() {
        {kEdit,
         {"asset_unavailable", "deadline_exceeded", "not_found",
          "unsupported_geometry", "unsupported_style", "unsupported_type"}}},
+      {"brush.preset.inspect",
+       {kParseShared,
+        {"io_error", "name_conflict", "not_found", "resource_limit",
+         "root_unavailable", "unsupported_preset"}}},
+      {"brush.preset.list",
+       {kParseShared,
+        {"io_error", "resource_limit", "root_unavailable",
+         "unsupported_preset"}}},
       {"brush.stroke",
        {kEditPlanned,
         {"asset_unavailable", "deadline_exceeded", "not_found",
@@ -1015,7 +1023,7 @@ QJsonObject authoritySchema() {
        {"domains", arraySchema(stringSchema(1, 32), 1, 64)},
        {"workspace", path},
        {"input_roots", arraySchema(path, 0, 16)},
-       {"shared_roots", arraySchema(sharedRoot, 0, 3)},
+       {"shared_roots", arraySchema(sharedRoot, 0, 4)},
        {"output_roots",
         arraySchema(
             strictObject(

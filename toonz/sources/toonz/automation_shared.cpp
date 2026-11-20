@@ -86,7 +86,7 @@ QJsonObject sharedRoots(const Context& context) {
 
 const QStringList& sharedRootRoles() {
   static const QStringList roles{"studio_palettes", "project_palettes",
-                                 "library"};
+                                 "library", "brush_presets"};
   return roles;
 }
 

@@ -15,6 +15,9 @@
   ]
  },
  "non_tool_tokens": [
+  "brush_raster.txt",
+  "brush_toonzraster.txt",
+  "brush_vector.txt",
   "details.blockers",
   "details.cause",
   "details.cause_code",
@@ -405,6 +408,16 @@
    "origin": "worker",
    "toolset": "brushes",
    "writes": true
+  },
+  "brush.preset.inspect": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": false
+  },
+  "brush.preset.list": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": false
   },
   "brush.stroke": {
    "origin": "worker",
@@ -2963,9 +2976,23 @@
    }
   },
   {
+   "id": "brush.presets_inspection",
+   "domain": "Vector drawing",
+   "outcome": "List and inspect the brush presets of a granted brush_presets root, read through the editor's own serializer, without changing it.",
+   "classification": "optional",
+   "tools": [
+    "brush.preset.inspect",
+    "brush.preset.list"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   },
+   "requires": "a granted brush_presets shared root"
+  },
+  {
    "id": "brush.presets_and_resources",
    "domain": "Vector drawing",
-   "outcome": "Inspect, create, update, import and apply brush presets and brush resources in a granted shared root.",
+   "outcome": "Create, update, delete, import and apply brush presets and import brush resources in a granted shared root.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {

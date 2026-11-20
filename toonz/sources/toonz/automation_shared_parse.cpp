@@ -1,5 +1,6 @@
 #include "automation_intake.h"
 #include "automation_shared_parse.h"
+#include "automation_brush_preset.h"
 #include "automation_media_decode.h"
 #include "automation_runtime.h"
 #include "automation_scene_host.h"
@@ -63,6 +64,7 @@ constexpr int MemoryExit         = 125;
 }
 
 QString extension(const QString& kind) {
+  if (kind.startsWith("brush_preset:")) return "txt";
   if (kind == "studio_palette") return "tpl";
   if (kind == "template") return "tnz";
   if (kind == "project") return "path";
@@ -214,6 +216,8 @@ QJsonObject projectSummary(const TFilePath& input) {
 QJsonObject summarize(Context& context, const QString& kind) {
   if (kind.startsWith("image_decode:"))
     return intakeDecodeSummary(context, kind.mid(13));
+  if (kind.startsWith("brush_preset:"))
+    return brushPresetSummary(context, kind.mid(13));
   static const QRegularExpression shape(QRegularExpression::anchoredPattern(
       "(studio_palette|template|project|pose_set|pose_thumbnail:([0-9]{1,4})"
       ")"));

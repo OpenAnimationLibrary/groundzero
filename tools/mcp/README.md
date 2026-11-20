@@ -271,7 +271,7 @@ are disabled; the worker does not discover them through `PATH`.
 
 Shared studio palettes and the Library are reachable only through explicit
 `--shared-root ROLE=DIR` arguments, at most one per role: `studio_palettes`,
-`project_palettes` or `library`. Each directory must be canonical, must not be a
+`project_palettes`, `library` or `brush_presets`. Each directory must be canonical, must not be a
 symlink, and must not overlap the workspace or another shared root; input roots
 may overlap. Shared roots are read-only. `--shared-write ROLE` records a write
 grant for a configured role; the current tools only read. The worker never uses
@@ -947,6 +947,19 @@ and the build). `brush.stroke` and `brush.stroke.raster` with `dry_run: true` re
 would give, the same `output_digest` included, keep the revision and record no
 receipt. The same request gives the same output on the same build and
 platform (`determinism` `same_build_and_platform`); no claim is made across platforms.
+
+The `brush-presets` toolset (`--toolsets brush-presets`, with `--shared-root
+brush_presets=DIR`) reads the editor's brush preset files in that root:
+`brush_vector.txt`, `brush_toonzraster.txt` and `brush_raster.txt`. Each file is read
+once, hashed and parsed by the native serializer in the parse helper.
+`brush.preset.list` reports each file's `file_revision` and `parse` (`lossless` when
+the editor would write it back byte for byte, `normalizable`, `failed` with its
+`cause`, or `absent`) and each preset's `engine`, `name`, `occurrence` (presets of one
+name are all kept, in file order) and `record_digest`, paged with `offset` and `limit`.
+`brush.preset.inspect` returns one preset's typed `parameters`, its style snapshot and
+each resource it names, resolved inside the `library` root (`found`, `missing`,
+`outside_root`, `non_ascii_lossy`, `unreadable`); a name held by several presets needs
+`occurrence` (`name_conflict` otherwise). Nothing in the root is written.
 
 `text.fonts` lists installed font families and styles on the worker host.
 `vector.text.create` creates one new drawing of editable native vector outlines,
@@ -2274,6 +2287,8 @@ the adapter and the live editor bridge add the rest.
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
+- `brush-presets` toolset (2):
+  `brush.preset.inspect`, `brush.preset.list`
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`

@@ -595,6 +595,22 @@ def _studio_find(_f: Fixture) -> list[Call]:
     ]
 
 
+def _preset_list(_f: Fixture) -> list[Call]:
+    return [
+        Call("all", {"root": "brush_presets"}),
+        Call("vector", {"root": "brush_presets", "engine": "vector", "limit": 1}),
+    ]
+
+
+def _preset_inspect(_f: Fixture) -> list[Call]:
+    plain = {"root": "brush_presets", "engine": "vector", "name": "Editor plain"}
+    return [
+        Call("plain", plain),
+        Call("absent file", {**plain, "engine": "fullcolor"}, "not_found"),
+        Call("absent name", {**plain, "name": "Absent"}, "not_found"),
+    ]
+
+
 def _library_list(_f: Fixture) -> list[Call]:
     return [
         Call("templates", {"kind": "template"}),
@@ -938,6 +954,8 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "studio_palette.inspect": _studio_inspect,
     "studio_palette.find": _studio_find,
     "library.list": _library_list,
+    "brush.preset.list": _preset_list,
+    "brush.preset.inspect": _preset_inspect,
     "library.inspect": _library_inspect,
     "library.thumbnail": _library_thumbnail,
     "storyboard.panels": _pinned_with("revision_conflict"),
