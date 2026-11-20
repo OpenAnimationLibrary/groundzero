@@ -1674,7 +1674,9 @@ the adapter and the live editor bridge add the rest.
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
   `live.attach`, `live.capabilities`, `live.fx.set_scalar_value`, `live.history.redo`,
-  `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`, `live.session.set`,
+  `live.history.undo`, `live.inspect`, `live.object.create`, `live.object.delete`,
+  `live.object.group`, `live.object.handles.set`, `live.object.parent`, `live.object.pivot.set`,
+  `live.object.rename`, `live.receipt`, `live.session.get`, `live.session.set`,
   `live.stage.set_key_value`, `live.status`
 <!-- tool-index:end -->
 

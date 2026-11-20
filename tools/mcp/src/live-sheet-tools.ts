@@ -7,7 +7,15 @@ export const LIVE_COLUMNS_TOOLS: readonly string[] = [];
 
 export const LIVE_SETTINGS_TOOLS: readonly string[] = [];
 
-export const LIVE_OBJECTS_TOOLS: readonly string[] = [];
+export const LIVE_OBJECTS_TOOLS: readonly string[] = [
+  "live.object.create",
+  "live.object.rename",
+  "live.object.parent",
+  "live.object.delete",
+  "live.object.group",
+  "live.object.pivot.set",
+  "live.object.handles.set",
+];
 
 export const LIVE_CAMERA_TOOLS: readonly string[] = [];
 
