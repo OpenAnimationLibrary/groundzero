@@ -1036,7 +1036,7 @@ every assistant. Each object is built as `assistants.edit` builds one, with the 
 own normalization; coincident defining points or a flat cell, an unknown point or
 field, a value outside its native range, the `jitter` replicator (`unsupported_kind`)
 and a chain emitting more than 32 copies (`resource_limit`, never silently shortened)
-are refused, with the object's index in `details.object`. The result's
+are refused, naming the object by its index. The result's
 `assistance` reports the mode, the multiplier and a `fingerprint` of the inline set.
 
 `brush.stroke.range` draws a vector Frame Range stroke: its `range` object takes the
