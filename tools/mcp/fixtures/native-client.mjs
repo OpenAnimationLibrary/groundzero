@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
@@ -144,6 +145,25 @@ export function bridgeResult(method, response) {
   return { result: metadata };
 }
 
+/** The toolset of every native tool, from the census the repository keeps checked against the
+ * worker's catalog.
+ *
+ * Args:
+ *   path: The census file.
+ * Returns:
+ *   A map from each worker tool name to its toolset.
+ */
+export function censusToolsets(
+  path = new URL("../../../ci-scripts/mcp_census.json", import.meta.url),
+) {
+  const census = JSON.parse(readFileSync(path, "utf8"));
+  const toolsets = new Map();
+  for (const [name, entry] of Object.entries(census.tools)) {
+    if (entry.origin === "worker") toolsets.set(name, entry.toolset);
+  }
+  return toolsets;
+}
+
 /** Turn the worker command line this fixture stands in for into the adapter's.
  *
  * Args:
@@ -151,8 +171,10 @@ export function bridgeResult(method, response) {
  *   executable: The absolute native executable the adapter launches.
  *   cli: The adapter entry point.
  * Returns:
- *   Adapter arguments enabling every granted toolset and strict result checks, with the
- *   grants passed on unchanged so the adapter alone validates them.
+ *   Adapter arguments listing core with strict result checks, with the grants passed on
+ *   unchanged so the adapter alone validates them. A real client never loads every toolset
+ *   (the adapter caps a session's tools), so the fixture enables the others as a case calls
+ *   their tools (ToolsetSession).
  */
 export function adapterArguments(argv, executable, cli) {
   const [mode, ...grants] = argv;
@@ -161,7 +183,7 @@ export function adapterArguments(argv, executable, cli) {
     assert(!token.startsWith("-") || workerGrants.has(token), `Not a worker grant: ${token}`);
   }
   assert(executable && isAbsolute(executable), "GROUNDZERO_NATIVE_EXECUTABLE must be absolute");
-  return [cli, "--executable", executable, "--toolsets", "all", "--strict-results", ...grants];
+  return [cli, "--executable", executable, "--toolsets", "core", "--strict-results", ...grants];
 }
 
 async function writeFrame(response) {
@@ -204,16 +226,66 @@ export async function cancelledCall(client, transport, request) {
   throw new Error("A cancelled MCP request returned a result");
 }
 
-async function serve(client, transport) {
+async function listedNames(client) {
   const catalog = await client.listTools();
   assert.equal(catalog.nextCursor, undefined, "Unexpected paginated tool catalog");
   const names = new Set(catalog.tools.map((tool) => tool.name));
   assert.equal(names.size, catalog.tools.length, "Duplicate MCP tool names");
+  return names;
+}
+
+/** The toolsets a session lists: core, plus each toolset a case calls a tool of, enabled when
+ * first needed. When enabling one would pass the adapter's cap, the toolsets earlier cases
+ * enabled are disabled and it is tried once more, so only one case's own toolsets can exceed
+ * the cap, and then the call fails with the adapter's refusal.
+ */
+export class ToolsetSession {
+  constructor(client, toolsets = censusToolsets()) {
+    this.client = client;
+    this.toolsets = toolsets;
+    this.enabled = [];
+    this.names = new Set();
+  }
+
+  async refresh() {
+    this.names = await listedNames(this.client);
+  }
+
+  async change(tool, names) {
+    const response = await this.client.callTool({ name: tool, arguments: { names } });
+    return response.isError === true ? response.structuredContent?.error : undefined;
+  }
+
+  /** Make `method` listed if its toolset can be enabled; return the refusal otherwise. */
+  async require(method) {
+    if (this.names.has(method)) return undefined;
+    const toolset = this.toolsets.get(method);
+    if (!toolset || toolset === "core") return undefined;
+    let refusal = await this.change("toolsets.enable", [toolset]);
+    if (refusal?.code === "TOOLSET_LIMIT" && this.enabled.length > 0) {
+      await this.change("toolsets.disable", this.enabled);
+      this.enabled = [];
+      refusal = await this.change("toolsets.enable", [toolset]);
+    }
+    if (!refusal) this.enabled.push(toolset);
+    await this.refresh();
+    return refusal;
+  }
+}
+
+async function serve(client, transport) {
+  const session = new ToolsetSession(client);
+  await session.refresh();
   let calls = 0;
   let images = 0;
   for await (const frame of readFrames(process.stdin)) {
     const request = parseRequest(frame);
-    assert(names.has(request.method), `Unadvertised MCP tool: ${request.method}`);
+    const refusal = await session.require(request.method);
+    assert(
+      session.names.has(request.method),
+      `Unadvertised MCP tool: ${request.method}` +
+        (refusal ? ` (${refusal.code}: ${refusal.message})` : ""),
+    );
     const outcome = request.cancel
       ? await cancelledCall(client, transport, request)
       : bridgeResult(
