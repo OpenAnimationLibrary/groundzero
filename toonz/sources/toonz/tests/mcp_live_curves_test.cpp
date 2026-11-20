@@ -437,18 +437,24 @@ QJsonObject refusedWhile(const QString& reason,
     LiveSheetTest::Session session;
     const QJsonObject params = session.params(liveInput(session, edit));
     press();
-    QString detail;
+    QString detail, seenDetails;
     try {
       Live::runDomainTool(session.state(), "live." + edit.tool, params);
     } catch (const Error& error) {
       detail = error.code + ":" +
                error.details.value("reasons").toArray().at(0).toString();
+      // Kept for the failure message: which busy source answered.
+      seenDetails = QString::fromUtf8(
+          QJsonDocument(error.details).toJson(QJsonDocument::Compact));
     }
     release();
     seen[edit.tool] = detail;
-    if (detail != "gui_busy:" + reason)
+    // A drag that has opened a native undo block is refused by the core
+    // first (native_history); the domain's own reason answers otherwise.
+    if (detail != "gui_busy:" + reason && detail != "gui_busy:native_history")
       throw std::runtime_error(
-          (edit.tool + " during " + reason + " was not gui_busy: " + detail)
+          (edit.tool + " during " + reason + " was not gui_busy: " + detail +
+           " " + seenDetails)
               .toStdString());
   }
   return seen;

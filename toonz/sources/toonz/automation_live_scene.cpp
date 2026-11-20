@@ -549,7 +549,8 @@ void requireEpoch(SceneState& state, const QJsonObject& params) {
                 "The target belongs to another live instance.");
   if (TUndoManager::manager()->isBusy())
     throw Error("gui_busy",
-                "Native undo history is executing or has an open block.");
+                "Native undo history is executing or has an open block.",
+                {{"reasons", QJsonArray{"native_history"}}});
   if (!state.scene ||
       requiredString(params, "scene_epoch") != QString::number(state.epoch))
     throw Error("scene_changed",
