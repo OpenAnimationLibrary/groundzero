@@ -1655,6 +1655,57 @@
      }
     }
    ]
+  },
+  "vec_gradient": {
+   "extends": "vec",
+   "steps": [
+    {
+     "tool": "palette.create_style",
+     "args": {
+      "level_id": "$vlevel",
+      "name": "Sky",
+      "color": {
+       "r": 255,
+       "g": 255,
+       "b": 255,
+       "a": 255
+      },
+      "kind": "linear_gradient"
+     },
+     "save": {
+      "gstyle": "style_id"
+     }
+    },
+    {
+     "tool": "vector.fill",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "coordinate_space": "drawing_native",
+      "sharing": "all_exposures",
+      "x": 0,
+      "y": 0,
+      "style_id": "$gstyle"
+     }
+    },
+    {
+     "tool": "vector.regions",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "query": "all"
+     },
+     "save": {
+      "region": "regions.0.region_id"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -7169,7 +7220,7 @@
    "domain": "Drawings, vector art and palettes",
    "class": "content",
    "bumps": "document revision",
-   "fixture": "vec_style",
+   "fixture": "vec_gradient",
    "changes": "parameters and colors of a gradient style or key",
    "reads": [
     {
@@ -7179,30 +7230,69 @@
      }
     }
    ],
-   "unexercised": "No tool on this base creates a gradient style; palette.create_style kind linear_gradient arrives with the style types lane, and this entry gains its successful call then. The success path is proven by automation_gradient_test.",
    "reject": [
     {
      "args": {
       "level_id": "$vlevel",
-      "style_id": "$style",
+      "style_id": "$gstyle",
       "param_policy": "native_roundtrip",
       "max_param_error": 0.001,
       "style_scope": "all_users_of_style",
       "target": {
        "kind": "static"
       },
-      "colors": {
-       "main_color": {
-        "r": 10,
-        "g": 20,
-        "b": 200,
-        "a": 255
+      "geometry": {
+       "space": "region_handles_linear",
+       "drawing_id": {
+        "number": 1,
+        "suffix": ""
+       },
+       "region_id": "$region",
+       "center": {
+        "x": 500,
+        "y": 0
        }
       }
      },
-     "code": "unsupported_style"
+     "code": "invalid_params"
     }
-   ]
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "style_id": "$gstyle",
+     "param_policy": "native_roundtrip",
+     "max_param_error": 0.001,
+     "style_scope": "all_users_of_style",
+     "target": {
+      "kind": "static"
+     },
+     "geometry": {
+      "space": "region_handles_linear",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "region_id": "$region",
+      "center": {
+       "x": 1,
+       "y": 0
+      }
+     },
+     "colors": {
+      "main_color": {
+       "r": 10,
+       "g": 20,
+       "b": 200,
+       "a": 255
+      }
+     }
+    }
+   },
+   "noop": {
+    "policy": "preserves",
+    "documented": "palette.gradient.set: a value equal to the stored one keeps the revision."
+   }
   },
   "palette.keys.copy": {
    "group": "drawing",

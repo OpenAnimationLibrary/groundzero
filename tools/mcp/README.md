@@ -790,7 +790,11 @@ kind in the document with a `frame_offset` and a mode (`merge_reject_conflicts`,
 styles and styles other than solid and gradient are `unsupported_style`; a frame that is no key is
 `missing_key`. `palette.style.sample` also runs on read-only documents in their scene host.
 
-Linear and radial gradient styles are values with both colors (`main_color`, `point_color`)
+`palette.create_style` and `palette.style.replace_type` make linear and radial gradient styles
+(kind `linear_gradient`, `radial_gradient`) in vector level palettes; `palette.style.set_params`
+leaves them to `palette.gradient.set`, and `palette.studio.load` refuses a studio palette's
+gradient styles (`unsupported_style`, reason `not_solid`). Linear and radial gradient styles are
+values with both colors (`main_color`, `point_color`)
 and four named native parameters: linear `angle_deg` (−180..180), `x_percent`, `y_percent`
 (−100..100, percent of half the region box) and `size` (1..500 drawing units); radial
 `x_percent`, `y_percent`, `radius_percent` (percent of half the longer box side) and
@@ -803,8 +807,8 @@ user of the style (`style_scope: "all_users_of_style"`), either as native parame
 names (`region_handles_linear`/`region_handles_radial`); an animated style needs a `key`
 target. Out-of-range results are `invalid_params` with the parameter and its range, never
 clamped, and a box without extent along a needed axis is `unsupported_geometry` with
-`cause: degenerate_region_bounds`. Values are stored as the palette file stores them (six
-significant digits), and a larger change than `max_param_error` is refused. The result has the
+`cause: degenerate_region_bounds`. Values are stored as a vector level stores them (16.16 fixed
+point, truncated toward zero), and a larger change than `max_param_error` is refused. The result has the
 stored value, the region box with the resulting handles, the regions of that drawing using the
 style, and `level_usage`: `not_computed`, or the totals of the `usage_job_id` style_usage
 analysis, which must be complete, of this level and of the expected revision (`stale_target`

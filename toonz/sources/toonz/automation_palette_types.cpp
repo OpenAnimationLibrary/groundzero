@@ -42,6 +42,8 @@ constexpr const char* kProceduralWriters =
     "palette.create_style,palette.style.set_params,palette.style.replace_type";
 constexpr const char* kTextureWriters =
     "palette.texture_style.create,palette.style.set_params";
+constexpr const char* kGradientWriters =
+    "palette.create_style,palette.gradient.set,palette.style.replace_type";
 constexpr const char* kNoWriters = "";
 
 const std::vector<Kind>& kinds() {
@@ -71,16 +73,16 @@ const std::vector<Kind>& kinds() {
        kProceduralWriters},
       {1137, "stripe_fill", "region_procedural", Vector, "none", nullptr,
        kProceduralWriters},
-      {1140, "circle_stripe_fill", "region_procedural", Vector, "none",
-       nullptr, kProceduralWriters},
+      {1140, "circle_stripe_fill", "region_procedural", Vector, "none", nullptr,
+       kProceduralWriters},
       {1141, "mosaic_fill", "region_procedural", Vector, "none", nullptr,
        kProceduralWriters},
       {1142, "patch_fill", "region_procedural", Vector, "none", nullptr,
        kProceduralWriters},
-      {1138, "linear_gradient", "gradient", Vector, "none", "not_in_profile",
-       kNoWriters},
-      {1139, "radial_gradient", "gradient", Vector, "none", "not_in_profile",
-       kNoWriters},
+      {1138, "linear_gradient", "gradient", Vector, "none", nullptr,
+       kGradientWriters},
+      {1139, "radial_gradient", "gradient", Vector, "none", nullptr,
+       kGradientWriters},
       {103, "fur", "stroke_procedural", Vector, "none", nullptr,
        kProceduralWriters},
       {104, "chain", "stroke_procedural", Vector, "none", nullptr,
@@ -491,8 +493,9 @@ const Kind* kindOfName(const QString& name) {
 
 bool isProcedural(const Kind& kind) {
   const QString category = kind.category;
-  return !kind.refusal && (category == "region_procedural" ||
-                           category == "stroke_procedural");
+  return !kind.refusal &&
+         (category == "region_procedural" || category == "stroke_procedural" ||
+          category == "gradient");
 }
 
 QStringList creatableKindNames() {
