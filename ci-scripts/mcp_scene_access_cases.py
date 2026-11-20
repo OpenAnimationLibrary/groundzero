@@ -52,6 +52,7 @@ FORWARDED = {
     "scene.source_status",
     "column.cells",
     "drawing.inspect",
+    "assistants.inspect",
     "palette.inspect",
     "palette.pages",
     "palette.style.sample",

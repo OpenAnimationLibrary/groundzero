@@ -4543,7 +4543,7 @@
  {
   "id": "style-keys-last-key-current-value",
   "file": "toonz/sources/toonz/automation_style_keys.cpp",
-  "find": "      policy ? lastKeyValue(palette, id, rule, before, frames)\n             : TColorStyleP(palette->getStyle(id)->clone());",
+  "find": "      policy ? lastKeyValue(values, palette, id, rule, before, frames)\n             : TColorStyleP(palette->getStyle(id)->clone());",
   "replace": "      TColorStyleP(palette->getStyle(id)->clone());",
   "why": "Deleting the last key installs the value the caller chose, never the palette's current-frame value (D-DT-7).",
   "native": true,
