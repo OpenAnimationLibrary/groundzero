@@ -726,6 +726,12 @@ if(BUILD_RELIABILITY_TESTS)
     add_test(NAME outline_palette_reuse COMMAND outline_palette_reuse_test)
     set_tests_properties(outline_palette_reuse PROPERTIES TIMEOUT 60)
 
+    add_executable(cleanup_tone_table_test tests/cleanup_tone_table_test.cpp)
+    target_link_libraries(cleanup_tone_table_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME cleanup_tone_table COMMAND cleanup_tone_table_test)
+    set_tests_properties(cleanup_tone_table PROPERTIES TIMEOUT 60)
+
     add_executable(save_transaction_test tests/save_transaction_test.cpp)
     target_link_libraries(save_transaction_test PRIVATE
         toonzlib tnzbase tnzcore image Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
