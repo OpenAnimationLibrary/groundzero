@@ -192,7 +192,7 @@ QJsonObject probeDrawing(Context& context, Document& document, int strokes) {
 // write passes 20 s.
 void probeWorstWrite(Context& context) {
   auto& document = context.addDocument(std::make_unique<ToonzScene>());
-  for (int strokes : {256, 1024, 4096}) {
+  for (int strokes : {256, 1024, 2048, 4096}) {
     QElapsedTimer timer;
     timer.start();
     auto params = probeDrawing(context, document, strokes);
