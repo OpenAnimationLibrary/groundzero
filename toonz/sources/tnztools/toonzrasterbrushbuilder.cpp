@@ -16,6 +16,7 @@
 
 #include "toonz/rasterstrokegenerator.h"
 #include "toonz/ttileset.h"
+#include "toonz/ttilesaver.h"
 
 #include <cassert>
 #include <cmath>
