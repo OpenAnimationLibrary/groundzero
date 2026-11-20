@@ -353,6 +353,9 @@ QString domainToolset(const QString& name) {
   for (const QJsonValue& tool : vectorToolsetOperations())
     if (tool.toObject().value("name").toString() == name) return "vector";
   if (vectorWriteTools().contains(name)) return "vector";
+  if (name.startsWith("brush.preset.") || name.startsWith("brush.resource.") ||
+      name.startsWith("brush.tip."))
+    return "brush-presets";
   if (name.startsWith("brush.")) return "brushes";
   if (name == "raster.fill" || name.startsWith("raster.area.")) return "raster";
   return "core";

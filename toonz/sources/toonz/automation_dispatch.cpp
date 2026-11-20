@@ -10,6 +10,7 @@
 #include "automation_path.h"
 #include "automation_audio.h"
 #include "automation_brush.h"
+#include "automation_brush_preset.h"
 #include "automation_hook.h"
 #include "automation_delivery.h"
 #include "automation_import.h"
@@ -212,6 +213,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"assistants",
        "Assistant and replicator objects of META drawings: their types, "
        "inspection, ordered edits and replication preview."},
+      {"brush-presets",
+       "Brush presets of a granted brush_presets root and brush resources of "
+       "the library root, read through the editor's own serializer."},
       {"delivery",
        "Publication of completed render jobs into a granted output root: a "
        "preflight of every file and check, and a verified no-replace "
@@ -357,6 +361,10 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(vectorToolsetOperations(), executeDrawing, "vector");
   add(brushOperations(), executeBrush, "brushes");
   add(rasterToolsetOperations(), executeDrawing, "raster");
+  add(brushPresetOperations(), executeBrushPreset, "brush-presets");
+  add(brushResourceOperations(), executeBrushResource, "brush-presets");
+  add(brushApplyOperations(), executeBrushApply, "brush-presets");
+  add(brushImportOperations(), executeBrushImport, "brush-presets");
   add(svgExportOperations(), executeSvgExport, "core");
   add(intakeOperations(), executeIntake, "intake");
   add(renderOperations(), executeRender, "core");

@@ -9984,6 +9984,997 @@
     ],
     "type": "object"
   },
+  "brush.preset.apply": {
+    "additionalProperties": false,
+    "properties": {
+      "action": {
+        "enum": [
+          "kept_style",
+          "matched",
+          "created",
+          "colour_only"
+        ],
+        "type": "string"
+      },
+      "brush": {
+        "type": "object"
+      },
+      "defaults": {
+        "items": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 8,
+        "minItems": 0,
+        "type": "array"
+      },
+      "document_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "style_id": {
+        "oneOf": [
+          {
+            "maximum": 4095,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "action",
+      "brush",
+      "defaults",
+      "document_id",
+      "level_id",
+      "operation_id",
+      "revision",
+      "style_id"
+    ],
+    "type": "object"
+  },
+  "brush.preset.create": {
+    "additionalProperties": false,
+    "properties": {
+      "engine": {
+        "enum": [
+          "vector",
+          "toonz_raster",
+          "fullcolor"
+        ],
+        "type": "string"
+      },
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "file_revision_before": {
+        "oneOf": [
+          {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "normalized": {
+        "type": "boolean"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+      },
+      "presets": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 1024,
+              "minLength": 0,
+              "type": "string"
+            },
+            "record_digest": {
+              "maxLength": 71,
+              "minLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "record_digest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "recovery_path": {
+        "oneOf": [
+          {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "root": {
+        "enum": [
+          "brush_presets"
+        ],
+        "type": "string"
+      },
+      "warning": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "normalized",
+      "operation_id",
+      "path",
+      "presets",
+      "recovery_path",
+      "root",
+      "warning"
+    ],
+    "type": "object"
+  },
+  "brush.preset.delete": {
+    "additionalProperties": false,
+    "properties": {
+      "engine": {
+        "enum": [
+          "vector",
+          "toonz_raster",
+          "fullcolor"
+        ],
+        "type": "string"
+      },
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "file_revision_before": {
+        "oneOf": [
+          {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "normalized": {
+        "type": "boolean"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+      },
+      "presets": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 1024,
+              "minLength": 0,
+              "type": "string"
+            },
+            "record_digest": {
+              "maxLength": 71,
+              "minLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "record_digest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "recovery_path": {
+        "oneOf": [
+          {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "root": {
+        "enum": [
+          "brush_presets"
+        ],
+        "type": "string"
+      },
+      "warning": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "normalized",
+      "operation_id",
+      "path",
+      "presets",
+      "recovery_path",
+      "root",
+      "warning"
+    ],
+    "type": "object"
+  },
+  "brush.preset.import": {
+    "additionalProperties": false,
+    "properties": {
+      "engine": {
+        "enum": [
+          "vector",
+          "toonz_raster",
+          "fullcolor"
+        ],
+        "type": "string"
+      },
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "file_revision_before": {
+        "oneOf": [
+          {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "normalized": {
+        "type": "boolean"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+      },
+      "presets": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 1024,
+              "minLength": 0,
+              "type": "string"
+            },
+            "record_digest": {
+              "maxLength": 71,
+              "minLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "record_digest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "recovery_path": {
+        "oneOf": [
+          {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "root": {
+        "enum": [
+          "brush_presets"
+        ],
+        "type": "string"
+      },
+      "warning": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "normalized",
+      "operation_id",
+      "path",
+      "presets",
+      "recovery_path",
+      "root",
+      "warning"
+    ],
+    "type": "object"
+  },
+  "brush.preset.inspect": {
+    "additionalProperties": false,
+    "properties": {
+      "engine": {
+        "enum": [
+          "vector",
+          "toonz_raster",
+          "fullcolor"
+        ],
+        "type": "string"
+      },
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "name": {
+        "maxLength": 1024,
+        "minLength": 0,
+        "type": "string"
+      },
+      "occurrence": {
+        "maximum": 4096,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "parameters": {
+        "type": "object"
+      },
+      "parse": {
+        "enum": [
+          "lossless",
+          "normalizable",
+          "failed",
+          "absent"
+        ],
+        "type": "string"
+      },
+      "record_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "resources": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "texture",
+                "style_file",
+                "mypaint_brush"
+              ],
+              "type": "string"
+            },
+            "path": {
+              "maxLength": 4096,
+              "minLength": 0,
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "found",
+                "missing",
+                "outside_root",
+                "non_ascii_lossy",
+                "unreadable"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "status"
+          ],
+          "type": "object"
+        },
+        "maxItems": 8,
+        "minItems": 0,
+        "type": "array"
+      },
+      "style": {
+        "additionalProperties": false,
+        "properties": {
+          "brush_id": {
+            "maxLength": 4096,
+            "minLength": 0,
+            "type": "string"
+          },
+          "info_version": {
+            "maximum": 1000000,
+            "minimum": -1000000,
+            "type": "integer"
+          },
+          "parameters": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "index": {
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "index",
+                "value"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          },
+          "present": {
+            "type": "boolean"
+          },
+          "tag": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "brush_id",
+          "info_version",
+          "parameters",
+          "present",
+          "tag"
+        ],
+        "type": "object"
+      }
+    },
+    "required": [
+      "engine",
+      "file_revision",
+      "name",
+      "occurrence",
+      "parameters",
+      "parse",
+      "record_digest",
+      "resources",
+      "style"
+    ],
+    "type": "object"
+  },
+  "brush.preset.list": {
+    "additionalProperties": false,
+    "properties": {
+      "files": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "cause": {
+              "oneOf": [
+                {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "engine": {
+              "enum": [
+                "vector",
+                "toonz_raster",
+                "fullcolor"
+              ],
+              "type": "string"
+            },
+            "file_revision": {
+              "oneOf": [
+                {
+                  "maxLength": 71,
+                  "minLength": 71,
+                  "pattern": "^sha256:[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "parse": {
+              "enum": [
+                "lossless",
+                "normalizable",
+                "failed",
+                "absent"
+              ],
+              "type": "string"
+            },
+            "path": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "preset_count": {
+              "maximum": 4096,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "cause",
+            "engine",
+            "file_revision",
+            "parse",
+            "path",
+            "preset_count"
+          ],
+          "type": "object"
+        },
+        "maxItems": 3,
+        "minItems": 0,
+        "type": "array"
+      },
+      "next_offset": {
+        "oneOf": [
+          {
+            "maximum": 12288,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "presets": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "engine": {
+              "enum": [
+                "vector",
+                "toonz_raster",
+                "fullcolor"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 1024,
+              "minLength": 0,
+              "type": "string"
+            },
+            "occurrence": {
+              "maximum": 4096,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "record_digest": {
+              "maxLength": 71,
+              "minLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "engine",
+            "name",
+            "occurrence",
+            "record_digest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "root": {
+        "enum": [
+          "brush_presets"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "files",
+      "next_offset",
+      "presets",
+      "root"
+    ],
+    "type": "object"
+  },
+  "brush.preset.update": {
+    "additionalProperties": false,
+    "properties": {
+      "engine": {
+        "enum": [
+          "vector",
+          "toonz_raster",
+          "fullcolor"
+        ],
+        "type": "string"
+      },
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "file_revision_before": {
+        "oneOf": [
+          {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "normalized": {
+        "type": "boolean"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+      },
+      "presets": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 1024,
+              "minLength": 0,
+              "type": "string"
+            },
+            "record_digest": {
+              "maxLength": 71,
+              "minLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "record_digest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "recovery_path": {
+        "oneOf": [
+          {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "root": {
+        "enum": [
+          "brush_presets"
+        ],
+        "type": "string"
+      },
+      "warning": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "normalized",
+      "operation_id",
+      "path",
+      "presets",
+      "recovery_path",
+      "root",
+      "warning"
+    ],
+    "type": "object"
+  },
+  "brush.resource.import": {
+    "additionalProperties": false,
+    "properties": {
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "kind": {
+        "enum": [
+          "mypaint_brush",
+          "texture",
+          "vector_brush",
+          "tip"
+        ],
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 4096,
+        "minLength": 1,
+        "type": "string"
+      },
+      "root": {
+        "enum": [
+          "library"
+        ],
+        "type": "string"
+      },
+      "summary": {
+        "type": "object"
+      }
+    },
+    "required": [
+      "file_revision",
+      "kind",
+      "operation_id",
+      "path",
+      "root",
+      "summary"
+    ],
+    "type": "object"
+  },
+  "brush.resource.inspect": {
+    "additionalProperties": false,
+    "properties": {
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "kind": {
+        "enum": [
+          "mypaint_brush",
+          "texture",
+          "vector_brush",
+          "tip"
+        ],
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 4096,
+        "minLength": 1,
+        "type": "string"
+      },
+      "root": {
+        "enum": [
+          "library"
+        ],
+        "type": "string"
+      },
+      "summary": {
+        "type": "object"
+      },
+      "used_by": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "engine": {
+              "enum": [
+                "vector",
+                "toonz_raster",
+                "fullcolor"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 1024,
+              "minLength": 0,
+              "type": "string"
+            },
+            "occurrence": {
+              "maximum": 4096,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "engine",
+            "name",
+            "occurrence"
+          ],
+          "type": "object"
+        },
+        "maxItems": 12288,
+        "minItems": 0,
+        "type": "array"
+      },
+      "used_by_complete": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "file_revision",
+      "kind",
+      "path",
+      "root",
+      "summary",
+      "used_by",
+      "used_by_complete"
+    ],
+    "type": "object"
+  },
+  "brush.resource.list": {
+    "additionalProperties": false,
+    "properties": {
+      "next_offset": {
+        "oneOf": [
+          {
+            "maximum": 4096,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "resources": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "mypaint_brush",
+                "texture",
+                "vector_brush",
+                "tip"
+              ],
+              "type": "string"
+            },
+            "path": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "size": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "size"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "root": {
+        "enum": [
+          "library"
+        ],
+        "type": "string"
+      },
+      "total": {
+        "maximum": 4096,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "next_offset",
+      "resources",
+      "root",
+      "total"
+    ],
+    "type": "object"
+  },
   "brush.stroke": {
     "additionalProperties": false,
     "properties": {
@@ -10763,6 +11754,94 @@
       "revision",
       "sharing",
       "vector",
+      "warnings"
+    ],
+    "type": "object"
+  },
+  "brush.tip.import_abr": {
+    "additionalProperties": false,
+    "properties": {
+      "abr_version": {
+        "maximum": 100,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "computed_brushes_skipped": {
+        "maximum": 100000,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "imported": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "height": {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "path": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "spacing": {
+              "maximum": 100000,
+              "minimum": -1,
+              "type": "integer"
+            },
+            "width": {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "height",
+            "path",
+            "spacing",
+            "width"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "root": {
+        "enum": [
+          "library"
+        ],
+        "type": "string"
+      },
+      "samples_skipped": {
+        "maximum": 100000,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "warnings": {
+        "items": {
+          "maxLength": 256,
+          "minLength": 0,
+          "type": "string"
+        },
+        "maxItems": 1024,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "abr_version",
+      "computed_brushes_skipped",
+      "imported",
+      "operation_id",
+      "root",
+      "samples_skipped",
       "warnings"
     ],
     "type": "object"
@@ -71755,7 +72834,8 @@
               "enum": [
                 "studio_palettes",
                 "project_palettes",
-                "library"
+                "library",
+                "brush_presets"
               ],
               "type": "string"
             },
@@ -71766,7 +72846,7 @@
           "required": [],
           "type": "object"
         },
-        "maxItems": 3,
+        "maxItems": 4,
         "minItems": 3,
         "type": "array"
       }

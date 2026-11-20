@@ -271,7 +271,7 @@ are disabled; the worker does not discover them through `PATH`.
 
 Shared studio palettes and the Library are reachable only through explicit
 `--shared-root ROLE=DIR` arguments, at most one per role: `studio_palettes`,
-`project_palettes` or `library`. Each directory must be canonical, must not be a
+`project_palettes`, `library` or `brush_presets`. Each directory must be canonical, must not be a
 symlink, and must not overlap the workspace or another shared root; input roots
 may overlap. Shared roots are read-only. `--shared-write ROLE` records a write
 grant for a configured role; the current tools only read. The worker never uses
@@ -1109,6 +1109,55 @@ points, with each object's own geometry and no editor tool: copies come in the e
 order, each with `replicator_path`, the indices of the replicators that made it; a
 replicator past 256 copies is skipped as the editor skips it, and disabled or uneditable
 objects take no part. It returns points, not strokes.
+
+The `brush-presets` toolset (`--toolsets brush-presets`, with `--shared-root
+brush_presets=DIR`) reads the editor's brush preset files in that root:
+`brush_vector.txt`, `brush_toonzraster.txt` and `brush_raster.txt`. Each file is read
+once, hashed and parsed by the native serializer in the parse helper.
+`brush.preset.list` reports each file's `file_revision` and `parse` (`lossless` when
+the editor would write it back byte for byte, `normalizable`, `failed` with its
+`cause`, or `absent`) and each preset's `engine`, `name`, `occurrence` (presets of one
+name are all kept, in file order) and `record_digest`, paged with `offset` and `limit`.
+`brush.preset.inspect` returns one preset's typed `parameters`, its style snapshot and
+each resource it names, resolved inside the `library` root (`found`, `missing`,
+`outside_root`, `non_ascii_lossy`, `unreadable`); a name held by several presets needs
+`occurrence` (`name_conflict` otherwise). `brush.resource.list` lists the brush
+resources of the `library` root where the editor looks for them (`mypaint brushes`,
+`textures`, `vector brushes`, `brushtips`), and `brush.resource.inspect` returns one
+resource's `file_revision`, a summary of a MyPaint brush parsed in the helper, and the
+presets that name it (`used_by`, with `used_by_complete` false when the presets root is
+missing or a preset file could not be read). Nothing in either root is written.
+
+With `--shared-write brush_presets`, `brush.preset.create` (from `parameters`, or
+`duplicate_of` a preset), `brush.preset.update` (`rename`, `parameters`),
+`brush.preset.delete` and `brush.preset.import` (from a preset file in an input root,
+every preset or the `names` given) change a preset file. Each is pinned by
+`expected_file_revision` (`absent` for a file that does not exist yet;
+`revision_conflict` otherwise), an update or delete also by the preset's
+`record_digest` (`stale_target`), and a name the file already holds is
+`name_conflict`. The edit is made by the editor's own preset manager in the parse
+helper, so the file is what the editor itself would write: a file it would not write
+back unchanged needs `normalize`. The result is read back before it replaces the file
+under the root's `.groundzero.lock`, and the replaced bytes stay in
+`.groundzero-recovery` (`recovery_path`). A running editor writes the file from its own
+memory when it next saves presets.
+
+`brush.preset.apply` (a document write, pinned by the preset's `record_digest`) picks
+the palette style a preset paints with: `overwrite_style` keeps a solid style that is
+not animated, `create_style` adds one with a `name` and `color`, `match_existing` takes
+the lowest solid style as the editor matches presets (colours ignored), creating one
+with `on_no_match: create`. It returns the preset's settings as the `brush` object
+`brush.stroke` or `brush.stroke.raster` takes, the options a preset does not store
+listed in `defaults`. Presets whose style is not a solid colour are
+`unsupported_style`.
+
+With `--shared-write library`, `brush.resource.import` copies a MyPaint brush,
+texture, vector brush or tip from an input root into the folder of its kind
+(`mypaint brushes`, `textures`, `vector brushes`, `brushtips`), and
+`brush.tip.import_abr` turns the sampled tips of a Photoshop `.abr` file (versions 1,
+2 and 6 to 10) into PNG images in `brushtips`, each named after its tip with an
+optional `prefix`. Neither replaces a file (`already_exists`); computed brushes and
+samples the parser cannot decode are counted, not imported.
 
 `text.fonts` lists installed font families and styles on the worker host.
 `vector.text.create` creates one new drawing of editable native vector outlines,
@@ -2683,6 +2732,10 @@ the adapter and the live editor bridge add the rest.
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
+- `brush-presets` toolset (11):
+  `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`,
+  `brush.preset.inspect`, `brush.preset.list`, `brush.preset.update`, `brush.resource.import`,
+  `brush.resource.inspect`, `brush.resource.list`, `brush.tip.import_abr`
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`

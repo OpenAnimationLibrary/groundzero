@@ -229,7 +229,7 @@ void addSharedRoot(Options& options, const QString& value) {
   if (separator <= 0 || !sharedRootRoles().contains(role))
     throw Error("invalid_argument",
                 "--shared-root requires ROLE=DIR with ROLE studio_palettes, "
-                "project_palettes or library.");
+                "project_palettes, library or brush_presets.");
   if (options.sharedRoots.contains(role))
     throw Error("invalid_argument",
                 "Specify --shared-root at most once per role.");

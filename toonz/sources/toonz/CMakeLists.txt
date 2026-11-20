@@ -229,6 +229,7 @@ set(HEADERS
     automation_brush.h
     automation_brush_engine.h
     automation_brush_common.h
+    automation_brush_preset.h
     automation_vector_regions.h
     automation_vector_geometry.h
     automation_vector_fill.h
@@ -381,6 +382,10 @@ set(SOURCES
     automation_brush_raster.cpp
     automation_brush_assistance.cpp
     automation_brush_range.cpp
+    automation_brush_preset.cpp
+    automation_brush_resource.cpp
+    automation_brush_apply.cpp
+    automation_brush_import.cpp
     automation_vector_edit.cpp
     automation_vector_fill.cpp
     automation_vector_groups.cpp

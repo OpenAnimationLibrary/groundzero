@@ -4358,5 +4358,37 @@
     ]
    }
   ]
+ },
+ {
+  "id": "brush-preset-write-pins-the-file",
+  "file": "toonz/sources/toonz/automation_brush_preset.cpp",
+  "find": "  if (expected != current)",
+  "replace": "  if (false)",
+  "why": "A preset write refuses a file that changed since its revision was read.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_preset_writes_pin_revisions_and_keep_recovery"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-preset-write-pins-the-record",
+  "file": "toonz/sources/toonz/automation_brush_preset.cpp",
+  "find": "    if (record.value(\"record_digest\") != params.value(\"record_digest\"))",
+  "replace": "    if (false)",
+  "why": "An update or delete refuses a preset whose record changed.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_preset_writes_pin_revisions_and_keep_recovery"
+    ]
+   }
+  ]
  }
 ]

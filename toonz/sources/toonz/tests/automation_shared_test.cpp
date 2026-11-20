@@ -122,7 +122,7 @@ void checkRoots(Context& context, Dispatcher& dispatcher,
     const QJsonArray rows =
         result(dispatcher, "shared.roots", {}).value("roots").toArray();
     require(
-        rows.size() == 3 && !rows[0].toObject().value("configured").toBool(),
+        rows.size() == 4 && !rows[0].toObject().value("configured").toBool(),
         "Unconfigured roles must be reported as unconfigured");
     const QJsonObject details = failure(
         dispatcher, "studio_palette.list",

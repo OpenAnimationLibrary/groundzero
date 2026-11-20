@@ -63,8 +63,16 @@ class Call:
 
 def _string(schema: dict[str, Any]) -> str:
     pattern = schema.get("pattern", ".*")
-    candidates = ("x", "0", "", "package:" + "0" * 64, "plan:" + "0" * 64, f"fxgroup_{ZERO}")
-    for candidate in (*candidates, "x.tpl", "sha256:" + "0" * 64):
+    candidates = (
+        "x",
+        "0",
+        "",
+        "sha256:" + "0" * 64,
+        "package:" + "0" * 64,
+        "plan:" + "0" * 64,
+        f"fxgroup_{ZERO}",
+    )
+    for candidate in (*candidates, "x.tpl"):
         if len(candidate) >= schema.get("minLength", 0) and re.fullmatch(pattern, candidate):
             return candidate
     raise ValueError(f"No sample string for {schema}")
@@ -716,6 +724,38 @@ def _studio_find(_f: Fixture) -> list[Call]:
     ]
 
 
+def _preset_list(_f: Fixture) -> list[Call]:
+    return [
+        Call("all", {"root": "brush_presets"}),
+        Call("vector", {"root": "brush_presets", "engine": "vector", "limit": 1}),
+    ]
+
+
+def _preset_inspect(_f: Fixture) -> list[Call]:
+    plain = {"root": "brush_presets", "engine": "vector", "name": "Editor plain"}
+    return [
+        Call("plain", plain),
+        Call("absent file", {**plain, "engine": "fullcolor"}, "not_found"),
+        Call("absent name", {**plain, "name": "Absent"}, "not_found"),
+    ]
+
+
+def _resource_list(_f: Fixture) -> list[Call]:
+    return [
+        Call("all", {"root": "library"}),
+        Call("brushes", {"root": "library", "kind": "mypaint_brush", "limit": 1}),
+    ]
+
+
+def _resource_inspect(_f: Fixture) -> list[Call]:
+    pen = {"root": "library", "path": "mypaint brushes/basic/pen.myb"}
+    return [
+        Call("pen", pen),
+        Call("absent", {**pen, "path": "mypaint brushes/basic/absent.myb"}, "not_found"),
+        Call("other folder", {**pen, "path": "templates/pen.myb"}, "invalid_path"),
+    ]
+
+
 def _library_list(_f: Fixture) -> list[Call]:
     return [
         Call("templates", {"kind": "template"}),
@@ -1083,6 +1123,10 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "shared.consumers": _consumers,
     "studio_palette.preview": _studio_preview,
     "library.list": _library_list,
+    "brush.preset.list": _preset_list,
+    "brush.preset.inspect": _preset_inspect,
+    "brush.resource.list": _resource_list,
+    "brush.resource.inspect": _resource_inspect,
     "library.inspect": _library_inspect,
     "library.thumbnail": _library_thumbnail,
     "storyboard.panels": _pinned_with("revision_conflict"),

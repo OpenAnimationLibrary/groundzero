@@ -6,7 +6,9 @@ an entry in PATH_TOOLS, and every entry must name a tool that still exists.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import uuid
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -14,10 +16,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_audio_model import tone, wav_file
+from mcp_brush_preset_cases import FILES as PRESET_FILES
+from mcp_brush_preset_cases import MYPAINT_BRUSH, abr_file
 from mcp_library_cases import _package_scene
 from mcp_lipsync_cases import Cue, tsv_file
 from mcp_png import write_fixture
 from mcp_scene_access_cases import project_xml
+from mcp_studio_palette_cases import shared_worker
 from mcp_vector_opacity_cases import _fixture as _vector_fixture
 
 if TYPE_CHECKING:
@@ -63,6 +68,71 @@ def invoke(
     if document is not None and isinstance(result, dict) and "revision" in result:
         case.revisions[document] = result["revision"]
     return response
+
+
+def _preset_root(case: NativeAcceptance) -> State:
+    """A writable brush_presets root and a worker that may write it."""
+    root = case.directory / f"file-presets-{case.operations}"
+    root.mkdir()
+    worker = shared_worker(case, {"brush_presets": root}, ("brush_presets",))
+    return {"worker": worker, "root": root}
+
+
+def _preset_import(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+    root: Path = state["root"]
+    target = root / "brush_vector.txt"
+    revision = "absent"
+    if target.exists():
+        revision = "sha256:" + hashlib.sha256(target.read_bytes()).hexdigest()
+    case.operations += 1
+    params = {
+        "operation_id": f"file-preset-{case.operations}",
+        "root": "brush_presets",
+        "engine": "vector",
+        "expected_file_revision": revision,
+        "path": path,
+    }
+    return state["worker"].call("brush.preset.import", params)
+
+
+def _preset_file(_case: NativeAcceptance, _state: State, path: Path) -> None:
+    # A name of its own, never the path: a denied path must not reach the root.
+    name = f"Placed {uuid.uuid4().hex}"
+    path.write_text(PRESET_FILES["brush_vector.txt"].replace("Editor plain", name))
+
+
+def _library_root(case: NativeAcceptance) -> State:
+    """A writable library root and a worker that may write it."""
+    root = case.directory / f"file-library-{case.operations}"
+    root.mkdir()
+    return {"worker": shared_worker(case, {"library": root}, ("library",)), "root": root}
+
+
+def _write_library(case: NativeAcceptance, state: State, method: str, **params: Any) -> Any:
+    case.operations += 1
+    call = {"operation_id": f"file-library-{case.operations}", "root": "library", **params}
+    return state["worker"].call(method, call)
+
+
+def _resource_import(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+    name = f"placed-{case.operations + 1}.myb"
+    return _write_library(
+        case, state, "brush.resource.import", kind="mypaint_brush", path=path, name=name
+    )
+
+
+def _abr_import(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+    return _write_library(
+        case, state, "brush.tip.import_abr", path=path, prefix=f"p{case.operations + 1}-"
+    )
+
+
+def _myb_file(_case: NativeAcceptance, _state: State, path: Path) -> None:
+    path.write_text(MYPAINT_BRUSH)
+
+
+def _abr(_case: NativeAcceptance, _state: State, path: Path) -> None:
+    path.write_bytes(abr_file(1))
 
 
 def _name(case: NativeAcceptance, prefix: str) -> str:
@@ -377,6 +447,36 @@ PATH_TOOLS: dict[str, PathTool] = {
             _file,
         ),
         PathTool(
+            "brush.preset.import",
+            ("path",),
+            "read",
+            ".txt",
+            INPUT_MISSING,
+            _preset_root,
+            _preset_import,
+            _preset_file,
+        ),
+        PathTool(
+            "brush.resource.import",
+            ("path",),
+            "read",
+            ".myb",
+            INPUT_MISSING,
+            _library_root,
+            _resource_import,
+            _myb_file,
+        ),
+        PathTool(
+            "brush.tip.import_abr",
+            ("path",),
+            "read",
+            ".abr",
+            INPUT_MISSING,
+            _library_root,
+            _abr_import,
+            _abr,
+        ),
+        PathTool(
             "lipsync.import",
             ("path",),
             "read",
@@ -489,6 +589,17 @@ SHARED_TOOLS = {
     "library.list": (),
     "library.inspect": (),
     "library.thumbnail": (),
+    "brush.preset.list": (),
+    "brush.preset.inspect": (),
+    "brush.resource.list": (),
+    "brush.resource.inspect": ("root", "path"),
+    "brush.preset.create": (),
+    "brush.preset.update": (),
+    "brush.preset.delete": (),
+    "brush.preset.import": ("root", "path"),
+    "brush.preset.apply": (),
+    "brush.resource.import": ("root", "path"),
+    "brush.tip.import_abr": ("root", "path"),
 }
 HANDLE_TOOLS = {"artifact.read": ("artifact_id",)}
 PROJECT_TOOLS = {
