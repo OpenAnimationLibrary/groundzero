@@ -191,6 +191,14 @@ int run(const Options& options) {
       std::cout << "brushstroke: the vector builder without an editor draws "
                    "what the tool draws"
                 << std::endl;
+      checkRasterBrushBuildersAlone(fixture);
+      std::cout << "brushstroke: the raster brush builders without an editor "
+                   "paint what the tools paint"
+                << std::endl;
+      checkEraserBuildersAlone(fixture);
+      std::cout << "brushstroke: the eraser builders without an editor erase "
+                   "what the tools erase"
+                << std::endl;
     } catch (const std::exception& error) {
       std::cout << "brushstroke: vector_builder_alone FAIL: " << error.what()
                 << std::endl;

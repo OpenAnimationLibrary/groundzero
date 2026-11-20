@@ -1,5 +1,11 @@
 #include "cases.h"
 
+#include "tools/fullcoloreraserbuilder.h"
+#include "tools/toolutils.h"
+#include "tools/toonzrastereraserbuilder.h"
+#include "tools/vectoreraserbuilder.h"
+#include "toonz/ttileset.h"
+
 #include "tregion.h"
 #include "trasterimage.h"
 #include "tstroke.h"
@@ -262,6 +268,143 @@ void addEraserCases(std::vector<Case>& cases) {
   addVectorEraserCases(cases);
   addToonzEraserCases(cases);
   addFullColorEraserCases(cases);
+}
+
+namespace {
+
+class NoRecord final : public VectorEraser::Record {
+public:
+  int replaced = 0;
+  void oldStroke(int, VIStroke*) override { ++replaced; }
+};
+
+void requireSameImages(const TImageP& tool, const TImageP& alone,
+                       const char* name) {
+  Record a, b;
+  recordRaster(a, "drawing", tool);
+  recordRaster(b, "drawing", alone);
+  require(a.images == b.images,
+          std::string("the builder alone and the tool differ: ") + name);
+}
+
+}  // namespace
+
+void checkEraserBuildersAlone(Fixture& f) {
+  const Gesture& samples = f.gesture("curve");
+  // the raster drawings have an even size: the Toonz raster Eraser centres
+  // the cursor on a pixel
+  const TPointD centred(-0.5, -0.5);
+
+  {
+    f.begin();
+    vectorEraser(f);
+    const TVectorImageP image = f.image();
+    f.begin();
+    vectorEraser(f);
+    const double pixelSize = f.viewer.pixelSize;
+    f.play("curve");
+    // the Size option, 10, as the radius the tool makes of it
+    const double radius = ((10.0 - 1) / (100 - 1) * (100 - 2) + 2) * 0.5;
+
+    withoutApplication(f, [&]() {
+      VectorEraser::Options options;
+      options.styleId = 1;
+      NoRecord record;
+      QString problem;
+      VectorEraser::Gesture gesture;
+      gesture.start(image, TPointD(samples[0].x, samples[0].y), pixelSize);
+      for (size_t i = 0; i + 1 < samples.size(); ++i)
+        require(gesture.erase(image, TPointD(samples[i].x, samples[i].y),
+                              radius, pixelSize, options, record,
+                              problem) != VectorEraser::Gesture::Refused,
+                "the vector Eraser builder refused: " + problem.toStdString());
+      gesture.finish(image, record);
+      require(record.replaced > 0, "the vector Eraser builder erased nothing");
+    });
+    Record tool, alone;
+    recordVector(tool, "drawing", f.image());
+    recordVector(alone, "drawing", image);
+    size_t line = 0;
+    while (line < tool.lines.size() && line < alone.lines.size() &&
+           tool.lines[line] == alone.lines[line])
+      ++line;
+    require(tool.lines == alone.lines,
+            "the builder alone and the tool differ: vector Eraser, at line " +
+                std::to_string(line) + ": " +
+                (line < tool.lines.size() ? tool.lines[line] : "(end)") +
+                " | " +
+                (line < alone.lines.size() ? alone.lines[line] : "(end)"));
+  }
+
+  for (const double hardness : {100.0, 40.0}) {
+    f.begin();
+    toonzEraser(f);
+    const TToonzImageP image = f.image();
+    f.begin();
+    toonzEraser(f);
+    f.setNumber("Hardness:", hardness);
+    f.play("curve");
+
+    withoutApplication(f, [&]() {
+      ToonzRasterEraser::Settings settings;
+      settings.size             = 12;
+      settings.hardness         = hardness;
+      settings.target           = ToonzRasterEraser::LinesAndAreas;
+      settings.styleId          = 1;
+      settings.brushPad         = ToolUtils::getBrushPad(12, hardness * 0.01);
+      const TRasterCM32P raster = image->getRaster();
+      ToonzRasterEraser::Gesture gesture;
+      TRectD changed;
+      gesture.start(raster, TPointD(samples[0].x, samples[0].y) + centred,
+                    settings);
+      for (size_t i = 1; i + 1 < samples.size(); ++i)
+        gesture.drag(raster, TPointD(samples[i].x, samples[i].y) + centred,
+                     settings, changed);
+      if (gesture.takesHard(settings)) {
+        ColorType colorType;
+        bool selective;
+        gesture.finishHard(colorType, selective);
+      } else {
+        gesture.releaseSoft(
+            raster, TPointD(samples.back().x, samples.back().y) + centred,
+            settings, changed);
+        gesture.finishSoft();
+      }
+      gesture.closeTiles();
+      delete gesture.tiles();
+    });
+    requireSameImages(f.image(), TImageP(image.getPointer()),
+                      hardness == 100 ? "Toonz raster Eraser, hard"
+                                      : "Toonz raster Eraser, soft");
+  }
+
+  {
+    f.begin();
+    fullColorEraser(f);
+    const TRasterImageP image = f.image();
+    f.begin();
+    fullColorEraser(f);
+    f.play("curve");
+
+    withoutApplication(f, [&]() {
+      FullColorEraser::Settings settings;
+      settings.size         = 12;
+      settings.opacity      = 100;
+      settings.brushPad     = ToolUtils::getBrushPad(12, 1.0);
+      const TRasterP raster = image->getRaster();
+      FullColorEraser::Gesture gesture;
+      TRectD changed;
+      gesture.start(raster, TPointD(samples[0].x, samples[0].y), settings);
+      for (size_t i = 1; i + 1 < samples.size(); ++i)
+        gesture.drag(raster, TPointD(samples[i].x, samples[i].y), settings,
+                     changed);
+      gesture.release(raster, TPointD(samples.back().x, samples.back().y),
+                      settings, changed);
+      gesture.finish();
+      delete gesture.tiles();
+    });
+    requireSameImages(f.image(), TImageP(image.getPointer()), "raster Eraser");
+  }
 }
 
 }  // namespace brushstroke

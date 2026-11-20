@@ -417,6 +417,17 @@ struct AloneVariant {
 
 }  // namespace
 
+void feed(TInputManager& manager, const Gesture& samples) {
+  for (size_t i = 0; i < samples.size(); ++i) {
+    const Sample& sample = samples[i];
+    manager.trackEvent(
+        1, 0, TPointD(sample.x, sample.y), sample.pressure, TPointD(), true,
+        false, i + 1 == samples.size(),
+        1000000000 + TTimerTicks(std::llround(sample.tMs * 1e6)));
+    manager.processTracks();
+  }
+}
+
 void checkVectorBuilderAlone(Fixture& f) {
   const AloneVariant variants[] = {
       {"pressure", "curve", 0, 0, false},
@@ -442,27 +453,15 @@ void checkVectorBuilderAlone(Fixture& f) {
     const Gesture& samples = f.gesture(variant.gesture);
 
     Record alone;
-    TTool::setApplication(nullptr);
-    try {
+    withoutApplication(f, [&]() {
       Alone caller;
       caller.point.minSize      = 2;
       caller.point.maxSize      = 6;
       caller.insert.breakAngles = variant.breakAngles;
       caller.gesture.setup(setup);
-      for (size_t i = 0; i < samples.size(); ++i) {
-        const Sample& sample = samples[i];
-        caller.gesture.manager().trackEvent(
-            1, 0, TPointD(sample.x, sample.y), sample.pressure, TPointD(), true,
-            false, i + 1 == samples.size(),
-            1000000000 + TTimerTicks(std::llround(sample.tMs * 1e6)));
-        caller.gesture.manager().processTracks();
-      }
+      feed(caller.gesture.manager(), samples);
       recordVector(alone, "drawing", caller.image);
-    } catch (...) {
-      TTool::setApplication(&f.app);
-      throw;
-    }
-    TTool::setApplication(&f.app);
+    });
     require(
         tool.lines == alone.lines,
         std::string("the builder alone and the tool differ: ") + variant.name);

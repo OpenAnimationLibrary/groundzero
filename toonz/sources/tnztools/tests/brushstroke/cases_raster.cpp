@@ -1,6 +1,10 @@
 #include "cases.h"
 
+#include "tools/fullcolorbrushbuilder.h"
+#include "tools/toonzrasterbrushbuilder.h"
+#include "tools/toolutils.h"
 #include "toonz/mypaintbrushstyle.h"
+#include "toonz/ttileset.h"
 #include "trasterimage.h"
 #include "ttoonzimage.h"
 
@@ -328,6 +332,158 @@ void addToonzRasterBrushCases(std::vector<Case>& cases) {
 void addFullColorBrushCases(std::vector<Case>& cases) {
   addFullColorCases(cases);
   addFullColorMyPaintCases(cases);
+}
+
+namespace {
+
+// Callers of the raster builders that have no editor: they keep no undo and
+// have nothing to refresh.
+class ToonzAlone final : public ToonzRasterBrush::GestureOwner {
+public:
+  ToonzRasterBrush::Start start;
+  ToonzRasterBrush::PointSettings point;
+  ToonzRasterBrush::Gesture gesture;
+
+  ToonzAlone() : gesture(*this, 0) {}
+
+  ToonzRasterBrush::PointSettings gestureSettings() override { return point; }
+  TToonzImageP gestureSourceImage() override { return point.image; }
+  void gestureBusy(bool busy) override {
+    if (busy) {
+      gesture.setActive(true);
+      gesture.prepareRasters(point.image);
+      gesture.begin(start);
+      return;
+    }
+    TRect affected;
+    delete gesture.takeTiles(affected);
+    gesture.end();
+  }
+};
+
+class FullColorAlone final : public FullColorBrush::GestureOwner {
+public:
+  FullColorBrush::PointSettings point;
+  FullColorBrush::BrushSettings brush;
+  FullColorBrush::Gesture gesture;
+
+  FullColorAlone() : gesture(*this, 0) {}
+
+  FullColorBrush::PointSettings gestureSettings() override { return point; }
+  FullColorBrush::BrushSettings gestureBrush() override { return brush; }
+  TRasterImageP gestureSourceImage() override { return point.image; }
+  void gestureBusy(bool busy) override {
+    if (busy) {
+      gesture.prepareRasters(point.image);
+      gesture.begin(point.image);
+      gesture.setActive(true);
+      return;
+    }
+    TRect affected;
+    delete gesture.takeTiles(affected);
+    gesture.end();
+  }
+};
+
+struct ToonzAloneVariant {
+  const char* name;
+  double hardness;
+  bool myPaint;
+};
+
+// Sets the fixture up as the cases do and returns the MyPaint style, if any.
+int toonzAloneFixture(Fixture& f, const ToonzAloneVariant& variant) {
+  f.begin();
+  toonzBrush(f);
+  addInkAndPaint(f);
+  f.setNumber("Hardness:", variant.hardness);
+  int style = 1;
+  if (variant.myPaint) f.setStyle(style = addMyPaintStyle(f));
+  return style;
+}
+
+void requireSamePixels(const TImageP& tool, const TImageP& alone,
+                       const char* name) {
+  Record a, b;
+  recordRaster(a, "drawing", tool);
+  recordRaster(b, "drawing", alone);
+  require(a.images == b.images,
+          std::string("the builder alone and the tool differ: ") + name);
+}
+
+}  // namespace
+
+void checkRasterBrushBuildersAlone(Fixture& f) {
+  const ToonzAloneVariant variants[] = {
+      {"Toonz raster, pencil engine", 100, false},
+      {"Toonz raster, blurred engine", 50, false},
+      {"Toonz raster, MyPaint style", 100, true}};
+  for (const ToonzAloneVariant& variant : variants) {
+    // The same drawing twice: one for the builder, one for the tool.
+    toonzAloneFixture(f, variant);
+    const TToonzImageP image = f.image();
+    const int style          = toonzAloneFixture(f, variant);
+    f.play("curve");
+
+    ToonzRasterBrush::GestureSetup setup;
+    setup.assistants                  = false;
+    const Gesture& samples            = f.gesture("curve");
+    const TMyPaintBrushStyle* myPaint = dynamic_cast<TMyPaintBrushStyle*>(
+        f.level()->getPalette()->getStyle(style));
+    require(!variant.myPaint || myPaint, "the MyPaint style is missing");
+
+    withoutApplication(f, [&]() {
+      ToonzAlone caller;
+      caller.point.image = image;
+      // the drawing has an even size: the tool centres the cursor on a pixel
+      caller.point.offset  = variant.myPaint ? TPointD() : TPointD(-0.5, -0.5);
+      caller.point.minSize = 2;
+      caller.point.maxSize = 9;
+      caller.point.brushPad =
+          ToolUtils::getBrushPad(9, variant.hardness * 0.01);
+      caller.start.image   = image;
+      caller.start.styleId = style;
+      if (variant.myPaint) {
+        caller.start.engine     = ToonzRasterBrush::MyPaintEngine;
+        caller.start.styleBrush = &myPaint->getBrush();
+      } else if (variant.hardness == 100) {
+        caller.start.engine = ToonzRasterBrush::PencilEngine;
+      } else {
+        caller.start.engine = ToonzRasterBrush::BlurredEngine;
+      }
+      caller.gesture.setup(setup);
+      feed(caller.gesture.manager(), samples);
+    });
+    requireSamePixels(f.image(), TImageP(image.getPointer()), variant.name);
+  }
+
+  {
+    f.begin();
+    fullColorBrush(f);
+    addColour(f);
+    const TRasterImageP image = f.image();
+    f.begin();
+    fullColorBrush(f);
+    addColour(f);
+    f.play("curve");
+
+    FullColorBrush::GestureSetup setup;
+    setup.assistants       = false;
+    const Gesture& samples = f.gesture("curve");
+    const TPixel32 colour =
+        f.level()->getPalette()->getStyle(2)->getMainColor();
+
+    withoutApplication(f, [&]() {
+      FullColorAlone caller;
+      caller.point.image   = image;
+      caller.brush.color   = colour;
+      caller.brush.minSize = 3;
+      caller.brush.maxSize = 9;
+      caller.gesture.setup(setup);
+      feed(caller.gesture.manager(), samples);
+    });
+    requireSamePixels(f.image(), TImageP(image.getPointer()), "raster Brush");
+  }
 }
 
 }  // namespace brushstroke
