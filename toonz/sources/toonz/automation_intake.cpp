@@ -1115,8 +1115,8 @@ QJsonValue exposeLevel(Context& context, Document& document,
   TXshColumn* column = sheet->getColumn(index);
   column->setPreviewVisible(true);
   column->setCamstandVisible(true);
-  sheet->getStageObject(TStageObjectId::ColumnId(index))
-      ->setName(options.name.toStdString());
+  // The editor's own Load leaves the column its default name (D-LI-7).
+  sheet->getStageObject(TStageObjectId::ColumnId(index));
   const std::vector<TXshCell> cells = exposureCells(plan, level, options.onGap);
   CellPlan cellPlan;
   cellPlan.column   = column;

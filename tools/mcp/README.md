@@ -654,7 +654,8 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   SHA-256, and `name_conflict` listing the differences otherwise), `dpi_policy` (`source`,
   which needs one density in every file, or `value` with `dpi`), `on_gap` (`refuse` by
   default, `hold` or `blank` for missing frames) and `exposure` (`none`, or `new_column`
-  from `start_frame`). Each drawing row names its `decoder` and its `conversion` steps:
+  from `start_frame`; the new column keeps the editor's default name, as after the
+  editor's own Load). Each drawing row names its `decoder` and its `conversion` steps:
   `depth_16_to_8_rounded`, `expanded_to_rgba8`, `opaque_alpha_added`, `lossy_source`,
   `fourth_byte_ignored` (32-bit BMP), `straight_alpha_premultiplied` (TGA and 16-bit TIFF,
   whose native readers return straight alpha). Passing the preflight's `plan_digest`
