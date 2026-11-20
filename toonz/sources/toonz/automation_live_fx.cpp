@@ -231,14 +231,19 @@ private:
 };
 
 // Runs the native routes of one shape (b) commit with root-bound handles and
-// adds the keeper when a route added an entry. A route that adds nothing and
-// leaves the expected change missing is a silent refusal (D-LF-17).
+// adds the keeper when a route added an entry, also when a later step throws:
+// the partial block keeps entries whose undo reads these handles. A route
+// that adds nothing and leaves the expected change missing is a silent
+// refusal (D-LF-17).
 class Routes final {
 public:
   explicit Routes(SceneState& state)
       : m_state(state)
       , m_handles(std::make_shared<RootHandles>(rootSheet(state)))
       , m_start(TUndoManager::manager()->changeGeneration()) {}
+  ~Routes() { keep(); }
+  Routes(const Routes&)            = delete;
+  Routes& operator=(const Routes&) = delete;
   TXsheetHandle* sheet() { return m_handles->sheet(); }
   TFxHandle* fx() { return m_handles->fx(); }
   bool added() const {
@@ -251,9 +256,10 @@ public:
                   "Test fault: the second route of a composed edit failed.");
   }
   void keep() {
-    if (added())
-      TUndoManager::manager()->add(
-          new HandlesKeeper(m_handles, sceneLease(m_state)));
+    if (m_kept || !added()) return;
+    m_kept = true;
+    TUndoManager::manager()->add(
+        new HandlesKeeper(m_handles, sceneLease(m_state)));
   }
   void requireApplied(bool applied) {
     if (applied) return;
@@ -266,6 +272,7 @@ private:
   SceneState& m_state;
   std::shared_ptr<RootHandles> m_handles;
   std::uint64_t m_start;
+  bool m_kept = false;
 };
 
 // --- SEAM(core-context): the core's editor context ---------------------------

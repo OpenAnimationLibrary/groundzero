@@ -326,7 +326,12 @@ QJsonObject undoRedo(const QString& before, const QString& after, Spy& spy,
   return {{"undo", undo}, {"redo", redo}};
 }
 
+void progress(const QString& name) {
+  std::cout << "mcp-live-fx: " << name.toStdString() << std::endl;
+}
+
 QJsonObject runCase(const Case& entry) {
+  progress(entry.name);
   buildFixture(entry.extra);
   require(QDir().mkpath(folder("fx-oracle/" + entry.name + "/scenes")),
           "Cannot create an FX oracle case folder");
@@ -856,9 +861,14 @@ struct SubSheet final {
   }
 };
 
-bool lightConnected() {
-  TFx* glow = GroundzeroAutomation::automationParameterFx(findFx(L"Glow"));
-  return glow->getInputPort("Light")->getFx() == findFx(L"Card");
+// Whether Glow is linked to the root sheet's Xsheet node: a terminal link
+// lives in a sheet's own graph, so an undo on the wrong sheet misses it.
+bool glowTerminal() {
+  return graph()->getTerminalFxs()->containsFx(findFx(L"Glow"));
+}
+
+QJsonObject glowTerminalOn(Session& session) {
+  return session.params({{"fx_id", session.fx("Glow")}, {"enabled", true}});
 }
 
 // P-LF-2 (D-LF-6): Undo of an agent entry while the person is inside a
@@ -867,33 +877,35 @@ bool lightConnected() {
 QJsonObject probeRootHandles() {
   buildFixture();
   Session* session = new Session;
-  session->run("live.fx.connect", connectPlain(*session));
-  const QJsonObject root{{"connected_after_edit", lightConnected()}};
+  session->run("live.fx.terminal.set", glowTerminalOn(*session));
+  const QJsonObject root{{"terminal_after_edit", glowTerminal()}};
   SubSheet sub;
   sub.open();
   TUndoManager::manager()->undo();
-  const bool undone = !lightConnected();
+  const bool undone = !glowTerminal();
   TUndoManager::manager()->redo();
-  const bool redone = lightConnected();
+  const bool redone = glowTerminal();
   sub.close();
   delete session;
   TUndoManager::manager()->undo();
-  const bool afterStop = !lightConnected();
+  const bool afterStop = !glowTerminal();
   TUndoManager::manager()->redo();
   buildFixture();
-  TFxCommand::setParent(findFx(L"Card"), findFx(L"Glow"),
-                        portOf(findFx(L"Glow"), "Light"), personSheet());
+  TFxCommand::connectNodesToXsheet({TFxP(findFx(L"Glow"))}, personSheet());
   sub.open();
   TUndoManager::manager()->undo();
-  const bool personUndone = !lightConnected();
+  const bool personUndone = !glowTerminal();
   sub.close();
   QString error;
   require(resetNativeUiIntegrationScene(&error), error);
+  // D-LF-6 (a), adopted after P-LF-2 passed in the real editor.
+  require(undone && redone && afterStop,
+          "P-LF-2: an agent FX entry did not undo on the root sheet");
   return {{"probe", "P-LF-2"},
           {"sub_xsheet_undo_on_root", undone},
           {"sub_xsheet_redo_on_root", redone},
           {"undo_after_live_state_destroyed", afterStop},
-          {"person_handle_undo_restores_port", personUndone},
+          {"person_handle_undo_on_root", personUndone},
           {"scene_replacement_after_entries", true},
           {"edit", root}};
 }
@@ -923,11 +935,15 @@ QJsonObject run() {
        {parameterCases(), wiringCases(), graphCases(), profileCases()})
     for (const Case& entry : cases) routes.append(runCase(entry));
   QJsonArray proofs;
+  int index = 0;
   for (const auto& proof :
        {noChange, staleAfterPersonEdit, lockedCurve, lockedColumn,
         silentRefusal, secondRouteThrows, agentUndo, sceneSwitch, targetDeleted,
-        outputRefusals, generatorUnlink, keyIgnoresPreferences})
+        outputRefusals, generatorUnlink, keyIgnoresPreferences}) {
+    progress(QString("proof %1").arg(++index));
     proofs.append(proof());
+  }
+  progress("probes");
   const QJsonArray probes{probeRootHandles(), probeOutputDeletion()};
   return {{"routes", routes}, {"proofs", proofs}, {"probes", probes}};
 }
