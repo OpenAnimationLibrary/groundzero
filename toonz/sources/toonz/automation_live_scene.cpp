@@ -97,9 +97,11 @@ void point(SnapshotWriter& writer, const char* key, const TPointD& value) {
   });
 }
 
-// One member of a snapshot section and where its digested bytes start.
+// One member of a snapshot section: its handle, its native identity and
+// where its digested bytes start.
 struct MemberRecord final {
   QString id;
+  const void* identity;
   int start;
 };
 
@@ -130,9 +132,10 @@ struct ReadBudget final {
                       .arg(deadline));
   }
   // Whether to write this member; records where its bytes start.
-  bool member(const QString& id, const SnapshotWriter& writer) {
+  bool member(const QString& id, const void* identity,
+              const SnapshotWriter& writer) {
     if (only && !only->contains(id)) return false;
-    members.push_back({id, writer.bytes().size()});
+    members.push_back({id, identity, writer.bytes().size()});
     return true;
   }
   void unsupported(const QString& reason) {
@@ -301,9 +304,17 @@ struct IssuedFingerprint final {
 
 // A section's digested bytes as last read, with their digest: a section
 // whose bytes did not change is not hashed again.
+struct DigestedBytes final {
+  QByteArray bytes;
+  QString digest;
+};
+
+// The same for each member of the section, by native identity: an edit to
+// one member hashes that member, not the section.
 struct DigestedSection final {
   QByteArray bytes;
   QString digest;
+  std::map<const void*, DigestedBytes> members;
 };
 
 struct Snapshot;
@@ -634,7 +645,7 @@ void writeLevels(SceneState& state, SnapshotWriter& writer,
     for (int index = 0; index < levels->getLevelCount(); ++index) {
       budget.check();
       auto* level    = levels->getLevel(index);
-      if (!budget.member(state.levelId(level), writer)) continue;
+      if (!budget.member(state.levelId(level), level, writer)) continue;
       const int type = level->getType();
       const bool supported =
           type == PLI_XSHLEVEL || type == TZP_XSHLEVEL || type == OVL_XSHLEVEL;
@@ -649,7 +660,7 @@ void writeLevels(SceneState& state, SnapshotWriter& writer,
         writer.boolean("supported", supported);
         // The intake domain's level settings (R-S3, AM-LI-2).
         if (TXshSimpleLevel* simple = level->getSimpleLevel())
-          writer.json("properties", liveLevelProperties(*simple));
+          writeLiveLevelProperties(writer, *simple);
       });
     }
   });
@@ -670,7 +681,7 @@ void writeColumns(SceneState& state, SnapshotWriter& writer,
       budget.check();
       auto* column = state.sheet->getColumn(index);
       if (!column) continue;
-      if (!budget.member(state.columnId(column), writer)) continue;
+      if (!budget.member(state.columnId(column), column, writer)) continue;
       if (!column->getLevelColumn() && !column->getZeraryFxColumn())
         budget.unsupported("A root column has an unsupported native type.");
       writer.object(nullptr, [&]() {
@@ -789,7 +800,7 @@ void writeStages(SceneState& state, SnapshotWriter& writer,
   writer.array("stage_objects", [&]() {
     for (auto* object : objects) {
       budget.check();
-      if (!budget.member(state.objectId(object), writer)) continue;
+      if (!budget.member(state.objectId(object), object, writer)) continue;
       writeStage(state, writer, object, budget);
     }
   });
@@ -950,7 +961,7 @@ void writeEffects(SceneState& state, SnapshotWriter& writer,
   writer.array("fx", [&]() {
     for (auto* fx : members) {
       budget.check();
-      if (!budget.member(state.fxId(fx), writer)) continue;
+      if (!budget.member(state.fxId(fx), fx, writer)) continue;
       writeFx(state, writer, fx, budget, members);
     }
   });
@@ -1076,12 +1087,38 @@ void writeSection(SceneState& state, const QString& name,
   writeEffects(state, writer, budget);
 }
 
-// Digests the section's bytes unless they are the bytes last digested.
+// The section's digest: of its bytes, or for a section with members of the
+// bytes before the first member and each member's digest in order. Bytes
+// that are as last digested, of the section or of a member, are not hashed
+// again.
 QString sectionDigest(SceneState& state, const char* name,
-                      const QByteArray& bytes) {
+                      const SectionRecord& section) {
   DigestedSection& known = state.digested[name];
-  if (known.digest.isEmpty() || known.bytes != bytes)
-    known = {bytes, snapshotDigest(bytes)};
+  if (!known.digest.isEmpty() && known.bytes == section.bytes)
+    return known.digest;
+  if (section.members.empty()) {
+    known = {section.bytes, snapshotDigest(section.bytes), {}};
+    return known.digest;
+  }
+  std::map<const void*, DigestedBytes> members;
+  QByteArray folded = section.bytes.left(section.members.front().start);
+  for (size_t index = 0; index < section.members.size(); ++index) {
+    const MemberRecord& member = section.members[index];
+    const int end              = index + 1 < section.members.size()
+                                     ? section.members[index + 1].start
+                                     : section.bytes.size();
+    const QByteArray bytes     = QByteArray::fromRawData(
+        section.bytes.constData() + member.start, end - member.start);
+    const auto found = known.members.find(member.identity);
+    DigestedBytes digested =
+        found != known.members.end() && found->second.bytes == bytes
+            ? std::move(found->second)
+            : DigestedBytes{QByteArray(bytes.constData(), bytes.size()),
+                            snapshotDigest(bytes)};
+    folded.append(digested.digest.toLatin1());
+    members[member.identity] = std::move(digested);
+  }
+  known = {section.bytes, snapshotDigest(folded), std::move(members)};
   return known.digest;
 }
 
@@ -1103,17 +1140,18 @@ Snapshot snapshot(SceneState& state, SnapshotWriter::Mode mode) {
     writeSection(state, name, writer, budget);
     SectionRecord& section = result.sections[name];
     section.bytes          = writer.bytes().mid(start);
-    section.digest         = sectionDigest(state, name, section.bytes);
     section.owners         = std::move(budget.owners);
     section.reasons        = budget.reasons;
     section.parameters     = budget.parameters - parameters;
     section.keys           = budget.keys - keys;
     for (const MemberRecord& member : budget.members)
-      section.members.push_back({member.id, member.start - start});
+      section.members.push_back(
+          {member.id, member.identity, member.start - start});
     for (const SnapshotWriter::Mark& mark : writer.marks())
       if (mark.start >= start)
         section.marks.push_back(
             {mark.name, mark.start - start, mark.end - start});
+    section.digest = sectionDigest(state, name, section);
   }
   digestSnapshot(state, result);
   result.value = writer.take();
@@ -1188,7 +1226,7 @@ SectionRecord withoutMarked(const SectionRecord& section, const QString& name) {
          member < section.members.size() && section.members[member].start < end;
          ++member)
       result.members.push_back(
-          {section.members[member].id,
+          {section.members[member].id, section.members[member].identity,
            int(result.bytes.size()) + section.members[member].start - from});
     result.bytes.append(section.bytes.constData() + from, end - from);
   };

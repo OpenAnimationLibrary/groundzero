@@ -25,6 +25,9 @@
 #include "toonz/levelset.h"
 #include "toonz/tcolumnfxset.h"
 #include "toonz/toonzscene.h"
+#include "toonz/txsheethandle.h"
+#include "toonz/tobjecthandle.h"
+#include "toonz/tfxhandle.h"
 #include "toonz/tscenehandle.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
@@ -221,6 +224,17 @@ void buildSceneAtLimits() {
   while (sheet()->getFxDag()->getInternalFxs()->getFxCount() < Live::MaxFxNodes)
     addBlur();
   TUndoManager::manager()->reset();
+}
+
+// The scene was built behind the editor's back: its panels take it in once,
+// as they would have while a person built it, so a timed write measures the
+// editor's reaction to that write and not to the whole new scene.
+void showSceneToEditor() {
+  auto* app = TApp::instance();
+  app->getCurrentScene()->notifySceneChanged(false);
+  app->getCurrentXsheet()->notifyXsheetChanged();
+  app->getCurrentFx()->notifyFxChanged();
+  app->getCurrentObject()->notifyObjectIdChanged(false);
 }
 
 double elapsedMs(const QElapsedTimer& timer) {
@@ -450,6 +464,7 @@ double timeDomainWrites(Session& session, bool leavingLimits) {
 // past any limit is refused.
 void inspectAtDeclaredLimits() {
   buildSceneAtLimits();
+  showSceneToEditor();
   Session session;
   QJsonObject inspected;
   const double inspectMs = fastestMs([&] { inspected = session.inspect(); });

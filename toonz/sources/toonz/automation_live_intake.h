@@ -13,11 +13,16 @@ namespace GroundzeroAutomation {
 namespace Live {
 
 class SceneState;
+class SnapshotWriter;
 
 // The level settings live.inspect reports for a simple level, so the
 // document fingerprint covers what live.level.settings.set reads and writes
 // (R-S3). The level's unsaved-drawings flag is left out with the pixels.
 QJsonObject liveLevelProperties(const TXshSimpleLevel& level);
+// The same record as the level's `properties` in the snapshot, written
+// without building JSON for a digest.
+void writeLiveLevelProperties(SnapshotWriter& writer,
+                              const TXshSimpleLevel& level);
 
 // live.level.settings.set: level.settings.set's rules through the Level
 // Settings popup's undo entries, as one history step.

@@ -2446,7 +2446,7 @@
  {
   "id": "live-level-properties-in-snapshot",
   "file": "toonz/sources/toonz/automation_live_scene.cpp",
-  "find": "          writer.json(\"properties\", liveLevelProperties(*simple));\n",
+  "find": "          writeLiveLevelProperties(writer, *simple);\n",
   "replace": "",
   "why": "The document fingerprint covers the level settings the live tool reads and writes (R-S3).",
   "tests": [
@@ -2767,22 +2767,6 @@
     "kind": "live",
     "names": [
      "scopeCheckCatchesUndeclared"
-    ]
-   }
-  ],
-  "native": true
- },
- {
-  "id": "live-write-digest-reuse",
-  "file": "toonz/sources/toonz/automation_live_scene.cpp",
-  "find": "  if (known.digest.isEmpty() || known.bytes != bytes)",
-  "replace": "  if (true)",
-  "why": "A section whose bytes did not change is not hashed again: hashing every section on each of a write's reads puts a write at the declared limits over the commit rule (AM-LC-1-6).",
-  "tests": [
-   {
-    "kind": "live",
-    "names": [
-     "inspectAtDeclaredLimits"
     ]
    }
   ],

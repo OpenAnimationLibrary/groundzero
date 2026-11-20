@@ -4,6 +4,8 @@
 
 #include "automation_live_intake.h"
 
+#include "automation_live_snapshot.h"
+
 #include "automation_level_lifecycle.h"
 #include "automation_live.h"
 #include "automation_live_core.h"
@@ -425,6 +427,27 @@ QJsonObject liveLevelProperties(const TXshSimpleLevel& level) {
           {"antialias_softness", properties.antialiasSoftness()},
           {"subsampling", properties.getSubsampling()},
           {"color_space_gamma", properties.colorSpaceGamma()}};
+}
+
+void writeLiveLevelProperties(SnapshotWriter& writer,
+                              const TXshSimpleLevel& level) {
+  const LevelProperties& properties = *level.getProperties();
+  const auto pair = [&writer](const char* key, const TPointD& value) {
+    writer.array(key, [&]() {
+      writer.number(nullptr, value.x);
+      writer.number(nullptr, value.y);
+    });
+  };
+  writer.object("properties", [&]() {
+    writer.string("dpi_policy", dpiPolicy(properties));
+    pair("dpi", properties.getDpi());
+    pair("image_dpi", properties.getImageDpi());
+    writer.boolean("premultiply", properties.doPremultiply());
+    writer.boolean("white_transparent", properties.whiteTransp());
+    writer.integer("antialias_softness", properties.antialiasSoftness());
+    writer.integer("subsampling", properties.getSubsampling());
+    writer.number("color_space_gamma", properties.colorSpaceGamma());
+  });
 }
 
 /// Change a level's settings in the open editor as one undo step.
