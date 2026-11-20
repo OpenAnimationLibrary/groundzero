@@ -2263,6 +2263,8 @@ QJsonObject cleanupSettingsSchema() {
                                 {"width_inch", numberSchema(0.5, 100)}},
                                {"width_px", "height_px", "width_inch"})},
        {"rotate", QJsonObject{{"type", "integer"},
+                              {"minimum", 0},
+                              {"maximum", 270},
                               {"enum", QJsonArray{0, 90, 180, 270}}}},
        {"flip_x", booleanSchema()},
        {"flip_y", booleanSchema()},
