@@ -1,0 +1,250 @@
+"""Compare one sheet edit made three ways by saved-scene digest (W4 live sheet, rule R-T4).
+
+The live GUI fixture (`tests/mcp_live_sheet_oracle_test.cpp`) writes one folder per case under
+`<fixture>/sheet-oracle/<case>/`, laid out as a project the worker can open:
+
+    case.json          {"tool": detached tool or null, "input": {...}, "routes": [...]}
+    scenes/before.tnz  the root scene before the edit
+    scenes/<route>.tnz the scene after the edit by each GUI route ("live", "editor")
+    drawings/...       the level files the scenes name as +drawings/...
+
+This module applies the same input with the detached tool through a real worker (open the
+before scene read-only, import it as an editable document, run the tool, save a copy) and
+requires every route's canonical scene digest to equal the detached one. Handles in the input
+are references the worker's document resolves: {"$column": index}, {"$level": name},
+{"$object": name}.
+
+Usage: python3 ci-scripts/mcp_live_sheet_oracle.py --executable APP --fixture DIR --work DIR
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from mcp_scene_access_cases import project_xml, scenes_xml
+from mcp_worker import Worker
+
+# The live sheet tools the SDK journey must exercise, one tuple per domain slice; each slice adds
+# its names to its own tuple only.
+CELLS_TOOLS: tuple[str, ...] = ()
+
+COLUMNS_TOOLS: tuple[str, ...] = ()
+
+SETTINGS_TOOLS: tuple[str, ...] = ()
+
+OBJECTS_TOOLS: tuple[str, ...] = ()
+
+CAMERA_TOOLS: tuple[str, ...] = ()
+
+SHEET_TOOLS = CELLS_TOOLS + COLUMNS_TOOLS + SETTINGS_TOOLS + OBJECTS_TOOLS + CAMERA_TOOLS
+ORACLE_FOLDER = "sheet-oracle"
+PROJECT = "SheetOracle"
+TERMINAL = {"completed", "failed", "cancelled"}
+# Save metadata that differs between routes and says nothing about the scene: the writer's
+# name, the save history, cast identities and every file location.
+DROPPED_ELEMENTS = ("generator", "history", "path")
+DROPPED_ATTRIBUTES = ("castId", "castUnsaved")
+
+
+class OracleMismatch(AssertionError):
+    """A route's saved scene differs from the detached tool's."""
+
+
+def canonical_scene(text: str) -> str:
+    """Return a scene file's text without save metadata and with whitespace collapsed.
+
+    Args:
+        text: A .tnz file as the native writer wrote it.
+    """
+    for element in DROPPED_ELEMENTS:
+        text = re.sub(rf"<{element}\b[^>]*>.*?</{element}>", f"<{element}/>", text, flags=re.S)
+    for attribute in DROPPED_ATTRIBUTES:
+        text = re.sub(rf'\s{attribute}="[^"]*"', "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def scene_digest(path: Path) -> str:
+    """The SHA-256 of a scene file's canonical text."""
+    return hashlib.sha256(canonical_scene(path.read_text(encoding="utf-8")).encode()).hexdigest()
+
+
+def first_difference(left: Path, right: Path, context: int = 160) -> str:
+    """Where two scenes' canonical texts first differ, for the failure message."""
+    a = canonical_scene(left.read_text(encoding="utf-8"))
+    b = canonical_scene(right.read_text(encoding="utf-8"))
+    pairs = enumerate(zip(a, b, strict=False))
+    index = next((i for i, (x, y) in pairs if x != y), min(len(a), len(b)))
+    start, end = max(0, index - context // 2), index + context
+    return f"{left.name}: ...{a[start:end]}...\n{right.name}: ...{b[start:end]}..."
+
+
+def make_project(case: Path) -> None:
+    """Add the project files the worker needs around the fixture's scenes and drawings."""
+    folders = {"drawings": "drawings", "scenes": "scenes", "extras": "extras", "outputs": "outputs"}
+    (case / f"{PROJECT}_otprj.xml").write_text(project_xml(folders), encoding="utf-8")
+    (case / "scenes" / "scenes.xml").write_text(scenes_xml(), encoding="utf-8")
+
+
+def call(worker: Worker, method: str, params: dict[str, Any]) -> dict[str, Any]:
+    """Call the worker and require a result."""
+    response = worker.call(method, params)
+    if "error" in response:
+        raise OracleMismatch(f"{method} failed: {response['error']}")
+    return response["result"]
+
+
+def operation(worker: Worker) -> str:
+    """A fresh operation id for one write of this worker."""
+    return f"sheet-oracle-{worker.sequence + 1}"
+
+
+def wait(worker: Worker, job: str) -> dict[str, Any]:
+    """Poll a job until it ends."""
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        status = call(worker, "job.status", {"job_id": job})
+        if status["status"] in TERMINAL:
+            return status
+        time.sleep(0.05)
+    raise OracleMismatch(f"Job {job} did not finish within 120 s")
+
+
+def import_editable(worker: Worker, scene: Path) -> str:
+    """Open a scene read-only, import it with every planned loss accepted, adopt it."""
+    listing = call(worker, "project.list", {"limit": 64})
+    project = next(row["project_id"] for row in listing["projects"] if row["name"] == PROJECT)
+    params = {"path": str(scene), "project_id": project, "operation_id": operation(worker)}
+    source = call(worker, "scene.open_read_only", params)["document_id"]
+    plan = call(worker, "scene.import_plan", {"document_id": source})
+    job = call(
+        worker,
+        "scene.import_editable",
+        {
+            "document_id": source,
+            "expected_revision": "0",
+            "plan_digest": plan["plan_digest"],
+            "accept_losses": [row["kind"] for row in plan["losses"]],
+            "operation_id": operation(worker),
+        },
+    )["job_id"]
+    status = wait(worker, job)
+    if status["status"] != "completed":
+        raise OracleMismatch(f"The import of {scene.name} did not complete: {status}")
+    adopted = call(worker, "scene.open", {"import_job_id": job, "operation_id": operation(worker)})
+    return adopted["document_id"]
+
+
+def handles(summary: dict[str, Any]) -> dict[str, dict[Any, str]]:
+    """Detached handles by column position, level name and object name."""
+    return {
+        "$column": {row["position"]: row["column_id"] for row in summary["columns"]},
+        "$level": {row["name"]: row["level_id"] for row in summary["levels"]},
+        "$object": {row["name"]: row["object_id"] for row in summary["objects"]},
+    }
+
+
+def resolve(value: Any, table: dict[str, dict[Any, str]]) -> Any:
+    """Replace every handle reference in an input with the detached document's handle."""
+    if isinstance(value, dict):
+        if len(value) == 1 and next(iter(value)) in table:
+            kind, key = next(iter(value.items()))
+            return table[kind][key]
+        return {name: resolve(item, table) for name, item in value.items()}
+    if isinstance(value, list):
+        return [resolve(item, table) for item in value]
+    return value
+
+
+def detached_scene(executable: Path, case: Path, record: dict[str, Any], work: Path) -> Path:
+    """Apply the case's input with the detached tool and return the saved scene file."""
+    make_project(case)
+    workspace = work / "workspace"
+    workspace.mkdir(parents=True)
+    worker = Worker(executable, workspace, case, work / "worker.log")
+    try:
+        document = import_editable(worker, case / "scenes" / "before.tnz")
+        summary = call(worker, "scene.summary", {"document_id": document})
+        revision = summary["revision"]
+        if record["tool"]:
+            params = resolve(record["input"], handles(summary))
+            params |= {
+                "document_id": document,
+                "expected_revision": revision,
+                "operation_id": operation(worker),
+            }
+            call(worker, record["tool"], params)
+            revision = call(worker, "scene.summary", {"document_id": document})["revision"]
+        target = work / "saved"
+        call(
+            worker,
+            "scene.save_copy",
+            {
+                "document_id": document,
+                "expected_revision": revision,
+                "directory": str(target),
+                "operation_id": operation(worker),
+            },
+        )
+    finally:
+        worker.close()
+    scenes = sorted(target.rglob("*.tnz"))
+    if len(scenes) != 1:
+        raise OracleMismatch(f"The detached save wrote {len(scenes)} scene files")
+    return scenes[0]
+
+
+def verify_case(executable: Path, case: Path, work: Path) -> dict[str, Any]:
+    """Compare every GUI route of one case with the detached tool; return the digests."""
+    record = json.loads((case / "case.json").read_text(encoding="utf-8"))
+    detached = detached_scene(executable, case, record, work)
+    expected = scene_digest(detached)
+    digests = {"detached": expected}
+    for route in record["routes"]:
+        saved = case / "scenes" / f"{route}.tnz"
+        digests[route] = scene_digest(saved)
+        if digests[route] != expected:
+            raise OracleMismatch(
+                f"{case.name}: the {route} route differs from the detached tool\n"
+                + first_difference(detached, saved)
+            )
+    shutil.copy2(detached, case / "scenes" / "detached.tnz")
+    return {"case": case.name, "tool": record["tool"], "digests": digests}
+
+
+def verify_fixture(executable: Path, fixture: Path, work: Path) -> list[dict[str, Any]]:
+    """Verify every oracle case the GUI fixture wrote; there must be at least one."""
+    cases = sorted(path for path in (fixture / ORACLE_FOLDER).glob("*") if path.is_dir())
+    if not cases:
+        raise OracleMismatch("The live fixture wrote no sheet oracle case")
+    return [verify_case(executable, case, work / case.name) for case in cases]
+
+
+def main() -> int:
+    """Verify a retained fixture folder and print the digests as JSON."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    for option in ("executable", "fixture", "work"):
+        parser.add_argument(f"--{option}", type=Path, required=True)
+    arguments = parser.parse_args()
+    try:
+        results = verify_fixture(
+            arguments.executable.resolve(strict=True),
+            arguments.fixture.resolve(strict=True),
+            arguments.work.resolve(),
+        )
+    except OracleMismatch as error:
+        print(f"::error title=Live sheet oracle::{error}")
+        return 1
+    print(json.dumps(results, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

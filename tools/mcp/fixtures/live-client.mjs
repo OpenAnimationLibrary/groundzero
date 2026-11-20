@@ -9,9 +9,12 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { verifyLiveSecurity } from "#fixtures/live-security";
 import { sessionJourney } from "#fixtures/live-session";
+import { sheetJourney } from "#fixtures/live-sheet";
+import { LIVE_SHEET_TOOLS } from "#mcp/live-sheet-tools";
 import { undoJourney } from "#fixtures/live-undo";
 
 const tools = [
+  ...LIVE_SHEET_TOOLS,
   "live.capabilities",
   "live.fx.set_scalar_value",
   "live.history.redo",
@@ -22,7 +25,7 @@ const tools = [
   "live.session.set",
   "live.stage.set_key_value",
   "live.status",
-];
+].sort();
 const pending = new Map();
 let sequence = 0;
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -519,6 +522,7 @@ async function journey(context, report, slots) {
   await membershipRetirement(second, report, "fx-reinsert", (snapshot) =>
     blur(snapshot, "Live default blur"),
   );
+  await sheetJourney(journeyHelpers(report), first, second);
   await sceneRetirement(second, report);
   const before = (await phase("snapshot")).native;
   const stopped = (await phase("stop")).native;

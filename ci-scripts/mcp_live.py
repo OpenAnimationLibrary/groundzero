@@ -14,6 +14,7 @@ import traceback
 from pathlib import Path
 from typing import Any
 
+from mcp_live_sheet_oracle import SHEET_TOOLS, verify_fixture
 from run_harness_tests import annotation
 from run_native_ui_test import isolated_fixture, run_captured_process
 
@@ -174,6 +175,7 @@ def validate_clients(sdk: dict[str, Any]) -> None:
         "live.history.redo",
         "live.session.get",
         "live.session.set",
+        *SHEET_TOOLS,
     }
     if tools - {"live.attach"} != expected:
         raise AssertionError("The SDK journey must exercise the exact live catalog")
@@ -281,6 +283,10 @@ def qualify(arguments: argparse.Namespace, report: dict[str, Any], session: Path
                 raise AssertionError("Live GUI qualification failed; inspect native-output.txt")
             confirm_process_group_exit(state)
             validate_evidence(fixture, report, arguments.executable)
+            with tempfile.TemporaryDirectory(
+                prefix="gzs-", dir=None if os.name == "nt" else "/tmp"
+            ) as work:
+                report["sheet_oracle"] = verify_fixture(arguments.executable, fixture, Path(work))
         finally:
             (arguments.output / "native-output.txt").write_bytes(state.get("output", b""))
             report["process_tree_stopped"] = state["safe_to_release"]

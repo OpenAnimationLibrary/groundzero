@@ -1,0 +1,263 @@
+#include "tests/mcp_live_sheet_test.h"
+
+#include <QElapsedTimer>
+#include <QJsonObject>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
+#include "automation_live.h"
+#include "automation_live_core.h"
+#include "automation_live_history.h"
+#include "automation_live_sheet.h"
+#include "automation_live_sheet_undo.h"
+#include "tapp.h"
+#include "tdoubleparam.h"
+#include "tests/mcp_live_sheet_fixture.h"
+#include "toonz/toonzscene.h"
+#include "toonz/tscenehandle.h"
+#include "toonz/tstageobject.h"
+#include "toonz/tstageobjecttree.h"
+#include "toonz/txshcell.h"
+#include "toonz/txsheet.h"
+#include "toonz/txsheethandle.h"
+#include "toonz/txshsimplelevel.h"
+#include "tundo.h"
+
+// The shared undo classes of S1: each edit is one owned history entry, its
+// undo and redo restore the exact saved scene and send the edit's signals
+// once each; then probe P-LS12, the commit cost at the contract's limits.
+
+namespace {
+
+using LiveSheetTest::require;
+namespace Live = GroundzeroAutomation::Live;
+
+TStageObjectTree* tree() {
+  return LiveSheetTest::rootSheet()->getStageObjectTree();
+}
+
+TStageObject* peg() {
+  return tree()->getStageObject(TStageObjectId::PegbarId(0), false);
+}
+
+// Counts TXsheetHandle::xsheetChanged while it lives.
+class XsheetSignals final {
+public:
+  XsheetSignals() {
+    m_connection = QObject::connect(TApp::instance()->getCurrentXsheet(),
+                                    &TXsheetHandle::xsheetChanged,
+                                    [this]() { ++m_count; });
+  }
+  ~XsheetSignals() { QObject::disconnect(m_connection); }
+  int take() { return std::exchange(m_count, 0); }
+
+private:
+  QMetaObject::Connection m_connection;
+  int m_count = 0;
+};
+
+// Commits `edit` as one owned entry, then requires native undo and redo to
+// restore the exact saved scenes and send one xsheetChanged each.
+void exactRoundTrip(
+    const std::function<std::unique_ptr<Live::LiveUndo>()>& edit,
+    const std::function<void(bool undone)>& check) {
+  LiveSheetTest::Session session;
+  session.epoch();
+  const QString before            = LiveSheetTest::savedDigest();
+  const LiveSheetTest::History at = LiveSheetTest::history();
+  const QJsonObject history       = Live::commitUndo(
+      session.state(), {"sheet", LiveSheetTest::operation(1), "Sheet test"},
+      edit);
+  require(history.value("entries_added").toInt() == 1 &&
+              LiveSheetTest::history().count == at.count + 1,
+          "A sheet undo was not exactly one history entry");
+  require(!history.value("entry_id").isNull(),
+          "The sheet undo entry is not owned");
+  const QString after = LiveSheetTest::savedDigest();
+  require(after != before, "The sheet edit changed nothing");
+  XsheetSignals signals_;
+  TUndoManager::manager()->undo();
+  require(LiveSheetTest::savedDigest() == before && signals_.take() == 1,
+          "Undo did not restore the exact scene with one notification");
+  check(true);
+  TUndoManager::manager()->redo();
+  require(LiveSheetTest::savedDigest() == after && signals_.take() == 1,
+          "Redo did not restore the exact edit with one notification");
+  check(false);
+}
+
+const unsigned sheetSignals = Live::XsheetChanged | Live::SceneDirty;
+
+void curveImages() {
+  TDoubleParam* curve = peg()->getParam(TStageObject::T_X);
+  curve->setValue(0, 1);
+  exactRoundTrip(
+      [curve]() {
+        auto undo = std::make_unique<Live::LiveCurveUndo>(
+            "sheet", "Sheet curve", LiveSheetTest::scene(),
+            LiveSheetTest::rootSheet(), sheetSignals);
+        undo->addCurve(curve);
+        curve->clearKeyframes();
+        for (int frame : {0, 4, 12}) {
+          TDoubleKeyframe key(frame, frame * 2);
+          key.m_type       = TDoubleKeyframe::SpeedInOut;
+          key.m_isKeyframe = true;
+          key.m_step       = 3;
+          key.m_speedOut   = TPointD(1, 1);
+          key.m_speedIn    = TPointD(-1, -1);
+          curve->setKeyframe(key);
+        }
+        curve->setDefaultValue(5);
+        curve->enableCycle(true);
+        undo->captureAfter();
+        require(undo->changed(), "The curve image did not change");
+        return undo;
+      },
+      [curve](bool undone) {
+        require(curve->isCycleEnabled() != undone &&
+                    curve->getKeyframeCount() == (undone ? 1 : 3),
+                "The curve image was not restored");
+      });
+}
+
+void insertedObject() {
+  const TStageObjectId id = TStageObjectId::PegbarId(1);
+  exactRoundTrip(
+      [id]() {
+        TStageObject* created = tree()->getStageObject(id, true);
+        created->setName("Inserted peg");
+        created->setParent(peg()->getId());
+        created->setParentHandle("B");
+        return std::make_unique<Live::LiveStageObjectInsertUndo>(
+            "sheet", "Sheet insert", LiveSheetTest::scene(),
+            LiveSheetTest::rootSheet(), Live::XsheetChanged, created);
+      },
+      [id](bool undone) {
+        TStageObject* object = tree()->getStageObject(id, false);
+        require(undone ? !object
+                       : object && object->getParent() == peg()->getId() &&
+                             object->getParentHandle() == "B",
+                "The inserted object was not removed or restored exactly");
+      });
+}
+
+void groupStacks() {
+  TStageObject* camera =
+      tree()->getStageObject(TStageObjectId::CameraId(1), false);
+  exactRoundTrip(
+      [camera]() {
+        auto undo = std::make_unique<Live::LiveGroupStackUndo>(
+            "sheet", "Sheet group", LiveSheetTest::scene(),
+            LiveSheetTest::rootSheet(), sheetSignals);
+        undo->addObject(peg());
+        undo->addObject(camera);
+        for (TStageObject* object : {peg(), camera}) {
+          object->setGroupId(5);
+          object->setGroupName(L"Group 5");
+        }
+        peg()->setGroupId(6);
+        peg()->setGroupName(L"Group 6");
+        peg()->editGroup();
+        undo->captureAfter();
+        require(undo->changed(), "The group stacks did not change");
+        return undo;
+      },
+      [camera](bool undone) {
+        require(undone ? !peg()->isGrouped() && !camera->isGrouped()
+                       : peg()->getGroupIdStack().size() == 2 &&
+                             peg()->getEditingGroupId() == 6 &&
+                             camera->getGroupId() == 5,
+                "The group stacks were not restored exactly");
+      });
+}
+
+double milliseconds(const std::function<void()>& action) {
+  QElapsedTimer timer;
+  timer.start();
+  action();
+  return timer.nsecsElapsed() / 1e6;
+}
+
+}  // namespace
+
+void runNativeLiveSheetUndoTests() {
+  curveImages();
+  insertedObject();
+  groupStacks();
+}
+
+// P-LS12: GUI-thread cost of the shared parts of the largest admitted edits:
+// the admission (three snapshots at the 4096-run limit), 16 columns of 4096
+// rows written natively, a 64-column reorder and a 512-key curve image.
+// Milliseconds an action took, or the refusal it ended with (a probe
+// records what happens at the limits; it does not assert).
+QJsonValue timed(const std::function<void()>& action) {
+  try {
+    return milliseconds(action);
+  } catch (const GroundzeroAutomation::Error& error) {
+    return error.code + ": " + error.message;
+  }
+}
+
+// The outcome of one inspection: "admitted" or the refusal.
+QString inspection(LiveSheetTest::Session& session) {
+  try {
+    session.inspect();
+  } catch (const GroundzeroAutomation::Error& error) {
+    return error.code + ": " + error.message;
+  }
+  return "admitted";
+}
+
+void runNativeLiveSheetTimingProbe(QJsonObject& probes) {
+  TXsheet* sheet = LiveSheetTest::rootSheet();
+  auto* level    = sheet->getCell(0, 0).getSimpleLevel();
+  std::vector<TXshCell> hold(4096, TXshCell(level, TFrameId(1)));
+  QJsonObject measured;
+  measured["write_16x4096_cells"] = milliseconds([&]() {
+    for (int column = 2; column < 18; ++column)
+      sheet->setCells(0, column, 4096, hold.data());
+  });
+  for (int row = 0; row < 4000; ++row)
+    sheet->setCell(row, 18, TXshCell(level, TFrameId(1 + row % 2)));
+  {
+    // The core reads 15 curves of every stage object into a 256-parameter
+    // budget: record where the inspection stops.
+    LiveSheetTest::Session session;
+    measured["inspect_19_columns"] = inspection(session);
+  }
+  // Remove hold columns, keeping the 4000-run column last, until it reads.
+  while (sheet->getColumnCount() > 3) {
+    LiveSheetTest::Session session;
+    if (inspection(session) == "admitted") break;
+    sheet->removeColumn(sheet->getColumnCount() - 2);
+  }
+  measured["inspectable_columns"] = sheet->getColumnCount();
+  {
+    LiveSheetTest::Session session;
+    measured["inspect_at_limit"] = timed([&]() { session.inspect(); });
+    measured["admission_at_limit"] = timed([&]() {
+      Live::admitSheetWrite(session.state(),
+                            {"xsheet_drag", "cell_editor_open"},
+                            session.params({}));
+    });
+  }
+  for (int column = sheet->getColumnCount(); column < 64; ++column)
+    sheet->setCell(0, column, TXshCell(level, TFrameId(1)));
+  measured["move_64_columns"] = milliseconds([&]() {
+    for (int column = 0; column < 64; ++column) sheet->moveColumn(0, 63);
+  });
+  TDoubleParam* curve = peg()->getParam(TStageObject::T_Y);
+  Live::LiveCurveUndo image("sheet", "Probe", LiveSheetTest::scene(), sheet, 0);
+  image.addCurve(curve);
+  for (int frame = 0; frame < 512; ++frame) curve->setValue(frame, frame);
+  image.captureAfter();
+  measured["curve_image_512_keys"] = milliseconds([&]() {
+    image.undo();
+    image.redo();
+  });
+  measured["budget_ms"]    = 20;
+  probes["commit_time_ms"] = measured;
+}

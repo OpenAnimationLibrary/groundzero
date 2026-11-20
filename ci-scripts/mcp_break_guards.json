@@ -927,5 +927,18 @@
         ]
       }
     ]
+  },
+  {
+    "id": "live-sheet-oracle-drops-only-metadata",
+    "file": "ci-scripts/mcp_live_sheet_oracle.py",
+    "find": "DROPPED_ELEMENTS = (\"generator\", \"history\", \"path\")",
+    "replace": "DROPPED_ELEMENTS = (\"generator\", \"history\", \"path\", \"cells\")",
+    "why": "The three-way scene digest ignores save metadata only; dropping scene content would hide a difference.",
+    "tests": [
+      {
+        "kind": "unit",
+        "pattern": "test_mcp_live_sheet_oracle.py"
+      }
+    ]
   }
 ]
