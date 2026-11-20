@@ -240,6 +240,7 @@ set(HEADERS
     automation_neural.h
     automation_macro.h
     automation_text.h
+    automation_style_keys.h
     automation_shared.h
     automation_shared_parse.h
     automation_media_decode.h
@@ -355,6 +356,7 @@ set(SOURCES
     automation_drawing_inspection.cpp
     automation_drawing_renumber.cpp
     automation_palette.cpp
+    automation_style_keys.cpp
     automation_raster.cpp
     automation_vector_edit.cpp
     automation_vector_fill.cpp
@@ -1459,6 +1461,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_png_alpha_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_drawing_digest_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_vector_regions_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_style_key_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_assistance_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_macro_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_text_test.cpp)

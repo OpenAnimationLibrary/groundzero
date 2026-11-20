@@ -1340,6 +1340,69 @@
      }
     }
    ]
+  },
+  "pal_keyed": {
+   "extends": "pal_style",
+   "steps": [
+    {
+     "tool": "palette.keys.set",
+     "args": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "keys": [
+       {
+        "frame": 0,
+        "value": {
+         "kind": "solid",
+         "color": {
+          "r": 200,
+          "g": 30,
+          "b": 30,
+          "a": 255
+         }
+        },
+        "timing": "linear",
+        "color_space": "palette_rgb"
+       },
+       {
+        "frame": 10,
+        "value": {
+         "kind": "solid",
+         "color": {
+          "r": 30,
+          "g": 30,
+          "b": 200,
+          "a": 255
+         }
+        },
+        "timing": "linear",
+        "color_space": "palette_rgb"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "pal_keyed_pair": {
+   "extends": "pal_keyed",
+   "steps": [
+    {
+     "tool": "palette.create_style",
+     "args": {
+      "level_id": "$vlevel",
+      "name": "Blue",
+      "color": {
+       "r": 30,
+       "g": 30,
+       "b": 200,
+       "a": 255
+      }
+     },
+     "save": {
+      "style2": "style_id"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -6188,6 +6251,224 @@
    "noop": {
     "policy": "preserves",
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "palette.keys.copy": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "fixture": "pal_keyed_pair",
+   "changes": "keys of the target style",
+   "success": {
+    "args": {
+     "source": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "frames": []
+     },
+     "target": {
+      "level_id": "$vlevel",
+      "style_id": "$style2"
+     },
+     "frame_offset": 2,
+     "mode": "merge_replace_conflicts"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "source": {
+       "level_id": "$vlevel",
+       "style_id": "$style",
+       "frames": []
+      },
+      "target": {
+       "level_id": "$vlevel",
+       "style_id": "$style"
+      },
+      "frame_offset": 0,
+      "mode": "replace_all"
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "palette.keys.copy: a copy that leaves the target's keys as they were keeps the revision."
+   }
+  },
+  "palette.keys.delete": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "fixture": "pal_keyed",
+   "changes": "keys of one style and, with the last key, its static value",
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "style_id": "$style",
+     "frames": [
+      10
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "frames": [
+       0,
+       10
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "missing_key",
+    "documented": "Repeating a deletion names a frame that is no longer a key: missing_key, nothing changes."
+   }
+  },
+  "palette.keys.retime": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "fixture": "pal_keyed",
+   "changes": "frames of keys of one style",
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "style_id": "$style",
+     "moves": [
+      {
+       "frame": 0,
+       "to_frame": 4
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "moves": [
+       {
+        "frame": 0,
+        "to_frame": 10
+       }
+      ]
+     },
+     "code": "already_exists"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$vlevel",
+     "style_id": "$style",
+     "moves": [
+      {
+       "frame": 4,
+       "to_frame": 4
+      }
+     ]
+    },
+    "documented": "palette.keys.retime: moves that keep every frame are a no-op."
+   }
+  },
+  "palette.keys.set": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "fixture": "pal_keyed",
+   "changes": "keys of one style",
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "style_id": "$style",
+     "keys": [
+      {
+       "frame": 0,
+       "timing": "slow_both"
+      },
+      {
+       "frame": 5,
+       "value": {
+        "kind": "solid",
+        "color": {
+         "r": 30,
+         "g": 200,
+         "b": 30,
+         "a": 255
+        }
+       },
+       "timing": "hold",
+       "color_space": "linear_light"
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "keys": [
+       {
+        "frame": 3,
+        "timing": "linear"
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "palette.keys.set: identical canonical keys are a no-op and keep the revision."
    }
   },
   "palette.update_style": {

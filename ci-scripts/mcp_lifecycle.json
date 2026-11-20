@@ -845,6 +845,56 @@
    }
   },
   {
+   "id": "palette_style_key",
+   "name": "Palette style key",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "palette.inspect",
+      "palette.style.sample"
+     ]
+    },
+    "create": {
+     "tools": [
+      "palette.keys.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "palette.keys.set",
+      "palette.keys.retime"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "palette.keys.copy"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "palette.keys.retime"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "palette.keys.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_style_key_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_style_key_cases.py"
+    }
+   }
+  },
+  {
    "id": "palette_page",
    "name": "Palette page",
    "cells": {

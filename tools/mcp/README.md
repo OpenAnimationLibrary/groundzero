@@ -771,6 +771,25 @@ palette links. Style names cannot contain NUL or start with `|`. Palette keyfram
 use frames 0–65535 for vector levels and 0–999999 for Toonz raster levels. Consult
 the running catalog for the remaining operation-specific bounds.
 
+The `styles` toolset animates palette styles. `palette.style.sample` evaluates up to 64 styles
+at up to 256 zero-based palette frames (4096 pairs) without changing the palette: each sample
+has the value, whether the frame is a key, and the segment in use between two keys (null on a
+key and outside the keys). Keys name their timing by effect, `linear`, `hold`, `slow_start`
+(t²), `slow_end` (t(2−t)) or `slow_both` (t²(3−2t)), and their color space, `palette_rgb` or
+`linear_light`; `palette.inspect` reports them the same way, with each key's `value` and each
+style's `animated` and `static_value` (null while it has keys). `palette.keys.set` adds or
+changes up to 256 keys of one solid style: a new key needs `value` (a color, or
+`sample_at_frame` of the animation before the edit), `timing` and `color_space`, an existing
+key keeps what the request omits, and identical keys keep the revision. `palette.keys.delete`
+removes keys; removing the last one requires `when_last_key_removed`, the value of one deleted
+key or an explicit value, because the native command would keep whatever the palette's current
+frame evaluated. `palette.keys.retime` moves keys at once (swaps allowed; a destination held by
+a key that stays is `already_exists`). `palette.keys.copy` copies keys between styles of one
+kind in the document with a `frame_offset` and a mode (`merge_reject_conflicts`,
+`merge_replace_conflicts`, `replace_all`); copies keep the target's name. Linked studio palette
+styles and styles other than solid are `unsupported_style`; a frame that is no key is
+`missing_key`. `palette.style.sample` also runs on read-only documents in their scene host.
+
 The `intake` toolset brings images in with every choice stated. Sources come from one
 directory in a granted root (`source_directory`): either `file_names` (1 to 4096 plain
 names, drawings 1, 2, 3 … in that order) or a numbered sequence `<prefix>.<digits>.<ext>`
@@ -1302,7 +1321,7 @@ A read-only document's revision is always `"0"`. `scene.summary` (with optional
 `include_drawings: false` and paging, see below), `camera.inspect`, `level.inspect`, `cast.list`,
 `cast.usage`, `scene.dependencies`, `scene.validate`, `fx.graph`, `scene.inventory`,
 `scene.source_status`, `column.cells`, `drawing.inspect`, `palette.inspect`,
-`palette.pages`, `fx.parameter.get`, `animation.channels`, `animation.keys`,
+`palette.pages`, `palette.style.sample`, `fx.parameter.get`, `animation.channels`, `animation.keys`,
 `animation.sample`, `vector.inspect`, `vector.structure`, `vector.opacity.inspect`,
 `raster.read_pixels`, `render.preview`, `render.submit` and `drawing.analysis.submit`
 run in its host; the job and
@@ -2235,6 +2254,9 @@ the adapter and the live editor bridge add the rest.
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`
+- `styles` toolset (5):
+  `palette.keys.copy`, `palette.keys.delete`, `palette.keys.retime`, `palette.keys.set`,
+  `palette.style.sample`
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:

@@ -1,4 +1,5 @@
 #include "automation_drawing_common.h"
+#include "automation_style_keys.h"
 
 #include "tcolorstyles.h"
 #include "tpalette.h"
@@ -37,18 +38,24 @@ QJsonObject styleJson(TPalette* palette, int id) {
     keyframes.append(entry.first);
     QJsonObject key{
         {"frame", entry.first},
-        {"timing", static_cast<int>(entry.second.interpolation.timing)},
-        {"color_space", static_cast<int>(entry.second.interpolation.space)}};
+        {"value", StyleKeys::styleValue(*entry.second.style)},
+        {"timing", StyleKeys::timingName(entry.second.interpolation.timing)},
+        {"color_space",
+         StyleKeys::spaceName(entry.second.interpolation.space)}};
     if (entry.second.style->hasMainColor())
       key.insert("color", colorJson(entry.second.style->getMainColor()));
     animation.append(key);
   }
-  QJsonObject result{{"style_id", id},
-                     {"name", QString::fromStdWString(style->getName())},
-                     {"native_tag", style->getTagId()},
-                     {"keyframes", keyframes},
-                     {"animation", animation},
-                     {"editable", typeid(*style) == typeid(TSolidColorStyle)}};
+  QJsonObject result{
+      {"style_id", id},
+      {"name", QString::fromStdWString(style->getName())},
+      {"native_tag", style->getTagId()},
+      {"keyframes", keyframes},
+      {"animation", animation},
+      {"animated", !keys.empty()},
+      {"static_value",
+       keys.empty() ? QJsonValue(StyleKeys::styleValue(*style)) : QJsonValue()},
+      {"editable", typeid(*style) == typeid(TSolidColorStyle)}};
   if (style->hasMainColor())
     result.insert("color", colorJson(style->getMainColor()));
   return result;

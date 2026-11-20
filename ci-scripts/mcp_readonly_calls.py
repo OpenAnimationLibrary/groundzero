@@ -377,6 +377,17 @@ def _pages(f: Fixture) -> list[Call]:
     return _palette_pages(f)
 
 
+def _style_sample(f: Fixture) -> list[Call]:
+    params = _pinned(f, level_id=f.ids["arm_level"], style_ids=[1], frames=[0, 12, 24])
+    return [
+        Call("vector", params),
+        Call("toonz raster", {**params, "level_id": f.ids["toonz_level"]}),
+        Call("stale revision", {**params, "expected_revision": "0"}, "stale_revision"),
+        Call("rgba", {**params, "level_id": f.ids["rgba_level"]}, "unsupported_type"),
+        Call("missing style", {**params, "style_ids": [4095]}, "not_found"),
+    ]
+
+
 def _pixels(f: Fixture) -> list[Call]:
     return [
         Call("toonz raster", _drawing(f, "toonz_level", **RECTANGLE)),
@@ -696,6 +707,11 @@ def _ro_palettes(f: Fixture, document: str) -> list[Call]:
     return _ro_per_level("palette.inspect", f, document)
 
 
+def _ro_style_samples(f: Fixture, document: str) -> list[Call]:
+    extra = {"expected_revision": "0", "style_ids": [1], "frames": [0, 12, 24]}
+    return _ro_per_level("palette.style.sample", f, document, **extra)
+
+
 def _ro_vectors(f: Fixture, document: str) -> list[Call]:
     return _ro_per_level("vector.inspect", f, document)
 
@@ -847,6 +863,7 @@ READ_ONLY_CALLS: dict[str, Callable[[Fixture, str], list[Call]]] = {
     "drawing.inspect": _ro_levels_with_drawings,
     "palette.inspect": _ro_palettes,
     "palette.pages": _ro_palettes,
+    "palette.style.sample": _ro_style_samples,
     "fx.parameter.get": _ro_parameters,
     "animation.channels": _ro_channels,
     "animation.keys": _ro_keys,
@@ -902,6 +919,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "vector.structure": _structure,
     "palette.inspect": _palette,
     "palette.pages": _pages,
+    "palette.style.sample": _style_sample,
     "raster.read_pixels": _pixels,
     "render.capabilities": _no_arguments,
     "render.preflight": _preflight,

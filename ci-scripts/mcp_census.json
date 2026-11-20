@@ -1226,6 +1226,26 @@
    "toolset": "core",
    "writes": false
   },
+  "palette.keys.copy": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.keys.delete": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.keys.retime": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.keys.set": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
   "palette.page.create": {
    "origin": "worker",
    "toolset": "core",
@@ -1260,6 +1280,11 @@
    "origin": "worker",
    "toolset": "core",
    "writes": true
+  },
+  "palette.style.sample": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": false
   },
   "palette.update_style": {
    "origin": "worker",
@@ -2935,7 +2960,7 @@
   {
    "id": "vector.gradient_styles",
    "domain": "Vector drawing",
-   "outcome": "Edit gradient styles and animate styles.",
+   "outcome": "Edit linear and radial gradient styles and give one region its own copy of a shared style.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {
@@ -3019,6 +3044,22 @@
     "palette.page.rename",
     "palette.page.move",
     "palette.page.remove"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "palette.style_keys",
+   "domain": "Raster artwork and palettes",
+   "outcome": "Sample animated styles at any frame and set, delete, retime and copy their keys with named timing and color space, choosing the value a style keeps when its last key goes.",
+   "classification": "exposed",
+   "tools": [
+    "palette.style.sample",
+    "palette.keys.set",
+    "palette.keys.delete",
+    "palette.keys.retime",
+    "palette.keys.copy"
    ],
    "disposition": {
     "kind": "implemented"

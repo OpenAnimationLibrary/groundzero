@@ -7,6 +7,7 @@
 #include "automation_schema_check.h"
 #include "automation_assistance.h"
 #include "automation_text.h"
+#include "automation_style_keys.h"
 #include "automation_path.h"
 #include "automation_audio.h"
 #include "automation_hook.h"
@@ -173,6 +174,10 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"vector",
        "Vector artwork: regions and fills, gap tolerance, shapes, stroke "
        "split and join, art roles and stroke copy between drawings."},
+      {"styles",
+       "Palette styles beyond solid colors: the style class catalog, "
+       "procedural and texture styles, class replacement and remap, and style "
+       "animation keys."},
       {"fx-graph",
        "FX schematic structure: groups, group names and node placement."},
       {"delivery",
@@ -316,6 +321,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(fxGraphOperations(), executeFx, "fx-graph");
   add(drawingOperations(), executeDrawing, "core");
   add(vectorToolsetOperations(), executeDrawing, "vector");
+  add(styleKeyOperations(), executeStyleKeys, "styles");
   add(svgExportOperations(), executeSvgExport, "core");
   add(intakeOperations(), executeIntake, "intake");
   add(renderOperations(), executeRender, "core");

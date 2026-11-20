@@ -2118,15 +2118,74 @@
   },
   "palette.clone_style": {
     "handler": "cloneStyle",
-    "read": []
+    "read": [
+      "a",
+      "b",
+      "g",
+      "r"
+    ]
   },
   "palette.create_style": {
     "handler": "createStyle",
-    "read": []
+    "read": [
+      "a",
+      "b",
+      "g",
+      "r"
+    ]
   },
   "palette.inspect": {
     "handler": "inspectPalette",
-    "read": []
+    "read": [
+      "a",
+      "b",
+      "g",
+      "r"
+    ]
+  },
+  "palette.keys.copy": {
+    "handler": "copyKeys",
+    "read": [
+      "a",
+      "b",
+      "color_space",
+      "g",
+      "r",
+      "value"
+    ]
+  },
+  "palette.keys.delete": {
+    "handler": "deleteKeys",
+    "read": [
+      "a",
+      "b",
+      "color_space",
+      "g",
+      "r",
+      "value"
+    ]
+  },
+  "palette.keys.retime": {
+    "handler": "retimeKeys",
+    "read": [
+      "a",
+      "b",
+      "color_space",
+      "g",
+      "r",
+      "value"
+    ]
+  },
+  "palette.keys.set": {
+    "handler": "setKeys",
+    "read": [
+      "a",
+      "b",
+      "color_space",
+      "g",
+      "r",
+      "value"
+    ]
   },
   "palette.page.create": {
     "handler": "createPage",
@@ -2150,15 +2209,42 @@
   },
   "palette.rename_style": {
     "handler": "renameStyle",
-    "read": []
+    "read": [
+      "a",
+      "b",
+      "g",
+      "r"
+    ]
   },
   "palette.style.move": {
     "handler": "moveStyle",
     "read": []
   },
+  "palette.style.sample": {
+    "handler": "sampleStyles",
+    "read": [
+      "a",
+      "b",
+      "color_space",
+      "frame",
+      "from_frame",
+      "g",
+      "keyed",
+      "r",
+      "segment",
+      "timing",
+      "to_frame",
+      "value"
+    ]
+  },
   "palette.update_style": {
     "handler": "updateStyle",
-    "read": []
+    "read": [
+      "a",
+      "b",
+      "g",
+      "r"
+    ]
   },
   "project.create": {
     "handler": "createProject",
