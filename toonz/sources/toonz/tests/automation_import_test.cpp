@@ -50,8 +50,8 @@ void stylesBecomeSolid(Context&) {
   const std::vector<int> replaced = admitImportStyles(palette, true);
   require(replaced == std::vector<int>({link, line}),
           "Only the linked and the unadmitted style are replaced");
-  require(typeid(*palette->getStyle(procedural)) ==
-              typeid(TCenterLineStrokeStyle),
+  const TColorStyle& kept = *palette->getStyle(procedural);
+  require(typeid(kept) == typeid(TCenterLineStrokeStyle),
           "A procedural style of the profile is kept");
   for (int id : replaced) {
     const TColorStyle* style = palette->getStyle(id);

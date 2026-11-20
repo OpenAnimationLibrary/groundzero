@@ -109,7 +109,8 @@ QJsonObject paletteMapping(const QString& levelId, TXshSimpleLevel* level,
                            int rows) {
   TPalette* source = level->getPalette();
   std::unique_ptr<TPalette> copy(source->clone());
-  const std::vector<int> replaced = admitImportStyles(copy.get());
+  const std::vector<int> replaced =
+      admitImportStyles(copy.get(), level->getType() == PLI_XSHLEVEL);
   QJsonArray converted;
   for (int id : replaced) {
     if (converted.size() >= rows) break;
