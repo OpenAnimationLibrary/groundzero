@@ -57,6 +57,7 @@ set(HEADERS
     ../include/tools/toonzrasterbrushbuilder.h
     ../include/tools/fullcolorbrushbuilder.h
     ../include/tools/vectoreraserbuilder.h
+    ../include/tools/toonzrastereraserbuilder.h
     ../include/tools/widthprofile.h
     ../include/tools/gradienthandles.h
     ../include/tools/uniquestyle.h
@@ -157,6 +158,7 @@ set(SOURCES
     toonzrasterbrushbuilder.cpp
     fullcolorbrushbuilder.cpp
     vectoreraserbuilder.cpp
+    toonzrastereraserbuilder.cpp
     tooltimer.cpp
     inputstate.cpp
     track.cpp
