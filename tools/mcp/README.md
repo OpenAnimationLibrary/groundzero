@@ -2634,9 +2634,10 @@ the adapter and the live editor bridge add the rest.
   `object.group`, `object.group.rename`, `object.groups`, `object.handles.set`,
   `object.pivot.set`, `object.rename`, `object.ungroup`, `offset_layer.create`,
   `offset_layer.delete`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.inspect`
-- `shared-library` toolset (22):
-  `library.inspect`, `library.list`, `library.thumbnail`, `palette.link.set`,
-  `palette.link.update`, `palette.links`, `palette.reference_colors.apply`,
+- `shared-library` toolset (26):
+  `library.inspect`, `library.list`, `library.thumbnail`, `palette.color_model.inspect`,
+  `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`,
+  `palette.link.set`, `palette.link.update`, `palette.links`, `palette.reference_colors.apply`,
   `palette.studio.load`, `shared.consumers`, `shared.roots`, `studio_palette.delete`,
   `studio_palette.find`, `studio_palette.folder.create`, `studio_palette.folder.delete`,
   `studio_palette.import`, `studio_palette.inspect`, `studio_palette.list`,
