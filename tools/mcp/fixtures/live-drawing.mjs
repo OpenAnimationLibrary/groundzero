@@ -109,5 +109,32 @@ export async function drawingJourney(io, first, second) {
     assert(Buffer.byteLength(JSON.stringify(result)) <= 4096, `${tool} result over 4096 bytes`);
     await io.roundTrip(first, tool, before, result);
   }
-  await io.failure(second, "live.vector.fill", request(stale, ART, EDITS[0][2]), "stale_target");
+  // Every write refuses the read the second client made before the edits. Each refusal names
+  // its tool literally, so the matrix check counts it as that tool's negative test.
+  const refused = new Map(
+    EDITS.map(([tool, name, fields]) => [tool, request(stale, name, fields)]),
+  );
+  const target = "stale_target";
+  await io.failure(second, "live.vector.fill", refused.get("live.vector.fill"), target);
+  await io.failure(second, "live.brush.stroke", refused.get("live.brush.stroke"), target);
+  await io.failure(second, "live.raster.patch", refused.get("live.raster.patch"), target);
+  await io.failure(
+    second,
+    "live.palette.update_style",
+    refused.get("live.palette.update_style"),
+    target,
+  );
+  await io.failure(second, "live.vector.order.move", refused.get("live.vector.order.move"), target);
+  await io.failure(
+    second,
+    "live.vector.group.remove",
+    refused.get("live.vector.group.remove"),
+    target,
+  );
+  await io.failure(
+    second,
+    "live.vector.group.create",
+    refused.get("live.vector.group.create"),
+    target,
+  );
 }

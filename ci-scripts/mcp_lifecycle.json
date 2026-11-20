@@ -267,7 +267,10 @@
       "drawing.merge",
       "raster.fill",
       "raster.area.clear",
-      "raster.area.copy"
+      "raster.area.copy",
+      "live.brush.stroke",
+      "live.raster.patch",
+      "live.vector.fill"
      ]
     },
     "duplicate": {
@@ -843,7 +846,8 @@
       "palette.color_model.remove",
       "palette.style.set_params",
       "palette.style.replace_type",
-      "palette.gradient.set"
+      "palette.gradient.set",
+      "live.palette.update_style"
      ]
     },
     "duplicate": {
@@ -1236,7 +1240,8 @@
       "vector.opacity.set",
       "vector.opacity.profile.set",
       "vector.stroke.edit",
-      "vector.role.set"
+      "vector.role.set",
+      "live.vector.fill"
      ]
     },
     "duplicate": {
@@ -1247,7 +1252,8 @@
     "reorder": {
      "tools": [
       "vector.order.move",
-      "vector.role.set"
+      "vector.role.set",
+      "live.vector.order.move"
      ]
     },
     "remove": {
@@ -1280,7 +1286,8 @@
     },
     "create": {
      "tools": [
-      "vector.group.create"
+      "vector.group.create",
+      "live.vector.group.create"
      ]
     },
     "modify": {
@@ -1294,12 +1301,14 @@
     },
     "reorder": {
      "tools": [
-      "vector.order.move"
+      "vector.order.move",
+      "live.vector.order.move"
      ]
     },
     "remove": {
      "tools": [
-      "vector.group.remove"
+      "vector.group.remove",
+      "live.vector.group.remove"
      ]
     },
     "persist": {

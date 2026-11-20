@@ -245,6 +245,8 @@ def conversion_capabilities_describe_every_mode(case: NativeAcceptance) -> None:
     case.assertEqual(catalog["helper"]["memory_bytes"], 2147483648)
     case.assertEqual(catalog["limits"]["drawings_per_job"], 256)
     case.assertTrue(any("flatSource" in item for item in catalog["omitted_native_features"]))
+    refused = case.failure("conversion.capabilities", {"mode": "centerline"})
+    case.assertIn(refused["code"], {"invalid_params", "INVALID_ARGUMENTS"}, refused)
 
 
 @acceptance_case
