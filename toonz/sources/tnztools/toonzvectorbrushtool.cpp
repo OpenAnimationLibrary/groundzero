@@ -1046,77 +1046,50 @@ bool ToonzVectorBrushTool::doFrameRangeStrokes(
   if (!writableDrawing(app, sl) || !firstStroke || !lastStroke) return false;
   if (firstFrameId.isNoFrame() || lastFrameId.isNoFrame() ||
       firstFrameId.isEmptyFrame() || lastFrameId.isEmptyFrame()) return false;
-  if (firstFrameId > lastFrameId) {
-    std::swap(firstFrameId, lastFrameId);
-    std::swap(firstStroke, lastStroke);
-    std::swap(drawFirstStroke, drawLastStroke);
-  }
-  TVectorImageP firstImage = new TVectorImage, lastImage = new TVectorImage;
-  firstImage->addStroke(new TStroke(*firstStroke), false);
-  lastImage->addStroke(new TStroke(*lastStroke), false);
-  if (autoCloseEnabled()) {
-    closeOpenStroke(firstImage->getStroke(0));
-    closeOpenStroke(lastImage->getStroke(0));
-  }
-  std::vector<TFrameId> allFids;
-  sl->getFids(allFids);
-  auto begin = std::lower_bound(allFids.begin(), allFids.end(), firstFrameId);
-  auto end = std::upper_bound(begin, allFids.end(), lastFrameId);
-  if (begin == end || *begin != firstFrameId || *(end - 1) != lastFrameId)
-    return false;
-  const int count = int(end - begin);
-  struct PlannedStroke {
-    TFrameId fid;
-    TVectorImageP image;
-    std::shared_ptr<TStroke> stroke;
-    QPainterPath constraint;
+  VectorBrush::RangeRequest request;
+  request.firstFid    = firstFrameId;
+  request.lastFid     = lastFrameId;
+  request.firstStroke = firstStroke;
+  request.lastStroke  = lastStroke;
+  request.drawFirst   = drawFirstStroke;
+  request.drawLast    = drawLastStroke;
+  sl->getFids(request.levelFids);
+  request.interpolation = interpolationType;
+  request.autoClose     = autoCloseEnabled();
+  request.paintMode     = paintMode;
+  request.image         = [sl](const TFrameId& fid) -> TVectorImageP {
+    return sl->getFrame(fid, true);
   };
-  std::vector<PlannedStroke> plan;
-  // Resolve every destination before editing any of them. No scene frame
-  // switching is needed: explicit level/frame IDs also keep undo correct
-  // when an exposure row differs from its drawing number.
-  try {
-    for (int i = 0; i < count; ++i) {
-      const auto fid = *(begin + i);
-      if ((fid == firstFrameId && !drawFirstStroke) ||
-          (fid == lastFrameId && !drawLastStroke)) continue;
-      const double t = count > 1 ? double(i) / (count - 1) : 0.;
-      double amount = t;
-      switch (interpolationType) {
-      case 2: amount = t * (2 - t); break;
-      case 3: amount = t * t; break;
-      case 4: amount = t * t * (3 - 2 * t); break;
-      }
-      TVectorImageP tween = t == 0 ? firstImage : t == 1 ? lastImage
-                                    : TInbetween(firstImage, lastImage).tween(amount);
-      TVectorImageP image = sl->getFrame(fid, true);
-      if (!image || !tween || tween->getStrokeCount() != 1) return false;
-      PlannedStroke entry{fid, image,
-          std::shared_ptr<TStroke>(new TStroke(*tween->getStroke(0))), {}};
-      if (autoCloseEnabled()) closeOpenStroke(entry.stroke.get());
-      if (BrushPaintMode::makesShape(paintMode)) {
-        const QString problem = paintShapeProblem(image, *entry.stroke);
-        if (!problem.isEmpty()) { paintWarning(problem); return false; }
-      }
-      if (paintMode == BrushPaintMode::MODE_PAINT_INSIDE) {
-        entry.constraint = VectorPaintClip::inside(image,
-                                                   entry.stroke->getPoint(0));
-        if (entry.constraint.isEmpty()) {
-          paintWarning(tr("Paint Inside range canceled: every generated stroke must start in an editable filled region. No range drawings were changed."));
-          return false;
-        }
-      } else if (paintMode == BrushPaintMode::MODE_PAINT_SELECTION) {
-        entry.constraint = currentSelectionArea(sl, image, m_selectionMask.getIndex() == 1);
-        if (entry.constraint.isEmpty()) {
-          paintWarning(tr("Paint Selection range canceled: a destination has no current selection mask. Select Same Area on All Drawings to deliberately reuse the selected area in drawing coordinates. No range drawings were changed."));
-          return false;
-        }
-      }
-      plan.push_back(std::move(entry));
-    }
-  } catch (const std::exception &error) {
-    paintWarning(tr("The range could not be generated: %1. No range drawings were changed.")
-                     .arg(QString::fromUtf8(error.what())));
+  request.selectionArea = [this, sl](const TVectorImageP& image) {
+    return currentSelectionArea(sl, image, m_selectionMask.getIndex() == 1);
+  };
+  std::vector<VectorBrush::RangeStroke> plan;
+  const VectorBrush::RangeProblem problem =
+      VectorBrush::planFrameRange(request, plan);
+  switch (problem.kind) {
+  case VectorBrush::RangeProblem::None:
+    break;
+  case VectorBrush::RangeProblem::Unplannable:
+    return false;
+  case VectorBrush::RangeProblem::PaintShape:
+    paintWarning(problem.detail);
+    return false;
+  case VectorBrush::RangeProblem::PaintInside:
+    paintWarning(
+        tr("Paint Inside range canceled: every generated stroke must start in "
+           "an editable filled region. No range drawings were changed."));
+    return false;
+  case VectorBrush::RangeProblem::PaintSelection:
+    paintWarning(
+        tr("Paint Selection range canceled: a destination has no current "
+           "selection mask. Select Same Area on All Drawings to deliberately "
+           "reuse the selected area in drawing coordinates. No range drawings "
+           "were changed."));
+    return false;
+  case VectorBrush::RangeProblem::Generation:
+    paintWarning(tr("The range could not be generated: %1. No range drawings "
+                    "were changed.")
+                     .arg(problem.detail));
     return false;
   }
   if (validateOnly) return true;

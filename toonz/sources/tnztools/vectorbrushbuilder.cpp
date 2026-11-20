@@ -5,6 +5,7 @@
 #include "tools/toolhandle.h"
 #include "tools/artlayer.h"
 #include "tools/vectorpaintclip.h"
+#include "tinbetween.h"
 #include "trailstamp.h"
 
 #include "toonzqt/imageutils.h"
@@ -1076,4 +1077,110 @@ std::vector<TStroke*> VectorBrush::Gesture::makeStrokes(const FitOptions& fit) {
     strokes.push_back(stroke);
   }
   return strokes;
+}
+
+//=============================================================================
+//
+// Frame Range
+//
+//-----------------------------------------------------------------------------
+
+VectorBrush::RangeProblem VectorBrush::planFrameRange(
+    const RangeRequest& request, std::vector<RangeStroke>& plan) {
+  plan.clear();
+  RangeProblem problem;
+  TFrameId firstFrameId = request.firstFid, lastFrameId = request.lastFid;
+  const TStroke *firstStroke = request.firstStroke,
+                *lastStroke  = request.lastStroke;
+  bool drawFirstStroke = request.drawFirst, drawLastStroke = request.drawLast;
+  if (firstFrameId > lastFrameId) {
+    std::swap(firstFrameId, lastFrameId);
+    std::swap(firstStroke, lastStroke);
+    std::swap(drawFirstStroke, drawLastStroke);
+  }
+  TVectorImageP firstImage = new TVectorImage, lastImage = new TVectorImage;
+  firstImage->addStroke(new TStroke(*firstStroke), false);
+  lastImage->addStroke(new TStroke(*lastStroke), false);
+  if (request.autoClose) {
+    closeOpenStroke(firstImage->getStroke(0));
+    closeOpenStroke(lastImage->getStroke(0));
+  }
+  const std::vector<TFrameId>& allFids = request.levelFids;
+  auto begin = std::lower_bound(allFids.begin(), allFids.end(), firstFrameId);
+  auto end   = std::upper_bound(begin, allFids.end(), lastFrameId);
+  if (begin == end || *begin != firstFrameId || *(end - 1) != lastFrameId) {
+    problem.kind = RangeProblem::Unplannable;
+    return problem;
+  }
+  const int count                      = int(end - begin);
+  const BrushPaintMode::Mode paintMode = request.paintMode;
+  std::vector<RangeStroke> planned;
+  // Resolve every destination before editing any of them. No scene frame
+  // switching is needed: explicit level/frame IDs also keep undo correct
+  // when an exposure row differs from its drawing number.
+  try {
+    for (int i = 0; i < count; ++i) {
+      const auto fid = *(begin + i);
+      if ((fid == firstFrameId && !drawFirstStroke) ||
+          (fid == lastFrameId && !drawLastStroke))
+        continue;
+      const double t = count > 1 ? double(i) / (count - 1) : 0.;
+      double amount  = t;
+      switch (request.interpolation) {
+      case 2:
+        amount = t * (2 - t);
+        break;
+      case 3:
+        amount = t * t;
+        break;
+      case 4:
+        amount = t * t * (3 - 2 * t);
+        break;
+      }
+      TVectorImageP tween =
+          t == 0   ? firstImage
+          : t == 1 ? lastImage
+                   : TInbetween(firstImage, lastImage).tween(amount);
+      TVectorImageP image = request.image(fid);
+      if (!image || !tween || tween->getStrokeCount() != 1) {
+        problem.kind = RangeProblem::Unplannable;
+        return problem;
+      }
+      RangeStroke entry{
+          fid,
+          image,
+          std::shared_ptr<TStroke>(new TStroke(*tween->getStroke(0))),
+          {}};
+      if (request.autoClose) closeOpenStroke(entry.stroke.get());
+      if (BrushPaintMode::makesShape(paintMode)) {
+        const QString shape = paintShapeProblem(image, *entry.stroke);
+        if (!shape.isEmpty()) {
+          problem.kind   = RangeProblem::PaintShape;
+          problem.detail = shape;
+          return problem;
+        }
+      }
+      if (paintMode == BrushPaintMode::MODE_PAINT_INSIDE) {
+        entry.constraint =
+            VectorPaintClip::inside(image, entry.stroke->getPoint(0));
+        if (entry.constraint.isEmpty()) {
+          problem.kind = RangeProblem::PaintInside;
+          return problem;
+        }
+      } else if (paintMode == BrushPaintMode::MODE_PAINT_SELECTION) {
+        entry.constraint = request.selectionArea(image);
+        if (entry.constraint.isEmpty()) {
+          problem.kind = RangeProblem::PaintSelection;
+          return problem;
+        }
+      }
+      planned.push_back(std::move(entry));
+    }
+  } catch (const std::exception& error) {
+    problem.kind   = RangeProblem::Generation;
+    problem.detail = QString::fromUtf8(error.what());
+    return problem;
+  }
+  plan.swap(planned);
+  return problem;
 }

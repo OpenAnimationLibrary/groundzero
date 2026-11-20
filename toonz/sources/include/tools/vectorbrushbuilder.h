@@ -25,8 +25,10 @@
 #endif
 #include "toonz/strokegenerator.h"
 
+#include <QPainterPath>
 #include <QString>
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -222,6 +224,57 @@ private:
   double m_pixelSize = 0;
   double m_cameraDpi = 0;
 };
+
+//-----------------------------------------------------------------------------
+
+//! One drawing of a Frame Range stroke: the stroke to insert in it and, for
+//! Paint Inside and Paint Selection, the area it is limited to.
+struct RangeStroke {
+  TFrameId fid;
+  TVectorImageP image;
+  std::shared_ptr<TStroke> stroke;
+  QPainterPath constraint;
+};
+
+//! What the tool reads to plan a Frame Range stroke.
+struct RangeRequest {
+  TFrameId firstFid, lastFid;
+  const TStroke* firstStroke = nullptr;
+  const TStroke* lastStroke  = nullptr;
+  bool drawFirst = true, drawLast = true;
+  //! The drawings of the level, in level order.
+  std::vector<TFrameId> levelFids;
+  //! The Range option: 1 linear, 2 ease in, 3 ease out, 4 ease in/out.
+  int interpolation = 1;
+  bool autoClose    = false;  //!< the Auto Close option, unless bypassed
+  BrushPaintMode::Mode paintMode = BrushPaintMode::MODE_NORMAL;
+  //! The drawing \b fid, for editing.
+  std::function<TVectorImageP(const TFrameId& fid)> image;
+  //! Paint Selection's mask in a destination drawing.
+  std::function<QPainterPath(const TVectorImageP& image)> selectionArea;
+};
+
+//! Why a Frame Range stroke was not planned.
+struct RangeProblem {
+  enum Kind {
+    None,            //!< planned
+    Unplannable,     //!< a drawing or an interpolated stroke is missing
+    PaintShape,      //!< detail: paintShapeProblem()
+    PaintInside,     //!< a stroke does not start in an editable filled region
+    PaintSelection,  //!< a destination has no selection mask
+    Generation       //!< detail: what the interpolation threw
+  };
+  Kind kind = None;
+  QString detail;
+};
+
+//! Plans every destination of a Frame Range stroke, from the first drawing
+//! to the last in level order, before any of them is changed: the stroke
+//! interpolated for it with the Range curve, closed by Auto Close, and the
+//! area a constrained paint mode is limited to. \b plan is empty unless the
+//! returned problem is None.
+DVAPI RangeProblem planFrameRange(const RangeRequest& request,
+                                  std::vector<RangeStroke>& plan);
 
 }  // namespace VectorBrush
 
