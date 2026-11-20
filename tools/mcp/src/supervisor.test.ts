@@ -277,7 +277,7 @@ posix.each([false, true])(
   "signals the supervisor group leader only before it is reaped (reaped %s)",
   async (reaped) => {
     const { child, connection } = start(5_000);
-    await processTree(connection);
+    const { pids } = await processTree(connection);
     const pid = child.pid ?? 0;
     const kill = vi.spyOn(child, "kill");
     // Node emits no close for a child whose channel the parent disconnected.
@@ -293,10 +293,16 @@ posix.each([false, true])(
       await pause(CLOSE_GRACE_MS + 500);
       expect(kill.mock.calls).toEqual(reaped ? [] : [["SIGTERM"]]);
     } finally {
-      if (!reaped) {
+      if (reaped) {
+        // The supervisor died without stopping its group, as the case needs: the worker and
+        // its TERM-ignoring descendant are still in that group, which keeps its ID while
+        // they live. Without this they outlive every run of the test (BUGS M60).
+        process.kill(-pid, "SIGKILL");
+      } else {
         process.kill(pid, "SIGCONT");
         await exited;
       }
+      await expectGone(pids);
     }
   },
 );
