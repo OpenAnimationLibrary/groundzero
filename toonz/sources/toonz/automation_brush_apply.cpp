@@ -181,8 +181,11 @@ QJsonObject applyPreset(Context& context, Document& document,
 
 QJsonObject targetSchema() {
   const QJsonObject color = rgbaSchema();
-  const QJsonObject name{
-      {"type", "string"}, {"minLength", 1}, {"maxLength", 128}};
+  // As palette.create_style takes a style name.
+  const QJsonObject name{{"type", "string"},
+                         {"minLength", 1},
+                         {"maxLength", 128},
+                         {"pattern", "^[^|\\x00][^\\x00]*$"}};
   auto shape = [](const QString& kind, const QJsonObject& properties,
                   const QStringList& required) {
     QJsonObject all = properties;
@@ -212,9 +215,7 @@ QJsonArray brushApplyOperations() {
   QJsonObject properties = target(false);
   properties.insert("root", choice({"brush_presets"}));
   properties.insert("engine", choice({"vector", "toonz_raster", "fullcolor"}));
-  properties.insert(
-      "name",
-      QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 256}});
+  properties.insert("name", boundedNameSchema(256, true));
   properties.insert("occurrence", range(1, 4096));
   properties.insert("record_digest",
                     QJsonObject{{"type", "string"},
