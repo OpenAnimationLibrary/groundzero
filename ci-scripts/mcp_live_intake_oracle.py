@@ -45,9 +45,21 @@ class OracleMismatch(AssertionError):
 
 
 # A cast folder's level references: the writer lists them in heap-address order
-# (TLevelSet's folder table is keyed by level pointer), so two processes differ.
+# (TLevelSet's folder table is keyed by level pointer, BUGS E31), so two processes differ.
 FOLDER_LEVELS = re.compile(r"<levels>((?:\s*<level id='\d+'/>)+)\s*</levels>")
 FOLDER_ENTRY = re.compile(r"<level id='(\d+)'/>")
+
+
+# The terminal FX list is also written in heap-address order (BUGS E27).
+TERMINAL_NODES = re.compile(
+    r"<terminal>((?:\s*<fxnode>\s*<\w+ id='\d+'/>\s*</fxnode>)+)\s*</terminal>"
+)
+TERMINAL_ENTRY = re.compile(r"<fxnode>\s*(<\w+ id='(\d+)'/>)\s*</fxnode>")
+
+
+def _sorted_terminal(match: re.Match[str]) -> str:
+    entries = sorted(TERMINAL_ENTRY.findall(match.group(1)), key=lambda entry: int(entry[1]))
+    return "<terminal>" + "".join(f"<fxnode>{node}</fxnode>" for node, _ in entries) + "</terminal>"
 
 
 def _sorted_folder(match: re.Match[str]) -> str:
@@ -66,6 +78,7 @@ def canonical_scene(text: str) -> str:
     for attribute in DROPPED_ATTRIBUTES:
         text = re.sub(rf'\s{attribute}="[^"]*"', "", text)
     text = FOLDER_LEVELS.sub(_sorted_folder, text)
+    text = TERMINAL_NODES.sub(_sorted_terminal, text)
     return re.sub(r"\s+", " ", text).strip()
 
 

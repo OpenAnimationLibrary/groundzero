@@ -78,13 +78,17 @@ void writePngs(const QString& folder, const QString& prefix, int count,
     QImage image(8, 8, QImage::Format_ARGB32);
     image.fill(QColor(30 * number, 90, 160, 200));
     image.setDotsPerMeterX(qRound(dpi / 0.0254));
-    image.setDotsPerMeterY(qRound(dpi / 0.0254));
+    image.setDotsPerMeterY(qRound(dpi / 0.0254));  // see pngDpi()
     const QString name = QString("%1/%2.%3.png")
                              .arg(folder, prefix)
                              .arg(number, 4, 10, QChar('0'));
     require(image.save(name, "PNG"), "Cannot write " + name);
   }
 }
+
+// The density a PNG written with `dpi` carries: pHYs stores whole dots per
+// metre, so 120 dpi reads back as 4724 dots/m, 119.9896 dpi.
+double pngDpi(int dpi) { return qRound(dpi / 0.0254) * 0.0254; }
 
 TFilePath sequencePath(const QString& folder, const QString& prefix) {
   return TFilePath((folder + "/" + prefix + "..png").toStdWString());
@@ -420,7 +424,7 @@ QJsonObject probeLoadPath(const QString& folder) {
   QJsonObject facts;
   {
     ModalSpy spy;
-    loaded = loadByHand(oracle.folder() + "/src", 120, false);
+    loaded = loadByHand(oracle.folder() + "/src", pngDpi(120), false);
     facts.insert("dialogs", spy.dialogs());
     facts.insert("dispatcher_wakeups", spy.events());
   }
@@ -534,7 +538,7 @@ void importMatchesDetached(const QString& folder, const QString& storage) {
   oracle.save("live");
   require(history()->undo(), "Undo of the live import failed");
   if (storage == "link") {
-    loadByHand(oracle.folder() + "/src", 120, true);
+    loadByHand(oracle.folder() + "/src", pngDpi(120), true);
     oracle.save("editor");
     require(history()->undo() && history()->undo(),
             "Undo of the editor's insert and load failed");
