@@ -316,9 +316,18 @@ QJsonObject commitUndo(
   requireIdle();
   const Position before = position();
   Isolation isolation;
-  std::unique_ptr<LiveUndo> undo = apply();
-  if (!undo) return unchangedHistory(state);
+  // `apply` makes the change: every throw from it comes after the decision to
+  // change, so it is reported as partially applied with the history it left.
   markMutationStarted(state);
+  std::unique_ptr<LiveUndo> undo;
+  try {
+    undo = apply();
+  } catch (const Error& error) {
+    QJsonObject details = error.details;
+    details.insert("history", resultHistory(state, before, position(), 0, {}));
+    throw Error(error.code, error.message, details);
+  }
+  if (!undo) return unchangedHistory(state);
   LiveUndo* entry = undo.get();
   TUndoManager::manager()->add(undo.release());
   const Position after      = position();

@@ -8,6 +8,7 @@
 #include <QTimer>
 #include <functional>
 #include <stdexcept>
+#include <string>
 
 #include "automation_live.h"
 #include "automation_live_core.h"
@@ -16,6 +17,7 @@
 #include "toonz/doubleparamcmd.h"
 #include "toonz/preferences.h"
 #include "toonz/tfxhandle.h"
+#include "toonz/childstack.h"
 #include "toonz/txsheethandle.h"
 #include "tdoubleparam.h"
 #include "tfx.h"
@@ -46,7 +48,7 @@ QString operation(int value) {
 }
 
 TXsheet* sheet() {
-  return TApp::instance()->getCurrentScene()->getScene()->getXsheet();
+  return TApp::instance()->getCurrentScene()->getScene()->getTopXsheet();
 }
 
 TDoubleParam* cameraX() {
@@ -511,19 +513,23 @@ void personEditBlocksAgentUndo() {
           "A refused agent undo changed the person's work");
 }
 
+// The person undid their step and the agent's after it: the next redo step
+// is the person's, so the agent may not redo; once the person redoes their
+// own step the agent's is next and the agent may redo it.
 void personUndoThenAgentRedo() {
   Session session;
   TUndoManager::manager()->reset();
   personPegEdit(0.5);
   const QString entry = entryOf(agentEdit(session, cameraValue() + 3));
   TUndoManager::manager()->undo();
-  session.step(entry, session.status().value("token").toString(), true);
   TUndoManager::manager()->undo();
-  TUndoManager::manager()->undo();
-  TUndoManager::manager()->redo();
   require(session.refusedStep(entry, session.status().value("token").toString(),
                               true) == "history_not_owned",
-          "Agent redo over a person's redone step was not refused");
+          "Agent redo with the person's undone step first was not refused");
+  TUndoManager::manager()->redo();
+  session.step(entry, session.status().value("token").toString(), true);
+  require(recordState(session, entry) == "in_history",
+          "Agent redo after the person's redo did not reapply its step");
 }
 
 // FXR-05 F4: a discarded or trimmed entry is refused history_trimmed.
@@ -600,6 +606,103 @@ void notificationRoundTrip() {
   }
 }
 
+// R-O8: while the person is inside a sub-xsheet the live service stays bound
+// to the root sheet and every write and agent undo is gui_busy.
+void subXsheetRefusesWrites() {
+  Session session;
+  TUndoManager::manager()->reset();
+  const QString entry = entryOf(agentEdit(session, cameraValue() + 1));
+  ToonzScene* scene   = TApp::instance()->getCurrentScene()->getScene();
+  ChildStack* stack   = scene->getChildStack();
+  const int column    = sheet()->getFirstFreeColumnIndex();
+  require(stack->createChild(0, column), "The fixture sub-xsheet was not made");
+  const QString epoch = session.epoch();
+  require(stack->openChild(0, column), "The fixture sub-xsheet did not open");
+  TApp::instance()->getCurrentXsheet()->setXsheet(scene->getXsheet());
+  const auto close = [&]() {
+    int row = 0, col = 0;
+    stack->closeChild(row, col);
+    TApp::instance()->getCurrentXsheet()->setXsheet(scene->getXsheet());
+  };
+  const auto refused = [](const std::function<void()>& write) {
+    try {
+      write();
+    } catch (const Error& error) {
+      return error.code == "gui_busy" &&
+             error.details.value("reasons").toArray().contains(
+                 "sub_xsheet_open");
+    }
+    return false;
+  };
+  try {
+    require(session.epoch() == epoch,
+            "Opening a sub-xsheet rebound the live service to it");
+    require(refused([&]() {
+              Live::requireWritable(session.state(),
+                                    {{"instance_id", instance},
+                                     {"scene_epoch", session.epoch()}});
+            }),
+            "The shared write admission passed inside a sub-xsheet");
+    require(refused([&]() {
+              session.step(entry, session.status().value("token").toString(),
+                           false);
+            }),
+            "An agent undo ran inside a sub-xsheet");
+  } catch (...) {
+    close();
+    throw;
+  }
+  close();
+}
+
+// R-S2 with qualification: the document fingerprint check refuses a scene
+// that has constructs the live snapshot does not qualify.
+void documentFreshRefusesUnsupported() {
+  Session session;
+  TUndoManager::manager()->reset();
+  const QJsonObject read = session.inspect();
+  cameraX()->enableCycle(true);
+  try {
+    Live::requireDocumentFresh(
+        session.state(), {{"expected_fingerprint",
+                           session.inspect().value("document_fingerprint")}});
+    cameraX()->enableCycle(false);
+  } catch (const Error& error) {
+    cameraX()->enableCycle(false);
+    require(error.code == "unsupported_target" &&
+                !error.details.value("reasons").toArray().isEmpty(),
+            "An unqualified scene was refused with another code");
+    return;
+  }
+  Q_UNUSED(read);
+  throw std::runtime_error("An unqualified scene passed the document check");
+}
+
+// R-U, compound rule: a shape (a) apply that throws after its native change
+// is reported as started, with the history it left.
+void throwAfterChangeIsPartial() {
+  Session session;
+  TUndoManager::manager()->reset();
+  session.epoch();
+  Live::resetMutationStarted(session.state());
+  const double before = cameraX()->getDefaultValue();
+  try {
+    Live::commitUndo(
+        session.state(), {"test", operation(901), "Throwing"},
+        []() -> std::unique_ptr<Live::LiveUndo> {
+          cameraX()->setDefaultValue(cameraX()->getDefaultValue() + 1);
+          throw Error("native_error", "The step failed.");
+        });
+  } catch (const Error& error) {
+    cameraX()->setDefaultValue(before);
+    require(Live::mutationStarted(session.state()) &&
+                error.details.contains("history"),
+            "A throw after a native change was not reported as started");
+    return;
+  }
+  throw std::runtime_error("A throwing apply reported success");
+}
+
 // R-U6: the person's Undo works on an agent entry after the service is gone.
 void undoAfterServiceStillWorks() {
   TUndoManager::manager()->reset();
@@ -616,22 +719,44 @@ void undoAfterServiceStillWorks() {
 
 }  // namespace
 
+namespace {
+
+QStringList failures;
+
+// Runs one case and records a failure by name, so one run names every case
+// that failed; the runner throws once at the end.
+void named(const char* name, void (*test)()) {
+  try {
+    test();
+  } catch (const std::exception& error) {
+    failures.append(QString("%1: %2").arg(name, error.what()));
+    TUndoManager::manager()->reset();
+  }
+}
+
+}  // namespace
+
 void runNativeLiveHistoryTests() {
-  undoAndRedo();
-  unknownFingerprint();
-  replacedTarget();
-  ownedEntryLifecycle();
-  markerOnlyWithNativeEntries();
-  noBlockForNoChange();
-  compoundPartialClosesWithMarker();
-  historyFieldsAfterPersonUndo();
-  eventLoopDuringCommit();
-  agentUndoOwnHead();
-  personEditBlocksAgentUndo();
-  personUndoThenAgentRedo();
-  trimmedAndDiscardedRefused();
-  otherClientAndStaleToken();
-  notificationRoundTrip();
-  undoAfterServiceStillWorks();
+  named("undoAndRedo", undoAndRedo);
+  named("unknownFingerprint", unknownFingerprint);
+  named("replacedTarget", replacedTarget);
+  named("ownedEntryLifecycle", ownedEntryLifecycle);
+  named("markerOnlyWithNativeEntries", markerOnlyWithNativeEntries);
+  named("noBlockForNoChange", noBlockForNoChange);
+  named("compoundPartialClosesWithMarker", compoundPartialClosesWithMarker);
+  named("historyFieldsAfterPersonUndo", historyFieldsAfterPersonUndo);
+  named("eventLoopDuringCommit", eventLoopDuringCommit);
+  named("agentUndoOwnHead", agentUndoOwnHead);
+  named("personEditBlocksAgentUndo", personEditBlocksAgentUndo);
+  named("personUndoThenAgentRedo", personUndoThenAgentRedo);
+  named("trimmedAndDiscardedRefused", trimmedAndDiscardedRefused);
+  named("otherClientAndStaleToken", otherClientAndStaleToken);
+  named("notificationRoundTrip", notificationRoundTrip);
+  named("undoAfterServiceStillWorks", undoAfterServiceStillWorks);
+  named("subXsheetRefusesWrites", subXsheetRefusesWrites);
+  named("documentFreshRefusesUnsupported", documentFreshRefusesUnsupported);
+  named("throwAfterChangeIsPartial", throwAfterChangeIsPartial);
   TUndoManager::manager()->reset();
+  if (!failures.isEmpty())
+    throw std::runtime_error(failures.join("; ").toStdString());
 }

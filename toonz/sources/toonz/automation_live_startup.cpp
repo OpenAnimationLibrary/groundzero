@@ -183,11 +183,12 @@ public:
   Impl(QApplication& application, QMainWindow& window, Options options)
       : app(application), owner(window), options(std::move(options)) {
     prefetchBuildIdentity();
-    QObject::connect(&application, &QCoreApplication::aboutToQuit, &window,
-                     [this]() { stop(); });
+    quitting = QObject::connect(&application, &QCoreApplication::aboutToQuit,
+                                &window, [this]() { stop(); });
   }
 
   ~Impl() {
+    QObject::disconnect(quitting);
     stop();
     delete button;
     delete label;
@@ -286,6 +287,7 @@ public:
   QPointer<QTimer> observer;
   std::vector<std::function<void()>> listeners;
   std::vector<ApplyingListener> applying;
+  QMetaObject::Connection quitting;
 };
 
 namespace {

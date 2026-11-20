@@ -103,7 +103,9 @@ struct CommitLabel final {
 };
 
 // Shape (a): `apply` performs the change and returns its one LiveUndo, which
-// the core adds. Returns the `history` result object (R-T3, §5.2).
+// the core adds. Preflight belongs before the call: the core marks the
+// mutation started before `apply`, so a throw from it is partially_applied
+// with the `history` it left. Returns the `history` result object (R-T3).
 QJsonObject commitUndo(SceneState& state, const CommitLabel& label,
                        const std::function<std::unique_ptr<LiveUndo>()>& apply);
 // Shape (b): the core opens one native block, runs `run` (editor commands that

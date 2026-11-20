@@ -338,7 +338,7 @@ bool bindingChanged(const SceneState& state, TSceneHandle* handle) {
   return state.binding != handle->bindingGeneration() ||
          state.historyReset != TUndoManager::manager()->resetGeneration() ||
          state.scene != handle->getScene() ||
-         (state.scene && state.sheet != state.scene->getXsheet());
+         (state.scene && state.sheet != state.scene->getTopXsheet());
 }
 
 void observeHistory(SceneState& state, quint64 generation) {
@@ -366,7 +366,8 @@ void refresh(SceneState& state) {
     state.historyReset = history->resetGeneration();
     state.lease        = handle->retainScene();
     state.scene        = handle->getScene();
-    state.sheet        = state.scene ? state.scene->getXsheet() : nullptr;
+    // R-O8: the root sheet, also while the person is inside a sub-xsheet.
+    state.sheet = state.scene ? state.scene->getTopXsheet() : nullptr;
     state.membership.clear();
     state.issued  = 0;
     state.reasons = {"Inspect the current scene before editing."};
@@ -1039,13 +1040,8 @@ public:
     m_after = m_before;
   }
   void setValue(double value) { m_after.m_value = value; }
-  void apply(SceneState& state) const {
-    if (m_index >= 0 && !m_curve->isKeyframe(m_before.m_frame))
-      throw Error("target_deleted",
-                  "The existing scalar key disappeared before commit.");
-    state.started = true;
-    setScalar(m_after.m_value);
-  }
+  // Runs inside commitUndo, which owns the mutation-started marker.
+  void apply() const { setScalar(m_after.m_value); }
   void undo() const override { restore(m_before); }
   void redo() const override { restore(m_after); }
   int getSize() const override { return static_cast<int>(sizeof(*this)); }
@@ -1097,7 +1093,7 @@ QJsonObject commitScalar(SceneState& state, const Snapshot& before,
   result["history"] = commitUndo(state, label, [&]() {
     auto undo = std::make_unique<ScalarUndo>(curve, index, state.scene, fx);
     undo->setValue(value);
-    undo->apply(state);
+    undo->apply();
     verifyCommitOwner(state);
     if (TUndoManager::manager()->changeGeneration() != state.historySeen)
       throw Error(
@@ -1259,7 +1255,11 @@ QString documentFingerprint(SceneState& state) {
 }
 
 void requireDocumentFresh(SceneState& state, const QJsonObject& params) {
-  const auto data        = snapshot(state);
+  const auto data = snapshot(state);
+  if (!data.reasons.isEmpty())
+    throw Error("unsupported_target",
+                "Live writes require the admitted root metadata profile.",
+                {{"reasons", data.reasons}});
   const QString expected = requiredString(params, "expected_fingerprint");
   if (expected == fingerprint(data, documentTarget())) return;
   const QString reason = staleReason(state, data, nullptr, expected);
