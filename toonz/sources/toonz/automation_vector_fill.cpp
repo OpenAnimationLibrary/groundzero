@@ -1044,22 +1044,18 @@ QJsonObject areaSchema() {
           {"additionalProperties", false},
           {"properties",
            QJsonObject{{"rect", rect},
-                       {"polygon", boundedArray(pointSchema(), 3, 256)}}},
-          {"required", QJsonArray()}};
+                       {"polygon", boundedArray(pointSchema(), 3, 256)}}}};
 }
 
+// One of point, region_id and area; the handler refuses any other mix.
 QJsonObject targetSchema() {
-  const auto alternative = [](const char* name, const QJsonObject& schema) {
-    return QJsonObject{{"type", "object"},
-                       {"additionalProperties", false},
-                       {"properties", QJsonObject{{name, schema}}},
-                       {"required", QJsonArray{name}}};
-  };
   const QJsonObject handle{
       {"type", "string"}, {"minLength", 1}, {"maxLength", 128}};
-  return {{"oneOf", QJsonArray{alternative("point", pointSchema()),
-                               alternative("region_id", handle),
-                               alternative("area", areaSchema())}}};
+  return {{"type", "object"},
+          {"additionalProperties", false},
+          {"properties", QJsonObject{{"point", pointSchema()},
+                                     {"region_id", handle},
+                                     {"area", areaSchema()}}}};
 }
 
 void addConsequenceInputs(QJsonObject& properties) {
@@ -1102,10 +1098,10 @@ QJsonObject regionsDescriptor() {
   properties.insert("limit", range(1, 128));
   return operation(
       "vector.regions",
-      "Read the native regions of one vector drawing as handles bound to the "
-      "drawing's boundaries, built on a detached clone: nesting, group, "
-      "style, bounds, internal point, boundary strokes and whether a gap "
-      "closure forms the region. query all, unfilled, style (style_id), area "
+      "Read a drawing's regions as handles bound to its boundaries. Built on "
+      "a detached clone: nesting, group, style, bounds, internal point, "
+      "boundary strokes and whether a gap closure forms the region. query "
+      "all, unfilled, style (style_id), area "
       "(rect or polygon, with include_nested) or point (the containing "
       "regions innermost first, the target, the strokes whose outline holds "
       "the point, overlapping groups, and an outcome: region, on_boundary, "
@@ -1123,8 +1119,9 @@ QJsonObject gapToleranceDescriptor() {
   addConsequenceInputs(properties);
   return operation(
       "vector.gap_tolerance.set",
-      "Set a vector drawing's gap-closure tolerance (the Fill tool's Maximum "
-      "Gap) in hundredths, as the editor does: every stroke is notified and "
+      "Set a drawing's gap-closure tolerance in hundredths. This is the Fill "
+      "tool's Maximum Gap, applied as the editor does: every stroke is "
+      "notified and "
       "the regions recomputed with existing paint carried over. The plan "
       "lists regions created and lost; losing a painted region needs the "
       "plan accepted. dry_run returns the plan and changes nothing",

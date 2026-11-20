@@ -1156,8 +1156,9 @@ QJsonArray textOperations() {
   const QStringList descriptions{
       "List bounded installed native font families/styles on this worker host, "
       "with what text creation offers (formats, orientations, targets).",
-      "Create editable vector outlines from native text on the application's "
-      "own layout: plain text, or GitHub-flavoured Markdown in the faces of "
+      "Create editable vector outlines from native text. Uses the "
+      "application's own layout: plain text, or GitHub-flavoured Markdown in "
+      "the faces of "
       "the selected family (code and images are refused by name), horizontal "
       "or vertical (rotated lines). placement new_drawing makes a drawing; "
       "append_group adds one flat group on top of an existing drawing. "

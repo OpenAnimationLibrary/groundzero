@@ -725,6 +725,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   "shared-library": 103_900,
   sheet: 122_900,
   storyboard: 102_700,
+  vector: 104_300,
 };
 // 146,898 bytes over 209 tools when set, rounded up.
 const AVERAGE_TOOL_BUDGET_BYTES = 703;
