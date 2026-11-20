@@ -326,6 +326,8 @@ async function lockedTarget(client, report, kind) {
   assert.deepEqual((await phase(`${kind}-unlock`)).native, before);
 }
 
+// A cycle on a stage base channel keeps the scene qualified, as the detached
+// tools admit it; the scalar tool neither offers nor edits the cycling curve.
 async function unsupportedCycle(client, report) {
   const snapshot = await inspect(client, report);
   const target = stage(snapshot, "camera");
@@ -333,14 +335,19 @@ async function unsupportedCycle(client, report) {
   const cycled = (await phase("cycle-enable")).native;
   assert.equal(cycled.camera_x.cycle, true);
   sameHistory(before, cycled);
-  const unsupported = await success(
+  const qualified = await success(
     client,
     "live.inspect",
     { scene_epoch: snapshot.scene_epoch },
     report,
   );
-  assert(unsupported.unsupported.length > 0);
-  assert.deepEqual(unsupported.editable_targets, []);
+  assert.deepEqual(qualified.unsupported, []);
+  assert(
+    !qualified.editable_targets.some(
+      (item) => item.object_id === target.object_id && item.channel === "x",
+    ),
+    "A cycling camera x curve was offered to the scalar tool",
+  );
   await failure(client, target.tool, edit(snapshot, target, 6), "unsupported_target", report);
   assert.deepEqual((await phase("snapshot")).native, cycled);
   assert.deepEqual((await phase("cycle-disable")).native, before);

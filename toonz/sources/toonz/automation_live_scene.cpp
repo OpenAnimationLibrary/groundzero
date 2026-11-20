@@ -3,6 +3,7 @@
 #include "automation_live_history.h"
 #include "automation_live_limits.h"
 #include "automation_live_snapshot.h"
+#include "automation_animation.h"
 
 #include "tapp.h"
 #include "tdoubleparam.h"
@@ -185,13 +186,13 @@ void writeChoices(SnapshotWriter& writer, TDoubleParam* curve) {
 
 // The fields of one curve record, written into the current object. Counts
 // its keys; the caller counts its owner and its parameter budget.
-void writeCurve(SnapshotWriter& writer, TDoubleParam* curve,
-                ReadBudget& budget) {
+void writeCurve(SnapshotWriter& writer, TDoubleParam* curve, ReadBudget& budget,
+                CyclePolicy cycles = CyclePolicy::Refuse) {
   budget.check();
   budget.keys += curve->getKeyframeCount();
   limit(budget.keys > MaxCurveKeys,
         QString("Live inspection exceeds %1 curve keys.").arg(MaxCurveKeys));
-  bool supported = !curve->isCycleEnabled();
+  bool simpleKeys = true;
   writer.string("type", "double");
   writer.number("default", finite(curve->getDefaultValue()));
   writer.string("measure", text(curve->getMeasureName()));
@@ -205,12 +206,13 @@ void writeCurve(SnapshotWriter& writer, TDoubleParam* curve,
     for (int index = 0; index < curve->getKeyframeCount(); ++index) {
       budget.check();
       const auto& key = curve->getKeyframe(index);
-      supported &= simpleKey(key);
+      simpleKeys &= simpleKey(key);
       writeKey(writer, key, previous);
       previous = key.m_type;
     }
   });
-  writer.boolean("supported", supported);
+  // The scalar tools' own profile: simple keys and no cycle.
+  writer.boolean("supported", simpleKeys && !curve->isCycleEnabled());
   double minimum, maximum, step;
   if (curve->getValueRange(minimum, maximum, step))
     writer.array("range", [&]() {
@@ -218,7 +220,9 @@ void writeCurve(SnapshotWriter& writer, TDoubleParam* curve,
       writer.number(nullptr, finite(maximum));
       writer.number(nullptr, finite(step));
     });
-  if (!supported)
+  // A cycle leaves the qualified scene only where the detached tools refuse
+  // one (stageChannelCyclePolicy).
+  if (!simpleKeys || (curve->isCycleEnabled() && cycles != CyclePolicy::Allow))
     budget.unsupported("A curve has unsupported interpolation or cycling.");
 }
 
@@ -676,7 +680,7 @@ void writeStageCurves(SnapshotWriter& writer, TStageObject* object,
       if (plainCurve(curve)) continue;
       writer.object(nullptr, [&]() {
         writer.string("channel", channelName(index));
-        writeCurve(writer, curve, budget);
+        writeCurve(writer, curve, budget, stageChannelCyclePolicy(index));
       });
     }
   });
@@ -1098,7 +1102,16 @@ bool editableStage(TStageObject* object) {
 }
 
 bool editableCurve(const Snapshot& data, TDoubleParam* curve) {
-  return curve && !curve->isEditorLocked() && uniqueOwner(data, curve);
+  return curve && !curve->isEditorLocked() && !curve->isCycleEnabled() &&
+         uniqueOwner(data, curve);
+}
+
+// The scalar tools edit a key or a default; a cycling curve is outside
+// their profile even where the scene admits it.
+void requireNotCycling(TDoubleParam* curve) {
+  if (curve->isCycleEnabled())
+    throw Error("unsupported_target",
+                "The scalar tools do not edit a cycling curve.");
 }
 
 struct CurveFields final {
@@ -1457,6 +1470,7 @@ QJsonObject editStage(SceneState& state, const QJsonObject& params) {
     throw Error("invalid_params",
                 "The stage channel requires its explicit native unit.");
   auto* curve        = object->getParam(valueChannel.native);
+  requireNotCycling(curve);
   const double value = newValue(params, curve, 1000000);
   const int index    = existingKey(curve, params);
   const auto before  = snapshot(state, SnapshotWriter::Mode::Digest);
@@ -1485,6 +1499,7 @@ QJsonObject editStage(SceneState& state, const QJsonObject& params) {
 QJsonObject editFx(SceneState& state, const QJsonObject& params) {
   requireWritable(state, params);
   auto* curve        = fxCurve(state, params);
+  requireNotCycling(curve);
   const int index    = fxKey(curve, params);
   const double value = newValue(params, curve, 10000);
   if (value < 0)

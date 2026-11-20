@@ -17,6 +17,11 @@ namespace GroundzeroAutomation {
 // curves keep refusing them.
 enum class CyclePolicy { Refuse, Allow };
 
+// The policy of one base channel of a stage object (a TStageObject::Channel):
+// every base channel but the path position admits a cycle. The detached
+// animation tools and the live snapshot both ask here.
+CyclePolicy stageChannelCyclePolicy(int channel);
+
 struct AnimationKeyEdit final {
   // Replacement or new records, ascending by frame.
   std::vector<TDoubleKeyframe> keys;

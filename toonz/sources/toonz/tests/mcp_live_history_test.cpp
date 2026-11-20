@@ -57,6 +57,13 @@ TDoubleParam* cameraX() {
       ->getParam(TStageObject::T_X);
 }
 
+// The path position: a channel whose cycle the detached tools refuse.
+TDoubleParam* cameraPath() {
+  auto* tree = sheet()->getStageObjectTree();
+  return tree->getStageObject(tree->getCurrentCameraId(), false)
+      ->getParam(TStageObject::T_Path);
+}
+
 TFx* namedFx(const std::wstring& name) {
   auto* effects = sheet()->getFxDag()->getInternalFxs();
   for (int index = 0; index < effects->getFxCount(); ++index)
@@ -675,14 +682,14 @@ void documentFreshRefusesUnsupported() {
   Session session;
   TUndoManager::manager()->reset();
   const QJsonObject read = session.inspect();
-  cameraX()->enableCycle(true);
+  cameraPath()->enableCycle(true);
   try {
     Live::requireDocumentFresh(
         session.state(), {{"expected_fingerprint",
                            session.inspect().value("document_fingerprint")}});
-    cameraX()->enableCycle(false);
+    cameraPath()->enableCycle(false);
   } catch (const Error& error) {
-    cameraX()->enableCycle(false);
+    cameraPath()->enableCycle(false);
     require(error.code == "unsupported_target" &&
                 !error.details.value("reasons").toArray().isEmpty(),
             "An unqualified scene was refused with another code");

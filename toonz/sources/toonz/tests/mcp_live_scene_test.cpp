@@ -404,6 +404,49 @@ void compactCurvesStayCovered() {
           "A locked channel lost its full record or its fingerprint");
 }
 
+// The curves contract (D-LS-21, AM-LS-2): a cycle on a stage base channel is
+// what the detached tools admit (stageChannelCyclePolicy), so the scene stays
+// qualified and other live writes go on; a cycle on the path position leaves
+// the profile; the scalar tools still refuse a cycling curve.
+void cyclesFollowTheDetachedPolicy() {
+  TUndoManager::manager()->reset();
+  Session session;
+  cameraX()->clearKeyframes();
+  setLinearKey(cameraX(), 0, 0);
+  setLinearKey(cameraX(), 10, 1);
+  auto* camera = tree()->getStageObject(tree()->getCurrentCameraId(), false);
+  auto* y      = camera->getParam(TStageObject::T_Y);
+  y->enableCycle(true);
+  const QJsonObject cycling = session.inspect();
+  require(cycling.value("unsupported").toArray().isEmpty(),
+          "A cycle on a stage base channel left the qualified profile");
+  const QJsonObject edited = session.editCameraX(cameraTarget(cycling), 4);
+  require(edited.value("changed") == true,
+          "A live write was refused in a scene with a stage cycle");
+  y->enableCycle(false);
+  cameraX()->enableCycle(true);
+  bool listed = true;
+  try {
+    cameraTarget(session.inspect());
+  } catch (const std::runtime_error&) {
+    listed = false;
+  }
+  QString code;
+  try {
+    session.editCameraX(cameraTarget(cycling), 5);
+  } catch (const Error& error) {
+    code = error.code;
+  }
+  cameraX()->enableCycle(false);
+  require(!listed && code == "unsupported_target",
+          "A cycling curve was offered to, or not refused by, the scalar tool");
+  camera->getParam(TStageObject::T_Path)->enableCycle(true);
+  const QJsonObject path = session.inspect();
+  camera->getParam(TStageObject::T_Path)->enableCycle(false);
+  require(!path.value("unsupported").toArray().isEmpty(),
+          "A cycle on the path position stayed inside the profile");
+}
+
 void named(const char* name, void (*test)()) {
   try {
     test();
@@ -423,6 +466,7 @@ void named(const char* name, void (*test)()) {
 void runNativeLiveSceneTests() {
   named("compactCurvesStayCovered", compactCurvesStayCovered);
   named("lazyStageObjectsKeepDocument", lazyStageObjectsKeepDocument);
+  named("cyclesFollowTheDetachedPolicy", cyclesFollowTheDetachedPolicy);
   named("inspectAtDeclaredLimits", inspectAtDeclaredLimits);
   TUndoManager::manager()->reset();
 }
