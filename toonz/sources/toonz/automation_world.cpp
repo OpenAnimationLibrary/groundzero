@@ -2,12 +2,14 @@
 #include "automation_animation.h"
 #include "automation_object.h"
 #include "automation_rig.h"
+#include "automation_scene_shared.h"
 
 #include "tdoubleparam.h"
 #include "toonz/stageunits.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
+#include "toonz/txshcolumn.h"
 #include "toonz/txsheet.h"
 
 #include <QSet>
@@ -17,6 +19,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <iterator>
+#include <memory>
 #include <set>
 #include <vector>
 
@@ -529,36 +532,6 @@ void requireVerified(const Deviation& deviation) {
                  {"max_z_deviation", deviation.z}});
 }
 
-QJsonObject preserveExactly(Context& context, const Request& request,
-                            const QJsonObject& params) {
-  requireOwnMotion(*request.object);
-  const Change change = attachmentChange(request);
-  std::vector<Rewrite> rewrites;
-  try {
-    rewrites = exactRewrites(*request.object, change);
-  } catch (const Error& error) {
-    if (error.code != "unsupported_target") throw;
-    throw Error(
-        error.code,
-        error.message +
-            " Use world_policy bake or placement_policy "
-            "preserve_local.",
-        bakeProposal(request, error.details.value("reason").toString()));
-  }
-  const World before = sampleWorld(*request.scene, *request.object,
-                                   exactFrames(request, params));
-  context.markMutationStarted();
-  attach(request);
-  for (const auto& rewrite : rewrites)
-    applyAnimationCurveEdit(*request.object->getParam(rewrite.channel),
-                            rewrite.edit);
-  const Deviation deviation =
-      compareWorld(*request.scene, *request.object, before);
-  requireVerified(deviation);
-  return outcome("exact_rewrite", "all_frames", rewrites, keyCount(rewrites),
-                 deviation);
-}
-
 struct Range final {
   int start;
   int end;
@@ -675,35 +648,114 @@ bool changes(const TDoubleParam& curve, const Range& range,
   return false;
 }
 
-QJsonObject preserveByBaking(Context& context, const Request& request,
-                             const QJsonObject& policy) {
+}  // namespace
+
+struct AutomationParentCompensation final {
+  Request request;
+  std::vector<Rewrite> rewrites;
+  World before;
+  QString method;
+  QString exactAt;
+  int keys   = 0;
+  bool baked = false;
+  Range range{0, 0, TDoubleKeyframe::Linear};
+};
+
+namespace {
+
+using Compensation = std::shared_ptr<const AutomationParentCompensation>;
+
+Compensation planExactly(const Request& request, const QJsonObject& params) {
+  requireOwnMotion(*request.object);
+  const Change change = attachmentChange(request);
+  std::vector<Rewrite> rewrites;
+  try {
+    rewrites = exactRewrites(*request.object, change);
+  } catch (const Error& error) {
+    if (error.code != "unsupported_target") throw;
+    throw Error(
+        error.code,
+        error.message +
+            " Use world_policy bake or placement_policy "
+            "preserve_local.",
+        bakeProposal(request, error.details.value("reason").toString()));
+  }
+  auto plan      = std::make_shared<AutomationParentCompensation>();
+  plan->request  = request;
+  plan->keys     = keyCount(rewrites);
+  plan->rewrites = std::move(rewrites);
+  plan->before   = sampleWorld(*request.scene, *request.object,
+                               exactFrames(request, params));
+  plan->method   = "exact_rewrite";
+  plan->exactAt  = "all_frames";
+  return plan;
+}
+
+Compensation planBake(const Request& request, const QJsonObject& policy) {
   const Range range = bakeRange(policy);
   requireBakeable(*request.object);
   std::vector<int> frames;
   for (int row = range.start; row <= range.end; ++row) frames.push_back(row);
-  const World before    = sampleWorld(*request.scene, *request.object, frames);
-  const Samples samples = bakeSamples(request, range, before);
-  std::vector<Rewrite> rewrites;
+  auto plan             = std::make_shared<AutomationParentCompensation>();
+  plan->request         = request;
+  plan->range           = range;
+  plan->baked           = true;
+  plan->before          = sampleWorld(*request.scene, *request.object, frames);
+  const Samples samples = bakeSamples(request, range, plan->before);
   for (std::size_t index = 0; index < std::size(Baked); ++index) {
     const auto& curve = *request.object->getParam(Baked[index].native);
     if (!changes(curve, range, samples[index])) continue;
-    addRewrite(rewrites, *request.object, Baked[index],
+    addRewrite(plan->rewrites, *request.object, Baked[index],
                bakedCurve(curve, range, samples[index]));
   }
-  context.markMutationStarted();
-  attach(request);
-  for (const auto& rewrite : rewrites)
-    applyAnimationCurveEdit(*request.object->getParam(rewrite.channel),
-                            rewrite.edit);
-  const Deviation deviation =
-      compareWorld(*request.scene, *request.object, before);
-  requireVerified(deviation);
-  auto result =
-      outcome("baked", "integer_frames_in_range", rewrites,
-              static_cast<int>(frames.size() * rewrites.size()), deviation);
-  result.insert("range", QJsonObject{{"start_frame", range.start},
-                                     {"end_frame", range.end}});
-  return result;
+  plan->keys    = static_cast<int>(frames.size() * plan->rewrites.size());
+  plan->method  = "baked";
+  plan->exactAt = "integer_frames_in_range";
+  return plan;
+}
+
+Compensation planWorld(ToonzScene& scene, TStageObject& object,
+                       TStageObject& parent, const std::string& handle,
+                       const QJsonObject& params) {
+  auto& stage = *scene.getXsheet()->getStageObjectTree();
+  const Request request{&scene,
+                        &object,
+                        {stage.getStageObject(object.getParent(), false),
+                         object.getParentHandle()},
+                        {&parent, handle}};
+  if (!request.from.parent)
+    unrepresentable("The object has no parent whose space it leaves.",
+                    {{"reason", "no_parent"}});
+  const auto policy = params.value("world_policy").toObject();
+  if (policy.value("kind") == "bake") return planBake(request, policy);
+  return planExactly(request, params);
+}
+
+void checkParentCycle(ToonzScene& scene, TStageObject* object,
+                      TStageObject* parent) {
+  auto& stage            = *scene.getXsheet()->getStageObjectTree();
+  TStageObject* ancestor = parent;
+  for (int depth = 0; ancestor && depth <= SceneShared::MaxEntities; ++depth) {
+    if (ancestor == object)
+      throw Error("cycle", "The requested parent would create a cycle.");
+    ancestor = stage.getStageObject(ancestor->getParent(), false);
+  }
+  if (ancestor) throw Error("cycle", "The existing parent chain is cyclic.");
+}
+
+void checkParent(ToonzScene& scene, TStageObject* object,
+                 TStageObject* parent) {
+  if (object->getId().isTable())
+    throw Error("invalid_parent", "The table cannot be reparented.");
+  if (object->getId().isPegbar() && parent->getId().isColumn())
+    throw Error("invalid_parent", "A pegbar cannot be parented to a column.");
+  if (parent->getId().isColumn()) {
+    TXshColumn* column =
+        scene.getXsheet()->getColumn(parent->getId().getIndex());
+    if (!column || !column->canBeParent())
+      throw Error("invalid_parent", "This column cannot parent stage objects.");
+  }
+  checkParentCycle(scene, object, parent);
 }
 
 }  // namespace
@@ -724,38 +776,70 @@ QJsonObject automationWorldPolicySchema() {
   return {{"oneOf", QJsonArray{exact, bake}}};
 }
 
-QJsonObject automationApplyParent(Context& context, Document& document,
-                                  TStageObject& object, TStageObject& parent,
-                                  const std::string& handle,
-                                  const QJsonObject& params) {
-  const bool world = params.value("placement_policy") == "preserve_world";
-  if (!world && params.contains("world_policy"))
+AutomationParentPlan automationPlanParent(ToonzScene& scene,
+                                          AutomationNames& names,
+                                          TStageObject& object,
+                                          TStageObject& parent,
+                                          const QJsonObject& params) {
+  SceneShared::requireEditable(scene, &object);
+  checkParent(scene, &object, &parent);
+  validateAutomationStageParent(scene, object, parent);
+  AutomationParentPlan plan;
+  plan.scene  = &scene;
+  plan.object = &object;
+  plan.parent = &parent;
+  plan.handle = automationParentHandle(scene, names, object, parent,
+                                       params.value("parent_handle"));
+  plan.frames = automationReportFrames(params);
+  plan.before = automationPlacements(scene, object, plan.frames);
+  plan.world  = params.value("placement_policy") == "preserve_world";
+  if (!plan.world && params.contains("world_policy"))
     throw Error("invalid_params",
                 "world_policy applies only to placement_policy "
                 "preserve_world.");
-  const bool changed = object.getParent() != parent.getId() ||
-                       object.getParentHandle() != handle;
-  if (!changed)
-    return world ? QJsonObject{{"method", "unchanged"}} : QJsonObject{};
-  if (!world) {
-    context.markMutationStarted();
-    object.setParent(parent.getId());
-    object.setParentHandle(handle);
-    return {};
-  }
-  auto& stage = *document.scene->getXsheet()->getStageObjectTree();
-  const Request request{document.scene.get(),
-                        &object,
-                        {stage.getStageObject(object.getParent(), false),
-                         object.getParentHandle()},
-                        {&parent, handle}};
-  if (!request.from.parent)
-    unrepresentable("The object has no parent whose space it leaves.",
-                    {{"reason", "no_parent"}});
-  const auto policy = params.value("world_policy").toObject();
-  if (policy.value("kind") == "bake")
-    return preserveByBaking(context, request, policy);
-  return preserveExactly(context, request, params);
+  plan.changed = object.getParent() != parent.getId() ||
+                 object.getParentHandle() != plan.handle;
+  if (plan.changed && plan.world)
+    plan.compensation = planWorld(scene, object, parent, plan.handle, params);
+  return plan;
+}
+
+std::vector<TDoubleParam*> automationParentCurves(
+    const AutomationParentPlan& plan) {
+  std::vector<TDoubleParam*> curves;
+  if (!plan.compensation) return curves;
+  for (const auto& rewrite : plan.compensation->rewrites)
+    curves.push_back(plan.object->getParam(rewrite.channel));
+  return curves;
+}
+
+void automationAttachParent(const AutomationParentPlan& plan) {
+  plan.object->setParent(plan.parent->getId());
+  plan.object->setParentHandle(plan.handle);
+}
+
+void automationCompensateParent(const AutomationParentPlan& plan) {
+  if (!plan.compensation) return;
+  for (const auto& rewrite : plan.compensation->rewrites)
+    applyAnimationCurveEdit(*plan.object->getParam(rewrite.channel),
+                            rewrite.edit);
+}
+
+QJsonObject automationVerifyParent(const AutomationParentPlan& plan) {
+  if (!plan.world) return {};
+  if (!plan.compensation) return {{"method", "unchanged"}};
+  const AutomationParentCompensation& compensation = *plan.compensation;
+  const Deviation deviation =
+      compareWorld(*compensation.request.scene, *compensation.request.object,
+                   compensation.before);
+  requireVerified(deviation);
+  auto result = outcome(compensation.method, compensation.exactAt,
+                        compensation.rewrites, compensation.keys, deviation);
+  if (compensation.baked)
+    result.insert("range",
+                  QJsonObject{{"start_frame", compensation.range.start},
+                              {"end_frame", compensation.range.end}});
+  return result;
 }
 
 }  // namespace GroundzeroAutomation

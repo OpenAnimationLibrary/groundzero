@@ -329,61 +329,30 @@ QJsonValue createObject(Context& context, const QJsonObject& params) {
   if (objects->getStageObjectCount() >= MaxEntities)
     throw Error("resource_limit",
                 "The document already contains 4096 stage objects.");
-  int index = 0;
-  while (objects->getStageObject(TStageObjectId::PegbarId(index), false))
-    ++index;
   context.markMutationStarted();
-  TStageObject* object =
-      objects->getStageObject(TStageObjectId::PegbarId(index));
-  object->setName(name.toStdString());
+  TStageObject* object = automationCreatePegbar(*document.scene, name);
   return describeObject(document, object);
-}
-
-void checkParentCycle(Document& document, TStageObject* object,
-                      TStageObject* parent) {
-  TStageObject* ancestor = parent;
-  for (int depth = 0; ancestor && depth <= MaxEntities; ++depth) {
-    if (ancestor == object)
-      throw Error("cycle", "The requested parent would create a cycle.");
-    ancestor = tree(document)->getStageObject(ancestor->getParent(), false);
-  }
-  if (ancestor) throw Error("cycle", "The existing parent chain is cyclic.");
-}
-
-void checkParent(Document& document, TStageObject* object,
-                 TStageObject* parent) {
-  if (object->getId().isTable())
-    throw Error("invalid_parent", "The table cannot be reparented.");
-  if (object->getId().isPegbar() && parent->getId().isColumn())
-    throw Error("invalid_parent", "A pegbar cannot be parented to a column.");
-  if (parent->getId().isColumn()) {
-    TXshColumn* column =
-        document.scene->getXsheet()->getColumn(parent->getId().getIndex());
-    if (!column || !column->canBeParent())
-      throw Error("invalid_parent", "This column cannot parent stage objects.");
-  }
-  checkParentCycle(document, object, parent);
 }
 
 QJsonValue parentObject(Context& context, const QJsonObject& params) {
   Document& document   = getDocument(context, params);
   TStageObject* object = document.object(requiredString(params, "object_id"));
   TStageObject* parent = document.object(requiredString(params, "parent_id"));
-  requireEditable(document, object);
-  checkParent(document, object, parent);
-  validateAutomationStageParent(*document.scene, *object, *parent);
-  const std::string handle = automationParentHandle(
-      document, *object, *parent, params.value("parent_handle"));
-  const auto frames = automationReportFrames(params);
-  const auto before = automationPlacements(*document.scene, *object, frames);
-  const QJsonObject world = automationApplyParent(context, document, *object,
-                                                  *parent, handle, params);
-  QJsonObject result = describeObject(document, object);
-  result.insert("parent_handle", automationHandleRecord(handle));
+  DocumentNames names(document);
+  const AutomationParentPlan plan =
+      automationPlanParent(*document.scene, names, *object, *parent, params);
+  if (plan.changed) {
+    context.markMutationStarted();
+    automationAttachParent(plan);
+    automationCompensateParent(plan);
+  }
+  const QJsonObject world = automationVerifyParent(plan);
+  QJsonObject result      = describeObject(document, object);
+  result.insert("parent_handle", automationHandleRecord(plan.handle));
   if (!world.isEmpty()) result.insert("world_preservation", world);
   insertAutomationWorldChanges(
-      result, frames, before,
-      automationPlacements(*document.scene, *object, frames));
+      result, plan.frames, plan.before,
+      automationPlacements(*document.scene, *object, plan.frames));
   return result;
 }
 

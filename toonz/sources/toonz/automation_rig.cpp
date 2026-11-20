@@ -568,81 +568,53 @@ QJsonValue evaluateRig(Context& context, const QJsonObject& params) {
   return result;
 }
 
-void requireColumnHook(Document& document, int column, int number) {
+void requireColumnHook(ToonzScene& scene, AutomationNames& names, int column,
+                       int number) {
   TStageObject* owner =
-      stageOf(*document.scene)
-          .getStageObject(TStageObjectId::ColumnId(column), false);
+      stageOf(scene).getStageObject(TStageObjectId::ColumnId(column), false);
   if (owner && owner->getPlasticSkeletonDeformation())
     throw Error("unsupported_target",
                 "Hook handles on Plastic-deformed columns are not admitted.");
-  const auto exposures = automationExposures(*document.scene);
+  const auto exposures = automationExposures(scene);
   QJsonArray missing;
   for (TXshSimpleLevel* level : exposedLevels(exposures, column))
     if (!automationHookDefined(*level, number))
-      missing.append(document.idForLevel(level));
+      missing.append(names.level(level));
   if (!missing.isEmpty())
     invalid("The hook number has no keys in every level the column exposes.",
             {{"hook_number", number}, {"levels", missing}});
 }
 
-void requireOwnHandle(Document& document, const TStageObject& object,
-                      const std::string& handle) {
+void requireOwnHandle(ToonzScene& scene, AutomationNames& names,
+                      const TStageObject& object, const std::string& handle) {
   const int number = hookNumber(handle);
   if (!number) return;
   if (!object.getId().isColumn())
     invalid("Hook handles require a column object.");
-  requireColumnHook(document, object.getId().getIndex(), number);
+  requireColumnHook(scene, names, object.getId().getIndex(), number);
 }
 
-void requireParentHandle(Document& document, const TStageObjectId& parent,
+void requireParentHandle(ToonzScene& scene, AutomationNames& names,
+                         const TStageObjectId& parent,
                          const std::string& handle) {
   const int number = hookNumber(handle);
   if (!number) return;
   if (parent == TStageObjectId::NoneId || !parent.isColumn())
     invalid("Hook parent handles require a column parent.");
-  requireColumnHook(document, parent.getIndex(), number);
+  requireColumnHook(scene, names, parent.getIndex(), number);
 }
 
 QJsonValue setHandles(Context& context, const QJsonObject& params) {
   auto& document       = rigDocument(context, params);
-  auto& scene          = *document.scene;
   TStageObject* object = document.object(requiredString(params, "object_id"));
-  const TStageObjectId id = object->getId();
-  if (id.isTable() || id.isCamera() || object->getPlasticSkeletonDeformation())
-    throw Error("unsupported_target",
-                "Handles are set on pegbars and non-Plastic columns only.");
-  if (!params.contains("handle") && !params.contains("parent_handle"))
-    invalid("Supply handle, parent_handle or both.");
-  requireUnlocked(scene, *object);
-  const auto frames = automationReportFrames(params);
-  std::string own = object->getHandle(), parent = object->getParentHandle();
-  if (params.contains("handle")) {
-    own = handleString(params.value("handle").toObject());
-    requireOwnHandle(document, *object, own);
-  }
-  if (params.contains("parent_handle")) {
-    parent = handleString(params.value("parent_handle").toObject());
-    requireParentHandle(document, object->getParent(), parent);
-  }
-  TPointD center, offset;
-  object->getCenterAndOffset(center, offset);
-  const auto before        = automationPlacements(scene, *object, frames);
-  const bool ownChanged    = own != object->getHandle();
-  const bool parentChanged = parent != object->getParentHandle();
-  if (ownChanged || parentChanged) context.markMutationStarted();
-  if (ownChanged) object->setHandle(own);
-  if (parentChanged) object->setParentHandle(parent);
-  QJsonObject result{
-      {"object_id", params.value("object_id")},
-      {"handle", automationHandleRecord(own)},
-      {"parent_handle", automationHandleRecord(parent)},
-      {"pivot_reset",
-       QJsonObject{{"occurred", ownChanged && hookNumber(own) != 0},
-                   {"previous_center", pointJson(center)},
-                   {"previous_offset", pointJson(offset)}}},
-      {"keys_rewritten", 0}};
-  insertAutomationWorldChanges(result, frames, before,
-                               automationPlacements(scene, *object, frames));
+  DocumentNames names(document);
+  const AutomationHandlesPlan plan =
+      automationPlanHandles(*document.scene, names, *object, params);
+  if (plan.ownChanged || plan.parentChanged) context.markMutationStarted();
+  if (plan.ownChanged) object->setHandle(plan.own);
+  if (plan.parentChanged) object->setParentHandle(plan.parent);
+  QJsonObject result = automationHandlesResult(*document.scene, *object, plan);
+  result.insert("object_id", params.value("object_id"));
   return result;
 }
 
@@ -664,9 +636,8 @@ Pivot pivotRoundTrip(const Pivot& pivot, const QString& file) {
   return result;
 }
 
-Pivot canonicalPivot(Context& context, const Pivot& pivot) {
-  QTemporaryDir directory(context.scratchDirectory() +
-                          "/pivot-canonical-XXXXXX");
+Pivot canonicalPivot(const QString& scratch, const Pivot& pivot) {
+  QTemporaryDir directory(scratch + "/pivot-canonical-XXXXXX");
   if (!directory.isValid())
     throw Error("io_error", "Cannot create private pivot preparation storage.");
   const Pivot first  = pivotRoundTrip(pivot, directory.filePath("first.xml"));
@@ -680,52 +651,15 @@ QJsonValue setPivot(Context& context, const QJsonObject& params) {
   auto& document       = rigDocument(context, params);
   auto& scene          = *document.scene;
   TStageObject* object = document.object(requiredString(params, "object_id"));
-  if (!object->getId().isPegbar() && !object->getId().isColumn())
-    throw Error("unsupported_target", "Pivots are set on pegbars and columns.");
-  requireUnlocked(scene, *object);
-  const auto frames = automationReportFrames(params);
-  const auto input  = params.value("center").toObject();
-  const TPointD wanted(input.value("x").toDouble(),
-                       input.value("y").toDouble());
-  Pivot current;
-  object->getCenterAndOffset(current.center, current.offset);
-  const Pivot requested = canonicalPivot(context, {wanted, current.offset});
-  const double error =
-      std::hypot(requested.center.x - wanted.x, requested.center.y - wanted.y);
-  const double limit = params.value("max_coordinate_error_inch").toDouble();
-  if (error > limit)
-    throw Error(
-        "invalid_params",
-        "Native pivot precision exceeds the caller's coordinate error limit.",
-        {{"max_input_error_inch", error}, {"maximum", limit}});
-  const auto before = automationPlacements(scene, *object, frames);
-  if (requested.center != current.center) {
+  const QString scratch = context.scratchDirectory();
+  const AutomationPivotPlan plan =
+      automationPlanPivot(scene, *object, params, scratch);
+  if (plan.changed) {
     context.markMutationStarted();
-    const auto policy = params.value("policy").toObject();
-    if (policy.value("kind") == "preserve_world_at_frame") {
-      const int frame = policy.value("frame").toInt();
-      object->setCenter(
-          frame,
-          requested.center + handlePosition(stageOf(scene), object->getId(),
-                                            object->getHandle(), frame));
-    } else {
-      object->setCenterAndOffset(requested.center, current.offset);
-    }
-    Pivot moved;
-    object->getCenterAndOffset(moved.center, moved.offset);
-    const Pivot stored = canonicalPivot(context, moved);
-    object->setCenterAndOffset(stored.center, stored.offset);
+    automationApplyPivot(scene, *object, plan, scratch);
   }
-  Pivot stored;
-  object->getCenterAndOffset(stored.center, stored.offset);
-  QJsonObject result{{"object_id", params.value("object_id")},
-                     {"unit", "inch"},
-                     {"center", pointJson(stored.center)},
-                     {"offset", pointJson(stored.offset)},
-                     {"max_input_error_inch", error},
-                     {"keys_rewritten", 0}};
-  insertAutomationWorldChanges(result, frames, before,
-                               automationPlacements(scene, *object, frames));
+  QJsonObject result = automationPivotResult(scene, *object, plan);
+  result.insert("object_id", params.value("object_id"));
   return result;
 }
 
@@ -1020,8 +954,8 @@ void validateAutomationStageParent(ToonzScene& scene, TStageObject& object,
   }
 }
 
-std::string automationParentHandle(Document& document, TStageObject& object,
-                                   TStageObject& parent,
+std::string automationParentHandle(ToonzScene& scene, AutomationNames& names,
+                                   TStageObject& object, TStageObject& parent,
                                    const QJsonValue& requested) {
   const std::string handle = requested.isObject()
                                  ? handleString(requested.toObject())
@@ -1029,8 +963,121 @@ std::string automationParentHandle(Document& document, TStageObject& object,
   if (parent.getPlasticSkeletonDeformation() && hookNumber(handle))
     throw Error("unsupported_target",
                 "Hook handles on Plastic-deformed columns are not admitted.");
-  requireParentHandle(document, parent.getId(), handle);
+  requireParentHandle(scene, names, parent.getId(), handle);
   return handle;
+}
+
+QString DocumentNames::object(TStageObject* object) {
+  return m_document.idForObject(object);
+}
+
+QString DocumentNames::level(TXshLevel* level) {
+  return m_document.idForLevel(level);
+}
+
+AutomationHandlesPlan automationPlanHandles(ToonzScene& scene,
+                                            AutomationNames& names,
+                                            TStageObject& object,
+                                            const QJsonObject& params) {
+  const TStageObjectId id = object.getId();
+  if (id.isTable() || id.isCamera() || object.getPlasticSkeletonDeformation())
+    throw Error("unsupported_target",
+                "Handles are set on pegbars and non-Plastic columns only.");
+  if (!params.contains("handle") && !params.contains("parent_handle"))
+    invalid("Supply handle, parent_handle or both.");
+  requireUnlocked(scene, object);
+  AutomationHandlesPlan plan;
+  plan.frames = automationReportFrames(params);
+  plan.own    = object.getHandle();
+  plan.parent = object.getParentHandle();
+  if (params.contains("handle")) {
+    plan.own = handleString(params.value("handle").toObject());
+    requireOwnHandle(scene, names, object, plan.own);
+  }
+  if (params.contains("parent_handle")) {
+    plan.parent = handleString(params.value("parent_handle").toObject());
+    requireParentHandle(scene, names, object.getParent(), plan.parent);
+  }
+  object.getCenterAndOffset(plan.center, plan.offset);
+  plan.before        = automationPlacements(scene, object, plan.frames);
+  plan.ownChanged    = plan.own != object.getHandle();
+  plan.parentChanged = plan.parent != object.getParentHandle();
+  return plan;
+}
+
+QJsonObject automationHandlesResult(ToonzScene& scene, TStageObject& object,
+                                    const AutomationHandlesPlan& plan) {
+  QJsonObject result{
+      {"handle", automationHandleRecord(plan.own)},
+      {"parent_handle", automationHandleRecord(plan.parent)},
+      {"pivot_reset",
+       QJsonObject{{"occurred", plan.ownChanged && hookNumber(plan.own) != 0},
+                   {"previous_center", pointJson(plan.center)},
+                   {"previous_offset", pointJson(plan.offset)}}},
+      {"keys_rewritten", 0}};
+  insertAutomationWorldChanges(
+      result, plan.frames, plan.before,
+      automationPlacements(scene, object, plan.frames));
+  return result;
+}
+
+AutomationPivotPlan automationPlanPivot(ToonzScene& scene, TStageObject& object,
+                                        const QJsonObject& params,
+                                        const QString& scratch) {
+  if (!object.getId().isPegbar() && !object.getId().isColumn())
+    throw Error("unsupported_target", "Pivots are set on pegbars and columns.");
+  requireUnlocked(scene, object);
+  AutomationPivotPlan plan;
+  plan.frames      = automationReportFrames(params);
+  const auto input = params.value("center").toObject();
+  const TPointD wanted(input.value("x").toDouble(),
+                       input.value("y").toDouble());
+  object.getCenterAndOffset(plan.currentCenter, plan.currentOffset);
+  plan.center = canonicalPivot(scratch, {wanted, plan.currentOffset}).center;
+  plan.error  = std::hypot(plan.center.x - wanted.x, plan.center.y - wanted.y);
+  const double limit = params.value("max_coordinate_error_inch").toDouble();
+  if (plan.error > limit)
+    throw Error(
+        "invalid_params",
+        "Native pivot precision exceeds the caller's coordinate error limit.",
+        {{"max_input_error_inch", plan.error}, {"maximum", limit}});
+  plan.before        = automationPlacements(scene, object, plan.frames);
+  plan.changed       = plan.center != plan.currentCenter;
+  const auto policy  = params.value("policy").toObject();
+  plan.preserveWorld = policy.value("kind") == "preserve_world_at_frame";
+  plan.frame         = policy.value("frame").toInt();
+  return plan;
+}
+
+void automationApplyPivot(ToonzScene& scene, TStageObject& object,
+                          const AutomationPivotPlan& plan,
+                          const QString& scratch) {
+  if (plan.preserveWorld)
+    object.setCenter(
+        plan.frame,
+        plan.center + handlePosition(stageOf(scene), object.getId(),
+                                     object.getHandle(), plan.frame));
+  else
+    object.setCenterAndOffset(plan.center, plan.currentOffset);
+  Pivot moved;
+  object.getCenterAndOffset(moved.center, moved.offset);
+  const Pivot stored = canonicalPivot(scratch, moved);
+  object.setCenterAndOffset(stored.center, stored.offset);
+}
+
+QJsonObject automationPivotResult(ToonzScene& scene, TStageObject& object,
+                                  const AutomationPivotPlan& plan) {
+  Pivot stored;
+  object.getCenterAndOffset(stored.center, stored.offset);
+  QJsonObject result{{"unit", "inch"},
+                     {"center", pointJson(stored.center)},
+                     {"offset", pointJson(stored.offset)},
+                     {"max_input_error_inch", plan.error},
+                     {"keys_rewritten", 0}};
+  insertAutomationWorldChanges(
+      result, plan.frames, plan.before,
+      automationPlacements(scene, object, plan.frames));
+  return result;
 }
 
 QJsonObject automationHandleRecord(const std::string& handle) {

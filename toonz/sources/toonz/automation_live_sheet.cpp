@@ -188,6 +188,7 @@ QString firstDifference(const QJsonValue& left, const QJsonValue& right,
       if (a.at(index) != b.at(index))
         return firstDifference(a.at(index), b.at(index),
                                path + "[" + QString::number(index) + "]");
+    if (a.size() != b.size()) return path + ".length";
   }
   return path;
 }

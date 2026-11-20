@@ -84,10 +84,14 @@ int columnIndex(Document& document, TXshColumn* column) {
 }
 
 void requireEditable(Document& document, TStageObject* object) {
+  requireEditable(*document.scene, object);
+}
+
+void requireEditable(ToonzScene& scene, TStageObject* object) {
   bool locked = object->isLocked();
   if (object->getId().isColumn()) {
     TXshColumn* column =
-        document.scene->getXsheet()->getColumn(object->getId().getIndex());
+        scene.getXsheet()->getColumn(object->getId().getIndex());
     locked = locked || (column && column->isLocked());
   }
   if (locked) throw Error("locked", "Unlock the target before modifying it.");

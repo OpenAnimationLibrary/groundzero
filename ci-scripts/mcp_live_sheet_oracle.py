@@ -52,7 +52,15 @@ COLUMNS_TOOLS: tuple[str, ...] = (
 
 SETTINGS_TOOLS: tuple[str, ...] = ("live.scene.settings", "live.scene.output.set")
 
-OBJECTS_TOOLS: tuple[str, ...] = ()
+OBJECTS_TOOLS: tuple[str, ...] = (
+    "live.object.create",
+    "live.object.rename",
+    "live.object.parent",
+    "live.object.delete",
+    "live.object.group",
+    "live.object.pivot.set",
+    "live.object.handles.set",
+)
 
 CAMERA_TOOLS: tuple[str, ...] = ()
 

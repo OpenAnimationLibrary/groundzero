@@ -46,6 +46,7 @@ Document& getDocument(Context& context, const QJsonObject& params);
 TStageObjectTree* tree(Document& document);
 int columnIndex(Document& document, TXshColumn* column);
 void requireEditable(Document& document, TStageObject* object);
+void requireEditable(ToonzScene& scene, TStageObject* object);
 QJsonObject drawingId(const TFrameId& frame);
 TFrameId readDrawingId(const QJsonObject& params);
 

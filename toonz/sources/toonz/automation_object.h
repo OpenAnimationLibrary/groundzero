@@ -5,11 +5,19 @@
 #include <QJsonValue>
 #include <QString>
 
+#include <functional>
+#include <memory>
 #include <string>
+#include <vector>
 
+#include "tgeometry.h"
+
+class TDoubleParam;
 class TStageObject;
+class ToonzScene;
 
 namespace GroundzeroAutomation {
+class AutomationNames;
 class Context;
 struct Document;
 
@@ -35,35 +43,96 @@ QJsonValue executeObject(Context& context, const QString& method,
 // children policy does not cover.
 //
 // Args:
-//   document: Owner of the object.
+//   scene: Owner of the object.
+//   names: Names the objects a refusal lists.
 //   object: The pegbar, column object or camera about to be removed; its
 //   children move to its parent and keep their parent handles.
 // Throws:
 //   Error: has_dependents for pose entries that name the object, a pegbar
 //   child that would land under a column, or a child on a hook its new
 //   parent does not have; the lock refusal for a locked child.
+void automationRequireRemovable(ToonzScene& scene, AutomationNames& names,
+                                TStageObject& object);
+// The same check with a detached document's names.
 void automationRequireRemovable(Document& document, TStageObject& object);
+
+// object.delete's checks on a pegbar: kind, lock, children_policy and the
+// dependents scan. Changes nothing.
+void automationRequireDeletable(ToonzScene& scene, AutomationNames& names,
+                                TStageObject& object,
+                                const QJsonObject& params);
+
+// object.rename's checks: a pegbar or column, a valid name, unlocked.
+void automationRequireRenamable(ToonzScene& scene, TStageObject& object,
+                                const QString& name);
+
+// object.create's native step: the first free pegbar id, named `name`.
+TStageObject* automationCreatePegbar(ToonzScene& scene, const QString& name);
+
+// object.group's members in input order: each resolved, unique, not the table.
+std::vector<TStageObject*> automationGroupedObjects(
+    const QJsonArray& ids,
+    const std::function<TStageObject*(const QString&)>& resolve);
+
+// object.group's refusal of part of an existing schematic group.
+void automationRequireWholeGroups(ToonzScene& scene, AutomationNames& names,
+                                  const std::vector<TStageObject*>& objects);
+
+// The record object.group and object.groups return for one group.
+QJsonObject automationGroupRecord(ToonzScene& scene, AutomationNames& names,
+                                  int group);
 
 // Input schema of object.parent's optional world_policy.
 QJsonObject automationWorldPolicySchema();
 
-// Reparent an object under its preflighted parent and handle with the
-// requested placement_policy.
+// The world compensation of a preserve_world reparent, planned before any
+// change (automation_world.cpp).
+struct AutomationParentCompensation;
+
+// object.parent before the change: its checks, the parent handle, the
+// reported frames and, for preserve_world, the compensation.
+struct AutomationParentPlan final {
+  ToonzScene* scene    = nullptr;
+  TStageObject* object = nullptr;
+  TStageObject* parent = nullptr;
+  std::string handle;
+  bool world   = false;
+  bool changed = false;
+  std::vector<int> frames;
+  std::vector<TAffine> before;
+  std::shared_ptr<const AutomationParentCompensation> compensation;
+};
+
+// Check object.parent and plan it; changes nothing.
 //
 // Args:
-//   context: Marks the start of native mutation.
-//   document: Owner of both objects.
-//   object: The reparented child, already checked for cycles and depth.
+//   scene: Owner of both objects.
+//   names: Names the levels a refusal lists.
+//   object: The reparented child.
 //   parent: Its new parent.
-//   handle: The validated parent handle string on the new parent.
-//   params: object.parent arguments: placement_policy and world_policy.
-// Returns:
-//   world_preservation for preserve_world; empty for preserve_local.
+//   params: object.parent arguments: parent_handle, placement_policy,
+//   world_policy and report_frames.
 // Throws:
-//   Error: world_policy without preserve_world, or a world placement that
-//   cannot be kept exactly (with a bake proposal) or baked.
-QJsonObject automationApplyParent(Context& context, Document& document,
-                                  TStageObject& object, TStageObject& parent,
-                                  const std::string& handle,
-                                  const QJsonObject& params);
+//   Error: a locked object, an invalid parent, a cycle, depth, a parent
+//   handle the parent lacks, world_policy without preserve_world, or a world
+//   placement that cannot be kept exactly (with a bake proposal) or baked.
+AutomationParentPlan automationPlanParent(ToonzScene& scene,
+                                          AutomationNames& names,
+                                          TStageObject& object,
+                                          TStageObject& parent,
+                                          const QJsonObject& params);
+
+// The object's own curves the compensation rewrites; empty without one.
+std::vector<TDoubleParam*> automationParentCurves(
+    const AutomationParentPlan& plan);
+
+// The detached attach step: parent and parent handle.
+void automationAttachParent(const AutomationParentPlan& plan);
+
+// Rewrite the object's own curves as planned, after the attach.
+void automationCompensateParent(const AutomationParentPlan& plan);
+
+// world_preservation after the change (empty for preserve_local).
+// Throws native_error when a compensated world placement moved.
+QJsonObject automationVerifyParent(const AutomationParentPlan& plan);
 }  // namespace GroundzeroAutomation
