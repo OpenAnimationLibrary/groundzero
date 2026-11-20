@@ -375,12 +375,12 @@ def viewer_role_hiding_is_not_document_state(case: NativeAcceptance) -> None:
         case: A fresh native worker acceptance fixture.
     """
     tools = case.capabilities()["tools"]
-    # What a tool offers is its input. vector.inspect reports that hiding roles is editor view
-    # state (viewer_role_hiding), and brush.stroke's art_layer picks the role of new strokes;
-    # neither hides anything.
+    # What a tool offers is its name and input. vector.inspect reports that hiding roles is
+    # editor view state (viewer_role_hiding), and brush.stroke's art_layer picks the role of new
+    # strokes; neither hides anything.
     words = ("hidden_role", "role_hid", "show_art", "viewer_role")
     for tool in tools:
-        text = str(tool["inputSchema"]).lower()
+        text = (tool["name"] + str(tool["inputSchema"])).lower()
         case.assertFalse(any(word in text for word in words), tool["name"])
     listed = next(tool for tool in tools if tool["name"] == "vector.role.set")
     actions = listed["inputSchema"]["properties"]["action"]["enum"]
