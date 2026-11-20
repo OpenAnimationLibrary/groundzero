@@ -26,7 +26,12 @@ if TYPE_CHECKING:
 CLASSES = ("draft", "file", "job")
 DENIED = "grant-denied"
 # Schema patterns the generic sampler cannot satisfy with a one-character string.
-SAMPLES = {"studio_palette.inspect": {"path": "x.tpl"}}
+# Arguments a generated sample cannot give: a file path the tool admits, and a file revision
+# (not a document revision) that passes the adapter's schema check before the grant check.
+SAMPLES = {
+    "studio_palette.inspect": {"path": "x.tpl"},
+    "studio_palette.move": {"expected_revision": "sha256:" + "0" * 64},
+}
 
 
 def _catalog(case: NativeAcceptance) -> list[dict[str, Any]]:
@@ -40,7 +45,7 @@ def _arguments(tool: dict[str, Any], document: str, revision: str, operation: st
     arguments = {**sample({**schema, "required": required}), **fixed}
     targets = {"document_id": document, "expected_revision": revision, "operation_id": operation}
     for name, value in targets.items():
-        if name in schema["properties"]:
+        if name in schema["properties"] and name not in fixed:
             arguments[name] = value
     return arguments
 
@@ -162,6 +167,8 @@ def _toolsets(case: NativeAcceptance, worker: Worker) -> dict[str, dict[str, Any
 
 
 def _adapter_domains(case: NativeAcceptance, worker: Worker) -> None:
+    enabled = worker.call("toolsets.enable", {"names": ["audio"]})
+    case.assertNotIn("error", enabled, enabled)
     rows = _toolsets(case, worker)
     case.assertTrue(rows["audio"]["granted"] and rows["audio"]["enabled"], rows)
     case.assertFalse(rows["rigging"]["granted"] or rows["rigging"]["enabled"], rows)

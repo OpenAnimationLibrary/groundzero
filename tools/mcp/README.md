@@ -2817,14 +2817,17 @@ the adapter and the live editor bridge add the rest.
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`
-- `styles` toolset (5):
-  `palette.style.remap`, `palette.style.replace_type`, `palette.style.set_params`,
-  `palette.style_types`, `palette.texture_style.create`
-- `vector` toolset (15):
+- `styles` toolset (11):
+  `palette.gradient.set`, `palette.keys.copy`, `palette.keys.delete`, `palette.keys.retime`,
+  `palette.keys.set`, `palette.style.remap`, `palette.style.replace_type`,
+  `palette.style.sample`, `palette.style.set_params`, `palette.style_types`,
+  `palette.texture_style.create`
+- `vector` toolset (16):
   `vector.edit`, `vector.fill`, `vector.gap_tolerance.set`, `vector.group.create`,
   `vector.group.remove`, `vector.opacity.profile.set`, `vector.opacity.set`,
-  `vector.order.move`, `vector.regions`, `vector.role.set`, `vector.shape.add`,
-  `vector.stroke.edit`, `vector.strokes.copy`, `vector.text.create`, `vector.transform`
+  `vector.order.move`, `vector.region.isolate_style`, `vector.regions`, `vector.role.set`,
+  `vector.shape.add`, `vector.stroke.edit`, `vector.strokes.copy`, `vector.text.create`,
+  `vector.transform`
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:

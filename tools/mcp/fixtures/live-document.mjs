@@ -17,7 +17,8 @@ const BUILT_KEYS = [
   [10, 1],
 ];
 
-// A detached server whose workspace lies inside the granted folder.
+// A detached server whose workspace lies inside the granted folder. The hand-off uses only
+// core tools, and every toolset together lists more tools than a session may expose.
 async function detachedServer(context) {
   const workspace = join(context.root, "workspace");
   await mkdir(workspace);
@@ -34,7 +35,7 @@ async function detachedServer(context) {
       "--workspace",
       workspace,
       "--toolsets",
-      "all",
+      "core",
     ],
     env: { ...process.env },
     stderr: "inherit",

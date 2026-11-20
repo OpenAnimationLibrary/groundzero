@@ -726,12 +726,15 @@ def _read_arguments(tool: str, document: str, level: str) -> dict[str, Any]:
         arguments["drawing_id"] = DRAWING
     if tool == "vector.regions":
         arguments["query"] = "all"
+    if tool == "palette.style.sample":
+        arguments["style_ids"] = [1]
+        arguments["frames"] = [0]
     return arguments
 
 
 @acceptance_case(shared_worker=True)
 def drawing_reads_refuse_unknown_documents_and_levels(case: NativeAcceptance) -> None:
-    """The region, assistant, link and colour-model reads refuse what they cannot serve.
+    """The region, assistant, link, colour-model and sample reads refuse what they cannot serve.
 
     Args:
         case: A fresh native-worker acceptance fixture.
@@ -743,6 +746,7 @@ def drawing_reads_refuse_unknown_documents_and_levels(case: NativeAcceptance) ->
         "assistants.inspect",
         "palette.links",
         "palette.color_model.inspect",
+        "palette.style.sample",
     ):
         with case.subTest(tool=tool, refused="unknown document"):
             error = case.failure(
