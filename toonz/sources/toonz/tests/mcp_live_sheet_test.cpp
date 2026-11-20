@@ -105,8 +105,9 @@ void projectionKeepsTheDetachedInput() {
     require(properties.value("operation_id").toObject().contains("pattern"),
             "The live operation_id did not replace the detached one");
   }
-  require(Live::domainCatalog().size() == Live::sheetTools().size(),
-          "The domain catalog does not list exactly the sheet tools");
+  for (const Live::SheetTool& tool : Live::sheetTools())
+    require(Live::domainCatalog().contains(Live::sheetDescriptor(tool)),
+            "The domain catalog does not list a sheet tool");
 }
 
 void narrowingOnlyNarrows() {

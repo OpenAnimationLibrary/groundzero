@@ -34,6 +34,9 @@ QStringList coreToolNames(bool fileTools);
 QStringList domainToolNames();
 // Tools that read or write files inside granted roots (R-F1).
 bool isFileTool(const QString& method);
+// The live FX domain's descriptors (run by automation_live_fx.cpp), which
+// automation_live_domains.cpp registers with the other domains'.
+QJsonArray fxOperations();
 QJsonObject capabilities(const QString& mode, bool fileTools = false);
 QJsonObject liveError(const Error& error);
 // The bridge label and build identity this process presents to its peer.

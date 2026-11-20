@@ -916,7 +916,47 @@
    "toolset": "live",
    "writes": true
   },
-  "live.fx.set_scalar_value": {
+  "live.fx.connect": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
+  "live.fx.create": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
+  "live.fx.delete": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
+  "live.fx.disconnect": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
+  "live.fx.link.remove": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
+  "live.fx.output.select": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
+  "live.fx.parameter.set": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
+  "live.fx.parameter.set_key": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
+  "live.fx.terminal.set": {
    "origin": "live_bridge",
    "toolset": "live",
    "writes": true
@@ -1629,12 +1669,20 @@
    }
   },
   {
-   "id": "session.live_blur_edit",
-   "domain": "Session and capability discovery",
-   "outcome": "Change the qualified Blur scalar of an effect in the running editor as one undo step.",
+   "id": "fx.live_graph_edits",
+   "domain": "Effects",
+   "outcome": "Edit effect parameters and keys, wiring, terminal links, effects and the output choice in the running editor, each as one undo step equal to the detached FX tool.",
    "classification": "optional",
    "tools": [
-    "live.fx.set_scalar_value"
+    "live.fx.parameter.set",
+    "live.fx.parameter.set_key",
+    "live.fx.connect",
+    "live.fx.disconnect",
+    "live.fx.terminal.set",
+    "live.fx.create",
+    "live.fx.delete",
+    "live.fx.output.select",
+    "live.fx.link.remove"
    ],
    "requires": "an editor launched with live automation in edit mode",
    "disposition": {

@@ -42,7 +42,11 @@ NATIVE_SOURCE_DIR = "toonz/sources/toonz"
 # The live sheet slices list their tools in live-sheet-tools.ts, one list per slice.
 ADAPTER_TOOL_FILES = {
     "adapter": ("tools/mcp/src/toolsets.ts",),
-    "live_bridge": ("tools/mcp/src/live-protocol.ts", "tools/mcp/src/live-sheet-tools.ts"),
+    "live_bridge": (
+        "tools/mcp/src/live-protocol.ts",
+        "tools/mcp/src/live-sheet-tools.ts",
+        "tools/mcp/src/live-fx-tools.ts",
+    ),
 }
 PASSED_TEST = re.compile(r"^(test_\w+) \(\S+\) \.\.\. ok$", re.MULTILINE)
 

@@ -1,4 +1,5 @@
 import { WorkerError, isObject } from "#mcp/errors";
+import { LIVE_FX_TOOLS } from "#mcp/live-fx-tools";
 import { LIVE_SHEET_TOOLS } from "#mcp/live-sheet-tools";
 
 export const LIVE_REQUEST_BYTES = 64 * 1024;
@@ -9,7 +10,6 @@ export const LIVE_CORE_TOOLS = new Set([
   "live.status",
   "live.inspect",
   "live.stage.set_key_value",
-  "live.fx.set_scalar_value",
   "live.receipt",
   "live.capabilities",
 ]);
@@ -28,7 +28,7 @@ export const LIVE_FILE_TOOLS: readonly string[] = [
   "live.document.hash",
 ];
 /** The qualified tools of the live domains: each domain adds its own list here, once. */
-export const LIVE_DOMAIN_TOOLS: readonly string[] = [...LIVE_SHEET_TOOLS];
+export const LIVE_DOMAIN_TOOLS: readonly string[] = [...LIVE_SHEET_TOOLS, ...LIVE_FX_TOOLS];
 /** Every tool a live editor may advertise; the editor's catalog is a subset holding the core. */
 export const LIVE_TOOL_NAMES = new Set([
   ...LIVE_EDITOR_TOOLS,

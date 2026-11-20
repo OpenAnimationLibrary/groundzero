@@ -205,6 +205,8 @@ set(HEADERS
     automation_journal.h
     automation_fx_profile.h
     automation_fx_journal.h
+    automation_fx_parameter.h
+    automation_live_fx.h
     automation_path.h
     automation_audio.h
     automation_rig.h
@@ -417,6 +419,7 @@ set(SOURCES
     automation_live_settings.cpp
     automation_live_objects.cpp
     automation_live_camera.cpp
+    automation_live_fx.cpp
     automation_schema_check.cpp
     automation_live_security.cpp
     automation_live_security_posix.cpp
@@ -724,7 +727,13 @@ endif()
 set(OBJCSOURCES filebrowsermodel.cpp automation_activity.cpp)
 
 # Resource file(s)
-set(RESOURCES toonz.qrc automation_schemas.qrc)
+# The worker names new effects from the shipped FX string table, built in so
+# that it never reads the user's config folder.
+set(AUTOMATION_STRING_TABLE "${CMAKE_SOURCE_DIR}/../../stuff/config/current.txt")
+configure_file(automation_strings.qrc.in
+    "${CMAKE_CURRENT_BINARY_DIR}/automation_strings.qrc" @ONLY)
+set(RESOURCES toonz.qrc automation_schemas.qrc
+    "${CMAKE_CURRENT_BINARY_DIR}/automation_strings.qrc")
 
 if(BUILD_ENV_MSVC)
     set(RC_FILE toonz.rc)
@@ -1442,7 +1451,8 @@ if(BUILD_UI_PORT_TESTS)
         tests/mcp_live_panel_test.cpp tests/mcp_live_panel_test.h
         tests/mcp_live_document_test.cpp tests/mcp_live_document_test.h
         tests/mcp_live_lifecycle_test.cpp tests/mcp_live_lifecycle_test.h
-        tests/mcp_live_disabled_test.cpp tests/mcp_live_disabled_test.h)
+        tests/mcp_live_disabled_test.cpp tests/mcp_live_disabled_test.h
+        tests/mcp_live_fx_test.cpp tests/mcp_live_fx_test.h)
     target_sources(OpenToonz PRIVATE
         tests/mcp_live_sheet_fixture.cpp tests/mcp_live_sheet_fixture.h
         tests/mcp_live_sheet_test.cpp tests/mcp_live_sheet_test.h

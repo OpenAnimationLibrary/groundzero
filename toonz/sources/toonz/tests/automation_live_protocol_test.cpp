@@ -270,23 +270,50 @@ void documentToolNeedsRoot() {
           "live.document.save was not admitted with a granted folder");
 }
 
+// The live FX writes take the detached input without document_id and
+// expected_revision, plus the live write fields (R-T2); value is any JSON
+// value the handler checks against the parameter (AM-LF-2).
 void fxSchemas() {
   QJsonObject params = write(3).value("params").toObject();
-  for (const char* field : {"object_id", "channel", "frame"})
+  for (const char* field : {"object_id", "channel", "frame", "unit"})
     params.remove(field);
-  params.insert("fx_id", "fx_fixture");
-  params.insert("parameter", "value");
-  params.insert("unit", "fxLength_native");
-  params.insert("location", "default");
-  validateParams("live.fx.set_scalar_value", params);
-  params.insert("frame", 0);
-  expectError([&]() { validateParams("live.fx.set_scalar_value", params); },
+  params.insert("fx_id", operationId(70));
+  params.insert("parameter", "color");
+  for (const QJsonValue& value : {QJsonValue(1.5), QJsonValue(true),
+                                  QJsonValue(QJsonArray{1, 2, 3, 4})}) {
+    params.insert("value", value);
+    validateParams("live.fx.parameter.set", params);
+  }
+  expectError([&]() { validateParams("live.fx.parameter.set_key", params); },
               "invalid_params");
-  params.insert("location", "existing_key");
-  validateParams("live.fx.set_scalar_value", params);
+  params.insert("frame", 4);
+  validateParams("live.fx.parameter.set_key", params);
+  params.insert("frame", 1000000);
+  expectError([&]() { validateParams("live.fx.parameter.set_key", params); },
+              "invalid_params");
   params.remove("frame");
-  expectError([&]() { validateParams("live.fx.set_scalar_value", params); },
+  params.insert("fx_id", "fx_fixture");
+  expectError([&]() { validateParams("live.fx.parameter.set", params); },
               "invalid_params");
+  QJsonObject terminal = params;
+  for (const char* field : {"parameter", "value"}) terminal.remove(field);
+  terminal.insert("fx_id", operationId(70));
+  terminal.insert("enabled", 1);
+  expectError([&]() { validateParams("live.fx.terminal.set", terminal); },
+              "invalid_params");
+  terminal.insert("enabled", false);
+  validateParams("live.fx.terminal.set", terminal);
+  QJsonObject created = terminal;
+  created.remove("fx_id");
+  created.remove("enabled");
+  created.insert("type", "STD blur");
+  expectError([&]() { validateParams("live.fx.create", created); },
+              "invalid_params");
+  created.insert("type", "STD_blurFx");
+  validateParams("live.fx.create", created);
+  require(isWrite("live.fx.delete") && isWrite("live.fx.link.remove") &&
+              !isWrite("live.fx.set_scalar_value"),
+          "The live FX writes are not the catalog's FX tools");
 }
 
 void sharedReplay() {

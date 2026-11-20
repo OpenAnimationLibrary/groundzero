@@ -64,13 +64,6 @@ TDoubleParam* cameraPath() {
       ->getParam(TStageObject::T_Path);
 }
 
-TFx* namedFx(const std::wstring& name) {
-  auto* effects = sheet()->getFxDag()->getInternalFxs();
-  for (int index = 0; index < effects->getFxCount(); ++index)
-    if (effects->getFx(index)->getName() == name) return effects->getFx(index);
-  throw std::runtime_error("The live fixture Blur is missing");
-}
-
 struct History final {
   int count;
   int index;
@@ -134,12 +127,11 @@ public:
     return Live::inspectScene(*m_state, {{"scene_epoch", epoch}});
   }
 
-  QJsonObject target(const QString& field, const QString& id) {
+  QJsonObject target(const QString& id) {
     for (const QJsonValue& item :
          inspect().value("editable_targets").toArray()) {
       const QJsonObject target = item.toObject();
-      if (target.value(field) == id &&
-          (field != "object_id" || target.value("channel") == "x"))
+      if (target.value("object_id") == id && target.value("channel") == "x")
         return target;
     }
     throw std::runtime_error("The live fixture target is not editable");
@@ -148,38 +140,24 @@ public:
   QJsonObject camera() {
     for (const QJsonValue& item : inspect().value("stage_objects").toArray())
       if (item.toObject().value("kind") == "camera")
-        return target("object_id",
-                      item.toObject().value("object_id").toString());
+        return target(item.toObject().value("object_id").toString());
     throw std::runtime_error("The live fixture camera is missing");
-  }
-
-  QJsonObject blur() {
-    for (const QJsonValue& item : inspect().value("fx").toArray())
-      if (item.toObject().value("name") == "Live default blur")
-        return target("fx_id", item.toObject().value("fx_id").toString());
-    throw std::runtime_error("The live fixture Blur is not inspected");
   }
 
   QJsonObject edit(const QJsonObject& target, const QString& fingerprint,
                    double value) {
-    QJsonObject params{
-        {"instance_id", instance},
-        {"scene_epoch",
-         Live::refreshScene(*m_state).value("scene_epoch").toString()},
-        {"operation_id", operation(++m_operations)},
-        {"expected_fingerprint", fingerprint},
-        {"value", value},
-        {"unit", target.value("unit")}};
-    if (target.contains("object_id")) {
-      params.insert("object_id", target.value("object_id"));
-      params.insert("channel", "x");
-      params.insert("frame", 10);
-      return Live::editStage(*m_state, params);
-    }
-    params.insert("fx_id", target.value("fx_id"));
-    params.insert("parameter", "value");
-    params.insert("location", "default");
-    return Live::editFx(*m_state, params);
+    return Live::editStage(
+        *m_state,
+        {{"instance_id", instance},
+         {"scene_epoch",
+          Live::refreshScene(*m_state).value("scene_epoch").toString()},
+         {"operation_id", operation(++m_operations)},
+         {"expected_fingerprint", fingerprint},
+         {"value", value},
+         {"unit", target.value("unit")},
+         {"object_id", target.value("object_id")},
+         {"channel", "x"},
+         {"frame", 10}});
   }
 
   // Requires a stale_target refusal that changes no value and no history.
@@ -258,22 +236,6 @@ void unknownFingerprint() {
   const QString current    = target.value("expected_fingerprint").toString();
   requireReason(session.stale(target, QString(64, 'f'), cameraValue),
                 "content_changed", current);
-}
-
-void replacedTarget() {
-  Session session;
-  TFx* effect          = namedFx(L"Live default blur");
-  const auto blurValue = [effect]() {
-    return dynamic_cast<TDoubleParam*>(effect->getParams()->getParam("value"))
-        ->getDefaultValue();
-  };
-  const QJsonObject target = session.blur();
-  const QString before     = target.value("expected_fingerprint").toString();
-  effect->getParams()->unlink();
-  const QString current =
-      session.blur().value("expected_fingerprint").toString();
-  requireReason(session.stale(target, before, blurValue), "target_replaced",
-                current);
 }
 
 // A person's ordinary edit through the editor's own key command.
@@ -760,7 +722,6 @@ void named(const char* name, void (*test)()) {
 void runNativeLiveHistoryTests() {
   named("undoAndRedo", undoAndRedo);
   named("unknownFingerprint", unknownFingerprint);
-  named("replacedTarget", replacedTarget);
   named("ownedEntryLifecycle", ownedEntryLifecycle);
   named("markerOnlyWithNativeEntries", markerOnlyWithNativeEntries);
   named("noBlockForNoChange", noBlockForNoChange);

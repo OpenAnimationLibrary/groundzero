@@ -7,25 +7,15 @@ import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { blurParameters, fxDependencies, fxGraph, fxRefusals } from "#fixtures/live-fx";
 import { verifyLiveSecurity } from "#fixtures/live-security";
 import { sessionJourney } from "#fixtures/live-session";
 import { sheetJourney } from "#fixtures/live-sheet";
-import { LIVE_SHEET_TOOLS } from "#mcp/live-sheet-tools";
+import { liveEditorCatalog } from "#mcp/live-protocol";
 import { undoJourney } from "#fixtures/live-undo";
 
-const tools = [
-  ...LIVE_SHEET_TOOLS,
-  "live.capabilities",
-  "live.fx.set_scalar_value",
-  "live.history.redo",
-  "live.history.undo",
-  "live.inspect",
-  "live.receipt",
-  "live.session.get",
-  "live.session.set",
-  "live.stage.set_key_value",
-  "live.status",
-].sort();
+// The exact catalog of an editor with no granted folder.
+const tools = liveEditorCatalog(false);
 const pending = new Map();
 let sequence = 0;
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -148,34 +138,18 @@ function stage(snapshot, kind) {
   return target;
 }
 
-function blur(snapshot, name) {
-  const effect = snapshot.fx.find((item) => item.name === name);
-  assert(effect, `Missing native ${name}`);
-  const target = snapshot.editable_targets.find((item) => item.fx_id === effect.fx_id);
-  assert(target, `Missing editable native ${name}`);
-  return target;
-}
-
 function edit(snapshot, target, value) {
-  const request = {
+  return {
     instance_id: snapshot.instance_id,
     scene_epoch: snapshot.scene_epoch,
     operation_id: randomUUID(),
     expected_fingerprint: target.expected_fingerprint,
     value,
     unit: target.unit,
+    object_id: target.object_id,
+    channel: target.channel,
+    frame: 10,
   };
-  if (target.object_id) {
-    Object.assign(request, { object_id: target.object_id, channel: target.channel, frame: 10 });
-  } else {
-    Object.assign(request, {
-      fx_id: target.fx_id,
-      parameter: target.parameter,
-      location: target.location,
-    });
-    if (target.location === "existing_key") request.frame = 10;
-  }
-  return request;
 }
 
 function changed(result, before, after) {
@@ -273,41 +247,6 @@ async function redoPreservation(client, report, original, applied) {
   assert.equal(redone.history_index, applied.history_index);
 }
 
-async function effectJourney(client, report, name, value, nativeField) {
-  const snapshot = await inspect(client, report);
-  const target = blur(snapshot, name);
-  const before = (await phase("snapshot")).native;
-  const request = edit(snapshot, target, value);
-  const previous = target.location === "default" ? target.curve.default : 6;
-  changed(await success(client, target.tool, request, report), previous, value);
-  const after = (await phase("snapshot")).native;
-  assert.equal(after.history_count, before.history_count + 1);
-  const refreshed = blur(await inspect(client, report), name);
-  if (target.location === "existing_key") {
-    metadataPreserved(target.curve, refreshed.curve, 10, value);
-    assert.equal(after[nativeField].midpoint, (2 + value) / 2);
-  } else {
-    assert.equal(after[nativeField].default, value);
-    assert.deepEqual(refreshed.curve, { ...target.curve, default: value });
-  }
-  const undone = (await phase("human-undo")).native;
-  assert.deepEqual(undone[nativeField], before[nativeField]);
-  const fresh = await inspect(client, report);
-  const wrongLocation = edit(fresh, blur(fresh, name), value);
-  if (target.location === "default") {
-    wrongLocation.location = "existing_key";
-    wrongLocation.frame = 0;
-  } else {
-    wrongLocation.location = "default";
-    delete wrongLocation.frame;
-  }
-  await failure(client, target.tool, wrongLocation, "unsupported_target", report);
-  sameHistory(undone, (await phase("snapshot")).native);
-  const redone = (await phase("human-redo")).native;
-  assert.deepEqual(redone[nativeField], after[nativeField]);
-  assert.equal(redone.history_count, after.history_count);
-}
-
 async function staleHumanEdit(client, report) {
   const before = await inspect(client, report);
   const target = stage(before, "pegbar");
@@ -370,20 +309,13 @@ async function restrictionsPreserveRedo(client, report) {
 }
 
 async function dependencyChanges(client, report) {
-  let snapshot = await inspect(client, report);
+  const snapshot = await inspect(client, report);
   const camera = stage(snapshot, "camera");
   const previous = (await phase("snapshot")).native;
   const resized = (await phase("camera-size-edit")).native;
   sameHistory(previous, resized);
   assert.equal(resized.camera_width_in, previous.camera_width_in + 0.125);
   await failure(client, camera.tool, edit(snapshot, camera, 4), "stale_target", report);
-  snapshot = await inspect(client, report);
-  const target = blur(snapshot, "Live default blur");
-  const mutated = (await phase("fx-suppressed-edit")).native;
-  sameHistory(resized, mutated);
-  assert.equal(mutated.blur.default, resized.blur.default + 0.5);
-  await failure(client, target.tool, edit(snapshot, target, 5), "stale_target", report);
-  assert.deepEqual((await phase("snapshot")).native, mutated);
 }
 
 async function excludedArtwork(client, report) {
@@ -402,19 +334,6 @@ async function excludedArtwork(client, report) {
     "Excluded artwork content was incorrectly represented as a target dependency",
   );
   assert.equal(after.consistency, "qualified_target_dependencies_v1");
-}
-
-async function replacedParameter(client, report) {
-  const snapshot = await inspect(client, report);
-  const target = blur(snapshot, "Live default blur");
-  const before = (await phase("snapshot")).native;
-  const replaced = (await phase("fx-parameter-replace")).native;
-  assert.deepEqual(replaced, before, "Equal-value parameter replacement changed native values");
-  await failure(client, target.tool, edit(snapshot, target, 6), "stale_target", report);
-  const fresh = blur(await inspect(client, report), "Live default blur");
-  assert.deepEqual(fresh.curve, target.curve);
-  assert.notEqual(fresh.expected_fingerprint, target.expected_fingerprint);
-  assert.deepEqual((await phase("snapshot")).native, before);
 }
 
 async function membershipRetirement(client, report, name, choose) {
@@ -516,19 +435,17 @@ async function journey(context, report, slots) {
   await undoJourney(journeyHelpers(report), first, second);
   await sessionJourney(journeyHelpers(report), first, second);
   await stageJourney(first, second, report);
-  await effectJourney(second, report, "Live default blur", 4, "blur");
-  await effectJourney(second, report, "Live keyed blur", 8, "keyed_blur");
+  await blurParameters(journeyHelpers(report), second);
   await restrictionsPreserveRedo(second, report);
   await staleHumanEdit(second, report);
   await dependencyChanges(second, report);
-  await replacedParameter(second, report);
+  await fxDependencies(journeyHelpers(report), second);
+  await fxGraph(journeyHelpers(report), second);
   await excludedArtwork(second, report);
   await membershipRetirement(second, report, "peg-reinsert", (snapshot) =>
     stage(snapshot, "pegbar"),
   );
-  await membershipRetirement(second, report, "fx-reinsert", (snapshot) =>
-    blur(snapshot, "Live default blur"),
-  );
+  await fxRefusals(journeyHelpers(report), second);
   // The stage journey closed the first client; the domain journeys run with two again.
   const partner = await connect(context, "domains");
   slots.push(partner);

@@ -36,6 +36,7 @@
 #include "toonz/preferences.h"
 #include "toonz/studiopalette.h"
 #include "toonz/toonzfolders.h"
+#include "tw/stringtable.h"
 
 #include <QAbstractEventDispatcher>
 #include <QApplication>
@@ -538,6 +539,26 @@ QString createRuntimeDirectory(const QString& workspace) {
   return path;
 }
 
+// FxDag::assignUniqueId names a new effect from the FX string table, which
+// the editor reads from its config folder ("Glow02"). The worker's config
+// folder is its private runtime, so it gets the table built into this
+// program, loaded by the same native code; without it every new effect would
+// be named after its type ("STDglowFx02"). The table has no per-language
+// copy: the editor's effect names do not depend on its language.
+void installStringTable() {
+  const QString target = (TEnv::getConfigDir() + "current.txt").getQString();
+  if (!QFile::copy(":/automation/current.txt", target) ||
+      !QFile::setPermissions(target,
+                             QFileDevice::ReadOwner | QFileDevice::WriteOwner))
+    throw Error("io_error",
+                "Could not install the FX string table in the worker "
+                "runtime: " +
+                    target);
+  if (!TStringTable::instance()->getItem("STD_glowFx"))
+    throw Error("io_error",
+                "The worker's FX string table did not load: " + target);
+}
+
 void initializeNative(const QString& runtime, const char* executable,
                       const Options& options) {
   QSettings::setDefaultFormat(QSettings::IniFormat);
@@ -556,6 +577,7 @@ void initializeNative(const QString& runtime, const char* executable,
                   "Could not initialize a native worker directory.");
     TEnv::setArgPathValue("TOONZ" + entry.first, path.toStdString());
   }
+  installStringTable();
   StudioPalette::enable(false);
   Preferences::instance()->setValue(projectRoot, 8, false);
   Preferences::instance()->setValue(autosaveEnabled, false, false);

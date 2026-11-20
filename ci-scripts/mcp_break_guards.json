@@ -2277,5 +2277,136 @@
    }
   ],
   "native": true
+ },
+ {
+  "id": "live-fx-connect-keeps-terminal",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "    if (restore) {",
+  "replace": "    if (false) {",
+  "why": "A live connect from a source whose only output was its Xsheet link keeps that link, as fx.connect does (D-LF-3).",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-silent-refusal",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "    routes.requireApplied(wiring.port->getFx() == wiring.source);",
+  "replace": "    routes.requireApplied(true);",
+  "why": "A connect route that changes nothing is a native_error silent_refusal, never a success (D-LF-17).",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-delete-no-bridge",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "      if (!links.empty()) {",
+  "replace": "      if (false) {",
+  "why": "A live delete removes the input links first so the editor bridges no consumer, as fx.delete does (D-LF-3).",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-document-fresh",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "  requireDocumentFresh(state, params);\n}",
+  "replace": "}",
+  "why": "Every live FX write refuses a stale document fingerprint before any change (R-S1, R-S2).",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-current-output",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "  if (rootSheet(state)->getFxDag()->getCurrentOutputFx() == fx.getPointer())",
+  "replace": "  if (false)",
+  "why": "Deleting the current output is refused: undo does not make it current again (D-LF-11, P-LF-3).",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-profile-v2",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "structuralFx(fx, native, graph) || fxTypeAdmitted(native);",
+  "replace": "structuralFx(fx, native, graph);",
+  "why": "Live inspection admits the shared detached FX profile (AM-LF-3); with six types the profile cases are refused.",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-root-sheet-handle",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "  TXsheetHandle* sheet() { return m_handles->sheet(); }",
+  "replace": "  TXsheetHandle* sheet() { return TApp::instance()->getCurrentXsheet(); }",
+  "why": "TFxCommand undos read the sheet through the handle at undo time; a root-bound handle keeps an agent entry on the root sheet while the person is in a sub-xsheet (D-LF-6, P-LF-2).",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-oracle-address-order",
+  "file": "ci-scripts/mcp_live_fx_oracle.py",
+  "find": "    blocks = sorted(re.findall(r\"<fxnode>.*?</fxnode>\", match.group(1)))",
+  "replace": "    blocks = re.findall(r\"<fxnode>.*?</fxnode>\", match.group(1))",
+  "why": "The oracle compares FX graphs independent of the native writer's heap-address order of internal effects (BUGS E28).",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_live_fx_oracle.py"
+   }
+  ]
+ },
+ {
+  "id": "native-worker-fx-string-table",
+  "file": "toonz/sources/toonz/automation.cpp",
+  "find": "  installStringTable();\n",
+  "replace": "",
+  "why": "The worker loads the shipped FX string table, so a new effect gets the editor's fxId and default name (Glow01, not STDglowFx01; BUGS M12).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_new_effects_take_the_editors_default_names"
+    ]
+   },
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
  }
 ]

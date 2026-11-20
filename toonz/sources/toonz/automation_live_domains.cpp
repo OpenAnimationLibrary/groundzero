@@ -1,5 +1,6 @@
 #include "automation_live_domains.h"
 
+#include "automation_live_fx.h"
 #include "automation_live_protocol.h"
 #include "automation_live_sheet.h"
 
@@ -19,6 +20,7 @@ const QJsonArray& domainCatalog() {
     QJsonArray result;
     for (const SheetTool& tool : sheetTools())
       result.append(sheetDescriptor(tool));
+    for (const QJsonValue& tool : fxOperations()) result.append(tool);
     return result;
   }();
   return catalog;
@@ -32,6 +34,8 @@ bool isDomainTool(const QString& method) {
 
 QJsonObject runDomainTool(SceneState& state, const QString& method,
                           const QJsonObject& params) {
+  if (method.startsWith("live.fx."))
+    return runFxTool(state, method, params);
   return runSheetTool(state, method, params);
 }
 
