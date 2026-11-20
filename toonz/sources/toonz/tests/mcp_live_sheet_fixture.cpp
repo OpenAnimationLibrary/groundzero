@@ -1,11 +1,17 @@
 #include "tests/mcp_live_sheet_fixture.h"
 
+#include <QAction>
+#include <QApplication>
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGraphicsView>
 #include <QJsonDocument>
+#include <QMainWindow>
+#include <QMouseEvent>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <utility>
@@ -14,10 +20,12 @@
 #include "automation_live.h"
 #include "automation_live_core.h"
 #include "automation_live_domains.h"
+#include "menubarcommandids.h"
 #include "tapp.h"
 #include "tundo.h"
 #include "tvectorimage.h"
 #include "toonz/levelset.h"
+#include "toonz/tfxhandle.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tscenehandle.h"
 #include "toonz/tstageobject.h"
@@ -27,6 +35,10 @@
 #include "toonz/txshleveltypes.h"
 #include "toonz/txsheethandle.h"
 #include "toonz/txshsimplelevel.h"
+#include "toonzqt/fxschematicnode.h"
+#include "toonzqt/fxtypes.h"
+#include "toonzqt/menubarcommand.h"
+#include "toonzqt/schematicviewer.h"
 
 namespace LiveSheetTest {
 namespace {
@@ -298,6 +310,126 @@ void oneEntryThreeWays(Session& session, const ThreeWayCase& edit) {
   require(editor == after,
           "The editor's route and the live tool saved different scenes");
   oracle.finish(edit.tool, edit.detached);
+}
+
+// ------------------------------------------------------------ FX gestures
+
+namespace {
+
+QWidget* visibleNamed(const char* className) {
+  for (QWidget* widget : QApplication::allWidgets())
+    if (widget->isVisible() && widget->inherits(className)) return widget;
+  return nullptr;
+}
+
+// The panel of a window command, opened when it is not shown.
+QWidget* shown(const char* className, const char* command) {
+  if (QWidget* widget = visibleNamed(className)) return widget;
+  QAction* action = CommandManager::instance()->getAction(command, false);
+  require(action, "A native window command is missing");
+  action->trigger();
+  QApplication::processEvents();
+  QWidget* widget = visibleNamed(className);
+  require(widget, "A native panel did not open");
+  return widget;
+}
+
+void mouse(QWidget* widget, QEvent::Type type, const QPoint& at) {
+  const Qt::MouseButtons held =
+      type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton;
+  QMouseEvent event(type, at, widget->mapToGlobal(at), Qt::LeftButton, held,
+                    Qt::NoModifier);
+  QApplication::sendEvent(widget, &event);
+}
+
+std::function<void()> pressAt(QWidget* widget, const QPoint& at) {
+  mouse(widget, QEvent::MouseButtonPress, at);
+  return [target = QPointer<QWidget>(widget), at]() {
+    if (target) mouse(target, QEvent::MouseButtonRelease, at);
+  };
+}
+
+// The FX Schematic on the current scene, and its node of fx.
+FxSchematicNode* schematicNode(TFx* fx, QGraphicsView*& view) {
+  auto* viewer = qobject_cast<SchematicViewer*>(
+      shown("SchematicViewer", MI_OpenSchematic));
+  require(viewer, "The schematic viewer is not the editor's");
+  viewer->setStageSchematicViewed(false);
+  TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
+  QApplication::processEvents();
+  view = qobject_cast<QGraphicsView*>(visibleNamed("SchematicSceneViewer"));
+  require(view && view->scene(), "No visible FX schematic");
+  for (QGraphicsItem* item : view->scene()->items()) {
+    auto* node = dynamic_cast<FxSchematicNode*>(item);
+    if (node && node->getFx() == fx) {
+      view->centerOn(node);
+      return node;
+    }
+  }
+  throw std::runtime_error("The FX schematic shows no node of the effect");
+}
+
+std::function<void()> pressNode(TFx* fx) {
+  QGraphicsView* view   = nullptr;
+  FxSchematicNode* node = schematicNode(fx, view);
+  const QPointF corner  = node->sceneBoundingRect().topLeft() + QPointF(3, 3);
+  auto release          = pressAt(view->viewport(), view->mapFromScene(corner));
+  if (view->scene()->mouseGrabberItem() == node) return release;
+  release();
+  throw std::runtime_error("The FX schematic node did not take the press");
+}
+
+// A press on the output port starts the schematic's ghost link.
+std::function<void()> pressPort(TFx* fx) {
+  QGraphicsView* view   = nullptr;
+  FxSchematicPort* port = schematicNode(fx, view)->getOutputPort();
+  require(port && port->getType() == eFxOutputPort,
+          "The FX schematic node has no output port");
+  const QPointF center = port->sceneBoundingRect().center();
+  auto release         = pressAt(view->viewport(), view->mapFromScene(center));
+  if (view->scene()->mouseGrabberItem() == port) return release;
+  release();
+  throw std::runtime_error("The FX schematic port did not take the press");
+}
+
+// A press on the first value roller FX Settings shows for fx: the start of
+// a slider drag, which moves nothing by itself.
+std::function<void()> pressSettingsSlider(TFx* fx) {
+  QWidget* settings = shown("FxSettings", MI_FxParamEditor);
+  TApp::instance()->getCurrentFx()->setFx(fx);
+  QApplication::processEvents();
+  for (QWidget* roller : settings->findChildren<QWidget*>())
+    if (roller->isVisible() && roller->isEnabled() &&
+        roller->inherits("DVGui::RollerField"))
+      return pressAt(roller, roller->rect().center());
+  throw std::runtime_error("FX Settings shows no slider of the effect");
+}
+
+std::function<void()> pressFunctionSheet(TFx*) {
+  QWidget* viewer = shown("FunctionViewer", MI_OpenFunctionEditor);
+  if (!visibleNamed("FunctionSheetCellViewer")) {
+    QMetaObject::invokeMethod(viewer, "toggleMode");
+    QApplication::processEvents();
+  }
+  QWidget* cells = visibleNamed("FunctionSheetCellViewer");
+  require(cells, "The function spreadsheet is not shown");
+  return pressAt(cells, cells->rect().center());
+}
+
+}  // namespace
+
+std::vector<FxGesture> fxGestures() {
+  return {{"schematic_node_drag", "fx_schematic_drag", pressNode},
+          {"schematic_link_drag", "fx_schematic_drag", pressPort},
+          {"settings_slider_drag", "fx_settings_drag", pressSettingsSlider},
+          {"function_sheet_drag", "function_editor_drag", pressFunctionSheet}};
+}
+
+void closeFxGesturePanels() {
+  QWidget* main = TApp::instance()->getMainWindow();
+  for (const char* name : {"SchematicViewer", "FxSettings", "FunctionViewer"})
+    if (QWidget* widget = visibleNamed(name))
+      if (widget->window() != main) widget->window()->close();
 }
 
 }  // namespace LiveSheetTest

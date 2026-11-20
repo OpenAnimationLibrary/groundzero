@@ -9,7 +9,9 @@
 
 #include <functional>
 #include <memory>
+#include <vector>
 
+class TFx;
 class TXsheet;
 class TXshSimpleLevel;
 class ToonzScene;
@@ -104,5 +106,20 @@ struct ThreeWayCase final {
 // editor's route saves the same scene; the case is written for
 // ci-scripts/mcp_live_sheet_oracle.py, which adds the detached route.
 void oneEntryThreeWays(Session& session, const ThreeWayCase& edit);
+
+// A gesture the person holds in the editor's own widgets. press() opens the
+// widget on the current scene, presses on what shows `fx` and returns the
+// release; `reason` is the busy reason the live FX contract names for it.
+struct FxGesture final {
+  QString name;
+  QString reason;
+  std::function<std::function<void()>(TFx* fx)> press;
+};
+
+// The gestures of R-O3 and D-LF-16: an FX Schematic node drag and link drag,
+// an FX Settings slider press and a function spreadsheet press.
+std::vector<FxGesture> fxGestures();
+// Closes the floating panels the gestures opened.
+void closeFxGesturePanels();
 
 }  // namespace LiveSheetTest

@@ -2526,8 +2526,8 @@
  {
   "id": "live-curves-function-sheet-drag",
   "file": "toonz/sources/toonz/automation_live_curves.cpp",
-  "find": "  if (functionSheetPresses && functionSheetPresses->held())",
-  "replace": "  if (functionSheetPresses && false)",
+  "find": "  if (heldPanelPress() == \"function_editor_drag\")",
+  "replace": "  if (false)",
   "why": "A live curve edit waits while the person drags in the function spreadsheet, whose drag tools hold KeyframeSetters with no undo block.",
   "tests": [
    {
@@ -2799,6 +2799,56 @@
     "kind": "live",
     "names": [
      "projectSwitchPolicies"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-busy-gestures",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "  requireFxNotBusy();\n  requireDocumentFresh(state, params);",
+  "replace": "  requireDocumentFresh(state, params);",
+  "why": "Every live FX write waits as gui_busy, with the reason named, while the person holds a schematic node or link drag, an FX Settings slider or a function spreadsheet press (R-O3, D-LF-16).",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-curves-fx-busy-gestures",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "  requireFxNotBusy();\n  return prepareEffect(state, params, tool);",
+  "replace": "  return prepareEffect(state, params, tool);",
+  "why": "A live key tool on an effect channel waits for the FX gestures with the live FX tools' reasons (R-O3, D-LS-22).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "busyGestures"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-settings-press-tracked",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "      if (parent->inherits(\"FxSettings\")) return \"fx_settings_drag\";\n",
+  "replace": "",
+  "why": "A press held inside FX Settings is the busy reason fx_settings_drag: a slider there writes its parameter while it moves, with no undo block the core could see.",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   },
+   {
+    "kind": "live",
+    "names": [
+     "busyGestures"
     ]
    }
   ],

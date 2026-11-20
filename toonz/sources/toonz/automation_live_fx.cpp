@@ -7,6 +7,7 @@
 #include "automation_live_core.h"
 #include "automation_live_history.h"
 #include "automation_live_protocol.h"
+#include "automation_live_sheet.h"
 
 #include "historytypes.h"
 #include "tapp.h"
@@ -82,30 +83,6 @@ bool schematicDrag(const QWidget* widget) {
   return view && view->scene() && view->scene()->mouseGrabberItem();
 }
 
-bool settingsDrag(const QWidget* widget) {
-  return QApplication::mouseButtons() != Qt::NoButton && widget->isVisible() &&
-         widget->inherits("FxSettings") && widget->underMouse();
-}
-
-// A schematic node or link drag and a held button in FX Settings refuse.
-// A Function Editor drag holds an open undo block, which the core refuses
-// as native_history.
-void requireNotBusy() {
-  QStringList reasons;
-  for (QWidget* widget : QApplication::allWidgets()) {
-    if (!reasons.contains("fx_schematic_drag") && schematicDrag(widget))
-      reasons.append("fx_schematic_drag");
-    if (!reasons.contains("fx_settings_drag") && settingsDrag(widget))
-      reasons.append("fx_settings_drag");
-  }
-  if (reasons.isEmpty()) return;
-  reasons.sort();
-  throw Error("gui_busy",
-              "The person is dragging in the FX Schematic or FX Settings. "
-              "Reinspect after the gesture ends.",
-              {{"reasons", QJsonArray::fromStringList(reasons)}});
-}
-
 // --- Graph membership and names --------------------------------------------
 
 std::set<TFx*> members(TXsheet* sheet) {
@@ -139,7 +116,7 @@ void admit(SceneState& state, const QJsonObject& params) {
   requireWritable(state, params);
   for (const char* field : {"fx_id", "source_fx_id"})
     if (params.contains(field)) memberFx(state, params, field);
-  requireNotBusy();
+  requireFxNotBusy();
   requireDocumentFresh(state, params);
 }
 
@@ -970,6 +947,27 @@ QJsonObject fxSnapshotFields(SceneState& state, TFx* fx) {
 TFx* fxLinkedGroupFirst(SceneState& state, TFx* fx) {
   const auto ring = automationFxRingInSheetOrder(rootSheet(state), fx);
   return ring.empty() ? nullptr : ring.front();
+}
+
+// A schematic node or link drag is the scene's mouse grabber; a press held
+// in FX Settings or the function spreadsheet is heldPanelPress(). A function
+// curve drag holds an open undo block, which the core refuses as
+// native_history.
+void requireFxNotBusy() {
+  QStringList reasons;
+  const QString press = heldPanelPress();
+  if (!press.isEmpty()) reasons.append(press);
+  for (QWidget* widget : QApplication::allWidgets())
+    if (schematicDrag(widget)) {
+      reasons.append("fx_schematic_drag");
+      break;
+    }
+  if (reasons.isEmpty()) return;
+  reasons.sort();
+  throw Error("gui_busy",
+              "The person is dragging in the FX Schematic, FX Settings or "
+              "the function spreadsheet. Reinspect after the gesture ends.",
+              {{"reasons", QJsonArray::fromStringList(reasons)}});
 }
 
 TFx* liveGraphFx(SceneState& state, const QJsonObject& params,

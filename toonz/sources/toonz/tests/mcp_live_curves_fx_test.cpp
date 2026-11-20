@@ -896,6 +896,50 @@ void receiptIsBounded() {
           "A long effect curve's result was not a bounded receipt");
 }
 
+// R-O3 on an effect channel: each key tool waits for the FX gestures (a
+// schematic node or link drag, an FX Settings slider, a function spreadsheet
+// press) with the live FX tools' reasons, and passes once the gesture ends.
+QString refusedWhileHeld(const LiveSheetTest::FxGesture& gesture,
+                         const Case& edit) {
+  buildEffectScene();
+  LiveSheetTest::Session session;
+  const QString tool                  = "live." + edit.tool;
+  const std::function<void()> release = gesture.press(findFx(glowName));
+  const QJsonObject params =
+      session.params(target(handleOf(session, glowName), edit.fields));
+  const LiveSheetTest::History before = LiveSheetTest::history();
+  QString detail                      = "admitted";
+  try {
+    Live::runDomainTool(session.state(), tool, params);
+  } catch (const Error& error) {
+    detail =
+        error.code + ":" +
+        error.details.value("reasons").toVariant().toStringList().join(",");
+  }
+  const bool unchanged = LiveSheetTest::history() == before;
+  release();
+  if (detail != "gui_busy:" + gesture.reason || !unchanged)
+    throw std::runtime_error((tool + " on an effect channel during " +
+                              gesture.name + " was not refused as " +
+                              gesture.reason + ": " + detail)
+                                 .toStdString());
+  session.write(tool, target(handleOf(session, glowName), edit.fields));
+  return detail;
+}
+
+void busyGestures() {
+  QJsonObject seen;
+  for (const LiveSheetTest::FxGesture& gesture : LiveSheetTest::fxGestures()) {
+    QJsonObject tools;
+    for (const Case& edit : cases())
+      tools[edit.tool] = refusedWhileHeld(gesture, edit);
+    seen[gesture.name] = tools;
+  }
+  LiveSheetTest::closeFxGesturePanels();
+  TApp::instance()->getCurrentFx()->setFx(nullptr);
+  probes["busy_gestures"] = seen;
+}
+
 void writeProbes() {
   std::cout
       << "mcp-live-curves-fx: "
@@ -931,6 +975,8 @@ void runNativeLiveCurvesFxTests() {
   buildEffectScene();
   profileRefused();
   lockedMemberColumn();
+  busyGestures();
+  buildEffectScene();
   writeProbes();
   std::cout << "mcp-live-curves-fx-native: PASS" << std::endl;
 }

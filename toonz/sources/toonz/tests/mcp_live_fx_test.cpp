@@ -1,5 +1,6 @@
 #include "tests/mcp_live_fx_test.h"
 
+#include <QApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -20,12 +21,14 @@
 #include "automation_fx_profile.h"
 #include "automation_live.h"
 #include "automation_live_core.h"
+#include "automation_live_domains.h"
 #include "automation_live_fx.h"
 #include "automation_live_history.h"
 #include "nativeuiintegrationtest.h"
 #include "tapp.h"
 #include "tconst.h"
 #include "tdoubleparam.h"
+#include "tests/mcp_live_sheet_fixture.h"
 #include "tfx.h"
 #include "tparamcontainer.h"
 #include "tundo.h"
@@ -843,6 +846,70 @@ QJsonObject keyIgnoresPreferences() {
 
 // --- Probes ----------------------------------------------------------------
 
+// One oracle case of every advertised live FX write.
+std::vector<Case> onePerTool() {
+  std::vector<Case> result;
+  std::set<QString> seen;
+  for (const auto& cases :
+       {parameterCases(), wiringCases(), graphCases(), profileCases()})
+    for (const Case& entry : cases)
+      if (seen.insert(entry.method).second) result.push_back(entry);
+  for (const QJsonValue& tool : Live::domainCatalog()) {
+    const QString name = tool.toObject().value("name").toString();
+    require(!name.startsWith("live.fx.") || seen.count(name),
+            name + " has no busy case");
+  }
+  return result;
+}
+
+// The reasons of the refusal of entry's write while the gesture is held;
+// the same write passes once it is released.
+QJsonValue refusedWhileHeld(const LiveSheetTest::FxGesture& gesture,
+                            const Case& entry) {
+  // The open FX Schematic places the new nodes when the sheet notifies.
+  buildFixture([&entry]() {
+    if (entry.extra) entry.extra();
+    TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
+    QApplication::processEvents();
+  });
+  Session session;
+  const QJsonObject params            = session.params(entry.fields(session));
+  const std::function<void()> release = gesture.press(findFx(L"Blur"));
+  QString failure;
+  QJsonValue reasons;
+  try {
+    const Error error = session.refused(entry.method, params);
+    reasons           = error.details.value("reasons");
+    if (error.code != "gui_busy") failure = error.code + ": " + error.message;
+  } catch (const std::exception& error) {
+    failure = QString::fromUtf8(error.what());
+  }
+  release();
+  const QString what = entry.method + " during " + gesture.name;
+  require(failure.isEmpty(), what + " was not gui_busy: " + failure);
+  require(reasons == QJsonArray{gesture.reason},
+          what + " did not name " + gesture.reason);
+  session.run(entry.method, session.params(entry.fields(session)));
+  return reasons;
+}
+
+// R-O3, D-LF-16: every live FX write waits for a schematic node or link
+// drag, an FX Settings slider and a function spreadsheet press, changing
+// nothing while the person holds one.
+QJsonObject busyGestures() {
+  QJsonObject seen;
+  for (const LiveSheetTest::FxGesture& gesture : LiveSheetTest::fxGestures()) {
+    progress("busy " + gesture.name);
+    QJsonObject tools;
+    for (const Case& entry : onePerTool())
+      tools[entry.method] = refusedWhileHeld(gesture, entry);
+    seen[gesture.name] = tools;
+  }
+  LiveSheetTest::closeFxGesturePanels();
+  TApp::instance()->getCurrentFx()->setFx(nullptr);
+  return {{"case", "busy_gestures"}, {"refused", seen}};
+}
+
 struct SubSheet final {
   int column        = 0;
   ChildStack* stack = nullptr;
@@ -939,7 +1006,7 @@ QJsonObject run() {
   for (const auto& proof :
        {noChange, staleAfterPersonEdit, lockedCurve, lockedColumn,
         silentRefusal, secondRouteThrows, agentUndo, sceneSwitch, targetDeleted,
-        outputRefusals, generatorUnlink, keyIgnoresPreferences}) {
+        outputRefusals, generatorUnlink, keyIgnoresPreferences, busyGestures}) {
     progress(QString("proof %1").arg(++index));
     proofs.append(proof());
   }

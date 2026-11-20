@@ -134,6 +134,10 @@ void admitSheetWrite(SceneState& state, const QStringList& busyReasons,
 QStringList sheetBusyReasons(const QStringList& wanted);
 // Every reason sheetBusyReasons() knows.
 QStringList sheetBusyReasonNames();
+// The reason of a mouse press the person holds where a drag keeps no public
+// state: function_editor_drag in the function spreadsheet, fx_settings_drag
+// in FX Settings; empty when no such press is held. GUI thread.
+QString heldPanelPress();
 
 // Admit and run one sheet tool, then add the common result fields (R-T3):
 // changed, undo_entry_added, before_fingerprint, after_fingerprint,

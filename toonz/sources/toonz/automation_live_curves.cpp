@@ -78,57 +78,70 @@ constexpr unsigned EffectSignals = XsheetChanged | SceneDirty | FxChanged;
 constexpr int CommonReceiptBytes = 900;
 const QString Domain            = "curves";
 
-// ------------------------------------------------- function_editor_drag
+// ------------------------------- function_editor_drag, fx_settings_drag
 
-// A press on a function spreadsheet panel until its release. The function
-// sheet's drag tools keep KeyframeSetters open on the curves they drag, with
-// no undo block and no public state, so the core's native_history does not
-// see them; an application event filter does.
-class FunctionSheetPresses final : public QObject {
+// A press on a function spreadsheet panel or inside FX Settings until its
+// release. The function sheet's drag tools keep KeyframeSetters open on the
+// curves they drag and an FX Settings slider writes its parameter while it
+// moves, both with no undo block and no public state, so the core's
+// native_history does not see them; an application event filter does.
+class PanelPresses final : public QObject {
 public:
-  bool held() const { return m_pressed && m_pressed->isVisible(); }
+  QString held() const {
+    return m_pressed && m_pressed->isVisible() ? m_reason : QString();
+  }
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override {
     const QEvent::Type type = event->type();
-    if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonRelease)
-      return false;
-    auto* widget = qobject_cast<QWidget*>(watched);
-    if (!widget || !inFunctionSheet(widget)) return false;
     if (type == QEvent::MouseButtonPress)
-      m_pressed = widget;
-    else if (static_cast<QMouseEvent*>(event)->buttons() == Qt::NoButton)
+      pressed(qobject_cast<QWidget*>(watched));
+    // A release no widget saw (a drop, a popup) ends with the next move.
+    else if ((type == QEvent::MouseButtonRelease ||
+              type == QEvent::MouseMove) &&
+             static_cast<QMouseEvent*>(event)->buttons() == Qt::NoButton)
       m_pressed = nullptr;
     return false;
   }
 
 private:
-  static bool inFunctionSheet(const QWidget* widget) {
-    if (!widget->inherits("Spreadsheet::GenericPanel")) return false;
+  void pressed(QWidget* widget) {
+    if (!widget) return;
+    const QString reason = reasonOf(widget);
+    if (reason.isEmpty()) return;
+    m_pressed = widget;
+    m_reason  = reason;
+  }
+  static QString reasonOf(const QWidget* widget) {
+    const bool panel = widget->inherits("Spreadsheet::GenericPanel");
     for (const QWidget* parent = widget; parent;
-         parent                = parent->parentWidget())
-      if (parent->inherits("FunctionSheet")) return true;
-    return false;
+         parent                = parent->parentWidget()) {
+      if (parent->inherits("FxSettings")) return "fx_settings_drag";
+      if (panel && parent->inherits("FunctionSheet"))
+        return "function_editor_drag";
+    }
+    return {};
   }
   QPointer<QWidget> m_pressed;
+  QString m_reason;
 };
 
-FunctionSheetPresses* functionSheetPresses = nullptr;
+PanelPresses* panelPresses = nullptr;
 
-void installFunctionSheetPresses() {
+void installPanelPresses() {
   auto* app = qobject_cast<QApplication*>(QCoreApplication::instance());
-  if (!app || functionSheetPresses) return;
-  functionSheetPresses = new FunctionSheetPresses();
-  functionSheetPresses->setParent(app);
-  app->installEventFilter(functionSheetPresses);
+  if (!app || panelPresses) return;
+  panelPresses = new PanelPresses();
+  panelPresses->setParent(app);
+  app->installEventFilter(panelPresses);
 }
 
-Q_COREAPP_STARTUP_FUNCTION(installFunctionSheetPresses)
+Q_COREAPP_STARTUP_FUNCTION(installPanelPresses)
 
 // R-O3: the reason this slice adds to the sheet's (the base maps the function
 // panel's drags, which hold an open undo block, to the core's native_history).
 void requireNoFunctionSheetDrag() {
-  if (functionSheetPresses && functionSheetPresses->held())
+  if (heldPanelPress() == "function_editor_drag")
     throw Error("gui_busy",
                 "The person is editing what this tool changes. Reinspect "
                 "after the gesture or the settings window closes.",
@@ -468,8 +481,10 @@ CurveCall prepareEffect(SceneState& state, const QJsonObject& params,
 CurveCall prepare(SceneState& state, const QJsonObject& params,
                   AnimationKeyTool tool) {
   requireNoFunctionSheetDrag();
-  return isAnimationExternalRequest(params) ? prepareEffect(state, params, tool)
-                                            : prepareStage(state, params, tool);
+  if (!isAnimationExternalRequest(params))
+    return prepareStage(state, params, tool);
+  requireFxNotBusy();
+  return prepareEffect(state, params, tool);
 }
 
 CommitLabel label(const QJsonObject& params, const QString& text) {
@@ -642,6 +657,10 @@ SheetTool keyTool(const QString& mirrors, const QString& description,
 }
 
 }  // namespace
+
+QString heldPanelPress() {
+  return panelPresses ? panelPresses->held() : QString();
+}
 
 QList<SheetTool> curvesTools() {
   return {

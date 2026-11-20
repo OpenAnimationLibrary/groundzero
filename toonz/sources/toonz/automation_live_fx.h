@@ -38,6 +38,9 @@ TFx* fxLinkedGroupFirst(SceneState& state, TFx* fx);
 // The pieces of the live FX tools that the live key tools reuse on an effect
 // channel (W4 live sheet S7b, D-LS-22), so both refuse and report alike.
 //
+// gui_busy with the FX reasons that hold (R-O3, D-LF-16): fx_schematic_drag,
+// fx_settings_drag, function_editor_drag.
+void requireFxNotBusy();
 // The effect params[field] names, still in the root graph; target_deleted
 // otherwise (R-S4).
 TFx* liveGraphFx(SceneState& state, const QJsonObject& params,
