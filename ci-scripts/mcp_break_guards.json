@@ -2362,7 +2362,7 @@
  },
  {
   "id": "live-fx-oracle-address-order",
-  "file": "ci-scripts/mcp_live_fx_oracle.py",
+  "file": "ci-scripts/mcp_live_fx_canonical.py",
   "find": "    blocks = sorted(re.findall(r\"<fxnode>.*?</fxnode>\", match.group(1)))",
   "replace": "    blocks = re.findall(r\"<fxnode>.*?</fxnode>\", match.group(1))",
   "why": "The oracle compares FX graphs independent of the native writer's heap-address order of internal effects (BUGS E28).",
@@ -2618,5 +2618,110 @@
     ]
    }
   ]
+ },
+ {
+  "id": "live-curves-fx-shared-curve",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "      if (holdsCurve(params->getParam(index), channel.curve))",
+  "replace": "      if (false)",
+  "why": "A live key edit refuses an effect curve that an effect outside its linked group also holds (D-LS-22): one curve image would change both.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "sharedCurveRefused"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-curves-fx-writable",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "  automationRequireEffectChannelWritable(\n      rootSheet(state), channel,",
+  "replace": "  if (false) automationRequireEffectChannelWritable(\n      rootSheet(state), channel,",
+  "why": "A live key edit of an effect channel refuses what the detached tools refuse before the plan: a locked curve, a locked member column, a color's detached alpha.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "curveLockRefused",
+     "lockedMemberColumn",
+     "profileRefused"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-curves-fx-bounds",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "        automationValidateEffectChannelEdit(\n            effect, name,",
+  "replace": "        if (false) automationValidateEffectChannelEdit(\n            effect, name,",
+  "why": "A live effect key or speed handle outside the parameter's admitted bounds, or a non-linear key on a linear-only parameter, is refused as the detached tools refuse it (D-FL-2, FL-A2).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "boundsRefused",
+     "profileRefused"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-curves-fx-signals",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "constexpr unsigned EffectSignals = XsheetChanged | SceneDirty | FxChanged;",
+  "replace": "constexpr unsigned EffectSignals = SceneDirty | FxChanged;",
+  "why": "A live effect key edit, its undo and its redo each notify the xsheet once, as the editor's key commands do.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "threeWays"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-curves-fx-affected",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "    addLiveFxAffected(state, call.effect.fx, result);",
+  "replace": "    result[\"fx_id\"] = params.value(\"fx_id\");",
+  "why": "A live key edit through one linked member names every member it changed (affected_fx_ids, linked_group_id), as the live FX tools do (D-LF-8, FL-A5).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "linkedGroup"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "fx-channel-linked-columns-locked",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "find": "  requireLinkedEditable(sheet, channel.fx);\n  if (!channel.curve->isEditorLocked()) return;",
+  "replace": "  if (!channel.curve->isEditorLocked()) return;",
+  "why": "A key write to an effect channel refuses while any linked member's column is locked, detached and live alike.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_key_writes_through_links_and_refusals"
+    ]
+   },
+   {
+    "kind": "live",
+    "names": [
+     "lockedMemberColumn"
+    ]
+   }
+  ],
+  "native": true
  }
 ]

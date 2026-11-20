@@ -957,6 +957,30 @@ QJsonObject fxSnapshotFields(SceneState& state, TFx* fx) {
           {"port_groups", groups}};
 }
 
+TFx* liveGraphFx(SceneState& state, const QJsonObject& params,
+                 const char* field) {
+  return memberFx(state, params, field);
+}
+
+std::set<TFx*> liveGraphMembers(TXsheet* sheet) { return members(sheet); }
+
+void requireLinkedRingInGraph(SceneState& state, TFx* fx) {
+  requireRingInGraph(state, fx);
+}
+
+void addLiveFxAffected(SceneState& state, TFx* fx, QJsonObject& result) {
+  const std::function<QString(TFx*)> name = [&state](TFx* member) {
+    return fxHandle(state, member);
+  };
+  result["fx_id"]           = name(fx);
+  result["affected_fx_ids"] = affectedIds(state, fx, name);
+  result["linked_group_id"] = linkedGroupId(state, fx, name);
+}
+
+QJsonObject truncatedGraphDelta(const QJsonObject& delta, int budget) {
+  return truncated(delta, budget);
+}
+
 #ifdef BUILD_UI_PORT_TESTS
 void setLiveFxFault(const QString& fault) { liveFxFault = fault; }
 #endif

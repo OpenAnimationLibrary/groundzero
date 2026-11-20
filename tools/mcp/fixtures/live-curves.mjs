@@ -6,9 +6,14 @@ import { randomUUID } from "node:crypto";
 // receipt and a changed retry conflicts, a person's key since the read is stale, and an open
 // modal dialog refuses before any change. A cycle leaves the scene outside the qualified read
 // profile at this base, so the journey's cycle is undone by the agent before any further read.
+// Slice S7b: the same tools on the value channel of the journey scene's "Live keyed blur" (an
+// effect channel, fx_id): one entry naming the effect, the detached bounds, a stale read after
+// the person's key, set_cycle refused for an effect, and the journey's keys removed again.
 // `io` carries the journey's helpers (live-client.mjs journeyHelpers).
 
 const PEG = "Live fixture peg";
+const BLUR = "Live keyed blur";
+const BLUR_VALUE = { channel: "value", unit: "native_fxLength" };
 
 function pegOf(snapshot) {
   const peg = snapshot.stage_objects.find((item) => item.name === PEG);
@@ -98,6 +103,62 @@ async function cycleAndUndo(io, client) {
   assert.equal(undone.history.index_after, undone.history.index_before - 1);
 }
 
+function blurOf(snapshot) {
+  const blur = snapshot.fx.find((item) => item.name === BLUR);
+  assert(blur, `The effect ${BLUR} is missing from live.inspect`);
+  return blur.fx_id;
+}
+
+function effectChannel(snapshot, fields) {
+  return { ...envelope(snapshot), fx_id: blurOf(snapshot), ...BLUR_VALUE, ...fields };
+}
+
+// One live key edit on the blur's value: one entry that names the effect alone (no linked
+// group) and a graph_delta with the blur's parameter change.
+async function oneEffectEntry(io, client, tool, fields) {
+  const snapshot = await io.inspect(client);
+  const result = await io.success(client, tool, effectChannel(snapshot, fields));
+  const blur = blurOf(snapshot);
+  assert.equal(result.history.entries_added, 1, tool);
+  assert.equal(result.fx_id, blur);
+  assert.deepEqual(result.affected_fx_ids, [blur]);
+  assert.equal(result.linked_group_id, null);
+  assert.deepEqual(
+    result.graph_delta.entries.map((entry) => [entry.kind, entry.fx_id, entry.parameters_changed]),
+    [["node", blur, ["value"]]],
+  );
+  assert(JSON.stringify(result).length <= 4096, `${tool} receipt exceeds 4096 bytes`);
+  return result;
+}
+
+async function effectKeys(io, first, second) {
+  const set = await oneEffectEntry(io, first, "live.animation.set_keys", {
+    keys: [{ frame: 47, value: 4, interpolation: "linear" }],
+  });
+  assert(set.keys.some((key) => key.frame === 47));
+  await io.failure(
+    second,
+    "live.animation.set_keys",
+    effectChannel(await io.inspect(second), {
+      keys: [{ frame: 47, value: 500, interpolation: "linear" }],
+    }),
+    "OUT_OF_RANGE",
+  );
+  await io.failure(
+    second,
+    "live.animation.set_cycle",
+    effectChannel(await io.inspect(second), { enabled: true }),
+    "invalid_params",
+  );
+  const stale = effectChannel(await io.inspect(second), { frames: [47], frame_offset: 1 });
+  await io.phase("curves-person-fx-edit");
+  await io.failure(second, "live.animation.move_keys", stale, "stale_target");
+  const removed = await oneEffectEntry(io, second, "live.animation.delete_keys", {
+    frames: [30, 47],
+  });
+  assert.equal(removed.key_count, set.key_count - 1);
+}
+
 /** Run the curve journey; first and second are the two attached clients. */
 export async function liveCurvesJourney(io, first, second) {
   await retry(io, first, second);
@@ -120,4 +181,5 @@ export async function liveCurvesJourney(io, first, second) {
   assert.equal(breakdown.result.inserted_frame, 18);
   await oneEntry(io, second, "live.animation.delete_keys", { frames: [30] });
   await cycleAndUndo(io, first);
+  await effectKeys(io, first, second);
 }

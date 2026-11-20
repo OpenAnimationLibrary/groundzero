@@ -2080,11 +2080,15 @@ TFx* automationParameterFx(TFx* fx) { return parameterFx(fx); }
 
 namespace {
 
-QJsonObject channelDetails(Document& document,
+QJsonObject channelDetails(const AutomationFxChannelNames& name,
                            const AutomationFxChannel& channel) {
-  return {{"fx_id", document.idForFx(channel.fx)},
+  return {{"fx_id", name(channel.fx)},
           {"parameter", channel.parameter},
           {"channel", channel.channel}};
+}
+
+AutomationFxChannelNames fxIdsOf(Document& document) {
+  return [&document](TFx* fx) { return document.idForFx(fx); };
 }
 
 // The curve of channel in native, an effect of the same type: a clone or the
@@ -2103,16 +2107,23 @@ TDoubleParam* channelCurve(TFx* native, const AutomationFxChannel& channel) {
 
 void automationRequireFxChannelWritable(Document& document,
                                         const AutomationFxChannel& channel) {
+  automationRequireEffectChannelWritable(document.scene->getXsheet(), channel,
+                                         fxIdsOf(document));
+}
+
+void automationRequireEffectChannelWritable(
+    TXsheet* sheet, const AutomationFxChannel& channel,
+    const AutomationFxChannelNames& name) {
   TParam* param = editableParameter(channel.fx, channel.parameter);
   auto* pixel   = dynamic_cast<TPixelParam*>(param);
   if (pixel && channel.component == 3 && !pixel->isMatteEnabled())
     throw Error("UNSUPPORTED_PARAMETER",
                 "This color has no native matte: the effect never reads its "
                 "alpha channel.",
-                channelDetails(document, channel));
-  requireLinkedEditable(document, channel.fx);
+                channelDetails(name, channel));
+  requireLinkedEditable(sheet, channel.fx);
   if (!channel.curve->isEditorLocked()) return;
-  QJsonObject details = channelDetails(document, channel);
+  QJsonObject details = channelDetails(name, channel);
   details.insert("reason", "curve_locked");
   throw Error("locked", "The curve is locked in the editor; unlock it first.",
               details);
@@ -2121,18 +2132,24 @@ void automationRequireFxChannelWritable(Document& document,
 void automationValidateFxChannelEdit(
     Document& document, const AutomationFxChannel& channel,
     const std::function<void(TDoubleParam&)>& edit) {
+  automationValidateEffectChannelEdit(channel, fxIdsOf(document), edit);
+}
+
+void automationValidateEffectChannelEdit(
+    const AutomationFxChannel& channel, const AutomationFxChannelNames& name,
+    const std::function<void(TDoubleParam&)>& edit) {
   TFx* native    = parameterFx(channel.fx);
   TFxP candidate = native->clone(false);
   candidate->setFxVersion(native->getFxVersion());
   TDoubleParam* curve = channelCurve(candidate.getPointer(), channel);
   if (!curve)
     throw Error("NATIVE_FAILURE", "The effect's copy lacks the edited channel.",
-                channelDetails(document, channel));
+                channelDetails(name, channel));
   edit(*curve);
   try {
     validateAutomationFxProfile(candidate.getPointer());
   } catch (Error& error) {
-    error.details.insert("fx_id", document.idForFx(channel.fx));
+    error.details.insert("fx_id", name(channel.fx));
     throw;
   }
 }

@@ -2,12 +2,20 @@
 #include "automation_live_sheet.h"
 
 #include "automation_animation_keys.h"
+#include "automation_animation_targets.h"
+#include "automation_fx.h"
+#include "automation_fx_journal.h"
+#include "automation_fx_parameter.h"
 #include "automation_live_core.h"
+#include "automation_live_fx.h"
 #include "automation_live_history.h"
+#include "automation_live_protocol.h"
 #include "automation_live_sheet_undo.h"
 
 #include "tapp.h"
 #include "tdoubleparam.h"
+#include "tparamcontainer.h"
+#include "tparamset.h"
 #include "toonz/doubleparamcmd.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tscenehandle.h"
@@ -18,11 +26,14 @@
 
 #include <QApplication>
 #include <QJsonDocument>
+#include <QSet>
 #include <QMouseEvent>
 #include <QPointer>
 #include <QWidget>
 
+#include <functional>
 #include <memory>
+#include <set>
 
 // Live animation curves: slice S7 of the W4 live sheet contract (gap item
 // 11). Five key tools plan with the detached key service
@@ -33,16 +44,25 @@
 // KeyframeSetter::enableCycle inside one core block (shape (b)), whose
 // EnableCycleUndo is the entry's native undo.
 //
-// Targets are stage base channels (x, y, z, rotation, scale_x, scale_y,
+// Stage targets are base channels (x, y, z, rotation, scale_x, scale_y,
 // scale) of objects on the root sheet. live.inspect issues no offset layer
 // handles and the snapshot does not cover motion paths (R-S3), so layer_id,
 // weight and path_position are refused.
 //
-// SEAM S7b (marked below): fx_id + channel targets (D-LS-22) resolve in
-// liveTarget() through the W3 K1 curve target once that branch is on the base.
+// Slice S7b (D-LS-22): the five key tools also take an fx_id + channel target,
+// one channel of an effect parameter in the root graph, resolved and checked
+// as the detached tools do after W3 K1 (automationEffectChannel,
+// automationRequireEffectChannelWritable and the profile check of the edit on
+// a copy of the effect). A linked group shares that curve: it is one owner,
+// one LiveCurveUndo image restores every member, a locked column of any
+// member refuses, and the result names every member (affected_fx_ids), as
+// the live FX tools do. set_cycle stays on stage channels (FL-A3).
 // Notifications: the sheet's (xsheetChanged and the dirty flag, the set the
 // Xsheet's own key commands send in keyframeselection.cpp) and the core's
-// objectChanged(false), on the forward edit and on undo and redo.
+// objectChanged(false) for a stage channel, fxChanged for an effect channel,
+// on the forward edit and on undo and redo. graph_delta is the live FX tools'
+// (D-LF-12): null when nothing changed, the graph's diff for an effect channel
+// and an empty step for a stage channel.
 
 namespace GroundzeroAutomation {
 namespace Live {
@@ -52,6 +72,10 @@ constexpr int MaxKeysPerCall    = 512;
 constexpr int MaxKeysPerCurve   = 1024;
 constexpr int ResultListBytes   = 1536;
 constexpr unsigned CurveSignals = XsheetChanged | SceneDirty | ObjectChanged;
+constexpr unsigned EffectSignals = XsheetChanged | SceneDirty | FxChanged;
+// What a receipt may spend on graph_delta beside the tool's own fields: the
+// sheet's common fields (history, fingerprints) and the service's.
+constexpr int CommonReceiptBytes = 900;
 const QString Domain            = "curves";
 
 // ------------------------------------------------- function_editor_drag
@@ -124,8 +148,6 @@ TStageObject* liveObject(SceneState& state, const QString& id) {
 }
 
 AnimationKeyTarget liveTarget(SceneState& state, const QJsonObject& params) {
-  // SEAM S7b: an fx_id + channel request resolves here through the K1
-  // generalized curve target, with the detached FX checks.
   TStageObject* object = liveObject(state, requiredString(params, "object_id"));
   const AnimationChannel channel = readAnimationChannel(params);
   if (params.contains("layer_id"))
@@ -165,6 +187,69 @@ void requireUniqueOwner(SceneState& state, TDoubleParam* curve) {
     throw Error("unsupported_target",
                 "The curve is shared by several channels.",
                 {{"reason", "shared_curve"}});
+}
+
+// ------------------------------------------------------- effect targets
+
+QString liveFxName(SceneState& state, TFx* fx) { return fxHandle(state, fx); }
+
+// Whether param is `curve` or holds it as a channel of a point or color.
+bool holdsCurve(TParam* param, const TDoubleParam* curve, int depth = 0) {
+  if (param == curve) return true;
+  auto* set = dynamic_cast<TParamSet*>(param);
+  if (!set || depth > 16) return false;
+  for (int index = 0; index < set->getParamCount(); ++index)
+    if (holdsCurve(set->getParam(index).getPointer(), curve, depth + 1))
+      return true;
+  return false;
+}
+
+// D-LS-22: the members of a linked group share the curve and count as one
+// owner; any other effect of the root graph that holds it is refused, as the
+// stage channels refuse a shared curve.
+void requireRingOwnsCurve(SceneState& state,
+                          const AutomationFxChannel& channel) {
+  std::set<TFx*> ring;
+  for (TFx* member : automationLinkedNodes(channel.fx))
+    ring.insert(automationParameterFx(member));
+  for (TFx* member : liveGraphMembers(rootSheet(state))) {
+    TFx* native = automationParameterFx(member);
+    if (!native || ring.count(native)) continue;
+    TParamContainer* params = native->getParams();
+    for (int index = 0; index < params->getParamCount(); ++index)
+      if (holdsCurve(params->getParam(index), channel.curve))
+        throw Error("unsupported_target",
+                    "The curve is shared outside the effect's linked group.",
+                    {{"reason", "shared_curve"}});
+  }
+}
+
+// The detached animation tools' effect target (automation_scene.cpp
+// readFxTarget and editFxKeys) on the live root graph: the write checks, then
+// the live FX tools' ring rule (D-LF-8), then the shared-curve rule.
+AutomationFxChannel liveEffect(SceneState& state, const QJsonObject& params,
+                               AnimationKeyTool tool) {
+  if (params.contains("column_id"))
+    throw Error("unsupported_target",
+                "Time remap curves are read only; no animation tool writes "
+                "them.");
+  TFx* fx                           = liveGraphFx(state, params, "fx_id");
+  const AutomationFxChannel channel = automationEffectChannel(fx, params);
+  if (tool == AnimationKeyTool::SetCycle) return channel;
+  automationRequireEffectChannelWritable(
+      rootSheet(state), channel,
+      [&state](TFx* node) { return liveFxName(state, node); });
+  requireLinkedRingInGraph(state, fx);
+  requireRingOwnsCurve(state, channel);
+  return channel;
+}
+
+// The handles of the ring's members, as the snapshot names them.
+QSet<QString> ringHandles(SceneState& state, TFx* fx) {
+  QSet<QString> handles;
+  for (TFx* member : automationLinkedNodes(fx))
+    handles.insert(liveFxName(state, member));
+  return handles;
 }
 
 // --------------------------------------------------------- verification
@@ -212,14 +297,15 @@ int keysIn(const QJsonValue& value) {
 }
 
 // D-LS-18: 1024 keys on the curve after the edit, and the scene still within
-// live.inspect's curve key limit.
+// live.inspect's curve key limit, which counts a shared curve once per owner
+// record (each member of a linked group).
 void requireRoom(const QJsonObject& before, const TDoubleParam& curve,
-                 const TDoubleParam& after) {
+                 const TDoubleParam& after, int owners) {
   if (after.getKeyframeCount() > MaxKeysPerCurve)
     throw Error("resource_limit",
                 "A live curve edit leaves at most 1024 keys on the curve.");
-  const int total =
-      keysIn(before) - curve.getKeyframeCount() + after.getKeyframeCount();
+  const int total = keysIn(before) + owners * (after.getKeyframeCount() -
+                                               curve.getKeyframeCount());
   if (total > MaxCurveKeys)
     throw Error("resource_limit",
                 QString("A live curve edit leaves at most %1 keys in the "
@@ -227,12 +313,17 @@ void requireRoom(const QJsonObject& before, const TDoubleParam& curve,
                     .arg(MaxCurveKeys));
 }
 
-// R-C3, the scope half: everything but the target curve and the dirty flag.
-QJsonObject outsideScope(QJsonObject snapshot, const QString& object,
-                         const QString& channel) {
+QJsonObject withoutDirty(QJsonObject snapshot) {
   QJsonObject scene = snapshot.value("scene").toObject();
   scene.remove("dirty");
   snapshot["scene"] = scene;
+  return snapshot;
+}
+
+// R-C3, the scope half: everything but the target curve and the dirty flag.
+QJsonObject outsideScope(QJsonObject snapshot, const QString& object,
+                         const QString& channel) {
+  snapshot = withoutDirty(std::move(snapshot));
   QJsonArray objects;
   for (const QJsonValue& value : snapshot.value("stage_objects").toArray()) {
     QJsonObject record = value.toObject();
@@ -251,6 +342,56 @@ QJsonObject outsideScope(QJsonObject snapshot, const QString& object,
   }
   snapshot["stage_objects"] = objects;
   return snapshot;
+}
+
+// The parameter record without the edited channel: the whole record of a
+// scalar, the component's child of a point or color.
+QJsonObject withoutChannel(QJsonObject record, int component) {
+  if (component < 0) return {{"name", record.value("name")}};
+  QJsonArray children = record.value("children").toArray();
+  if (component < children.size()) children.removeAt(component);
+  record["children"] = children;
+  return record;
+}
+
+// R-C3 for an effect channel: everything but that channel in each member of
+// the linked group (each record holds the shared curve) and the dirty flag.
+QJsonObject outsideEffect(QJsonObject snapshot, const QSet<QString>& ring,
+                          const AutomationFxChannel& channel) {
+  snapshot = withoutDirty(std::move(snapshot));
+  QJsonArray effects;
+  for (const QJsonValue& value : snapshot.value("fx").toArray()) {
+    QJsonObject record = value.toObject();
+    if (ring.contains(record.value("fx_id").toString())) {
+      QJsonArray parameters;
+      for (const QJsonValue& parameter : record.value("parameters").toArray())
+        parameters.append(
+            parameter.toObject().value("name").toString() == channel.parameter
+                ? withoutChannel(parameter.toObject(), channel.component)
+                : parameter);
+      record["parameters"] = parameters;
+    }
+    effects.append(record);
+  }
+  snapshot["fx"] = effects;
+  return snapshot;
+}
+
+// R-C3 on the graph: an effect key edit changes the edited parameter of the
+// ring's members and nothing else.
+void requireRingParameterOnly(const QJsonObject& delta,
+                              const QSet<QString>& ring,
+                              const QString& parameter) {
+  for (const QJsonValue& item : delta.value("entries").toArray()) {
+    const QJsonObject entry = item.toObject();
+    if (entry.value("kind") != "node" ||
+        !ring.contains(entry.value("fx_id").toString()) ||
+        entry.value("aspects") != QJsonArray{"parameters"} ||
+        entry.value("parameters_changed") != QJsonArray{parameter})
+      throw Error("native_error",
+                  "The live key edit changed the FX graph outside the edit.",
+                  {{"entry_kind", entry.value("kind")}});
+  }
 }
 
 void requirePlanned(bool holds) {
@@ -282,10 +423,33 @@ void capList(QJsonObject& result, const QString& field, int bytes) {
   result[field + "_complete"] = kept.size() == whole.size();
 }
 
-QJsonObject describe(SceneState& state, const AnimationKeyPlan& plan,
+// ---------------------------------------------------------------- tools
+
+// One key tool call, checked in full: the plan and the curve's owner (a
+// stage object, or `effect.fx` for an effect channel).
+struct CurveCall final {
+  AnimationKeyPlan plan;
+  QString channel;
+  AutomationFxChannel effect;
+  bool isEffect() const { return effect.fx != nullptr; }
+};
+
+using ResultFields = std::function<QJsonObject(SceneState&)>;
+
+// The detached result's domain fields with live handles (R-T3): the target's
+// record and each tool's own fields; an effect channel also names every
+// member of its linked group (FL-A5).
+QJsonObject describe(SceneState& state, const CurveCall& call,
                      const QJsonObject& params) {
-  QJsonObject result = describeAnimationKeys(
-      plan, *sceneOf(state), objectHandle(state, plan.target.object), params);
+  const AnimationKeyPlan& plan = call.plan;
+  QJsonObject result;
+  if (call.isEffect()) {
+    result = automationEffectKeys(call.effect, params);
+    addLiveFxAffected(state, call.effect.fx, result);
+    addAnimationToolFields(plan, result);
+  } else
+    result = describeAnimationKeys(
+        plan, *sceneOf(state), objectHandle(state, plan.target.object), params);
   result["key_count"] = plan.target.curve->getKeyframeCount();
   capList(result, "keys", ResultListBytes);
   capList(result, "moved_frames", ResultListBytes / 3);
@@ -293,43 +457,124 @@ QJsonObject describe(SceneState& state, const AnimationKeyPlan& plan,
   return result;
 }
 
-// ---------------------------------------------------------------- tools
-
-struct CurveCall final {
-  AnimationKeyPlan plan;
-  QString channel;
-};
-
-CurveCall prepare(SceneState& state, const QJsonObject& params,
-                  AnimationKeyTool tool) {
-  requireNoFunctionSheetDrag();
+CurveCall prepareStage(SceneState& state, const QJsonObject& params,
+                       AnimationKeyTool tool) {
   const AnimationKeyTarget target = liveTarget(state, params);
   requireLiveEditable(state, *target.object);
   requireUniqueOwner(state, target.curve);
   return {planAnimationKeys(tool, *sceneOf(state), target, params),
-          params.value("channel").toString()};
+          params.value("channel").toString(),
+          {}};
+}
+
+// The edit of an effect channel is planned with the detached tools' profile
+// check: run on a copy of the effect, which must stay inside its bounds.
+CurveCall prepareEffect(SceneState& state, const QJsonObject& params,
+                        AnimationKeyTool tool) {
+  const AutomationFxChannel effect = liveEffect(state, params, tool);
+  AnimationKeyTarget target;
+  target.curve      = effect.curve;
+  target.valueSpace = "fx_parameter";
+  target.effect     = true;
+  const auto name   = [&state](TFx* node) { return liveFxName(state, node); };
+  const AnimationKeyPlan plan = planAnimationKeys(
+      tool, *sceneOf(state), target, params, [&](const AnimationKeyEdit& edit) {
+        automationValidateEffectChannelEdit(
+            effect, name, [&edit](TDoubleParam& curve) {
+              applyAnimationKeyEdit(curve, edit);
+            });
+      });
+  return {plan, effect.channel, effect};
+}
+
+CurveCall prepare(SceneState& state, const QJsonObject& params,
+                  AnimationKeyTool tool) {
+  requireNoFunctionSheetDrag();
+  return isAnimationExternalRequest(params) ? prepareEffect(state, params, tool)
+                                            : prepareStage(state, params, tool);
 }
 
 CommitLabel label(const QJsonObject& params, const QString& text) {
   return {Domain, params.value("operation_id").toString(), text};
 }
 
+// graph_delta of a stage channel edit: the empty step the detached tools
+// record; the scope check proved the FX section unchanged.
+QJsonObject emptyGraphStep(const QString& tool) {
+  return {{"tool", tool},
+          {"entries", QJsonArray()},
+          {"total_entries", 0},
+          {"evidence_kind", "structural"},
+          {"truncated", false}};
+}
+
+// The result fields of a committed edit, graph_delta cut to what the receipt
+// can hold beside them.
+ResultFields committedFields(const CurveCall& call, const QJsonObject& params,
+                             const QJsonObject& delta) {
+  return [call, params, delta](SceneState& after) {
+    QJsonObject result    = describe(after, call, params);
+    result["graph_delta"] = truncatedGraphDelta(
+        delta, maximumReceiptBytes - CommonReceiptBytes - compactSize(result));
+    return result;
+  };
+}
+
+// The graph diff of an effect key edit after the commit, checked to name only
+// the edited parameter of the ring's members.
+QJsonObject effectDelta(SceneState& state, FxGraphChange& change,
+                        const QString& tool, const CurveCall& call,
+                        const QJsonObject& params) {
+  const QJsonObject delta = change.delta(
+      tool, params, [&state](TFx* fx) { return liveFxName(state, fx); });
+  requireRingParameterOnly(delta, ringHandles(state, call.effect.fx),
+                           call.effect.parameter);
+  return delta;
+}
+
+// The scope check of R-C3 for the call's target.
+std::function<QJsonObject(QJsonObject)> scopeOf(SceneState& state,
+                                                const CurveCall& call) {
+  if (call.isEffect()) {
+    const QSet<QString> ring          = ringHandles(state, call.effect.fx);
+    const AutomationFxChannel channel = call.effect;
+    return [ring, channel](QJsonObject value) {
+      return outsideEffect(std::move(value), ring, channel);
+    };
+  }
+  const QString object  = objectHandle(state, call.plan.target.object);
+  const QString channel = call.channel;
+  return [object, channel](QJsonObject value) {
+    return outsideScope(std::move(value), object, channel);
+  };
+}
+
 SheetOutcome applyKeys(SceneState& state, const QJsonObject& params,
-                       AnimationKeyTool tool, const QString& text) {
+                       AnimationKeyTool tool, const QString& mirrors,
+                       const QString& text) {
   const CurveCall call         = prepare(state, params, tool);
   const AnimationKeyPlan& plan = call.plan;
-  const auto fields            = [plan, params](SceneState& after) {
-    return describe(after, plan, params);
-  };
-  if (!plan.changed) return {unchangedHistory(state), fields};
+  if (!plan.changed) {
+    const ResultFields fields = [call, params](SceneState& after) {
+      QJsonObject result    = describe(after, call, params);
+      result["graph_delta"] = QJsonValue();
+      return result;
+    };
+    return {unchangedHistory(state), fields};
+  }
   TDoubleParam* curve         = plan.target.curve;
   const QJsonObject before    = snapshotValue(state);
   const TDoubleParamP planned = prospective(plan);
-  requireRoom(before, *curve, *planned);
-  const QString object = objectHandle(state, plan.target.object);
-  TXsheet* sheet       = rootSheet(state);
-  auto undo = std::make_unique<LiveCurveUndo>(Domain, text, sceneOf(state),
-                                              sheet, CurveSignals);
+  const int owners =
+      call.isEffect() ? ringHandles(state, call.effect.fx).size() : 1;
+  requireRoom(before, *curve, *planned, owners);
+  const auto outside      = scopeOf(state, call);
+  const unsigned notified = call.isEffect() ? EffectSignals : CurveSignals;
+  std::unique_ptr<FxGraphChange> change;
+  if (call.isEffect()) change.reset(new FxGraphChange(rootSheet(state)));
+  TXsheet* sheet = rootSheet(state);
+  auto undo      = std::make_unique<LiveCurveUndo>(Domain, text, sceneOf(state),
+                                                   sheet, notified);
   undo->addCurve(curve);
   const QJsonObject history = commitUndo(state, label(params, text), [&]() {
     applyAnimationKeys(plan);
@@ -337,11 +582,12 @@ SheetOutcome applyKeys(SceneState& state, const QJsonObject& params,
     return std::unique_ptr<LiveUndo>(std::move(undo));
   });
   requirePlanned(sameCurve(*curve, *planned));
-  requireOutsideUnchanged(before, snapshotValue(state), [&](QJsonObject value) {
-    return outsideScope(std::move(value), object, call.channel);
-  });
-  notifySheet(sceneOf(state), sheet, CurveSignals);
-  return {history, fields};
+  requireOutsideUnchanged(before, snapshotValue(state), outside);
+  const QJsonObject delta =
+      call.isEffect() ? effectDelta(state, *change, mirrors, call, params)
+                      : emptyGraphStep(mirrors);
+  notifySheet(sceneOf(state), sheet, notified);
+  return {history, committedFields(call, params, delta)};
 }
 
 // Shape (b): the editor's cycle toggle as the function sheet runs it, with
@@ -350,8 +596,8 @@ SheetOutcome applyKeys(SceneState& state, const QJsonObject& params,
 SheetOutcome applyCycle(SceneState& state, const QJsonObject& params) {
   const CurveCall call = prepare(state, params, AnimationKeyTool::SetCycle);
   const AnimationKeyPlan& plan = call.plan;
-  const auto fields            = [plan, params](SceneState& after) {
-    return describe(after, plan, params);
+  const ResultFields fields    = [call, params](SceneState& after) {
+    return describe(after, call, params);
   };
   if (!plan.changed) return {unchangedHistory(state), fields};
   TDoubleParam* curve       = plan.target.curve;
@@ -381,61 +627,67 @@ SheetTool curveTool(const QString& mirrors, const QString& description,
   return tool;
 }
 
-SheetApply keys(AnimationKeyTool tool, const QString& text) {
-  return [tool, text](SceneState& state, const QJsonObject& params) {
-    return applyKeys(state, params, tool, text);
-  };
-}
+const QString KeyTargets =
+    " Targets: a stage base channel of a root-sheet object (object_id; no "
+    "layer_id, weight or path_position) or an effect channel of the root "
+    "graph (fx_id); an effect edit changes every linked member "
+    "(affected_fx_ids). "
+    "The result lists the curve's keys up to the receipt size; keys_complete "
+    "tells whether live.inspect holds more.";
 
-const QString Targets =
+const QString CycleTargets =
     " Stage base channels of root-sheet objects only (no layer_id, weight or "
     "path_position). The result lists the curve's keys up to the receipt "
     "size; keys_complete tells whether live.inspect holds more.";
+
+// One of the five key tools: a stage channel or an effect channel (S7b).
+SheetTool keyTool(const QString& mirrors, const QString& description,
+                  const QString& list, AnimationKeyTool tool,
+                  const QString& text) {
+  return curveTool(
+      mirrors, description + KeyTargets, list,
+      [tool, mirrors, text](SceneState& state, const QJsonObject& params) {
+        return applyKeys(state, params, tool, mirrors, text);
+      });
+}
 
 }  // namespace
 
 QList<SheetTool> curvesTools() {
   return {
-      curveTool("animation.set_keys",
-                "Replace sparse keys of a stage channel in the open scene as "
-                "one undo step, with explicit interpolation, steps and "
-                "incoming and outgoing controls; the person's keyframe "
-                "preferences play no part." +
-                    Targets,
-                "keys", keys(AnimationKeyTool::SetKeys, "Set keys")),
-      curveTool("animation.delete_keys",
-                "Delete existing keys of a stage channel in the open scene as "
-                "one undo step, after complete validation." +
-                    Targets,
-                "frames", keys(AnimationKeyTool::DeleteKeys, "Delete keys")),
-      curveTool("animation.move_keys",
-                "Shift existing keys of a stage channel by frame_offset and "
-                "value_offset in the open scene as one undo step; each keeps "
-                "its interpolation, step and handles, and a shift that lands "
-                "on or crosses another key is refused." +
-                    Targets,
-                "frames", keys(AnimationKeyTool::MoveKeys, "Move keys")),
-      curveTool("animation.duplicate_keys",
-                "Copy existing keys of a stage channel verbatim to "
-                "frame_offset frames away with value_offset added, in the "
-                "open scene as one undo step." +
-                    Targets,
-                "frames",
-                keys(AnimationKeyTool::DuplicateKeys, "Duplicate keys")),
-      curveTool("animation.insert_breakdown",
-                "Insert a key inside a segment of a stage channel as the "
-                "editor's Set Breakdown Key, in the open scene as one undo "
-                "step: favour_percent of the way from the previous key's "
-                "value to the next one's, or an explicit value." +
-                    Targets,
-                QString(),
-                keys(AnimationKeyTool::InsertBreakdown, "Insert breakdown")),
+      keyTool("animation.set_keys",
+              "Replace sparse keys of a channel in the open scene as one undo "
+              "step, with explicit interpolation, steps and incoming and "
+              "outgoing controls; the person's keyframe preferences play no "
+              "part.",
+              "keys", AnimationKeyTool::SetKeys, "Set keys"),
+      keyTool("animation.delete_keys",
+              "Delete existing keys of a channel in the open scene as one "
+              "undo step, after complete validation.",
+              "frames", AnimationKeyTool::DeleteKeys, "Delete keys"),
+      keyTool("animation.move_keys",
+              "Shift existing keys of a channel by frame_offset and "
+              "value_offset in the open scene as one undo step; each keeps "
+              "its interpolation, step and handles, and a shift that lands on "
+              "or crosses another key is refused.",
+              "frames", AnimationKeyTool::MoveKeys, "Move keys"),
+      keyTool("animation.duplicate_keys",
+              "Copy existing keys of a channel verbatim to frame_offset frames "
+              "away with value_offset added, in the open scene as one undo "
+              "step.",
+              "frames", AnimationKeyTool::DuplicateKeys, "Duplicate keys"),
+      keyTool("animation.insert_breakdown",
+              "Insert a key inside a segment of a channel as the editor's Set "
+              "Breakdown Key, in the open scene as one undo step: "
+              "favour_percent of the way from the previous key's value to the "
+              "next one's, or an explicit value.",
+              QString(), AnimationKeyTool::InsertBreakdown, "Insert breakdown"),
       curveTool("animation.set_cycle",
                 "Turn the editor's Cycle on or off for a stage base channel "
                 "curve in the open scene as one undo step, as the function "
                 "sheet's Cycle command does; keys and default value are "
                 "unchanged." +
-                    Targets,
+                    CycleTargets,
                 QString(), applyCycle)};
 }
 

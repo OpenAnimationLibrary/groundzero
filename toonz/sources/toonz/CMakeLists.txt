@@ -1466,7 +1466,8 @@ if(BUILD_UI_PORT_TESTS)
         tests/mcp_live_sheet_undo_test.cpp tests/mcp_live_sheet_oracle_test.cpp
         tests/mcp_live_cells_test.cpp tests/mcp_live_columns_test.cpp
         tests/mcp_live_settings_test.cpp tests/mcp_live_objects_test.cpp
-        tests/mcp_live_camera_test.cpp tests/mcp_live_curves_test.cpp)
+        tests/mcp_live_camera_test.cpp tests/mcp_live_curves_test.cpp
+        tests/mcp_live_curves_fx_test.cpp)
     target_sources(OpenToonz PRIVATE
         mcpliveintegrationtest.cpp mcpliveintegrationtest.h
         tests/mcp_live_security_fixture.cpp tests/mcp_live_security_fixture.h)

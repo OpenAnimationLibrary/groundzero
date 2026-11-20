@@ -11,7 +11,10 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <set>
+
 class TFx;
+class TXsheet;
 
 namespace GroundzeroAutomation {
 namespace Live {
@@ -28,6 +31,26 @@ QJsonObject runFxTool(SceneState& state, const QString& method,
 // port groups.
 bool fxTypeAdmitted(TFx* native);
 QJsonObject fxSnapshotFields(SceneState& state, TFx* fx);
+
+// The pieces of the live FX tools that the live key tools reuse on an effect
+// channel (W4 live sheet S7b, D-LS-22), so both refuse and report alike.
+//
+// The effect params[field] names, still in the root graph; target_deleted
+// otherwise (R-S4).
+TFx* liveGraphFx(SceneState& state, const QJsonObject& params,
+                 const char* field);
+// The effects of sheet's graph: internal, output, the Xsheet node and every
+// column's effect.
+std::set<TFx*> liveGraphMembers(TXsheet* sheet);
+// UNSUPPORTED_FX when a member of fx's linked group is outside the root
+// graph or the profile (D-LF-8).
+void requireLinkedRingInGraph(SceneState& state, TFx* fx);
+// fx_id, affected_fx_ids (every member of fx's linked group in creation
+// order, or fx) and linked_group_id, as live handles (D-LF-8).
+void addLiveFxAffected(SceneState& state, TFx* fx, QJsonObject& result);
+// A graph_delta cut to its first entries within budget bytes, with
+// truncated (D-LF-12, R-T3).
+QJsonObject truncatedGraphDelta(const QJsonObject& delta, int budget);
 
 #ifdef BUILD_UI_PORT_TESTS
 // Test hooks of the GUI suite: "fx-route-noop" makes the next route add
