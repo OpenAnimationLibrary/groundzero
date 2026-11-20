@@ -336,6 +336,12 @@ Context::Context(QString workspacePath, QStringList inputRoots,
   TProjectManager::instance()->getCurrentProject();
 }
 
+Context::Context(Scratch, const QString& directory)
+    : m_workspace(canonicalDirectory(directory))
+    , m_privateRoot(m_workspace)
+    , m_project(std::make_shared<TProject>())
+    , m_helpersContained(false) {}
+
 Context::~Context() = default;
 
 // Why an id names no document here: issued by another worker of the

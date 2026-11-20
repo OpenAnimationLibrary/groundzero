@@ -14,6 +14,8 @@
 #include "floatingpanelcommand.h"
 #include "pane.h"
 #include "sceneviewer.h"
+#include "tools/strokeselection.h"
+#include "tstroke.h"
 #include "tapp.h"
 #include "tundo.h"
 #include "xsheetviewer.h"
@@ -656,6 +658,42 @@ void followContext(const ToonzScene* scene, const ContextRemap& remap) {
   TFxHandle* fx      = app()->getCurrentFx();
   const auto swapped = remap.effects.find(fx->getFx());
   if (swapped != remap.effects.end()) fx->setFx(swapped->second, false);
+}
+
+std::vector<int> selectedStrokeIds(const TVectorImage* image) {
+  auto* selection = dynamic_cast<StrokeSelection*>(
+      app()->getCurrentSelection()->getSelection());
+  std::vector<int> ids;
+  if (!image || !selection || selection->getImage().getPointer() != image)
+    return ids;
+  for (int index : selection->getSelection())
+    if (index >= 0 && index < int(image->getStrokeCount()))
+      ids.push_back(image->getStroke(UINT(index))->getId());
+  return ids;
+}
+
+QJsonValue followStrokeSelection(TVectorImage* image,
+                                 const std::vector<int>& ids) {
+  if (ids.empty()) return QJsonValue();
+  auto* selection = dynamic_cast<StrokeSelection*>(
+      app()->getCurrentSelection()->getSelection());
+  if (!selection || !image) return "lost";
+  // The selection tool clears its selection when it sees a new drawing
+  // object; a selection left on the replaced object moves with it.
+  if (selection->getImage().getPointer() != image) {
+    selection->selectNone();
+    selection->setImage(TVectorImageP(image));
+  }
+  const std::set<int> wanted(ids.begin(), ids.end());
+  int found = 0;
+  for (UINT index = 0; index < image->getStrokeCount(); ++index)
+    if (wanted.count(image->getStroke(index)->getId())) {
+      selection->select(int(index), true);
+      ++found;
+    }
+  selection->notifyView();
+  app()->getCurrentSelection()->notifySelectionChanged();
+  return found == int(wanted.size()) ? "same" : "partial";
 }
 
 bool isCurrentObject(SceneState& state, const TStageObject* object) {

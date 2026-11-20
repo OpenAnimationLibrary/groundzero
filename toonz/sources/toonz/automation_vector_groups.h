@@ -2,6 +2,7 @@
 
 #include "automation_drawing_common.h"
 
+#include <set>
 #include <vector>
 
 namespace GroundzeroAutomation {
@@ -45,6 +46,21 @@ GroupTreeIssues groupTreeIssues(const TVectorImageP& image,
 /// split_group or interleaved_strokes.
 void requireWritableTree(const TVectorImageP& image,
                          const GroupStructure& structure);
+/// The entered group of a drawing, as the native ids of its strokes and of
+/// each of its ancestors' strokes (root first), with one member to reach it.
+struct EnteredContext final {
+  int depth  = 0;
+  int member = -1;
+  std::vector<std::set<int>> chain{};
+};
+EnteredContext enteredContext(const TVectorImageP& image,
+                              const GroupStructure& structure);
+/// D-NG-6: enter the same group again (same member strokes), else the nearest
+/// surviving ancestor, else stay at the root. Returns the result's
+/// entered_context {before_depth, after_depth, restored}.
+QJsonObject restoreEnteredContext(const TVectorImageP& image,
+                                  const EnteredContext& entered);
+
 /// Return a group or selection result after checking that it stays within 1
 /// MiB.
 QJsonObject boundedGroupResult(const QJsonObject& result);

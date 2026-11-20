@@ -580,20 +580,14 @@ void verifyGroupTree(const TVectorImageP& image, const TVectorImage& candidate,
                 {{"reason", "canonical_round_trip"}});
 }
 
-// The entered group of a drawing, as the native ids of its strokes and of
-// each of its ancestors' strokes (root first), with one member to reach it.
-struct EnteredContext final {
-  int depth  = 0;
-  int member = -1;
-  std::vector<std::set<int>> chain{};
-};
-
 std::set<int> spanIds(const TVectorImage& image, const GroupSpan& span) {
   std::set<int> ids;
   for (int index = span.first; index < span.first + span.count; ++index)
     ids.insert(image.getStroke(index)->getId());
   return ids;
 }
+
+}  // namespace
 
 EnteredContext enteredContext(const TVectorImageP& image,
                               const GroupStructure& structure) {
@@ -645,6 +639,8 @@ QJsonObject restoreEnteredContext(const TVectorImageP& image,
     }
   return result;
 }
+
+namespace {
 
 QJsonObject groupEditResult(const TVectorImageP& original,
                             const TVectorImageP& candidate,
