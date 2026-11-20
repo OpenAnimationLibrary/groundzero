@@ -6,6 +6,7 @@
 
 #include "tfilepath.h"
 #include "tstream.h"
+#include "tools/brushpaintmode.h"
 #include "tools/brushpresetdata.h"
 
 #include <QCryptographicHash>
@@ -687,31 +688,34 @@ QJsonObject writeProperties() {
           {"normalize", typed("boolean")}};
 }
 
-QJsonObject nameSchema() {
-  return QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 256}};
-}
+// The editor writes preset names as text into its preset files: no control
+// characters.
+QJsonObject nameSchema() { return boundedNameSchema(256, true); }
 
 QJsonObject parametersSchema() {
   const QJsonObject number{{"type", "number"}};
-  const QJsonObject integer{{"type", "integer"}};
   const QJsonObject flag{{"type", "boolean"}};
   const QJsonObject pair = strictPair();
-  return {{"type", "object"},
-          {"additionalProperties", false},
-          {"properties", QJsonObject{{"size", pair},
-                                     {"opacity", pair},
-                                     {"accuracy", number},
-                                     {"smooth", number},
-                                     {"hardness", number},
-                                     {"draw_order", integer},
-                                     {"break_sharp_angles", flag},
-                                     {"pressure_sensitivity", flag},
-                                     {"pencil", flag},
-                                     {"cap", integer},
-                                     {"join", integer},
-                                     {"miter_limit", integer},
-                                     {"fluid_width", integer},
-                                     {"paint_mode", integer}}}};
+  // The indices and limits of the vector brush tool's own properties.
+  const QJsonObject choiceOfThree = range(0, 2);
+  return {
+      {"type", "object"},
+      {"additionalProperties", false},
+      {"properties",
+       QJsonObject{{"size", pair},
+                   {"opacity", pair},
+                   {"accuracy", number},
+                   {"smooth", number},
+                   {"hardness", number},
+                   {"draw_order", choiceOfThree},
+                   {"break_sharp_angles", flag},
+                   {"pressure_sensitivity", flag},
+                   {"pencil", flag},
+                   {"cap", choiceOfThree},
+                   {"join", choiceOfThree},
+                   {"miter_limit", range(0, 100)},
+                   {"fluid_width", range(0, 100)},
+                   {"paint_mode", range(0, BrushPaintMode::kModeCount - 1)}}}};
 }
 
 void writeCatalog(QJsonArray& tools) {
@@ -811,12 +815,10 @@ QJsonArray brushPresetOperations() {
       "occurrence among presets of that name and record_digest. Paged with "
       "offset and limit.",
       list, {"root"}));
-  QJsonObject inspect{
-      {"root", choice({"brush_presets"})},
-      {"engine", engineSchema()},
-      {"name",
-       QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 256}}},
-      {"occurrence", range(1, kMaxPresets)}};
+  QJsonObject inspect{{"root", choice({"brush_presets"})},
+                      {"engine", engineSchema()},
+                      {"name", nameSchema()},
+                      {"occurrence", range(1, kMaxPresets)}};
   tools.append(operation(
       "brush.preset.inspect",
       "Inspect one brush preset: its typed parameters, the style snapshot it "

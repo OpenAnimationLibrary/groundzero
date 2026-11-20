@@ -212,8 +212,7 @@ QJsonArray brushImportOperations() {
       {{"root", choice({"library"})},
        {"kind", choice({"mypaint_brush", "texture", "vector_brush", "tip"})},
        {"path", pathSchema()},
-       {"name",
-        QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 120}}}},
+       {"name", boundedNameSchema(120, true)}},
       {"root", "kind", "path", "operation_id"}, true));
   tools.append(operation(
       "brush.tip.import_abr",
