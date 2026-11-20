@@ -199,6 +199,7 @@ endif()
 set(HEADERS
     automation.h
     automation_animation.h
+    automation_animation_keys.h
     automation_animation_targets.h
     automation_build_identity.h
     automation_jobs.h
@@ -326,6 +327,7 @@ set(SOURCES
     automation_effects.cpp
     automation_grants.cpp
     automation_animation.cpp
+    automation_animation_keys.cpp
     automation_animation_targets.cpp
     automation_path.cpp
     automation_audio.cpp
