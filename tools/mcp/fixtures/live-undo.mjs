@@ -48,7 +48,7 @@ async function ownStep(io, client, edit, redo) {
     step(snapshot, edit.history.entry_id, snapshot.history.token),
   );
   assert.equal(result.entry_id, edit.history.entry_id);
-  assert.equal(result.domain, "stage");
+  assert.equal(result.domain, "curves");
   assert.equal(result.history.index_after, result.history.index_before + (redo ? 1 : -1));
   assert.equal(result.history.entries_added, 0);
   assert.match(result.after_fingerprint, /^[0-9a-f]{64}$/);

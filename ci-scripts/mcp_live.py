@@ -187,7 +187,6 @@ def validate_clients(sdk: dict[str, Any]) -> None:
         "live.status",
         "live.inspect",
         "live.receipt",
-        "live.stage.set_key_value",
         "live.fx.parameter.set",
         "live.fx.parameter.set_key",
         "live.fx.connect",

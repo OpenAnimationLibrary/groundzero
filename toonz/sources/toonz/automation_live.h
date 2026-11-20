@@ -73,7 +73,6 @@ class SceneState;
 std::shared_ptr<SceneState> createSceneState(const QString& instanceId);
 QJsonObject refreshScene(SceneState& state);
 QJsonObject inspectScene(SceneState& state, const QJsonObject& params);
-QJsonObject editStage(SceneState& state, const QJsonObject& params);
 void resetMutationStarted(SceneState& state);
 bool mutationStarted(const SceneState& state);
 // The authenticated client on whose behalf the next GUI call runs; owned

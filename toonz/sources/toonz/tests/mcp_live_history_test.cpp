@@ -12,6 +12,7 @@
 
 #include "automation_live.h"
 #include "automation_live_core.h"
+#include "automation_live_domains.h"
 #include "automation_live_history.h"
 #include "tapp.h"
 #include "toonz/doubleparamcmd.h"
@@ -127,14 +128,11 @@ public:
     return Live::inspectScene(*m_state, {{"scene_epoch", epoch}});
   }
 
+  // The camera x channel of object `id` with the document fingerprint of a
+  // fresh inspection.
   QJsonObject target(const QString& id) {
-    for (const QJsonValue& item :
-         inspect().value("editable_targets").toArray()) {
-      const QJsonObject target = item.toObject();
-      if (target.value("object_id") == id && target.value("channel") == "x")
-        return target;
-    }
-    throw std::runtime_error("The live fixture target is not editable");
+    return {{"object_id", id},
+            {"expected_fingerprint", inspect().value("document_fingerprint")}};
   }
 
   QJsonObject camera() {
@@ -144,20 +142,22 @@ public:
     throw std::runtime_error("The live fixture camera is missing");
   }
 
+  // live.animation.set_keys on the existing linear key at frame 10.
   QJsonObject edit(const QJsonObject& target, const QString& fingerprint,
                    double value) {
-    return Live::editStage(
-        *m_state,
+    return Live::runDomainTool(
+        *m_state, "live.animation.set_keys",
         {{"instance_id", instance},
          {"scene_epoch",
           Live::refreshScene(*m_state).value("scene_epoch").toString()},
          {"operation_id", operation(++m_operations)},
          {"expected_fingerprint", fingerprint},
-         {"value", value},
-         {"unit", target.value("unit")},
          {"object_id", target.value("object_id")},
          {"channel", "x"},
-         {"frame", 10}});
+         {"unit", "inch"},
+         {"keys",
+          QJsonArray{QJsonObject{
+              {"frame", 10}, {"value", value}, {"interpolation", "linear"}}}}});
   }
 
   // Requires a stale_target refusal that changes no value and no history.
@@ -458,7 +458,7 @@ void agentUndoOwnHead() {
   require(cameraValue() == original &&
               h.value("index_after") == h.value("index_before").toInt() - 1 &&
               undone.value("reversed_operation_id").toString().size() == 36 &&
-              undone.value("domain") == "stage",
+              undone.value("domain") == "curves",
           "Agent undo did not reverse exactly its own step");
   require(recordState(session, entry) == "undone",
           "Agent undo did not mark its record undone");
@@ -555,8 +555,9 @@ struct Notifications final {
   }
 };
 
-// ARC-08 #3 (part): the edit, its agent undo and its agent redo each notify
-// the editor's xsheet and scene once.
+// ARC-08 #3 (part): the edit, its agent undo and its agent redo each send
+// the notifications the editor's own key commands send (keyframeselection.cpp,
+// AM-LS-1-S7-1): xsheetChanged once and no sceneChanged.
 void notificationRoundTrip() {
   Session session;
   TUndoManager::manager()->reset();
@@ -564,14 +565,16 @@ void notificationRoundTrip() {
   {
     Notifications seen;
     entry = entryOf(agentEdit(session, cameraValue() + 2));
-    require(seen.xsheet == 1 && seen.scene == 1,
-            "A live edit did not notify xsheet and scene once");
+    require(seen.xsheet == 1 && seen.scene == 0,
+            "A live key edit did not notify the xsheet once and the scene "
+            "not at all");
   }
   for (const bool redo : {false, true}) {
     Notifications seen;
     session.step(entry, session.status().value("token").toString(), redo);
-    require(seen.xsheet == 1 && seen.scene == 1,
-            "An agent undo or redo did not notify xsheet and scene once");
+    require(seen.xsheet == 1 && seen.scene == 0,
+            "An agent undo or redo of a key edit did not notify the xsheet "
+            "once and the scene not at all");
   }
 }
 

@@ -313,30 +313,30 @@ private:
            const QJsonObject inspected = reply(m_clients[0]);
            if (inspected.isEmpty()) return false;
            const QJsonObject result = inspected.value("result").toObject();
+           // live.animation.set_keys on the camera x key at frame 10.
            for (const QJsonValue& item :
-                result.value("editable_targets").toArray()) {
-             const QJsonObject target = item.toObject();
-             if (target.value("tool") != "live.stage.set_key_value" ||
-                 target.value("channel") != "x")
-               continue;
+                result.value("stage_objects").toArray()) {
+             if (item.toObject().value("kind") != "camera") continue;
              m_edit = {
                  {"instance_id", result.value("instance_id")},
                  {"scene_epoch", m_epoch},
                  {"operation_id", uuid(0xe1)},
-                 {"expected_fingerprint", target.value("expected_fingerprint")},
-                 {"object_id", target.value("object_id")},
+                 {"expected_fingerprint", result.value("document_fingerprint")},
+                 {"object_id", item.toObject().value("object_id")},
                  {"channel", "x"},
-                 {"frame", 10},
-                 {"value", 7},
-                 {"unit", "inch"}};
+                 {"unit", "inch"},
+                 {"keys",
+                  QJsonArray{QJsonObject{{"frame", 10},
+                                         {"value", 7},
+                                         {"interpolation", "linear"}}}}};
              break;
            }
-           require(!m_edit.isEmpty(), "The panel run found no editable key");
+           require(!m_edit.isEmpty(), "The panel run found no camera");
            m_applyingSpy =
                QObject::connect(TApp::instance()->getCurrentXsheet(),
                                 &TXsheetHandle::xsheetChanged, this,
                                 [this]() { m_applyingSeen = status(); });
-           m_clients[0].request("write", "live.stage.set_key_value", m_edit);
+           m_clients[0].request("write", "live.animation.set_keys", m_edit);
            return true;
          }});
     m_steps.push_back(
@@ -347,7 +347,7 @@ private:
            QObject::disconnect(m_applyingSpy);
            require(
                m_applyingSeen ==
-                   QObject::tr("Applying: %1").arg("live.stage.set_key_value"),
+                   QObject::tr("Applying: %1").arg("live.animation.set_keys"),
                "The panel did not show Applying during the commit");
            m_panel->refresh();
            return stepRow() &&
@@ -438,7 +438,7 @@ private:
            // A write queued but not yet run when the person revokes is refused.
            QJsonObject queued = m_edit;
            queued.insert("operation_id", uuid(0xe2));
-           m_clients[0].request("queued", "live.stage.set_key_value", queued);
+           m_clients[0].request("queued", "live.animation.set_keys", queued);
            QElapsedTimer wait;
            wait.start();
            while (wait.elapsed() < 200) m_clients[0].frame();

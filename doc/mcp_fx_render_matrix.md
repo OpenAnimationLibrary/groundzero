@@ -225,4 +225,3 @@ A tool listed here has no acceptance case that calls it expecting a refusal. The
 | `live.object.pivot.set` | Its refusals (stale, locked, busy, scene switch) are tested in the real editor by tests/mcp_live_objects_test.cpp, whose cases name the tool through a table; the live journey calls it only expecting success |
 | `live.receipt` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested by the ctest mcp_live_protocol and mcp_live_race suites |
 | `live.session.get` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |
-| `live.stage.set_key_value` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |

@@ -593,7 +593,6 @@
      "tools": [
       "animation.set_keys",
       "animation.retime_curve",
-      "live.stage.set_key_value",
       "animation.move_keys",
       "animation.set_cycle",
       "live.animation.move_keys",

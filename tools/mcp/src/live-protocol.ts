@@ -10,7 +10,6 @@ export const LIVE_PENDING_REQUESTS = 4;
 export const LIVE_CORE_TOOLS = new Set([
   "live.status",
   "live.inspect",
-  "live.stage.set_key_value",
   "live.receipt",
   "live.capabilities",
 ]);
@@ -98,7 +97,7 @@ export const LIVE_RECOVERY =
   "Do not blindly replay edits; a new instance requires inspection.";
 
 /** Why a live edit's expected_fingerprint is stale; fingerprints follow the undo history. */
-export type StaleTargetReason = "content_changed" | "history_changed" | "target_replaced";
+export type StaleTargetReason = "content_changed" | "history_changed";
 
 /** Details of a stale_target refusal: retry with current_fingerprint after re-checking. */
 export interface StaleTargetDetails {
@@ -107,11 +106,7 @@ export interface StaleTargetDetails {
   [context: string]: unknown;
 }
 
-const STALE_TARGET_REASONS = new Set<unknown>([
-  "content_changed",
-  "history_changed",
-  "target_replaced",
-]);
+const STALE_TARGET_REASONS = new Set<unknown>(["content_changed", "history_changed"]);
 
 export interface LiveBuild {
   application: "groundzero";

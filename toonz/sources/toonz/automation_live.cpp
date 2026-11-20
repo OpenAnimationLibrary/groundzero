@@ -330,8 +330,6 @@ private:
   }
 
   QJsonObject dispatchWrite(const QString& method, const QJsonObject& params) {
-    if (method == "live.stage.set_key_value")
-      return editStage(*m_scene, params);
     if (method == "live.history.undo")
       return historyStep(*m_scene, params, false);
     if (method == "live.history.redo")

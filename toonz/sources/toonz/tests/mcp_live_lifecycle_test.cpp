@@ -27,6 +27,7 @@
 
 #include "automation_build_identity.h"
 #include "automation_live.h"
+#include "automation_live_domains.h"
 #include "automation_live_protocol.h"
 #include "automation_live_security.h"
 #include "automation_live_startup.h"
@@ -182,27 +183,27 @@ TDoubleParam* cameraX() {
       ->getParam(TStageObject::T_X);
 }
 
+// live.animation.set_keys on the camera x key at frame 10, read on the GUI
+// thread.
 QJsonObject cameraEdit(Live::SceneState& state) {
   const QString epoch =
       Live::refreshScene(state).value("scene_epoch").toString();
   const QJsonObject snapshot =
       Live::inspectScene(state, {{"scene_epoch", epoch}});
-  for (const QJsonValue& item : snapshot.value("editable_targets").toArray()) {
-    const QJsonObject target = item.toObject();
-    if (target.value("tool") != "live.stage.set_key_value" ||
-        target.value("channel") != "x")
-      continue;
+  for (const QJsonValue& item : snapshot.value("stage_objects").toArray()) {
+    if (item.toObject().value("kind") != "camera") continue;
     return {{"instance_id", instance},
             {"scene_epoch", epoch},
             {"operation_id", "00000000-0000-4000-8000-0000000000d1"},
-            {"expected_fingerprint", target.value("expected_fingerprint")},
-            {"object_id", target.value("object_id")},
+            {"expected_fingerprint", snapshot.value("document_fingerprint")},
+            {"object_id", item.toObject().value("object_id")},
             {"channel", "x"},
-            {"frame", 10},
-            {"value", 9},
-            {"unit", "inch"}};
+            {"unit", "inch"},
+            {"keys",
+             QJsonArray{QJsonObject{
+                 {"frame", 10}, {"value", 9}, {"interpolation", "linear"}}}}};
   }
-  throw std::runtime_error("The lifecycle fixture has no editable stage key");
+  throw std::runtime_error("The lifecycle fixture has no camera");
 }
 
 // Every native live entry point refuses a call from another thread before it
@@ -218,7 +219,8 @@ void offGuiThread(QMainWindow* window, const QString& directory) {
       [&]() { Live::createSceneState(instance); },
       [&]() { Live::refreshScene(*state); },
       [&]() { Live::inspectScene(*state, {{"scene_epoch", "1"}}); },
-      [&]() { Live::editStage(*state, edit); }, [&]() { ui.start(); }};
+      [&]() { Live::runDomainTool(*state, "live.animation.set_keys", edit); },
+      [&]() { ui.start(); }};
   std::vector<QString> codes;
   std::thread caller([&]() {
     for (const auto& call : calls) {
