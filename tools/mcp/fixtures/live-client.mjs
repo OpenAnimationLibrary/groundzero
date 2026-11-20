@@ -10,6 +10,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { handoffJourney } from "#fixtures/live-document";
 import { blurParameters, fxDependencies, fxGraph, fxRefusals } from "#fixtures/live-fx";
 import { verifyLiveSecurity } from "#fixtures/live-security";
+import { drawingJourney } from "#fixtures/live-drawing";
 import { levelSettingsJourney } from "#fixtures/live-intake";
 import { sessionJourney } from "#fixtures/live-session";
 import { sheetJourney } from "#fixtures/live-sheet";
@@ -533,6 +534,7 @@ async function journey(context, report, slots) {
   report.clients = slots.length;
   await sheetJourney(journeyHelpers(report), partner, second);
   await levelSettingsJourney(journeyHelpers(report), partner, second);
+  await drawingJourney(journeyHelpers(report), partner, second);
   await close(partner, report);
   await coreToolsetClient(context, report, slots);
   await sceneRetirement(second, report);

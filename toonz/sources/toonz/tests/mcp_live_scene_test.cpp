@@ -1,4 +1,6 @@
 #include "tests/mcp_live_scene_test.h"
+#include "automation_live_drawing.h"
+#include "tests/mcp_live_drawing_test.h"
 
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -189,6 +191,7 @@ constexpr int LimitRows = 64;
 // Every root limit reached at once: 64 columns with 1024 exposure runs, 256
 // levels, 128 stage objects, 3072 curve keys and 64 effect nodes.
 void buildSceneAtLimits() {
+  addLiveDrawingLimitLevels();
   for (int index = scene()->getLevelSet()->getLevelCount();
        index < Live::MaxLevels; ++index)
     addLevel(index);
@@ -346,6 +349,12 @@ QJsonObject cellsWrite(const QJsonObject& inspected, int) {
       {"column_ids", QJsonArray{column}}, {"start_frame", 0}, {"length", 1}};
 }
 
+// The live drawing limit fixture's level of one kind (vector or raster).
+QString limitArt(const QJsonObject& inspected, const char* kind) {
+  return memberId(inspected, "levels", "level_id", "name",
+                  QString("Limit %1 art").arg(kind));
+}
+
 std::vector<LimitWrite> limitWrites() {
   const auto camera = [](const QJsonObject& inspected) {
     return memberId(inspected, "stage_objects", "object_id", "kind", "camera");
@@ -390,6 +399,61 @@ std::vector<LimitWrite> limitWrites() {
        [camera](const QJsonObject& inspected, int round) {
          return QJsonObject{{"camera_id", camera(inspected)},
                             {"width_px", 800 + 2 * round}};
+       }},
+      {"drawing (fill)", "live.vector.fill",
+       [](const QJsonObject& inspected, int round) {
+         return QJsonObject{
+             {"level_id", limitArt(inspected, "vector")},
+             {"drawing_id", QJsonObject{{"number", 1}, {"suffix", ""}}},
+             {"sharing", "all_exposures"},
+             {"coordinate_space", "drawing_native"},
+             {"style_id", round % 2 == 0 ? 2 : 1},
+             {"x", 0},
+             {"y", 0}};
+       }},
+      {"drawing (order)", "live.vector.order.move",
+       [](const QJsonObject& inspected, int round) {
+         const bool group = round % 2 == 0;
+         return QJsonObject{
+             {"level_id", limitArt(inspected, "vector")},
+             {"drawing_id", QJsonObject{{"number", 1}, {"suffix", ""}}},
+             {"sharing", "all_exposures"},
+             {"first_index", group ? 1 : 3},
+             {"count", group ? 3 : 1},
+             {"before_index", 0}};
+       }},
+      {"drawing (style)", "live.palette.update_style",
+       [](const QJsonObject& inspected, int round) {
+         return QJsonObject{
+             {"level_id", limitArt(inspected, "vector")},
+             {"style_id", 2},
+             {"color",
+              QJsonObject{{"r", 100 + round}, {"g", 0}, {"b", 0}, {"a", 255}}}};
+       }},
+      {"drawing (raster)", "live.raster.patch",
+       [](const QJsonObject& inspected, int round) {
+         QJsonArray pixels;
+         const QJsonObject pixel{
+             {"r", 10 + round}, {"g", 0}, {"b", 0}, {"a", 255}};
+         for (int index = 0; index < 64 * 64; ++index) pixels.append(pixel);
+         return QJsonObject{
+             {"level_id", limitArt(inspected, "raster")},
+             {"drawing_id", QJsonObject{{"number", 1}, {"suffix", ""}}},
+             {"sharing", "all_exposures"},
+             {"coordinate_space", "raster_pixels_lower_left"},
+             {"x", 0},
+             {"y", 0},
+             {"width", 64},
+             {"height", 64},
+             {"pixels", pixels}};
+       }},
+      {"drawing (brush)", "live.brush.stroke",
+       [](const QJsonObject& inspected, int) {
+         QJsonObject input =
+             liveDrawingBrushInput("Limit vector art", Live::MaxLiveSamples);
+         input.insert("level_id", limitArt(inspected, "vector"));
+         input.insert("drawing_id", QJsonObject{{"number", 2}, {"suffix", ""}});
+         return input;
        }},
       {"intake", "live.level.settings.set",
        [](const QJsonObject& inspected, int round) {

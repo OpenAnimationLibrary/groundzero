@@ -14,6 +14,8 @@ import traceback
 from pathlib import Path
 from typing import Any
 
+from mcp_live_drawing_oracle import DRAWING_TOOLS
+from mcp_live_drawing_oracle import verify_fixture as verify_drawings
 from mcp_live_sheet_oracle import SHEET_TOOLS, verify_fixture
 from mcp_png import write_fixture
 from run_harness_tests import annotation
@@ -188,6 +190,15 @@ BY_HAND_EXCEPTIONS: dict[str, str] = {
     # live and detached scenes; tests/mcp_live_objects_test.cpp (oneEntryAndThreeWays, case
     # objects-group) compares the live and editor group stacks relative to their first id.
     "live.object.group": "native group id counter; routes compared by relative group stacks",
+    # The editor's commands for these drawing edits run only through a tool on a viewer (the
+    # vector Brush, the Fill tool) or a widget (the Style Editor's private undo), or do not exist
+    # (no editor command writes given pixel values). The oracle compares the live and detached
+    # drawings; the Brush tool and the builder brush.stroke runs are one code path, proven equal
+    # by tnztools' brushstroke_test (each builder alone against the tool, 101 cases).
+    "live.brush.stroke": "editor route is the Brush tool on a viewer; builder = tool by test",
+    "live.vector.fill": "editor route is the Fill tool on a viewer; live and detached compared",
+    "live.raster.patch": "no editor command writes given pixels; live and detached compared",
+    "live.palette.update_style": "Style Editor undo is private; live and detached compared",
 }
 # The document tools an editor lists with a granted folder (R-F1), as the journey's editor
 # does: an open, a save and a digest add no undo entry (R-O6), so there is nothing to undo.
@@ -252,6 +263,7 @@ def validate_catalog(sdk: dict[str, Any]) -> None:
         *FX_TOOLS,
         *SHEET_TOOLS,
         *INTAKE_TOOLS,
+        *DRAWING_TOOLS,
         *DOCUMENT_TOOLS,
     }
     if set(sdk.get("catalog", [])) != expected:
@@ -368,6 +380,26 @@ def confirm_process_group_exit(state: dict[str, Any]) -> None:
     raise AssertionError("The native parent exited but its original process group remains")
 
 
+def drawing_oracle(executable: Path, fixture: Path) -> dict[str, Any]:
+    """Compare the live drawing cases the fixture wrote with the detached tools.
+
+    Args:
+        executable: The application whose worker applies the detached tools.
+        fixture: The retained live fixture folder.
+
+    Returns:
+        {"status": "passed", "cases": [...]} or {"status": "failed", "error": ...}.
+    """
+    try:
+        with tempfile.TemporaryDirectory(
+            prefix="gzd-", dir=None if os.name == "nt" else "/tmp"
+        ) as work:
+            cases = verify_drawings(executable, fixture, Path(work).resolve())
+            return {"status": "passed", "cases": cases}
+    except (AssertionError, OSError, RuntimeError, ValueError) as error:
+        return {"status": "failed", "error": str(error)}
+
+
 def sheet_oracle(executable: Path, fixture: Path) -> dict[str, Any]:
     """Compare the live sheet's three-way cases the fixture wrote, whatever else failed.
 
@@ -419,12 +451,15 @@ def qualify(
             # The three-way cases stand on their own: they are compared even when a later,
             # unrelated native test fails, and the report keeps both outcomes.
             report["sheet_oracle"] = sheet_oracle(arguments.executable, fixture)
+            report["drawing_oracle"] = drawing_oracle(arguments.executable, fixture)
             if result.returncode != 0:
                 raise AssertionError("Live GUI qualification failed; inspect native-output.txt")
-            if report["sheet_oracle"]["status"] != "passed":
-                raise AssertionError(f"Live sheet oracle failed: {report['sheet_oracle']}")
+            for oracle in ("sheet_oracle", "drawing_oracle"):
+                if report[oracle]["status"] != "passed":
+                    raise AssertionError(f"Live {oracle} failed: {report[oracle]}")
             report["by_hand_cases"] = require_by_hand_cases(
-                (*SHEET_TOOLS, *INTAKE_TOOLS), report["sheet_oracle"]["cases"]
+                (*SHEET_TOOLS, *INTAKE_TOOLS, *DRAWING_TOOLS),
+                report["sheet_oracle"]["cases"] + report["drawing_oracle"]["cases"],
             )
             confirm_process_group_exit(state)
             validate_evidence(fixture, report, arguments.executable)

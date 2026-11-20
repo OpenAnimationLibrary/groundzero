@@ -922,6 +922,11 @@
    "toolset": "core",
    "writes": false
   },
+  "live.brush.stroke": {
+   "origin": "live_bridge",
+   "toolset": "brushes",
+   "writes": true
+  },
   "live.camera.create": {
    "origin": "live_bridge",
    "toolset": "sheet",
@@ -1122,6 +1127,16 @@
    "toolset": "rigging",
    "writes": true
   },
+  "live.palette.update_style": {
+   "origin": "live_bridge",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "live.raster.patch": {
+   "origin": "live_bridge",
+   "toolset": "raster",
+   "writes": true
+  },
   "live.receipt": {
    "origin": "live_bridge",
    "toolset": "core",
@@ -1151,6 +1166,26 @@
    "origin": "live_bridge",
    "toolset": "core",
    "writes": false
+  },
+  "live.vector.fill": {
+   "origin": "live_bridge",
+   "toolset": "vector",
+   "writes": true
+  },
+  "live.vector.group.create": {
+   "origin": "live_bridge",
+   "toolset": "vector",
+   "writes": true
+  },
+  "live.vector.group.remove": {
+   "origin": "live_bridge",
+   "toolset": "vector",
+   "writes": true
+  },
+  "live.vector.order.move": {
+   "origin": "live_bridge",
+   "toolset": "vector",
+   "writes": true
   },
   "motion_path.create": {
    "origin": "worker",
@@ -4155,6 +4190,25 @@
     "kind": "implemented"
    },
    "requires": "an editor connected to live automation in edit mode with a granted folder"
+  },
+  {
+   "id": "drawing.live_drawing_edits",
+   "domain": "Vector drawing",
+   "outcome": "Paint a brush stroke, fill regions, write raster pixels, recolour a palette style and group, ungroup or restack strokes (nested groups included) in the running editor, each as one undo step equal to the detached tool's result, keeping the person's entered group and stroke selection.",
+   "classification": "optional",
+   "tools": [
+    "live.brush.stroke",
+    "live.vector.fill",
+    "live.raster.patch",
+    "live.palette.update_style",
+    "live.vector.group.create",
+    "live.vector.group.remove",
+    "live.vector.order.move"
+   ],
+   "requires": "an editor launched with live automation in edit mode",
+   "disposition": {
+    "kind": "implemented"
+   }
   },
   {
    "id": "vector.transform_drawing",

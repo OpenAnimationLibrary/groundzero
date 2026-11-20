@@ -4291,5 +4291,101 @@
     ]
    }
   ]
+ },
+ {
+  "id": "live-drawing-raster-tile-only",
+  "file": "toonz/sources/toonz/automation_live_drawing.cpp",
+  "find": "    m_rasterBefore = before->raster()->extract(area)->clone();",
+  "replace": "    m_rasterBefore = before->raster()->clone();",
+  "why": "A raster patch's undo keeps the changed tile, not the drawing (DRW-12 #4).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "rasterTiles"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-drawing-follow-selection",
+  "file": "toonz/sources/toonz/automation_live_drawing.cpp",
+  "find": "      followed = followStrokeSelection(",
+  "replace": "      followed = QJsonValue(); (void)(",
+  "why": "The person's stroke selection is kept by stroke identity (DRW-06 F3).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "nestedContextAndSelection"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-drawing-busy-pointer",
+  "file": "toonz/sources/toonz/automation_live_drawing.cpp",
+  "find": "  if (QWidget::mouseGrabber()) reasons.append(\"pointer_held\");",
+  "replace": "",
+  "why": "A held mouse refuses drawing writes before any change (D-LD-6).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "refusals"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-drawing-locked-palette",
+  "file": "toonz/sources/toonz/automation_live_drawing.cpp",
+  "find": "      clone->setIsLocked(palette->isLocked());",
+  "replace": "",
+  "why": "The private copy keeps the palette lock, so a locked palette is refused (DRW-09 #4).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "paletteHandling"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-drawing-freshness",
+  "file": "toonz/sources/toonz/automation_live_drawing.cpp",
+  "find": "  requireDocumentFresh(state, params);\n  const std::vector<int> selected =",
+  "replace": "  const std::vector<int> selected =",
+  "why": "A drawing write read before a person's edit is stale (DRW-22 F2).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "concurrentEdits"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-drawing-stroke-limit",
+  "file": "toonz/sources/toonz/automation_live_drawing.cpp",
+  "find": "    requireVectorLimits(*vector);",
+  "replace": "    (void)vector;",
+  "why": "A drawing past the live stroke limit is refused before any change (D-LD-11).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "refusals"
+    ]
+   }
+  ],
+  "native": true
  }
 ]

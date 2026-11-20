@@ -208,6 +208,7 @@ set(HEADERS
     automation_fx_profile.h
     automation_fx_journal.h
     automation_fx_parameter.h
+    automation_live_drawing.h
     automation_live_fx.h
     automation_path.h
     automation_audio.h
@@ -465,6 +466,7 @@ set(SOURCES
     automation_live_settings.cpp
     automation_live_objects.cpp
     automation_live_camera.cpp
+    automation_live_drawing.cpp
     automation_live_fx.cpp
     automation_live_intake.cpp
     automation_live_curves.cpp
@@ -1511,6 +1513,7 @@ if(BUILD_UI_PORT_TESTS)
         tests/mcp_live_panel_test.cpp tests/mcp_live_panel_test.h
         tests/mcp_live_document_test.cpp tests/mcp_live_document_test.h
         tests/mcp_live_intake_test.cpp tests/mcp_live_intake_test.h
+        tests/mcp_live_drawing_test.cpp tests/mcp_live_drawing_test.h
         tests/mcp_live_lifecycle_test.cpp tests/mcp_live_lifecycle_test.h
         tests/mcp_live_disabled_test.cpp tests/mcp_live_disabled_test.h
         tests/mcp_live_fx_test.cpp tests/mcp_live_fx_test.h)
