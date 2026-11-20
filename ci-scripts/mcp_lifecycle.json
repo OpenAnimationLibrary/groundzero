@@ -1336,7 +1336,8 @@
       "library.list",
       "library.inspect",
       "library.thumbnail",
-      "shared.consumers"
+      "shared.consumers",
+      "studio_palette.preview"
      ]
     },
     "create": {
@@ -1347,8 +1348,11 @@
      ]
     },
     "modify": {
-     "disposition": "planned",
-     "outcome": "library.publish_and_insert"
+     "tools": [
+      "studio_palette.update",
+      "studio_palette.reference_colors.apply",
+      "studio_palette.move"
+     ]
     },
     "duplicate": {
      "disposition": "planned",
@@ -1359,8 +1363,10 @@
      "reason": "shared items have no order"
     },
     "remove": {
-     "disposition": "planned",
-     "outcome": "library.publish_and_insert"
+     "tools": [
+      "studio_palette.delete",
+      "studio_palette.folder.delete"
+     ]
     },
     "persist": {
      "tools": [

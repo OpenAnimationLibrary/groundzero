@@ -1506,12 +1506,22 @@
    "toolset": "storyboard",
    "writes": false
   },
+  "studio_palette.delete": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
   "studio_palette.find": {
    "origin": "worker",
    "toolset": "shared-library",
    "writes": false
   },
   "studio_palette.folder.create": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.folder.delete": {
    "origin": "worker",
    "toolset": "shared-library",
    "writes": true
@@ -1531,7 +1541,27 @@
    "toolset": "shared-library",
    "writes": false
   },
+  "studio_palette.move": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.preview": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": false
+  },
   "studio_palette.publish": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.reference_colors.apply": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.update": {
    "origin": "worker",
    "toolset": "shared-library",
    "writes": true
@@ -3634,6 +3664,23 @@
     "studio_palette.publish",
     "studio_palette.import",
     "studio_palette.folder.create"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "library.studio_palette_lifecycle",
+   "domain": "Production assets and timing",
+   "outcome": "Preview, then update, recolor, move or delete a studio palette in place, with recovery copies, plan digests and known consumers, and remove empty folders.",
+   "classification": "exposed",
+   "tools": [
+    "studio_palette.preview",
+    "studio_palette.update",
+    "studio_palette.reference_colors.apply",
+    "studio_palette.move",
+    "studio_palette.delete",
+    "studio_palette.folder.delete"
    ],
    "disposition": {
     "kind": "implemented"

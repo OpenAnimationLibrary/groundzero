@@ -2532,6 +2532,10 @@
     "handler": "listPanels",
     "read": []
   },
+  "studio_palette.delete": {
+    "handler": "deletePalette",
+    "read": []
+  },
   "studio_palette.find": {
     "handler": "findPalette",
     "read": []
@@ -2548,6 +2552,10 @@
       "root"
     ]
   },
+  "studio_palette.folder.delete": {
+    "handler": "deleteFolder",
+    "read": []
+  },
   "studio_palette.import": {
     "handler": "importPalette",
     "read": [
@@ -2562,11 +2570,49 @@
     "handler": "listPalettes",
     "read": []
   },
+  "studio_palette.move": {
+    "handler": "movePalette",
+    "read": []
+  },
+  "studio_palette.preview": {
+    "handler": "preview",
+    "read": [
+      "action",
+      "added",
+      "changed",
+      "consumers",
+      "current_revision",
+      "destination",
+      "file_revision",
+      "known_consumers_decision",
+      "operation",
+      "palette_id",
+      "path",
+      "planned_file_revision",
+      "recovery",
+      "removed",
+      "requires",
+      "root",
+      "style_changes",
+      "targets",
+      "type_changed",
+      "warnings",
+      "write_policy"
+    ]
+  },
   "studio_palette.publish": {
     "handler": "publishPalette",
     "read": [
       "style_id"
     ]
+  },
+  "studio_palette.reference_colors.apply": {
+    "handler": "applyColors",
+    "read": []
+  },
+  "studio_palette.update": {
+    "handler": "updatePalette",
+    "read": []
   },
   "text.fonts": {
     "handler": "fonts",

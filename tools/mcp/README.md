@@ -1147,6 +1147,29 @@ item id) and scans the shared roots, the workspace and the input roots for
 `.tpl` files that link to it; its completeness is always `partial`, because
 unopened scenes elsewhere and `.pli` palettes are not seen.
 
+In-place studio palette writes are previewed first. `studio_palette.preview`
+takes a `request` (`operation` plus the write's own arguments) and returns the
+`plan` (targets with current and planned revisions, the recovery entry, style
+changes, the known consumers with their digest, required acknowledgements and
+warnings) and its `plan_digest`; it changes nothing and refuses whatever the
+write would refuse. `studio_palette.update` replaces a studio palette with a
+level palette, keeping its id (every style becomes a source style of it) and
+refusing a level palette with fewer styles; `studio_palette.reference_colors.apply`
+sets the RGB of the file's own solid styles and keeps alpha;
+`studio_palette.move` renames or moves a palette or folder within its root
+(`expected_revision` is the file's `sha256:` or the folder's `tree:` revision,
+which a preview with a wrong value reports as the `revision` detail) and never
+replaces a name; `studio_palette.delete` moves the file into recovery and, with
+`on_known_consumers: "reject"`, refuses a palette that open documents or scanned
+files link to (`in_use`). Each takes `write_policy: "write_through"` and the
+preview's `plan_digest`; a plan that no longer holds returns `revision_conflict`
+with `details.scope: "plan"`. Replaced and deleted bytes are kept as
+`.groundzero-recovery/<UTC>-<op8>/<path>.gzrecovery` in the root, never purged
+by the worker and invisible to palette listings. A running editor that holds the
+palette in memory can still overwrite the change when it saves.
+`studio_palette.folder.delete` removes an empty folder (only the .DS_Store,
+Thumbs.db or desktop.ini files of the system may be in it), never `Global Palettes`.
+
 User scenes open read-only in the `core` toolset. `project.list` lists the read
 roots (the workspace and each `--input-root`) and the native projects under them,
 at most depth 4, 20,000 entries and 10 seconds per call, paged at 64. A folder is
@@ -2123,12 +2146,14 @@ the adapter and the live editor bridge add the rest.
   `object.group`, `object.group.rename`, `object.groups`, `object.handles.set`,
   `object.pivot.set`, `object.rename`, `object.ungroup`, `offset_layer.create`,
   `offset_layer.delete`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.inspect`
-- `shared-library` toolset (16):
+- `shared-library` toolset (22):
   `library.inspect`, `library.list`, `library.thumbnail`, `palette.link.set`,
   `palette.link.update`, `palette.links`, `palette.reference_colors.apply`,
-  `palette.studio.load`, `shared.consumers`, `shared.roots`, `studio_palette.find`,
-  `studio_palette.folder.create`, `studio_palette.import`, `studio_palette.inspect`,
-  `studio_palette.list`, `studio_palette.publish`
+  `palette.studio.load`, `shared.consumers`, `shared.roots`, `studio_palette.delete`,
+  `studio_palette.find`, `studio_palette.folder.create`, `studio_palette.folder.delete`,
+  `studio_palette.import`, `studio_palette.inspect`, `studio_palette.list`,
+  `studio_palette.move`, `studio_palette.preview`, `studio_palette.publish`,
+  `studio_palette.reference_colors.apply`, `studio_palette.update`
 - `sheet` toolset (22):
   `camera.create`, `camera.duplicate`, `camera.list`, `camera.remove`, `camera.select`,
   `cells.clear`, `cells.copy`, `cells.insert`, `cells.remove`, `cells.replace`, `cells.retime`,

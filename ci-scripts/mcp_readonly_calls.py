@@ -606,6 +606,38 @@ def _consumers(_f: Fixture) -> list[Call]:
     ]
 
 
+def _studio_preview(_f: Fixture) -> list[Call]:
+    warm = {"root": "studio_palettes", "path": "Global Palettes/Warm.tpl"}
+    stale = {**warm, "expected_file_revision": "sha256:" + "0" * 64}
+    return [
+        Call(
+            "move to a stale revision",
+            {
+                "request": {
+                    "operation": "studio_palette.move",
+                    **warm,
+                    "destination_folder": "",
+                    "new_name": "Moved.tpl",
+                    "expected_revision": "sha256:" + "0" * 64,
+                }
+            },
+            EITHER,
+        ),
+        Call(
+            "delete",
+            {
+                "request": {
+                    "operation": "studio_palette.delete",
+                    **stale,
+                    "on_known_consumers": "reject",
+                }
+            },
+            EITHER,
+        ),
+        Call("unknown operation", {"request": {"operation": "nothing"}}, SCHEMA),
+    ]
+
+
 def _studio_find(_f: Fixture) -> list[Call]:
     return [
         Call("two roots", {"palette_id": "1700000000_1234567890123456789"}),
@@ -963,6 +995,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "studio_palette.inspect": _studio_inspect,
     "studio_palette.find": _studio_find,
     "shared.consumers": _consumers,
+    "studio_palette.preview": _studio_preview,
     "library.list": _library_list,
     "library.inspect": _library_inspect,
     "library.thumbnail": _library_thumbnail,

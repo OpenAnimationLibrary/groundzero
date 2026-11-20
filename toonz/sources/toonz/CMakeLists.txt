@@ -242,6 +242,7 @@ set(HEADERS
     automation_text.h
     automation_shared.h
     automation_palette_links.h
+    automation_studio_write.h
     automation_shared_parse.h
     automation_media_decode.h
     automation_projects.h
@@ -412,6 +413,7 @@ set(SOURCES
     automation_studio_palette.cpp
     automation_palette_links.cpp
     automation_studio_write.cpp
+    automation_studio_lifecycle.cpp
     automation_library.cpp
     automation_scene_source.cpp
     automation_scene_access.cpp

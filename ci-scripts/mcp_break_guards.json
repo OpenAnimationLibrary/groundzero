@@ -3128,8 +3128,8 @@
  {
   "id": "studio-write-takes-the-lock",
   "file": "toonz/sources/toonz/automation_studio_write.cpp",
-  "find": "    if (create(holder)) return;",
-  "replace": "    m_held = false; return;",
+  "find": "  if (create(holder)) return;",
+  "replace": "  m_held = false;\n  return;",
   "why": "Shared writes take the root's lock and honour another holder (D-LP-4).",
   "native": true,
   "tests": [
@@ -3170,6 +3170,70 @@
     "kind": "acceptance",
     "names": [
      "studio_palette_publish_rebinds_and_never_overwrites"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-lifecycle-plan-digest",
+  "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
+  "find": "  if (digest != requiredString(params, \"plan_digest\"))",
+  "replace": "  if (false)",
+  "why": "An in-place shared write commits only the previewed plan (D-LP-5).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_update_replaces_with_recovery"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-lifecycle-keeps-recovery",
+  "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
+  "find": "  if (!hardLink(plan.absolute, kept) && !QFile::copy(plan.absolute, kept))",
+  "replace": "  if (false)",
+  "why": "A replace keeps the previous bytes in recovery.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_update_replaces_with_recovery"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-delete-known-consumers",
+  "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
+  "find": "  if (known > 0 && requiredString(request, \"on_known_consumers\") == \"reject\")",
+  "replace": "  if (false)",
+  "why": "Deleting a referenced shared palette is refused unless the caller proceeds (DRW-11 F1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_delete_respects_known_consumers"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-move-never-overwrites",
+  "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
+  "find": "  if (!caseOnly && sharedFolderNames(destinationDir).contains(foldedName(name)))",
+  "replace": "  if (false)",
+  "why": "A move never takes an existing or case-folded name.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_move_keeps_ids_and_never_overwrites"
     ]
    }
   ]

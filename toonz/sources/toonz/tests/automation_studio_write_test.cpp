@@ -1,6 +1,11 @@
 #include "automation.h"
 #include "automation_dispatch.h"
 #include "automation_shared.h"
+#include "automation_studio_write.h"
+
+#include "tpalette.h"
+#include "tsimplecolorstyles.h"
+#include "toonz/studiopalette.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -75,8 +80,44 @@ void checkLocks(Context& context) {
           "The worker releases the lock it took");
 }
 
+QByteArray bytesOf(const QString& path) {
+  QFile file(path);
+  require(file.open(QIODevice::ReadOnly), "The test reads a written palette");
+  return file.readAll();
+}
+
+// Probe P-1: the native studio palette writer is byte-deterministic for the
+// same palette, and for the palette reloaded from its own bytes, so a plan's
+// planned_file_revision holds at commit.
+void checkDeterministicBytes() {
+  QTemporaryDir directory;
+  TPaletteP palette(new TPalette);
+  for (int index = 0; index < 4; ++index) {
+    const int id =
+        palette->addStyle(new TSolidColorStyle(TPixel32(index, 2, 3, 255)));
+    palette->getPage(0)->addStyle(id);
+    palette->getStyle(id)->setName(L"Style é " + std::to_wstring(index));
+  }
+  rebindStudioPalette(*palette, "1700000000_1234567890123456789");
+  const QString first = directory.filePath("first.tpl");
+  const QString again = directory.filePath("again.tpl");
+  writeStudioPaletteFile(first, *palette);
+  writeStudioPaletteFile(again, *palette);
+  require(bytesOf(first) == bytesOf(again),
+          "The same palette serializes to the same bytes");
+  TPaletteP reloaded(StudioPalette::load(TFilePath(first.toStdWString())));
+  require(reloaded, "The written palette reloads");
+  const QString round = directory.filePath("round.tpl");
+  writeStudioPaletteFile(round, *reloaded);
+  require(bytesOf(round) == bytesOf(first),
+          "A reloaded palette serializes to the same bytes");
+}
+
 }  // namespace
 
-void runAutomationStudioWriteTests(Context& context) { checkLocks(context); }
+void runAutomationStudioWriteTests(Context& context) {
+  checkLocks(context);
+  checkDeterministicBytes();
+}
 
 }  // namespace GroundzeroAutomation

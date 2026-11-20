@@ -2,6 +2,7 @@
 #include "automation_palette_links.h"
 #include "automation_shared.h"
 #include "automation_shared_parse.h"
+#include "automation_studio_write.h"
 
 #include "tcolorstyles.h"
 #include "texception.h"
@@ -50,7 +51,9 @@ constexpr qint64 ScanBytes        = 256LL * 1024 * 1024;
 constexpr qint64 ScanMilliseconds = 30000;
 const QString LockName            = ".groundzero.lock";
 
-QString paletteRole(const QJsonObject& params, const QString& key = "root") {
+}  // namespace
+
+QString paletteRoleOf(const QJsonObject& params, const QString& key) {
   const QString role = params.value(key).toString();
   if (role != "studio_palettes" && role != "project_palettes")
     throw Error("invalid_params",
@@ -58,8 +61,12 @@ QString paletteRole(const QJsonObject& params, const QString& key = "root") {
   return role;
 }
 
+namespace {
+
 // The canonical root of a role this worker may write.
-QString writableRoot(const Context& context, const QString& role) {
+}  // namespace
+
+QString writableSharedRoot(const Context& context, const QString& role) {
   const QString root = sharedRootPath(context, role);
   if (!context.sharedRoots.value(role).writable)
     throw Error("path_denied",
@@ -73,12 +80,14 @@ QString writableRoot(const Context& context, const QString& role) {
   return root;
 }
 
-QString folderPath(const QString& root, const QString& folder) {
+QString sharedFolderPath(const QString& root, const QString& folder) {
   const QString path = resolveSharedPath(root, sharedSegments(folder, true));
   if (!QFileInfo(path).isDir())
     throw Error("not_found", "The studio palette folder does not exist.");
   return path;
 }
+
+namespace {
 
 QString joined(const QString& folder, const QString& name) {
   return folder.isEmpty() ? name : folder + '/' + name;
@@ -102,75 +111,80 @@ bool processAlive(qint64 pid) {
 #endif
 }
 
-class SharedLock final {
-public:
-  SharedLock(const Context& context, const QString& root, const QString& role)
-      : m_path(QDir(root).filePath(LockName)) {
-    const QByteArray holder =
-        QJsonDocument(
-            QJsonObject{
-                {"host", QSysInfo::machineHostName()},
-                {"pid", double(QCoreApplication::applicationPid())},
-                {"worker", context.workerInstance},
-                {"operation",
-                 QString::fromLatin1(
-                     QCryptographicHash::hash(context.writeOperation.toUtf8(),
-                                              QCryptographicHash::Sha256)
-                         .toHex()
-                         .left(16))},
-                {"since",
-                 QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}})
-            .toJson(QJsonDocument::Compact);
-    if (create(holder)) return;
-    const QJsonObject current = readHolder();
-    if (stale(current) && QFile::remove(m_path) && create(holder)) return;
-    throw Error("locked",
-                "Another GroundZero worker holds this shared root's lock.",
-                {{"kind", "shared_lock"},
-                 {"root", role},
-                 {"lock", LockName},
-                 {"holder", current}});
-  }
-  ~SharedLock() {
-    if (m_held) QFile::remove(m_path);
-  }
-  SharedLock(const SharedLock&)            = delete;
-  SharedLock& operator=(const SharedLock&) = delete;
+QByteArray lockHolder(const Context& context) {
+  const QString operation = QString::fromLatin1(
+      QCryptographicHash::hash(context.writeOperation.toUtf8(),
+                               QCryptographicHash::Sha256)
+          .toHex()
+          .left(16));
+  return QJsonDocument(
+             QJsonObject{{"host", QSysInfo::machineHostName()},
+                         {"pid", double(QCoreApplication::applicationPid())},
+                         {"worker", context.workerInstance},
+                         {"operation", operation},
+                         {"since", QDateTime::currentDateTimeUtc().toString(
+                                       Qt::ISODate)}})
+      .toJson(QJsonDocument::Compact);
+}
 
-private:
-  bool create(const QByteArray& holder) {
-    QFile file(m_path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return false;
-    m_held = true;
-    if (file.write(holder) != holder.size() || !file.flush())
-      throw Error("io_error", "Cannot write the shared root's lock.");
-    return true;
-  }
-  QJsonObject readHolder() const {
-    QFile file(m_path);
-    if (!file.open(QIODevice::ReadOnly)) return {};
-    return QJsonDocument::fromJson(file.read(4096)).object();
-  }
-  // D-LP-11: only a lock of this host whose process is gone is reclaimed.
-  static bool stale(const QJsonObject& holder) {
-    return holder.value("host").toString() == QSysInfo::machineHostName() &&
-           holder.value("pid").isDouble() &&
-           !processAlive(qint64(holder.value("pid").toDouble()));
-  }
+QJsonObject readLockHolder(const QString& path) {
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly)) return {};
+  return QJsonDocument::fromJson(file.read(4096)).object();
+}
 
-  QString m_path;
-  bool m_held = false;
-};
+// D-LP-11: only a lock of this host whose process is gone is reclaimed.
+bool staleLock(const QJsonObject& holder) {
+  return holder.value("host").toString() == QSysInfo::machineHostName() &&
+         holder.value("pid").isDouble() &&
+         !processAlive(qint64(holder.value("pid").toDouble()));
+}
+
+}  // namespace
+
+SharedRootLock::SharedRootLock(const Context& context, const QString& root,
+                               const QString& role)
+    : m_path(QDir(root).filePath(LockName)) {
+  const QByteArray holder = lockHolder(context);
+  if (create(holder)) return;
+  const QJsonObject current = readLockHolder(m_path);
+  if (staleLock(current) && QFile::remove(m_path) && create(holder)) return;
+  throw Error("locked",
+              "Another GroundZero worker holds this shared root's lock.",
+              {{"kind", "shared_lock"},
+               {"root", role},
+               {"lock", LockName},
+               {"holder", current}});
+}
+
+SharedRootLock::~SharedRootLock() {
+  if (m_held) QFile::remove(m_path);
+}
+
+bool SharedRootLock::create(const QByteArray& holder) {
+  QFile file(m_path);
+  if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return false;
+  m_held = true;
+  if (file.write(holder) != holder.size() || !file.flush())
+    throw Error("io_error", "Cannot write the shared root's lock.");
+  return true;
+}
+
+namespace {
 
 // ---------------------------------------------------------------------------
 // Names in a folder
 
-QSet<QString> foldedEntries(const QString& directory) {
+}  // namespace
+
+QSet<QString> sharedFolderNames(const QString& directory) {
   QSet<QString> names;
   for (const EntryInfo& entry : readSharedFolder(directory).entries)
     names.insert(foldedName(entry.fileName()));
   return names;
 }
+
+namespace {
 
 // The native makeUniqueName rule: trailing digits count up, from 2 when the
 // name has none (studiopalette.cpp makeUniqueName), bounded.
@@ -220,7 +234,9 @@ QString mintPaletteId() {
 
 // D-LP-3: every style becomes a source style of the new id; any other link
 // is dropped and reported.
-QJsonArray rebind(TPalette& palette, const QString& paletteId) {
+}  // namespace
+
+QJsonArray rebindStudioPalette(TPalette& palette, const QString& paletteId) {
   QJsonArray dropped;
   for (int id = 0; id < palette.getStyleCount(); ++id) {
     TColorStyle* style   = palette.getStyle(id);
@@ -235,6 +251,8 @@ QJsonArray rebind(TPalette& palette, const QString& paletteId) {
   palette.setGlobalName(paletteId.toStdWString());
   return dropped;
 }
+
+namespace {
 
 QJsonObject expectedSummary(TPalette& palette) {
   QJsonArray styles;
@@ -309,8 +327,8 @@ struct Written final {
 Written writeNewPalette(Context& context, const QString& role,
                         const QString& folder, const QString& stem,
                         const QString& onCollision, TPalette& palette) {
-  const QString root      = writableRoot(context, role);
-  const QString directory = folderPath(root, folder);
+  const QString root      = writableSharedRoot(context, role);
+  const QString directory = sharedFolderPath(root, folder);
   if (sharedSegments(folder, true).size() + 1 > 16)
     throw Error("invalid_path", "Shared paths have at most 16 segments.");
   QTemporaryDir stage(QDir(directory).filePath(".gz-stage-XXXXXX"));
@@ -318,13 +336,7 @@ Written writeNewPalette(Context& context, const QString& role,
     throw Error("io_error",
                 "Cannot create a staging folder beside the target.");
   const QString staged = stage.filePath("palette.tpl");
-  try {
-    StudioPalette::save(TFilePath(staged.toStdWString()), &palette);
-  } catch (const TException& error) {
-    throw Error("io_error", "The native palette writer failed.",
-                {{"native_message",
-                  QString::fromStdWString(error.getMessage()).left(256)}});
-  }
+  writeStudioPaletteFile(staged, palette);
   const SharedFile bytes     = readSharedFile(staged, PaletteBytes);
   const QJsonObject reloaded = parseSharedFile(
       context, "studio_palette", bytes.bytes, "unsupported_palette");
@@ -333,9 +345,10 @@ Written writeNewPalette(Context& context, const QString& role,
                 "The staged palette did not reload as written; nothing was "
                 "published.",
                 {{"stage", "verify"}});
-  SharedLock lock(context, root, role);
+  SharedRootLock lock(context, root, role);
   const QString name =
-      freeStem(foldedEntries(directory), stem, ".tpl", onCollision) + ".tpl";
+      freeStem(sharedFolderNames(directory), stem, ".tpl", onCollision) +
+      ".tpl";
   const QString target = QDir(directory).filePath(name);
   publishNewFile(context, staged, target);
   if (hashSharedFile(target, PaletteBytes).revision != bytes.revision)
@@ -357,7 +370,9 @@ QJsonObject createdEffects(const QString& role, const Written& written) {
           {"native_undo", "none"}};
 }
 
-void requirePublishable(TPalette& palette) {
+}  // namespace
+
+void requirePublishablePalette(TPalette& palette) {
   if (palette.isAnimated())
     throw Error("unsupported_palette",
                 "Animated palettes are not published as studio palettes.",
@@ -374,16 +389,18 @@ void requirePublishable(TPalette& palette) {
   }
 }
 
+namespace {
+
 QJsonObject publishPalette(Context& context, const QJsonObject& params) {
   Document& document = context.document(requiredString(params, "document_id"));
   TPalette* source   = paletteFor(simpleLevel(document, params));
-  const QString role = paletteRole(params);
+  const QString role = paletteRoleOf(params);
   const QString stem = requiredName(params);
   TPaletteP palette(source->clone());
   palette->setIsLocked(false);
-  requirePublishable(*palette);
+  requirePublishablePalette(*palette);
   const QString paletteId  = mintPaletteId();
-  const QJsonArray dropped = rebind(*palette, paletteId);
+  const QJsonArray dropped = rebindStudioPalette(*palette, paletteId);
   const Written written =
       writeNewPalette(context, role, params.value("folder").toString(), stem,
                       requiredString(params, "on_collision"), *palette);
@@ -406,7 +423,7 @@ QJsonObject importPalette(Context& context, const QJsonObject& params) {
     throw Error("unsupported_palette",
                 "Import reads a .tpl palette or a vector .pli level.",
                 {{"reason", "format"}});
-  const QString role = paletteRole(params);
+  const QString role = paletteRoleOf(params);
   const QString stem = requiredName(params);
   const SharedFile file =
       readSharedFile(sourcePath, format == "tpl" ? PaletteBytes : PliBytes);
@@ -423,7 +440,7 @@ QJsonObject importPalette(Context& context, const QJsonObject& params) {
   requireSourceStyles(summary.value("styles").toArray(), "none");
   TPaletteP palette        = rebuildStudioPalette(summary, stem);
   const QString paletteId  = mintPaletteId();
-  const QJsonArray dropped = rebind(*palette, paletteId);
+  const QJsonArray dropped = rebindStudioPalette(*palette, paletteId);
   const Written written =
       writeNewPalette(context, role, params.value("folder").toString(), stem,
                       requiredString(params, "on_collision"), *palette);
@@ -440,7 +457,7 @@ QJsonObject importPalette(Context& context, const QJsonObject& params) {
 }
 
 QJsonObject createFolder(Context& context, const QJsonObject& params) {
-  const QString role   = paletteRole(params);
+  const QString role   = paletteRoleOf(params);
   const QString parent = params.value("parent").toString();
   const QString name   = requiredString(params, "name");
   if (!safeSharedName(name))
@@ -448,8 +465,8 @@ QJsonObject createFolder(Context& context, const QJsonObject& params) {
                 "The folder name breaks the shared naming rules.");
   if (sharedSegments(parent, true).size() + 1 > 16)
     throw Error("invalid_path", "Shared paths have at most 16 segments.");
-  const QString root      = writableRoot(context, role);
-  const QString directory = folderPath(root, parent);
+  const QString root      = writableSharedRoot(context, role);
+  const QString directory = sharedFolderPath(root, parent);
   const QString path      = joined(parent, name);
   const QString target    = QDir(directory).filePath(name);
   QJsonObject result{{"root", role}, {"path", path}, {"created", false}};
@@ -462,8 +479,8 @@ QJsonObject createFolder(Context& context, const QJsonObject& params) {
                                          {"native_undo", "none"}});
     return result;
   }
-  SharedLock lock(context, root, role);
-  if (foldedEntries(directory).contains(foldedName(name)))
+  SharedRootLock lock(context, root, role);
+  if (sharedFolderNames(directory).contains(foldedName(name)))
     throw Error("already_exists",
                 "A file, link or case-folded twin of this name exists.",
                 {{"path", path}});
@@ -626,10 +643,19 @@ QJsonArray documentRows(Context& context, const QString& paletteId) {
   return rows;
 }
 
-QJsonObject consumers(Context& context, const QJsonObject& params) {
-  const QJsonObject target = params.value("target").toObject();
-  const QString kind       = requiredString(target, "kind");
-  const QString key = kind == "studio_palette" ? "palette_id" : "item_id";
+}  // namespace
+
+QJsonObject ConsumerSummary::completeness() const {
+  return {{"status", "partial"},
+          {"reasons", QJsonArray::fromStringList(reasons)},
+          {"scanned", QJsonObject{{"directories", directories},
+                                  {"files_read", filesRead},
+                                  {"bytes_read", double(bytes)}}}};
+}
+
+ConsumerSummary scanConsumers(Context& context, const QJsonObject& target) {
+  const QString kind = requiredString(target, "kind");
+  const QString key  = kind == "studio_palette" ? "palette_id" : "item_id";
   if (target.size() != 2 || !target.contains(key))
     throw Error("invalid_params",
                 "target takes kind and exactly the id its kind names: "
@@ -643,8 +669,7 @@ QJsonObject consumers(Context& context, const QJsonObject& params) {
                    "|-" + scan.paletteId.toUtf8() + '-'};
     scan.reasons.insert("pli_palettes_not_scanned");
   } else {
-    const QString item = requiredString(target, "item_id");
-    scan.tokens        = {item.toUtf8()};
+    scan.tokens = {requiredString(target, "item_id").toUtf8()};
   }
   scan.reasons.insert("unopened_scenes_outside_scanned_roots");
   scan.timer.start();
@@ -664,27 +689,34 @@ QJsonObject consumers(Context& context, const QJsonObject& params) {
   scanTree(scan, "workspace", context.workspace());
   for (const QString& input : context.inputRoots())
     if (!scan.stopped) scanTree(scan, "input_root", input);
-  const QJsonArray open = documentRows(context, scan.paletteId);
-  QStringList reasons   = scan.reasons.values();
-  std::sort(reasons.begin(), reasons.end());
+  ConsumerSummary summary;
+  summary.openDocuments = documentRows(context, scan.paletteId);
+  summary.files         = scan.files;
+  summary.reasons       = scan.reasons.values();
+  std::sort(summary.reasons.begin(), summary.reasons.end());
+  summary.directories     = scan.directories;
+  summary.filesRead       = scan.read;
+  summary.bytes           = scan.bytes;
   const QByteArray digest = QCryptographicHash::hash(
       QJsonDocument(QJsonObject{{"target", target},
-                                {"open_documents", open},
-                                {"files", scan.files}})
+                                {"open_documents", summary.openDocuments},
+                                {"files", summary.files}})
           .toJson(QJsonDocument::Compact),
       QCryptographicHash::Sha256);
-  return {
-      {"target", target},
-      {"consumers_digest", "consumers:" + QString::fromLatin1(digest.toHex())},
-      {"open_documents", open},
-      {"files", scan.files},
-      {"completeness",
-       QJsonObject{
-           {"status", "partial"},
-           {"reasons", QJsonArray::fromStringList(reasons)},
-           {"scanned", QJsonObject{{"directories", scan.directories},
-                                   {"files_read", scan.read},
-                                   {"bytes_read", double(scan.bytes)}}}}}};
+  summary.digest = "consumers:" + QString::fromLatin1(digest.toHex());
+  return summary;
+}
+
+namespace {
+
+QJsonObject consumers(Context& context, const QJsonObject& params) {
+  const QJsonObject target      = params.value("target").toObject();
+  const ConsumerSummary summary = scanConsumers(context, target);
+  return {{"target", target},
+          {"consumers_digest", summary.digest},
+          {"open_documents", summary.openDocuments},
+          {"files", summary.files},
+          {"completeness", summary.completeness()}};
 }
 
 // ---------------------------------------------------------------------------
@@ -726,6 +758,16 @@ QJsonObject consumerTarget() {
 }
 
 }  // namespace
+
+void writeStudioPaletteFile(const QString& path, TPalette& palette) {
+  try {
+    StudioPalette::save(TFilePath(path.toStdWString()), &palette);
+  } catch (const TException& error) {
+    throw Error("io_error", "The native palette writer failed.",
+                {{"native_message",
+                  QString::fromStdWString(error.getMessage()).left(256)}});
+  }
+}
 
 QJsonArray studioWriteOperations() {
   const QJsonObject role      = choice({"studio_palettes", "project_palettes"});

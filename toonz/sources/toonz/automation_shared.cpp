@@ -1,5 +1,6 @@
 #include "automation_shared.h"
 #include "automation_files.h"
+#include "automation_studio_write.h"
 
 #include "toonz/libraryitems.h"
 
@@ -333,6 +334,8 @@ QJsonArray sharedOperations() {
   for (const QJsonValue& value : libraryOperations()) operations.append(value);
   for (const QJsonValue& value : studioWriteOperations())
     operations.append(value);
+  for (const QJsonValue& value : studioLifecycleOperations())
+    operations.append(value);
   return operations;
 }
 
@@ -343,6 +346,11 @@ QJsonValue executeShared(Context& context, const QString& method,
       method == "studio_palette.import" ||
       method == "studio_palette.folder.create")
     return executeStudioWrite(context, method, params);
+  if (method == "studio_palette.preview" || method == "studio_palette.update" ||
+      method == "studio_palette.reference_colors.apply" ||
+      method == "studio_palette.move" || method == "studio_palette.delete" ||
+      method == "studio_palette.folder.delete")
+    return executeStudioLifecycle(context, method, params);
   if (method.startsWith("studio_palette."))
     return executeStudioPalette(context, method, params);
   if (method.startsWith("library."))

@@ -8806,6 +8806,165 @@
      "code": "root_unavailable"
     }
    ]
+  },
+  "studio_palette.update": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_lifecycle_cases.py runs it",
+   "no_noop": "every write takes the plan digest of a preview; mcp_studio_lifecycle_cases.py checks stale plans",
+   "kind": "file",
+   "fixture": "pal_style",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "changes": "the bytes of a studio palette file",
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "root": "studio_palettes",
+      "path": "Warm.tpl",
+      "expected_file_revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "write_policy": "write_through",
+      "plan_digest": "plan:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "studio_palette.reference_colors.apply": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_lifecycle_cases.py runs it",
+   "no_noop": "every write takes the plan digest of a preview; mcp_studio_lifecycle_cases.py checks stale plans",
+   "kind": "file",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "changes": "the colours of a studio palette file",
+   "reject": [
+    {
+     "args": {
+      "root": "studio_palettes",
+      "path": "Warm.tpl",
+      "expected_file_revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "colors": [
+       {
+        "style_id": 1,
+        "color": {
+         "r": 1,
+         "g": 1,
+         "b": 1
+        }
+       }
+      ],
+      "write_policy": "write_through",
+      "plan_digest": "plan:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "studio_palette.move": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_lifecycle_cases.py runs it",
+   "no_noop": "every write takes the plan digest of a preview; mcp_studio_lifecycle_cases.py checks stale plans",
+   "kind": "file",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "changes": "the name or folder of a studio palette or folder",
+   "reject": [
+    {
+     "args": {
+      "root": "studio_palettes",
+      "path": "Warm.tpl",
+      "destination_folder": "",
+      "new_name": "Moved.tpl",
+      "expected_revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "write_policy": "write_through",
+      "plan_digest": "plan:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "studio_palette.delete": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_lifecycle_cases.py runs it",
+   "no_noop": "every write takes the plan digest of a preview; mcp_studio_lifecycle_cases.py checks stale plans",
+   "kind": "file",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "changes": "a studio palette moved into recovery",
+   "reject": [
+    {
+     "args": {
+      "root": "studio_palettes",
+      "path": "Warm.tpl",
+      "expected_file_revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "on_known_consumers": "reject",
+      "write_policy": "write_through",
+      "plan_digest": "plan:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "studio_palette.folder.delete": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_lifecycle_cases.py runs it",
+   "no_noop": "every write takes the plan digest of a preview; mcp_studio_lifecycle_cases.py checks stale plans",
+   "kind": "file",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "changes": "an empty studio palette folder removed",
+   "reject": [
+    {
+     "args": {
+      "root": "studio_palettes",
+      "path": "Empty"
+     },
+     "code": "root_unavailable"
+    }
+   ]
   }
  },
  "known_violations": []

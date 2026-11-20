@@ -817,7 +817,8 @@ def _example_string(schema: dict[str, Any]) -> str:
     """The first sample string that its schema's pattern accepts whole."""
     if "pattern" not in schema:
         return "ab"
-    for candidate in ("a", "0", "fxgroup_00000000-0000-0000-0000-000000000000"):
+    candidates = ("a", "0", "fxgroup_00000000-0000-0000-0000-000000000000")
+    for candidate in (*candidates, "sha256:" + "0" * 64, "plan:" + "0" * 64, "a.tpl"):
         if re.fullmatch(schema["pattern"], candidate):
             return candidate
     return "a"
@@ -897,7 +898,7 @@ def _refused_name(
         params[path] = name
         if "document_id" in params:
             params["document_id"] = document
-        if "expected_revision" in params:
+        if "expected_revision" in params and "document_id" in params:
             params["expected_revision"] = case.revisions[document]
         error = case.failure(tool["name"], params)
         case.assertEqual(error["code"], case.schema_code(), (tool["name"], path, error))
