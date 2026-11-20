@@ -685,6 +685,41 @@ QStringList paintedTopology(const TVectorImageP& image) {
   return painted;
 }
 
+// The write with the native region upkeep of every call, as the editor runs
+// it: each group or ungroup recomputes the regions and carries their paint.
+TVectorImageP composedStepwise(const TVectorImageP& reference,
+                               const GroupEdit& edit,
+                               const GroupStructure& structure) {
+  TVectorImageP candidate = reference->clone();
+  applyGroupEdit(*candidate, edit, structure);
+  candidate->findRegions();
+  return candidate;
+}
+
+// The same native calls with region upkeep suspended (D-NG-7 option b,
+// AM-NG-1-8): no call recomputes regions, which are then computed once and
+// given each stroke's paint back from the pre-state, stroke by stroke. Every
+// call is still checked against the model; the caller compares the painted
+// regions with the pre-state's and falls back to composedStepwise when they
+// differ, so this path admits nothing the stepwise one would refuse.
+TVectorImageP composedOnce(const TVectorImageP& reference,
+                           const GroupEdit& edit,
+                           const GroupStructure& structure) {
+  TVectorImageP candidate = reference->clone();
+  candidate->enableRegionComputing(false, false);
+  applyGroupEdit(*candidate, edit, structure);
+  candidate->enableRegionComputing(true, false);
+  std::vector<int> all(edit.order.size());
+  for (size_t index = 0; index < all.size(); ++index) all[index] = int(index);
+  if (!all.empty())
+    candidate->notifyChangedStrokes(all, std::vector<TStroke*>(), false);
+  for (size_t index = 0; index < all.size(); ++index)
+    TVectorImage::transferStrokeColors(reference, edit.order[index], candidate,
+                                       all[index]);
+  candidate->findRegions();
+  return candidate;
+}
+
 QJsonObject editVectorGroups(Context& context, Document& document,
                              const QJsonObject& params, GroupAction action) {
   sharing(params);
@@ -703,11 +738,12 @@ QJsonObject editVectorGroups(Context& context, Document& document,
                            {{"before_depth", entered.depth},
                             {"after_depth", entered.depth},
                             {"restored", "same"}});
-  auto candidate = original->clone();
-  candidate->findRegions();
-  const auto topology = paintedTopology(candidate);
-  applyGroupEdit(*candidate, edit, structure);
-  candidate->findRegions();
+  TVectorImageP reference = original->clone();
+  reference->findRegions();
+  const auto topology = paintedTopology(reference);
+  auto candidate      = composedOnce(reference, edit, structure);
+  if (paintedTopology(candidate) != topology)
+    candidate = composedStepwise(reference, edit, structure);
   verifyGroupEdit(original, candidate, edit);
   if (paintedTopology(candidate) != topology)
     refuseGroupWrite("painted_boundary",
