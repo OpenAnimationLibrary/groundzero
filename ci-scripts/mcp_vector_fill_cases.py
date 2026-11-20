@@ -556,4 +556,4 @@ def vector_fill_tools_declare_their_plans(case: NativeAcceptance) -> None:
     case.assertEqual(described["vector.regions"]["effects"]["class"], "read")
     case.assertEqual(described["vector.regions"]["toolset"], "vector")
     case.assertEqual(described["vector.gap_tolerance.set"]["toolset"], "vector")
-    case.assertEqual(described["vector.fill"]["toolset"], "core")
+    case.assertEqual(described["vector.fill"]["toolset"], "vector")

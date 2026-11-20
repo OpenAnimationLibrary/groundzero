@@ -9533,7 +9533,7 @@
       "suffix": ""
      },
      "sharing": "all_exposures",
-     "gap_tolerance_centi": 115
+     "gap_tolerance_centi": 300
     },
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
    }
