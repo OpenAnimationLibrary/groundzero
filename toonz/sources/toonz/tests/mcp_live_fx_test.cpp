@@ -828,15 +828,18 @@ QJsonObject generatorUnlink() {
 // editor's keyframe type and step preferences are.
 QJsonObject keyIgnoresPreferences() {
   QStringList digests;
+  // One fixture for both writes: the native writer orders effects by
+  // address, so the saved bytes of two fixtures may differ by that alone.
+  buildFixture();
+  Session session;
   for (const auto& preference : {std::pair<int, int>{2, 1}, {1, 3}}) {
-    buildFixture();
     setKeyPreferences(preference.first, preference.second);
-    Session session;
     session.write("live.fx.parameter.set_key", {{"fx_id", session.fx("Blur")},
                                                 {"parameter", "value"},
                                                 {"value", 10},
                                                 {"frame", 4}});
     digests.append(savedDigest());
+    TUndoManager::manager()->undo();
   }
   setKeyPreferences(2, 1);
   require(digests[0] == digests[1],
