@@ -1098,6 +1098,32 @@ runs past 10 seconds or exceeds 1 GiB of memory is stopped; the call returns
 available. A file the native parser rejects returns the same code with
 `details.cause: "rejected"`. Each parse adds about half a second.
 
+Five `shared-library` tools bring studio palettes into level palettes and manage
+the native links of level styles; they change only the document, never a shared
+file. `palette.studio.load` takes a pinned source (`root`, `path`,
+`expected_file_revision`; a changed file returns `revision_conflict` with
+`details.scope: "shared_file"`) and a `mode`: `merge` appends the source's styles
+and pages as the editor's Merge does (a page named `colors` takes the palette's
+file name), `replace` assigns them by style id as Load into Current Palette does
+and is refused when the level palette has more styles than the source or either
+palette is animated. `link: "on"` binds every copied style to the source as
+`+<palette id>-<style id>` (the editor refreshes such styles whenever it loads the
+level, and the id must name exactly the pinned file in a complete scan of the
+palette roots, otherwise `duplicate_identity`), `off` as `-<palette id>-<style
+id>`, and `none` makes an isolated copy without link names. Sources must hold
+only native solid styles and are never cleanup palettes. `palette.links` reports
+each style's link and resolves up to 16 palette ids per page against the roots
+(`resolved`, `missing`, `duplicate`, `style_missing`, `source_not_solid`,
+`root_unavailable`, `scan_incomplete`, `unreadable`), with the source color and
+whether it differs. `palette.link.set` switches styles `on`, `off` or `none`
+(animated styles cannot be switched on); `palette.link.update` copies the colors
+of linked styles from pinned sources, every linked palette id pinned exactly
+once. `palette.reference_colors.apply` sets the RGB of unlinked solid styles in
+one step and keeps their ids and alpha. `palette.update_style` refuses a style
+linked `on` and marks an `off` copy as edited; `palette.clone_style` makes an
+unlinked copy. Saved packages keep link names, original names and the edited
+flag.
+
 User scenes open read-only in the `core` toolset. `project.list` lists the read
 roots (the workspace and each `--input-root`) and the native projects under them,
 at most depth 4, 20,000 entries and 10 seconds per call, paged at 64. A folder is
@@ -2074,9 +2100,11 @@ the adapter and the live editor bridge add the rest.
   `object.group`, `object.group.rename`, `object.groups`, `object.handles.set`,
   `object.pivot.set`, `object.rename`, `object.ungroup`, `offset_layer.create`,
   `offset_layer.delete`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.inspect`
-- `shared-library` toolset (7):
-  `library.inspect`, `library.list`, `library.thumbnail`, `shared.roots`, `studio_palette.find`,
-  `studio_palette.inspect`, `studio_palette.list`
+- `shared-library` toolset (12):
+  `library.inspect`, `library.list`, `library.thumbnail`, `palette.link.set`,
+  `palette.link.update`, `palette.links`, `palette.reference_colors.apply`,
+  `palette.studio.load`, `shared.roots`, `studio_palette.find`, `studio_palette.inspect`,
+  `studio_palette.list`
 - `sheet` toolset (22):
   `camera.create`, `camera.duplicate`, `camera.list`, `camera.remove`, `camera.select`,
   `cells.clear`, `cells.copy`, `cells.insert`, `cells.remove`, `cells.replace`, `cells.retime`,

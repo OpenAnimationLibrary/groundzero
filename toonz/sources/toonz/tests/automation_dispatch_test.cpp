@@ -324,7 +324,9 @@ QString domainToolset(const QString& name) {
       name.startsWith("object.group") || name == "object.ungroup")
     return "rigging";
   if (name == "shared.roots" || name.startsWith("studio_palette.") ||
-      name.startsWith("library."))
+      name.startsWith("library.") || name == "palette.links" ||
+      name == "palette.studio.load" || name.startsWith("palette.link.") ||
+      name == "palette.reference_colors.apply")
     return "shared-library";
   if (name == "fx.recipe.list") return "fx-finishing";
   if (name.startsWith("fx.group.") || name.startsWith("fx.link.") ||

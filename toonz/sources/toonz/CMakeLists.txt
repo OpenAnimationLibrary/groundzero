@@ -241,6 +241,7 @@ set(HEADERS
     automation_macro.h
     automation_text.h
     automation_shared.h
+    automation_palette_links.h
     automation_shared_parse.h
     automation_media_decode.h
     automation_projects.h
@@ -409,6 +410,7 @@ set(SOURCES
     automation_media_decode.cpp
     automation_projects.cpp
     automation_studio_palette.cpp
+    automation_palette_links.cpp
     automation_library.cpp
     automation_scene_source.cpp
     automation_scene_access.cpp
@@ -1450,6 +1452,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_audio_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_rig_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_shared_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_palette_links_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_files_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_host_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_import_test.cpp)

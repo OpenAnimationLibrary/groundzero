@@ -801,7 +801,8 @@
      "tools": [
       "palette.inspect",
       "palette.pages",
-      "studio_palette.inspect"
+      "studio_palette.inspect",
+      "palette.links"
      ]
     },
     "create": {
@@ -813,7 +814,11 @@
     "modify": {
      "tools": [
       "palette.update_style",
-      "palette.rename_style"
+      "palette.rename_style",
+      "palette.studio.load",
+      "palette.link.set",
+      "palette.link.update",
+      "palette.reference_colors.apply"
      ]
     },
     "duplicate": {

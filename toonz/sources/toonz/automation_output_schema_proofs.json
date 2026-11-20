@@ -2128,6 +2128,58 @@
     "handler": "inspectPalette",
     "read": []
   },
+  "palette.link.set": {
+    "handler": "setLinks",
+    "read": [
+      "previous_state",
+      "state",
+      "style_id"
+    ]
+  },
+  "palette.link.update": {
+    "handler": "updateLinks",
+    "read": [
+      "a",
+      "after",
+      "b",
+      "before",
+      "file_revision",
+      "g",
+      "palette_id",
+      "path",
+      "r",
+      "root",
+      "source_style_id",
+      "style_id"
+    ]
+  },
+  "palette.links": {
+    "handler": "paletteLinks",
+    "read": [
+      "a",
+      "b",
+      "color",
+      "differs",
+      "edited",
+      "file_revision",
+      "g",
+      "global_name",
+      "keyframe_count",
+      "link",
+      "name",
+      "original_name",
+      "palette_id",
+      "path",
+      "r",
+      "root",
+      "source",
+      "source_color",
+      "source_name",
+      "source_style_id",
+      "state",
+      "style_id"
+    ]
+  },
   "palette.page.create": {
     "handler": "createPage",
     "read": []
@@ -2148,9 +2200,20 @@
     "handler": "inspectPages",
     "read": []
   },
+  "palette.reference_colors.apply": {
+    "handler": "applyReferenceColors",
+    "read": []
+  },
   "palette.rename_style": {
     "handler": "renameStyle",
     "read": []
+  },
+  "palette.studio.load": {
+    "handler": "loadStudioPalette",
+    "read": [
+      "source_style_id",
+      "style_id"
+    ]
   },
   "palette.style.move": {
     "handler": "moveStyle",

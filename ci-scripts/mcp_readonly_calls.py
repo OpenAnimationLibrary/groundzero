@@ -62,7 +62,8 @@ class Call:
 
 def _string(schema: dict[str, Any]) -> str:
     pattern = schema.get("pattern", ".*")
-    for candidate in ("x", "0", "", "package:" + "0" * 64, "plan:" + "0" * 64, f"fxgroup_{ZERO}"):
+    candidates = ("x", "0", "", "package:" + "0" * 64, "plan:" + "0" * 64, f"fxgroup_{ZERO}")
+    for candidate in (*candidates, "x.tpl", "sha256:" + "0" * 64):
         if len(candidate) >= schema.get("minLength", 0) and re.fullmatch(pattern, candidate):
             return candidate
     raise ValueError(f"No sample string for {schema}")
@@ -375,6 +376,15 @@ def _palette(f: Fixture) -> list[Call]:
 
 def _pages(f: Fixture) -> list[Call]:
     return _palette_pages(f)
+
+
+def _links(f: Fixture) -> list[Call]:
+    return [
+        Call("vector", _pinned(f, level_id=f.ids["arm_level"], limit=2)),
+        Call("toonz raster", _pinned(f, level_id=f.ids["toonz_level"])),
+        Call("rgba", _pinned(f, level_id=f.ids["rgba_level"]), "unsupported_type"),
+        Call("stale", _stale(f, level_id=f.ids["arm_level"]), "revision_conflict"),
+    ]
 
 
 def _pixels(f: Fixture) -> list[Call]:
@@ -696,6 +706,10 @@ def _ro_palettes(f: Fixture, document: str) -> list[Call]:
     return _ro_per_level("palette.inspect", f, document)
 
 
+def _ro_links(f: Fixture, document: str) -> list[Call]:
+    return _ro_per_level("palette.links", f, document, expected_revision="0")
+
+
 def _ro_vectors(f: Fixture, document: str) -> list[Call]:
     return _ro_per_level("vector.inspect", f, document)
 
@@ -847,6 +861,7 @@ READ_ONLY_CALLS: dict[str, Callable[[Fixture, str], list[Call]]] = {
     "drawing.inspect": _ro_levels_with_drawings,
     "palette.inspect": _ro_palettes,
     "palette.pages": _ro_palettes,
+    "palette.links": _ro_links,
     "fx.parameter.get": _ro_parameters,
     "animation.channels": _ro_channels,
     "animation.keys": _ro_keys,
@@ -902,6 +917,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "vector.structure": _structure,
     "palette.inspect": _palette,
     "palette.pages": _pages,
+    "palette.links": _links,
     "raster.read_pixels": _pixels,
     "render.capabilities": _no_arguments,
     "render.preflight": _preflight,

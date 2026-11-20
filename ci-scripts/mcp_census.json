@@ -1226,6 +1226,21 @@
    "toolset": "core",
    "writes": false
   },
+  "palette.link.set": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "palette.link.update": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "palette.links": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": false
+  },
   "palette.page.create": {
    "origin": "worker",
    "toolset": "core",
@@ -1251,9 +1266,19 @@
    "toolset": "core",
    "writes": false
   },
+  "palette.reference_colors.apply": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
   "palette.rename_style": {
    "origin": "worker",
    "toolset": "core",
+   "writes": true
+  },
+  "palette.studio.load": {
+   "origin": "worker",
+   "toolset": "shared-library",
    "writes": true
   },
   "palette.style.move": {
@@ -3558,6 +3583,22 @@
     "library.list",
     "library.inspect",
     "library.thumbnail"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "library.studio_palettes_in_documents",
+   "domain": "Production assets and timing",
+   "outcome": "Load or merge studio palettes into level palettes with on, off or no links, inspect and update linked colors, and apply reference colors.",
+   "classification": "exposed",
+   "tools": [
+    "palette.links",
+    "palette.studio.load",
+    "palette.link.set",
+    "palette.link.update",
+    "palette.reference_colors.apply"
    ],
    "disposition": {
     "kind": "implemented"

@@ -1,6 +1,7 @@
 #include "automation.h"
 #include "automation_dispatch.h"
 #include "automation_shared.h"
+#include "automation_palette_links.h"
 
 #include <QDir>
 #include <QFile>
@@ -393,6 +394,7 @@ void runAutomationSharedTests(Context& context) {
   checkGrammar();
   checkStudio(context, dispatcher);
   checkLibrary(context, dispatcher);
+  runAutomationPaletteLinksTests(context);
   std::cerr << "automation-shared-test: PASS\n";
 }
 

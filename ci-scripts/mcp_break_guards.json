@@ -3044,5 +3044,69 @@
     ]
    }
   ]
+ },
+ {
+  "id": "palette-load-rebinds-links",
+  "file": "toonz/sources/toonz/automation_palette_links.cpp",
+  "find": "        (prefix + paletteId + '-' + QString::number(sourceId)).toStdWString());",
+  "replace": "        style.getGlobalName());",
+  "why": "Every style a load links names the pinned palette, so no foreign link is copied in (PRD-09 F8).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_merge_links_round_trip"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "palette-link-on-refuses-animated",
+  "file": "toonz/sources/toonz/automation_palette_links.cpp",
+  "find": "  if (state == \"on\" && palette->getKeyframeCount(id) > 0)",
+  "replace": "  if (false)",
+  "why": "Linking an animated style on would let the editor replace its keys on load.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "palette-reference-colors-keep-alpha",
+  "file": "toonz/sources/toonz/automation_palette_links.cpp",
+  "find": "                         rgb.value(\"b\").toInt(), style.getMainColor().m);",
+  "replace": "                         rgb.value(\"b\").toInt(), 255);",
+  "why": "Reference colors keep each style's alpha.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "reference_colors_keep_ids_and_alpha"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "palette-link-on-requires-unique-id",
+  "file": "toonz/sources/toonz/automation_palette_links.cpp",
+  "find": "  if (!pinned || !search.complete())",
+  "replace": "  if (false)",
+  "why": "An on link must name exactly the pinned file in a complete scan.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_load_refusals_change_nothing"
+    ]
+   }
+  ]
  }
 ]

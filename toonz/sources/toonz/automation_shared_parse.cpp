@@ -73,21 +73,39 @@ QString text(const std::wstring& value) {
   return QString::fromStdWString(value);
 }
 
+// Whether a style keeps state beyond its names, flags, color and picked
+// position, such as trail or extra settings: the worker cannot rebuild it
+// from this summary.
+bool hasExtraState(const TColorStyle& style) {
+  if (TrailStyles::getMode(&style) != TrailCycle::Mode::Off ||
+      TrailStyles::getFrameOffset(&style) != 0 ||
+      TrailStyles::getSizeMultiplier(&style) != 1.0)
+    return true;
+  for (const std::string& name : style.getExtraSettingNames())
+    if (!style.getExtraSetting(name).empty()) return true;
+  return false;
+}
+
 QJsonObject styleSummary(TPalette& palette, int id) {
   TColorStyle* style   = palette.getStyle(id);
   TPalette::Page* page = palette.getStylePage(id);
   const QString origin = text(style->getOriginalName());
   const QString global = text(style->getGlobalName());
+  const bool solid     = typeid(*style) == typeid(TSolidColorStyle);
+  const TColorStyle::PickedPosition picked = style->getPickedPosition();
   QJsonObject summary{
       {"style_id", id},
       {"name", text(style->getName())},
       {"native_tag", style->getTagId()},
-      {"solid", typeid(*style) == typeid(TSolidColorStyle)},
+      {"solid", solid},
       {"keyframe_count", palette.getKeyframeCount(id)},
       {"page_index", page ? QJsonValue(page->getIndex()) : QJsonValue()},
       {"global_name", global},
       {"original_name", origin},
-      {"edited", style->getIsEditedFlag()}};
+      {"edited", style->getIsEditedFlag()},
+      {"rebuildable", solid && !hasExtraState(*style)},
+      {"flags", double(style->getFlags())},
+      {"picked", QJsonArray{picked.pos.x, picked.pos.y, picked.frame}}};
   if (style->hasMainColor()) {
     const TPixel32 color = style->getMainColor();
     summary.insert(
