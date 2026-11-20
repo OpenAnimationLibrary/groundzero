@@ -1648,6 +1648,124 @@
      "evidence": "mcp_group_cases.py"
     }
    }
+  },
+  {
+   "id": "level",
+   "name": "Level",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "level.inspect",
+      "scene.summary",
+      "intake.provenance"
+     ]
+    },
+    "create": {
+     "tools": [
+      "level.create",
+      "level.import",
+      "intake.import",
+      "live.intake.import"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "level.settings.set",
+      "level.rename",
+      "live.level.settings.set",
+      "level.canvas.resize"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "level.duplicate"
+     ]
+    },
+    "reorder": {
+     "disposition": "planned",
+     "outcome": "cast.organize_and_relink"
+    },
+    "remove": {
+     "tools": [
+      "level.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_acceptance.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_acceptance.py"
+    }
+   }
+  },
+  {
+   "id": "drawing",
+   "name": "Drawing",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "drawing.inspect",
+      "level.inspect",
+      "vector.inspect",
+      "raster.read_pixels"
+     ]
+    },
+    "create": {
+     "tools": [
+      "drawing.create",
+      "raster.import_png",
+      "vector.text.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "vector.edit",
+      "vector.fill",
+      "vector.transform",
+      "vector.opacity.set",
+      "vector.opacity.profile.set",
+      "raster.patch",
+      "drawing.renumber",
+      "drawing.merge",
+      "raster.fill",
+      "raster.area.clear",
+      "raster.area.copy"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "drawing.clone"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "drawing.renumber"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "drawing.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_drawing_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_drawing_cases.py"
+    }
+   }
   }
  ],
  "outside": {

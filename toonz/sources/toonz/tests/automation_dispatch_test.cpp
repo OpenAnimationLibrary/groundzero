@@ -336,16 +336,18 @@ QString domainToolset(const QString& name) {
   if (name == "vector.regions" || name == "vector.gap_tolerance.set")
     return "vector";
   static const QSet<QString> sheet{
-      "column.move",      "column.duplicate", "column.kinds",
-      "camera.list",      "camera.create",    "camera.duplicate",
-      "camera.select",    "camera.remove",    "scene.properties.inspect",
-      "scene.output.set", "scene.guides.set", "level.settings.set",
-      "level.rename",     "level.duplicate",  "level.remove"};
+      "column.move",      "column.duplicate",   "column.kinds",
+      "camera.list",      "camera.create",      "camera.duplicate",
+      "camera.select",    "camera.remove",      "scene.properties.inspect",
+      "scene.output.set", "scene.guides.set",   "level.settings.set",
+      "level.rename",     "level.duplicate",    "level.remove",
+      "drawing.merge",    "level.canvas.resize"};
   if (name.startsWith("cells.") || sheet.contains(name)) return "sheet";
   if (name.startsWith("intake.")) return "intake";
   for (const QJsonValue& tool : vectorToolsetOperations())
     if (tool.toObject().value("name").toString() == name) return "vector";
   if (name.startsWith("brush.")) return "brushes";
+  if (name == "raster.fill" || name.startsWith("raster.area.")) return "raster";
   return "core";
 }
 

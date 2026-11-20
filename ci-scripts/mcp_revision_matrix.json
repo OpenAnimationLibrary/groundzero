@@ -1366,6 +1366,99 @@
      }
     }
    ]
+  },
+  "vec_merge": {
+   "extends": "vec",
+   "steps": [
+    {
+     "tool": "drawing.create",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 2,
+       "suffix": ""
+      },
+      "format": "vector"
+     }
+    },
+    {
+     "tool": "vector.edit",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 2,
+       "suffix": ""
+      },
+      "coordinate_space": "drawing_native",
+      "sharing": "all_exposures",
+      "edits": [
+       {
+        "action": "add",
+        "style_id": 1,
+        "closed": true,
+        "points": [
+         {
+          "x": 17,
+          "y": -3,
+          "thickness": 1
+         },
+         {
+          "x": 20,
+          "y": -3,
+          "thickness": 1
+         },
+         {
+          "x": 23,
+          "y": -3,
+          "thickness": 1
+         },
+         {
+          "x": 23,
+          "y": 0,
+          "thickness": 1
+         },
+         {
+          "x": 23,
+          "y": 3,
+          "thickness": 1
+         },
+         {
+          "x": 20,
+          "y": 3,
+          "thickness": 1
+         },
+         {
+          "x": 17,
+          "y": 3,
+          "thickness": 1
+         },
+         {
+          "x": 17,
+          "y": 0,
+          "thickness": 1
+         },
+         {
+          "x": 17,
+          "y": -3,
+          "thickness": 1
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "tool": "drawing.create",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 3,
+       "suffix": ""
+      },
+      "format": "vector"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -9865,6 +9958,541 @@
      "code": "root_unavailable"
     }
    ]
+  },
+  "drawing.merge": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vec_merge",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "strokes and paint of the destination drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "mode": "over",
+     "sources": [
+      {
+       "level_id": "$vlevel",
+       "drawing_id": {
+        "number": 2,
+        "suffix": ""
+       }
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "mode": "over",
+      "sources": [
+       {
+        "level_id": "$vlevel",
+        "drawing_id": {
+         "number": 1,
+         "suffix": ""
+        }
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "mode": "over",
+     "sources": [
+      {
+       "level_id": "$vlevel",
+       "drawing_id": {
+        "number": 3,
+        "suffix": ""
+       }
+      }
+     ]
+    },
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "level.canvas.resize": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "canvas size of every drawing of a raster level",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "level.inspect",
+     "args": {
+      "level_id": "$level"
+     }
+    },
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "anchor": "center",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "hook_policy": "follow_artwork",
+     "dry_run": false,
+     "width": 40,
+     "height": 40
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "anchor": "center",
+      "offset": {
+       "x": 0,
+       "y": 0
+      },
+      "hook_policy": "follow_artwork",
+      "dry_run": false,
+      "width": 1,
+      "height": 1
+     },
+     "code": "losses_not_accepted"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$level",
+     "anchor": "center",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "hook_policy": "follow_artwork",
+     "dry_run": false,
+     "width": 32,
+     "height": 32
+    },
+    "documented": "Stated: the same size at the centre without offset changes nothing and keeps the revision."
+   }
+  },
+  "raster.area.clear": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "pixels of a raster drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "raster.read_pixels",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "coordinate_space": "raster_pixels_lower_left",
+      "x": 0,
+      "y": 0,
+      "width": 2,
+      "height": 2
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "mask": {
+      "kind": "rect",
+      "rect": {
+       "x": 0,
+       "y": 0,
+       "width": 2,
+       "height": 2
+      }
+     },
+     "channels": "all"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "coordinate_space": "raster_pixels_lower_left",
+      "mask": {
+       "kind": "rect",
+       "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 2,
+        "height": 2
+       }
+      },
+      "channels": "paint_only"
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "mask": {
+      "kind": "polygon",
+      "points": [
+       {
+        "x": 0,
+        "y": 0
+       },
+       {
+        "x": 0.4,
+        "y": 0
+       },
+       {
+        "x": 0,
+        "y": 0.4
+       }
+      ]
+     },
+     "channels": "all"
+    },
+    "documented": "Stated: a mask that selects no pixel changes nothing."
+   }
+  },
+  "raster.area.copy": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "pixels of a raster drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "raster.read_pixels",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "coordinate_space": "raster_pixels_lower_left",
+      "x": 0,
+      "y": 0,
+      "width": 4,
+      "height": 4
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "source": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "mask": {
+       "kind": "rect",
+       "rect": {
+        "x": 16,
+        "y": 16,
+        "width": 2,
+        "height": 2
+       }
+      }
+     },
+     "target": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "resampling": "closest_pixel",
+     "compose": "replace",
+     "source_after": "keep",
+     "palette_mapping": {
+      "mode": "none"
+     },
+     "dry_run": false,
+     "transform": {
+      "a11": 1,
+      "a12": 0,
+      "a13": -16,
+      "a21": 0,
+      "a22": 1,
+      "a23": -16
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "source": {
+       "level_id": "$level",
+       "drawing_id": {
+        "number": 1,
+        "suffix": ""
+       },
+       "mask": {
+        "kind": "rect",
+        "rect": {
+         "x": 0,
+         "y": 0,
+         "width": 2,
+         "height": 2
+        }
+       }
+      },
+      "target": {
+       "level_id": "$level",
+       "drawing_id": {
+        "number": 1,
+        "suffix": ""
+       }
+      },
+      "sharing": "all_exposures",
+      "coordinate_space": "raster_pixels_lower_left",
+      "resampling": "closest_pixel",
+      "compose": "replace",
+      "source_after": "keep",
+      "palette_mapping": {
+       "mode": "none"
+      },
+      "dry_run": false,
+      "transform": {
+       "a11": 0,
+       "a12": 0,
+       "a13": 0,
+       "a21": 0,
+       "a22": 1,
+       "a23": 0
+      }
+     },
+     "code": "unsupported_transform"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "source": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "mask": {
+       "kind": "rect",
+       "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 2,
+        "height": 2
+       }
+      }
+     },
+     "target": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "resampling": "closest_pixel",
+     "compose": "replace",
+     "source_after": "keep",
+     "palette_mapping": {
+      "mode": "none"
+     },
+     "dry_run": false,
+     "transform": {
+      "a11": 1,
+      "a12": 0,
+      "a13": 0,
+      "a21": 0,
+      "a22": 1,
+      "a23": 0
+     }
+    },
+    "documented": "Stated: a copy that changes no pixel returns changed false and keeps the revision."
+   }
+  },
+  "raster.fill": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "pixels of a raster drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "raster.read_pixels",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "coordinate_space": "raster_pixels_lower_left",
+      "x": 0,
+      "y": 0,
+      "width": 2,
+      "height": 2
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "mode": {
+      "kind": "point",
+      "x": 0,
+      "y": 0
+     },
+     "toonz_raster": null,
+     "rgba8": {
+      "color": {
+       "r": 10,
+       "g": 20,
+       "b": 30,
+       "a": 255
+      },
+      "fill_depth": 0,
+      "empty_only": false
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "coordinate_space": "raster_pixels_lower_left",
+      "mode": {
+       "kind": "point",
+       "x": 0,
+       "y": 0
+      },
+      "toonz_raster": null,
+      "rgba8": null
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "mode": {
+      "kind": "area",
+      "mask": {
+       "kind": "rect",
+       "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 2,
+        "height": 2
+       }
+      }
+     },
+     "toonz_raster": null,
+     "rgba8": {
+      "color": {
+       "r": 10,
+       "g": 20,
+       "b": 30,
+       "a": 255
+      },
+      "fill_depth": 0,
+      "empty_only": true
+     }
+    },
+    "documented": "Stated: a fill that changes no pixel returns changed false and keeps the revision."
+   }
   }
  },
  "known_violations": []

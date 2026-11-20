@@ -815,7 +815,15 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   editor's own Load). Each drawing row names its `decoder` and its `conversion` steps:
   `depth_16_to_8_rounded`, `expanded_to_rgba8`, `opaque_alpha_added`, `lossy_source`,
   `fourth_byte_ignored` (32-bit BMP), `straight_alpha_premultiplied` (TGA and 16-bit TIFF,
-  whose native readers return straight alpha). Passing the preflight's `plan_digest`
+  whose native readers return straight alpha), and reports what the source was:
+  `source_format` (`container`, `pixel_format`, `bit_depth`), `frames_in_source` and
+  `frame_selected` (always 1 and 0: multi-page files are refused with reason
+  `multi_page`), and `palette_mapping`, null or `{kind: "expanded_to_rgba8", entries,
+  transparent_entries}` for an indexed PNG, BMP, TIFF or TGA (records saved by older
+  builds lack these four fields). PLI, TLV, TPL, TZP and TZL files are refused with
+  `unsupported_format`, reason `palette_bearing_source` and `owner_tool:
+  "scene.import_editable"`, which imports a scene holding them with its palettes.
+  Passing the preflight's `plan_digest`
   refuses the import with `source_changed` when a file changed since. Nothing is ever
   overwritten.
 - Up to 64 8-bit PNG files and 64 megapixels import in the call. Anything longer, and
@@ -1393,9 +1401,77 @@ editor, and its handle stops resolving. `drawing.remove` takes the same kind of 
 `{kind: "remap", drawing_id}` naming another drawing of the same level; the result lists
 the exposures it rewrote and their columns. In short: `cells.clear` keeps
 frame numbers and `cells.remove` shifts them; `drawing.renumber` renames drawings and moves
-their exposures, while showing other drawings at some frames is `cells.replace`;
+their exposures (`exposures: "follow"`, the default), while `exposures: "stay"` reorders: the
+mapping must be a permutation of existing ids (`invalid_params`, reason `not_permutation`),
+the artwork and hooks move among those ids and every cell keeps its id, so the sheet shows
+the moved artwork (`exposures_now_showing_moved_artwork`), as the Level Strip drag does;
+showing other drawings at some frames is `cells.replace`;
 `level.remove` removes a cast entry, never a file; `level.duplicate` and `drawing.clone`
 copy, while repeated exposures share one level.
+
+`drawing.merge` (toolset `sheet`) merges up to 16 source drawings into one destination
+drawing of the same format and never changes the destination's id, suffix, hooks or
+exposures, the sources or any palette. `mode` `over` puts each source, in list order, above
+the result so far; `under` puts each below it; `replace` (exactly one source) replaces the
+content with a copy of the source's. Vector merges keep groups and paint and answer the
+plan protocol of `vector.edit` (`dry_run`, `plan_digest`, `accept_losses`); a source of
+another level keeps its style ids or maps them with `style_map` to existing destination
+styles, and a style that would be missing is `unsupported_style` (reason
+`missing_in_destination`, the styles listed). rgba8 sources must have the destination's
+size, DPI and offset (`unsupported_target`, reason `raster_geometry_differs`) and are
+composited with the native premultiplied over; they have no plan (`plan`, `plan_digest` and
+`topology_digest` are null). Toonz raster is refused (`unsupported_type`, reason
+`toonz_raster_merge`), because the editor's Merge Tlv Levels renumbers and loses suffixes.
+
+The `raster` toolset edits rgba8 and Toonz raster drawings in place; every call is computed
+on a copy, publishes only when a pixel changes (`changed: false` keeps the revision) and
+returns `changed_rect`, `changed_pixels`, the `savebox` (computed for Toonz raster, the full
+raster for rgba8) and the `content_digest`. Masks select pixels by their centres: a `rect`,
+a `polygon` (even-odd, up to 1024 points) or, for Toonz raster, `styles` by `ink`, `paint`
+or `ink_or_paint`, optionally `within` a rectangle. `raster.fill` with `mode: point` runs
+the native flood fill: Toonz raster `target` `areas`, `lines` or `lines_and_areas` with
+`empty_only`, `fill_depth`, `prevailing` and `region_defined_by_paint` all given (paint
+prevails under the pure ink at the ends of each filled row, as in the editor; style 0
+fills areas only), rgba8 a straight `color` written premultiplied with `fill_depth` and
+`empty_only`. `mode: area` fills a mask: paint on every masked pixel that is not pure ink
+(`empty_only`: unpainted ones), ink on masked inked pixels, or the colour behind the masked
+rgba8 pixels. The options of the other format must be null (`invalid_params`, reason
+`options_format`). `raster.area.clear` clears a mask as the Selection tool's Delete does,
+by `channels`: `all`, or for Toonz raster `paint_only` or `ink_only` (ink 0, tone 255,
+paint kept). 16-bit and float rasters are `unsupported_precision`; a drawing a locked
+column shows is `locked`. Neither is a brush or eraser.
+`raster.area.copy` copies a source drawing's masked pixels into a target drawing through
+`transform` (target = transform x source, pixel units; determinant at least 1/256, each
+column at most 16 long, else `unsupported_transform`): a move (`source_after: clear`, same
+drawing only), a duplicate, a paste between drawings or, with `compose: over`, the native
+over. Each target pixel whose centre maps into a selected source pixel takes it:
+`closest_pixel`, or `triangle` (rgba8 channels interpolated; Toonz raster tone
+interpolated with the ink and paint of the nearest pixel); an integer translation is
+`exact`. `palette_mapping` is `identity` (Toonz raster in one palette), `explicit` (a map
+covering every style the selection uses, to paged target styles; `unsupported_style`
+reason `missing_in_map` lists the rest), `flatten` (Toonz raster into rgba8 at
+`palette_frame`, solid styles only) or `none` (rgba8); rgba8 into Toonz raster is refused.
+The target's size and palette never change: selected pixels that land outside are the
+loss `clipped_pixels`, previewed with `dry_run` and accepted with `plan_digest` and
+`accept_losses`. The result reports `selected_pixels`, `clipped_pixels`, `target_rect`,
+`styles_used` and the changed drawing's digest and savebox.
+
+`level.canvas.resize` (toolset `sheet`) changes the canvas of every drawing of an rgba8 or
+Toonz raster level to `width` by `height`: each drawing gets a new raster of the empty pixel
+with the old one copied in at the `anchor` (nine points, as the editor's Canvas Size)
+plus a pixel `offset`, never resampled. DPI, drawing ids, exposures, the palette and the
+camera stay; `camera_fit` is what the editor's Set Camera would write, for
+`camera.update`, and `artwork_offset_in` is how far the artwork moves on the stage, for
+the object tools. `hook_policy` is required: `follow_artwork` moves every hook key with the
+artwork, `keep_coordinates` leaves them (the loss `hooks_left_behind` when the artwork
+moves). Non-empty pixels outside the new canvas are the loss `cropped_pixels`, counted
+per drawing. Every replacement is prepared before the first change, so an allocation
+failure or the 10 s deadline changes nothing; `dry_run` returns the plan, whose digest
+also covers each resized drawing's digest, so a drawing edited since the preview is
+`plan_changed`. A failure after the first replacement is `partially_applied` with
+`committed_drawings`. Vector levels are `unsupported_level`, 16-bit and float levels
+`unsupported_precision`, drawings of another size `unsupported_level` (reason
+`mixed_size`).
 
 `scene.save_copy` writes a new package directory containing `scene.tnz`, its
 artwork, and a hash manifest. It checks every saved drawing through the native
@@ -1650,6 +1726,11 @@ and float rasters become 8-bit RGBA), `style_not_admitted` (non-solid or linked
 styles become solid styles of their main colour), `column_not_admitted` (palette,
 mesh and sound-text columns), `exposure_not_admitted` (cells naming a drawing the
 level lacks) and `library_origin` (Linked Library and studio palette links).
+`palette_mappings` states per kept vector or Toonz raster level what the import does
+to its palette: `styles`, `kept`, `converted_to_solid` (each `{style_id, kind,
+native_tag}`, `kind` one of `non_solid`, `studio_linked`, `animated_non_solid`; at
+most 256 rows over all levels, `converted_total` counts every one) and
+`studio_links_dropped` (the palette's own studio palette link).
 `blockers` refuse the import whatever the consent: `profile_limit` when the kept
 content would pass 256 levels, 4096 drawings, 4096 columns, 1,000,000 cells or
 256 MiB (never truncated), and `unclassified` for anything no rule names, including
@@ -2530,6 +2611,8 @@ the adapter and the live editor bridge add the rest.
   `intake.import`, `intake.preflight`, `intake.provenance`
 - `lipsync` toolset (3):
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
+- `raster` toolset (3):
+  `raster.area.clear`, `raster.area.copy`, `raster.fill`
 - `rigging` toolset (18):
   `hook.delete`, `hook.inspect`, `hook.set`, `object.delete`, `object.duplicate`,
   `object.group`, `object.group.rename`, `object.groups`, `object.handles.set`,
@@ -2543,12 +2626,12 @@ the adapter and the live editor bridge add the rest.
   `studio_palette.import`, `studio_palette.inspect`, `studio_palette.list`,
   `studio_palette.move`, `studio_palette.preview`, `studio_palette.publish`,
   `studio_palette.reference_colors.apply`, `studio_palette.update`
-- `sheet` toolset (22):
+- `sheet` toolset (24):
   `camera.create`, `camera.duplicate`, `camera.list`, `camera.remove`, `camera.select`,
   `cells.clear`, `cells.copy`, `cells.insert`, `cells.remove`, `cells.replace`, `cells.retime`,
-  `cells.set`, `column.duplicate`, `column.kinds`, `column.move`, `level.duplicate`,
-  `level.remove`, `level.rename`, `level.settings.set`, `scene.guides.set`, `scene.output.set`,
-  `scene.properties.inspect`
+  `cells.set`, `column.duplicate`, `column.kinds`, `column.move`, `drawing.merge`,
+  `level.canvas.resize`, `level.duplicate`, `level.remove`, `level.rename`,
+  `level.settings.set`, `scene.guides.set`, `scene.output.set`, `scene.properties.inspect`
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`

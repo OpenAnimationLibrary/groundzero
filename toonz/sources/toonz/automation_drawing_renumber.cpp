@@ -136,9 +136,34 @@ void prepareRenumberExposures(ExposureScan& scan,
   }
 }
 
+// Under exposures stay (a reorder) every affected cell keeps its id and now
+// shows the artwork moved to that id, as the filmstrip drag leaves the sheet
+// (FilmstripCmd::reorder skips the xsheet).
+void requireReorderExposures(const ExposureScan& scan) {
+  for (const auto& exposure : scan.exposures)
+    if (exposure.column->isLocked() ||
+        (exposure.object && exposure.object->isLocked()))
+      throw Error("locked",
+                  "An exposure that would show moved artwork is in a locked "
+                  "column");
+}
+
+void requirePermutation(const DrawingMapping& mapping) {
+  std::set<TFrameId> sources, destinations;
+  for (const auto& entry : mapping) {
+    sources.insert(entry.first);
+    destinations.insert(entry.second);
+  }
+  if (sources != destinations)
+    throw Error("invalid_params",
+                "exposures stay reorders drawings: the destinations must be "
+                "exactly the source drawings, so every id keeps its cells",
+                {{"reason", "not_permutation"}});
+}
+
 void applyRenumber(Context& context, TXshSimpleLevel* level,
                    const std::vector<TFrameId>& frames, ExposureScan& scan,
-                   const AutomationHookRenumber& hooks) {
+                   const AutomationHookRenumber& hooks, bool cellsFollow) {
   std::vector<TImageP> images;
   for (const auto& frame : level->getFids())
     images.push_back(imageFor(level, frame));
@@ -146,7 +171,7 @@ void applyRenumber(Context& context, TXshSimpleLevel* level,
   level->renumber(frames);
   verifyAutomationHookRenumber(*level, hooks);
   for (const auto& exposure : scan.exposures)
-    if (!exposure.column->setCell(exposure.row, exposure.cell))
+    if (cellsFollow && !exposure.column->setCell(exposure.row, exposure.cell))
       throw Error("native_error",
                   "A preflighted drawing exposure could not be renamed");
   for (size_t index = 0; index < frames.size(); ++index)
@@ -157,12 +182,22 @@ void applyRenumber(Context& context, TXshSimpleLevel* level,
   level->setDirtyFlag(true);
 }
 
+bool exposuresFollow(const QJsonObject& params) {
+  if (!params.contains("exposures")) return true;
+  const QString mode = params.value("exposures").toString();
+  if (mode != "follow" && mode != "stay")
+    invalid("exposures must be follow or stay");
+  return mode == "follow";
+}
+
 QJsonObject renumberDrawing(Context& context, Document& document,
                             const QJsonObject& params) {
   sharing(params);
+  const bool follow  = exposuresFollow(params);
   auto* level        = simpleLevel(document, params);
   const auto mapping = drawingMapping(level, params);
-  const auto frames  = renamedFrames(level, mapping);
+  if (!follow) requirePermutation(mapping);
+  const auto frames = renamedFrames(level, mapping);
   ExposureScan scan{level, {}, false, 1000000, {}, {}};
   QJsonArray resultMapping;
   for (const auto& entry : mapping) {
@@ -182,12 +217,18 @@ QJsonObject renumberDrawing(Context& context, Document& document,
     requireAssetGrowth(*document.scene, 0);
     hooks = prepareAutomationHookRenumber(*level, mapping);
     scanExposures(document, scan);
-    prepareRenumberExposures(scan, mapping);
-    applyRenumber(context, level, frames, scan, hooks);
+    if (follow)
+      prepareRenumberExposures(scan, mapping);
+    else
+      requireReorderExposures(scan);
+    applyRenumber(context, level, frames, scan, hooks, follow);
   }
+  const int exposures = static_cast<int>(scan.exposures.size());
   return {{"mapping", resultMapping},
           {"drawings_renumbered", static_cast<int>(scan.frames.size())},
-          {"exposures_updated", static_cast<int>(scan.exposures.size())},
+          {"exposures_mode", follow ? "follow" : "stay"},
+          {"exposures_updated", follow ? exposures : 0},
+          {"exposures_now_showing_moved_artwork", follow ? 0 : exposures},
           {"hook_keys_renumbered", hooks.moved},
           {"sharing", "all_exposures"}};
 }
@@ -205,10 +246,15 @@ void renumberCatalog(QJsonArray& tools) {
   auto properties = target(false);
   properties.insert("mapping", boundedArray(entry, 1, 4096));
   properties.insert("sharing", choice({"all_exposures"}));
+  properties.insert("exposures", choice({"follow", "stay"}));
   tools.append(operation(
       "drawing.renumber",
-      "Rename drawings simultaneously, including swaps and cycles, and update "
-      "all held exposures; locked uses and final identity collisions reject",
+      "Rename drawings simultaneously, including swaps and cycles. exposures "
+      "follow (the default) updates every held exposure to the new ids; "
+      "exposures stay reorders: the mapping must be a permutation of existing "
+      "ids, artwork and hooks move among them and every cell keeps its id, so "
+      "it shows the moved artwork. Locked uses and final identity collisions "
+      "reject",
       properties, {"document_id", "level_id", "mapping", "sharing"}, true));
 }
 

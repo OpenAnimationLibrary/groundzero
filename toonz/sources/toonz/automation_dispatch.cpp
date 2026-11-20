@@ -176,6 +176,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"vector",
        "Vector artwork: regions and fills, gap tolerance, shapes, stroke "
        "split and join, art roles and stroke copy between drawings."},
+      {"raster",
+       "Raster artwork: fill from a point or of a mask, and clearing of "
+       "masked pixels, on rgba8 and Toonz raster drawings."},
       {"fx-graph",
        "FX schematic structure: groups, group names and node placement."},
       {"brushes",
@@ -326,6 +329,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(drawingOperations(), executeDrawing, "core");
   add(vectorToolsetOperations(), executeDrawing, "vector");
   add(brushOperations(), executeBrush, "brushes");
+  add(rasterToolsetOperations(), executeDrawing, "raster");
   add(svgExportOperations(), executeSvgExport, "core");
   add(intakeOperations(), executeIntake, "intake");
   add(renderOperations(), executeRender, "core");

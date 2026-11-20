@@ -91,6 +91,10 @@ void readPhysicalDensity(ImageHeader& header, const QByteArray& data) {
 void readChunk(ImageHeader& header, const QByteArray& type,
                const QByteArray& data) {
   if (type == "pHYs") readPhysicalDensity(header, data);
+  if (type == "PLTE") header.paletteEntries = data.size() / 3;
+  if (type == "tRNS" && header.colorType == 3)
+    for (const char alpha : data)
+      if (static_cast<unsigned char>(alpha) < 255) ++header.transparentEntries;
   if (type == "tRNS" && header.alpha == "none")
     header.alpha = "transparency_chunk";
   const std::map<QByteArray, QString> color{{"gAMA", "gamma"},
@@ -306,6 +310,7 @@ void describeTiff(ImageHeader& header, const TiffFields& fields,
   header.dpiKnown    = fields.unit != 1 && fields.xres > 0 && fields.yres > 0;
   header.dpiX        = fields.xres * scale;
   header.dpiY        = fields.yres * scale;
+  if (fields.photometric == 3) header.paletteEntries = 1 << fields.bits;
   if (morePages) header.unsupported = "multi_page";
   if (fields.photometric == 5) header.unsupported = "cmyk";
   if (header.pixel.isEmpty() && header.unsupported.isEmpty())
@@ -450,6 +455,10 @@ ImageHeader readBmpHeader(const QByteArray& head, qint64 fileSize) {
                       : bits == 16 ? QString("rgb5")
                       : bits == 24 ? QString("rgb8")
                                    : QString("rgbx8");
+  const qint32 colorsUsed = littleSigned(head, 46);
+  if (bits <= 8)
+    header.paletteEntries =
+        colorsUsed > 0 && colorsUsed < (1 << bits) ? colorsUsed : 1 << bits;
   const qint32 xppm = littleSigned(head, 38), yppm = littleSigned(head, 42);
   header.dpiKnown = xppm > 0 && yppm > 0;
   header.dpiX     = xppm * InchesPerMeter;
@@ -492,6 +501,7 @@ ImageHeader readTgaHeader(const QByteArray& head, qint64 fileSize) {
                           : kind == 3 ? QString("grey8")
                           : alpha     ? QString("rgba8")
                                       : QString("rgb8");
+  if (kind == 1) header.paletteEntries = littleShort(head, 5);
   const qint64 colorMap = static_cast<uchar>(head.at(1)) == 1
                               ? qint64(littleShort(head, 5)) *
                                     ((static_cast<uchar>(head.at(7)) + 7) / 8)
