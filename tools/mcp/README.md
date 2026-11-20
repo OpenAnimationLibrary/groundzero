@@ -768,6 +768,12 @@ type `tzm`, version 0; no `\u` escapes, which the editor's reader decodes wrongl
 for registered types, values the editor's loader would not drop the drawing for). A file
 that fails is reported as content row `unsupported_meta` and is never loaded or rewritten;
 `assistants.inspect` reads META drawings of read-only documents through their scene host.
+`assistants.preview` applies a META drawing's replicators to a polyline (at most 4096
+points and 65536 points in all copies) and its assistants' guidelines to up to 64 sample
+points, with each object's own geometry and no editor tool: copies come in the editor's
+order, each with `replicator_path`, the indices of the replicators that made it; a
+replicator past 256 copies is skipped as the editor skips it, and disabled or uneditable
+objects take no part. It returns points, not strokes.
 
 `text.fonts` lists installed font families and styles on the worker host.
 `vector.text.create` creates one new drawing of editable native vector outlines,
@@ -2090,8 +2096,8 @@ the adapter and the live editor bridge add the rest.
   `vector.group.remove`, `vector.inspect`, `vector.opacity.inspect`,
   `vector.opacity.profile.set`, `vector.opacity.set`, `vector.order.move`, `vector.select`,
   `vector.structure`, `vector.text.create`, `vector.transform`
-- `assistants` toolset (3):
-  `assistants.edit`, `assistants.inspect`, `assistants.types`
+- `assistants` toolset (4):
+  `assistants.edit`, `assistants.inspect`, `assistants.preview`, `assistants.types`
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`

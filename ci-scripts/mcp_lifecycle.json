@@ -1285,7 +1285,8 @@
     "inspect": {
      "tools": [
       "assistants.inspect",
-      "assistants.types"
+      "assistants.types",
+      "assistants.preview"
      ]
     },
     "create": {

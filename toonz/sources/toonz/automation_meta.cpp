@@ -103,6 +103,10 @@ QJsonObject operationSchema() {
   return {{"oneOf", QJsonArray{add, update, remove, move}}};
 }
 
+QJsonObject polylinePoint() {
+  return objectSchema({{"x", coordinate()}, {"y", coordinate()}}, {"x", "y"});
+}
+
 QJsonObject drawingTarget() {
   QJsonObject properties = target();
   properties.insert("expected_revision", typed("string"));
@@ -211,6 +215,52 @@ QJsonValue inspectObjects(Context& context, const QJsonObject& params) {
       {"coordinate_space", "drawing_native"},
       {"sharing", "all_exposures"},
       {"exposures", exposures(*meta.document, meta.level, meta.frame)}};
+}
+
+// ------------------------------------------------------------- preview
+
+constexpr int MaxPreviewPoints = 65536;
+constexpr int MaxGuides        = 4096;
+
+std::vector<TPointD> pointList(const QJsonArray& values) {
+  std::vector<TPointD> points;
+  for (const QJsonValue& value : values)
+    points.push_back(TPointD(value.toObject().value("x").toDouble(),
+                             value.toObject().value("y").toDouble()));
+  return points;
+}
+
+QJsonObject pointJson(const TPointD& point) {
+  return {{"x", point.x}, {"y", point.y}};
+}
+
+QJsonValue previewObjects(Context& context, const QJsonObject& params) {
+  const MetaTarget meta = metaTarget(context, params);
+  requireReadRevision(*meta.document, params);
+  const auto objects = Meta::objectsOf(meta.image);
+  QJsonArray copies;
+  int total = 0;
+  for (const Meta::Copy& copy :
+       Meta::replicate(objects, pointList(params.value("polyline").toArray()),
+                       MaxPreviewPoints)) {
+    QJsonArray path, points;
+    for (int index : copy.path) path.append(index);
+    for (const TPointD& point : copy.points) points.append(pointJson(point));
+    total += int(copy.points.size());
+    copies.append(QJsonObject{{"replicator_path", path}, {"points", points}});
+  }
+  QJsonArray guides;
+  for (const Meta::Guide& guide :
+       Meta::guides(objects, pointList(params.value("guide_samples").toArray()),
+                    MaxGuides))
+    guides.append(QJsonObject{{"sample", guide.sample},
+                              {"object_index", guide.object},
+                              {"nearest", pointJson(guide.nearest)},
+                              {"magnetism", guide.magnetism}});
+  return QJsonObject{{"copies", copies},
+                     {"points_total", total},
+                     {"guides", guides},
+                     {"content_digest", drawingContentDigest(meta.image)}};
 }
 
 // --------------------------------------------------------------- edits
@@ -377,6 +427,10 @@ QJsonArray assistantsOperations() {
   edit.insert("sharing", constant("all_exposures"));
   edit.insert("coordinate_space", constant("drawing_native"));
   edit.insert("operations", boundedArray(operationSchema(), 1, MaxOperations));
+  QJsonObject preview = drawingTarget();
+  preview.insert("coordinate_space", constant("drawing_native"));
+  preview.insert("polyline", boundedArray(polylinePoint(), 1, 4096));
+  preview.insert("guide_samples", boundedArray(polylinePoint(), 0, 64));
   return {
       operation("assistants.types",
                 "List the assistant and replicator types this build "
@@ -408,7 +462,18 @@ QJsonArray assistantsOperations() {
           edit,
           {"document_id", "level_id", "drawing_id", "sharing",
            "coordinate_space", "operations"},
-          true)};
+          true),
+      operation(
+          "assistants.preview",
+          "Apply a META drawing's replicators to a polyline and its "
+          "assistants' guidelines to sample points, in drawing space, with "
+          "each object's own geometry. Copies come in the editor's order, "
+          "each with the replicators that made it; a replicator past 256 "
+          "copies is skipped as the editor skips it, and disabled or "
+          "uneditable objects take no part. Returns points, not strokes.",
+          preview,
+          {"document_id", "expected_revision", "level_id", "drawing_id",
+           "coordinate_space", "polyline", "guide_samples"})};
 }
 
 QJsonValue executeAssistants(Context& context, const QString& method,
@@ -417,7 +482,8 @@ QJsonValue executeAssistants(Context& context, const QString& method,
   static const std::map<QString, Handler> handlers{
       {"assistants.types", listTypes},
       {"assistants.inspect", inspectObjects},
-      {"assistants.edit", editObjects}};
+      {"assistants.edit", editObjects},
+      {"assistants.preview", previewObjects}};
   const auto found = handlers.find(method);
   if (found == handlers.end())
     throw Error("method_not_found", "Unknown assistants operation: " + method);

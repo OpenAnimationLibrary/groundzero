@@ -7950,6 +7950,131 @@
     ],
     "type": "object"
   },
+  "assistants.preview": {
+    "additionalProperties": false,
+    "properties": {
+      "content_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "copies": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "points": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "x": {
+                    "maximum": 32768,
+                    "minimum": -32768,
+                    "type": "number"
+                  },
+                  "y": {
+                    "maximum": 32768,
+                    "minimum": -32768,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "type": "object"
+              },
+              "maxItems": 4096,
+              "minItems": 0,
+              "type": "array"
+            },
+            "replicator_path": {
+              "items": {
+                "maximum": 63,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 8,
+              "minItems": 0,
+              "type": "array"
+            }
+          },
+          "required": [
+            "replicator_path",
+            "points"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "guides": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "magnetism": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            "nearest": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "maximum": 32768,
+                  "minimum": -32768,
+                  "type": "number"
+                },
+                "y": {
+                  "maximum": 32768,
+                  "minimum": -32768,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "type": "object"
+            },
+            "object_index": {
+              "maximum": 63,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sample": {
+              "maximum": 63,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "sample",
+            "object_index",
+            "nearest",
+            "magnetism"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "points_total": {
+        "maximum": 65536,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "copies",
+      "points_total",
+      "guides",
+      "content_digest"
+    ],
+    "type": "object"
+  },
   "assistants.types": {
     "additionalProperties": false,
     "properties": {

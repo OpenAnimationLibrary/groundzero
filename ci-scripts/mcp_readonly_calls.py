@@ -342,6 +342,25 @@ def _assistants(f: Fixture) -> list[Call]:
     ]
 
 
+def _assistant_preview(f: Fixture) -> list[Call]:
+    current = f.revision(f.document)
+    shape = {"coordinate_space": "drawing_native", "guide_samples": [{"x": 1, "y": 2}]}
+    line = {**shape, "polyline": [{"x": 0, "y": 0}, {"x": 5, "y": 5}]}
+    return [
+        Call("meta", _drawing(f, "meta_level", expected_revision=current, **line)),
+        Call(
+            "stale revision",
+            _drawing(f, "meta_level", expected_revision="0", **line),
+            "stale_revision",
+        ),
+        Call(
+            "vector",
+            _drawing(f, "arm_level", expected_revision=current, **line),
+            "unsupported_type",
+        ),
+    ]
+
+
 def _select(f: Fixture) -> list[Call]:
     query = {"mode": "nearest_centerline", "x": 8, "y": -5, "max_distance": 100}
     params = _drawing(f, "arm_level", coordinate_space="drawing_native", query=query)
@@ -918,6 +937,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "column.kinds": _no_arguments,
     "assistants.types": _no_arguments,
     "assistants.inspect": _assistants,
+    "assistants.preview": _assistant_preview,
     "fx.graph": _per_document,
     "fx.graph.delta": _delta,
     "fx.parameter.get": _parameter,

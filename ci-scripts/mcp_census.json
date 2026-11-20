@@ -356,6 +356,11 @@
    "toolset": "assistants",
    "writes": false
   },
+  "assistants.preview": {
+   "origin": "worker",
+   "toolset": "assistants",
+   "writes": false
+  },
   "assistants.types": {
    "origin": "worker",
    "toolset": "assistants",
@@ -2275,7 +2280,8 @@
    "tools": [
     "assistants.types",
     "assistants.inspect",
-    "assistants.edit"
+    "assistants.edit",
+    "assistants.preview"
    ],
    "disposition": {
     "kind": "implemented"

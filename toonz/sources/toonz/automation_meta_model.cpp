@@ -722,6 +722,112 @@ void validateLevel(TXshSimpleLevel* level) {
   }
 }
 
+namespace {
+
+struct ChainLink final {
+  int index;
+  const TReplicator* replicator;
+};
+
+// The replicators that run, in order: enabled, editable, and within the
+// editor's budget.
+std::vector<ChainLink> activeChain(const std::vector<TMetaObjectP>& objects) {
+  std::vector<ChainLink> chain;
+  long long product = 1;
+  for (size_t index = 0; index < objects.size(); ++index) {
+    const auto* replicator = objects[index]->getHandler<TReplicator>();
+    if (!replicator || !replicator->getEnabled() || !editable(*objects[index]))
+      continue;
+    const long long copies = emittedCopies(*objects[index]);
+    if (product * copies > MultiplierLimit) continue;
+    product *= copies;
+    chain.push_back({int(index), replicator});
+  }
+  return chain;
+}
+
+// Which replicators made each copy: every replicator appends, for each
+// copy it makes, one point per replicated track in track order.
+std::vector<std::vector<int>> copyPaths(const std::vector<ChainLink>& chain) {
+  TReplicator::PointList tracks{TPointD()};
+  std::vector<std::vector<int>> paths{{}};
+  for (const ChainLink& link : chain) {
+    const int before = int(tracks.size());
+    link.replicator->getPoints(TAffine(), tracks);
+    const int first = std::min(link.replicator->getSkipFirst(), before);
+    const int last  = std::max(before - link.replicator->getSkipLast(), first);
+    for (int added = before; added < int(tracks.size()); ++added) {
+      std::vector<int> path =
+          paths[size_t(first + (added - before) % std::max(last - first, 1))];
+      path.push_back(link.index);
+      paths.push_back(path);
+    }
+  }
+  return paths;
+}
+
+bool inRange(const TPointD& point) {
+  return std::isfinite(point.x) && std::isfinite(point.y) &&
+         std::fabs(point.x) <= MaxCoordinate &&
+         std::fabs(point.y) <= MaxCoordinate;
+}
+
+}  // namespace
+
+std::vector<Copy> replicate(const std::vector<TMetaObjectP>& objects,
+                            const std::vector<TPointD>& polyline,
+                            int maxPoints) {
+  const std::vector<ChainLink> chain        = activeChain(objects);
+  const std::vector<std::vector<int>> paths = copyPaths(chain);
+  if (qint64(paths.size()) * qint64(polyline.size()) > maxPoints)
+    throw Error(
+        "resource_limit",
+        "The copies of the polyline would hold more than 65536 points.",
+        {{"copies", int(paths.size())}, {"points", int(polyline.size())}});
+  std::vector<Copy> copies;
+  for (const auto& path : paths) copies.push_back({path, {}});
+  for (const TPointD& point : polyline) {
+    TReplicator::PointList made{point};
+    for (const ChainLink& link : chain)
+      link.replicator->getPoints(TAffine(), made);
+    if (made.size() != copies.size())
+      throw Error("native_error",
+                  "A replicator made a different number of copies per point.");
+    for (size_t copy = 0; copy < made.size(); ++copy) {
+      if (!inRange(made[copy]))
+        throw Error("unsupported_geometry",
+                    "A copy of the polyline leaves the drawing range of "
+                    "-32768..32768.",
+                    {{"copy", int(copy)}});
+      copies[copy].points.push_back(made[copy]);
+    }
+  }
+  return copies;
+}
+
+std::vector<Guide> guides(const std::vector<TMetaObjectP>& objects,
+                          const std::vector<TPointD>& samples, int maxGuides) {
+  std::vector<Guide> result;
+  for (size_t sample = 0; sample < samples.size(); ++sample)
+    for (size_t index = 0; index < objects.size(); ++index) {
+      const auto* assistant = objects[index]->getHandler<TAssistant>();
+      if (!assistant || !assistant->getEnabled() || !editable(*objects[index]))
+        continue;
+      TGuidelineList lines;
+      assistant->getGuidelines(samples[sample], TAffine(), TPixelD(), lines);
+      for (const TGuidelineP& line : lines) {
+        const TPointD nearest = line->nearestPoint(samples[sample]);
+        if (!inRange(nearest)) continue;
+        if (int(result.size()) >= maxGuides)
+          throw Error("resource_limit",
+                      "The samples meet more than 4096 guidelines.");
+        result.push_back({int(sample), int(index), nearest,
+                          std::max(0.0, std::min(1.0, line->magnetism))});
+      }
+    }
+  return result;
+}
+
 QJsonObject tzmSummary(const QByteArray& bytes) {
   if (bytes.size() > MaxFileBytes)
     throw Error("resource_limit", "The file is larger than 4 MiB.");

@@ -449,3 +449,98 @@ def malformed_tzm_refused_not_rewritten(case: NativeAcceptance) -> None:
         discard(case, case.worker, document)
         case.assertEqual([path.read_text() for path in files], [damaged], label)
     tzm.write_text(original)
+
+
+def _preview(
+    case: NativeAcceptance, document: str, target: dict[str, Any], **extra: Any
+) -> dict[str, Any]:
+    params = {
+        "document_id": document,
+        "expected_revision": case.revisions[document],
+        **target,
+        "coordinate_space": "drawing_native",
+        "guide_samples": [],
+        **extra,
+    }
+    return case.success("assistants.preview", params)
+
+
+def _copies(result: dict[str, Any]) -> dict[tuple[int, ...], list[tuple[float, float]]]:
+    return {
+        tuple(copy["replicator_path"]): [
+            (round(point["x"], 9), round(point["y"], 9)) for point in copy["points"]
+        ]
+        for copy in result["copies"]
+    }
+
+
+@acceptance_case
+def preview_geometry(case: NativeAcceptance) -> None:
+    """Replicate a polyline through a mirror and a grid, and read a line's guideline.
+
+    The copies are the mirror image across x = 0 and the grid's shift by 30 along x, each
+    named by the replicators that made it; a disabled replicator takes no part; too many
+    points are refused before computing.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document = case.create("Meta preview")
+    target = meta_drawing(case, document)
+    grid = [_point("center", 0, 0), _point("a", 30, 0), _point("b", 0, 30)]
+    counts = [{"name": "countB", "value": 1}, *GRID_COUNTS[1:2], *GRID_COUNTS[3:]]
+    counts.append({"name": "countA", "value": 2})
+    objects = edit(
+        case,
+        document,
+        target,
+        [
+            _add("replicatorMirror", [_point("a", 0, 0), _point("b", 0, 50)]),
+            _add("replicatorGrid", grid, at_index=1, properties=counts),
+            _add(
+                "assistantLine",
+                [_point("a", 0, 0), _point("b", 40, 0)],
+                at_index=2,
+                properties=[{"name": "magnetism", "value": 0.5}],
+            ),
+        ],
+    )["objects"]
+    polyline = [{"x": 10, "y": 5}, {"x": 20, "y": 15}]
+    result = _preview(case, document, target, polyline=polyline, guide_samples=[{"x": 5, "y": 20}])
+    case.assertEqual(
+        _copies(result),
+        {
+            (): [(10, 5), (20, 15)],
+            (0,): [(-10, 5), (-20, 15)],
+            (1,): [(40, 5), (50, 15)],
+            (0, 1): [(20, 5), (10, 15)],
+        },
+    )
+    case.assertEqual(result["points_total"], 8)
+    case.assertEqual(result["content_digest"], inspect(case, document, target)["content_digest"])
+    line = [guide for guide in result["guides"] if guide["object_index"] == 2]
+    case.assertTrue(line, result["guides"])
+    case.assertAlmostEqual(line[0]["nearest"]["y"], 0)
+    case.assertAlmostEqual(line[0]["nearest"]["x"], 5)
+    case.assertAlmostEqual(line[0]["magnetism"], 0.5)
+    off = {"op": "update", "object": _ref(objects[0]), "enabled": False}
+    edit(case, document, target, [{**off, "points": [], "properties": []}])
+    single = _preview(case, document, target, polyline=polyline)
+    case.assertEqual(sorted(_copies(single)), [(), (1,)])
+    many = [{"x": index % 100, "y": index // 100} for index in range(4096)]
+    wide = {"op": "update", "object": _ref(inspect(case, document, target)["objects"][1])}
+    edit(
+        case,
+        document,
+        target,
+        [{**wide, "enabled": None, "points": [], "properties": [{"name": "countA", "value": 32}]}],
+    )
+    params = {
+        "document_id": document,
+        "expected_revision": case.revisions[document],
+        **target,
+        "coordinate_space": "drawing_native",
+        "polyline": many,
+        "guide_samples": [],
+    }
+    case.assertEqual(case.failure("assistants.preview", params)["code"], "resource_limit")

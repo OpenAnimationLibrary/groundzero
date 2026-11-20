@@ -386,6 +386,23 @@
       "y"
     ]
   },
+  "assistants.preview": {
+    "handler": "previewObjects",
+    "read": [
+      "content_digest",
+      "copies",
+      "guides",
+      "magnetism",
+      "nearest",
+      "object_index",
+      "points",
+      "points_total",
+      "replicator_path",
+      "sample",
+      "x",
+      "y"
+    ]
+  },
   "assistants.types": {
     "handler": "listTypes",
     "read": [

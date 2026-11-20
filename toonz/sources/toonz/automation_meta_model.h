@@ -133,6 +133,42 @@ QJsonObject drawingSummary(TXshSimpleLevel* level, const TFrameId& frame);
 ///   Error: unsupported_drawing_id, resource_limit or unsupported_type.
 void validateLevel(TXshSimpleLevel* level);
 
+/// One copy a drawing's replicators make of a polyline: the indices of the
+/// replicators that made it (empty for the original) and its points.
+struct Copy final {
+  std::vector<int> path;
+  std::vector<TPointD> points;
+};
+
+/// One guideline an assistant offers at a sample point.
+struct Guide final {
+  int sample = 0;
+  int object = 0;
+  TPointD nearest;
+  double magnetism = 0;
+};
+
+/// Apply the enabled, editable replicators of a drawing to a polyline in list
+/// order with each one's own getPoints, as the editor chains them (one past
+/// MultiplierLimit copies is skipped). Copy j of every point belongs to
+/// copy j of the polyline.
+///
+/// Throws:
+///   Error: resource_limit when copies times points pass `maxPoints`;
+///   unsupported_geometry when a copy leaves -32768..32768.
+std::vector<Copy> replicate(const std::vector<TMetaObjectP>& objects,
+                            const std::vector<TPointD>& polyline,
+                            int maxPoints);
+
+/// The guidelines each enabled, editable assistant offers at each sample,
+/// with the point of the guideline nearest to the sample (getGuidelines and
+/// TGuideline::nearestPoint, which need no TTool).
+///
+/// Throws:
+///   Error: resource_limit past `maxGuides` guidelines.
+std::vector<Guide> guides(const std::vector<TMetaObjectP>& objects,
+                          const std::vector<TPointD>& samples, int maxGuides);
+
 /// Bounds of a .tzm file the worker did not write (D-SR-26).
 constexpr int MaxFileBytes  = 4 * 1024 * 1024;
 constexpr int MaxFileDepth  = 16;

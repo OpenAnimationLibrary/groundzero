@@ -3194,5 +3194,20 @@
     ]
    }
   ]
+ },
+ {
+  "id": "meta-preview-paths",
+  "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "find": "      path.push_back(link.index);\n",
+  "replace": "",
+  "why": "Each preview copy names the replicators that made it.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "preview_geometry"
+    ]
+   }
+  ]
  }
 ]
