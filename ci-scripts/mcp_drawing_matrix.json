@@ -1,0 +1,2943 @@
+{
+ "schema_version": 1,
+ "scope": {
+  "prefixes": [
+   "drawing.",
+   "vector.",
+   "raster.",
+   "palette.",
+   "text.",
+   "brush.",
+   "assistants.",
+   "conversion.",
+   "cleanup."
+  ],
+  "names": [
+   "level.canvas.resize"
+  ],
+  "outside": {
+   "studio_palette.": "Shared studio palette library files, not drawing content; the library matrix of the shared-library toolset covers them",
+   "shared.": "Shared library consumer discovery, not drawing content",
+   "job.status": "Generic job read, shared by every job tool; proven with the job registry",
+   "job.result": "Generic job read, shared by every job tool; proven with the job registry"
+  },
+  "formats": {
+   "assistants.": [],
+   "brush.erase": [
+    "pli"
+   ],
+   "brush.erase.raster": [
+    "tlv",
+    "png"
+   ],
+   "brush.stroke": [
+    "pli",
+    "tlv",
+    "png"
+   ],
+   "brush.stroke.range": [
+    "pli"
+   ],
+   "brush.stroke.raster": [
+    "tlv",
+    "png"
+   ],
+   "drawing.merge": [
+    "pli",
+    "png"
+   ],
+   "palette.": [
+    "pli",
+    "tlv"
+   ],
+   "raster.": [
+    "tlv",
+    "png"
+   ],
+   "raster.import_png": [
+    "png"
+   ],
+   "raster.export_png": [
+    "png"
+   ],
+   "level.canvas.resize": [
+    "tlv",
+    "png"
+   ],
+   "text.": [
+    "pli"
+   ],
+   "vector.": [
+    "pli"
+   ]
+  }
+ },
+ "platforms": {
+  "macOS": {
+   "latest_run": "macOS-20261120-130739"
+  },
+  "Linux": {
+   "latest_run": null
+  },
+  "Windows": {
+   "latest_run": null
+  }
+ },
+ "runs": {
+  "macOS-20261120-130739": {
+   "platform": "macOS",
+   "recorded": "2026-11-20 13:07:39",
+   "reason": "First recorded run of the drawing matrix's cited cases on macOS, lane batch 7c584b15b",
+   "identity": {
+    "build": "groundzero 1.8 digest 490ee06642af507c1b444f22ee8f87c0e7a6b76c9b51a3d96778cf8187f8caa6",
+    "operating_system": "macos 27.2",
+    "cpu": "arm64 (built for arm64)",
+    "qt": "built 5.15.19, running 5.15.19",
+    "graphics_backend": "cocoa, probe {'elapsed_ms': 512, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}",
+    "fonts": "usable True",
+    "codec": "mp4 media tools configured False, encoder None, writer registered False"
+   },
+   "clients": {
+    "worker": {
+     "commit": "a6f1a48b5a765631b86073f25ef603eef298467b",
+     "binary_sha256": "de81416d376211cb536f71057d1089495740f5c6fbcae01ac8fb34d77b4e4d57",
+     "passed": [
+      "test_ambiguous_open_and_incompatible_fill_outcomes",
+      "test_assistant_edits_refuse_before_changing",
+      "test_brush_raster_engines_paint_reopen_and_repeat",
+      "test_brush_stroke_range_draws_every_drawing_between",
+      "test_brush_stroke_refusals_change_nothing",
+      "test_brush_stroke_replays_publishes_and_reopens",
+      "test_canvas_resize_allocation_and_commit_fault",
+      "test_coincident_points_and_a_duplicate_retry_add_one_stroke",
+      "test_color_model_refusals_change_nothing",
+      "test_color_model_survives_package_save_and_reopen",
+      "test_compound_artwork_edits_preserve_native_roundtrip",
+      "test_copy_resampling_bounds_mapping",
+      "test_deeper_sources_are_refused_by_name",
+      "test_deleting_a_group_member_expires_the_old_indices",
+      "test_depth_ladder_edit_inside_after_fresh_reopen",
+      "test_drawing_analysis_polls_during_a_long_rebuild",
+      "test_drawing_analysis_retention_and_replay",
+      "test_drawing_matrix_covers_the_live_catalog",
+      "test_drawing_merge_refusals_change_nothing",
+      "test_drawing_merge_rgba_composites_premultiplied",
+      "test_drawing_merge_vector_over_under_replace_keeps_identity",
+      "test_drawing_reads_refuse_unknown_documents_and_levels",
+      "test_drawing_remove_states_what_happens_to_exposures",
+      "test_drawing_renumber_rejections_preserve_scene",
+      "test_drawings_respect_native_format_number_limits",
+      "test_fill_targets_and_policies",
+      "test_fills_in_two_drawings_of_one_level_stay_apart",
+      "test_flat_group_copy_keeps_membership_and_paint",
+      "test_gap_closure_never_beyond_stated_tolerance",
+      "test_grouping_over_a_range_that_touches_a_group_is_refused",
+      "test_native_decoder_failure_leaves_document_usable",
+      "test_native_raster_pixels_and_atomic_patch_rejection",
+      "test_nested_hole_fill_renders_as_the_batch_renderer",
+      "test_nested_refusals_leave_drawing_unchanged",
+      "test_nested_root_group_ungroup_reorder_roundtrip",
+      "test_non_finite_knots_never_reach_the_drawing",
+      "test_opacity_knots_are_bounded_from_both_sides",
+      "test_out_of_range_and_misordered_knots_are_refused_unchanged",
+      "test_overlapping_group_fill_hides_the_lower_stroke_as_the_batch_renderer",
+      "test_palette_page_capacity_preserves_native_roundtrip",
+      "test_palette_page_rejections_preserve_palette",
+      "test_palette_updates_preserve_other_animation_keys",
+      "test_palettes_respect_native_serialization_limits",
+      "test_png_export_failure_never_publishes_or_replaces",
+      "test_profiles_survive_split_join_reverse_capped_closed",
+      "test_raster_edit_refusals_change_nothing",
+      "test_raster_fill_and_clear_reopen_and_render_as_the_batch_renderer",
+      "test_raster_patch_changes_only_its_rectangle",
+      "test_raster_patch_refuses_bad_payloads_before_writing",
+      "test_raster_payloads_are_tagged_and_state_their_precision",
+      "test_resize_keeps_pixels_hooks_and_exposures_by_policy",
+      "test_revision_matrix_drawing",
+      "test_revision_matrix_lifecycle",
+      "test_rgba_drawing_data_survives_native_roundtrip",
+      "test_rgba_renumber_preserves_exposures_and_native_roundtrip",
+      "test_role_change_hiding_or_topology_needs_plan",
+      "test_role_writes_with_underlay_overlay_consequences",
+      "test_shapes_are_editable_native_strokes",
+      "test_split_join_reverse_keep_fill_group_width_opacity",
+      "test_stale_region_or_locked_drawing_refuses_batch",
+      "test_studio_palette_load_refusals_change_nothing",
+      "test_studio_palette_merge_links_round_trip",
+      "test_svg_export_of_the_largest_drawing_and_a_taken_destination",
+      "test_text_outline_round_trip_and_edit",
+      "test_text_rejections_preserve_drawing",
+      "test_toonz_palette_lifecycle_preserves_native_roundtrip",
+      "test_toonz_raster_data_survives_native_roundtrip",
+      "test_toonz_renumber_preserves_exposures_and_native_roundtrip",
+      "test_unknown_style_rejects_the_whole_vector_batch",
+      "test_vector_affine_preserves_paint_and_native_roundtrip",
+      "test_vector_drawing_data_survives_native_roundtrip",
+      "test_vector_drawing_reopens_exactly_and_renders_as_the_batch_renderer",
+      "test_vector_edits_validate_the_whole_batch",
+      "test_vector_fill_and_quadratic_geometry_validation",
+      "test_vector_group_noops_and_rejections",
+      "test_vector_groups_preserve_paint_and_roundtrip",
+      "test_vector_opacity_round_trip",
+      "test_vector_order_preserves_groups_and_stacking",
+      "test_vector_palette_lifecycle_preserves_native_roundtrip",
+      "test_vector_renumber_preserves_exposures_and_native_roundtrip",
+      "test_vector_selection_and_rejection_purity",
+      "test_vector_svg_export_states_its_verified_subset",
+      "test_vector_transform_rejections_and_noops_preserve_revision",
+      "test_vector_transform_scales_radii_explicitly"
+     ],
+     "failed": [
+      "test_revision_matrix_scene"
+     ],
+     "skipped": {}
+    },
+    "sdk": {
+     "commit": "a6f1a48b5a765631b86073f25ef603eef298467b",
+     "binary_sha256": "de81416d376211cb536f71057d1089495740f5c6fbcae01ac8fb34d77b4e4d57",
+     "passed": [
+      "test_ambiguous_open_and_incompatible_fill_outcomes",
+      "test_assistant_edits_refuse_before_changing",
+      "test_brush_raster_engines_paint_reopen_and_repeat",
+      "test_brush_stroke_range_draws_every_drawing_between",
+      "test_brush_stroke_refusals_change_nothing",
+      "test_brush_stroke_replays_publishes_and_reopens",
+      "test_coincident_points_and_a_duplicate_retry_add_one_stroke",
+      "test_color_model_refusals_change_nothing",
+      "test_color_model_survives_package_save_and_reopen",
+      "test_compound_artwork_edits_preserve_native_roundtrip",
+      "test_copy_resampling_bounds_mapping",
+      "test_deeper_sources_are_refused_by_name",
+      "test_deleting_a_group_member_expires_the_old_indices",
+      "test_depth_ladder_edit_inside_after_fresh_reopen",
+      "test_drawing_analysis_polls_during_a_long_rebuild",
+      "test_drawing_analysis_retention_and_replay",
+      "test_drawing_matrix_covers_the_live_catalog",
+      "test_drawing_merge_refusals_change_nothing",
+      "test_drawing_merge_rgba_composites_premultiplied",
+      "test_drawing_merge_vector_over_under_replace_keeps_identity",
+      "test_drawing_reads_refuse_unknown_documents_and_levels",
+      "test_drawing_remove_states_what_happens_to_exposures",
+      "test_drawing_renumber_rejections_preserve_scene",
+      "test_drawings_respect_native_format_number_limits",
+      "test_fill_targets_and_policies",
+      "test_fills_in_two_drawings_of_one_level_stay_apart",
+      "test_flat_group_copy_keeps_membership_and_paint",
+      "test_gap_closure_never_beyond_stated_tolerance",
+      "test_grouping_over_a_range_that_touches_a_group_is_refused",
+      "test_native_decoder_failure_leaves_document_usable",
+      "test_native_raster_pixels_and_atomic_patch_rejection",
+      "test_nested_hole_fill_renders_as_the_batch_renderer",
+      "test_nested_refusals_leave_drawing_unchanged",
+      "test_nested_root_group_ungroup_reorder_roundtrip",
+      "test_opacity_knots_are_bounded_from_both_sides",
+      "test_out_of_range_and_misordered_knots_are_refused_unchanged",
+      "test_overlapping_group_fill_hides_the_lower_stroke_as_the_batch_renderer",
+      "test_palette_page_capacity_preserves_native_roundtrip",
+      "test_palette_page_rejections_preserve_palette",
+      "test_palette_updates_preserve_other_animation_keys",
+      "test_palettes_respect_native_serialization_limits",
+      "test_profiles_survive_split_join_reverse_capped_closed",
+      "test_raster_edit_refusals_change_nothing",
+      "test_raster_fill_and_clear_reopen_and_render_as_the_batch_renderer",
+      "test_raster_patch_changes_only_its_rectangle",
+      "test_raster_patch_refuses_bad_payloads_before_writing",
+      "test_raster_payloads_are_tagged_and_state_their_precision",
+      "test_resize_keeps_pixels_hooks_and_exposures_by_policy",
+      "test_revision_matrix_drawing",
+      "test_revision_matrix_lifecycle",
+      "test_rgba_drawing_data_survives_native_roundtrip",
+      "test_rgba_renumber_preserves_exposures_and_native_roundtrip",
+      "test_role_change_hiding_or_topology_needs_plan",
+      "test_role_writes_with_underlay_overlay_consequences",
+      "test_shapes_are_editable_native_strokes",
+      "test_split_join_reverse_keep_fill_group_width_opacity",
+      "test_stale_region_or_locked_drawing_refuses_batch",
+      "test_studio_palette_load_refusals_change_nothing",
+      "test_studio_palette_merge_links_round_trip",
+      "test_svg_export_of_the_largest_drawing_and_a_taken_destination",
+      "test_text_outline_round_trip_and_edit",
+      "test_text_rejections_preserve_drawing",
+      "test_toonz_palette_lifecycle_preserves_native_roundtrip",
+      "test_toonz_raster_data_survives_native_roundtrip",
+      "test_toonz_renumber_preserves_exposures_and_native_roundtrip",
+      "test_unknown_style_rejects_the_whole_vector_batch",
+      "test_vector_affine_preserves_paint_and_native_roundtrip",
+      "test_vector_drawing_data_survives_native_roundtrip",
+      "test_vector_drawing_reopens_exactly_and_renders_as_the_batch_renderer",
+      "test_vector_edits_validate_the_whole_batch",
+      "test_vector_fill_and_quadratic_geometry_validation",
+      "test_vector_group_noops_and_rejections",
+      "test_vector_groups_preserve_paint_and_roundtrip",
+      "test_vector_opacity_round_trip",
+      "test_vector_order_preserves_groups_and_stacking",
+      "test_vector_palette_lifecycle_preserves_native_roundtrip",
+      "test_vector_renumber_preserves_exposures_and_native_roundtrip",
+      "test_vector_selection_and_rejection_purity",
+      "test_vector_svg_export_states_its_verified_subset",
+      "test_vector_transform_rejections_and_noops_preserve_revision",
+      "test_vector_transform_scales_radii_explicitly"
+     ],
+     "failed": [
+      "test_revision_matrix_scene"
+     ],
+     "skipped": {
+      "test_canvas_resize_allocation_and_commit_fault": "worker-only: needs --test-write-fault, which the adapter never passes",
+      "test_non_finite_knots_never_reach_the_drawing": "worker-only: sends JSON text that no client library can build",
+      "test_png_export_failure_never_publishes_or_replaces": "worker-only: needs --test-write-fault, which the adapter never passes"
+     }
+    }
+   }
+  }
+ },
+ "capabilities": {
+  "reversible_raster_erase": {
+   "state": "absent",
+   "why": "No raster, Toonz-raster or brush eraser declares undo or calls itself reversible (PRD-09 #4, DRW-09 F2); the checkpoint it needs is live drawing"
+  },
+  "live_drawing_undo": {
+   "state": "absent",
+   "why": "No live drawing write and no drawing tool with an undo declaration exists; undo needs live drawing (W5 item 21, W4:5 to W4:7)"
+  },
+  "nested_group_write": {
+   "state": "proven",
+   "why": "vector.group.create, vector.group.remove and vector.order.move take a parent depth and write nested groups up to depth 8; the nested cases save, reopen, render and refuse",
+   "cases": {
+    "vector.group.create": [
+     "ci-scripts/mcp_acceptance.py::test_nested_root_group_ungroup_reorder_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_depth_ladder_edit_inside_after_fresh_reopen",
+     "ci-scripts/mcp_acceptance.py::test_nested_refusals_leave_drawing_unchanged"
+    ],
+    "vector.group.remove": [
+     "ci-scripts/mcp_acceptance.py::test_nested_root_group_ungroup_reorder_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_depth_ladder_edit_inside_after_fresh_reopen",
+     "ci-scripts/mcp_acceptance.py::test_nested_refusals_leave_drawing_unchanged"
+    ],
+    "vector.order.move": [
+     "ci-scripts/mcp_acceptance.py::test_nested_root_group_ungroup_reorder_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_depth_ladder_edit_inside_after_fresh_reopen",
+     "ci-scripts/mcp_acceptance.py::test_nested_refusals_leave_drawing_unchanged"
+    ]
+   }
+  }
+ },
+ "rows": {
+  "assistants.edit": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PLI drawings"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_assistant_edits_refuse_before_changing"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "assistants.inspect": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "assistants.preview": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "assistants.types": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "brush.erase": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "brush.erase.raster": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PLI drawings"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "brush.stroke": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_brush_stroke_replays_publishes_and_reopens"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_brush_raster_engines_paint_reopen_and_repeat"
+    ]
+   },
+   "reopen_png": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_brush_raster_engines_paint_reopen_and_repeat"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_brush_stroke_refusals_change_nothing"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "brush.stroke.range": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_brush_stroke_range_draws_every_drawing_between"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "brush.stroke.raster": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PLI drawings"
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_brush_raster_engines_paint_reopen_and_repeat"
+    ]
+   },
+   "reopen_png": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_brush_raster_engines_paint_reopen_and_repeat"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "drawing.analysis.submit": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_drawing_analysis_polls_during_a_long_rebuild"
+    ]
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_drawing_analysis_retention_and_replay"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "drawing.clone": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_groups_preserve_paint_and_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_drawings_respect_native_format_number_limits"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_drawings_respect_native_format_number_limits"
+    ]
+   },
+   "reopen_png": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_drawings_respect_native_format_number_limits"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_drawings_respect_native_format_number_limits"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "drawing.create": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_drawing_data_survives_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_drawings_respect_native_format_number_limits"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_toonz_raster_data_survives_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_drawings_respect_native_format_number_limits"
+    ]
+   },
+   "reopen_png": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rgba_drawing_data_survives_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_drawings_respect_native_format_number_limits"
+    ]
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_drawings_respect_native_format_number_limits"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "drawing.inspect": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "drawing.merge": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_drawing_merge_vector_over_under_replace_keeps_identity"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_drawing_merge_rgba_composites_premultiplied"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_drawing_merge_vector_over_under_replace_keeps_identity",
+     "ci-scripts/mcp_acceptance.py::test_drawing_merge_rgba_composites_premultiplied"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_drawing_merge_refusals_change_nothing"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "drawing.remove": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_drawing_remove_states_what_happens_to_exposures"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "drawing.renumber": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_groups_preserve_paint_and_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_vector_renumber_preserves_exposures_and_native_roundtrip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_toonz_renumber_preserves_exposures_and_native_roundtrip"
+    ]
+   },
+   "reopen_png": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rgba_renumber_preserves_exposures_and_native_roundtrip"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_compound_artwork_edits_preserve_native_roundtrip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_drawing_renumber_rejections_preserve_scene"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "level.canvas.resize": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PLI drawings"
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_resize_keeps_pixels_hooks_and_exposures_by_policy"
+    ]
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_resize_keeps_pixels_hooks_and_exposures_by_policy"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_canvas_resize_allocation_and_commit_fault"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.clone_style": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_palette_lifecycle_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_toonz_palette_lifecycle_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_compound_artwork_edits_preserve_native_roundtrip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_palette_page_rejections_preserve_palette"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.color_model.inspect": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "palette.color_model.remove": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.color_model.repick": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.color_model.set": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_color_model_survives_package_save_and_reopen"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_color_model_survives_package_save_and_reopen"
+    ]
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_color_model_refusals_change_nothing"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.create_style": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_drawing_data_survives_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_vector_palette_lifecycle_preserves_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_palettes_respect_native_serialization_limits"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_toonz_palette_lifecycle_preserves_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_palettes_respect_native_serialization_limits"
+    ]
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_compound_artwork_edits_preserve_native_roundtrip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_palettes_respect_native_serialization_limits"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.inspect": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "palette.link.set": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.link.update": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.links": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "palette.page.create": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_palette_lifecycle_preserves_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_palette_page_capacity_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_toonz_palette_lifecycle_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_palette_page_rejections_preserve_palette"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.page.move": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_palette_lifecycle_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_toonz_palette_lifecycle_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_palette_page_rejections_preserve_palette"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.page.remove": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_palette_lifecycle_preserves_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_palette_page_capacity_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_toonz_palette_lifecycle_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_palette_page_rejections_preserve_palette"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.page.rename": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_palette_lifecycle_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_toonz_palette_lifecycle_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_palette_page_rejections_preserve_palette"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.pages": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "palette.reference_colors.apply": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.rename_style": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_palette_lifecycle_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_toonz_palette_lifecycle_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_palette_page_rejections_preserve_palette"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.studio.load": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_studio_palette_merge_links_round_trip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_studio_palette_merge_links_round_trip"
+    ]
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_studio_palette_load_refusals_change_nothing"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.style.move": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_palette_lifecycle_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_toonz_palette_lifecycle_preserves_native_roundtrip"
+    ]
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_palette_page_rejections_preserve_palette"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.update_style": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_drawing_data_survives_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_vector_palette_lifecycle_preserves_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_palettes_respect_native_serialization_limits"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_toonz_palette_lifecycle_preserves_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_palettes_respect_native_serialization_limits"
+    ]
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_compound_artwork_edits_preserve_native_roundtrip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_palette_page_rejections_preserve_palette",
+     "ci-scripts/mcp_acceptance.py::test_palettes_respect_native_serialization_limits",
+     "ci-scripts/mcp_acceptance.py::test_palette_updates_preserve_other_animation_keys"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "raster.area.clear": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PLI drawings"
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_raster_fill_and_clear_reopen_and_render_as_the_batch_renderer"
+    ]
+   },
+   "reopen_png": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_raster_fill_and_clear_reopen_and_render_as_the_batch_renderer"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_raster_fill_and_clear_reopen_and_render_as_the_batch_renderer"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_raster_edit_refusals_change_nothing"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "raster.area.copy": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PLI drawings"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_copy_resampling_bounds_mapping"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "raster.export_png": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PLI drawings"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rgba_drawing_data_survives_native_roundtrip"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rgba_drawing_data_survives_native_roundtrip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_lifecycle"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_png_export_failure_never_publishes_or_replaces"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "raster.fill": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PLI drawings"
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_raster_fill_and_clear_reopen_and_render_as_the_batch_renderer"
+    ]
+   },
+   "reopen_png": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_raster_fill_and_clear_reopen_and_render_as_the_batch_renderer"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_raster_fill_and_clear_reopen_and_render_as_the_batch_renderer",
+     "ci-scripts/mcp_acceptance.py::test_copy_resampling_bounds_mapping"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_raster_edit_refusals_change_nothing"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "raster.import_png": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PLI drawings"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rgba_drawing_data_survives_native_roundtrip"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rgba_drawing_data_survives_native_roundtrip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_deeper_sources_are_refused_by_name",
+     "ci-scripts/mcp_acceptance.py::test_native_decoder_failure_leaves_document_usable"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "raster.patch": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PLI drawings"
+   },
+   "reopen_tlv": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_toonz_raster_data_survives_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_raster_fill_and_clear_reopen_and_render_as_the_batch_renderer",
+     "ci-scripts/mcp_acceptance.py::test_raster_patch_changes_only_its_rectangle"
+    ]
+   },
+   "reopen_png": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rgba_drawing_data_survives_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_raster_patch_changes_only_its_rectangle"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_drawing_merge_rgba_composites_premultiplied",
+     "ci-scripts/mcp_acceptance.py::test_raster_patch_changes_only_its_rectangle",
+     "ci-scripts/mcp_acceptance.py::test_raster_payloads_are_tagged_and_state_their_precision",
+     "ci-scripts/mcp_acceptance.py::test_rgba_drawing_data_survives_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_toonz_raster_data_survives_native_roundtrip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_native_raster_pixels_and_atomic_patch_rejection",
+     "ci-scripts/mcp_acceptance.py::test_raster_patch_refuses_bad_payloads_before_writing",
+     "ci-scripts/mcp_acceptance.py::test_raster_payloads_are_tagged_and_state_their_precision",
+     "ci-scripts/mcp_acceptance.py::test_raster_edit_refusals_change_nothing"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "raster.read_pixels": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "text.fonts": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "vector.edit": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_drawing_data_survives_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_vector_drawing_reopens_exactly_and_renders_as_the_batch_renderer",
+     "ci-scripts/mcp_acceptance.py::test_vector_opacity_round_trip",
+     "ci-scripts/mcp_acceptance.py::test_vector_groups_preserve_paint_and_roundtrip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_drawing_reopens_exactly_and_renders_as_the_batch_renderer",
+     "ci-scripts/mcp_acceptance.py::test_vector_groups_preserve_paint_and_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_vector_affine_preserves_paint_and_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_compound_artwork_edits_preserve_native_roundtrip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_unknown_style_rejects_the_whole_vector_batch",
+     "ci-scripts/mcp_acceptance.py::test_vector_edits_validate_the_whole_batch",
+     "ci-scripts/mcp_acceptance.py::test_vector_drawing_data_survives_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_deleting_a_group_member_expires_the_old_indices",
+     "ci-scripts/mcp_acceptance.py::test_coincident_points_and_a_duplicate_retry_add_one_stroke"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.export_svg": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_lifecycle"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_svg_export_of_the_largest_drawing_and_a_taken_destination",
+     "ci-scripts/mcp_acceptance.py::test_vector_svg_export_states_its_verified_subset"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.fill": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_drawing_data_survives_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_vector_drawing_reopens_exactly_and_renders_as_the_batch_renderer",
+     "ci-scripts/mcp_acceptance.py::test_fills_in_two_drawings_of_one_level_stay_apart",
+     "ci-scripts/mcp_acceptance.py::test_vector_groups_preserve_paint_and_roundtrip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_drawing_reopens_exactly_and_renders_as_the_batch_renderer",
+     "ci-scripts/mcp_acceptance.py::test_fill_targets_and_policies",
+     "ci-scripts/mcp_acceptance.py::test_nested_hole_fill_renders_as_the_batch_renderer",
+     "ci-scripts/mcp_acceptance.py::test_overlapping_group_fill_hides_the_lower_stroke_as_the_batch_renderer",
+     "ci-scripts/mcp_acceptance.py::test_gap_closure_never_beyond_stated_tolerance",
+     "ci-scripts/mcp_acceptance.py::test_compound_artwork_edits_preserve_native_roundtrip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_stale_region_or_locked_drawing_refuses_batch",
+     "ci-scripts/mcp_acceptance.py::test_ambiguous_open_and_incompatible_fill_outcomes",
+     "ci-scripts/mcp_acceptance.py::test_vector_fill_and_quadratic_geometry_validation"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.gap_tolerance.set": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_gap_closure_never_beyond_stated_tolerance"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.group.create": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_groups_preserve_paint_and_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_depth_ladder_edit_inside_after_fresh_reopen"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_overlapping_group_fill_hides_the_lower_stroke_as_the_batch_renderer",
+     "ci-scripts/mcp_acceptance.py::test_vector_groups_preserve_paint_and_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_vector_order_preserves_groups_and_stacking"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_group_noops_and_rejections",
+     "ci-scripts/mcp_acceptance.py::test_grouping_over_a_range_that_touches_a_group_is_refused",
+     "ci-scripts/mcp_acceptance.py::test_nested_refusals_leave_drawing_unchanged"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.group.remove": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_groups_preserve_paint_and_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_depth_ladder_edit_inside_after_fresh_reopen"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_groups_preserve_paint_and_roundtrip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_group_noops_and_rejections",
+     "ci-scripts/mcp_acceptance.py::test_nested_refusals_leave_drawing_unchanged"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.inspect": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "vector.opacity.inspect": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "vector.opacity.profile.set": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_drawing_reopens_exactly_and_renders_as_the_batch_renderer",
+     "ci-scripts/mcp_acceptance.py::test_vector_opacity_round_trip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_drawing_reopens_exactly_and_renders_as_the_batch_renderer",
+     "ci-scripts/mcp_acceptance.py::test_vector_opacity_round_trip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_out_of_range_and_misordered_knots_are_refused_unchanged",
+     "ci-scripts/mcp_acceptance.py::test_opacity_knots_are_bounded_from_both_sides",
+     "ci-scripts/mcp_acceptance.py::test_vector_selection_and_rejection_purity"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.opacity.set": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_opacity_round_trip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_opacity_round_trip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_out_of_range_and_misordered_knots_are_refused_unchanged",
+     "ci-scripts/mcp_acceptance.py::test_vector_selection_and_rejection_purity"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.order.move": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_groups_preserve_paint_and_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_depth_ladder_edit_inside_after_fresh_reopen"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_groups_preserve_paint_and_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_vector_order_preserves_groups_and_stacking"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_group_noops_and_rejections",
+     "ci-scripts/mcp_acceptance.py::test_nested_refusals_leave_drawing_unchanged"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.regions": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "vector.role.set": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_role_writes_with_underlay_overlay_consequences"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_role_change_hiding_or_topology_needs_plan"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.select": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "vector.shape.add": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_shapes_are_editable_native_strokes",
+     "ci-scripts/mcp_acceptance.py::test_split_join_reverse_keep_fill_group_width_opacity",
+     "ci-scripts/mcp_acceptance.py::test_profiles_survive_split_join_reverse_capped_closed"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_split_join_reverse_keep_fill_group_width_opacity"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.stroke.edit": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_split_join_reverse_keep_fill_group_width_opacity",
+     "ci-scripts/mcp_acceptance.py::test_profiles_survive_split_join_reverse_capped_closed"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_split_join_reverse_keep_fill_group_width_opacity"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.strokes.copy": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_flat_group_copy_keeps_membership_and_paint"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_flat_group_copy_keeps_membership_and_paint"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_flat_group_copy_keeps_membership_and_paint"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.structure": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "vector.text.create": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_text_outline_round_trip_and_edit"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_text_rejections_preserve_drawing"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.transform": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_groups_preserve_paint_and_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_vector_affine_preserves_paint_and_native_roundtrip"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_groups_preserve_paint_and_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_vector_affine_preserves_paint_and_native_roundtrip",
+     "ci-scripts/mcp_acceptance.py::test_vector_transform_scales_radii_explicitly",
+     "ci-scripts/mcp_acceptance.py::test_compound_artwork_edits_preserve_native_roundtrip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_vector_transform_rejections_and_noops_preserve_revision"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  }
+ }
+}
