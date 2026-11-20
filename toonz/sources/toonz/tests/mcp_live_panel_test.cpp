@@ -4,6 +4,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QCryptographicHash>
 #include <QComboBox>
 #include <QElapsedTimer>
 #include <QFile>
@@ -32,6 +33,9 @@
 #include "liveautomationpanel.h"
 #include "menubarcommandids.h"
 #include "tapp.h"
+#include "toonz/toonzscene.h"
+#include "toonz/tproject.h"
+#include "toonz/tscenehandle.h"
 #include "toonz/txsheethandle.h"
 #include "toonzqt/menubarcommand.h"
 #include "tundo.h"
@@ -358,6 +362,77 @@ private:
                          return stepRow() &&
                                 stepRow()->data(2, Qt::UserRole) == "undone";
                        }});
+    // D-LC-11 through the panel: an ask_person open waits, the panel shows
+    // the question, and the person's Cancel button completes the receipt.
+    m_steps.push_back(
+        {"ask-inspect", [this]() {
+           m_cleanScene = m_root + "/panel-clean.tnz";
+           ToonzScene clean;
+           TProjectManager::instance()->initializeScene(&clean);
+           clean.save(TFilePath(m_cleanScene.toStdWString()));
+           require(QFileInfo(m_cleanScene).isFile(),
+                   "The panel run could not save its scene to open");
+           TApp::instance()->getCurrentScene()->setDirtyFlag(true);
+           m_clients[0].request("ask-read", "live.inspect",
+                                {{"scene_epoch", m_epoch}});
+           return true;
+         }});
+    m_steps.push_back(
+        {"ask", [this]() {
+           const QJsonObject inspected = reply(m_clients[0]);
+           if (inspected.isEmpty()) return false;
+           const QJsonObject result = inspected.value("result").toObject();
+           QFile file(m_cleanScene);
+           require(file.open(QIODevice::ReadOnly),
+                   "The panel run's scene cannot be read");
+           m_clients[0].request(
+               "ask-open", "live.document.open",
+               {{"instance_id", result.value("instance_id")},
+                {"scene_epoch", m_epoch},
+                {"operation_id", uuid(0xe5)},
+                {"expected_fingerprint", result.value("document_fingerprint")},
+                {"source", "path"},
+                {"root", QFileInfo(m_root).fileName()},
+                {"path", QFileInfo(m_cleanScene).fileName()},
+                {"expected_sha256",
+                 QString::fromLatin1(
+                     QCryptographicHash::hash(file.readAll(),
+                                              QCryptographicHash::Sha256)
+                         .toHex())},
+                {"unsaved_policy", "ask_person"}});
+           return true;
+         }});
+    m_steps.push_back(
+        {"asked", [this]() {
+           const QJsonObject asked = reply(m_clients[0]);
+           if (asked.isEmpty()) return false;
+           const QJsonObject result = asked.value("result").toObject();
+           require(result.value("outcome") == "awaiting_person" &&
+                       result.value("state") == "pending",
+                   "ask_person did not wait for the person");
+           m_panel->refresh();
+           require(child<QWidget>("liveQuestion")->isVisible(),
+                   "The panel does not show the agent's question");
+           child<QAbstractButton>("liveAnswerCancel")->click();
+           require(!child<QWidget>("liveQuestion")->isVisible(),
+                   "The answered question is still shown");
+           m_clients[0].request("ask-receipt", "live.receipt",
+                                {{"operation_id", uuid(0xe5)}});
+           return true;
+         }});
+    m_steps.push_back(
+        {"answered", [this]() {
+           const QJsonObject receipt = reply(m_clients[0]);
+           if (receipt.isEmpty()) return false;
+           const QJsonObject result = receipt.value("result").toObject();
+           const QJsonObject open   = result.value("result").toObject();
+           require(result.value("state") == "completed" &&
+                       open.value("outcome") == "cancelled" &&
+                       open.value("reason") == "person_cancelled",
+                   "The panel's Cancel did not complete the open's receipt");
+           TApp::instance()->getCurrentScene()->setDirtyFlag(false);
+           return true;
+         }});
     m_steps.push_back(
         {"revoke", [this]() {
            // A write queued but not yet run when the person revokes is refused.
@@ -472,6 +547,7 @@ private:
   QElapsedTimer m_clock;
   QString m_epoch, m_oldToken, m_newToken, m_applyingSeen, m_sessionPath;
   QJsonObject m_edit;
+  QString m_cleanScene;
   QMetaObject::Connection m_applyingSpy;
 };
 
