@@ -38,7 +38,7 @@ CELLS_TOOLS: tuple[str, ...] = ()
 
 COLUMNS_TOOLS: tuple[str, ...] = ()
 
-SETTINGS_TOOLS: tuple[str, ...] = ()
+SETTINGS_TOOLS: tuple[str, ...] = ("live.scene.settings", "live.scene.output.set")
 
 OBJECTS_TOOLS: tuple[str, ...] = ()
 

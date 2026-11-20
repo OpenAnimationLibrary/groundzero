@@ -786,6 +786,16 @@
    "toolset": "live",
    "writes": false
   },
+  "live.scene.output.set": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.scene.settings": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
   "live.session.get": {
    "origin": "live_bridge",
    "toolset": "live",
@@ -1529,7 +1539,8 @@
    "outcome": "Change frame rate, pixel size and physical size of an existing scene.",
    "classification": "exposed",
    "tools": [
-    "scene.settings"
+    "scene.settings",
+    "live.scene.settings"
    ],
    "disposition": {
     "kind": "implemented"
@@ -1714,7 +1725,8 @@
     "scene.properties.inspect",
     "scene.output.set",
     "scene.guides.set",
-    "scene.settings"
+    "scene.settings",
+    "live.scene.output.set"
    ],
    "disposition": {
     "kind": "implemented"
