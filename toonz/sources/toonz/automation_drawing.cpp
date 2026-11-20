@@ -6,6 +6,7 @@
 #include "automation_hook.h"
 #include "automation_level_lifecycle.h"
 #include "automation_vector_geometry.h"
+#include "automation_vector_fill.h"
 #include "automation_vector_opacity.h"
 
 #include "trasterimage.h"
@@ -257,6 +258,7 @@ QJsonArray drawingOperations() {
 QJsonArray vectorToolsetOperations() {
   QJsonArray tools;
   vectorGeometryCatalog(tools);
+  for (const auto& tool : vectorFillToolsetOperations()) tools.append(tool);
   return tools;
 }
 

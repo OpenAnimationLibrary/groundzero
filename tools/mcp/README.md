@@ -904,6 +904,38 @@ groups are not edited (`nested_content`). The result gives the resulting indices
 `concatenated`, `reversed`, `folded_into_profile`), `width` and outline travelled, and
 for `close` how far the end points moved. Fills follow the native colour transfer.
 
+`vector.regions` reads a vector drawing's native regions on a detached clone as
+`region_id` handles: nesting (`parent_region_id`, `depth`), group, style, bounds,
+an internal point, boundary stroke indices and whether a gap closure forms the region.
+`query` is `all`, `unfilled`, `style` (`style_id`), `area` (a `rect` or a simple
+`polygon`, with `include_nested`) or `point`; a point query also resolves the point:
+the regions that hold it innermost first, the strokes whose outline holds it, the groups
+whose regions overlap there and an `outcome` of `region`, `on_boundary`,
+`overlapping_groups`, `outside_all_regions` or `open_contour` (with
+`required_gap_tolerance_centi`, the least tolerance that would enclose the point, found
+on clones and never applied). A handle is bound to the drawing's `topology_digest` and
+dies with its boundaries (`stale_handle`, `details.reason` `boundary_changed`,
+`other_drawing` or `evicted`; `invalid_handle` for an id the worker never issued); fills,
+palette edits and edits of other drawings keep it. At most 1024 handles stay valid per
+document.
+
+`vector.fill` keeps its `x`, `y` form (the native topmost region) and adds `targets`
+(up to 128 of `{point}`, `{region_id}` or `{area}`) with `kind` (`areas`, `lines` or
+`lines_and_areas`), `empty_only`, `include_nested` (needed with an area), `on_overlap`
+(`refuse` or `topmost`), `on_boundary` (`refuse` or `region`) and the drawing's stored
+`gap_tolerance_centi`. Every target is resolved on one clone before anything changes, so
+a stale handle, an ambiguous point (`unsupported_target`, `details.reason` `on_boundary`
+or `overlapping_groups`, with the point's resolution), a point in no region (`not_found`;
+`details.required_gap_tolerance_centi` for an open contour), a style of the wrong kind
+(`unsupported_style`) or a locked drawing refuses the whole batch and names the failing
+`target_index`. A fill never changes the gap tolerance: another value than the stored one
+is `stale_target` (`details.reason` `gap_tolerance`). Style 0 removes paint from regions
+and never touches strokes. The result lists what each target filled (`filled`) and
+returns the plan; `dry_run` and `accept_losses` work as for `vector.edit` (strokes of
+another group that the new paint covers are listed in `covered_by_fill`). `vector.gap_tolerance.set` changes the
+tolerance in hundredths with the editor's Maximum Gap sequence and returns the regions it
+created and lost; losing a painted region needs the plan accepted.
+
 `vector.structure` reports stroke order and native group spans, including nested
 groups, with at most 4096 strokes/groups, depth 16, and 1 MiB of metadata. Each span
 carries the `content_digest` of its strokes, unchanged wherever the span moves (the
@@ -992,9 +1024,32 @@ operation does not overwrite drawings or add exposures. It rejects font fallback
 missing or bitmap-only glyphs, and outlines whose native regions cannot be classified.
 Text is bounded to 1024 UTF-16 units and 32 lines, plus the drawing geometry limits.
 The result includes resolved font runs, bounds and a source recipe; saved PLI contains
-ordinary strokes, groups and style references, not a semantic text object. Keep the
-recipe separately for later regeneration. These detached tools have been qualified
-on macOS ARM64; installed fonts and accepted outlines can differ on other hosts.
+ordinary strokes, groups and style references, not a semantic text object. These
+detached tools have been qualified on macOS ARM64; installed fonts and accepted
+outlines can differ on other hosts.
+
+`vector.text.create` options: `format` `markdown` lays the text out as GitHub-flavoured
+Markdown (no HTML, resources never loaded) on the same layout: every run must be a face
+of the selected family, so bold and italic work; code is refused (`font_fallback`,
+`details.reason` `code_font`) and images are refused (`unsupported_outline`,
+`markdown_image`); `preserve_line_breaks` keeps the source line breaks.
+`markdown_elements` counts what the Markdown became. `orientation` `vertical` is the
+formatted layout's lines turned a quarter turn (`vertical_layout` `rotated_lines`); the
+interactive tool's stacked vertical mode is not offered. `y_axis` states the conversion
+from the layout's downward Y to the drawing's upward Y with its matrix. `placement`
+`append_group` adds the outlines to an existing drawing as one flat group on top, also
+for a single stroke, and returns the plan of the change (strokes newly covered by the
+text are `newly_covered` and need `plan_digest` and `accept_losses` like any plan);
+`dry_run` returns the plan and changes nothing. The result's `owned` is the drawing, or
+the appended group, with its `content_digest`: `replace` regenerates it, and needs the
+digest the target has now (`current_content_digest`, else `stale_target`
+`content_changed`) and the digest the earlier result returned
+(`generated_content_digest`). A result the artist has changed since is refused
+(`unsupported_target`, `modified_since_generated`) under `refuse_if_modified` and
+replaced, with `replaced_modified_content` reported, under `replace_modified`. `text.fonts`
+reports `capabilities`: the formats and orientations offered, vector outlines as the only
+target, Toonz raster text not offered, and full-colour text as a separate raster-composite
+capability that is not offered and is not Type-tool parity.
 
 Palette pages can be inspected, created, renamed, reordered, and removed when
 empty. A palette admits up to 128 pages; page zero and transparent style zero
@@ -2340,8 +2395,9 @@ the adapter and the live editor bridge add the rest.
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`
-- `vector` toolset (2):
-  `vector.shape.add`, `vector.stroke.edit`
+- `vector` toolset (4):
+  `vector.gap_tolerance.set`, `vector.regions`, `vector.shape.add`,
+  `vector.stroke.edit`
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:

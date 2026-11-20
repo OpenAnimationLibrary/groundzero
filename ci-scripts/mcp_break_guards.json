@@ -3328,5 +3328,174 @@
     ]
    }
   ]
+ },
+ {
+  "id": "vector-fill-states-the-gap-tolerance",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "    requireStatedGap(params, *drawing.image);\n",
+  "replace": "",
+  "why": "A batch fill under a gap tolerance other than the drawing's stored one is refused, so a fill never closes a gap it was not told about.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "gap_closure_never_beyond_stated_tolerance",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-refuses-boundary-points",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "  if (!facts.boundary.empty() && policy.onBoundary == \"refuse\")\n",
+  "replace": "",
+  "why": "A point inside a stroke's outline is refused when on_boundary is refuse.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "ambiguous_open_and_incompatible_fill_outcomes",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-refuses-overlapping-groups",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "  if (!facts.overlapping.empty() && policy.onOverlap == \"refuse\")\n",
+  "replace": "",
+  "why": "A point held by regions of two groups is refused when on_overlap is refuse.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "ambiguous_open_and_incompatible_fill_outcomes",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-empty-only-skips-paint",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "      if (policy.emptyOnly) applyEmptyOnly(selection, topology);\n",
+  "replace": "",
+  "why": "Empty-only leaves painted regions and styled strokes alone and counts them.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fill_targets_and_policies",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-checks-style-kind",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "  requireStyleKind(policy, palette);\n",
+  "replace": "",
+  "why": "Style 0 on strokes and a style of the wrong kind are refused before anything changes.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "ambiguous_open_and_incompatible_fill_outcomes",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-region-requests-its-own-paint",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "    request.restyleRequestedKeys.insert(topology.row(row).key);\n",
+  "replace": "",
+  "why": "The regions a fill restyles are requested; without them every fill would need accept_losses.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fill_targets_and_policies",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-gap-tolerance-needs-an-accepted-plan",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "  requireAcceptedPlan(plan.plan, request);\n  publish(context, drawing.level, drawing.frame, canonical);\n  return gapResult(",
+  "replace": "  publish(context, drawing.level, drawing.frame, canonical);\n  return gapResult(",
+  "why": "Opening a gap that leaves a painted region without a region is applied only with its plan digest and accepted kinds.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "text-replace-checks-the-current-digest",
+  "file": "toonz/sources/toonz/automation_text.cpp",
+  "find": "  if (now != replace.currentDigest)\n",
+  "replace": "",
+  "why": "A regeneration quoting a digest other than the target's now is refused as stale_target.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "regenerate_owned_result_after_digest_check",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "text-replace-refuses-modified-results",
+  "file": "toonz/sources/toonz/automation_text.cpp",
+  "find": "  if (modified && replace.policy == \"refuse_if_modified\")\n",
+  "replace": "",
+  "why": "A result changed since it was generated is replaced only under replace_modified.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "modified_result_needs_explicit_replacement",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "text-markdown-refuses-code",
+  "file": "toonz/sources/toonz/automation_text.cpp",
+  "find": "  if (code) details.insert(\"reason\", \"code_font\");\n",
+  "replace": "",
+  "why": "Markdown code runs are refused as code_font.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "markdown_on_application_layout",
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

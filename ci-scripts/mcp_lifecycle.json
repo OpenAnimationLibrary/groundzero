@@ -236,7 +236,8 @@
       "drawing.inspect",
       "level.inspect",
       "vector.inspect",
-      "raster.read_pixels"
+      "raster.read_pixels",
+      "vector.regions"
      ]
     },
     "create": {
@@ -257,7 +258,8 @@
       "brush.erase",
       "brush.stroke.range",
       "raster.patch",
-      "drawing.renumber"
+      "drawing.renumber",
+      "vector.gap_tolerance.set"
      ]
     },
     "duplicate": {
