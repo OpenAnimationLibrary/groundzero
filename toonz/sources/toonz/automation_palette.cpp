@@ -1,4 +1,5 @@
 #include "automation_drawing_common.h"
+#include "automation_color_model.h"
 #include "automation_palette_links.h"
 
 #include "tcolorstyles.h"
@@ -452,7 +453,7 @@ void validatePalettePages(TPalette* palette, bool vectorPalette) {
 void validatePaletteProfile(TPalette* palette, int maximumFrame) {
   if (!palette) return;
   if (palette->getStyleCount() > kMaxStyles || palette->getRefImg() ||
-      !palette->getRefImgPath().isEmpty() || !palette->getGlobalName().empty())
+      !colorModelAdmitted(*palette) || !palette->getGlobalName().empty())
     throw Error("unsupported_palette",
                 "Palette exceeds limits or refers to an external asset");
   validatePalettePages(palette, maximumFrame == kMaxVectorFrame);

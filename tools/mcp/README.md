@@ -1271,6 +1271,23 @@ linked `on` and marks an `off` copy as edited; `palette.clone_style` makes an
 unlinked copy. Saved packages keep link names, original names and the edited
 flag.
 
+Four core tools manage a level palette's colour model, the reference image the
+editor's Load Color Model attaches. `palette.color_model.set` takes a PNG from the
+workspace or an input root (at most 16 MiB and 8192 pixels a side), keeps a private
+copy named by its hash, and runs the editor's own loader: `behavior: "keep_palette"`
+only attaches the image, `replace_palette` makes the palette from the image's
+colours (refused for an animated palette), `add_colors` adds them on a new
+`color model` page; `pick` is `every_color`, `integrate_similar` or `chip_grid`
+(with the grid colour, line width and chip order; the grid must not touch the
+image's edges). `palette.color_model.repick` re-reads the colour under each picked
+position of `frame`, `palette.color_model.remove` detaches the image and keeps the
+styles, and `palette.color_model.inspect` reports the image's `asset_revision`
+(null when it cannot be read), size and picked styles. A missing or non-PNG image is
+`asset_unavailable` before any change. A saved package carries the image as
+`assets/level-<n>-color-model.png`, which its palette names through
+`$scenefolder`, and the reopened palette is checked against the image's hash. The
+native commands run on a private palette handle and leave no undo steps.
+
 Three tools add files to a studio palette root and never replace one; they need
 the role granted with `--shared-write` (otherwise `path_denied` with
 `details.reason: "write_not_granted"`) and the `file` grant.
@@ -2244,7 +2261,7 @@ exits, and a new instance requires fresh inspection. Use the editor's visible
 Every tool a session can advertise. Worker tools belong to the toolset named here;
 the adapter and the live editor bridge add the rest.
 
-- `core` toolset (131):
+- `core` toolset (135):
   `animation.channels`, `animation.copy_curve`, `animation.delete_keys`,
   `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.keys`,
   `animation.move_keys`, `animation.retime_curve`, `animation.sample`, `animation.set_cycle`,
@@ -2261,18 +2278,19 @@ the adapter and the live editor bridge add the rest.
   `motion_path.create`, `motion_path.delete`, `motion_path.duplicate`, `motion_path.inspect`,
   `motion_path.list`, `motion_path.rename`, `motion_path.update`, `object.create`,
   `object.parent`, `object.path.attach`, `object.path.detach`, `operation.list`,
-  `operation.status`, `package.remove`, `palette.clone_style`, `palette.create_style`,
-  `palette.inspect`, `palette.page.create`, `palette.page.move`, `palette.page.remove`,
-  `palette.page.rename`, `palette.pages`, `palette.rename_style`, `palette.style.move`,
-  `palette.update_style`, `project.create`, `project.duplicate`, `project.inspect`,
-  `project.list`, `project.scenes`, `raster.export_png`, `raster.import_png`, `raster.patch`,
-  `raster.read_pixels`, `render.capabilities`, `render.preflight`, `render.preview`,
-  `render.submit`, `review.compare.submit`, `runtime.inspect`, `scene.check.submit`,
-  `scene.create`, `scene.dependencies`, `scene.discard`, `scene.import_editable`,
-  `scene.import_plan`, `scene.inventory`, `scene.open`, `scene.open_read_only`,
-  `scene.package_info`, `scene.save_copy`, `scene.save_preflight`, `scene.settings`,
-  `scene.source_status`, `scene.summary`, `scene.validate`, `text.fonts`, `tool.describe`,
-  `vector.edit`, `vector.export_svg`, `vector.fill`, `vector.group.create`,
+  `operation.status`, `package.remove`, `palette.clone_style`, `palette.color_model.inspect`,
+  `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`,
+  `palette.create_style`, `palette.inspect`, `palette.page.create`, `palette.page.move`,
+  `palette.page.remove`, `palette.page.rename`, `palette.pages`, `palette.rename_style`,
+  `palette.style.move`, `palette.update_style`, `project.create`, `project.duplicate`,
+  `project.inspect`, `project.list`, `project.scenes`, `raster.export_png`, `raster.import_png`,
+  `raster.patch`, `raster.read_pixels`, `render.capabilities`, `render.preflight`,
+  `render.preview`, `render.submit`, `review.compare.submit`, `runtime.inspect`,
+  `scene.check.submit`, `scene.create`, `scene.dependencies`, `scene.discard`,
+  `scene.import_editable`, `scene.import_plan`, `scene.inventory`, `scene.open`,
+  `scene.open_read_only`, `scene.package_info`, `scene.save_copy`, `scene.save_preflight`,
+  `scene.settings`, `scene.source_status`, `scene.summary`, `scene.validate`, `text.fonts`,
+  `tool.describe`, `vector.edit`, `vector.export_svg`, `vector.fill`, `vector.group.create`,
   `vector.group.remove`, `vector.inspect`, `vector.opacity.inspect`,
   `vector.opacity.profile.set`, `vector.opacity.set`, `vector.order.move`, `vector.select`,
   `vector.structure`, `vector.text.create`, `vector.transform`

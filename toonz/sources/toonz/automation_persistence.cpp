@@ -12,6 +12,7 @@
 #include "automation_fx.h"
 #include "automation_macro.h"
 #include "automation_sheet_record.h"
+#include "automation_color_model.h"
 #include "automation_package.h"
 #include "automation_palette_links.h"
 #include "automation_projects.h"
@@ -215,7 +216,10 @@ QJsonValue paletteManifest(TXshSimpleLevel& level) {
     pages.append(QJsonObject{{"name", QString::fromStdWString(page->getName())},
                              {"styles", ids}});
   }
-  return QJsonObject{{"styles", styles}, {"pages", pages}};
+  QJsonObject manifest{{"styles", styles}, {"pages", pages}};
+  const QJsonValue model = colorModelManifest(level);
+  if (!model.isNull()) manifest.insert("color_model", model);
+  return manifest;
 }
 
 TPointD frameDpi(TXshSimpleLevel& level) {
@@ -310,7 +314,10 @@ QJsonArray writeLevels(const Context& context, ToonzScene& scene,
     const QString relative = packageLevelPath(index, level->getType());
     const QString file     = QDir(directory).absoluteFilePath(relative);
     step                   = {"level", relative};
-    writeLevel(*level, file, frameRate, drawn);
+    {
+      ColorModelPackageCopy model(*level, directory, index);
+      writeLevel(*level, file, frameRate, drawn);
+    }
     packageFault(context, "package:level", step);
     const QJsonValue hooks = writeAutomationHooks(*level, file);
     if (level->getType() == TZP_XSHLEVEL)

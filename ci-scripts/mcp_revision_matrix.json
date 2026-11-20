@@ -8965,6 +8965,124 @@
      "code": "root_unavailable"
     }
    ]
+  },
+  "palette.color_model.set": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_style",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.color_model.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    },
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "changes": "the colour model of a level palette",
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "image_path": "${inputs}/quadrants.png",
+     "behavior": "keep_palette",
+     "pick": "every_color"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "image_path": "${inputs}/absent.png",
+      "behavior": "keep_palette",
+      "pick": "every_color"
+     },
+     "code": "asset_unavailable"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: attaching the same image with keep_palette again changes nothing."
+   }
+  },
+  "palette.color_model.remove": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_style",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.color_model.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    },
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "changes": "the colour model of a level palette",
+   "success": null,
+   "unexercised": "the success path needs an attached colour model, which this fixture lacks; mcp_color_model_cases.py runs it",
+   "reject": [
+    {
+     "args": {
+      "level_id": "missing"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Removing from a palette without a colour model changes nothing (mcp_color_model_cases.py)."
+   }
+  },
+  "palette.color_model.repick": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_style",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.color_model.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    },
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "changes": "the colours of styles with picked positions",
+   "success": null,
+   "unexercised": "the success path needs a chip-grid colour model, which this fixture lacks; mcp_color_model_cases.py runs it",
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "frame": 0
+     },
+     "code": "asset_unavailable"
+    }
+   ],
+   "no_noop": "the success path is not exercised here; a repeated repick is checked to keep the revision in mcp_color_model_cases.py"
   }
  },
  "known_violations": []

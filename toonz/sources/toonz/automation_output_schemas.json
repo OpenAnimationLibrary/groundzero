@@ -49758,6 +49758,528 @@
     ],
     "type": "object"
   },
+  "palette.color_model.inspect": {
+    "additionalProperties": false,
+    "properties": {
+      "color_model": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_revision": {
+            "oneOf": [
+              {
+                "maxLength": 71,
+                "minLength": 71,
+                "pattern": "^sha256:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frames": {
+            "items": {
+              "maximum": 999999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": "array"
+          },
+          "height": {
+            "oneOf": [
+              {
+                "maximum": 8192,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "picked_style_ids": {
+            "items": {
+              "maximum": 4095,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          },
+          "present": {
+            "type": "boolean"
+          },
+          "width": {
+            "oneOf": [
+              {
+                "maximum": 8192,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "present",
+          "asset_revision",
+          "width",
+          "height",
+          "frames",
+          "picked_style_ids"
+        ],
+        "type": "object"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "level_id",
+      "color_model"
+    ],
+    "type": "object"
+  },
+  "palette.color_model.remove": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "type": "boolean"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "change": {
+                    "enum": [
+                      "palette_styles",
+                      "palette_links",
+                      "color_model",
+                      "structure",
+                      "poses"
+                    ],
+                    "type": "string"
+                  },
+                  "exposures": {
+                    "const": "all_exposures_of_listed_levels"
+                  },
+                  "level_ids": {
+                    "items": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 256,
+                    "minItems": 0,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "level_ids",
+                  "change",
+                  "exposures"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "operation_id",
+      "level_id",
+      "changed",
+      "effects"
+    ],
+    "type": "object"
+  },
+  "palette.color_model.repick": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "type": "boolean"
+      },
+      "changed_style_ids": {
+        "items": {
+          "maximum": 4095,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "change": {
+                    "enum": [
+                      "palette_styles",
+                      "palette_links",
+                      "color_model",
+                      "structure",
+                      "poses"
+                    ],
+                    "type": "string"
+                  },
+                  "exposures": {
+                    "const": "all_exposures_of_listed_levels"
+                  },
+                  "level_ids": {
+                    "items": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 256,
+                    "minItems": 0,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "level_ids",
+                  "change",
+                  "exposures"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "operation_id",
+      "level_id",
+      "changed_style_ids",
+      "changed",
+      "effects"
+    ],
+    "type": "object"
+  },
+  "palette.color_model.set": {
+    "additionalProperties": false,
+    "properties": {
+      "added_style_ids": {
+        "items": {
+          "maximum": 4095,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "changed": {
+        "type": "boolean"
+      },
+      "changed_style_ids": {
+        "items": {
+          "maximum": 4095,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "color_model": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_revision": {
+            "oneOf": [
+              {
+                "maxLength": 71,
+                "minLength": 71,
+                "pattern": "^sha256:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frames": {
+            "items": {
+              "maximum": 999999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": "array"
+          },
+          "height": {
+            "oneOf": [
+              {
+                "maximum": 8192,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "picked_style_ids": {
+            "items": {
+              "maximum": 4095,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          },
+          "present": {
+            "type": "boolean"
+          },
+          "width": {
+            "oneOf": [
+              {
+                "maximum": 8192,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "present",
+          "asset_revision",
+          "width",
+          "height",
+          "frames",
+          "picked_style_ids"
+        ],
+        "type": "object"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "change": {
+                    "enum": [
+                      "palette_styles",
+                      "palette_links",
+                      "color_model",
+                      "structure",
+                      "poses"
+                    ],
+                    "type": "string"
+                  },
+                  "exposures": {
+                    "const": "all_exposures_of_listed_levels"
+                  },
+                  "level_ids": {
+                    "items": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 256,
+                    "minItems": 0,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "level_ids",
+                  "change",
+                  "exposures"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "operation_id",
+      "level_id",
+      "color_model",
+      "added_style_ids",
+      "changed_style_ids",
+      "changed",
+      "effects"
+    ],
+    "type": "object"
+  },
   "palette.create_style": {
     "additionalProperties": false,
     "properties": {

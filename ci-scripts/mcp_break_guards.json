@@ -3237,5 +3237,53 @@
     ]
    }
   ]
+ },
+ {
+  "id": "color-model-private-history",
+  "file": "toonz/sources/toonz/automation_color_model.cpp",
+  "find": "  if (added > 0) history->popUndo(added);",
+  "replace": "",
+  "why": "Native colour model commands leave no steps in the worker's undo history (AM-LP-S5-1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "color-model-package-copy",
+  "file": "toonz/sources/toonz/automation_persistence.cpp",
+  "find": "      ColorModelPackageCopy model(*level, directory, index);",
+  "replace": "",
+  "why": "A package carries its colour model images (AM-LP-S5-2).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "color_model_survives_package_save_and_reopen"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "color-model-missing-image",
+  "file": "toonz/sources/toonz/automation_color_model.cpp",
+  "find": "  if (!QFileInfo(path).isFile())\n    unavailable(\"The colour model image does not exist.\", \"missing_image\");",
+  "replace": "",
+  "why": "A missing reference image is asset_unavailable before any change (PRD-09 F4).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "color_model_refusals_change_nothing"
+    ]
+   }
+  ]
  }
 ]

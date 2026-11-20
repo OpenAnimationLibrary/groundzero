@@ -802,7 +802,8 @@
       "palette.inspect",
       "palette.pages",
       "studio_palette.inspect",
-      "palette.links"
+      "palette.links",
+      "palette.color_model.inspect"
      ]
     },
     "create": {
@@ -818,7 +819,10 @@
       "palette.studio.load",
       "palette.link.set",
       "palette.link.update",
-      "palette.reference_colors.apply"
+      "palette.reference_colors.apply",
+      "palette.color_model.set",
+      "palette.color_model.repick",
+      "palette.color_model.remove"
      ]
     },
     "duplicate": {

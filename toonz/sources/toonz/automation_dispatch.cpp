@@ -21,6 +21,7 @@
 #include "automation_rig.h"
 #include "automation_scene_host.h"
 #include "automation_shared.h"
+#include "automation_color_model.h"
 #include "automation_palette_links.h"
 #include "automation_storyboard.h"
 #include "automation_lipsync.h"
@@ -335,6 +336,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(hookOperations(), executeHook, "rigging");
   add(sharedOperations(), executeShared, "shared-library");
   add(paletteLinkOperations(), executePaletteLinks, "shared-library");
+  add(colorModelOperations(), executeColorModel, "core");
   add(storyboardOperations(), executeStoryboard, "storyboard");
   add(lipsyncOperations(), executeLipsync, "lipsync");
   add(
