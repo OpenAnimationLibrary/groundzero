@@ -715,7 +715,13 @@ endif()
 set(OBJCSOURCES filebrowsermodel.cpp automation_activity.cpp)
 
 # Resource file(s)
-set(RESOURCES toonz.qrc automation_schemas.qrc)
+# The worker names new effects from the shipped FX string table, built in so
+# that it never reads the user's config folder.
+set(AUTOMATION_STRING_TABLE "${CMAKE_SOURCE_DIR}/../../stuff/config/current.txt")
+configure_file(automation_strings.qrc.in
+    "${CMAKE_CURRENT_BINARY_DIR}/automation_strings.qrc" @ONLY)
+set(RESOURCES toonz.qrc automation_schemas.qrc
+    "${CMAKE_CURRENT_BINARY_DIR}/automation_strings.qrc")
 
 if(BUILD_ENV_MSVC)
     set(RC_FILE toonz.rc)

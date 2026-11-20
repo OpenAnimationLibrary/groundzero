@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/automation">
+    <file alias="current.txt">@AUTOMATION_STRING_TABLE@</file>
+  </qresource>
+</RCC>
