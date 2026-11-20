@@ -1137,7 +1137,18 @@ def main() -> int:
     arguments = parse_arguments()
     modes = [mode for mode in arguments.modes.split(",") if mode]
     require(bool(modes) and set(modes) <= set(MODES), f"unknown modes {modes}")
-    report: dict[str, Any] = {"journey": "w5-drawing", "modes": {}}
+    # A packaged copy must run on its own libraries: no loader or Qt overrides reach it.
+    for key in [key for key in os.environ if key.startswith(("DYLD_", "QT_"))]:
+        del os.environ[key]
+    executable = arguments.executable
+    report: dict[str, Any] = {
+        "journey": "w5-drawing",
+        "executable": str(executable),
+        "executable_sha256": hashlib.sha256(executable.read_bytes()).hexdigest(),
+        "bundled_stuff": (executable.parents[1] / "portablestuff").is_dir()
+        or (executable.parents[2] / "portablestuff").is_dir(),
+        "modes": {},
+    }
     for mode in modes:
         report["modes"][mode] = run_mode(arguments, mode)
     passed = set(modes) == set(MODES) and all(
