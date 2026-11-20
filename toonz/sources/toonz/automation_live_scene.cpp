@@ -159,14 +159,6 @@ void writeKey(SnapshotWriter& writer, const TDoubleKeyframe& key,
   });
 }
 
-bool simpleKey(const TDoubleKeyframe& key) {
-  const bool simpleType = key.m_type == TDoubleKeyframe::Constant ||
-                          key.m_type == TDoubleKeyframe::Linear;
-  return simpleType && key.m_step == 1 && key.m_isKeyframe &&
-         key.m_frame >= 0 && key.m_frame <= 999999 &&
-         std::floor(key.m_frame) == key.m_frame;
-}
-
 void writeDisplayUnit(SnapshotWriter& writer, TDoubleParam* curve) {
   writer.object("display_unit", [&]() {
     if (!curve->getMeasure() || !curve->getMeasure()->getCurrentUnit()) return;
@@ -194,9 +186,8 @@ void writeCurve(SnapshotWriter& writer, TDoubleParam* curve, ReadBudget& budget,
   budget.keys += curve->getKeyframeCount();
   limit(budget.keys > MaxCurveKeys,
         QString("Live inspection exceeds %1 curve keys.").arg(MaxCurveKeys));
-  bool simpleKeys = true;
   // The scene leaves the qualified profile only for keys no detached tool
-  // reads (AM-LS-2); `supported` is the scalar tools' narrower profile.
+  // reads (AM-LS-2).
   bool readableKeys = true;
   writer.string("type", "double");
   writer.number("default", finite(curve->getDefaultValue()));
@@ -211,14 +202,11 @@ void writeCurve(SnapshotWriter& writer, TDoubleParam* curve, ReadBudget& budget,
     for (int index = 0; index < curve->getKeyframeCount(); ++index) {
       budget.check();
       const auto& key = curve->getKeyframe(index);
-      simpleKeys &= simpleKey(key);
       readableKeys &= readableKey(key);
       writeKey(writer, key, previous);
       previous = key.m_type;
     }
   });
-  // The scalar tools' own profile: simple keys and no cycle.
-  writer.boolean("supported", simpleKeys && !curve->isCycleEnabled());
   double minimum, maximum, step;
   if (curve->getValueRange(minimum, maximum, step))
     writer.array("range", [&]() {
@@ -231,14 +219,6 @@ void writeCurve(SnapshotWriter& writer, TDoubleParam* curve, ReadBudget& budget,
   if (!readableKeys ||
       (curve->isCycleEnabled() && cycles != CyclePolicy::Allow))
     budget.unsupported("A curve has unsupported interpolation or cycling.");
-}
-
-// One curve record as JSON, to compare a curve before and after an edit.
-QJsonObject curveView(TDoubleParam* curve) {
-  ReadBudget budget;
-  SnapshotWriter writer(SnapshotWriter::Mode::View);
-  writeCurve(writer, curve, budget);
-  return writer.take();
 }
 
 QString jsonDigest(const QJsonObject& value) {
@@ -295,7 +275,6 @@ struct ParameterIdentity final {
 // What one issued fingerprint covered, to explain a later stale edit.
 struct IssuedFingerprint final {
   QString content;
-  QString parameter;
 };
 
 class SceneState final {
@@ -359,9 +338,6 @@ public:
     parameters.emplace(value, ParameterIdentity{TSmartPointerT<TParam>(value),
                                                 ++nextParameter});
     return nextParameter;
-  }
-  QString parameterId(TParam* value) {
-    return value ? QString::number(parameterSerial(value)) : QString();
   }
   QString levelId(TXshLevel* value) { return identity(levels, value, issued); }
   QString columnId(TXshColumn* value) {
@@ -1055,6 +1031,8 @@ Snapshot snapshot(SceneState& state, SnapshotWriter::Mode mode,
   return result;
 }
 
+QJsonObject documentTarget() { return {{"kind", "document"}}; }
+
 QString fingerprint(const Snapshot& data, const QJsonObject& target) {
   return jsonDigest({{"profile", "qualified_target_dependencies_v1"},
                      {"metadata_digest", data.metadataDigest},
@@ -1063,22 +1041,19 @@ QString fingerprint(const Snapshot& data, const QJsonObject& target) {
 
 // Records what the fingerprint covered so a later refusal can say why it is
 // stale. The record is bounded and retired with the handles it refers to.
-QString issue(SceneState& state, const Snapshot& data,
-              const QJsonObject& target, TDoubleParam* curve) {
-  const QString value = fingerprint(data, target);
+QString issue(SceneState& state, const Snapshot& data) {
+  const QString value = fingerprint(data, documentTarget());
   if (state.fingerprints.size() >= MaxIssued) state.fingerprints.clear();
-  state.fingerprints[value] = {data.contentDigest, state.parameterId(curve)};
+  state.fingerprints[value] = {data.contentDigest};
   return value;
 }
 
 // Fingerprints are bound to the undo history's change generation, so an undo
 // or redo that restores earlier content still refuses an earlier fingerprint.
 QString staleReason(SceneState& state, const Snapshot& data,
-                    TDoubleParam* curve, const QString& expected) {
+                    const QString& expected) {
   const auto found = state.fingerprints.find(expected);
   if (found == state.fingerprints.end()) return "content_changed";
-  if (found->second.parameter != state.parameterId(curve))
-    return "target_replaced";
   if (found->second.content != data.contentDigest) return "content_changed";
   return "history_changed";
 }
@@ -1091,279 +1066,6 @@ void observe(SceneState& state, const Snapshot& data) {
   }
   state.reasons     = data.reasons;
   state.historySeen = TUndoManager::manager()->changeGeneration();
-}
-
-struct Channel final {
-  TStageObject::Channel native;
-  QString name;
-  QString unit;
-};
-
-const std::vector<Channel>& channels() {
-  static const std::vector<Channel> result{
-      {TStageObject::T_X, "x", "inch"},
-      {TStageObject::T_Y, "y", "inch"},
-      {TStageObject::T_Angle, "rotation", "degree"}};
-  return result;
-}
-
-const Channel& channel(const QString& name) {
-  for (const auto& value : channels())
-    if (value.name == name) return value;
-  throw Error("invalid_params",
-              "Live stage edits support x, y, or rotation only.");
-}
-
-QJsonObject stageTarget(const QString& id, const Channel& value) {
-  return {{"object_id", id}, {"channel", value.name}, {"unit", value.unit}};
-}
-
-QJsonObject documentTarget() { return {{"kind", "document"}}; }
-
-bool uniqueOwner(const Snapshot& data, TDoubleParam* curve) {
-  const auto owner = data.owners.find(curve);
-  return owner != data.owners.end() && owner->second == 1;
-}
-
-bool editableStage(TStageObject* object) {
-  return !object->isLocked() &&
-         (object->getId().isCamera() || object->getId().isPegbar());
-}
-
-// The scalar tools' own key profile (AM-LS-2): every key simple, no cycle.
-bool scalarCurve(TDoubleParam* curve) {
-  if (curve->isCycleEnabled()) return false;
-  for (int index = 0; index < curve->getKeyframeCount(); ++index)
-    if (!simpleKey(curve->getKeyframe(index))) return false;
-  return true;
-}
-
-void requireScalarCurve(TDoubleParam* curve) {
-  if (!scalarCurve(curve))
-    throw Error("unsupported_target",
-                "The target curve has keys outside the scalar edit profile.");
-}
-
-bool editableCurve(const Snapshot& data, TDoubleParam* curve) {
-  return curve && !curve->isEditorLocked() && uniqueOwner(data, curve) &&
-         scalarCurve(curve);
-}
-
-// The scalar tools edit a key or a default; a cycling curve is outside
-// their profile even where the scene admits it.
-void requireNotCycling(TDoubleParam* curve) {
-  if (curve->isCycleEnabled())
-    throw Error("unsupported_target",
-                "The scalar tools do not edit a cycling curve.");
-}
-
-QJsonObject targetCurve(const Snapshot& data, const QString& id,
-                        const QString& channel) {
-  for (const auto& item : data.value.value("stage_objects").toArray()) {
-    const auto owner = item.toObject();
-    if (owner.value("object_id").toString() != id) continue;
-    for (const auto& curve : owner.value("curves").toArray())
-      if (curve.toObject().value("channel").toString() == channel)
-        return curve.toObject();
-  }
-  throw Error("unsupported_target",
-              "The target curve is absent from bounded metadata.");
-}
-
-QJsonArray editableStages(SceneState& state, const Snapshot& data) {
-  QJsonArray result;
-  for (const auto& entry : state.objects.ids) {
-    auto* object = entry.second.getPointer();
-    if (!editableStage(object)) continue;
-    for (const auto& value : channels()) {
-      auto* curve = object->getParam(value.native);
-      if (!editableCurve(data, curve) || !curve->getKeyframeCount()) continue;
-      auto target       = stageTarget(entry.first, value);
-      target["tool"]    = "live.stage.set_key_value";
-      target["minimum"] = -1000000;
-      target["maximum"] = 1000000;
-      target["curve"]   = targetCurve(data, entry.first, value.name);
-      target["expected_fingerprint"] =
-          issue(state, data, stageTarget(entry.first, value), curve);
-      result.append(target);
-    }
-  }
-  return result;
-}
-
-void requireFresh(SceneState& state, const Snapshot& data,
-                  const QJsonObject& target, TDoubleParam* curve,
-                  const QJsonObject& params) {
-  if (!data.reasons.isEmpty())
-    throw Error("unsupported_target",
-                "Live writes require the admitted root metadata profile.",
-                {{"reasons", data.reasons}});
-  const QString expected = requiredString(params, "expected_fingerprint");
-  if (expected == fingerprint(data, target)) return;
-  const QString reason = staleReason(state, data, curve, expected);
-  throw Error("stale_target",
-              "Target dependencies changed; inspect before editing, or retry "
-              "with current_fingerprint after checking the current value.",
-              {{"reason", reason},
-               {"current_fingerprint", issue(state, data, target, curve)}});
-}
-
-double newValue(const QJsonObject& params, TDoubleParam* curve, double bound) {
-  const auto input   = params.value("value");
-  const double value = input.toDouble();
-  if (!input.isDouble() || !std::isfinite(value) || std::abs(value) > bound)
-    throw Error("invalid_params",
-                "The scalar value exceeds the admitted finite range.");
-  double minimum, maximum, step;
-  if (curve->getValueRange(minimum, maximum, step) &&
-      (value < minimum || value > maximum))
-    throw Error("invalid_params",
-                "The scalar value exceeds its native parameter range.");
-  if (curve->isEditorLocked())
-    throw Error("locked", "The native curve is editor-locked.");
-  return value;
-}
-
-int existingKey(TDoubleParam* curve, const QJsonObject& params) {
-  if (!params.contains("frame"))
-    throw Error("invalid_params", "An existing key requires frame.");
-  const int frame = integerParam(params, "frame", 0, 999999, -1);
-  for (int index = 0; index < curve->getKeyframeCount(); ++index)
-    if (curve->getKeyframe(index).m_frame == frame) return index;
-  throw Error("unsupported_target",
-              "Live edits require an existing key at the exact frame.");
-}
-
-TStageObject* stageObject(SceneState& state, const QJsonObject& params) {
-  auto* object = resolve(state.objects, requiredString(params, "object_id"));
-  const auto* owned =
-      state.sheet->getStageObjectTree()->getStageObject(object->getId(), false);
-  if (owned != object)
-    throw Error("target_deleted", "The stage object left the root tree.");
-  if (!object->getId().isCamera() && !object->getId().isPegbar())
-    throw Error("unsupported_target",
-                "Live stage edits require a camera or pegbar.");
-  if (object->isLocked())
-    throw Error("locked", "The native stage object is locked.");
-  return object;
-}
-
-void notifyNative(ToonzScene* scene) {
-  auto* app = TApp::instance();
-  if (app->getCurrentScene()->getScene() != scene) return;
-  app->getCurrentXsheet()->notifyXsheetChanged();
-  app->getCurrentScene()->notifySceneChanged();
-}
-
-class ScalarUndo final : public LiveUndo {
-  TDoubleParamP m_curve;
-  TDoubleKeyframe m_before, m_after;
-  int m_index;
-  ToonzScene* m_scene;
-
-  void setScalar(double value) const {
-    if (m_index < 0) {
-      m_curve->setDefaultValue(value);
-      return;
-    }
-    if (!m_curve->isKeyframe(m_before.m_frame))
-      throw Error("native_error",
-                  "The native scalar key disappeared before restoration.");
-    if (m_curve->setValue(m_before.m_frame, value))
-      throw Error("native_error",
-                  "A scalar-only edit unexpectedly created a native key.");
-  }
-
-  void restore(const TDoubleKeyframe& key) const {
-    setScalar(key.m_value);
-    notifyNative(m_scene);
-  }
-
-public:
-  ScalarUndo(TDoubleParam* curve, int index, ToonzScene* scene)
-      : LiveUndo("stage", "Stage Key", TSceneHandle::retainScene(scene))
-      , m_curve(curve)
-      , m_index(index)
-      , m_scene(scene) {
-    if (index < 0) {
-      m_before.m_prevType = TDoubleKeyframe::None;
-      m_before.m_value    = curve->getDefaultValue();
-    } else
-      m_before = curve->getKeyframe(index);
-    m_after = m_before;
-  }
-  void setValue(double value) { m_after.m_value = value; }
-  // Runs inside commitUndo, which owns the mutation-started marker.
-  void apply() const { setScalar(m_after.m_value); }
-  void undo() const override { restore(m_before); }
-  void redo() const override { restore(m_after); }
-  int getSize() const override { return static_cast<int>(sizeof(*this)); }
-};
-
-void verifyCommitOwner(SceneState& state) {
-  if (bindingChanged(state, TApp::instance()->getCurrentScene()))
-    throw Error("native_error",
-                "The scene binding changed during the native scalar edit.");
-  if (memberSignature(state) != state.membership)
-    throw Error("native_error",
-                "Native ownership changed during the scalar edit.");
-}
-
-QJsonObject commitScalar(SceneState& state, const Snapshot& before,
-                         const QJsonObject& target, TDoubleParam* curve,
-                         const QJsonObject& edit) {
-  const int index    = edit.value("key_index").toInt();
-  const double value = edit.value("value").toDouble();
-  const double previous =
-      index < 0 ? curve->getDefaultValue() : curve->getKeyframe(index).m_value;
-  const QString initial = issue(state, before, target, curve);
-  QJsonObject result{{"changed", previous != value},
-                     {"before_fingerprint", initial},
-                     {"after_fingerprint", initial},
-                     {"before_value", previous},
-                     {"after_value", value},
-                     {"undo_entry_added", false},
-                     {"observation_serial", QString::number(state.serial)}};
-  if (previous == value) {
-    result["history"] = unchangedHistory(state);
-    return result;
-  }
-  auto expected = curveView(curve);
-  if (index < 0)
-    expected["default"] = value;
-  else {
-    auto keys        = expected.value("keys").toArray();
-    auto key         = keys[index].toObject();
-    key["value"]     = value;
-    keys[index]      = key;
-    expected["keys"] = keys;
-  }
-  const CommitLabel label{"stage", edit.value("operation_id").toString(),
-                          "Stage Key"};
-  result["history"] = commitUndo(state, label, [&]() {
-    auto undo = std::make_unique<ScalarUndo>(curve, index, state.scene);
-    undo->setValue(value);
-    undo->apply();
-    verifyCommitOwner(state);
-    if (TUndoManager::manager()->changeGeneration() != state.historySeen)
-      throw Error(
-          "native_error",
-          "Native ownership or history changed during the scalar edit.");
-    if (curveView(curve) != expected)
-      throw Error("native_error",
-                  "Native scalar edit changed unexpected curve metadata.");
-    return std::unique_ptr<LiveUndo>(std::move(undo));
-  });
-  verifyCommitOwner(state);
-  notifyNative(state.scene);
-  verifyCommitOwner(state);
-  const auto after = snapshot(state, SnapshotWriter::Mode::Digest, &before,
-                              "stage_objects");
-  observe(state, after);
-  result["after_fingerprint"]  = issue(state, after, target, curve);
-  result["observation_serial"] = QString::number(state.serial);
-  result["undo_entry_added"]   = true;
-  return result;
 }
 
 }  // namespace
@@ -1400,7 +1102,7 @@ QJsonObject refreshScene(SceneState& state) {
 ///   state: The service's GUI-thread registry.
 ///   params: Validated arguments containing the expected scene epoch.
 /// Returns:
-///   Metadata and qualified fingerprints for supported existing scalar targets.
+///   Qualified root metadata and its document fingerprint.
 QJsonObject inspectScene(SceneState& state, const QJsonObject& params) {
   ReadBudget totalBudget(InspectionDeadlineMs);
   requireEpoch(state, params);
@@ -1412,52 +1114,13 @@ QJsonObject inspectScene(SceneState& state, const QJsonObject& params) {
   result["observation_serial"] = QString::number(state.serial);
   result["consistency"]        = "qualified_target_dependencies_v1";
   result["unsupported"]        = data.reasons;
-  result["document_fingerprint"] =
-      issue(state, data, documentTarget(), nullptr);
-  result["history"]  = historyStatus(state);
-  result["document"] = documentSection(state);
-  QJsonArray targets;
-  if (data.reasons.isEmpty()) targets = editableStages(state, data);
-  result["editable_targets"] = targets;
+  result["document_fingerprint"] = issue(state, data);
+  result["history"]              = historyStatus(state);
+  result["document"]             = documentSection(state);
   limit(
       QJsonDocument(result).toJson(QJsonDocument::Compact).size() > 1024 * 1024,
       "Live inspection exceeds its 1 MiB response limit.");
   totalBudget.check();
-  return result;
-}
-
-/// Change one existing camera or pegbar key with one native undo entry.
-/// Args:
-///   state: The service's GUI-thread registry and mutation marker.
-///   params: Validated target, value, units, epoch and expected fingerprint.
-/// Returns:
-///   Exact before/after values and fingerprints, including unchanged outcomes.
-QJsonObject editStage(SceneState& state, const QJsonObject& params) {
-  requireWritable(state, params);
-  auto* object             = stageObject(state, params);
-  const auto& valueChannel = channel(requiredString(params, "channel"));
-  if (requiredString(params, "unit") != valueChannel.unit)
-    throw Error("invalid_params",
-                "The stage channel requires its explicit native unit.");
-  auto* curve        = object->getParam(valueChannel.native);
-  requireNotCycling(curve);
-  requireScalarCurve(curve);
-  const double value = newValue(params, curve, 1000000);
-  const int index    = existingKey(curve, params);
-  const auto before  = snapshot(state, SnapshotWriter::Mode::Digest);
-  if (!uniqueOwner(before, curve))
-    throw Error("unsupported_target",
-                "The target curve has shared native owners.");
-  const auto target =
-      stageTarget(requiredString(params, "object_id"), valueChannel);
-  requireFresh(state, before, target, curve, params);
-  auto result = commitScalar(state, before, target, curve,
-                             {{"key_index", index},
-                              {"value", value},
-                              {"operation_id", params.value("operation_id")}});
-  for (auto it = target.begin(); it != target.end(); ++it)
-    result[it.key()] = it.value();
-  result["frame"] = params.value("frame");
   return result;
 }
 
@@ -1490,7 +1153,7 @@ QList<LiveRoot> labelRoots(const QStringList& roots) {
 QString documentFingerprint(SceneState& state) {
   const auto data = snapshot(state, SnapshotWriter::Mode::Digest);
   observe(state, data);
-  return issue(state, data, documentTarget(), nullptr);
+  return issue(state, data);
 }
 
 void requireDocumentFresh(SceneState& state, const QJsonObject& params) {
@@ -1501,13 +1164,12 @@ void requireDocumentFresh(SceneState& state, const QJsonObject& params) {
                 {{"reasons", data.reasons}});
   const QString expected = requiredString(params, "expected_fingerprint");
   if (expected == fingerprint(data, documentTarget())) return;
-  const QString reason = staleReason(state, data, nullptr, expected);
+  const QString reason = staleReason(state, data, expected);
   throw Error(
       "stale_target",
       "The document changed since it was read; inspect again, or "
       "retry with current_fingerprint after checking it.",
-      {{"reason", reason},
-       {"current_fingerprint", issue(state, data, documentTarget(), nullptr)}});
+      {{"reason", reason}, {"current_fingerprint", issue(state, data)}});
 }
 
 std::shared_ptr<OwnedEntries> ownedEntries(SceneState& state) {

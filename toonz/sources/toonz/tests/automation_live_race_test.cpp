@@ -30,16 +30,12 @@ QString operationId(int value) {
 
 QJsonObject request(int value) {
   return {{"id", "concurrent"},
-          {"method", "live.stage.set_key_value"},
+          {"method", "live.history.undo"},
           {"params", QJsonObject{{"instance_id", instance},
                                  {"scene_epoch", "1"},
                                  {"operation_id", operationId(value)},
-                                 {"expected_fingerprint", QString(64, '0')},
-                                 {"object_id", "concurrent_target"},
-                                 {"channel", "x"},
-                                 {"frame", 0},
-                                 {"value", 1},
-                                 {"unit", "inch"}}}};
+                                 {"entry_id", operationId(0x100000 + value)},
+                                 {"history_token", QString(64, '0')}}}};
 }
 
 QJsonObject outcome(const std::shared_ptr<Ticket>& ticket) {

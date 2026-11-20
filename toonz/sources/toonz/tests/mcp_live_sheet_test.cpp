@@ -256,8 +256,7 @@ void setEaseKeys(TDoubleParam* curve) {
   }
 }
 
-// AM-LS-2: detached key kinds keep the scene qualified; the scalar tools
-// keep their own profile.
+// AM-LS-2: detached key kinds keep the scene qualified.
 void readableCurveProfile(LiveSheetTest::Session& session) {
   auto* peg = LiveSheetTest::rootSheet()->getStageObjectTree()->getStageObject(
       TStageObjectId::PegbarId(0), false);
@@ -266,10 +265,6 @@ void readableCurveProfile(LiveSheetTest::Session& session) {
   const QJsonObject snapshot = session.inspect();
   require(snapshot.value("unsupported").toArray().isEmpty(),
           "Ease keys with step 2 left the qualified profile");
-  const QJsonValue pegId = stageNamed(snapshot, "Sheet peg").value("object_id");
-  for (const QJsonValue& target : snapshot.value("editable_targets").toArray())
-    require(target["channel"].toString() != "y" || target["object_id"] != pegId,
-            "A scalar target was offered on an ease curve");
   // The core follows the detached cycle policy (stageChannelCyclePolicy): a
   // base channel may cycle; its own scene test covers the path position.
   curve->enableCycle(true);

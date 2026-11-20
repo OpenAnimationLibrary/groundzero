@@ -19,7 +19,7 @@ const instances = [
 const core = [
   "live.status",
   "live.inspect",
-  "live.stage.set_key_value",
+  "live.animation.set_keys",
   "live.receipt",
   "live.capabilities",
 ];

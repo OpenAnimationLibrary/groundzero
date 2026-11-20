@@ -218,21 +218,6 @@ QJsonObject commonWrite() {
           {"expected_fingerprint", patterned("^[0-9a-f]{64}$")}};
 }
 
-// `rule` states in words the condition between arguments that the handler
-// checks: MCP clients accept only a plain object at an input schema's root.
-QJsonObject writeDescriptor(const QString& name, const QString& rule,
-                            QJsonObject properties, QJsonArray required) {
-  const QJsonObject common = commonWrite();
-  for (auto it = common.constBegin(); it != common.constEnd(); ++it) {
-    properties.insert(it.key(), it.value());
-    required.append(it.key());
-  }
-  return descriptor(
-      name,
-      "Edit one qualified existing native scalar with one undo entry. " + rule,
-      properties, required, true);
-}
-
 void checkString(const QString& value, const QJsonObject& schema) {
   if (value.isEmpty() || value.size() > schema.value("maxLength").toInt())
     invalid("A string exceeds its live schema bounds.");
@@ -242,18 +227,6 @@ void checkString(const QString& value, const QJsonObject& schema) {
            .match(value)
            .hasMatch())
     invalid("A live identity or fingerprint has an invalid encoding.");
-}
-
-QJsonObject stageOperation() {
-  return writeDescriptor(
-      "live.stage.set_key_value",
-      "Channels x and y take unit inch; rotation takes unit degree.",
-      {{"object_id", stringSchema()},
-       {"channel", choices({"x", "y", "rotation"})},
-       {"frame", numberSchema(0, 999999, true)},
-       {"value", numberSchema(-1000000, 1000000)},
-       {"unit", choices({"inch", "degree"})}},
-      {"object_id", "channel", "frame", "value", "unit"});
 }
 
 // A live FX write (W4 live FX contract): the detached fx.* tool's input
@@ -406,15 +379,6 @@ QJsonObject sessionSetOperation() {
       true);
 }
 
-void checkConditionalParams(const QString& method, const QJsonObject& params) {
-  if (method == "live.stage.set_key_value") {
-    const QString unit =
-        params.value("channel") == "rotation" ? "degree" : "inch";
-    if (params.value("unit") != unit)
-      invalid("The stage channel requires its exact native unit.");
-  }
-}
-
 }  // namespace
 
 QJsonObject parseMessage(const QByteArray& bytes, int maximumBytes) {
@@ -541,15 +505,10 @@ QJsonObject liveWriteProperties() { return commonWrite(); }
 QJsonArray fxOperations() { return fxDescriptors(); }
 
 QStringList coreToolNames(bool fileTools) {
-  QStringList names{"live.capabilities",
-                    "live.history.redo",
-                    "live.history.undo",
-                    "live.inspect",
-                    "live.receipt",
-                    "live.session.get",
-                    "live.session.set",
-                    "live.stage.set_key_value",
-                    "live.status"};
+  QStringList names{"live.capabilities", "live.history.redo",
+                    "live.history.undo", "live.inspect",
+                    "live.receipt",      "live.session.get",
+                    "live.session.set",  "live.status"};
   if (fileTools)
     names << "live.document.hash" << "live.document.open"
           << "live.document.save";
@@ -677,9 +636,9 @@ QJsonArray baseOperations() {
       descriptor("live.status",
                  "Read cached editor admission and scene identity.", {}, {}),
       descriptor("live.inspect",
-                 "Inspect bounded native metadata and qualified edit targets.",
+                 "Inspect bounded native metadata and the document fingerprint "
+                 "live writes carry.",
                  {{"scene_epoch", patterned("^[0-9]+$")}}, {"scene_epoch"}),
-      stageOperation(),
       descriptor("live.receipt",
                  "Read an app-owned operation receipt without native access.",
                  {{"operation_id", commonWrite().value("operation_id")}},
@@ -702,8 +661,7 @@ QJsonArray baseOperations() {
 }
 
 bool isWrite(const QString& method) {
-  return method == "live.stage.set_key_value" ||
-         method == "live.history.undo" || method == "live.history.redo" ||
+  return method == "live.history.undo" || method == "live.history.redo" ||
          method == "live.session.set" ||
          (isFileTool(method) && method != "live.document.hash") ||
          isDomainWrite(method);
@@ -739,7 +697,6 @@ void validateParams(const QString& method, const QJsonObject& params) {
       if (error.code != "invalid_params") throw;
       invalid(error.message);
     }
-    checkConditionalParams(method, params);
     return;
   }
   invalid("The requested method is not in the live catalog.");

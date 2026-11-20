@@ -1780,23 +1780,24 @@ Without `--automation-live-session` the session file goes into the per-user disc
 folder. `--automation-live-root DIR` (repeatable) grants a folder for the live file
 tools, as the panel's folder list does.
 
-Both permission modes advertise `live.status`, `live.inspect`,
-`live.stage.set_key_value`, `live.receipt`, `live.capabilities`, `live.history.undo`,
-`live.history.redo`, `live.session.get`, `live.session.set`, the live domain tools below, and
-`live.document.save`, `live.document.open` and `live.document.hash` when a folder is granted.
+Both permission modes advertise `live.status`, `live.inspect`, `live.receipt`,
+`live.capabilities`, `live.history.undo`, `live.history.redo`, `live.session.get`,
+`live.session.set`, the live domain tools below, and `live.document.save`,
+`live.document.open` and `live.document.hash` when a folder is granted.
 Inspect mode rejects writes with `permission_denied`.
-Edit mode can change an existing camera/pegbar x, y, or rotation key. A changed value
-creates one native undo entry; same-value edits preserve history. Use the returned schemas and editable-target
-fingerprints rather than detached revision fields. Fingerprints cover qualified
-target dependencies; pixels, palette content, and asset bytes are excluded.
+Edit mode runs the live domain writes (keys go through `live.animation.set_keys` and the other
+`live.animation.*` tools, on stage channels and, with `fx_id`, on effect channels). A write that
+changes the scene creates one native undo entry; one that changes nothing preserves history.
+Writes carry the `document_fingerprint` of `live.inspect` as `expected_fingerprint` rather than
+detached revision fields. Fingerprints cover the qualified document; pixels, palette content,
+and asset bytes are excluded.
 
 Fingerprints also follow the native undo history, so an edit prepared before an
 undo or redo is refused with `stale_target` even when the undo restored the
 earlier values. The refusal's details give a `reason` and the
 `current_fingerprint`: `content_changed` (the qualified metadata differs from
 what the fingerprint covered, also used for a fingerprint the editor did not
-issue), `history_changed` (the metadata is the same but the history moved), or
-`target_replaced` (the target's native parameter was replaced). Check the
+issue) or `history_changed` (the metadata is the same but the history moved). Check the
 current value with `live.inspect`, then retry with `current_fingerprint` under a
 new operation UUID.
 
@@ -2030,8 +2031,7 @@ the adapter and the live editor bridge add the rest.
   `live.inspect`, `live.intake.import`, `live.level.settings.set`, `live.object.create`,
   `live.object.delete`, `live.object.group`, `live.object.handles.set`, `live.object.parent`,
   `live.object.pivot.set`, `live.object.rename`, `live.receipt`, `live.scene.output.set`,
-  `live.scene.settings`, `live.session.get`, `live.session.set`, `live.stage.set_key_value`,
-  `live.status`
+  `live.scene.settings`, `live.session.get`, `live.session.set`, `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks

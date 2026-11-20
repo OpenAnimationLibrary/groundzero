@@ -13,6 +13,7 @@
 
 #include "automation_live.h"
 #include "automation_live_core.h"
+#include "automation_live_domains.h"
 #include "automation_live_limits.h"
 #include "tapp.h"
 #include "tdoublekeyframe.h"
@@ -81,9 +82,10 @@ public:
     return Live::documentDigest(*m_state);
   }
 
+  // live.animation.set_keys on the camera x key at frame 10.
   QJsonObject editCameraX(const QJsonObject& target, double value) {
-    return Live::editStage(
-        *m_state,
+    return Live::runDomainTool(
+        *m_state, "live.animation.set_keys",
         {{"instance_id", instance},
          {"scene_epoch", epoch()},
          {"operation_id", operation(++m_operations)},
@@ -91,8 +93,9 @@ public:
          {"object_id", target.value("object_id")},
          {"channel", "x"},
          {"unit", "inch"},
-         {"frame", 10},
-         {"value", value}});
+         {"keys",
+          QJsonArray{QJsonObject{
+              {"frame", 10}, {"value", value}, {"interpolation", "linear"}}}}});
   }
 
 private:
@@ -220,16 +223,12 @@ double fastestMs(Body&& body) {
 }
 
 QJsonObject cameraTarget(const QJsonObject& inspected) {
-  QString camera;
   for (const QJsonValue& item : inspected.value("stage_objects").toArray())
     if (item.toObject().value("kind") == "camera")
-      camera = item.toObject().value("object_id").toString();
-  for (const QJsonValue& item : inspected.value("editable_targets").toArray()) {
-    const QJsonObject target = item.toObject();
-    if (target.value("object_id") == camera && target.value("channel") == "x")
-      return target;
-  }
-  throw std::runtime_error("The limit scene's camera x is not editable");
+      return {
+          {"object_id", item.toObject().value("object_id")},
+          {"expected_fingerprint", inspected.value("document_fingerprint")}};
+  throw std::runtime_error("The limit scene has no camera");
 }
 
 void requireOneOverRefused(Session& session, const char* what,
@@ -270,8 +269,9 @@ void requireRefusalsPastLimits(Session& session) {
 }
 
 // AM-LC-1-2: a root scene at every declared limit can be inspected within
-// the inspection deadline, its document fingerprint is cheap, a scalar edit
-// at the limits fits the commit-time rule, and one past any limit is refused.
+// the inspection deadline, its document fingerprint is cheap, a key edit
+// (live.animation.set_keys) at the limits fits the commit-time rule, and one
+// past any limit is refused.
 void inspectAtDeclaredLimits() {
   buildSceneAtLimits();
   Session session;
@@ -297,7 +297,7 @@ void inspectAtDeclaredLimits() {
   const QJsonObject edited = session.editCameraX(target, 5);
   const double editMs      = elapsedMs(timer);
   require(edited.value("changed") == true,
-          "The scalar edit at the limits did not change the key");
+          "The key edit at the limits did not change the key");
   qInfo(
       "live limits: inspect %.2f ms, fingerprint %.2f ms, edit %.2f ms, "
       "inspection %d bytes",
@@ -320,7 +320,7 @@ void inspectAtDeclaredLimits() {
       "exposures %.2f ms",
       withoutKeys, withoutCells);
   require(editMs <= 20,
-          "A scalar edit at the declared limits took more than 20 ms: " +
+          "A key edit at the declared limits took more than 20 ms: " +
               std::to_string(editMs));
 }
 
@@ -412,7 +412,7 @@ void compactCurvesStayCovered() {
 // The curves contract (D-LS-21, AM-LS-2): a cycle on a stage base channel is
 // what the detached tools admit (stageChannelCyclePolicy), so the scene stays
 // qualified and other live writes go on; a cycle on the path position leaves
-// the profile; the scalar tools still refuse a cycling curve.
+// the profile.
 void cyclesFollowTheDetachedPolicy() {
   TUndoManager::manager()->reset();
   Session session;
@@ -429,22 +429,6 @@ void cyclesFollowTheDetachedPolicy() {
   require(edited.value("changed") == true,
           "A live write was refused in a scene with a stage cycle");
   y->enableCycle(false);
-  cameraX()->enableCycle(true);
-  bool listed = true;
-  try {
-    cameraTarget(session.inspect());
-  } catch (const std::runtime_error&) {
-    listed = false;
-  }
-  QString code;
-  try {
-    session.editCameraX(cameraTarget(cycling), 5);
-  } catch (const Error& error) {
-    code = error.code;
-  }
-  cameraX()->enableCycle(false);
-  require(!listed && code == "unsupported_target",
-          "A cycling curve was offered to, or not refused by, the scalar tool");
   camera->getParam(TStageObject::T_Path)->enableCycle(true);
   const QJsonObject path = session.inspect();
   camera->getParam(TStageObject::T_Path)->enableCycle(false);

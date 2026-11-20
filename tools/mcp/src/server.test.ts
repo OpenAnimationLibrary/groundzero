@@ -356,7 +356,7 @@ function liveCatalog() {
   return [
     "live.status",
     "live.inspect",
-    "live.stage.set_key_value",
+    "live.animation.set_keys",
     "live.receipt",
     "live.capabilities",
   ].map((name) => ({
@@ -411,8 +411,8 @@ test.each(["inspect", "edit"] as const)(
     );
     expect(request).not.toHaveBeenCalled();
     const args = { operation_id: "shared-operation", expected_fingerprint: "a".repeat(64) };
-    await client.callTool({ name: "live.stage.set_key_value", arguments: args });
-    expect(request).toHaveBeenLastCalledWith("live.stage.set_key_value", args);
+    await client.callTool({ name: "live.animation.set_keys", arguments: args });
+    expect(request).toHaveBeenLastCalledWith("live.animation.set_keys", args);
     const rejected = await client.callTool({ name: "scene.create", arguments: {} });
     expect(rejected.isError).toBe(true);
     expect(request).toHaveBeenCalledTimes(1);
@@ -425,7 +425,7 @@ test("retains native live permission decisions", async () => {
   request.mockRejectedValueOnce(
     new WorkerError("permission_denied", "This session is inspect-only"),
   );
-  const denied = await client.callTool({ name: "live.stage.set_key_value", arguments: args });
+  const denied = await client.callTool({ name: "live.animation.set_keys", arguments: args });
   expect(denied.structuredContent).toMatchObject({ error: { code: "permission_denied" } });
 });
 

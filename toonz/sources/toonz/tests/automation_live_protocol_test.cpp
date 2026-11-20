@@ -42,16 +42,12 @@ QString operationId(int value) {
 
 QJsonObject write(int value) {
   return {{"id", "request"},
-          {"method", "live.stage.set_key_value"},
+          {"method", "live.history.undo"},
           {"params", QJsonObject{{"instance_id", instance},
                                  {"scene_epoch", "1"},
                                  {"operation_id", operationId(value)},
-                                 {"expected_fingerprint", QString(64, '0')},
-                                 {"object_id", "stage_fixture"},
-                                 {"channel", "x"},
-                                 {"frame", 0},
-                                 {"value", 1},
-                                 {"unit", "inch"}}}};
+                                 {"entry_id", operationId(0x100000 + value)},
+                                 {"history_token", QString(64, '0')}}}};
 }
 
 QJsonObject read(const QString& method, const QJsonObject& params = {}) {
@@ -129,7 +125,7 @@ void workerDuplicateKeys() {
 
 void liveIdentifiersAreWholeString() {
   const QJsonObject valid = write(3).value("params").toObject();
-  const QString method    = "live.stage.set_key_value";
+  const QString method    = "live.history.undo";
   validateParams(method, valid);
   for (const QString& field :
        {QString("instance_id"), QString("scene_epoch"), QString("operation_id"),
@@ -173,13 +169,8 @@ void schemas() {
   request.insert("extra", true);
   expectError([&]() { validateRequest(request); }, "invalid_params");
   QJsonObject params = write(2).value("params").toObject();
-  params.insert("unit", "degree");
-  expectError([&]() { validateParams("live.stage.set_key_value", params); },
-              "invalid_params");
-  params.insert("channel", "rotation");
-  validateParams("live.stage.set_key_value", params);
   params.insert("revision", "1");
-  expectError([&]() { validateParams("live.stage.set_key_value", params); },
+  expectError([&]() { validateParams("live.history.undo", params); },
               "invalid_params");
 }
 
@@ -355,8 +346,8 @@ void intakeImportSchemas() {
 // value the handler checks against the parameter (AM-LF-2).
 void fxSchemas() {
   QJsonObject params = write(3).value("params").toObject();
-  for (const char* field : {"object_id", "channel", "frame", "unit"})
-    params.remove(field);
+  for (const char* field : {"entry_id", "history_token"}) params.remove(field);
+  params.insert("expected_fingerprint", QString(64, '0'));
   params.insert("fx_id", operationId(70));
   params.insert("parameter", "color");
   for (const QJsonValue& value : {QJsonValue(1.5), QJsonValue(true),

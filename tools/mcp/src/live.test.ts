@@ -43,8 +43,8 @@ test("authenticates before calls and preserves operation identity across split f
   const hello = await connection.ready;
   expect(hello.mode).toBe("edit");
   const arguments_ = { operation_id: "original-operation", expected_fingerprint: "a".repeat(64) };
-  await expect(connection.request("live.stage.set_key_value", arguments_)).resolves.toMatchObject({
-    method: "live.stage.set_key_value",
+  await expect(connection.request("live.animation.set_keys", arguments_)).resolves.toMatchObject({
+    method: "live.animation.set_keys",
     arguments: arguments_,
   });
 });
@@ -141,7 +141,7 @@ test("keeps GUI domain errors usable without disconnecting", async () => {
 test("passes a stale_target reason and current fingerprint through unchanged", async () => {
   const { connection } = connector("stale");
   await connection.ready;
-  await expect(connection.request("live.stage.set_key_value")).rejects.toMatchObject({
+  await expect(connection.request("live.animation.set_keys")).rejects.toMatchObject({
     code: "stale_target",
     details: { reason: "history_changed", current_fingerprint: "d".repeat(64), channel: "x" },
   });
@@ -151,7 +151,7 @@ test("passes a stale_target reason and current fingerprint through unchanged", a
 test("closes on a stale_target error without its reason and current fingerprint", async () => {
   const { connection } = connector("bad-stale");
   await connection.ready;
-  await expect(connection.request("live.stage.set_key_value")).rejects.toMatchObject({
+  await expect(connection.request("live.animation.set_keys")).rejects.toMatchObject({
     code: "LIVE_UNAVAILABLE",
   });
 });
@@ -174,7 +174,7 @@ test("bounds pending work to four and never automatically replays a timed-out ed
   files.push(record);
   const { connection } = connector("hold", 1000, record);
   await connection.ready;
-  const pending = Array.from({ length: 4 }, () => connection.request("live.stage.set_key_value"));
+  const pending = Array.from({ length: 4 }, () => connection.request("live.animation.set_keys"));
   const outcomes = Promise.allSettled(pending);
   await expect(connection.request("live.status")).rejects.toMatchObject({ code: "resource_limit" });
   for (const outcome of await outcomes) {

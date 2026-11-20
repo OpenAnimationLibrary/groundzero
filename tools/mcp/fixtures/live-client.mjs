@@ -129,36 +129,42 @@ async function inspect(slot, report) {
   return result;
 }
 
+// The keyed x channel of the first stage object of `kind`, as live.animation.set_keys edits it,
+// with the snapshot's document fingerprint.
 function stage(snapshot, kind) {
   const object = snapshot.stage_objects.find((item) => item.kind === kind);
   assert(object, `Missing native ${kind}`);
-  const target = snapshot.editable_targets.find(
-    (item) => item.object_id === object.object_id && item.channel === "x",
-  );
-  assert(target, `Missing editable ${kind} x curve`);
-  return target;
+  const curve = object.curves.find((item) => item.channel === "x");
+  assert(curve, `Missing keyed ${kind} x curve`);
+  return {
+    tool: "live.animation.set_keys",
+    object_id: object.object_id,
+    channel: "x",
+    unit: "inch",
+    curve,
+    expected_fingerprint: snapshot.document_fingerprint,
+  };
 }
 
+// The existing linear key at frame 10 set to `value`.
 function edit(snapshot, target, value) {
   return {
     instance_id: snapshot.instance_id,
     scene_epoch: snapshot.scene_epoch,
     operation_id: randomUUID(),
     expected_fingerprint: target.expected_fingerprint,
-    value,
-    unit: target.unit,
     object_id: target.object_id,
     channel: target.channel,
-    frame: 10,
+    unit: target.unit,
+    keys: [{ frame: 10, value, interpolation: "linear" }],
   };
 }
 
-function changed(result, before, after) {
+function changed(result, after) {
   assert.equal(result.state, "completed");
   assert.equal(result.changed, true);
   assert.equal(result.undo_entry_added, true);
-  assert.equal(result.before_value, before);
-  assert.equal(result.after_value, after);
+  assert.equal(result.keys.find((key) => key.frame === 10).value, after);
   assert.notEqual(result.before_fingerprint, result.after_fingerprint);
 }
 
@@ -184,7 +190,7 @@ async function stageJourney(first, second, report) {
   const target = stage(original, "camera");
   const request = edit(original, target, 3);
   const applied = await success(first, target.tool, request, report);
-  changed(applied, 1, 3);
+  changed(applied, 3);
   const nativeAfter = (await phase("snapshot")).native;
   assert.equal(nativeAfter.history_count, nativeBefore.history_count + 1);
   assert.deepEqual(nativeAfter.camera_x.keys, [
@@ -197,7 +203,13 @@ async function stageJourney(first, second, report) {
   metadataPreserved(target.curve, stage(observed, "camera").curve, 10, 3);
   await failure(second, target.tool, edit(peer, stage(peer, "camera"), 4), "stale_target", report);
   assert.deepEqual(await success(second, target.tool, request, report), applied);
-  await failure(second, target.tool, { ...request, value: 4 }, "operation_conflict", report);
+  await failure(
+    second,
+    target.tool,
+    { ...request, keys: [{ frame: 10, value: 4, interpolation: "linear" }] },
+    "operation_conflict",
+    report,
+  );
   await redoPreservation(second, report, nativeBefore, nativeAfter);
   await close(first, report);
   assert.deepEqual(await success(second, target.tool, request, report), applied);
@@ -229,13 +241,13 @@ async function redoPreservation(client, report, original, applied) {
     client,
     target.tool,
     { ...edit(snapshot, target, 2), unit: "degree" },
-    "invalid_params",
+    "invalid_unit",
     report,
   );
   await failure(
     client,
     target.tool,
-    { ...edit(snapshot, target, 2), frame: 5 },
+    { ...edit(snapshot, target, 2), channel: "path_position", unit: "percent" },
     "unsupported_target",
     report,
   );
@@ -257,23 +269,23 @@ async function staleHumanEdit(client, report) {
   assert.deepEqual(after, observed, "Rejected stale edit changed native state or history");
 }
 
+// A locked camera or curve, read after the lock, refuses the edit before any change.
 async function lockedTarget(client, report, kind) {
-  const snapshot = await inspect(client, report);
-  const target = stage(snapshot, "camera");
   const before = (await phase("snapshot")).native;
   const locked = (await phase(`${kind}-lock`)).native;
   assert.equal(kind === "camera" ? locked.camera_locked : locked.camera_x.editor_locked, true);
   sameHistory(before, locked);
+  const snapshot = await inspect(client, report);
+  const target = stage(snapshot, "camera");
   await failure(client, target.tool, edit(snapshot, target, 6), "locked", report);
   assert.deepEqual((await phase("snapshot")).native, locked);
   assert.deepEqual((await phase(`${kind}-unlock`)).native, before);
 }
 
 // A cycle on a stage base channel keeps the scene qualified, as the detached
-// tools admit it; the scalar tool neither offers nor edits the cycling curve.
-async function unsupportedCycle(client, report) {
+// tools admit it.
+async function cycleStaysQualified(client, report) {
   const snapshot = await inspect(client, report);
-  const target = stage(snapshot, "camera");
   const before = (await phase("snapshot")).native;
   const cycled = (await phase("cycle-enable")).native;
   assert.equal(cycled.camera_x.cycle, true);
@@ -285,13 +297,6 @@ async function unsupportedCycle(client, report) {
     report,
   );
   assert.deepEqual(qualified.unsupported, []);
-  assert(
-    !qualified.editable_targets.some(
-      (item) => item.object_id === target.object_id && item.channel === "x",
-    ),
-    "A cycling camera x curve was offered to the scalar tool",
-  );
-  await failure(client, target.tool, edit(snapshot, target, 6), "unsupported_target", report);
   assert.deepEqual((await phase("snapshot")).native, cycled);
   assert.deepEqual((await phase("cycle-disable")).native, before);
 }
@@ -301,7 +306,7 @@ async function restrictionsPreserveRedo(client, report) {
   const undone = (await phase("human-undo")).native;
   await lockedTarget(client, report, "camera");
   await lockedTarget(client, report, "curve");
-  await unsupportedCycle(client, report);
+  await cycleStaysQualified(client, report);
   assert.deepEqual((await phase("snapshot")).native, undone);
   const redone = (await phase("human-redo")).native;
   assert.deepEqual(redone.keyed_blur, applied.keyed_blur);
@@ -329,20 +334,28 @@ async function excludedArtwork(client, report) {
   assert.deepEqual(changedArtwork.art_pixel, [211, 31, 77, 255]);
   assert.deepEqual(changedArtwork.art_palette, [17, 149, 233, 255]);
   const after = await inspect(client, report);
-  assert.deepEqual(
-    after.editable_targets,
-    snapshot.editable_targets,
-    "Excluded artwork content was incorrectly represented as a target dependency",
+  assert.equal(
+    after.document_fingerprint,
+    snapshot.document_fingerprint,
+    "Excluded artwork content was incorrectly represented as a document dependency",
   );
   assert.equal(after.consistency, "qualified_target_dependencies_v1");
 }
 
+// A handle the membership change retired is refused as target_deleted, also with the fingerprint
+// of a fresh inspection.
 async function membershipRetirement(client, report, name, choose) {
   const before = await inspect(client, report);
   const target = choose(before);
   const observed = (await phase(name)).native;
-  await failure(client, target.tool, edit(before, target, 7), "target_deleted", report);
   const after = await inspect(client, report);
+  await failure(
+    client,
+    target.tool,
+    { ...edit(after, target, 7), expected_fingerprint: after.document_fingerprint },
+    "target_deleted",
+    report,
+  );
   const replacement = choose(after);
   assert.notEqual(replacement.object_id ?? replacement.fx_id, target.object_id ?? target.fx_id);
   assert.deepEqual((await phase("snapshot")).native, observed);
@@ -391,7 +404,7 @@ async function destructiveSceneReplacement(client, report) {
   );
   const newScene = await inspect(client, report);
   assert.notEqual(newScene.scene_epoch, before.scene_epoch);
-  assert.equal(newScene.editable_targets.length, 0);
+  assert(newScene.stage_objects.every((item) => item.curves.length === 0));
   const restored = (await phase("scene-reinstate")).native;
   assert.equal(restored.original_scene_current, true);
   await failure(
@@ -402,9 +415,8 @@ async function destructiveSceneReplacement(client, report) {
     report,
   );
   const cleared = await inspect(client, report);
-  assert.deepEqual(
-    cleared.editable_targets,
-    [],
+  assert(
+    cleared.stage_objects.every((item) => item.curves.length === 0),
     "Native New Scene clears the retired scene before its pointer can be reinstated",
   );
 }

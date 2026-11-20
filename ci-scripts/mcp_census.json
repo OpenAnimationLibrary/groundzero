@@ -1076,11 +1076,6 @@
    "toolset": "live",
    "writes": true
   },
-  "live.stage.set_key_value": {
-   "origin": "live_bridge",
-   "toolset": "live",
-   "writes": true
-  },
   "live.status": {
    "origin": "live_bridge",
    "toolset": "live",
@@ -1701,7 +1696,7 @@
    "outcome": "Change the value of an existing camera or peg x, y or rotation key in the running editor as one undo step.",
    "classification": "optional",
    "tools": [
-    "live.stage.set_key_value"
+    "live.animation.set_keys"
    ],
    "requires": "an editor launched with live automation in edit mode",
    "disposition": {

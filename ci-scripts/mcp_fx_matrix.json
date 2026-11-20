@@ -2803,7 +2803,6 @@
  "negative_test_gaps": {
   "live.status": "The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check)",
   "live.inspect": "The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check)",
-  "live.stage.set_key_value": "The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check)",
   "live.fx.parameter.set": "The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested by the GUI suite mcp-live-fx (tests/mcp_live_fx_test.cpp) and its schema by the ctest mcp_live_protocol suite",
   "live.fx.parameter.set_key": "The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested by the GUI suite mcp-live-fx (tests/mcp_live_fx_test.cpp) and its schema by the ctest mcp_live_protocol suite",
   "live.fx.connect": "The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested by the GUI suite mcp-live-fx (tests/mcp_live_fx_test.cpp) and its schema by the ctest mcp_live_protocol suite",
