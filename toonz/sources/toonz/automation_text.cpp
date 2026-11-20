@@ -302,11 +302,17 @@ TypeToolText::TypeToolTextEntry entryFor(const QJsonObject& params) {
   validateText(entry.source);
   const QFontDatabase database;
   const auto families = sortedNames(database.families(), MaxNames);
-  require(families.contains(entry.font.family), "font_not_found",
-          "Requested font family is not installed; inspect text.fonts.");
+  const QJsonObject requested{{"family", entry.font.family},
+                              {"style", entry.font.style}};
+  if (!families.contains(entry.font.family))
+    throw Error("font_not_found",
+                "Requested font family is not installed; inspect text.fonts.",
+                requested);
   const auto styles = sortedNames(database.styles(entry.font.family), 128);
-  require(styles.contains(entry.font.style), "font_not_found",
-          "Requested font style is not installed; inspect text.fonts.");
+  if (!styles.contains(entry.font.style))
+    throw Error("font_not_found",
+                "Requested font style is not installed; inspect text.fonts.",
+                requested);
   return entry;
 }
 

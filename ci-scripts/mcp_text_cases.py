@@ -426,6 +426,25 @@ def modified_result_needs_explicit_replacement(case: NativeAcceptance) -> None:
 
 
 @acceptance_case
+def missing_font_is_named_in_the_refusal(case: NativeAcceptance) -> None:
+    """A font family or style that is not installed is named in the refusal (journey defect M58).
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document, target = _fixture(case)
+    family = {**target["font"], "family": "MCP absent family"}
+    error = _refused(case, document, target, "font_not_found", font=family)
+    case.assertEqual(error["details"], {"family": "MCP absent family", "style": family["style"]})
+    style = {**target["font"], "style": "MCP absent style"}
+    error = _refused(case, document, target, "font_not_found", font=style)
+    case.assertEqual(
+        error["details"], {"family": target["font"]["family"], "style": "MCP absent style"}
+    )
+    _close(case)
+
+
+@acceptance_case
 def full_colour_text_reported_separately(case: NativeAcceptance) -> None:
     """text.fonts states what text creation offers; full-colour text is not Type-tool parity.
 

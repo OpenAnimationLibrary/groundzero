@@ -246,26 +246,49 @@ std::vector<int> strokesHoldingPoint(const TVectorImage& image,
   return result;
 }
 
-// Rows holding the point, keyed by the group their top-level region is drawn
-// with; each group's rows innermost first. A region is held when its parent
-// is and its outer boundary contains the point, as TRegion::fill descends.
-std::map<int, std::vector<int>> holdingByGroup(const Topology& topology,
-                                               const TPointD& point) {
+// The regions of one group that hold the point, innermost first.
+struct HeldGroup final {
+  std::vector<int> rows;
+  // The first stroke index the group is reported by.
+  int first = 0;
+};
+
+// The highest stroke index of the group a stroke is in: groups, nested ones
+// included, stack by it, as the native fill walks strokes from the top.
+int topOfGroup(const TVectorImage& image, int stroke) {
+  int top = stroke;
+  for (UINT index = UINT(stroke) + 1; index < image.getStrokeCount(); ++index)
+    if (image.areDifferentGroup(stroke, false, index, false) == -1)
+      top = int(index);
+  return top;
+}
+
+// Rows holding the point, keyed by the stacking position of the group their
+// top-level region belongs to (a group nested in another is a group of its
+// own). A region is held when its parent is and its outer boundary contains
+// the point, as TRegion::fill descends.
+std::map<int, HeldGroup> holdingByGroup(const Topology& topology,
+                                        const TPointD& point) {
   const size_t count = topology.set.rows.size();
   std::vector<bool> inside(count, false);
-  std::map<int, std::vector<int>> groups;
+  std::map<int, HeldGroup> groups;
   for (size_t index = 0; index < count; ++index) {
     const int parent = topology.parent[index];
     if (parent >= 0 && !inside[size_t(parent)]) continue;
     if (!topology.set.rows[index].region->contains(point)) continue;
-    inside[index] = true;
-    groups[topology.row(topology.topLevelOf(int(index))).renderGroup].push_back(
-        int(index));
+    inside[index]   = true;
+    const auto& top = topology.row(topology.topLevelOf(int(index)));
+    const int stroke =
+        top.strokeIndices.empty() ? top.renderGroup : top.strokeIndices.front();
+    HeldGroup& held = groups[topOfGroup(*topology.set.clone, stroke)];
+    held.first      = top.groupFirst >= 0 ? top.groupFirst : top.renderGroup;
+    held.rows.push_back(int(index));
   }
   for (auto& entry : groups)
-    std::sort(entry.second.begin(), entry.second.end(), [&](int a, int b) {
-      return topology.row(a).depth > topology.row(b).depth;
-    });
+    std::sort(entry.second.rows.begin(), entry.second.rows.end(),
+              [&](int a, int b) {
+                return topology.row(a).depth > topology.row(b).depth;
+              });
   return groups;
 }
 
@@ -282,8 +305,8 @@ PointFacts pointFacts(const Topology& topology, const TPointD& point) {
   bool top = true;
   for (auto it = groups.rbegin(); it != groups.rend(); ++it) {
     auto& rows = top ? facts.chain : facts.others;
-    rows.insert(rows.end(), it->second.begin(), it->second.end());
-    if (groups.size() > 1) facts.overlapping.push_back(it->first);
+    rows.insert(rows.end(), it->second.rows.begin(), it->second.rows.end());
+    if (groups.size() > 1) facts.overlapping.push_back(it->second.first);
     top = false;
   }
   if (!facts.boundary.empty())
