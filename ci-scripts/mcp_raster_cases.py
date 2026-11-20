@@ -50,9 +50,11 @@ def _flat(grid: Grid) -> list[dict[str, int]]:
     return [pixel for row in grid for pixel in row]
 
 
-def _level(case: NativeAcceptance, document: str, image_format: str) -> dict[str, Any]:
+def _level(
+    case: NativeAcceptance, document: str, image_format: str, name: str = ""
+) -> dict[str, Any]:
     """A level of one 8 by 8 drawing exposed at frame 0."""
-    level = case.mutate("level.create", document, name=image_format, format=image_format)
+    level = case.mutate("level.create", document, name=name or image_format, format=image_format)
     target = {"level_id": level["level_id"], "drawing_id": DRAWING}
     case.mutate(
         "drawing.create", document, **target, format=image_format, width=SIZE, height=SIZE, dpi=120
@@ -262,3 +264,151 @@ def raster_edit_refusals_change_nothing(case: NativeAcceptance) -> None:
     column = case.success("scene.summary", {"document_id": document})["columns"][0]["column_id"]
     case.mutate("column.update", document, column_id=column, locked=True)
     _refuse(case, document, "raster.fill", {**fill, **_toonz_options(style)}, "locked")
+
+
+IDENTITY = {"a11": 1, "a12": 0, "a13": 0, "a21": 0, "a22": 1, "a23": 0}
+SQUARE = [
+    {"r": 10, "g": 0, "b": 0, "a": 255},
+    {"r": 0, "g": 20, "b": 0, "a": 255},
+    {"r": 0, "g": 0, "b": 30, "a": 255},
+    {"r": 40, "g": 40, "b": 40, "a": 255},
+]
+CLEAR = {"r": 0, "g": 0, "b": 0, "a": 0}
+
+
+def _copy(source: dict, mask: dict, target: dict, **options: Any) -> dict[str, Any]:
+    params = {
+        "source": {**source, "mask": mask},
+        "target": target,
+        **SPACE,
+        "transform": IDENTITY,
+        "resampling": "closest_pixel",
+        "compose": "replace",
+        "source_after": "keep",
+        "palette_mapping": {"mode": "none"},
+        "dry_run": False,
+    }
+    return {**params, **options}
+
+
+def _square_level(case: NativeAcceptance, document: str) -> dict[str, Any]:
+    """An rgba8 8 by 8 drawing with a 2 by 2 square of four colours at the origin."""
+    target = _level(case, document, "rgba8")
+    case.mutate(
+        "raster.patch", document, **target, **_whole(), width=2, height=2,
+        sharing="all_exposures", pixels=SQUARE,
+    )  # fmt: skip
+    return target
+
+
+def _move_and_scale(case: NativeAcceptance, document: str, target: dict) -> None:
+    """An integer move is exact and clears the source; a scale by two repeats pixels."""
+    moved = {**IDENTITY, "a13": 5, "a23": 5}
+    for resampling in ("triangle", "closest_pixel"):
+        preview = _copy(target, _rect(0, 0, 2, 2), target, transform=moved, dry_run=True)
+        dry = case.success(
+            "raster.area.copy",
+            case.write_params(document, {**preview, "resampling": resampling}),
+        )
+        case.assertEqual((dry["exact"], dry["changed"], dry["losses"]), (True, False, []))
+    params = _copy(target, _rect(0, 0, 2, 2), target, transform=moved, source_after="clear")
+    done = case.mutate("raster.area.copy", document, **params)
+    case.assertEqual((done["selected_pixels"], done["clipped_pixels"]), (4, 0))
+    case.assertEqual(done["target_rect"], {"x": 5, "y": 5, "width": 2, "height": 2})
+    pixels = _read(case, document, target)
+    case.assertEqual(pixels[0], CLEAR, "a move clears the source")
+    case.assertEqual(
+        [pixels[5 * SIZE + 5], pixels[5 * SIZE + 6], pixels[6 * SIZE + 5], pixels[6 * SIZE + 6]],
+        SQUARE,
+    )
+    scale = {"a11": 2, "a12": 0, "a13": -10, "a21": 0, "a22": 2, "a23": -10}
+    scaled = case.mutate(
+        "raster.area.copy", document, **_copy(target, _rect(5, 5, 1, 1), target, transform=scale)
+    )
+    case.assertFalse(scaled["exact"])
+    pixels = _read(case, document, target)
+    case.assertEqual([pixels[0], pixels[1], pixels[SIZE], pixels[SIZE + 1]], [SQUARE[0]] * 4)
+
+
+def _clipped(case: NativeAcceptance, document: str, target: dict) -> None:
+    """Pixels pushed past the edge are a loss to accept with the plan's digest."""
+    near_edge = {**IDENTITY, "a13": 2, "a23": 2}
+    params = _copy(target, _rect(5, 5, 2, 2), target, transform=near_edge)
+    refused = case.failure("raster.area.copy", case.write_params(document, params))
+    case.assertEqual(refused["code"], "losses_not_accepted")
+    case.assertEqual(refused["details"]["missing"], ["clipped_pixels"])
+    dry = case.success("raster.area.copy", case.write_params(document, {**params, "dry_run": True}))
+    case.assertEqual((dry["clipped_pixels"], dry["losses"]), (3, ["clipped_pixels"]))
+    accepted = {**params, "plan_digest": dry["plan_digest"], "accept_losses": ["clipped_pixels"]}
+    done = case.mutate("raster.area.copy", document, **accepted)
+    case.assertEqual((done["changed"], done["clipped_pixels"]), (True, 3))
+    case.assertEqual(_read(case, document, target)[7 * SIZE + 7], SQUARE[0])
+
+
+def _palette(case: NativeAcceptance, document: str, level: str) -> dict[str, Any]:
+    return case.success("palette.inspect", {"document_id": document, "level_id": level})
+
+
+def _between_levels(case: NativeAcceptance, document: str, source: dict, style: int) -> None:
+    """Toonz raster between levels maps styles explicitly; into rgba8 it flattens."""
+    other = case.mutate("level.create", document, name="Other", format="toonzRaster")
+    target = {"level_id": other["level_id"], "drawing_id": DRAWING}
+    case.mutate(
+        "drawing.create", document, **target, format="toonzRaster", width=SIZE, height=SIZE, dpi=120
+    )
+    palette = _palette(case, document, other["level_id"])
+    mask = _rect(0, 0, SIZE, SIZE)
+    identity = _copy(source, mask, target, palette_mapping={"mode": "identity"})
+    error = case.handler_failure(
+        "raster.area.copy", case.write_params(document, identity), "invalid_params"
+    )
+    case.assertEqual(error["details"]["reason"], "palette_mapping")
+    partial = {"mode": "explicit", "map": [{"from": 1, "to": 1}]}
+    error = case.handler_failure(
+        "raster.area.copy",
+        case.write_params(document, _copy(source, mask, target, palette_mapping=partial)),
+        "unsupported_style",
+    )
+    case.assertEqual(
+        (error["details"]["reason"], error["details"]["styles"]), ("missing_in_map", [style])
+    )
+    full = {"mode": "explicit", "map": [{"from": 1, "to": 1}, {"from": style, "to": 1}]}
+    done = case.mutate(
+        "raster.area.copy", document, **_copy(source, mask, target, palette_mapping=full)
+    )
+    case.assertEqual(done["styles_used"], [1])
+    case.assertEqual(
+        _read(case, document, target)[3 * SIZE + 3], {"ink": 0, "paint": 1, "tone": 255}
+    )
+    case.assertEqual(_palette(case, document, other["level_id"]), palette, "the palette stays")
+    rgba = _level(case, document, "rgba8", "Flat")
+    flatten = {"mode": "flatten", "palette_frame": 0}
+    case.mutate("raster.area.copy", document, **_copy(source, mask, rgba, palette_mapping=flatten))
+    case.assertEqual(_read(case, document, rgba)[3 * SIZE + 3], PAINT)
+    back = _copy(rgba, mask, source, palette_mapping={"mode": "none"})
+    case.handler_failure("raster.area.copy", case.write_params(document, back), "unsupported_type")
+    flat = {"a11": 0, "a12": 0, "a13": 0, "a21": 0, "a22": 1, "a23": 0}
+    case.handler_failure(
+        "raster.area.copy",
+        case.write_params(document, _copy(rgba, mask, rgba, transform=flat)),
+        "unsupported_transform",
+    )
+
+
+@acceptance_case
+def copy_resampling_bounds_mapping(case: NativeAcceptance) -> None:
+    """Move, scale and paste pixels with explicit resampling, clipping and palette mapping.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document = case.create("Raster copy")
+    source, style = _toonz(case, document)
+    case.mutate(
+        "raster.fill", document, **source, **SPACE, mode=_point(3, 3), **_toonz_options(style)
+    )
+    rgba = _square_level(case, document)
+    _move_and_scale(case, document, rgba)
+    _clipped(case, document, rgba)
+    _between_levels(case, document, source, style)
+    verify_package(case, document, "RasterCopy")

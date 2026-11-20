@@ -52907,6 +52907,214 @@
       "sharing"
     ]
   },
+  "raster.area.copy": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "type": "boolean"
+      },
+      "clipped_pixels": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "drawings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "content_digest": {
+              "type": "string",
+              "minLength": 71,
+              "maxLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "drawing_id": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 999999
+                },
+                "suffix": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 8,
+                  "pattern": "^[a-z]{0,8}$"
+                }
+              },
+              "required": [
+                "number",
+                "suffix"
+              ]
+            },
+            "level_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "savebox": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8192
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8192
+                },
+                "x": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 8191
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 8191
+                }
+              },
+              "required": [
+                "height",
+                "width",
+                "x",
+                "y"
+              ]
+            }
+          },
+          "required": [
+            "content_digest",
+            "drawing_id",
+            "level_id",
+            "savebox"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 2
+      },
+      "dry_run": {
+        "type": "boolean"
+      },
+      "exact": {
+        "type": "boolean"
+      },
+      "losses": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "cropped_pixels",
+            "clipped_pixels",
+            "discarded_keys",
+            "removed_style",
+            "hooks_left_behind"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 5
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "plan_digest": {
+        "type": "string",
+        "minLength": 71,
+        "maxLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "selected_pixels": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "styles_used": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "minItems": 0,
+        "maxItems": 4096
+      },
+      "target_rect": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8192
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8192
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8191
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8191
+              }
+            },
+            "required": [
+              "height",
+              "width",
+              "x",
+              "y"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "changed",
+      "clipped_pixels",
+      "document_id",
+      "drawings",
+      "dry_run",
+      "exact",
+      "losses",
+      "operation_id",
+      "plan_digest",
+      "revision",
+      "selected_pixels",
+      "styles_used",
+      "target_rect"
+    ]
+  },
   "raster.export_png": {
     "additionalProperties": false,
     "properties": {

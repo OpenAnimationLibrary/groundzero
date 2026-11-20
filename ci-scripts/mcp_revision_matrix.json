@@ -6900,6 +6900,169 @@
     "documented": "Stated: a mask that selects no pixel changes nothing."
    }
   },
+  "raster.area.copy": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "pixels of a raster drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "raster.read_pixels",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "coordinate_space": "raster_pixels_lower_left",
+      "x": 0,
+      "y": 0,
+      "width": 4,
+      "height": 4
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "source": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "mask": {
+       "kind": "rect",
+       "rect": {
+        "x": 16,
+        "y": 16,
+        "width": 2,
+        "height": 2
+       }
+      }
+     },
+     "target": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "resampling": "closest_pixel",
+     "compose": "replace",
+     "source_after": "keep",
+     "palette_mapping": {
+      "mode": "none"
+     },
+     "dry_run": false,
+     "transform": {
+      "a11": 1,
+      "a12": 0,
+      "a13": -16,
+      "a21": 0,
+      "a22": 1,
+      "a23": -16
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "source": {
+       "level_id": "$level",
+       "drawing_id": {
+        "number": 1,
+        "suffix": ""
+       },
+       "mask": {
+        "kind": "rect",
+        "rect": {
+         "x": 0,
+         "y": 0,
+         "width": 2,
+         "height": 2
+        }
+       }
+      },
+      "target": {
+       "level_id": "$level",
+       "drawing_id": {
+        "number": 1,
+        "suffix": ""
+       }
+      },
+      "sharing": "all_exposures",
+      "coordinate_space": "raster_pixels_lower_left",
+      "resampling": "closest_pixel",
+      "compose": "replace",
+      "source_after": "keep",
+      "palette_mapping": {
+       "mode": "none"
+      },
+      "dry_run": false,
+      "transform": {
+       "a11": 0,
+       "a12": 0,
+       "a13": 0,
+       "a21": 0,
+       "a22": 1,
+       "a23": 0
+      }
+     },
+     "code": "unsupported_transform"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "source": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "mask": {
+       "kind": "rect",
+       "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 2,
+        "height": 2
+       }
+      }
+     },
+     "target": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "resampling": "closest_pixel",
+     "compose": "replace",
+     "source_after": "keep",
+     "palette_mapping": {
+      "mode": "none"
+     },
+     "dry_run": false,
+     "transform": {
+      "a11": 1,
+      "a12": 0,
+      "a13": 0,
+      "a21": 0,
+      "a22": 1,
+      "a23": 0
+     }
+    },
+    "documented": "Stated: a copy that changes no pixel returns changed false and keeps the revision."
+   }
+  },
   "raster.fill": {
    "group": "drawing",
    "kind": "document",

@@ -257,7 +257,8 @@
       "drawing.renumber",
       "drawing.merge",
       "raster.fill",
-      "raster.area.clear"
+      "raster.area.clear",
+      "raster.area.copy"
      ]
     },
     "duplicate": {

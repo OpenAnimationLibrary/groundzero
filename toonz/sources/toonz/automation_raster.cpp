@@ -1,3 +1,4 @@
+#include "automation_consequences.h"
 #include "automation_drawing_common.h"
 #include "automation_drawing_digest.h"
 #include "automation_files.h"
@@ -7,8 +8,11 @@
 #include "timageinfo.h"
 #include "tpalette.h"
 #include "trasterimage.h"
+#include "tcolorstyles.h"
 #include "tpixelutils.h"
 #include "trop.h"
+#include "tropcm.h"
+#include "tsimplecolorstyles.h"
 #include "ttoonzimage.h"
 #include "toonz/fill.h"
 #include "toonz/txshleveltypes.h"
@@ -21,8 +25,11 @@
 #include <QtEndian>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <memory>
 #include <set>
+#include <typeinfo>
 #include <vector>
 
 namespace GroundzeroAutomation {
@@ -902,6 +909,559 @@ void rasterEditCatalog(QJsonArray& tools) {
       true));
 }
 
+// ---------------------------------------------------- raster.area.copy (R2)
+
+constexpr double kMaxCopyScale = 16.0;
+
+const QStringList& rasterLossKinds() {
+  static const QStringList kinds{"cropped_pixels", "clipped_pixels",
+                                 "discarded_keys", "removed_style",
+                                 "hooks_left_behind"};
+  return kinds;
+}
+
+struct CopyEnds final {
+  RasterTarget source;
+  RasterTarget target;
+  bool sameDrawing = false;
+};
+
+RasterTarget copyEnd(Document& document, const QJsonValue& value,
+                     const QStringList& allowed) {
+  if (!value.isObject()) invalid("source and target must be objects");
+  const QJsonObject end = value.toObject();
+  keys(end, allowed);
+  RasterTarget result{simpleLevel(document, end), frameId(end), {}, {}};
+  result.image  = imageFor(result.level, result.frame);
+  result.format = editableRasterFormat(result.image);
+  return result;
+}
+
+CopyEnds copyEnds(Document& document, const QJsonObject& params) {
+  sharing(params);
+  if (requiredString(params, "coordinate_space") != "raster_pixels_lower_left")
+    invalid("Pixels use raster_pixels_lower_left coordinates");
+  CopyEnds ends{
+      copyEnd(document, params.value("source"),
+              {"level_id", "drawing_id", "mask"}),
+      copyEnd(document, params.value("target"), {"level_id", "drawing_id"}),
+      false};
+  ends.sameDrawing = ends.source.level == ends.target.level &&
+                     ends.source.frame == ends.target.frame;
+  if (ends.source.format == "rgba8" && ends.target.format == "toonzRaster")
+    throw Error("unsupported_type",
+                "rgba8 pixels are not pasted into a Toonz raster drawing, as "
+                "the editor refuses it; convert the drawing first.",
+                {{"reason", "rgba8_into_toonz_raster"}});
+  requireWritableDrawing(document, ends.target.level, ends.target.frame);
+  return ends;
+}
+
+TAffine copyAffine(const QJsonObject& params) {
+  if (!params.value("transform").isObject())
+    invalid("transform must be an object");
+  const QJsonObject t = params.value("transform").toObject();
+  keys(t, {"a11", "a12", "a13", "a21", "a22", "a23"});
+  const TAffine affine(number(t, "a11", -64, 64), number(t, "a12", -64, 64),
+                       number(t, "a13", -16384, 16384),
+                       number(t, "a21", -64, 64), number(t, "a22", -64, 64),
+                       number(t, "a23", -16384, 16384));
+  const double first  = std::hypot(affine.a11, affine.a21);
+  const double second = std::hypot(affine.a12, affine.a22);
+  if (std::abs(affine.det()) < 1.0 / 256 || first > kMaxCopyScale ||
+      second > kMaxCopyScale)
+    throw Error("unsupported_transform",
+                "The transform must keep each axis between 1/256 of an area "
+                "and 16 times a length.",
+                {{"determinant", affine.det()},
+                 {"column_lengths", QJsonArray{first, second}}});
+  return affine;
+}
+
+bool integerTranslation(const TAffine& affine) {
+  return affine.a11 == 1 && affine.a22 == 1 && affine.a12 == 0 &&
+         affine.a21 == 0 && affine.a13 == std::floor(affine.a13) &&
+         affine.a23 == std::floor(affine.a23);
+}
+
+// The ids the selected Toonz raster pixels use: ink where there is ink,
+// paint where there is paint.
+std::set<int> selectedStyles(const TRasterCM32P& raster,
+                             const PixelMask& mask) {
+  std::set<int> styles;
+  for (int y = 0; y < raster->getLy(); ++y)
+    for (int x = 0; x < raster->getLx(); ++x) {
+      if (!mask.contains(x, y)) continue;
+      const TPixelCM32& pixel = raster->pixels(y)[x];
+      if (!pixel.isPurePaint()) styles.insert(pixel.getInk());
+      if (pixel.getPaint() != 0) styles.insert(pixel.getPaint());
+    }
+  return styles;
+}
+
+QJsonArray styleRows(const std::set<int>& styles) {
+  QJsonArray rows;
+  for (int id : styles) rows.append(id);
+  return rows;
+}
+
+[[noreturn]] void mappingRefused(const QString& message,
+                                 const QString& reason) {
+  throw Error("invalid_params", message, {{"reason", reason}});
+}
+
+std::map<int, int> explicitMap(const QJsonObject& mapping,
+                               const std::set<int>& used, TPalette* target) {
+  std::map<int, int> map;
+  for (const QJsonValue& value : array(mapping, "map", 1, 4096)) {
+    const QJsonObject entry = value.toObject();
+    keys(entry, {"from", "to"});
+    const int to = integer(entry, "to", 0, 4095);
+    if (to >= target->getStyleCount() || !target->getStyle(to) ||
+        !target->getStylePage(to))
+      throw Error("unsupported_style",
+                  "A map target is not a paged style of the target palette.",
+                  {{"style_id", to}, {"reason", "not_in_target"}});
+    if (!map.emplace(integer(entry, "from", 0, 4095), to).second)
+      mappingRefused("A style appears twice in map.", "duplicate_style");
+  }
+  QJsonArray missing;
+  for (int id : used)
+    if (!map.count(id) && id != 0) missing.append(id);
+  if (!missing.isEmpty())
+    throw Error("unsupported_style",
+                "The map must cover every style the selected pixels use; the "
+                "target palette never changes.",
+                {{"reason", "missing_in_map"}, {"styles", missing}});
+  map.emplace(0, 0);
+  return map;
+}
+
+void remapStyles(const TRasterCM32P& raster, const std::map<int, int>& map) {
+  for (int y = 0; y < raster->getLy(); ++y)
+    for (int x = 0; x < raster->getLx(); ++x) {
+      TPixelCM32& pixel = raster->pixels(y)[x];
+      const auto ink    = map.find(pixel.getInk());
+      const auto paint  = map.find(pixel.getPaint());
+      if (ink != map.end()) pixel.setInk(ink->second);
+      if (paint != map.end()) pixel.setPaint(paint->second);
+    }
+}
+
+// The source palette's colours at palette_frame on a copy; every used style
+// must be solid, the colour the editor's paste would show.
+TRasterP flattened(const TRasterCM32P& indexed, const QJsonObject& mapping,
+                   TPalette* palette, const std::set<int>& styles) {
+  keys(mapping, {"mode", "palette_frame"});
+  std::unique_ptr<TPalette> frame(palette->clone());
+  frame->setFrame(integer(mapping, "palette_frame", 0, 999999));
+  for (int id : styles) {
+    const TColorStyle* style = frame->getStyle(id);
+    if (!style || typeid(*style) != typeid(TSolidColorStyle))
+      throw Error("unsupported_style",
+                  "Only solid styles flatten to rgba8 colours.",
+                  {{"style_id", id},
+                   {"native_tag", style ? style->getTagId() : -1},
+                   {"kind", "non_solid"},
+                   {"reason", "flatten_non_solid"}});
+  }
+  TRaster32P colours(indexed->getSize());
+  TRop::convert(colours, indexed, TPaletteP(frame.release()));
+  return colours;
+}
+
+// The selected pixels as the target format holds them, with styles already
+// the target palette's: a remapped Toonz raster copy, or the source's
+// colours at palette_frame for rgba8 (the editor's paste into full colour).
+TRasterP liftedPixels(const CopyEnds& ends, const PixelMask& mask,
+                      const QJsonObject& mapping, std::set<int>& styles) {
+  const QString mode    = requiredString(mapping, "mode");
+  const TRasterP source = ends.source.image->raster();
+  if (mode != "explicit" && mode != "flatten") keys(mapping, {"mode"});
+  if (ends.source.format == "rgba8") {
+    if (mode != "none")
+      mappingRefused("rgba8 sources take palette_mapping none.",
+                     "palette_mapping");
+    return source->clone();
+  }
+  const TRasterCM32P indexed = source;
+  styles                     = selectedStyles(indexed, mask);
+  if (ends.target.format == "rgba8") {
+    if (mode != "flatten")
+      mappingRefused("Toonz raster into rgba8 takes palette_mapping flatten.",
+                     "palette_mapping");
+    return flattened(indexed, mapping, paletteFor(ends.source.level), styles);
+  }
+  TPalette* sourcePalette = paletteFor(ends.source.level);
+  TPalette* targetPalette = paletteFor(ends.target.level);
+  if (mode == "identity" && sourcePalette != targetPalette)
+    mappingRefused(
+        "identity needs one palette; give an explicit map for drawings of "
+        "levels with their own palettes.",
+        "palette_mapping");
+  if (mode != "identity" && mode != "explicit")
+    mappingRefused("Toonz raster copies take identity or explicit.",
+                   "palette_mapping");
+  TRasterCM32P lifted = indexed->clone();
+  if (mode == "explicit") {
+    const auto map = explicitMap(mapping, styles, targetPalette);
+    remapStyles(lifted, map);
+    std::set<int> mapped;
+    for (int id : styles) mapped.insert(map.at(id));
+    styles = mapped;
+  }
+  return lifted;
+}
+
+// The selected pixels placed on the target grid: for every target pixel
+// whose centre maps (through the inverse transform) into a selected source
+// pixel, closest_pixel takes that pixel; triangle interpolates the four
+// nearest source pixels (rgba8 premultiplied channels; Toonz raster tone,
+// with the ink and paint ids of the nearest pixel). Unselected neighbours
+// count as empty. An integer translation gives identical pixels both ways.
+struct PlacedLayer final {
+  TRasterP layer;
+  PixelMask covered;
+  TRect box;
+};
+
+class Sampler final {
+public:
+  Sampler(const TRasterP& lifted, const PixelMask& mask, bool triangle)
+      : m_lifted(lifted)
+      , m_rgba(lifted)
+      , m_indexed(lifted)
+      , m_mask(mask)
+      , m_triangle(triangle) {}
+
+  bool selected(int x, int y) const {
+    return x >= 0 && y >= 0 && x < m_lifted->getLx() && y < m_lifted->getLy() &&
+           m_mask.contains(x, y);
+  }
+
+  void sample(const TPointD& at, const TRasterP& layer, int x, int y) const {
+    const int nx = int(std::floor(at.x)), ny = int(std::floor(at.y));
+    if (m_rgba) {
+      TRaster32P(layer)->pixels(y)[x] =
+          m_triangle ? rgbaBlend(at) : rgba(nx, ny);
+      return;
+    }
+    TPixelCM32 pixel = indexed(nx, ny);
+    if (m_triangle) pixel.setTone(toneBlend(at));
+    TRasterCM32P(layer)->pixels(y)[x] = pixel;
+  }
+
+private:
+  TPixel32 rgba(int x, int y) const {
+    return selected(x, y) ? m_rgba->pixels(y)[x] : TPixel32::Transparent;
+  }
+  TPixelCM32 indexed(int x, int y) const {
+    return selected(x, y) ? m_indexed->pixels(y)[x] : TPixelCM32();
+  }
+
+  // The four neighbours of a centre-relative position and their weights.
+  template <class Read>
+  std::array<double, 4> blend(const TPointD& at, const Read& read) const {
+    const double fx = at.x - 0.5, fy = at.y - 0.5;
+    const int x0 = int(std::floor(fx)), y0 = int(std::floor(fy));
+    const double wx = fx - x0, wy = fy - y0;
+    std::array<double, 4> sum{0, 0, 0, 0};
+    const std::array<std::pair<int, int>, 4> corners{
+        {{0, 0}, {1, 0}, {0, 1}, {1, 1}}};
+    for (const auto& [dx, dy] : corners) {
+      const double weight = (dx ? wx : 1 - wx) * (dy ? wy : 1 - wy);
+      const std::array<double, 4> value = read(x0 + dx, y0 + dy);
+      for (int channel = 0; channel < 4; ++channel)
+        sum[channel] += weight * value[channel];
+    }
+    return sum;
+  }
+
+  TPixel32 rgbaBlend(const TPointD& at) const {
+    const auto sum     = blend(at, [this](int x, int y) {
+      const TPixel32 pixel = rgba(x, y);
+      return std::array<double, 4>{double(pixel.r), double(pixel.g),
+                                   double(pixel.b), double(pixel.m)};
+    });
+    const auto channel = [](double value) {
+      return UCHAR(std::min(255.0, std::max(0.0, std::round(value))));
+    };
+    TPixel32 result(channel(sum[0]), channel(sum[1]), channel(sum[2]),
+                    channel(sum[3]));
+    result.r = std::min(result.r, result.m);
+    result.g = std::min(result.g, result.m);
+    result.b = std::min(result.b, result.m);
+    return result;
+  }
+
+  int toneBlend(const TPointD& at) const {
+    const auto sum = blend(at, [this](int x, int y) {
+      return std::array<double, 4>{double(indexed(x, y).getTone()), 0, 0, 0};
+    });
+    return int(std::min(255.0, std::max(0.0, std::round(sum[0]))));
+  }
+
+  TRasterP m_lifted;
+  TRaster32P m_rgba;
+  TRasterCM32P m_indexed;
+  const PixelMask& m_mask;
+  bool m_triangle;
+};
+
+TRect maskBox(const PixelMask& mask, const TRect& bounds) {
+  TRect box;
+  bool any = false;
+  for (int y = bounds.y0; y <= bounds.y1; ++y)
+    for (int x = bounds.x0; x <= bounds.x1; ++x)
+      if (mask.contains(x, y)) {
+        box = any ? box + TRect(x, y, x, y) : TRect(x, y, x, y);
+        any = true;
+      }
+  return any ? box : TRect();
+}
+
+PlacedLayer placeSelection(const TRasterP& lifted, const PixelMask& mask,
+                           const TAffine& affine, bool triangle,
+                           const TRasterP& target) {
+  PlacedLayer placed{target->create(target->getLx(), target->getLy()),
+                     PixelMask(target->getLx(), target->getLy()), TRect()};
+  placed.layer->clear();
+  if (TRasterCM32P(placed.layer))
+    TRasterCM32P(placed.layer)->fill(TPixelCM32());
+  const TRect source = maskBox(mask, lifted->getBounds());
+  if (source.isEmpty()) return placed;
+  const TRectD corners(source.x0, source.y0, source.x1 + 1, source.y1 + 1);
+  const TRectD mapped = affine * corners;
+  const TRect area =
+      TRect(int(std::floor(mapped.x0)), int(std::floor(mapped.y0)),
+            int(std::ceil(mapped.x1)), int(std::ceil(mapped.y1))) *
+      target->getBounds();
+  const TAffine inverse = affine.inv();
+  const Sampler sampler(lifted, mask, triangle);
+  for (int y = area.y0; y <= area.y1 && !area.isEmpty(); ++y)
+    for (int x = area.x0; x <= area.x1; ++x) {
+      const TPointD at = inverse * TPointD(x + 0.5, y + 0.5);
+      if (!sampler.selected(int(std::floor(at.x)), int(std::floor(at.y))))
+        continue;
+      sampler.sample(at, placed.layer, x, y);
+      placed.covered.add(x, y);
+      placed.box = placed.covered.count() == 1 ? TRect(x, y, x, y)
+                                               : placed.box + TRect(x, y, x, y);
+    }
+  return placed;
+}
+
+// Selected pixels whose centre lands outside the target: the clipped loss.
+qint64 clippedPixels(const PixelMask& mask, const TRect& sourceBounds,
+                     const TAffine& affine, const TRect& target) {
+  qint64 clipped = 0;
+  for (int y = sourceBounds.y0; y <= sourceBounds.y1; ++y)
+    for (int x = sourceBounds.x0; x <= sourceBounds.x1; ++x) {
+      if (!mask.contains(x, y)) continue;
+      const TPointD at = affine * TPointD(x + 0.5, y + 0.5);
+      if (at.x < target.x0 || at.y < target.y0 || at.x >= target.x1 + 1 ||
+          at.y >= target.y1 + 1)
+        ++clipped;
+    }
+  return clipped;
+}
+
+void clearSelection(const TRasterP& raster, const PixelMask& mask) {
+  const TRaster32P rgba      = raster;
+  const TRasterCM32P indexed = raster;
+  for (int y = 0; y < raster->getLy(); ++y)
+    for (int x = 0; x < raster->getLx(); ++x) {
+      if (!mask.contains(x, y)) continue;
+      if (rgba)
+        rgba->pixels(y)[x] = TPixel32::Transparent;
+      else
+        indexed->pixels(y)[x] = TPixelCM32();
+    }
+}
+
+// replace puts the placed pixels in; over composites them with the native
+// over of the format (TRop::over).
+void composeLayer(const TRasterP& target, const PlacedLayer& placed,
+                  bool over) {
+  if (over) {
+    TRop::over(target, placed.layer);
+    return;
+  }
+  const TRaster32P rgba      = target;
+  const TRasterCM32P indexed = target;
+  for (int y = 0; y < target->getLy(); ++y)
+    for (int x = 0; x < target->getLx(); ++x) {
+      if (!placed.covered.contains(x, y)) continue;
+      if (rgba)
+        rgba->pixels(y)[x] = TRaster32P(placed.layer)->pixels(y)[x];
+      else
+        indexed->pixels(y)[x] = TRasterCM32P(placed.layer)->pixels(y)[x];
+    }
+}
+
+struct CopyRequest final {
+  CopyEnds ends;
+  TAffine affine;
+  bool triangle    = false;
+  bool over        = false;
+  bool clearSource = false;
+};
+
+CopyRequest copyRequest(Document& document, const QJsonObject& params) {
+  CopyRequest request{copyEnds(document, params), copyAffine(params)};
+  const QString resampling = requiredString(params, "resampling");
+  const QString compose    = requiredString(params, "compose");
+  const QString after      = requiredString(params, "source_after");
+  if ((resampling != "closest_pixel" && resampling != "triangle") ||
+      (compose != "replace" && compose != "over") ||
+      (after != "keep" && after != "clear"))
+    invalid("resampling, compose or source_after is not one of its values");
+  request.triangle    = resampling == "triangle";
+  request.over        = compose == "over";
+  request.clearSource = after == "clear";
+  if (request.clearSource && !request.ends.sameDrawing)
+    throw Error("invalid_params",
+                "source_after clear moves pixels within one drawing; the "
+                "source and target must be the same drawing.",
+                {{"reason", "source_after"}});
+  if (!params.value("palette_mapping").isObject())
+    invalid("palette_mapping must be an object");
+  return request;
+}
+
+QJsonObject copyPlan(const CopyRequest& request, qint64 selected,
+                     qint64 clipped, const PlacedLayer& placed,
+                     const std::set<int>& styles) {
+  QJsonArray losses;
+  if (clipped > 0) losses.append("clipped_pixels");
+  return {{"losses", losses},
+          {"exact", integerTranslation(request.affine)},
+          {"selected_pixels", double(selected)},
+          {"clipped_pixels", double(clipped)},
+          {"target_rect", rectJson(placed.box, placed.covered.count() > 0)},
+          {"styles_used", styleRows(styles)}};
+}
+
+QJsonObject drawingRecord(const QJsonObject& end, const TImageP& image) {
+  return {{"level_id", end.value("level_id")},
+          {"drawing_id", end.value("drawing_id")},
+          {"content_digest", drawingContentDigest(image)},
+          {"savebox", rectJson(publishedSavebox(image), true)}};
+}
+
+QJsonObject copyRaster(Context& context, Document& document,
+                       const QJsonObject& params) {
+  QElapsedTimer timer;
+  timer.start();
+  const auto consequences   = consequenceRequest(params, rasterLossKinds());
+  const CopyRequest request = copyRequest(document, params);
+  const CopyEnds& ends      = request.ends;
+  const PixelMask mask      = readMask(
+      params.value("source").toObject().value("mask"), ends.source.image);
+  std::set<int> styles;
+  const TRasterP lifted = liftedPixels(
+      ends, mask, params.value("palette_mapping").toObject(), styles);
+  const TImageP candidate(ends.target.image->cloneImage());
+  const TRasterP raster = candidate->raster();
+  RasterLock lock(raster);
+  if (request.clearSource) clearSelection(raster, mask);
+  const PlacedLayer placed =
+      placeSelection(lifted, mask, request.affine, request.triangle, raster);
+  composeLayer(raster, placed, request.over);
+  const qint64 clipped = clippedPixels(mask, lifted->getBounds(),
+                                       request.affine, raster->getBounds());
+  const QJsonObject reported =
+      copyPlan(request, mask.count(), clipped, placed, styles);
+  Plan plan{reported, planDigest(reported),
+            clipped > 0 ? QStringList{"clipped_pixels"} : QStringList{}};
+  QJsonObject result = reported;
+  result.insert("dry_run", consequences.dryRun);
+  result.insert("plan_digest", plan.digest);
+  const RasterChange change = rasterChange(ends.target.image, candidate);
+  requireDeadline(timer);
+  const bool publishNow = change.pixels > 0 && !consequences.dryRun;
+  if (publishNow) requireAcceptedPlan(plan, consequences);
+  QJsonArray drawings;
+  if (publishNow) {
+    drawings.append(
+        drawingRecord(params.value("target").toObject(), candidate));
+    publish(context, ends.target.level, ends.target.frame, candidate);
+  }
+  result.insert("changed", publishNow);
+  result.insert("drawings", drawings);
+  return result;
+}
+
+QJsonObject paletteMappingSchema() {
+  const QJsonObject entry =
+      variant(QJsonObject{{"from", range(0, 4095)}, {"to", range(0, 4095)}},
+              {"from", "to"});
+  return {{"oneOf",
+           QJsonArray{
+               variant(QJsonObject{{"mode", choice({"identity"})}}, {"mode"}),
+               variant(QJsonObject{{"mode", choice({"explicit"})},
+                                   {"map", boundedArray(entry, 1, 4096)}},
+                       {"mode", "map"}),
+               variant(QJsonObject{{"mode", choice({"flatten"})},
+                                   {"palette_frame", range(0, 999999)}},
+                       {"mode", "palette_frame"}),
+               variant(QJsonObject{{"mode", choice({"none"})}}, {"mode"})}}};
+}
+
+void rasterCopyCatalog(QJsonArray& tools) {
+  const QJsonObject coefficient{
+      {"type", "number"}, {"minimum", -64}, {"maximum", 64}};
+  const QJsonObject offset{
+      {"type", "number"}, {"minimum", -16384}, {"maximum", 16384}};
+  QJsonObject properties{
+      {"document_id", typed("string")},
+      {"source", variant(QJsonObject{{"level_id", typed("string")},
+                                     {"drawing_id", drawingIdentity()},
+                                     {"mask", maskSchema()}},
+                         {"level_id", "drawing_id", "mask"})},
+      {"target", variant(QJsonObject{{"level_id", typed("string")},
+                                     {"drawing_id", drawingIdentity()}},
+                         {"level_id", "drawing_id"})},
+      {"sharing", choice({"all_exposures"})},
+      {"coordinate_space", choice({"raster_pixels_lower_left"})},
+      {"transform", variant(QJsonObject{{"a11", coefficient},
+                                        {"a12", coefficient},
+                                        {"a13", offset},
+                                        {"a21", coefficient},
+                                        {"a22", coefficient},
+                                        {"a23", offset}},
+                            {"a11", "a12", "a13", "a21", "a22", "a23"})},
+      {"resampling", choice({"closest_pixel", "triangle"})},
+      {"compose", choice({"replace", "over"})},
+      {"source_after", choice({"keep", "clear"})},
+      {"palette_mapping", paletteMappingSchema()}};
+  const QJsonObject consequences =
+      consequenceInputProperties(rasterLossKinds());
+  for (auto it = consequences.begin(); it != consequences.end(); ++it)
+    properties.insert(it.key(), it.value());
+  tools.append(operation(
+      "raster.area.copy",
+      "Copy the masked pixels of a source drawing into a target drawing "
+      "through an affine (target = transform * source, pixel units): move "
+      "(same drawing, source_after clear), duplicate, paste between drawings "
+      "or composite over. Each target pixel whose centre maps into a "
+      "selected source pixel takes it: closest_pixel, or triangle "
+      "(interpolated rgba8 channels; Toonz raster tone with the nearest ink "
+      "and paint); an integer translation is exact. compose replace or over "
+      "(the native over). palette_mapping: Toonz raster to Toonz raster "
+      "identity (one palette) or an explicit complete map to paged target "
+      "styles; Toonz raster to rgba8 flatten at palette_frame (solid styles "
+      "only); rgba8 to rgba8 none; rgba8 into Toonz raster is refused. The "
+      "target palette and size never change: selected pixels that land "
+      "outside are the loss clipped_pixels, to accept with plan_digest and "
+      "accept_losses after a dry_run.",
+      properties,
+      {"document_id", "source", "target", "sharing", "coordinate_space",
+       "transform", "resampling", "compose", "source_after", "palette_mapping",
+       "dry_run"},
+      true));
+}
+
 }  // namespace
 
 void rasterCatalog(QJsonArray& tools) {
@@ -958,7 +1518,8 @@ void addRasterHandlers(DrawingHandlers& handlers) {
                    {"raster.import_png", importPng},
                    {"raster.export_png", exportPng},
                    {"raster.fill", fillRaster},
-                   {"raster.area.clear", clearRaster}});
+                   {"raster.area.clear", clearRaster},
+                   {"raster.area.copy", copyRaster}});
 }
 
 }  // namespace DrawingCommon
@@ -966,6 +1527,7 @@ void addRasterHandlers(DrawingHandlers& handlers) {
 QJsonArray rasterToolsetOperations() {
   QJsonArray tools;
   DrawingCommon::rasterEditCatalog(tools);
+  DrawingCommon::rasterCopyCatalog(tools);
   return tools;
 }
 }  // namespace GroundzeroAutomation

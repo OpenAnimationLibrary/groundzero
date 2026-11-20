@@ -1057,6 +1057,21 @@ rgba8 pixels. The options of the other format must be null (`invalid_params`, re
 by `channels`: `all`, or for Toonz raster `paint_only` or `ink_only` (ink 0, tone 255,
 paint kept). 16-bit and float rasters are `unsupported_precision`; a drawing a locked
 column shows is `locked`. Neither is a brush or eraser.
+`raster.area.copy` copies a source drawing's masked pixels into a target drawing through
+`transform` (target = transform x source, pixel units; determinant at least 1/256, each
+column at most 16 long, else `unsupported_transform`): a move (`source_after: clear`, same
+drawing only), a duplicate, a paste between drawings or, with `compose: over`, the native
+over. Each target pixel whose centre maps into a selected source pixel takes it:
+`closest_pixel`, or `triangle` (rgba8 channels interpolated; Toonz raster tone
+interpolated with the ink and paint of the nearest pixel); an integer translation is
+`exact`. `palette_mapping` is `identity` (Toonz raster in one palette), `explicit` (a map
+covering every style the selection uses, to paged target styles; `unsupported_style`
+reason `missing_in_map` lists the rest), `flatten` (Toonz raster into rgba8 at
+`palette_frame`, solid styles only) or `none` (rgba8); rgba8 into Toonz raster is refused.
+The target's size and palette never change: selected pixels that land outside are the
+loss `clipped_pixels`, previewed with `dry_run` and accepted with `plan_digest` and
+`accept_losses`. The result reports `selected_pixels`, `clipped_pixels`, `target_rect`,
+`styles_used` and the changed drawing's digest and savebox.
 
 `scene.save_copy` writes a new package directory containing `scene.tnz`, its
 artwork, and a hash manifest. It checks every saved drawing through the native
@@ -2118,8 +2133,8 @@ the adapter and the live editor bridge add the rest.
   `intake.import`, `intake.preflight`, `intake.provenance`
 - `lipsync` toolset (3):
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
-- `raster` toolset (2):
-  `raster.area.clear`, `raster.fill`
+- `raster` toolset (3):
+  `raster.area.clear`, `raster.area.copy`, `raster.fill`
 - `rigging` toolset (18):
   `hook.delete`, `hook.inspect`, `hook.set`, `object.delete`, `object.duplicate`,
   `object.group`, `object.group.rename`, `object.groups`, `object.handles.set`,

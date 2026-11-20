@@ -3204,5 +3204,53 @@
     ]
    }
   ]
+ },
+ {
+  "id": "raster-copy-clipped-loss",
+  "file": "toonz/sources/toonz/automation_raster.cpp",
+  "find": "            clipped > 0 ? QStringList{\"clipped_pixels\"} : QStringList{}};",
+  "replace": "            QStringList{}};",
+  "why": "Pixels a copy pushes past the target are a loss to accept.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "copy_resampling_bounds_mapping"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "raster-copy-map-complete",
+  "file": "toonz/sources/toonz/automation_raster.cpp",
+  "find": "    if (!map.count(id) && id != 0) missing.append(id);",
+  "replace": "",
+  "why": "An explicit map covers every style the selection uses.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "copy_resampling_bounds_mapping"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "raster-copy-triangle-nearest-ids",
+  "file": "toonz/sources/toonz/automation_raster.cpp",
+  "find": "    if (m_triangle) pixel.setTone(toneBlend(at));",
+  "replace": "",
+  "why": "Triangle resampling of Toonz raster interpolates the tone.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

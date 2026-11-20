@@ -2263,6 +2263,21 @@
     "handler": "clearRaster",
     "read": []
   },
+  "raster.area.copy": {
+    "handler": "copyRaster",
+    "read": [
+      "content_digest",
+      "drawing_id",
+      "height",
+      "level_id",
+      "number",
+      "savebox",
+      "suffix",
+      "width",
+      "x",
+      "y"
+    ]
+  },
   "raster.export_png": {
     "handler": "exportPng",
     "read": []

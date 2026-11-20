@@ -94,7 +94,7 @@ void polygonMaskUsesCentresEvenOdd(Context& context, Document& document) {
 // The Toonz raster area rule: paint on pixels that are not pure ink, ink on
 // inked pixels; style masks select by ink or paint.
 void toonzAreaFillAndChannelClear(Context& context, Document& document) {
-  const TToonzImageP image = drawing(context, document, "toonzRaster", 4, 1);
+  const TToonzImageP image = drawing(context, document, "toonzRaster", 4, 4);
   TPalette* palette = image->getPalette()
                           ? image->getPalette()
                           : document.level(levelOf(document, "toonzRaster"))
@@ -147,14 +147,62 @@ void toonzAreaFillAndChannelClear(Context& context, Document& document) {
           "a pixel without ink is not selected by an ink mask");
 }
 
+// Triangle resampling of Toonz raster interpolates the tone and keeps the
+// ink and paint ids of the nearest pixel, so no id outside the selection
+// appears.
+void toonzTriangleKeepsNearestIds(Context& context, Document& document) {
+  auto copy           = request(document, "toonzRaster");
+  TRasterCM32P raster = current(document, "toonzRaster")->raster();
+  raster->fill(TPixelCM32());
+  raster->pixels(0)[0] = TPixelCM32(1, 2, 0);
+  const QJsonObject end{{"level_id", copy.value("level_id")},
+                        {"drawing_id", drawingId()}};
+  QJsonObject source = end;
+  source.insert(
+      "mask",
+      QJsonObject{
+          {"kind", "rect"},
+          {"rect",
+           QJsonObject{{"x", 0}, {"y", 0}, {"width", 1}, {"height", 1}}}});
+  copy.remove("level_id");
+  copy.remove("drawing_id");
+  copy.insert("source", source);
+  copy.insert("target", end);
+  copy.insert("transform", QJsonObject{{"a11", 2},
+                                       {"a12", 0},
+                                       {"a13", 0},
+                                       {"a21", 0},
+                                       {"a22", 2},
+                                       {"a23", 0}});
+  copy.insert("resampling", "triangle");
+  copy.insert("compose", "replace");
+  copy.insert("source_after", "keep");
+  copy.insert("palette_mapping", QJsonObject{{"mode", "identity"}});
+  copy.insert("dry_run", false);
+  const auto result =
+      executeDrawing(context, "raster.area.copy", copy).toObject();
+  require(!result.value("exact").toBool(), "a scale is not exact");
+  raster = current(document, "toonzRaster")->raster();
+  for (int y = 0; y < 2; ++y)
+    for (int x = 0; x < 2; ++x) {
+      const TPixelCM32 pixel = raster->pixels(y)[x];
+      require(pixel.getInk() == 1 && pixel.getPaint() == 2,
+              "triangle keeps the nearest ink and paint");
+    }
+  const int tone = raster->pixels(0)[0].getTone();
+  require(tone > 0 && tone < 255, "triangle interpolates the tone");
+}
+
 }  // namespace
 
 void runAutomationRasterTests(Context& context) {
   auto& document = context.addDocument(std::make_unique<ToonzScene>());
   polygonMaskUsesCentresEvenOdd(context, document);
   toonzAreaFillAndChannelClear(context, document);
+  toonzTriangleKeepsNearestIds(context, document);
   context.removeDocument(document.id);
-  std::cout << "automation-raster-test: masks and fills PASS" << std::endl;
+  std::cout << "automation-raster-test: masks, fills and copies PASS"
+            << std::endl;
 }
 
 }  // namespace GroundzeroAutomation

@@ -1315,6 +1315,11 @@
    "toolset": "raster",
    "writes": true
   },
+  "raster.area.copy": {
+   "origin": "worker",
+   "toolset": "raster",
+   "writes": true
+  },
   "raster.export_png": {
    "origin": "worker",
    "toolset": "core",
@@ -3073,6 +3078,7 @@
    "classification": "exposed",
    "tools": [
     "raster.area.clear",
+    "raster.area.copy",
     "raster.fill"
    ],
    "disposition": {
