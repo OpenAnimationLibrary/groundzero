@@ -542,6 +542,13 @@ at most 128 inputs, and its container and members count toward the 4096-node gra
 limit. Scene packages and render snapshots verify member parameter state and
 boundary connections through native save/reopen before publication.
 
+An effect created without a `name` gets the editor's default name and saved id: the effect's
+name from the FX string table shipped with this build (`stuff/config/current.txt`), without
+spaces or punctuation, and a two-digit count (`Glow01`, `ErodeDilate01`, `ColorCard02`). The
+worker never reads the table from the user's settings folder, so an editor whose installed
+table is older or edited may name new effects differently. Scenes saved by earlier workers,
+whose effects are named after their type (`STDglowFx01`), open unchanged.
+
 Every FX write (`fx.create`, `fx.delete`, `fx.connect`, `fx.disconnect`, `fx.terminal.set`,
 `fx.output.select`, `fx.parameter.set`, `fx.parameter.set_key`, `fx.rename`, `fx.enabled.set`,
 `fx.duplicate`, `fx.preset.apply`, `fx.macro.*`, the `fx-graph` tools, and the animation key

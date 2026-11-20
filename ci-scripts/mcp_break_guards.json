@@ -1830,5 +1830,25 @@
     "pattern": "test_mcp_live_fx_oracle.py"
    }
   ]
+ },
+ {
+  "id": "native-worker-fx-string-table",
+  "file": "toonz/sources/toonz/automation.cpp",
+  "find": "  installStringTable();\n",
+  "replace": "",
+  "why": "The worker loads the shipped FX string table, so a new effect gets the editor's fxId and default name (Glow01, not STDglowFx01; BUGS M12).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_new_effects_take_the_editors_default_names"
+    ]
+   },
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
  }
 ]
