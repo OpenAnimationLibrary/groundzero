@@ -937,6 +937,11 @@ Page names use 1–128 characters without NUL; vector page zero cannot begin wit
 `refimage`, which the native PLI reader reserves. `palette.style.remap` is the only way
 to delete a style (below).
 
+The `styles` toolset holds `palette.style_types`, `palette.style.set_params`,
+`palette.style.replace_type`, `palette.style.remap` and `palette.texture_style.create`;
+`palette.create_style` and `palette.inspect` stay in `core` and take and report the new
+fields.
+
 `palette.style_types` lists every color style class the build registers (no document
 needed): native tag, kind name, the palettes it suits, whether it refers to a file,
 typed parameters (index, untranslated native name, type, range, enum items, default,
@@ -2265,7 +2270,7 @@ exits, and a new instance requires fresh inspection. Use the editor's visible
 Every tool a session can advertise. Worker tools belong to the toolset named here;
 the adapter and the live editor bridge add the rest.
 
-- `core` toolset (136):
+- `core` toolset (131):
   `animation.channels`, `animation.copy_curve`, `animation.delete_keys`,
   `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.keys`,
   `animation.move_keys`, `animation.retime_curve`, `animation.sample`, `animation.set_cycle`,
@@ -2285,20 +2290,18 @@ the adapter and the live editor bridge add the rest.
   `operation.status`, `package.remove`, `palette.clone_style`, `palette.create_style`,
   `palette.inspect`, `palette.page.create`, `palette.page.move`, `palette.page.remove`,
   `palette.page.rename`, `palette.pages`, `palette.rename_style`, `palette.style.move`,
-  `palette.style.remap`, `palette.style.replace_type`, `palette.style.set_params`,
-  `palette.style_types`, `palette.texture_style.create`, `palette.update_style`,
-  `project.create`, `project.duplicate`, `project.inspect`, `project.list`, `project.scenes`,
-  `raster.export_png`, `raster.import_png`, `raster.patch`, `raster.read_pixels`,
-  `render.capabilities`, `render.preflight`, `render.preview`, `render.submit`,
-  `review.compare.submit`, `runtime.inspect`, `scene.check.submit`, `scene.create`,
-  `scene.dependencies`, `scene.discard`, `scene.import_editable`, `scene.import_plan`,
-  `scene.inventory`, `scene.open`, `scene.open_read_only`, `scene.package_info`,
-  `scene.save_copy`, `scene.save_preflight`, `scene.settings`, `scene.source_status`,
-  `scene.summary`, `scene.validate`, `text.fonts`, `tool.describe`, `vector.edit`,
-  `vector.export_svg`, `vector.fill`, `vector.group.create`, `vector.group.remove`,
-  `vector.inspect`, `vector.opacity.inspect`, `vector.opacity.profile.set`,
-  `vector.opacity.set`, `vector.order.move`, `vector.select`, `vector.structure`,
-  `vector.text.create`, `vector.transform`
+  `palette.update_style`, `project.create`, `project.duplicate`, `project.inspect`,
+  `project.list`, `project.scenes`, `raster.export_png`, `raster.import_png`, `raster.patch`,
+  `raster.read_pixels`, `render.capabilities`, `render.preflight`, `render.preview`,
+  `render.submit`, `review.compare.submit`, `runtime.inspect`, `scene.check.submit`,
+  `scene.create`, `scene.dependencies`, `scene.discard`, `scene.import_editable`,
+  `scene.import_plan`, `scene.inventory`, `scene.open`, `scene.open_read_only`,
+  `scene.package_info`, `scene.save_copy`, `scene.save_preflight`, `scene.settings`,
+  `scene.source_status`, `scene.summary`, `scene.validate`, `text.fonts`, `tool.describe`,
+  `vector.edit`, `vector.export_svg`, `vector.fill`, `vector.group.create`,
+  `vector.group.remove`, `vector.inspect`, `vector.opacity.inspect`,
+  `vector.opacity.profile.set`, `vector.opacity.set`, `vector.order.move`, `vector.select`,
+  `vector.structure`, `vector.text.create`, `vector.transform`
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
@@ -2330,6 +2333,9 @@ the adapter and the live editor bridge add the rest.
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`
+- `styles` toolset (5):
+  `palette.style.remap`, `palette.style.replace_type`, `palette.style.set_params`,
+  `palette.style_types`, `palette.texture_style.create`
 - `vector` toolset (2):
   `vector.shape.add`, `vector.stroke.edit`
 - Adapter:

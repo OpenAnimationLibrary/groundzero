@@ -63,8 +63,6 @@ const Kind* kindOfName(const QString& name);
 /// Whether a tool can create or change styles of this kind: admitted, and
 /// procedural (not solid, texture or gradient).
 bool isProcedural(const Kind& kind);
-/// The names of the kinds palette.create_style takes.
-QStringList creatableKindNames();
 
 /// The type fields palette.inspect reports for one style: kind, type
 /// {tag, admission}, params, colors, paged, removed and texture (the file of a

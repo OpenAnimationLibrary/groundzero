@@ -174,6 +174,10 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"vector",
        "Vector artwork: regions and fills, gap tolerance, shapes, stroke "
        "split and join, art roles and stroke copy between drawings."},
+      {"styles",
+       "Palette styles beyond solid colors: the style class catalog, "
+       "procedural and texture styles, class replacement and remap, and "
+       "style animation keys."},
       {"fx-graph",
        "FX schematic structure: groups, group names and node placement."},
       {"delivery",
@@ -316,7 +320,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(fxRecipeOperations(), executeFx, "fx-finishing");
   add(fxGraphOperations(), executeFx, "fx-graph");
   add(drawingOperations(), executeDrawing, "core");
-  add(paletteTypeOperations(), executePaletteTypes, "core");
+  add(paletteTypeOperations(), executePaletteTypes, "styles");
   add(vectorToolsetOperations(), executeDrawing, "vector");
   add(svgExportOperations(), executeSvgExport, "core");
   add(intakeOperations(), executeIntake, "intake");

@@ -1264,27 +1264,27 @@
   },
   "palette.style.remap": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "styles",
    "writes": true
   },
   "palette.style.replace_type": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "styles",
    "writes": true
   },
   "palette.style.set_params": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "styles",
    "writes": true
   },
   "palette.style_types": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "styles",
    "writes": false
   },
   "palette.texture_style.create": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "styles",
    "writes": true
   },
   "palette.update_style": {
