@@ -788,6 +788,7 @@ QJsonArray studioWriteOperations() {
   return {
       sharedDescriptor(
           "shared.consumers",
+          "List known consumers of a studio palette or Library item id. "
           "List known consumers of a studio palette id or Library item id: "
           "open worker documents plus a bounded byte scan of the shared "
           "roots, workspace and input roots. Always partial: unopened scenes "
@@ -795,6 +796,7 @@ QJsonArray studioWriteOperations() {
           {{"target", consumerTarget()}}, {"target"}),
       operation(
           "studio_palette.publish",
+          "Publish a level palette as a new studio palette file. "
           "Publish a level palette as a new studio palette file with a "
           "new palette id; every style becomes a source style of that "
           "id. Never overwrites; the document is read, not changed.",
@@ -802,6 +804,7 @@ QJsonArray studioWriteOperations() {
           {"document_id", "level_id", "root", "folder", "name", "on_collision"},
           true),
       operation("studio_palette.import",
+                "Import a .tpl or .pli palette as a new studio palette file. "
                 "Import a .tpl palette or a vector .pli level's palette from "
                 "the workspace or an input root as a new studio palette with "
                 "a new id and every style rebound to it. Solid styles only; "
@@ -810,6 +813,7 @@ QJsonArray studioWriteOperations() {
                 {"source_path", "root", "folder", "name", "on_collision"},
                 true),
       operation("studio_palette.folder.create",
+                "Create one studio palette folder. "
                 "Create one studio-palette folder. An existing folder of the "
                 "same name is a no-op; a file or case-folded twin is refused.",
                 folder, {"root", "parent", "name"}, true)};

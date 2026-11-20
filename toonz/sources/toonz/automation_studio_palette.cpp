@@ -583,7 +583,7 @@ QJsonArray studioPaletteOperations() {
   return {
       sharedDescriptor(
           "studio_palette.list",
-          "List one studio-palette folder: subfolders first, then .tpl "
+          "List one studio palette folder. Subfolders come first, then .tpl "
           "palettes, each with its native palette id when readable. Bounded "
           "and paged; never imports anything.",
           {{"root", rootSchema()},
@@ -594,7 +594,8 @@ QJsonArray studioPaletteOperations() {
           {"root", "folder"}),
       sharedDescriptor(
           "studio_palette.inspect",
-          "Read one studio palette: identity, file revision, lock/read-only "
+          "Read one studio palette. It reports identity, file revision, "
+          "lock/read-only "
           "state, pages and a page of styles with link metadata. Parses a "
           "private copy of the hashed bytes.",
           {{"root", rootSchema()},
@@ -605,8 +606,8 @@ QJsonArray studioPaletteOperations() {
           {"root", "path"}),
       sharedDescriptor(
           "studio_palette.find",
-          "Locate every .tpl whose native palette id equals palette_id under "
-          "the configured palette roots. Reports duplicates and scan "
+          "Find the .tpl files of a palette id. Searches "
+          "the configured palette roots and reports duplicates and scan "
           "completeness; writes no path cache.",
           {{"palette_id", QJsonObject{{"type", "string"},
                                       {"minLength", 1},

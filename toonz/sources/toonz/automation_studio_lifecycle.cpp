@@ -254,6 +254,26 @@ QJsonObject requireOwnStyle(const QJsonObject& summary, int id,
   return style;
 }
 
+bool channel(const QJsonValue& value, int maximum) {
+  return value.isDouble() && value.toDouble() == value.toInt() &&
+         value.toInt() >= 0 && value.toInt() <= maximum;
+}
+
+// One {style_id, color: {r, g, b}} entry, checked as the write's schema does.
+QJsonObject colorEntry(const QJsonValue& value) {
+  const QJsonObject entry = value.toObject();
+  const QJsonObject rgb   = entry.value("color").toObject();
+  const bool shaped =
+      entry.size() == 2 && rgb.size() == 3 &&
+      channel(entry.value("style_id"), 4095) &&
+      entry.value("style_id").toInt() >= 1 && channel(rgb.value("r"), 255) &&
+      channel(rgb.value("g"), 255) && channel(rgb.value("b"), 255);
+  if (!shaped)
+    throw Error("invalid_params",
+                "Each color is {style_id 1-4095, color {r, g, b} 0-255}.");
+  return entry;
+}
+
 // studio_palette.reference_colors.apply on the studio file itself.
 Plan colorsPlan(Context& context, const QJsonObject& request) {
   Plan plan;
@@ -274,7 +294,7 @@ Plan colorsPlan(Context& context, const QJsonObject& request) {
       rebuildStudioPalette(summary, plan.path.section('/', -1).chopped(4));
   QSet<int> seen;
   for (const QJsonValue& value : request.value("colors").toArray()) {
-    const QJsonObject entry = value.toObject();
+    const QJsonObject entry = colorEntry(value);
     const int style         = entry.value("style_id").toInt(-1);
     if (seen.contains(style))
       throw Error("invalid_params", "A style id is listed twice.",
@@ -790,6 +810,12 @@ QJsonObject requestSchema(const Shapes& shapes) {
        {&shapes.update, &shapes.colors, &shapes.move, &shapes.remove})
     for (auto it = shape->begin(); it != shape->end(); ++it)
       properties.insert(it.key(), it.value());
+  // The colors of reference_colors.apply are checked by the plan builder.
+  properties.insert("colors",
+                    QJsonObject{{"type", "array"},
+                                {"minItems", 1},
+                                {"maxItems", 1024},
+                                {"items", QJsonObject{{"type", "object"}}}});
   // update names the document revision, move the file or tree revision.
   properties.insert("expected_revision", stringSchema(1, 128));
   return {{"type", "object"},
@@ -817,32 +843,38 @@ QJsonArray studioLifecycleOperations() {
   return {
       sharedDescriptor(
           "studio_palette.preview",
-          "Plan an in-place studio palette write without changing anything: "
+          "Plan an in-place studio palette write; changes nothing. "
+          "The plan lists the "
           "targets with current and planned revisions, recovery paths, style "
           "changes, known consumers and warnings, and the plan_digest the "
           "write takes.",
           {{"request", requestSchema(all)}}, {"request"}),
-      operation("studio_palette.update",
-                "Replace a studio palette with a level palette, keeping its "
-                "palette id and every style id; takes the plan_digest of a "
-                "preview. The previous bytes stay in recovery.",
-                writeShape(all.update), keysOf(writeShape(all.update)), true),
+      operation(
+          "studio_palette.update",
+          "Replace a studio palette with a level palette, keeping its id. "
+          "Every style id must remain; takes the plan_digest of a "
+          "preview. The previous bytes stay in recovery.",
+          writeShape(all.update), keysOf(writeShape(all.update)), true),
       operation("studio_palette.reference_colors.apply",
+                "Recolor a studio palette's own solid styles in place. "
                 "Set the RGB of the studio palette's own solid styles, keeping "
                 "ids and alpha; takes the plan_digest of a preview. The "
                 "previous bytes stay in recovery.",
                 writeShape(all.colors), keysOf(writeShape(all.colors)), true),
       operation("studio_palette.move",
+                "Move or rename a studio palette or folder within its root. "
                 "Move or rename a studio palette or folder within its root, "
                 "never over an existing name; ids are unchanged. Takes the "
                 "plan_digest of a preview.",
                 writeShape(all.move), keysOf(writeShape(all.move)), true),
       operation("studio_palette.delete",
+                "Move a studio palette into its root's recovery folder. "
                 "Move a studio palette into the root's recovery folder; known "
                 "consumers refuse it unless on_known_consumers is proceed. "
                 "Takes the plan_digest of a preview.",
                 writeShape(all.remove), keysOf(writeShape(all.remove)), true),
       operation("studio_palette.folder.delete",
+                "Remove an empty studio palette folder. "
                 "Remove an empty studio palette folder (only .DS_Store, "
                 "Thumbs.db or desktop.ini in it); never the root or Global "
                 "Palettes.",

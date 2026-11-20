@@ -928,12 +928,14 @@ QJsonArray paletteLinkOperations() {
   colors.insert("colors", boundedArray(referenceColor(), 1, 1024));
   return {
       operation("palette.links",
+                "Read each level style's studio-palette link and its source. "
                 "Read a level palette's studio-palette link state per style "
                 "and resolve each linked palette id (up to 16 per page) "
                 "against the palette roots. Paged; changes nothing.",
                 links, {"document_id", "expected_revision", "level_id"}),
       operation(
           "palette.studio.load",
+          "Merge or load a pinned studio palette into a level palette. "
           "Bring a pinned studio palette into a level palette: merge appends "
           "its styles and pages; replace assigns it by style id. link on (+) "
           "or off (-) binds every copied style to that palette id; none makes "
@@ -944,6 +946,7 @@ QJsonArray paletteLinkOperations() {
           true),
       operation(
           "palette.link.set",
+          "Switch level styles' studio-palette links on, off or none. "
           "Switch the studio-palette link of level styles: on (+, refreshed "
           "by the editor when it loads the level), off (-) or none (link "
           "names removed). Colors are untouched.",
@@ -953,6 +956,7 @@ QJsonArray paletteLinkOperations() {
           true),
       operation(
           "palette.link.update",
+          "Copy linked styles' colors from pinned studio palettes. "
           "Copy linked styles' colors from pinned studio palettes, as the "
           "editor does for on (+) links and, with include_off_links, for off "
           "links. Every linked palette id is pinned once. All or nothing.",
@@ -962,6 +966,7 @@ QJsonArray paletteLinkOperations() {
           true),
       operation(
           "palette.reference_colors.apply",
+          "Set the RGB of unlinked solid styles, keeping ids and alpha. "
           "Set the RGB of unlinked solid styles in one step, keeping each "
           "style's id and alpha; refuses locked or animated palettes and "
           "linked styles.",

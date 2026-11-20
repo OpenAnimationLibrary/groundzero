@@ -325,9 +325,8 @@ QJsonObject sharedRevisionSchema(const QString& prefix) {
 QJsonArray sharedOperations() {
   QJsonArray operations{sharedDescriptor(
       "shared.roots",
-      "List the shared studio-palette and Library roots this worker was "
-      "started with, their write grant and native layout. No other paths are "
-      "reachable.",
+      "List the shared roots this worker was started with. Each has its "
+      "write grant and native layout; no other paths are reachable.",
       {}, {})};
   for (const QJsonValue& value : studioPaletteOperations())
     operations.append(value);
