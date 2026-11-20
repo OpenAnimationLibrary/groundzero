@@ -369,8 +369,9 @@ void ToonzRasterBrush::Gesture::inputInvalidateRect(const TRectD& bounds) {
   m_state->owner.gestureInvalidate(bounds);
 }
 
-TTool* ToonzRasterBrush::Gesture::inputGetTool() {
-  return m_state->owner.gestureTool();
+void ToonzRasterBrush::Gesture::setAssistantSource(
+    const std::shared_ptr<const TModifierAssistants::Source>& source) {
+  m_state->modifierAssistants->source = source;
 }
 
 //-----------------------------------------------------------------------------

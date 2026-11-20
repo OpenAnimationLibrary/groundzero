@@ -69,7 +69,6 @@ public:
                       bool firstTrack) override;
   void gestureHover(const TPointD& position, const TInputState& state) override;
   void gestureInvalidate(const TRectD& bounds) override;
-  TTool* gestureTool() override { return this; }
 
   void draw() override;
 

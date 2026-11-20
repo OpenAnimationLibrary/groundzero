@@ -286,6 +286,8 @@ ToonzVectorBrushTool::ToonzVectorBrushTool(std::string name, int targetType)
     , m_presetsLoaded()
     , m_firstFrameRange(true)
     , m_propertyUpdating() {
+  m_gesture.setAssistantSource(
+      std::make_shared<TModifierAssistants::ToolSource>(this));
   bind(targetType);
 
   m_thickness.setNonLinearSlider();

@@ -816,6 +816,68 @@ TAssistant::calcPerspectiveStep(
 }
 
 
+namespace {
+
+// The assistants of one drawing: collects their guidelines at the positions
+// and draws them if a viewer is given. Returns true where the search ends at
+// the first assistant found.
+bool scanAssistantsOfImage(
+  const TMetaImage &metaImage,
+  const TAffine &imageToTrack,
+  const TPixelD &color,
+  const TPointD *positions,
+  int positionsCount,
+  TGuidelineList *outGuidelines,
+  bool findGuidelines,
+  bool enabledOnly,
+  TToolViewer *drawViewer,
+  bool markEnabled,
+  bool stopAtFirst,
+  bool &found )
+{
+  TMetaImage::Reader reader(metaImage);
+  for(TMetaObjectListCW::iterator i = reader->begin(); i != reader->end(); ++i) {
+    if (*i)
+    if (const TAssistant *assistant = (*i)->getHandler<TAssistant>())
+    if (!enabledOnly || assistant->getEnabled())
+    {
+      found = true;
+      if (stopAtFirst) return true;
+      if (findGuidelines)
+        for(int i = 0; i < positionsCount; ++i)
+          assistant->getGuidelines(positions[i], imageToTrack, color, *outGuidelines);
+      if (drawViewer) assistant->draw(drawViewer, assistant->getEnabled() && markEnabled);
+    }
+  } // for each meta object
+  return false;
+}
+
+} // namespace
+
+
+bool
+TAssistant::scanAssistants(
+  const TAssistantSourceList &sources,
+  const TPointD *positions,
+  int positionsCount,
+  TGuidelineList *outGuidelines,
+  bool enabledOnly )
+{
+  bool found = false;
+  bool findGuidelines = (positions && positionsCount > 0 && outGuidelines);
+  for(TAssistantSourceList::const_iterator i = sources.begin(); i != sources.end(); ++i)
+    if (i->image)
+    if (i->image->getType() == TImage::META)
+    if (const TMetaImage *metaImage = dynamic_cast<const TMetaImage*>(i->image.getPointer()))
+      if (scanAssistantsOfImage(
+            *metaImage, i->imageToTrack, TAssistantBase::colorBase, positions,
+            positionsCount, outGuidelines, findGuidelines, enabledOnly,
+            nullptr, false, !findGuidelines, found ))
+        return true;
+  return found;
+}
+
+
 bool
 TAssistant::scanAssistants(
   TTool *tool,
@@ -885,20 +947,11 @@ TAssistant::scanAssistants(
           tglMultMatrix(imageToTrack);
         }
 
-        TMetaImage::Reader reader(*metaImage);
-        for(TMetaObjectListCW::iterator i = reader->begin(); i != reader->end(); ++i) {
-          if (*i)
-          if (const TAssistant *assistant = (*i)->getHandler<TAssistant>())
-          if (!enabledOnly || assistant->getEnabled())
-          {
-            found = true;
-            if (!doSomething) return true;
-            if (findGuidelines)
-              for(int i = 0; i < positionsCount; ++i)
-                assistant->getGuidelines(positions[i], imageToTrack, color, *outGuidelines);
-            if (draw) assistant->draw(viewer, assistant->getEnabled() && markEnabled);
-          }
-        } // for each meta object
+        if (scanAssistantsOfImage(
+              *metaImage, imageToTrack, color, positions, positionsCount,
+              outGuidelines, findGuidelines, enabledOnly,
+              draw ? viewer : nullptr, markEnabled, !doSomething, found ))
+          return true;
         
         if (draw) {
           glPopMatrix();

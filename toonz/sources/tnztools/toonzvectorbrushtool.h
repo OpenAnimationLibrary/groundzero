@@ -70,7 +70,6 @@ public:
   void gesturePainted(const TRectD& changed, const TPointD& position) override;
   void gestureHover(const TPointD& position, const TInputState& state) override;
   void gestureInvalidate(const TRectD& bounds) override { invalidate(bounds); }
-  TTool* gestureTool() override { return this; }
 
   void draw() override;
 

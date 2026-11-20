@@ -403,8 +403,9 @@ void FullColorBrush::Gesture::inputInvalidateRect(const TRectD& bounds) {
   m_state->owner.gestureInvalidate(bounds);
 }
 
-TTool* FullColorBrush::Gesture::inputGetTool() {
-  return m_state->owner.gestureTool();
+void FullColorBrush::Gesture::setAssistantSource(
+    const std::shared_ptr<const TModifierAssistants::Source>& source) {
+  m_state->modifierAssistants->source = source;
 }
 
 //-----------------------------------------------------------------------------

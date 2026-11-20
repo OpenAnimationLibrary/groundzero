@@ -962,7 +962,10 @@ void VectorBrush::Gesture::inputInvalidateRect(const TRectD& bounds) {
   m_owner.gestureInvalidate(bounds);
 }
 
-TTool* VectorBrush::Gesture::inputGetTool() { return m_owner.gestureTool(); }
+void VectorBrush::Gesture::setAssistantSource(
+    const std::shared_ptr<const TModifierAssistants::Source>& source) {
+  m_modifierAssistants->source = source;
+}
 
 void VectorBrush::Gesture::inputPaintTracks(const TTrackList& tracks) {
   if (tracks.empty()) return;

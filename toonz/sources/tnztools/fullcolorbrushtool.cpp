@@ -162,6 +162,8 @@ FullColorBrushTool::FullColorBrushTool(std::string name)
     , m_firstTime(true)
     , m_strokeFrameId()
     , m_strokeLevel() {
+  m_gesture.setAssistantSource(
+      std::make_shared<TModifierAssistants::ToolSource>(this));
   bind(TTool::RasterImage | TTool::EmptyTarget);
   m_thickness.setNonLinearSlider();
 

@@ -756,6 +756,8 @@ ToonzRasterBrushTool::ToonzRasterBrushTool(std::string name, int targetType)
     , m_firstTime(true)
     , m_presetsLoaded(false)
     , m_notifier(0) {
+  m_gesture.setAssistantSource(
+      std::make_shared<TModifierAssistants::ToolSource>(this));
   bind(targetType);
 
   m_rasThickness.setNonLinearSlider();

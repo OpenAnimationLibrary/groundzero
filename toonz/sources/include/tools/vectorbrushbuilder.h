@@ -27,6 +27,7 @@
 
 #include <QString>
 
+#include <memory>
 #include <vector>
 
 #undef DVAPI
@@ -130,8 +131,6 @@ public:
   virtual void gestureHover(const TPointD& position, const TInputState& state) {
   }
   virtual void gestureInvalidate(const TRectD& bounds) {}
-  //! The tool the assistants and replicators are looked up through.
-  virtual TTool* gestureTool() { return nullptr; }
 };
 
 //! What the tool read from the viewer, the scene and its options when a
@@ -174,6 +173,11 @@ public:
   void setup(const GestureSetup& setup);
   //! Replaces the chain by the one of a straight line (Shift at the press).
   void useStraightLine();
+  //! Where the Assistants option finds its guidelines: the scene of a tool
+  //! (TModifierAssistants::ToolSource) or drawings given by the caller
+  //! (FixedSource). Without one no guideline is found.
+  void setAssistantSource(
+      const std::shared_ptr<const TModifierAssistants::Source>& source);
 
   //! The viewer pixel size the fit and Fluid Width use. setup() sets it; the
   //! tool also follows the viewer whenever it draws.
@@ -192,7 +196,6 @@ public:
   void inputSetBusy(bool busy) override;
   void inputPaintTracks(const TTrackList& tracks) override;
   void inputInvalidateRect(const TRectD& bounds) override;
-  TTool* inputGetTool() override;
 
 private:
   GestureOwner& m_owner;

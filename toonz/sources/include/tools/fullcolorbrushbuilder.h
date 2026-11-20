@@ -12,6 +12,7 @@
 #include "tpixel.h"
 #include "trasterimage.h"
 #include "tools/inputmanager.h"
+#include "tools/modifiers/modifierassistants.h"
 #include "toonz/mypaint.h"
 
 #include <QString>
@@ -92,8 +93,6 @@ public:
   virtual void gestureHover(const TPointD& position, const TInputState& state) {
   }
   virtual void gestureInvalidate(const TRectD& bounds) {}
-  //! The tool the assistants and replicators are looked up through.
-  virtual TTool* gestureTool() { return nullptr; }
 };
 
 //! What the tool read from its options when a stroke was about to start.
@@ -121,6 +120,11 @@ public:
   void setup(const GestureSetup& setup);
   //! Replaces the chain by the one of a straight line (Shift at the press).
   void useStraightLine();
+  //! Where the Assistants option finds its guidelines: the scene of a tool
+  //! (TModifierAssistants::ToolSource) or drawings given by the caller
+  //! (FixedSource). Without one no guideline is found.
+  void setAssistantSource(
+      const std::shared_ptr<const TModifierAssistants::Source>& source);
 
   //! Points are painted only while the gesture is active.
   bool active() const;
@@ -148,7 +152,6 @@ public:
   void inputPaintTrackPoint(const TTrackPoint& point, const TTrack& track,
                             bool firstTrack, bool preview) override;
   void inputInvalidateRect(const TRectD& bounds) override;
-  TTool* inputGetTool() override;
 
 private:
   struct State;
