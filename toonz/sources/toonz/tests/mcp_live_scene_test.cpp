@@ -299,6 +299,20 @@ QJsonObject firstOf(const QJsonObject& inspected, const char* section) {
   return inspected.value(section).toArray().at(0).toObject();
 }
 
+// A Blur whose value has no key: the scene's effects are listed in no fixed
+// order, and an earlier test may have keyed one.
+QString plainBlur(const QJsonObject& inspected) {
+  for (const QJsonValue& item : inspected.value("fx").toArray()) {
+    const QJsonObject effect = item.toObject();
+    if (effect.value("type") != "STD_blurFx") continue;
+    for (const QJsonValue& parameter : effect.value("parameters").toArray())
+      if (parameter.toObject().value("name") == "value" &&
+          !parameter.toObject().contains("keys"))
+        return effect.value("fx_id").toString();
+  }
+  throw std::runtime_error("The limit scene has no Blur with a plain value");
+}
+
 // One representative write of a live domain: its tool and, from a fresh
 // read and a round number that makes every call a change, its input.
 struct LimitWrite final {
@@ -371,8 +385,7 @@ std::vector<LimitWrite> limitWrites() {
        }},
       {"fx", "live.fx.parameter.set",
        [](const QJsonObject& inspected, int round) {
-         return QJsonObject{{"fx_id", memberId(inspected, "fx", "fx_id", "type",
-                                               "STD_blurFx")},
+         return QJsonObject{{"fx_id", plainBlur(inspected)},
                             {"parameter", "value"},
                             {"value", 5 + round}};
        }},
