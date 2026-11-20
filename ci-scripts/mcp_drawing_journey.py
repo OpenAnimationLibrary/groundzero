@@ -42,12 +42,14 @@ from pathlib import Path
 from typing import Any
 
 from mcp_brush_preset_cases import TOONZ_FIELDS, preset_file
+from mcp_drawing_journey_live import live_edits, live_journey
 from mcp_png import Pixel, decode_png
 from mcp_worker import SDK_CLIENT, Worker
 from run_harness_tests import annotation
 
-MODES = ("worker", "sdk")
+MODES = ("worker", "sdk", "live")
 DRAWING = {"number": 1, "suffix": ""}
+SKETCH = {"number": 2, "suffix": ""}
 SIZE, DPI, FRAMES = 128, 120, 12
 # 120 DPI over Stage::inch (53.333 units): 2.25 camera pixels per drawing unit, origin centred.
 UNIT = 2.25
@@ -382,7 +384,12 @@ def ellipse(center: tuple[float, float], radius_x: float, radius_y: float) -> di
 
 
 def outline(
-    session: Session, document: str, art: dict[str, Any], shape: dict, paint: int | None = None
+    session: Session,
+    document: str,
+    art: dict[str, Any],
+    shape: dict,
+    paint: int | None = None,
+    drawing: dict[str, Any] = DRAWING,
 ) -> int:
     """Add one closed Line Art outline in the linked ink; return its stroke index.
 
@@ -391,7 +398,7 @@ def outline(
     """
     request = {
         "level_id": art["level_id"],
-        "drawing_id": DRAWING,
+        "drawing_id": drawing,
         "sharing": "all_exposures",
         "shape": shape,
         "role": "line_art",
@@ -497,6 +504,21 @@ def draw_outlines(session: Session, document: str, art: dict[str, Any]) -> list[
     require(indices == [0, 1, 2, 3, 4], f"outline indices {indices}")
     draw_arm(session, document, art)
     return indices
+
+
+def draw_sketch(session: Session, document: str, art: dict[str, Any]) -> None:
+    """The character's second drawing, a pose sketch the live editor draws on: one rectangle."""
+    session.write(
+        "drawing.create", document, level_id=art["level_id"], drawing_id=SKETCH, format="vector"
+    )
+    rectangle = {
+        "kind": "rectangle",
+        "center": {"x": 0, "y": 0},
+        "width": 20,
+        "height": 14,
+        "rotation_degrees": 0,
+    }
+    outline(session, document, art, rectangle, drawing=SKETCH)
 
 
 def group_head(session: Session, document: str, art: dict[str, Any]) -> list[dict[str, Any]]:
@@ -885,10 +907,11 @@ def compose(session: Session, journey: Journey) -> tuple[str, dict[str, Any]]:
         step["proved"].append("studio styles Ink and Skin linked; palette.links reports both")
     with journey.step("draw outlines, fill the body around a hole, add text") as step:
         draw_outlines(session, document, art)
+        draw_sketch(session, document, art)
         paint_ring(session, document, art)
         text = write_text(session, document, art)
         step["proved"] += [
-            "five shape outlines and one vector brush stroke",
+            "five shape outlines and one vector brush stroke; a sketch drawing for the editor",
             "ring painted around an unpainted hole inside it (vector.regions)",
             f"text {text.get('stroke_count', '?')} strokes in {art['font']['family']}",
         ]
@@ -1114,9 +1137,38 @@ def run_mode(arguments: argparse.Namespace, mode: str) -> dict[str, Any]:
     for failure in journey.failures:
         annotation(f"Drawing journey ({mode})", failure)
     journey.report.update(
-        status="failed" if journey.failures else "passed", failures=journey.failures
+        status="failed" if journey.failures else "passed",
+        failures=journey.failures,
+        package=journey.facts.get("package"),
+        styles={key: journey.facts["art"][key] for key in ("ink", "skin")}
+        if "art" in journey.facts
+        else None,
     )
     return journey.report
+
+
+def run_live(arguments: argparse.Namespace, worker: dict[str, Any] | None) -> dict[str, Any]:
+    """Draw on the worker mode's saved scene in the live editor (mcp_drawing_journey_live)."""
+    output = arguments.output / "live"
+    output.mkdir()
+    report: dict[str, Any] = {"mode": "live", "proved": []}
+    paths = {
+        "executable": arguments.executable,
+        "node": arguments.node,
+        "adapter": arguments.adapter,
+    }
+    try:
+        require(bool(worker and worker.get("package")), "the worker mode saved no package")
+        assert worker is not None
+        styles = worker["styles"]
+        edits = live_edits(styles["ink"], styles["skin"], vector_brush(styles["ink"]))
+        report["proved"] = live_journey(paths, Path(worker["package"]), output, edits)
+        report["status"] = "passed"
+    except Exception as error:
+        report.update(status="failed", failures=[f"{type(error).__name__}: {error}"])
+        report["traceback"] = traceback.format_exc()
+        annotation("Drawing journey (live)", report["failures"][0])
+    return report
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -1150,7 +1202,10 @@ def main() -> int:
         "modes": {},
     }
     for mode in modes:
-        report["modes"][mode] = run_mode(arguments, mode)
+        if mode == "live":
+            report["modes"][mode] = run_live(arguments, report["modes"].get("worker"))
+        else:
+            report["modes"][mode] = run_mode(arguments, mode)
     passed = set(modes) == set(MODES) and all(
         item["status"] == "passed" for item in report["modes"].values()
     )
