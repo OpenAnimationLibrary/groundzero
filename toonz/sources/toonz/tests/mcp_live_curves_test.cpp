@@ -189,8 +189,10 @@ void editorDuplicateKeys() {
   data.setData(0, xCurve(), 45);
 }
 
+// In a linear segment: in a speed segment the editor's new key keeps linked
+// handles, which the detached tool clears (P-LS11 records it).
 void editorInsertBreakdown() {
-  require(KeyframeSetter::insertBreakdown(xCurve(), 24, 0.5),
+  require(KeyframeSetter::insertBreakdown(xCurve(), 5, 0.5),
           "The editor's breakdown was refused");
 }
 
@@ -217,7 +219,7 @@ std::vector<Case> cases() {
        editorDuplicateKeys,
        []() { xCurve()->deleteKeyframe(45); }},
       {"animation.insert_breakdown",
-       {{"frame", 24}, {"favour_percent", 50}},
+       {{"frame", 5}, {"favour_percent", 50}},
        editorInsertBreakdown}};
 }
 
@@ -515,6 +517,29 @@ void preferences() {
   probes["keyframe_setter_equal_by_preference"] = records;
 }
 
+// P-LS11: a breakdown in a speed segment, live and by the editor. The
+// detached split clears the new key's linked handles (rich controls are
+// written unlinked); KeyframeSetter::createKeyframe keeps the default.
+void speedSplitDifference() {
+  const QString live = digestOf(
+      [&]() {
+        liveWrite({"animation.insert_breakdown",
+                   {{"frame", 24}, {"favour_percent", 50}},
+                   nullptr});
+      },
+      nullptr);
+  const QString editor = digestOf(
+      []() { KeyframeSetter::insertBreakdown(xCurve(), 24, 0.5); }, nullptr);
+  bool editorLinked = false;
+  {
+    KeyframeSetter::insertBreakdown(xCurve(), 24, 0.5);
+    editorLinked = xCurve()->getKeyframe(indexAt(xCurve(), 24)).m_linkedHandles;
+    undoOnce();
+  }
+  probes["speed_split"] = QJsonObject{{"editor_equals_live", editor == live},
+                                      {"editor_key_linked", editorLinked}};
+}
+
 // P-LS11: LiveCurveUndo exactness over generated edits on the rich curve.
 void generatedEdits() {
   std::mt19937 random(11);
@@ -759,6 +784,7 @@ void runNativeLiveCurvesTests() {
   std::cout << "mcp-live-curves generated edits PASS" << std::endl;
   freshFixture();
   preferences();
+  speedSplitDifference();
   std::cout << "mcp-live-curves preferences PASS" << std::endl;
   for (const Case& edit : cases()) {
     threeWays(edit);
