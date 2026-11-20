@@ -1104,6 +1104,7 @@ TRasterP liftedPixels(const CopyEnds& ends, const PixelMask& mask,
                    "palette_mapping");
   TRasterCM32P lifted = indexed->clone();
   if (mode == "explicit") {
+    keys(mapping, {"mode", "map"});
     const auto map = explicitMap(mapping, styles, targetPalette);
     remapStyles(lifted, map);
     std::set<int> mapped;
@@ -1392,20 +1393,19 @@ QJsonObject copyRaster(Context& context, Document& document,
   return result;
 }
 
+// One object rather than a oneOf of the four modes keeps the listing small;
+// liftedPixels checks which fields each mode takes.
 QJsonObject paletteMappingSchema() {
   const QJsonObject entry =
       variant(QJsonObject{{"from", range(0, 4095)}, {"to", range(0, 4095)}},
               {"from", "to"});
-  return {{"oneOf",
-           QJsonArray{
-               variant(QJsonObject{{"mode", choice({"identity"})}}, {"mode"}),
-               variant(QJsonObject{{"mode", choice({"explicit"})},
-                                   {"map", boundedArray(entry, 1, 4096)}},
-                       {"mode", "map"}),
-               variant(QJsonObject{{"mode", choice({"flatten"})},
-                                   {"palette_frame", range(0, 999999)}},
-                       {"mode", "palette_frame"}),
-               variant(QJsonObject{{"mode", choice({"none"})}}, {"mode"})}}};
+  return {{"type", "object"},
+          {"additionalProperties", false},
+          {"properties", QJsonObject{{"mode", choice({"identity", "explicit",
+                                                      "flatten", "none"})},
+                                     {"map", boundedArray(entry, 1, 4096)},
+                                     {"palette_frame", range(0, 999999)}}},
+          {"required", QJsonArray{"mode"}}};
 }
 
 void rasterCopyCatalog(QJsonArray& tools) {
