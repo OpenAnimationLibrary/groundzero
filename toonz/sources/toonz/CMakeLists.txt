@@ -222,6 +222,7 @@ set(HEADERS
     automation_drawing_digest.h
     automation_drawing_inspection.h
     automation_meta.h
+    automation_meta_model.h
     automation_vector_groups.h
     automation_vector_opacity.h
     automation_vector_regions.h
@@ -355,6 +356,7 @@ set(SOURCES
     automation_drawing_digest.cpp
     automation_drawing_inspection.cpp
     automation_meta.cpp
+    automation_meta_model.cpp
     automation_drawing_renumber.cpp
     automation_palette.cpp
     automation_raster.cpp

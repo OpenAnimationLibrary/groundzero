@@ -2,9 +2,12 @@
 #include "automation_dispatch.h"
 #include "automation_drawing_digest.h"
 #include "automation_meta.h"
+#include "automation_meta_model.h"
 
 #include "tlevel_io.h"
 #include "tmetaimage.h"
+#include "toonz/toonzscene.h"
+#include "toonz/txshsimplelevel.h"
 
 #include <QDir>
 #include <QFile>
@@ -246,6 +249,184 @@ void metaRoundTripIsAFixedPoint(Context& context) {
           "The 17-digit number survived the tzm file");
 }
 
+QJsonObject request(Dispatcher& dispatcher, const QString& method,
+                    QJsonObject params, Document& document) {
+  static int operation = 0;
+  params.insert("document_id", document.id);
+  params.insert("expected_revision", document.revisionText());
+  if (method != "assistants.inspect")
+    params.insert("operation_id", "meta-op-" + QString::number(++operation));
+  return response(dispatcher, method, params);
+}
+
+QString errorCode(const QJsonObject& answer) {
+  return answer.value("error").toObject().value("code").toString();
+}
+
+struct MetaFixture final {
+  Document* document = nullptr;
+  QString level;
+  TXshSimpleLevel* native = nullptr;
+};
+
+QJsonObject one() { return {{"number", 1}, {"suffix", ""}}; }
+
+MetaFixture metaFixture(Context& context, Dispatcher& dispatcher) {
+  const QJsonObject created = result(dispatcher, "scene.create",
+                                     {{"name", "Meta tests"},
+                                      {"width_px", 32},
+                                      {"height_px", 32},
+                                      {"frame_rate", 24},
+                                      {"operation_id", "meta-scene"}});
+  MetaFixture fixture;
+  fixture.document = &context.document(created.value("document_id").toString());
+  const QJsonObject level =
+      request(dispatcher, "level.create",
+              {{"name", "Guides"}, {"format", "meta"}}, *fixture.document);
+  fixture.level = level.value("result").toObject().value("level_id").toString();
+  require(level.value("result").toObject().value("format") == "meta",
+          "level.create does not report format meta");
+  const QJsonObject drawing = request(
+      dispatcher, "drawing.create",
+      {{"level_id", fixture.level}, {"drawing_id", one()}, {"format", "meta"}},
+      *fixture.document);
+  require(drawing.value("result").toObject().value("object_count") == 0,
+          "drawing.create made a META drawing with objects: " +
+              QString::fromUtf8(QJsonDocument(drawing).toJson()));
+  fixture.native = fixture.document->level(fixture.level)->getSimpleLevel();
+  return fixture;
+}
+
+QJsonObject inspect(Dispatcher& dispatcher, const MetaFixture& fixture) {
+  const QJsonObject answer = request(
+      dispatcher, "assistants.inspect",
+      {{"level_id", fixture.level}, {"drawing_id", one()}}, *fixture.document);
+  require(answer.contains("result"),
+          "assistants.inspect failed: " +
+              QString::fromUtf8(QJsonDocument(answer).toJson()));
+  return answer.value("result").toObject();
+}
+
+QJsonObject edit(Dispatcher& dispatcher, const MetaFixture& fixture,
+                 const QJsonArray& operations) {
+  return request(dispatcher, "assistants.edit",
+                 {{"level_id", fixture.level},
+                  {"drawing_id", one()},
+                  {"sharing", "all_exposures"},
+                  {"coordinate_space", "drawing_native"},
+                  {"operations", operations}},
+                 *fixture.document);
+}
+
+QJsonObject addOp(const QString& type, const QJsonArray& points,
+                  const QJsonArray& properties = {}, int at = 0) {
+  return {{"op", "add"},     {"at_index", at},   {"type", type},
+          {"enabled", true}, {"points", points}, {"properties", properties}};
+}
+
+QJsonObject point(const QString& name, double x, double y) {
+  return {{"name", name}, {"x", x}, {"y", y}};
+}
+
+QJsonObject reference(const QJsonObject& view) {
+  return {{"index", view.value("index")},
+          {"object_digest", view.value("object_digest")}};
+}
+
+// Objects the worker did not write: an unregistered type, and a line
+// assistant whose magnetism is out of range (the editor's loader would drop
+// the frame). Both are kept, reported, moved and removed, never edited.
+void foreignObjectsArePreserved(Dispatcher& dispatcher,
+                                const MetaFixture& fixture) {
+  TMetaObjectP unknown(new TMetaObject("futureAssistantType"));
+  unknown->data()["anything"].setDouble(3);
+  TMetaObjectP wrong(new TMetaObject("assistantLine"));
+  wrong->data()["enabled"].setBool(true);
+  wrong->data()["magnetism"].setString("strong");
+  fixture.native->setFrame(TFrameId(1), Meta::drawingOf({unknown, wrong}));
+  const QJsonArray objects = inspect(dispatcher, fixture)["objects"].toArray();
+  const QJsonObject first  = objects[0].toObject();
+  const QJsonObject second = objects[1].toObject();
+  require(first["family"] == "unknown" && !first["editable"].toBool() &&
+              first["preserved_fields"] == 1,
+          "An unknown object is not reported as kept");
+  require(second["family"] == "assistant" && !second["editable"].toBool() &&
+              second["points"].toArray().isEmpty(),
+          "An invalid line assistant is reported as editable");
+  const QString revision = fixture.document->revisionText();
+  const QJsonObject update{{"op", "update"},
+                           {"object", reference(first)},
+                           {"enabled", false},
+                           {"points", QJsonArray{}},
+                           {"properties", QJsonArray{}}};
+  require(
+      errorCode(edit(dispatcher, fixture, {update})) == "unsupported_content" &&
+          fixture.document->revisionText() == revision,
+      "An unknown object was edited");
+  const QJsonObject moved =
+      edit(dispatcher, fixture,
+           {QJsonObject{
+               {"op", "move"}, {"object", reference(first)}, {"to_index", 1}}});
+  const QJsonArray after =
+      moved.value("result").toObject().value("objects").toArray();
+  require(after.size() == 2 &&
+              after[1].toObject()["object_digest"] == first["object_digest"],
+          "Moving an unknown object changed it or failed");
+  const QJsonObject removed =
+      edit(dispatcher, fixture,
+           {QJsonObject{{"op", "remove"},
+                        {"object", reference(after[0].toObject())}},
+            QJsonObject{{"op", "remove"},
+                        {"object", reference(after[1].toObject())}}});
+  require(
+      removed.value("result").toObject().value("objects").toArray().isEmpty(),
+      "Removing kept objects failed");
+}
+
+// Every object the worker writes is a fixed point of its own type's
+// normalization and of the file's digits, so it stays editable after save.
+void builtObjectsAreEditable() {
+  for (const Meta::TypeSpec& spec : Meta::typeSpecs()) {
+    if (!spec.creatable) continue;
+    const TMetaObjectP object = Meta::buildObject({{"type", spec.type}});
+    require(Meta::editable(*object), spec.type + " is built not editable");
+    const TMetaObjectP reloaded(
+        new TMetaObject(object->getTypeName(), object->data()));
+    require(Meta::objectDigest(*reloaded) == Meta::objectDigest(*object) &&
+                Meta::editable(*reloaded),
+            spec.type + " changes when it is loaded again");
+  }
+}
+
+// D-SR-25: the chain counts the copies replicators emit; a chain past 256
+// is refused, and inspection counts it as the editor does, skipping.
+void chainIsBounded(Dispatcher& dispatcher, const MetaFixture& fixture) {
+  const QJsonArray grid{point("center", 0, 0), point("a", 10, 0),
+                        point("b", 0, 10)};
+  const QJsonArray counts{QJsonObject{{"name", "countA"}, {"value", 16}},
+                          QJsonObject{{"name", "countB"}, {"value", 16}},
+                          QJsonObject{{"name", "countAInv"}, {"value", 0}},
+                          QJsonObject{{"name", "countBInv"}, {"value", 0}}};
+  const QJsonObject added =
+      edit(dispatcher, fixture, {addOp("replicatorGrid", grid, counts)});
+  require(added.value("result").toObject().value("chain_multiplier") == 256,
+          "A 16 by 16 grid does not emit 256 copies: " +
+              QString::fromUtf8(QJsonDocument(added).toJson()));
+  const QString revision    = fixture.document->revisionText();
+  const QJsonObject refused = edit(
+      dispatcher, fixture,
+      {addOp("replicatorMirror", {point("a", 0, 0), point("b", 0, 5)}, {}, 1)});
+  require(errorCode(refused) == "resource_limit" &&
+              fixture.document->revisionText() == revision,
+          "A chain past 256 copies was admitted");
+  const QJsonObject degenerate = edit(
+      dispatcher, fixture,
+      {addOp("replicatorMirror", {point("a", 1, 1), point("b", 1, 1)}, {}, 1)});
+  require(errorCode(degenerate) == "unsupported_geometry",
+          "A mirror with one point twice was admitted");
+}
+
+
 }  // namespace
 
 void runAutomationMetaTests(Context& context) {
@@ -254,6 +435,11 @@ void runAutomationMetaTests(Context& context) {
   tzmWriterReportsWriteFailure(context);
   metaDigestIsCanonical();
   metaRoundTripIsAFixedPoint(context);
+  builtObjectsAreEditable();
+  MetaFixture fixture = metaFixture(context, dispatcher);
+  foreignObjectsArePreserved(dispatcher, fixture);
+  chainIsBounded(dispatcher, fixture);
+  context.removeDocument(fixture.document->id);
 }
 
 }  // namespace GroundzeroAutomation

@@ -1,6 +1,6 @@
 """Keep the worker's META and raster editing code clear of the reserved brush work.
 
-w5-styles-raster reserved boundary: `automation_meta.cpp` and `automation_raster*.cpp` call
+w5-styles-raster reserved boundary: `automation_meta*.cpp` and `automation_raster*.cpp` call
 only toonzlib, tcore, trop and the per-object assistant functions. They include no tnztools
 brush, eraser, fill or selection tool header and never call the scene scans
 `scanReplicators` or `scanAssistants`, which need a TTool (reserved refactor N-B4).
@@ -22,7 +22,7 @@ FORBIDDEN = {
 
 def boundary_sources() -> list[Path]:
     """The worker sources the boundary covers."""
-    return sorted([SOURCES / "automation_meta.cpp", *SOURCES.glob("automation_raster*.cpp")])
+    return sorted([*SOURCES.glob("automation_meta*.cpp"), *SOURCES.glob("automation_raster*.cpp")])
 
 
 def violations(text: str) -> list[str]:

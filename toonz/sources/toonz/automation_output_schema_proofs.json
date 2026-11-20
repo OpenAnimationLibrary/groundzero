@@ -337,6 +337,55 @@
     "handler": "submitNeural",
     "read": []
   },
+  "assistants.edit": {
+    "handler": "editObjects",
+    "read": [
+      "chain_multiplier",
+      "changed",
+      "content_digest",
+      "editable",
+      "enabled",
+      "family",
+      "index",
+      "multiplier",
+      "name",
+      "object_digest",
+      "objects",
+      "points",
+      "preserved_fields",
+      "properties",
+      "type",
+      "value",
+      "x",
+      "y"
+    ]
+  },
+  "assistants.inspect": {
+    "handler": "inspectObjects",
+    "read": [
+      "chain_multiplier",
+      "content_digest",
+      "coordinate_space",
+      "editable",
+      "enabled",
+      "exposures",
+      "family",
+      "index",
+      "multiplier",
+      "name",
+      "object_count",
+      "object_digest",
+      "objects",
+      "points",
+      "preserved_fields",
+      "properties",
+      "sharing",
+      "type",
+      "value",
+      "x",
+      "y"
+    ]
+  },
   "assistants.types": {
     "handler": "listTypes",
     "read": [

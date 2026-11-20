@@ -346,6 +346,16 @@
    "toolset": "core",
    "writes": true
   },
+  "assistants.edit": {
+   "origin": "worker",
+   "toolset": "assistants",
+   "writes": true
+  },
+  "assistants.inspect": {
+   "origin": "worker",
+   "toolset": "assistants",
+   "writes": false
+  },
   "assistants.types": {
    "origin": "worker",
    "toolset": "assistants",
@@ -2263,7 +2273,9 @@
    "outcome": "List, create, inspect, edit and preview the assistant and replicator objects of META drawings as drawing content.",
    "classification": "exposed",
    "tools": [
-    "assistants.types"
+    "assistants.types",
+    "assistants.inspect",
+    "assistants.edit"
    ],
    "disposition": {
     "kind": "implemented"

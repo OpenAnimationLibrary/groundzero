@@ -139,7 +139,7 @@ QJsonObject usageRow(Document& document, const LevelUsageColumn& column) {
 
 // ------------------------------------------------------------ settings
 
-enum FormatBit { Vector = 1, ToonzRaster = 2, Rgba8 = 4 };
+enum FormatBit { Vector = 1, ToonzRaster = 2, Rgba8 = 4, Meta = 8 };
 
 struct SettingRule final {
   const char* name;
@@ -162,13 +162,14 @@ const std::vector<SettingRule>& settingRules() {
 int formatBit(const TXshSimpleLevel& level) {
   if (level.getType() == PLI_XSHLEVEL) return Vector;
   if (level.getType() == TZP_XSHLEVEL) return ToonzRaster;
+  if (level.getType() == META_XSHLEVEL) return Meta;
   return Rgba8;
 }
 
 QJsonValue settingValue(const TXshSimpleLevel& level, const QString& name) {
   const LevelProperties& properties = *level.getProperties();
   if (name == "dpi") {
-    if (level.getType() == PLI_XSHLEVEL) return QJsonValue();
+    if (formatBit(level) & (Vector | Meta)) return QJsonValue();
     return properties.getDpiPolicy() == LevelProperties::DP_CustomDpi
                ? properties.getDpi().x
                : properties.getImageDpi().x;
@@ -186,7 +187,7 @@ QString settingRefusal(bool readOnlyDocument, const TXshSimpleLevel& level,
   for (const SettingRule& rule : settingRules()) {
     if (name != rule.name) continue;
     if (!(rule.formats & formatBit(level)))
-      return rule.formats == 0 && level.getType() != PLI_XSHLEVEL
+      return rule.formats == 0 && !(formatBit(level) & (Vector | Meta))
                  ? "linear_raster_only"
                  : "not_applicable_to_format";
     if (readOnlyDocument) return "read_only_document";
