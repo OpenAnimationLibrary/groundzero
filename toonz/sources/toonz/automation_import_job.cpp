@@ -133,7 +133,8 @@ void convertLevels(ToonzScene& scene, const ImportPlan& plan) {
   std::set<TXshLevel*> styled;
   for (const ImportItem& item : itemsOf(plan, "style_not_admitted"))
     if (styled.insert(item.level).second)
-      admitImportStyles(item.level->getSimpleLevel()->getPalette());
+      admitImportStyles(item.level->getSimpleLevel()->getPalette(),
+                        item.level->getSimpleLevel()->getType() == PLI_XSHLEVEL);
   for (const ImportItem& item : itemsOf(plan, "library_origin")) {
     item.level->setLibraryProvenance(TXshLevel::LibraryProvenance());
     TXshSimpleLevel* simple = item.level->getSimpleLevel();

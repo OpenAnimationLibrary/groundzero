@@ -15,6 +15,9 @@
   ]
  },
  "non_tool_tokens": [
+  "brush_raster.txt",
+  "brush_toonzraster.txt",
+  "brush_vector.txt",
   "details.blockers",
   "details.cause",
   "details.cause_code",
@@ -442,6 +445,56 @@
    "toolset": "brushes",
    "writes": true
   },
+  "brush.preset.apply": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": true
+  },
+  "brush.preset.create": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": true
+  },
+  "brush.preset.delete": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": true
+  },
+  "brush.preset.import": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": true
+  },
+  "brush.preset.inspect": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": false
+  },
+  "brush.preset.list": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": false
+  },
+  "brush.preset.update": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": true
+  },
+  "brush.resource.import": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": true
+  },
+  "brush.resource.inspect": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": false
+  },
+  "brush.resource.list": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": false
+  },
   "brush.stroke": {
    "origin": "worker",
    "toolset": "brushes",
@@ -455,6 +508,11 @@
   "brush.stroke.raster": {
    "origin": "worker",
    "toolset": "brushes",
+   "writes": true
+  },
+  "brush.tip.import_abr": {
+   "origin": "worker",
+   "toolset": "brush-presets",
    "writes": true
   },
   "camera.create": {
@@ -1347,10 +1405,35 @@
    "toolset": "core",
    "writes": true
   },
+  "palette.gradient.set": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
   "palette.inspect": {
    "origin": "worker",
    "toolset": "core",
    "writes": false
+  },
+  "palette.keys.copy": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.keys.delete": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.keys.retime": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.keys.set": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
   },
   "palette.link.set": {
    "origin": "worker",
@@ -1410,6 +1493,36 @@
   "palette.style.move": {
    "origin": "worker",
    "toolset": "core",
+   "writes": true
+  },
+  "palette.style.remap": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.style.replace_type": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.style.sample": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": false
+  },
+  "palette.style.set_params": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.style_types": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": false
+  },
+  "palette.texture_style.create": {
+   "origin": "worker",
+   "toolset": "styles",
    "writes": true
   },
   "palette.update_style": {
@@ -1783,6 +1896,11 @@
    "writes": true
   },
   "vector.order.move": {
+   "origin": "worker",
+   "toolset": "vector",
+   "writes": true
+  },
+  "vector.region.isolate_style": {
    "origin": "worker",
    "toolset": "vector",
    "writes": true
@@ -3226,25 +3344,63 @@
    }
   },
   {
+   "id": "brush.presets_inspection",
+   "domain": "Vector drawing",
+   "outcome": "List and inspect the brush presets of a granted brush_presets root and the brush resources of the library root, read through the editor's own serializer, without changing them.",
+   "classification": "optional",
+   "tools": [
+    "brush.preset.inspect",
+    "brush.preset.list",
+    "brush.resource.inspect",
+    "brush.resource.list"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   },
+   "requires": "a granted brush_presets shared root"
+  },
+  {
+   "id": "brush.preset_writes",
+   "domain": "Vector drawing",
+   "outcome": "Create, update, delete, import and apply brush presets of a brush_presets root, written by the editor's own serializer with revision pins and recovery copies; applying one picks its palette style and returns its brush settings.",
+   "classification": "optional",
+   "tools": [
+    "brush.preset.apply",
+    "brush.preset.create",
+    "brush.preset.delete",
+    "brush.preset.import",
+    "brush.preset.update"
+   ],
+   "requires": "a brush_presets shared root granted with --shared-write",
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "brush.presets_and_resources",
    "domain": "Vector drawing",
-   "outcome": "Inspect, create, update, import and apply brush presets and brush resources in a granted shared root.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Import brush resources and ABR tips into a granted shared root.",
+   "classification": "optional",
+   "tools": [
+    "brush.resource.import",
+    "brush.tip.import_abr"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
-   }
+    "kind": "implemented"
+   },
+   "requires": "a library shared root granted with --shared-write"
   },
   {
    "id": "vector.gradient_styles",
    "domain": "Vector drawing",
-   "outcome": "Edit gradient styles and animate styles.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Edit linear and radial gradient styles and give one region its own copy of a shared style.",
+   "classification": "exposed",
+   "tools": [
+    "palette.gradient.set",
+    "vector.region.isolate_style"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
+    "kind": "implemented"
    }
   },
   {
@@ -3287,11 +3443,12 @@
   {
    "id": "palette.read",
    "domain": "Raster artwork and palettes",
-   "outcome": "Read a level palette's styles, animation keys, pages and membership.",
+   "outcome": "Read a level palette's styles, animation keys, pages and membership, and the style classes a palette can hold.",
    "classification": "exposed",
    "tools": [
     "palette.inspect",
-    "palette.pages"
+    "palette.pages",
+    "palette.style_types"
    ],
    "disposition": {
     "kind": "implemented"
@@ -3300,14 +3457,18 @@
   {
    "id": "palette.edit_styles",
    "domain": "Raster artwork and palettes",
-   "outcome": "Create, edit, rename, copy and move solid styles with stable identifiers.",
+   "outcome": "Create, edit, rename, copy and move styles with stable identifiers, set the parameters of procedural styles, replace a style's class, make texture styles from a PNG and merge, delete or remap styles with usage evidence.",
    "classification": "exposed",
    "tools": [
     "palette.create_style",
     "palette.update_style",
     "palette.rename_style",
     "palette.clone_style",
-    "palette.style.move"
+    "palette.style.move",
+    "palette.style.set_params",
+    "palette.style.replace_type",
+    "palette.texture_style.create",
+    "palette.style.remap"
    ],
    "disposition": {
     "kind": "implemented"
@@ -4244,6 +4405,22 @@
     "vector.group.remove",
     "vector.order.move",
     "vector.strokes.copy"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "palette.style_keys",
+   "domain": "Raster artwork and palettes",
+   "outcome": "Sample animated styles at any frame and set, delete, retime and copy their keys with named timing and color space, choosing the value a style keeps when its last key goes.",
+   "classification": "exposed",
+   "tools": [
+    "palette.style.sample",
+    "palette.keys.set",
+    "palette.keys.delete",
+    "palette.keys.retime",
+    "palette.keys.copy"
    ],
    "disposition": {
     "kind": "implemented"

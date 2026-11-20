@@ -1,6 +1,9 @@
 #include "automation_drawing_common.h"
 #include "automation_color_model.h"
 #include "automation_palette_links.h"
+#include "automation_palette_types.h"
+#include "automation_gradient.h"
+#include "automation_style_keys.h"
 
 #include "tcolorstyles.h"
 #include "tpalette.h"
@@ -18,6 +21,8 @@
 namespace GroundzeroAutomation {
 namespace DrawingCommon {
 
+QJsonObject styleJson(TPalette* palette, int id);
+
 namespace {
 
 TPixel32 styleColor(const QJsonObject& params) {
@@ -27,6 +32,8 @@ TPixel32 styleColor(const QJsonObject& params) {
   keys(value, {"r", "g", "b", "a"});
   return color(value, false);
 }
+
+}  // namespace
 
 QJsonObject styleJson(TPalette* palette, int id) {
   auto* style = palette->getStyle(id);
@@ -39,22 +46,30 @@ QJsonObject styleJson(TPalette* palette, int id) {
     keyframes.append(entry.first);
     QJsonObject key{
         {"frame", entry.first},
-        {"timing", static_cast<int>(entry.second.interpolation.timing)},
-        {"color_space", static_cast<int>(entry.second.interpolation.space)}};
+        {"value", StyleKeys::styleValue(*entry.second.style)},
+        {"timing", StyleKeys::timingName(entry.second.interpolation.timing)},
+        {"color_space",
+         StyleKeys::spaceName(entry.second.interpolation.space)}};
     if (entry.second.style->hasMainColor())
       key.insert("color", colorJson(entry.second.style->getMainColor()));
     animation.append(key);
   }
-  QJsonObject result{{"style_id", id},
-                     {"name", QString::fromStdWString(style->getName())},
-                     {"native_tag", style->getTagId()},
-                     {"keyframes", keyframes},
-                     {"animation", animation},
-                     {"editable", typeid(*style) == typeid(TSolidColorStyle)}};
+  QJsonObject result{
+      {"style_id", id},
+      {"name", QString::fromStdWString(style->getName())},
+      {"native_tag", style->getTagId()},
+      {"keyframes", keyframes},
+      {"animation", animation},
+      {"animated", !keys.empty()},
+      {"static_value",
+       keys.empty() ? QJsonValue(StyleKeys::styleValue(*style)) : QJsonValue()},
+      {"editable", typeid(*style) == typeid(TSolidColorStyle)}};
   if (style->hasMainColor())
     result.insert("color", colorJson(style->getMainColor()));
   return result;
 }
+
+namespace {
 
 QJsonObject inspectPalette(Context&, Document& document,
                            const QJsonObject& params) {
@@ -64,7 +79,13 @@ QJsonObject inspectPalette(Context&, Document& document,
   const int total  = palette->getStyleCount();
   const int end    = std::min(offset + limit, total);
   QJsonArray styles;
-  for (int id = offset; id < end; ++id) styles.append(styleJson(palette, id));
+  for (int id = offset; id < end; ++id) {
+    auto style = styleJson(palette, id);
+    const auto types = PaletteTypes::inspectFields(palette, id, document.scene.get());
+    for (auto it = types.begin(); it != types.end(); ++it)
+      style.insert(it.key(), it.value());
+    styles.append(style);
+  }
   return {{"styles", styles},
           {"total", total},
           {"next_offset", end < total ? QJsonValue(end) : QJsonValue()},
@@ -89,14 +110,23 @@ QJsonObject createStyle(Context& context, Document& document,
   auto* palette      = paletteFor(level, true);
   const auto rgba    = styleColor(params);
   const QString name = styleName(params);
+  if (params.value("kind").toString("solid") != "solid")
+    return PaletteTypes::createProcedural(context, document, params, name,
+                                          rgba);
+  if (params.contains("params") || params.contains("colors"))
+    invalid("A solid style takes color only; name a kind to set parameters");
   if (palette->getStyleCount() >= kMaxStyles)
     throw Error("resource_limit", "Palette already contains 4096 styles");
   requireAssetGrowth(*document.scene, AutomationStyleBytes);
   std::unique_ptr<TColorStyle> style(new TSolidColorStyle(rgba));
   style->setName(name.toStdWString());
+  const int pageIndex =
+      palette->getPageCount() && params.contains("page_index")
+          ? integer(params, "page_index", 0, palette->getPageCount() - 1)
+          : 0;
   context.markMutationStarted();
   const int id = palette->addStyle(style.release());
-  auto* page   = palette->getPageCount() ? palette->getPage(0)
+  auto* page   = palette->getPageCount() ? palette->getPage(pageIndex)
                                          : palette->addPage(L"Colors");
   page->addStyle(id);
   palette->setDirtyFlag(true);
@@ -121,6 +151,18 @@ TColorStyle* solidEditableStyle(TPalette* palette, int id) {
   if (typeid(*style) != typeid(TSolidColorStyle))
     throw Error("unsupported_style",
                 "Only native solid color styles can be edited");
+  return style;
+}
+
+// A style rename and clone admit: solid, or a linear or radial gradient
+// (drawing-tools G2).
+TColorStyle* copyableStyle(TPalette* palette, int id) {
+  if (id == 0) invalid("The transparent style at index zero cannot be changed");
+  auto* style = palette->getStyle(id);
+  if (typeid(*style) != typeid(TSolidColorStyle) &&
+      !Gradients::isGradient(*style))
+    throw Error("unsupported_style",
+                "Only solid and gradient styles can be renamed or cloned");
   return style;
 }
 
@@ -230,6 +272,8 @@ QJsonObject inspectPages(Context&, Document& document,
   return pagesJson(paletteFor(simpleLevel(document, params)));
 }
 
+}  // namespace
+
 void publishPalette(Context& context, TXshSimpleLevel* level,
                     const TPaletteP& palette) {
   std::vector<TImageP> drawings;
@@ -242,6 +286,8 @@ void publishPalette(Context& context, TXshSimpleLevel* level,
   palette->setDirtyFlag(true);
   level->setDirtyFlag(true);
 }
+
+namespace {
 
 QJsonObject createPage(Context& context, Document& document,
                        const QJsonObject& params) {
@@ -346,7 +392,7 @@ QJsonObject renameStyle(Context& context, Document& document,
   auto* level        = simpleLevel(document, params);
   auto* original     = paletteFor(level, true);
   const int id       = styleId(params, original);
-  const auto* source = solidEditableStyle(original, id);
+  const auto* source = copyableStyle(original, id);
   const auto name    = styleName(params).toStdWString();
   if (!source->getGlobalName().empty() && !name.empty() && name[0] == L'@')
     throw Error("unsupported_style",
@@ -370,7 +416,7 @@ QJsonObject cloneStyle(Context& context, Document& document,
   auto* level        = simpleLevel(document, params);
   auto* original     = paletteFor(level, true);
   const int sourceId = styleId(params, original);
-  const auto* source = solidEditableStyle(original, sourceId);
+  const auto* source = copyableStyle(original, sourceId);
   const auto name    = styleName(params).toStdWString();
   const int page =
       integer(params, "page_index", 0, original->getPageCount() - 1);
@@ -396,15 +442,27 @@ QJsonObject cloneStyle(Context& context, Document& document,
   return styleJson(palette.getPointer(), id);
 }
 
-void validateStyleProfile(const TColorStyle* style) {
-  if (!style || typeid(*style) != typeid(TSolidColorStyle))
-    throw Error("unsupported_style",
-                "Persistence admits only native solid styles");
-  validateStyleLinkProfile(*style);
+void validateStyleProfile(const TColorStyle* style, bool vectorPalette,
+                          int id) {
+  const QString problem = PaletteTypes::admissionProblem(style, vectorPalette);
+  // A linked style is admitted on the palette-link rules instead: a solid
+  // style whose link names hold.
+  if (problem.isEmpty() ||
+      (problem == "linked" && typeid(*style) == typeid(TSolidColorStyle))) {
+    validateStyleLinkProfile(*style);
+    return;
+  }
+  throw Error("unsupported_style",
+              "Persistence admits only styles of the styles-v1 profile, "
+              "linked ones solid, with parameters inside their ranges: "
+              "style " +
+                  QString::number(id) + " is refused (" + problem + ")",
+              {{"style_id", id}, {"reason", problem}});
 }
 
 void validateAnimatedStyleProfile(TPalette* palette, int id, int maximumFrame) {
-  validateStyleProfile(palette->getStyle(id));
+  const bool vectorPalette = maximumFrame == kMaxVectorFrame;
+  validateStyleProfile(palette->getStyle(id), vectorPalette, id);
   if (palette->getKeyframeCount(id) > 4096)
     throw Error("resource_limit", "A style has more than 4096 keyframes");
   const auto keys = palette->getStyleAnimation(id);
@@ -412,7 +470,10 @@ void validateAnimatedStyleProfile(TPalette* palette, int id, int maximumFrame) {
     if (key.first < 0 || key.first > maximumFrame)
       throw Error("unsupported_palette",
                   "A palette keyframe exceeds its native level format range");
-    validateStyleProfile(key.second.style.getPointer());
+    validateStyleProfile(key.second.style.getPointer(), vectorPalette, id);
+    if (key.second.style->getTagId() != palette->getStyle(id)->getTagId())
+      throw Error("unsupported_style",
+                  "A style's keys must all be of the style's class");
   }
 }
 
@@ -443,9 +504,12 @@ void validatePalettePages(TPalette* palette, bool vectorPalette) {
                   "A palette page name cannot be preserved natively");
     validatePageStyles(palette, page, seen);
   }
-  if (int(seen.size()) != palette->getStyleCount())
-    throw Error("unsupported_palette",
-                "Unpaged styles are outside the persistence profile");
+  for (int id = 0; id < palette->getStyleCount(); ++id)
+    if (!seen.count(id) && (!PaletteTypes::isTombstone(*palette->getStyle(id)) ||
+                            palette->getKeyframeCount(id) > 0))
+      throw Error("unsupported_palette",
+                  "Unpaged styles are outside the persistence profile unless "
+                  "palette.style.remap removed them");
 }
 
 }  // namespace
@@ -467,7 +531,9 @@ void paletteCatalog(QJsonArray& tools) {
   properties.insert("limit", range(1, 128));
   tools.append(
       operation("palette.inspect",
-                "Read level palette styles and zero-based animation keys",
+                "Read level palette styles with their class (kind, native tag, "
+                "admission), typed parameters and colors, page membership and "
+                "zero-based animation keys",
                 properties, {"document_id", "level_id"}));
   properties = target(false);
   properties.insert("color", rgbaSchema());
@@ -478,11 +544,18 @@ void paletteCatalog(QJsonArray& tools) {
                           {"pattern", "^[^|\\x00][^\\x00]*$"},
                           {"description",
                            "Unicode style name without NUL or a leading |"}});
-  tools.append(operation("palette.create_style",
-                         "Add a solid RGBA8 straight-alpha style to page zero",
-                         properties,
-                         {"document_id", "level_id", "color", "name"}, true));
+  const auto typed = PaletteTypes::createInputProperties();
+  for (auto it = typed.begin(); it != typed.end(); ++it)
+    properties.insert(it.key(), it.value());
+  tools.append(operation(
+      "palette.create_style",
+      "Add a style to a page (default page zero). The kind is solid by "
+      "default; a procedural kind of palette.style_types takes its "
+      "parameters and further colors in params and colors, with color as "
+      "its first color",
+      properties, {"document_id", "level_id", "color", "name"}, true));
   properties.remove("name");
+  for (const auto& key : typed.keys()) properties.remove(key);
   properties.insert("style_id", range(1, kMaxStyles - 1));
   auto keyframe = range(0, 999999);
   keyframe.insert("description",
@@ -546,12 +619,13 @@ void paletteStyleCatalog(QJsonArray& tools) {
                                         {"pattern", "^[^|\\x00][^\\x00]*$"}});
   tools.append(operation(
       "palette.rename_style",
-      "Rename a solid style and every animation key snapshot", properties,
-      {"document_id", "level_id", "style_id", "name"}, true));
+      "Rename a solid or gradient style and every animation key snapshot",
+      properties, {"document_id", "level_id", "style_id", "name"}, true));
   properties.insert("page_index", range(0, kMaxPages - 1));
   tools.append(operation(
       "palette.clone_style",
-      "Append an independent solid style with all animation keys to a page; "
+      "Append an independent solid or gradient style with all animation keys "
+      "to a page; "
       "existing style IDs and artwork references stay unchanged",
       properties, {"document_id", "level_id", "style_id", "name", "page_index"},
       true));

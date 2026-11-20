@@ -34,7 +34,7 @@ export interface WorkerOptions {
   domains: string[];
 }
 
-const SHARED_ROLES = new Set(["studio_palettes", "project_palettes", "library"]);
+const SHARED_ROLES = new Set(["studio_palettes", "project_palettes", "library", "brush_presets"]);
 const GRANT_CLASSES = new Set(["inspect", "draft", "file", "job"]);
 const TOOLSET_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const OUTPUT_ROOT_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -261,7 +261,7 @@ async function sharedRootGrants(values: LaunchArguments): Promise<Map<string, st
     if (!SHARED_ROLES.has(role)) {
       throw new Error(
         "--shared-root requires ROLE=ABSOLUTE_DIR with ROLE studio_palettes, " +
-          "project_palettes or library",
+          "project_palettes, library or brush_presets",
       );
     }
     if (roots.has(role)) throw new Error(`Specify --shared-root ${role} at most once`);

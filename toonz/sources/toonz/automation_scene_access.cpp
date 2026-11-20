@@ -1000,6 +1000,7 @@ const QSet<QString>& forwardedTools() {
                                       "assistants.inspect",
                                       "palette.inspect",
                                       "palette.pages",
+                                      "palette.style.sample",
                                       "fx.parameter.get",
                                       "animation.channels",
                                       "animation.keys",

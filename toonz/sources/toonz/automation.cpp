@@ -85,10 +85,13 @@
 #include "automation_lipsync.h"
 #include "automation_text.h"
 #include "automation_brush.h"
+#include "automation_palette_types.h"
 #include "automation_vector_opacity.h"
 #include "automation_vector_fill.h"
 #include "automation_vector_groups.h"
 #include "automation_vector_regions.h"
+#include "automation_style_keys.h"
+#include "automation_gradient.h"
 #include "automation_vector_geometry.h"
 #include "automation_drawing_digest.h"
 #include "tests/automation_animation_test.h"
@@ -228,7 +231,7 @@ void addSharedRoot(Options& options, const QString& value) {
   if (separator <= 0 || !sharedRootRoles().contains(role))
     throw Error("invalid_argument",
                 "--shared-root requires ROLE=DIR with ROLE studio_palettes, "
-                "project_palettes or library.");
+                "project_palettes, library or brush_presets.");
   if (options.sharedRoots.contains(role))
     throw Error("invalid_argument",
                 "Specify --shared-root at most once per role.");
@@ -827,10 +830,16 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationPngAlphaTests(context); }},
       {"AutomationVectorOpacityTests",
        [&context] { runAutomationVectorOpacityTests(context); }},
+      {"AutomationPaletteTypesTests",
+       [&context] { runAutomationPaletteTypesTests(context); }},
       {"AutomationDrawingDigestTests",
        [&context] { runAutomationDrawingDigestTests(context); }},
       {"AutomationVectorRegionsTests",
        [&context] { runAutomationVectorRegionsTests(context); }},
+      {"AutomationStyleKeyTests",
+       [&context] { runAutomationStyleKeyTests(context); }},
+      {"AutomationGradientTests",
+       [&context] { runAutomationGradientTests(context); }},
       {"AutomationVectorGeometryTests",
        [&context] { runAutomationVectorGeometryTests(context); }},
       {"AutomationVectorFillTests",

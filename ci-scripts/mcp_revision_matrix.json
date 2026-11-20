@@ -631,6 +631,105 @@
     }
    ]
   },
+  "pal_procedural": {
+   "extends": "vector_level",
+   "steps": [
+    {
+     "tool": "palette.create_style",
+     "args": {
+      "level_id": "$vlevel",
+      "name": "Fur",
+      "color": {
+       "r": 200,
+       "g": 30,
+       "b": 30,
+       "a": 255
+      },
+      "kind": "fur",
+      "params": [
+       {
+        "index": 0,
+        "native_name": "Angle",
+        "value": 40
+       }
+      ],
+      "colors": []
+     },
+     "save": {
+      "style": "style_id"
+     }
+    }
+   ]
+  },
+  "pal_usage": {
+   "extends": "vec",
+   "steps": [
+    {
+     "tool": "palette.create_style",
+     "args": {
+      "level_id": "$vlevel",
+      "name": "Red",
+      "color": {
+       "r": 200,
+       "g": 30,
+       "b": 30,
+       "a": 255
+      }
+     },
+     "save": {
+      "style": "style_id"
+     }
+    },
+    {
+     "tool": "palette.create_style",
+     "args": {
+      "level_id": "$vlevel",
+      "name": "Blue",
+      "color": {
+       "r": 30,
+       "g": 30,
+       "b": 200,
+       "a": 255
+      }
+     },
+     "save": {
+      "style2": "style_id"
+     }
+    },
+    {
+     "tool": "vector.fill",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "x": 0,
+      "y": 0,
+      "style_id": "$style",
+      "coordinate_space": "drawing_native",
+      "sharing": "all_exposures"
+     }
+    },
+    {
+     "tool": "drawing.analysis.submit",
+     "args": {
+      "level_id": "$vlevel",
+      "check": "style_usage"
+     },
+     "save": {
+      "job": "job_id"
+     }
+    },
+    {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "until_terminal": true
+    }
+   ]
+  },
   "pal_pages": {
    "extends": "pal_style",
    "steps": [
@@ -1456,6 +1555,103 @@
        "suffix": ""
       },
       "format": "vector"
+     }
+    }
+   ]
+  },
+  "pal_keyed": {
+   "extends": "pal_style",
+   "steps": [
+    {
+     "tool": "palette.keys.set",
+     "args": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "keys": [
+       {
+        "frame": 0,
+        "value": {
+         "kind": "solid",
+         "color": {
+          "r": 200,
+          "g": 30,
+          "b": 30,
+          "a": 255
+         }
+        },
+        "timing": "linear",
+        "color_space": "palette_rgb"
+       },
+       {
+        "frame": 10,
+        "value": {
+         "kind": "solid",
+         "color": {
+          "r": 30,
+          "g": 30,
+          "b": 200,
+          "a": 255
+         }
+        },
+        "timing": "linear",
+        "color_space": "palette_rgb"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "pal_keyed_pair": {
+   "extends": "pal_keyed",
+   "steps": [
+    {
+     "tool": "palette.create_style",
+     "args": {
+      "level_id": "$vlevel",
+      "name": "Blue",
+      "color": {
+       "r": 30,
+       "g": 30,
+       "b": 200,
+       "a": 255
+      }
+     },
+     "save": {
+      "style2": "style_id"
+     }
+    }
+   ]
+  },
+  "vec_filled_region": {
+   "extends": "vec_style",
+   "steps": [
+    {
+     "tool": "vector.fill",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "coordinate_space": "drawing_native",
+      "sharing": "all_exposures",
+      "x": 0,
+      "y": 0,
+      "style_id": "$style"
+     }
+    },
+    {
+     "tool": "vector.regions",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "query": "all"
+     },
+     "save": {
+      "region": "regions.0.region_id"
      }
     }
    ]
@@ -6967,6 +7163,265 @@
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
    }
   },
+  "palette.gradient.set": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "fixture": "vec_style",
+   "changes": "parameters and colors of a gradient style or key",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "unexercised": "No tool on this base creates a gradient style; palette.create_style kind linear_gradient arrives with the style types lane, and this entry gains its successful call then. The success path is proven by automation_gradient_test.",
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "param_policy": "native_roundtrip",
+      "max_param_error": 0.001,
+      "style_scope": "all_users_of_style",
+      "target": {
+       "kind": "static"
+      },
+      "colors": {
+       "main_color": {
+        "r": 10,
+        "g": 20,
+        "b": 200,
+        "a": 255
+       }
+      }
+     },
+     "code": "unsupported_style"
+    }
+   ]
+  },
+  "palette.keys.copy": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "fixture": "pal_keyed_pair",
+   "changes": "keys of the target style",
+   "success": {
+    "args": {
+     "source": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "frames": []
+     },
+     "target": {
+      "level_id": "$vlevel",
+      "style_id": "$style2"
+     },
+     "frame_offset": 2,
+     "mode": "merge_replace_conflicts"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "source": {
+       "level_id": "$vlevel",
+       "style_id": "$style",
+       "frames": []
+      },
+      "target": {
+       "level_id": "$vlevel",
+       "style_id": "$style"
+      },
+      "frame_offset": 0,
+      "mode": "replace_all"
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "palette.keys.copy: a copy that leaves the target's keys as they were keeps the revision."
+   }
+  },
+  "palette.keys.delete": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "fixture": "pal_keyed",
+   "changes": "keys of one style and, with the last key, its static value",
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "style_id": "$style",
+     "frames": [
+      10
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "frames": [
+       0,
+       10
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "missing_key",
+    "documented": "Repeating a deletion names a frame that is no longer a key: missing_key, nothing changes."
+   }
+  },
+  "palette.keys.retime": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "fixture": "pal_keyed",
+   "changes": "frames of keys of one style",
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "style_id": "$style",
+     "moves": [
+      {
+       "frame": 0,
+       "to_frame": 4
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "moves": [
+       {
+        "frame": 0,
+        "to_frame": 10
+       }
+      ]
+     },
+     "code": "already_exists"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$vlevel",
+     "style_id": "$style",
+     "moves": [
+      {
+       "frame": 4,
+       "to_frame": 4
+      }
+     ]
+    },
+    "documented": "palette.keys.retime: moves that keep every frame are a no-op."
+   }
+  },
+  "palette.keys.set": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "fixture": "pal_keyed",
+   "changes": "keys of one style",
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "style_id": "$style",
+     "keys": [
+      {
+       "frame": 0,
+       "timing": "slow_both"
+      },
+      {
+       "frame": 5,
+       "value": {
+        "kind": "solid",
+        "color": {
+         "r": 30,
+         "g": 200,
+         "b": 30,
+         "a": 255
+        }
+       },
+       "timing": "hold",
+       "color_space": "linear_light"
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "keys": [
+       {
+        "frame": 3,
+        "timing": "linear"
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "palette.keys.set: identical canonical keys are a no-op and keep the revision."
+   }
+  },
   "palette.update_style": {
    "group": "drawing",
    "kind": "document",
@@ -7014,6 +7469,205 @@
     "policy": "preserves",
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
    }
+  },
+  "palette.style.set_params": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_procedural",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "the parameters and colors of one procedural style",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "style_id": "$style",
+     "target": {
+      "kind": "static"
+     },
+     "params": [
+      {
+       "index": 1,
+       "native_name": "Size",
+       "value": 0.5
+      }
+     ],
+     "colors": []
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "target": {
+       "kind": "static"
+      },
+      "params": [
+       {
+        "index": 1,
+        "native_name": "Size",
+        "value": 7
+       }
+      ],
+      "colors": []
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "palette.style.replace_type": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_procedural",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "the class of one style",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "style_id": "$style",
+     "kind": "spray",
+     "params": [],
+     "colors": [],
+     "dry_run": false
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "kind": "fur",
+      "params": [],
+      "colors": [],
+      "dry_run": false
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "A repeat names the style's own class, which is refused (use palette.style.set_params); a dry run changes nothing and keeps the revision."
+  },
+  "palette.style.remap": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_usage",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "the styles of strokes and regions of a level",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "style_ids": [
+      "$style"
+     ],
+     "to_style_id": "$style2",
+     "remove_sources": false,
+     "usage_job_id": "$job",
+     "dry_run": false
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_ids": [
+       1
+      ],
+      "to_style_id": "$style2",
+      "remove_sources": false,
+      "usage_job_id": "$job",
+      "dry_run": false
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "A repeat quotes a usage job of an older revision and is refused as stale_analysis; a remap that moves nothing keeps the revision."
+  },
+  "palette.texture_style.create": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vec_empty",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "a texture style and the document's copy of its PNG",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "name": "Texture",
+     "page_index": 0,
+     "path": "${fixture}",
+     "color": {
+      "r": 255,
+      "g": 255,
+      "b": 255,
+      "a": 255
+     },
+     "params": []
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "name": "Texture",
+      "page_index": 0,
+      "path": "${inputs}/missing.png",
+      "color": {
+       "r": 255,
+       "g": 255,
+       "b": 255,
+       "a": 255
+      },
+      "params": []
+     },
+     "code": "io_error"
+    }
+   ],
+   "no_noop": "A repeat appends a second style: a texture style is a new style each time, so a repeat has no no-op meaning."
   },
   "project.create": {
    "group": "lifecycle",
@@ -8675,6 +9329,65 @@
     "documented": "The tool description says destinations within the range are no-ops; the README says exact no-ops preserve the revision."
    }
   },
+  "vector.region.isolate_style": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "fixture": "vec_filled_region",
+   "changes": "a new style and one region's style",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    },
+    {
+     "tool": "vector.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "region_id": "$region",
+     "name": "Red copy",
+     "page_index": 0,
+     "animation": "appearance_only"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "region_id": "$region",
+      "name": "Red copy",
+      "page_index": 99,
+      "animation": "appearance_only"
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "Every successful call adds a style: a repeat isolates the region again from its current style, so no call changes nothing."
+  },
   "vector.text.create": {
    "group": "drawing",
    "kind": "document",
@@ -10305,10 +11018,10 @@
      },
      "hook_policy": "follow_artwork",
      "dry_run": false,
-     "width": 32,
-     "height": 32
+     "width": 40,
+     "height": 40
     },
-    "documented": "Stated: the same size at the centre without offset changes nothing and keeps the revision."
+    "documented": "Stated: the level's current size at the centre without offset changes nothing and keeps the revision; the no-op runs after the success call made the level 40 by 40."
    }
   },
   "raster.area.clear": {
@@ -10803,6 +11516,205 @@
     }
    ],
    "no_noop": "the success path is not exercised here; a repeated repick is checked to keep the revision in mcp_color_model_cases.py"
+  },
+  "brush.preset.create": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "shared file",
+   "changes": "a preset file in the brush_presets shared root",
+   "bumps": "none; a preset file is shared, not document content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "root": "brush_presets",
+      "engine": "vector",
+      "expected_file_revision": "absent",
+      "name": "Matrix pen"
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "unexercised": "the success path needs a writable brush_presets shared root, which mcp_brush_preset_cases.py grants and drives"
+  },
+  "brush.preset.update": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "shared file",
+   "changes": "a preset file in the brush_presets shared root",
+   "bumps": "none; a preset file is shared, not document content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "root": "brush_presets",
+      "engine": "vector",
+      "expected_file_revision": "absent",
+      "name": "Matrix pen",
+      "record_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "unexercised": "the success path needs a writable brush_presets shared root, which mcp_brush_preset_cases.py grants and drives"
+  },
+  "brush.preset.delete": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "shared file",
+   "changes": "a preset file in the brush_presets shared root",
+   "bumps": "none; a preset file is shared, not document content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "root": "brush_presets",
+      "engine": "vector",
+      "expected_file_revision": "absent",
+      "name": "Matrix pen",
+      "record_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "unexercised": "the success path needs a writable brush_presets shared root, which mcp_brush_preset_cases.py grants and drives"
+  },
+  "brush.preset.import": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "shared file",
+   "changes": "a preset file in the brush_presets shared root",
+   "bumps": "none; a preset file is shared, not document content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "root": "brush_presets",
+      "engine": "vector",
+      "expected_file_revision": "absent",
+      "path": "${inputs}/presets.txt"
+     },
+     "code": [
+      "root_unavailable",
+      "asset_unavailable"
+     ]
+    }
+   ],
+   "unexercised": "the success path needs a writable brush_presets shared root, which mcp_brush_preset_cases.py grants and drives"
+  },
+  "brush.preset.apply": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vector_level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "one palette style",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "root": "brush_presets",
+      "engine": "vector",
+      "name": "Absent",
+      "record_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "target": {
+       "kind": "match_existing",
+       "on_no_match": "fail"
+      }
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "unexercised": "the success path needs a brush_presets shared root, which mcp_brush_preset_cases.py grants and drives"
+  },
+  "brush.resource.import": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "shared file",
+   "changes": "a new file in the library shared root",
+   "bumps": "none; a resource is shared, not document content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "root": "library",
+      "kind": "mypaint_brush",
+      "path": "${inputs}/pen.myb"
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "unexercised": "the success path needs a library root granted with --shared-write, which mcp_brush_preset_cases.py grants and drives"
+  },
+  "brush.tip.import_abr": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "shared file",
+   "changes": "a new file in the library shared root",
+   "bumps": "none; a resource is shared, not document content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "root": "library",
+      "path": "${inputs}/tips.abr"
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "unexercised": "the success path needs a library root granted with --shared-write, which mcp_brush_preset_cases.py grants and drives"
   }
  },
  "known_violations": []

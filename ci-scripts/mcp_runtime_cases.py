@@ -132,16 +132,32 @@ def _require_worker_identity(case: NativeAcceptance, report: dict[str, Any]) -> 
     case.assertEqual(report["platform"], capabilities["platform"])
 
 
+def _enabled_toolsets(case: NativeAcceptance) -> set[str]:
+    """The toolsets this session lists: every one for the worker, the enabled ones in the SDK."""
+    if not case.through_sdk:
+        return {entry["name"] for entry in case.success("runtime.inspect", {})["toolsets"]}
+    listed = case.success("toolsets.list", {})["toolsets"]
+    return {row["name"] for row in listed if row["enabled"]} | {"core"}
+
+
 def _require_toolsets(case: NativeAcceptance, report: dict[str, Any]) -> None:
     toolsets = {entry["name"]: entry["state"] for entry in report["toolsets"]}
     case.assertIn("core", toolsets)
     case.assertEqual(toolsets["core"]["activation"], {"kind": "always", "name": None})
+    enabled = _enabled_toolsets(case)
     for name, state in toolsets.items():
-        _require_state(case, state, configured=True, usable=True)
+        if name in enabled:
+            _require_state(case, state, configured=True, usable=True)
+        else:
+            _require_state(case, state, configured=False, usable=False)
+            case.assertIn("toolset_disabled", state["reasons"])
         if name != "core":
             case.assertEqual(state["activation"], {"kind": "toolset", "name": name})
     if not case.through_sdk:
         return
+    case.success("toolsets.enable", {"names": ["audio"]})
+    states = {entry["name"]: entry["state"] for entry in _inspect(case, case.worker)["toolsets"]}
+    _require_state(case, states["audio"], configured=True, usable=True)
     case.success("toolsets.disable", {"names": ["audio"]})
     disabled = {entry["name"]: entry["state"] for entry in _inspect(case, case.worker)["toolsets"]}
     _require_state(case, disabled["audio"], configured=False, usable=False)

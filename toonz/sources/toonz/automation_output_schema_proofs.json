@@ -512,6 +512,158 @@
       "y"
     ]
   },
+  "brush.preset.apply": {
+    "handler": "applyPreset",
+    "read": [
+      "action",
+      "brush",
+      "defaults",
+      "level_id",
+      "style_id"
+    ]
+  },
+  "brush.preset.create": {
+    "handler": "createPreset",
+    "read": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "name",
+      "normalized",
+      "path",
+      "presets",
+      "record_digest",
+      "recovery_path",
+      "root",
+      "warning"
+    ]
+  },
+  "brush.preset.delete": {
+    "handler": "deletePreset",
+    "read": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "name",
+      "normalized",
+      "path",
+      "presets",
+      "record_digest",
+      "recovery_path",
+      "root",
+      "warning"
+    ]
+  },
+  "brush.preset.import": {
+    "handler": "importPresets",
+    "read": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "name",
+      "normalized",
+      "path",
+      "presets",
+      "record_digest",
+      "recovery_path",
+      "root",
+      "warning"
+    ]
+  },
+  "brush.preset.inspect": {
+    "handler": "inspectPreset",
+    "read": [
+      "brush_id",
+      "engine",
+      "file_revision",
+      "index",
+      "info_version",
+      "kind",
+      "name",
+      "occurrence",
+      "parameters",
+      "parse",
+      "path",
+      "present",
+      "record_digest",
+      "resources",
+      "status",
+      "style",
+      "tag",
+      "value"
+    ]
+  },
+  "brush.preset.list": {
+    "handler": "listPresets",
+    "read": [
+      "cause",
+      "engine",
+      "file_revision",
+      "files",
+      "name",
+      "next_offset",
+      "occurrence",
+      "parse",
+      "path",
+      "preset_count",
+      "presets",
+      "record_digest",
+      "root"
+    ]
+  },
+  "brush.preset.update": {
+    "handler": "updatePreset",
+    "read": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "name",
+      "normalized",
+      "path",
+      "presets",
+      "record_digest",
+      "recovery_path",
+      "root",
+      "warning"
+    ]
+  },
+  "brush.resource.import": {
+    "handler": "importResource",
+    "read": [
+      "file_revision",
+      "kind",
+      "path",
+      "root",
+      "summary"
+    ]
+  },
+  "brush.resource.inspect": {
+    "handler": "inspectResource",
+    "read": [
+      "engine",
+      "file_revision",
+      "kind",
+      "name",
+      "occurrence",
+      "path",
+      "root",
+      "summary",
+      "used_by",
+      "used_by_complete"
+    ]
+  },
+  "brush.resource.list": {
+    "handler": "listResources",
+    "read": [
+      "kind",
+      "next_offset",
+      "path",
+      "resources",
+      "root",
+      "size",
+      "total"
+    ]
+  },
   "brush.stroke": {
     "handler": "brushStroke",
     "read": [
@@ -620,6 +772,21 @@
       "y",
       "y0",
       "y1"
+    ]
+  },
+  "brush.tip.import_abr": {
+    "handler": "importAbr",
+    "read": [
+      "abr_version",
+      "computed_brushes_skipped",
+      "height",
+      "imported",
+      "path",
+      "root",
+      "samples_skipped",
+      "spacing",
+      "warnings",
+      "width"
     ]
   },
   "camera.create": {
@@ -2471,7 +2638,20 @@
   },
   "palette.clone_style": {
     "handler": "cloneStyle",
-    "read": []
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "x_percent",
+      "y_percent"
+    ]
   },
   "palette.color_model.inspect": {
     "handler": "inspect",
@@ -2491,11 +2671,172 @@
   },
   "palette.create_style": {
     "handler": "createStyle",
-    "read": []
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.gradient.set": {
+    "handler": "setGradient",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "center",
+      "color_space",
+      "frame",
+      "g",
+      "handles",
+      "head",
+      "inner",
+      "outer",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "suffix",
+      "tail",
+      "value",
+      "x",
+      "x_percent",
+      "y",
+      "y_percent"
+    ]
   },
   "palette.inspect": {
     "handler": "inspectPalette",
-    "read": []
+    "read": [
+      "a",
+      "admission",
+      "angle_deg",
+      "animated",
+      "animation",
+      "b",
+      "color",
+      "colors",
+      "editable",
+      "file_sha256",
+      "g",
+      "height",
+      "index",
+      "keyframes",
+      "kind",
+      "main_color",
+      "name",
+      "native_name",
+      "native_tag",
+      "paged",
+      "params",
+      "point_color",
+      "r",
+      "radius_percent",
+      "removed",
+      "size",
+      "smooth_percent",
+      "static_value",
+      "style_id",
+      "tag",
+      "texture",
+      "type",
+      "value",
+      "width",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.keys.copy": {
+    "handler": "copyKeys",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "frame",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "timing",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.keys.delete": {
+    "handler": "deleteKeys",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "frame",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "timing",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.keys.retime": {
+    "handler": "retimeKeys",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "frame",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "timing",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.keys.set": {
+    "handler": "setKeys",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "frame",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "timing",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
   },
   "palette.link.set": {
     "handler": "setLinks",
@@ -2575,7 +2916,20 @@
   },
   "palette.rename_style": {
     "handler": "renameStyle",
-    "read": []
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "x_percent",
+      "y_percent"
+    ]
   },
   "palette.studio.load": {
     "handler": "loadStudioPalette",
@@ -2588,9 +2942,114 @@
     "handler": "moveStyle",
     "read": []
   },
+  "palette.style.remap": {
+    "handler": "remapStyles",
+    "read": [
+      "affected",
+      "affected_total",
+      "changed",
+      "content_digest",
+      "drawing_id",
+      "dry_run",
+      "external_consumers",
+      "ink_pixels",
+      "losses",
+      "number",
+      "paint_pixels",
+      "palette_digest",
+      "plan_digest",
+      "regions",
+      "removed_style_ids",
+      "scope",
+      "strokes",
+      "suffix",
+      "usage_complete"
+    ]
+  },
+  "palette.style.replace_type": {
+    "handler": "replaceType",
+    "read": [
+      "a",
+      "b",
+      "g",
+      "native_name",
+      "r",
+      "value"
+    ]
+  },
+  "palette.style.sample": {
+    "handler": "sampleStyles",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "frame",
+      "from_frame",
+      "g",
+      "keyed",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "segment",
+      "size",
+      "smooth_percent",
+      "timing",
+      "to_frame",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.style.set_params": {
+    "handler": "setParams",
+    "read": [
+      "a",
+      "b",
+      "g",
+      "native_name",
+      "r",
+      "value"
+    ]
+  },
+  "palette.style_types": {
+    "handler": "styleTypes",
+    "read": [
+      "next_offset",
+      "profile",
+      "total",
+      "types",
+      "unregistered_tags_seen"
+    ]
+  },
+  "palette.texture_style.create": {
+    "handler": "createTextureStyle",
+    "read": [
+      "a",
+      "b",
+      "g",
+      "native_name",
+      "r",
+      "value"
+    ]
+  },
   "palette.update_style": {
     "handler": "updateStyle",
-    "read": []
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "x_percent",
+      "y_percent"
+    ]
   },
   "project.create": {
     "handler": "createProject",
@@ -3202,6 +3661,57 @@
       "after_depth",
       "before_depth",
       "restored"
+    ]
+  },
+  "vector.region.isolate_style": {
+    "handler": "isolateStyle",
+    "read": [
+      "a",
+      "after",
+      "angle_deg",
+      "b",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "color_space",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "g",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "r",
+      "radius_percent",
+      "region",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "size",
+      "smooth_percent",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "suffix",
+      "timing",
+      "unrequested",
+      "value",
+      "x",
+      "x0",
+      "x1",
+      "x_percent",
+      "y",
+      "y0",
+      "y1",
+      "y_percent"
     ]
   },
   "vector.regions": {

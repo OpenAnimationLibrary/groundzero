@@ -1,4 +1,5 @@
 #include "automation_brush.h"
+#include "automation_brush_preset.h"
 #include "automation_drawing.h"
 #include "automation_drawing_digest.h"
 #include "automation_vector_regions.h"
@@ -12,6 +13,7 @@
 #include "toonz/ttileset.h"
 #include "toonz/txshsimplelevel.h"
 #include "tools/assistant.h"
+#include "tools/brushpresetdata.h"
 #include "tools/replicator.h"
 #include "tools/toolutils.h"
 #include "tmetaimage.h"
@@ -19,6 +21,9 @@
 #include "tools/vectorbrushbuilder.h"
 #include "trop.h"
 #include "ttoonzimage.h"
+
+#include <QFile>
+#include <QTemporaryDir>
 
 #include <cmath>
 #include <functional>
@@ -782,6 +787,52 @@ void rangeStrokes(Context& context, Document& document) {
           "paint inside outside any region");
 }
 
+// The helper's preset summary: a file the editor wrote is lossless; a file
+// with two records of one name keeps both, and the editor would rewrite it.
+void presetSummaries(Context& context) {
+  QTemporaryDir folder(context.workspace() + "/presets-XXXXXX");
+  require(folder.isValid(), "no folder for the preset files");
+  Context helper(folder.path(), {});
+  const QString input = folder.filePath("input.txt");
+  {
+    VectorBrushPresetManager manager;
+    manager.load(TFilePath(input.toStdWString()));
+    VectorBrushData soft(L"Soft");
+    soft.m_min = 2, soft.m_max = 9;
+    manager.addPreset(soft);
+    manager.addPreset(VectorBrushData(L"Hard"));
+  }
+  QJsonObject summary = brushPresetSummary(helper, "vector");
+  require(summary.value("lossless").toBool() &&
+              !summary.value("damaged").toBool() &&
+              summary.value("records").toArray().size() == 2,
+          "the editor's own preset file is not read losslessly");
+  const QJsonObject soft = summary.value("records").toArray().at(1).toObject();
+  require(soft.value("name") == "Soft" &&
+              soft.value("parameters")
+                      .toObject()
+                      .value("size")
+                      .toObject()
+                      .value("max")
+                      .toDouble() == 9 &&
+              soft.value("record_digest").toString().startsWith("sha256:"),
+          "a preset record lost its parameters");
+  QFile file(input);
+  require(file.open(QIODevice::ReadOnly), "cannot read the preset file");
+  QByteArray bytes = file.readAll();
+  file.close();
+  const int first = bytes.indexOf("<brush>"), end = bytes.indexOf("</brush>");
+  const QByteArray record = bytes.mid(first, end + 8 - first);
+  bytes.insert(end + 8, "\n" + record);
+  require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(),
+          "cannot write the duplicated preset");
+  file.close();
+  summary = brushPresetSummary(helper, "vector");
+  require(summary.value("records").toArray().size() == 3 &&
+              !summary.value("lossless").toBool(),
+          "a duplicated name was dropped or the file called lossless");
+}
+
 }  // namespace
 
 void runAutomationBrushTests(Context& context) {
@@ -801,6 +852,7 @@ void runAutomationBrushTests(Context& context) {
   auto& ranged = context.addDocument(std::make_unique<ToonzScene>());
   rangeStrokes(context, ranged);
   context.removeDocument(ranged.id);
+  presetSummaries(context);
 }
 
 }  // namespace GroundzeroAutomation

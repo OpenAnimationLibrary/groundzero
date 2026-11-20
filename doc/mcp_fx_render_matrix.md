@@ -28,7 +28,7 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 57 | 0 | 5 | 0 | 62 | 0 | macOS-20261119-125254 |
+| macOS | incomplete | 57 | 0 | 5 | 0 | 62 | 0 | macOS-20261120-141938 |
 | Linux | incomplete | 0 | 0 | 0 | 0 | 124 | 0 | none |
 | Windows | incomplete | 0 | 0 | 0 | 0 | 124 | 0 | none |
 
@@ -84,61 +84,61 @@ otherwise. A run on one platform is no evidence about another.
 | `colorCardFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `colorCardFx` | mp4 | macOS | passed | block_error 2.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.667, block_error 0.667, max_error 1, decoded_differing_bytes 0 |
 | `overFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `overFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.376, block_error 3.416, max_error 52, decoded_differing_bytes 0 |
+| `overFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.38, block_error 3.416, max_error 51, decoded_differing_bytes 0 |
 | `STD_iwa_LinearGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_iwa_LinearGradientFx` | mp4 | macOS | passed | block_error 3.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.78, block_error 1.348, max_error 6, decoded_differing_bytes 0 |
 | `STD_radialGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_radialGradientFx` | mp4 | macOS | passed | block_error 4.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 0.847, block_error 1.621, max_error 11, decoded_differing_bytes 0 |
 | `STD_blurFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_blurFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.388, block_error 3.372, max_error 29, decoded_differing_bytes 0 |
+| `STD_blurFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.39, block_error 3.372, max_error 29, decoded_differing_bytes 0 |
 | `STD_glowFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_glowFx` | mp4 | macOS | passed | block_error 6.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.947, block_error 3.99, max_error 54, decoded_differing_bytes 0 |
+| `STD_glowFx` | mp4 | macOS | passed | block_error 6.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.949, block_error 3.99, max_error 53, decoded_differing_bytes 0 |
 | `STD_brightContFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_brightContFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.558, block_error 3.357, max_error 62, decoded_differing_bytes 0 |
+| `STD_brightContFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.564, block_error 3.357, max_error 63, decoded_differing_bytes 0 |
 | `STD_hsvScaleFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_hsvScaleFx` | mp4 | macOS | passed | block_error 6.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.689, block_error 3.368, max_error 46, decoded_differing_bytes 0 |
+| `STD_hsvScaleFx` | mp4 | macOS | passed | block_error 6.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.694, block_error 3.368, max_error 46, decoded_differing_bytes 0 |
 | `multFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `multFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.086, block_error 3.812, max_error 47, decoded_differing_bytes 0 |
+| `multFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.086, block_error 3.812, max_error 48, decoded_differing_bytes 0 |
 | `screenFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `screenFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.203, block_error 3.368, max_error 54, decoded_differing_bytes 0 |
+| `screenFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.207, block_error 3.368, max_error 54, decoded_differing_bytes 0 |
 | `inFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `inFx` | mp4 | macOS | passed | block_error 6.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.697, block_error 3.658, max_error 71, decoded_differing_bytes 0 |
+| `inFx` | mp4 | macOS | passed | block_error 6.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.703, block_error 3.666, max_error 71, decoded_differing_bytes 0 |
 | `outFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `outFx` | mp4 | macOS | passed | block_error 3.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.367, block_error 1.422, max_error 28, decoded_differing_bytes 0 |
 | `invertFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `invertFx` | mp4 | macOS | passed | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.515, block_error 4.045, max_error 52, decoded_differing_bytes 0 |
+| `invertFx` | mp4 | macOS | passed | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.519, block_error 4.045, max_error 52, decoded_differing_bytes 0 |
 | `blendFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `blendFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.396, block_error 3.276, max_error 45, decoded_differing_bytes 0 |
+| `blendFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.399, block_error 3.276, max_error 45, decoded_differing_bytes 0 |
 | `STD_iwa_BloomFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_iwa_BloomFx` | mp4 | macOS | passed | block_error 4.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.205, block_error 2.397, max_error 32, decoded_differing_bytes 0 |
 | `STD_lightWrapFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_lightWrapFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.597, block_error 3.615, max_error 51, decoded_differing_bytes 0 |
+| `STD_lightWrapFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.6, block_error 3.615, max_error 51, decoded_differing_bytes 0 |
 | `STD_backlitFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_backlitFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.6, block_error 3.402, max_error 54, decoded_differing_bytes 0 |
+| `STD_backlitFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.603, block_error 3.402, max_error 54, decoded_differing_bytes 0 |
 | `STD_bodyHighLightFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_bodyHighLightFx` | mp4 | macOS | passed | block_error 6.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.749, block_error 3.877, max_error 54, decoded_differing_bytes 0 |
+| `STD_bodyHighLightFx` | mp4 | macOS | passed | block_error 6.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.748, block_error 3.877, max_error 54, decoded_differing_bytes 0 |
 | `STD_lightSpotFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_lightSpotFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.345, block_error 3.734, max_error 75, decoded_differing_bytes 0 |
 | `STD_targetSpotFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_targetSpotFx` | mp4 | macOS | passed | block_error 3.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.592, block_error 1.327, max_error 3, decoded_differing_bytes 0 |
 | `STD_directionalBlurFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_directionalBlurFx` | mp4 | macOS | passed | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.585, block_error 4.392, max_error 60, decoded_differing_bytes 0 |
+| `STD_directionalBlurFx` | mp4 | macOS | passed | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.587, block_error 4.394, max_error 60, decoded_differing_bytes 0 |
 | `STD_localBlurFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_localBlurFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.41, block_error 3.681, max_error 37, decoded_differing_bytes 0 |
+| `STD_localBlurFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.404, block_error 3.681, max_error 37, decoded_differing_bytes 0 |
 | `STD_posterizeFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_posterizeFx` | mp4 | macOS | passed | block_error 15.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 2.31, block_error 10.756, max_error 194, decoded_differing_bytes 0 |
 | `STD_solarizeFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_solarizeFx` | mp4 | macOS | passed | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.528, block_error 4.547, max_error 96, decoded_differing_bytes 0 |
+| `STD_solarizeFx` | mp4 | macOS | passed | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.532, block_error 4.547, max_error 96, decoded_differing_bytes 0 |
 | `STD_sharpenFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_sharpenFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.528, block_error 3.743, max_error 60, decoded_differing_bytes 0 |
+| `STD_sharpenFx` | mp4 | macOS | unverified | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.524, block_error 3.743, max_error 60, decoded_differing_bytes 0 |
 | `STD_embossFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_embossFx` | mp4 | macOS | passed | block_error 5.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.155, block_error 2.75, max_error 35, decoded_differing_bytes 0 |
+| `STD_embossFx` | mp4 | macOS | passed | block_error 5.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.158, block_error 2.75, max_error 35, decoded_differing_bytes 0 |
 | `STD_erodeDilateFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_erodeDilateFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 0.938, block_error 3.351, max_error 71, decoded_differing_bytes 0 |
+| `STD_erodeDilateFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 0.939, block_error 3.351, max_error 71, decoded_differing_bytes 0 |
 | `STD_matteChokeFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_matteChokeFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.216, block_error 3.595, max_error 47, decoded_differing_bytes 0 |
+| `STD_matteChokeFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.214, block_error 3.595, max_error 47, decoded_differing_bytes 0 |
 | `STD_channelMixerFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_channelMixerFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.415, block_error 3.619, max_error 58, decoded_differing_bytes 0 |
+| `STD_channelMixerFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.417, block_error 3.629, max_error 58, decoded_differing_bytes 0 |
 | `STD_gammaFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_gammaFx` | mp4 | macOS | unverified | block_error 8.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.881, block_error 5.595, max_error 80, decoded_differing_bytes 0 |
 | `STD_iwa_AdjustExposureFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
@@ -162,7 +162,7 @@ otherwise. A run on one platform is no evidence about another.
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_backlitFx's (block error 3.277); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from blendFx's (block error 3.491); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from blendFx's (block error 3.505); the movie cannot confirm it, the PNG cell of the type is the check |
-| unverified | mp4 | macOS | 1 | the block tolerance 8.0 does not separate this picture from screenFx's (block error 5.659); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 8.0 does not separate this picture from screenFx's (block error 5.716); the movie cannot confirm it, the PNG cell of the type is the check |
 
 ## Agreement between platforms
 
@@ -185,6 +185,22 @@ References are kept per platform and compared exactly on that platform. Fewer th
 - media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
 - codec: `mp4 encoder libx264, available True`
 - render_profiles: `rgba8-png, opaque8-mp4`
+
+### Run `macOS-20261120-141938` on macOS
+
+- recorded: 2026-11-20 14:19:38
+- reason: M11: the PNG writer now rounds its unpremultiply (b810f019d). Rendered with the pre-M11 W4 build, all 24 changed PNG cells reproduce their recorded digests; against the W5 build every one of their 75,856 changed pixels has partial alpha, the same alpha and each changed colour channel one step up. No other difference.
+- covered: 31 of 31 types
+- build: `groundzero 1.8 digest 21a9f71ceb04e2ddcc10c3a9509f198fc9d046caff05c37854dba0afba2a8b4e`
+- operating_system: `macos 27.2`
+- cpu: `arm64 (built for arm64)`
+- qt: `built 5.15.19, running 5.15.19`
+- graphics_backend: `cocoa, probe {'elapsed_ms': 514, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
+- plugins: `policy builtin_only`
+- fonts: `usable True`
+- media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
+- codec: `mp4 encoder libx264, available True`
+- render_profiles: `rgba8-png, opaque8-mp4, rgba-half-exr, rgba-float-exr`
 
 ## Released tools without a negative test
 

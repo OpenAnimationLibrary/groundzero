@@ -331,6 +331,13 @@ QString domainToolset(const QString& name) {
       name.startsWith("palette.color_model."))
     return "shared-library";
   if (name == "fx.recipe.list") return "fx-finishing";
+  static const QSet<QString> styles{
+      "palette.style_types",          "palette.style.set_params",
+      "palette.style.replace_type",   "palette.style.remap",
+      "palette.texture_style.create", "palette.style.sample",
+      "palette.gradient.set"};
+  if (styles.contains(name) || name.startsWith("palette.keys."))
+    return "styles";
   if (name.startsWith("fx.group.") || name.startsWith("fx.link.") ||
       name == "fx.layout.set" || name == "fx.port_group.set")
     return "fx-graph";
@@ -348,6 +355,9 @@ QString domainToolset(const QString& name) {
   for (const QJsonValue& tool : vectorToolsetOperations())
     if (tool.toObject().value("name").toString() == name) return "vector";
   if (vectorWriteTools().contains(name)) return "vector";
+  if (name.startsWith("brush.preset.") || name.startsWith("brush.resource.") ||
+      name.startsWith("brush.tip."))
+    return "brush-presets";
   if (name.startsWith("brush.")) return "brushes";
   if (name == "raster.fill" || name.startsWith("raster.area.")) return "raster";
   return "core";

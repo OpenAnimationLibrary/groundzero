@@ -111,7 +111,9 @@ def shared_root_flags_are_explicit_and_read_only(case: NativeAcceptance) -> None
     case.assertEqual(details["code"], "root_unavailable")
     worker = shared_worker(case, {"studio_palettes": studio, "library": library}, ("library",))
     rows = {row["root"]: row for row in call(case, worker, "shared.roots", {})["roots"]}
-    case.assertEqual(list(rows), ["studio_palettes", "project_palettes", "library"])
+    case.assertEqual(
+        list(rows), ["studio_palettes", "project_palettes", "library", "brush_presets"]
+    )
     case.assertEqual(
         (rows["studio_palettes"]["writable"], rows["library"]["writable"]), (False, True)
     )
