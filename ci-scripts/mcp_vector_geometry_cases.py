@@ -375,11 +375,10 @@ def reset_width_never_makes_colour_art(case: NativeAcceptance) -> None:
     target = _drawing(case, document, "Roles")
     case.mutate("vector.edit", document, **_edit(target, [_line(1), _line(0, 3)]))
     digest = _digest(case, document, target)
+    # Below the 0.05 floor is outside the input schema of set_width.
     for width in ({"uniform_radius": 0}, {"profile": _profile((0, 0.01), (1, 1))}):
-        refused = case.failure(
-            "vector.edit", case.write_params(document, _edit(target, [_width(0, **width)]))
-        )
-        case.assertEqual(refused["code"], "invalid_params")
+        params = case.write_params(document, _edit(target, [_width(0, **width)]))
+        case.schema_failure("vector.edit", params)
     colour = _edit(target, [_width(1, uniform_radius=2)])
     refused = case.failure("vector.edit", case.write_params(document, colour))
     case.assertEqual(
