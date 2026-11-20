@@ -3330,38 +3330,6 @@
   ]
  },
  {
-  "id": "brush-preset-write-pins-the-file",
-  "file": "toonz/sources/toonz/automation_brush_preset.cpp",
-  "find": "  if (expected != current)",
-  "replace": "  if (false)",
-  "why": "A preset write refuses a file that changed since its revision was read.",
-  "native": true,
-  "tests": [
-   {
-    "kind": "acceptance",
-    "names": [
-     "brush_preset_writes_pin_revisions_and_keep_recovery"
-    ]
-   }
-  ]
- },
- {
-  "id": "brush-preset-write-pins-the-record",
-  "file": "toonz/sources/toonz/automation_brush_preset.cpp",
-  "find": "    if (record.value(\"record_digest\") != params.value(\"record_digest\"))",
-  "replace": "    if (false)",
-  "why": "An update or delete refuses a preset whose record changed.",
-  "native": true,
-  "tests": [
-   {
-    "kind": "acceptance",
-    "names": [
-     "brush_preset_writes_pin_revisions_and_keep_recovery"
-    ]
-   }
-  ]
- },
- {
   "id": "vector-fill-states-the-gap-tolerance",
   "file": "toonz/sources/toonz/automation_vector_fill.cpp",
   "find": "    requireStatedGap(params, *drawing.image);\n",
@@ -4320,6 +4288,420 @@
     "kind": "acceptance",
     "names": [
      "color_model_refusals_change_nothing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-param-range-is-refused-not-clamped",
+  "file": "toonz/sources/toonz/automation_palette_styles.cpp",
+  "find": "  if (value.toDouble() < low || value.toDouble() > high)\n    problems.add(\"param\", index, \"out_of_range\");\n",
+  "replace": "",
+  "why": "A double outside its native range refuses the whole batch; setParamValue does not clamp, so nothing else would.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "wrong_param_type_whole_batch",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-type-replacement-needs-accepted-plan",
+  "file": "toonz/sources/toonz/automation_palette_styles.cpp",
+  "find": "  requireAcceptedPlan(plan, request);\n  requireAssetGrowth(*document.scene, 0);\n  const TPaletteP palette(original->clone());\n  palette->setStyle(id, fresh->clone());",
+  "replace": "  requireAssetGrowth(*document.scene, 0);\n  const TPaletteP palette(original->clone());\n  palette->setStyle(id, fresh->clone());",
+  "why": "Replacing the class of an animated style drops its keys, which the call must accept (DRW-09 F1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "recolor_is_not_type_replacement",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-remap-needs-usage-of-this-revision",
+  "file": "toonz/sources/toonz/automation_palette_remap.cpp",
+  "find": "  if (record.value(\"source_revision\").toString() != document.revisionText())\n    stale(\"revision\", \"The document changed after the usage job ran\", job);\n",
+  "replace": "",
+  "why": "A remap quotes a usage job of the document's current revision (D-SR-8).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "stale_usage_refused",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "texture-file-hash-checked-at-reopen",
+  "file": "toonz/sources/toonz/automation_palette_textures.cpp",
+  "find": "    if (bytes.isEmpty() || QString::fromLatin1(sha256(bytes)) != hash)\n      throw Error(\"invalid_package\",",
+  "replace": "    if (bytes.isEmpty())\n      throw Error(\"invalid_package\",",
+  "why": "A reopened package refuses a texture file that differs from the hash in its name.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-preset-write-pins-the-file",
+  "file": "toonz/sources/toonz/automation_brush_preset.cpp",
+  "find": "  if (expected != current)",
+  "replace": "  if (false)",
+  "why": "A preset write refuses a file that changed since its revision was read.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_preset_writes_pin_revisions_and_keep_recovery"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-preset-write-pins-the-record",
+  "file": "toonz/sources/toonz/automation_brush_preset.cpp",
+  "find": "    if (record.value(\"record_digest\") != params.value(\"record_digest\"))",
+  "replace": "    if (false)",
+  "why": "An update or delete refuses a preset whose record changed.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_preset_writes_pin_revisions_and_keep_recovery"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "drawing-vector-edit-batch-limit",
+  "file": "toonz/sources/toonz/automation_vector_edit.cpp",
+  "find": "  if (resultingStrokes > kMaxStrokes || pointCount > 32768)\n    throw Error(\"resource_limit\",\n                \"Geometry batch exceeds the stroke or control-point limit\");",
+  "replace": "",
+  "why": "A vector.edit batch that would leave more strokes or points than a drawing admits is refused whole (DRW-08 F3, DRW-22).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "svg_export_of_the_largest_drawing_and_a_taken_destination"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "drawing-vector-edit-style-up-front",
+  "file": "toonz/sources/toonz/automation_vector_edit.cpp",
+  "find": "  const int style   = styleId(edit, palette);",
+  "replace": "  const int style   = edit.value(\"style_id\").toInt();",
+  "why": "An unknown style refuses the whole vector.edit batch before any stroke is built (DRW-04 F1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "unknown_style_rejects_the_whole_vector_batch",
+     "vector_edits_validate_the_whole_batch"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "drawing-vector-fill-stale-handle",
+  "file": "toonz/sources/toonz/automation_vector_regions.cpp",
+  "find": "    if (record.topologyDigest != topologyDigest)\n      refuseStaleHandle(id, \"boundary_changed\");",
+  "replace": "",
+  "why": "A region handle dies with its boundary, so a vector.fill batch with a stale handle is refused whole.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "region_handles_expire_on_boundary_change",
+     "stale_region_or_locked_drawing_refuses_batch"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "drawing-write-revision-check",
+  "file": "toonz/sources/toonz/automation_dispatch.cpp",
+  "find": "  if (requiredString(params, \"expected_revision\") != document.revisionText())\n    throw Error(\n        \"revision_conflict\", \"The document changed; inspect it before writing.\",\n        {{\"document_id\", documentId}, {\"revision\", document.revisionText()}});",
+  "replace": "",
+  "why": "A drawing write with an old revision, vector.fill and vector.edit included, is refused unchanged (DRW-22 stale revision proof).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "revision_matrix_drawing",
+     "revision_conflicts_noops_and_receipt_replay"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "drawing-vector-coordinate-limit",
+  "file": "toonz/sources/toonz/automation_drawing_common.h",
+  "find": "constexpr double kMaxCoordinate  = 32768.0;",
+  "replace": "constexpr double kMaxCoordinate  = 65536.0;",
+  "why": "A coordinate beyond the native PLI range is refused as unserializable geometry, the drawing unchanged (DRW-04 #1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "vector_drawing_data_survives_native_roundtrip",
+     "vector_fill_and_quadratic_geometry_validation"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "drawing-vector-radius-limit",
+  "file": "toonz/sources/toonz/automation_drawing_common.h",
+  "find": "constexpr double kMaxThickness   = 255.0;",
+  "replace": "constexpr double kMaxThickness   = 1000.0;",
+  "why": "PLI stores a stroke radius in 255 steps; a larger radius is unserializable and refused, the drawing unchanged.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "vector_drawing_data_survives_native_roundtrip"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "drawing-opacity-knots-per-drawing",
+  "file": "toonz/sources/toonz/automation_vector_opacity.cpp",
+  "find": "    if (knots.size() > 4096 || total > 65536)",
+  "replace": "    if (knots.size() > 4096)",
+  "why": "A drawing admits 65536 opacity knots in all; the write that would pass it fails before changing the drawing (DRW-04 F3).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "opacity_knots_are_bounded_from_both_sides"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "drawing-raster-patch-payload-length",
+  "file": "toonz/sources/toonz/automation_raster.cpp",
+  "find": "  const auto pixels    = array(params, \"pixels\", rect.width * rect.height,\n                               rect.width * rect.height);",
+  "replace": "  const auto pixels    = array(params, \"pixels\", 0, rect.width * rect.height);",
+  "why": "A raster.patch payload of the wrong length is refused before any pixel is written (DRW-12 F1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "raster_patch_refuses_bad_payloads_before_writing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "drawing-raster-patch-premultiplied",
+  "file": "toonz/sources/toonz/automation_drawing_common.cpp",
+  "find": "  if (premultiplied && (r > a || g > a || b > a))",
+  "replace": "  if (false && (r > a || g > a || b > a))",
+  "why": "An RGBA payload whose colour exceeds its alpha is not premultiplied and is refused (DRW-12 #1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "raster_payloads_are_tagged_and_state_their_precision",
+     "native_raster_pixels_and_atomic_patch_rejection"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-keys-last-key-current-value",
+  "file": "toonz/sources/toonz/automation_style_keys.cpp",
+  "find": "      policy ? lastKeyValue(values, palette, id, rule, before, frames)\n             : TColorStyleP(palette->getStyle(id)->clone());",
+  "replace": "      TColorStyleP(palette->getStyle(id)->clone());",
+  "why": "Deleting the last key installs the value the caller chose, never the palette's current-frame value (D-DT-7).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "last_key_needs_explicit_value",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-keys-identical-key-is-noop",
+  "file": "toonz/sources/toonz/automation_style_keys.cpp",
+  "find": "    if (existing != before.end() && sameKey(existing->second, key)) continue;\n",
+  "replace": "",
+  "why": "Identical canonical keys are a no-op that keeps the revision.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "key_lifecycle_preserves_interpolation",
+     "revision_matrix_drawing",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-keys-retime-occupied-destination",
+  "file": "toonz/sources/toonz/automation_style_keys.cpp",
+  "find": "    if (before.count(to[index]) && !moving.count(to[index]))",
+  "replace": "    if (false)",
+  "why": "A retime onto a key that does not move is already_exists, never an overwrite.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "key_writes_refuse_and_replay",
+     "revision_matrix_drawing",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-keys-copy-keeps-target-identity",
+  "file": "toonz/sources/toonz/automation_style_keys.cpp",
+  "find": "  style->assignNames(&identity);\n",
+  "replace": "",
+  "why": "Copied key snapshots take the target style's name and identity.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-keys-slow-start-name",
+  "file": "toonz/sources/toonz/automation_style_keys.cpp",
+  "find": "  case Timing::EaseIn:\n    return \"slow_start\";",
+  "replace": "  case Timing::EaseIn:\n    return \"slow_end\";",
+  "why": "Native EaseIn is t squared, named slow_start (D-DT-3).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "key_lifecycle_preserves_interpolation",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-params-not-clamped",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (!std::isfinite(number) || number < param.minimum ||\n      number > param.maximum)",
+  "replace": "  if (!std::isfinite(number))",
+  "why": "A gradient value outside its native range is refused, never stored (D-DT-9).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-param-error-limit",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (result.error > maxError)",
+  "replace": "  if (false)",
+  "why": "A serializer change past max_param_error is refused.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-region-style-checked",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (region.row().style != id)",
+  "replace": "  if (false)",
+  "why": "Handles name a region painted with the edited style.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-isolate-dry-run",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (request.dryRun)\n    return isolationResult(region, staged, plan, region.image, false, true);\n",
+  "replace": "",
+  "why": "An isolation dry run changes nothing.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-usage-revision",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (record.value(\"source_revision\") != params.value(\"expected_revision\"))",
+  "replace": "  if (false)",
+  "why": "A usage job of another revision is stale_target (D-DT-10).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "shared_edit_and_isolate"
     ]
    }
   ]

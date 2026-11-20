@@ -209,6 +209,7 @@ def brush_resources_list_and_inspect_with_their_presets(case: NativeAcceptance) 
         "invalid_path",
     )
     case.assertEqual(tree_digest(library), before)
+    refuse(case, case.worker, "brush.resource.list", {"root": "library"}, "root_unavailable")
 
 
 def _write(

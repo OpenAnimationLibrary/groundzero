@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-import uuid
 import shutil
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -221,6 +221,26 @@ def _png_import(case: NativeAcceptance, state: State, path: str) -> dict[str, An
     )
 
 
+def _vector_level(case: NativeAcceptance) -> State:
+    document = case.create("Boundary")
+    level = case.mutate("level.create", document, name="Ink", format="vector")
+    return {"document": document, "level": level["level_id"]}
+
+
+def _texture_create(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+    return invoke(
+        case,
+        "palette.texture_style.create",
+        state["document"],
+        level_id=state["level"],
+        name=_name(case, "Texture"),
+        page_index=0,
+        path=path,
+        color={"r": 255, "g": 255, "b": 255, "a": 255},
+        params=[],
+    )
+
+
 def _png_export(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
     drawing = {"number": 1, "suffix": ""}
     return invoke(
@@ -379,6 +399,16 @@ PATH_TOOLS: dict[str, PathTool] = {
             INPUT_MISSING,
             _populated,
             _png_import,
+            _png,
+        ),
+        PathTool(
+            "palette.texture_style.create",
+            ("path",),
+            "read",
+            ".png",
+            INPUT_MISSING,
+            _vector_level,
+            _texture_create,
             _png,
         ),
         PathTool(
@@ -570,6 +600,25 @@ SHARED_TOOLS = {
     "brush.preset.apply": (),
     "brush.resource.import": ("root", "path"),
     "brush.tip.import_abr": ("root", "path"),
+    "shared.consumers": (),
+    "studio_palette.publish": ("root",),
+    "studio_palette.import": ("root", "source_path"),
+    "studio_palette.folder.create": ("root",),
+    "studio_palette.preview": ("request.root",),
+    "studio_palette.update": ("root",),
+    "studio_palette.reference_colors.apply": ("root",),
+    "studio_palette.move": ("root",),
+    "studio_palette.delete": ("root",),
+    "studio_palette.folder.delete": ("root",),
+    "palette.links": (),
+    "palette.studio.load": ("source.root",),
+    "palette.link.set": (),
+    "palette.link.update": ("sources.[].root",),
+    "palette.reference_colors.apply": (),
+    "palette.color_model.inspect": (),
+    "palette.color_model.set": ("image_path",),
+    "palette.color_model.repick": (),
+    "palette.color_model.remove": (),
 }
 HANDLE_TOOLS = {"artifact.read": ("artifact_id",)}
 PROJECT_TOOLS = {

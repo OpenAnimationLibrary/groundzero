@@ -7,6 +7,8 @@
 #include "automation_schema_check.h"
 #include "automation_assistance.h"
 #include "automation_text.h"
+#include "automation_style_keys.h"
+#include "automation_gradient.h"
 #include "automation_path.h"
 #include "automation_audio.h"
 #include "automation_brush.h"
@@ -28,6 +30,7 @@
 #include "automation_storyboard.h"
 #include "automation_lipsync.h"
 #include "automation_meta.h"
+#include "automation_palette_types.h"
 #include "automation_runtime.h"
 
 #include "texception.h"
@@ -46,7 +49,8 @@ namespace GroundzeroAutomation {
 namespace {
 
 // The tools of a catalog that are (or are not) vector drawing writes, which
-// the vector toolset lists instead of core (vectorWriteTools).
+// the vector toolset lists instead of their domain's toolset
+// (vectorWriteTools).
 QJsonArray selectVectorWrites(const QJsonArray& tools, bool wanted) {
   QJsonArray result;
   for (const QJsonValue& tool : tools)
@@ -200,17 +204,21 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"raster",
        "Raster artwork: fill from a point or of a mask, and clearing of "
        "masked pixels, on rgba8 and Toonz raster drawings."},
+      {"styles",
+       "Palette styles beyond solid colors: the style class catalog, "
+       "procedural and texture styles, class replacement and remap, and "
+       "style animation keys."},
       {"fx-graph",
        "FX schematic structure: groups, group names and node placement."},
       {"brushes",
        "Sampled brush strokes, their preview, erasing and range strokes run "
        "through the editor's own brush engines with explicit settings."},
-      {"brush-presets",
-       "Brush presets of a granted brush_presets root and brush resources of "
-       "the library root, read through the editor's own serializer."},
       {"assistants",
        "Assistant and replicator objects of META drawings: their types, "
        "inspection, ordered edits and replication preview."},
+      {"brush-presets",
+       "Brush presets of a granted brush_presets root and brush resources of "
+       "the library root, read through the editor's own serializer."},
       {"delivery",
        "Publication of completed render jobs into a granted output root: a "
        "preflight of every file and check, and a verified no-replace "
@@ -352,13 +360,17 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(fxGraphOperations(), executeFx, "fx-graph");
   add(withoutVectorWrites(drawingOperations()), executeDrawing, "core");
   add(vectorWritesOf(drawingOperations()), executeDrawing, "vector");
+  add(paletteTypeOperations(), executePaletteTypes, "styles");
   add(vectorToolsetOperations(), executeDrawing, "vector");
+  add(styleKeyOperations(), executeStyleKeys, "styles");
+  add(withoutVectorWrites(gradientOperations()), executeGradient, "styles");
+  add(vectorWritesOf(gradientOperations()), executeGradient, "vector");
   add(brushOperations(), executeBrush, "brushes");
+  add(rasterToolsetOperations(), executeDrawing, "raster");
   add(brushPresetOperations(), executeBrushPreset, "brush-presets");
   add(brushResourceOperations(), executeBrushResource, "brush-presets");
   add(brushApplyOperations(), executeBrushApply, "brush-presets");
   add(brushImportOperations(), executeBrushImport, "brush-presets");
-  add(rasterToolsetOperations(), executeDrawing, "raster");
   add(svgExportOperations(), executeSvgExport, "core");
   add(intakeOperations(), executeIntake, "intake");
   add(renderOperations(), executeRender, "core");
