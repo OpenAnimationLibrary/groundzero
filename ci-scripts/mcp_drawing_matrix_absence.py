@@ -1,10 +1,11 @@
 """The absence check of the drawing parity matrix.
 
 Some drawing capabilities are not offered until their row is proven: raster and Toonz-raster
-erasure as a reversible edit (PRD-09 #4, DRW-09 F2), live drawing undo (item 21 of the W5 ledger)
-and nested-group writes (DRW-06). `mcp_drawing_matrix.json` records each as `absent` or `proven`.
-An absent capability that a tool advertises fails the check; a proven one must name, for every
-tool that carries it, a case that shows it.
+erasure as a reversible edit (PRD-09 #4, DRW-09 F2), live drawing undo outside the writes the live
+journey qualifies (item 21 of the W5 ledger) and nested-group writes (DRW-06).
+`mcp_drawing_matrix.json` records each as `absent` or `proven`. An absent capability that a tool
+advertises fails the check; a proven one must name, for every tool that carries it, a case that
+shows it.
 
 Each rule reads a tool descriptor as `automation.capabilities` lists it (name, description, input
 schema, effects). Handed only names, as the static check is, a rule can still match on the name.
@@ -17,6 +18,7 @@ from collections.abc import Callable
 from typing import Any
 
 from mcp_drawing_matrix_evidence import Reach
+from mcp_live_drawing_oracle import DRAWING_TOOLS as QUALIFIED_LIVE_DRAWING
 
 IDENTITY_FIELDS = ("build", "operating_system", "cpu", "qt", "graphics_backend", "fonts", "codec")
 MINIMUM_REASON = 12
@@ -46,11 +48,18 @@ def reversible_erase(tools: Descriptors) -> list[str]:
 
 
 def live_drawing_undo(tools: Descriptors) -> list[str]:
-    """Live drawing writes, drawing undo and redo tools, and drawing tools that declare undo."""
+    """Live drawing writes outside the qualified list of the live journey, drawing undo and redo
+    tools, and drawing tools that declare undo.
+
+    The qualified live drawing writes (contract w5-live-drawing) are proven one undo step each by
+    the live journey (`ci-scripts/mcp_live.py`, `mcp_live_drawing_oracle.py`); their detached
+    tools' undo cells name those cases.
+    """
     found = []
     for name, tool in tools.items():
         drawing = name.startswith(DRAWING_PREFIXES)
-        if LIVE_DRAWING.match(name) or (drawing and UNDO_NAME.search(name)):
+        unqualified = LIVE_DRAWING.match(name) and name not in QUALIFIED_LIVE_DRAWING
+        if unqualified or (drawing and UNDO_NAME.search(name)):
             found.append(name)
         elif drawing and tool.get("effects", {}).get("undo", "none") != "none":
             found.append(name)

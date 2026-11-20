@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import functools
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -55,6 +56,7 @@ from mcp_drawing_matrix_evidence import (
     revision_groups,
 )
 from mcp_drawing_matrix_text import render_document
+from mcp_live_drawing_oracle import DRAWING_TOOLS as LIVE_DRAWING_TOOLS
 from mcp_revision_cases import STALE_KINDS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -132,15 +134,19 @@ COLUMNS: tuple[dict[str, Any], ...] = (
     {
         "id": "undo",
         "title": "Undo",
-        "proof": "an editor undo restores the drawing (live drawing, not built)",
+        "proof": "an editor undo restores the drawing: the live variant's undo and redo",
         "needs": [],
     },
 )
 COLUMN_IDS = tuple(column["id"] for column in COLUMNS)
 UNDO_REASON = (
-    "undo needs live drawing, which is not built: a detached drawing keeps no history and the "
-    "tool's result says undo_available false"
+    "undo needs a live variant, which this tool has not: a detached drawing keeps no history and "
+    "the tool's result says undo_available false"
 )
+# The live journey's native drawing cases (contract w5-live-drawing): an undo cell of a tool with
+# a qualified live variant names its case here as LIVE_CASES::<function>.
+LIVE_CASES = "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp"
+LIVE_UNDO_CASE = re.compile(r"^\w+ (\w+)\(Session&", re.MULTILINE)
 READ_REASON = "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
 SYNC_REASON = "one synchronous call applied whole or refused; no job exists to cancel"
 
@@ -273,8 +279,21 @@ def _cell_shape(where: str, cell: dict[str, Any], column: str) -> list[str]:
         found.append(f"{where}: a {status} cell must not name cases")
     if status == "not_available" and column != "undo":
         found.append(f"{where}: only undo can be not_available")
-    if column == "undo" and status == "proven":
-        found.append(f"{where}: undo cannot be proven: no live drawing undo exists (item 21)")
+    return found
+
+
+def _live_undo_problems(where: str, tool: str, cell: dict[str, Any]) -> list[str]:
+    """An undo cell is proven only for a qualified live variant, by the live journey's cases."""
+    if cell.get("status") != "proven":
+        return []
+    if f"live.{tool}" not in LIVE_DRAWING_TOOLS:
+        return [f"{where}: undo is proven only by a qualified live variant, and {tool} has none"]
+    defined = set(LIVE_UNDO_CASE.findall((ROOT / LIVE_CASES).read_text(encoding="utf-8")))
+    found = []
+    for case_id in cell.get("cases", []):
+        file, _, function = case_id.partition("::")
+        if file != LIVE_CASES or function not in defined:
+            found.append(f"{where}: {case_id} is not a case of {LIVE_CASES}")
     return found
 
 
@@ -321,6 +340,9 @@ def check_rows(data: dict[str, Any], census: dict[str, Any]) -> list[str]:
                 found.append(f"{where}: not a column")
                 continue
             found += _cell_shape(where, cell, name)
+            if name == "undo":
+                found += _live_undo_problems(where, tool, cell)
+                continue
             for case_id in cell.get("cases", []):
                 found += _case_problems(where, case_id, tool, columns[name])
     return found

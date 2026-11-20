@@ -31,7 +31,7 @@ no run says so. A run on one platform is no evidence about another.
 
 | Platform | Label | Latest run | Commit | Cited cases passed in both modes |
 | --- | --- | --- | --- | --- |
-| macOS | incomplete | macOS-20261120-130739 | a6f1a48b5 | 81 of 82 |
+| macOS | incomplete | macOS-20261120-130739 | a6f1a48b5 | 81 of 86 |
 | Linux | no run | none | none | 0 |
 | Windows | no run | none | none | 0 |
 
@@ -67,7 +67,7 @@ Recorded 2026-11-20 13:07:39: First recorded run of the drawing matrix's cited c
 | Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 54 | 13 | 21 | 0 |
 | Cancellation | a running job is cancelled and leaves the document as it was | 1 | 0 | 87 | 0 |
 | Whole on refusal | a refused call or batch leaves the drawing and its revision unchanged | 37 | 30 | 21 | 0 |
-| Undo | an editor undo restores the drawing (live drawing, not built) | 0 | 0 | 21 | 67 |
+| Undo | an editor undo restores the drawing: the live variant's undo and redo | 7 | 0 | 21 | 60 |
 
 ## Matrix
 
@@ -89,7 +89,7 @@ Recorded 2026-11-20 13:07:39: First recorded run of the drawing matrix's cited c
 | `brush.resource.import` | brush-presets | gap | gap | gap | gap | gap | n/a | gap | none |
 | `brush.resource.inspect` | brush-presets | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `brush.resource.list` | brush-presets | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| `brush.stroke` | brushes | proven (1) | proven (1) | proven (1) | gap | proven (1) | n/a | proven (1) | none |
+| `brush.stroke` | brushes | proven (1) | proven (1) | proven (1) | gap | proven (1) | n/a | proven (1) | proven (1) |
 | `brush.stroke.range` | brushes | proven (1) | n/a | n/a | gap | proven (1) | n/a | gap | none |
 | `brush.stroke.raster` | brushes | n/a | proven (1) | proven (1) | gap | proven (1) | n/a | gap | none |
 | `brush.tip.import_abr` | brush-presets | gap | gap | gap | gap | gap | n/a | gap | none |
@@ -131,26 +131,26 @@ Recorded 2026-11-20 13:07:39: First recorded run of the drawing matrix's cited c
 | `palette.style.set_params` | styles | gap | gap | n/a | gap | proven (1) | n/a | gap | none |
 | `palette.style_types` | styles | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `palette.texture_style.create` | styles | gap | gap | n/a | gap | proven (1) | n/a | gap | none |
-| `palette.update_style` | core | proven (3) | proven (2) | n/a | proven (1) | proven (1) | n/a | proven (3) | none |
+| `palette.update_style` | core | proven (3) | proven (2) | n/a | proven (1) | proven (1) | n/a | proven (3) | proven (2) |
 | `raster.area.clear` | raster | n/a | proven (1) | proven (1) | proven (1) | proven (1) | n/a | proven (1) | none |
 | `raster.area.copy` | raster | n/a | gap | gap | proven (1) | proven (1) | n/a | gap | none |
 | `raster.export_png` | core | n/a | n/a | proven (1) | proven (1) | proven (1) | n/a | proven (1) | none |
 | `raster.fill` | raster | n/a | proven (1) | proven (1) | proven (2) | proven (1) | n/a | proven (1) | none |
 | `raster.import_png` | core | n/a | n/a | proven (1) | proven (1) | proven (1) | n/a | proven (2) | none |
-| `raster.patch` | core | n/a | proven (3) | proven (2) | proven (5) | proven (1) | n/a | proven (4) | none |
+| `raster.patch` | core | n/a | proven (3) | proven (2) | proven (5) | proven (1) | n/a | proven (4) | proven (2) |
 | `raster.read_pixels` | core | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `text.fonts` | core | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `vector.edit` | vector | proven (4) | n/a | n/a | proven (4) | proven (1) | n/a | proven (5) | none |
 | `vector.export_svg` | core | gap | n/a | n/a | gap | proven (1) | n/a | proven (2) | none |
-| `vector.fill` | vector | proven (4) | n/a | n/a | proven (6) | proven (1) | n/a | proven (3) | none |
+| `vector.fill` | vector | proven (4) | n/a | n/a | proven (6) | proven (1) | n/a | proven (3) | proven (1) |
 | `vector.gap_tolerance.set` | vector | gap | n/a | n/a | proven (1) | proven (1) | n/a | gap | none |
-| `vector.group.create` | vector | proven (2) | n/a | n/a | proven (3) | proven (1) | n/a | proven (3) | none |
-| `vector.group.remove` | vector | proven (2) | n/a | n/a | proven (1) | proven (1) | n/a | proven (2) | none |
+| `vector.group.create` | vector | proven (2) | n/a | n/a | proven (3) | proven (1) | n/a | proven (3) | proven (2) |
+| `vector.group.remove` | vector | proven (2) | n/a | n/a | proven (1) | proven (1) | n/a | proven (2) | proven (2) |
 | `vector.inspect` | core | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `vector.opacity.inspect` | core | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `vector.opacity.profile.set` | vector | proven (2) | n/a | n/a | proven (2) | proven (1) | n/a | proven (3) | none |
 | `vector.opacity.set` | vector | proven (1) | n/a | n/a | proven (1) | proven (1) | n/a | proven (2) | none |
-| `vector.order.move` | vector | proven (2) | n/a | n/a | proven (2) | proven (1) | n/a | proven (2) | none |
+| `vector.order.move` | vector | proven (2) | n/a | n/a | proven (2) | proven (1) | n/a | proven (2) | proven (2) |
 | `vector.region.isolate_style` | vector | gap | n/a | n/a | gap | proven (1) | n/a | gap | none |
 | `vector.regions` | vector | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `vector.role.set` | vector | proven (1) | n/a | n/a | gap | proven (1) | n/a | proven (1) | none |
@@ -259,6 +259,10 @@ The tools whose proof is still missing, by proof.
 | `test_vector_svg_export_states_its_verified_subset` | mcp_intake_cases | Export a vector drawing to SVG and check the file against the stated subset (DRW-03 #4). | 1 |
 | `test_vector_transform_rejections_and_noops_preserve_revision` | mcp_vector_transform_cases | Reject unsupported matrices and output bounds without publishing a partial drawing. | 1 |
 | `test_vector_transform_scales_radii_explicitly` | mcp_vector_transform_cases | Distinguish preserved widths from native determinant-scaled widths in geometry and pixels. | 1 |
+| `nestedContextAndSelection` | ? | no description | 3 |
+| `oneEntryThreeWays` | ? | no description | 7 |
+| `paletteHandling` | ? | no description | 1 |
+| `rasterTiles` | ? | no description | 1 |
 
 ## Capabilities not offered until proven
 
@@ -267,7 +271,7 @@ The check fails when a tool advertises a capability recorded as absent.
 | Capability | State | Why |
 | --- | --- | --- |
 | `reversible_raster_erase` | absent | No raster, Toonz-raster or brush eraser declares undo or calls itself reversible (PRD-09 #4, DRW-09 F2); the checkpoint it needs is live drawing |
-| `live_drawing_undo` | absent | No live drawing write and no drawing tool with an undo declaration exists; undo needs live drawing (W5 item 21, W4:5 to W4:7) |
+| `live_drawing_undo` | absent | No live drawing write outside the qualified list of contract w5-live-drawing (mcp_live_drawing_oracle.DRAWING_TOOLS) and no drawing tool with an undo declaration exists; the qualified writes are proven one undo step each by the live journey, and their detached tools' undo cells name those cases |
 | `nested_group_write` | proven | vector.group.create, vector.group.remove and vector.order.move take a parent depth and write nested groups up to depth 8; the nested cases save, reopen, render and refuse |
 
 ## Scope
@@ -284,3 +288,4 @@ Outside the scope:
 | `shared.` | Shared library consumer discovery, not drawing content |
 | `job.status` | Generic job read, shared by every job tool; proven with the job registry |
 | `job.result` | Generic job read, shared by every job tool; proven with the job registry |
+| `live.` | Live editor variants of drawing tools: qualified by the live journey (ci-scripts/mcp_live.py, mcp_live_drawing_oracle.py), not by detached acceptance cases; their undo proofs fill the detached tools' undo cells |

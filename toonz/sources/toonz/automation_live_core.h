@@ -17,6 +17,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <vector>
 
 class TFx;
 class TStageObject;
@@ -31,6 +32,7 @@ class TColumnHandle;
 class TFrameHandle;
 class TXshLevelHandle;
 class TFxHandle;
+class TVectorImage;
 
 namespace GroundzeroAutomation {
 namespace Live {
@@ -191,6 +193,17 @@ QJsonObject withEditorContext(
 // frame, level and FX along `remap`, only while `scene` is the editor's
 // current scene. Undo passes the inverse of the edit's remap.
 void followContext(const ToonzScene* scene, const ContextRemap& remap);
+
+// D-LD-8 (contract w5-live-drawing): the person's stroke selection when it is
+// on `image`, as native stroke ids (empty when it is elsewhere or empty).
+std::vector<int> selectedStrokeIds(const TVectorImage* image);
+// After `image` replaced the drawing a selection was on (its ids taken with
+// selectedStrokeIds), select again the strokes of `image` with those ids, in
+// the person's stroke selection. Returns "same" (every id found), "partial",
+// "lost" (no stroke selection is current any more) or null when `ids` is
+// empty. Must run inside a commit, after the edit's notifications.
+QJsonValue followStrokeSelection(TVectorImage* image,
+                                 const std::vector<int>& ids);
 
 // Whether a target is the person's current one, without the domain reading
 // the editor's context (R-X1). False for a target outside the root sheet.

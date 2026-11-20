@@ -121,10 +121,18 @@ class RowTests(unittest.TestCase):
         found = self.problems(changed, quiet)
         self.assertTrue(any("checks no refusal" in line for line in found))
 
-    def test_undo_cannot_be_proven(self) -> None:
+    def test_undo_is_proven_only_by_a_qualified_live_variant(self) -> None:
         changed = data()
         changed["rows"]["vector.edit"]["undo"] = {"status": "proven", "cases": [CASE]}
-        self.assertTrue(any("undo cannot be proven" in line for line in self.problems(changed)))
+        found = self.problems(changed)
+        self.assertTrue(any("has none" in line for line in found))
+
+    def test_a_live_undo_proof_names_a_live_drawing_case(self) -> None:
+        missing = {"status": "proven", "cases": [f"{matrix.LIVE_CASES}::noSuchCase"]}
+        found = matrix._live_undo_problems("vector.fill / undo", "vector.fill", missing)
+        self.assertTrue(any("is not a case of" in line for line in found))
+        shown = {"status": "proven", "cases": [f"{matrix.LIVE_CASES}::concurrentEdits"]}
+        self.assertEqual(matrix._live_undo_problems("w", "vector.fill", shown), [])
 
     def test_only_undo_can_be_not_available(self) -> None:
         changed = data()

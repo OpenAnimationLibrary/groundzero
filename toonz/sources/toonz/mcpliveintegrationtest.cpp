@@ -31,6 +31,7 @@
 #include "tdoubleparam.h"
 #include "tests/mcp_live_generation_test.h"
 #include "tests/mcp_live_history_test.h"
+#include "tests/mcp_live_drawing_test.h"
 #include "tests/mcp_live_intake_test.h"
 #include "tests/mcp_live_lifecycle_test.h"
 #include "tests/mcp_live_panel_test.h"
@@ -217,6 +218,9 @@ public:
       runNativeGenerationTests();
       runNativeLiveIntakeTests(fixturePath(""));
       require(resetNativeUiIntegrationScene(&error), error.toUtf8().constData());
+      runNativeLiveDrawingTests(fixturePath(""));
+      require(resetNativeUiIntegrationScene(&error),
+              error.toUtf8().constData());
       runNativeLiveSheetTests();
       require(resetNativeUiIntegrationScene(&error),
               error.toUtf8().constData());
@@ -253,6 +257,12 @@ public:
                                   require(failure.isEmpty(),
                                           failure.toUtf8().constData());
                                   m_panelPassed = true;
+                                  // The SDK journey's drawing levels, after
+                                  // the native groups that save the scene.
+                                  addLiveDrawingJourneyLevels(
+                                      TApp::instance()
+                                          ->getCurrentScene()
+                                          ->getScene());
                                   restart("edit");
                                   launch(settings);
                                 });

@@ -2803,6 +2803,26 @@ that name (dirty or not) or of that file is `name_conflict` (details `level_id`,
 level and its column; copied files stay). The editor's own History and recent-files
 lists record the import as they do for the person's.
 
+Seven drawing edits have live variants, each with its detached tool's input on a live
+level handle, its limits and its refusals, and each one undo step: `live.brush.stroke`
+(the vector brush; assistance `off` only, no `paint_selection`), `live.vector.fill`
+(points and areas, no region handles), `live.raster.patch`, `live.palette.update_style`
+(a locked palette is `locked`, a linked style `unsupported_style`, an animated style
+needs its `keyframe` and keeps its other keys), and `live.vector.group.create`,
+`live.vector.group.remove` and `live.vector.order.move` (with `parent_depth` for nested
+groups). The editor copies the drawing and its palette, runs the detached tool itself on
+the copy on a worker thread while the person keeps working, then checks the document
+fingerprint again and puts the result into the open drawing: the undo keeps the whole
+vector drawing, the changed raster tile or the edited style. The call returns after
+that commit; an edit the person made meanwhile makes it `stale_target` with nothing
+changed. The person's entered group and stroke selection on that drawing are kept by
+stroke identity (`selection_followed`: `same`, `partial`, `lost` or null). While the
+person holds the mouse in an editor widget, or another drawing write is computing, a
+drawing write is `gui_busy` (`pointer_held`, `drawing_compute`). Results over the
+4096-byte receipt give their largest lists as `{omitted, count, sha256}`.
+`live.raster.patch` is listed in the `raster` toolset and `live.palette.update_style` in
+`shared-library`, since their detached tools are in core and core takes no new tools.
+
 `live.session.get` reads the frame, frame type, selection (by live handle; members that
 left the scene are counted as `gone`), current column, object, FX and level, onion skin
 and open panels, with a `session_token`. `live.session.set` sets the frame, a `none`,
@@ -2928,18 +2948,21 @@ the adapter and the live editor bridge add the rest.
 - Live editor bridge:
   `live.animation.delete_keys`, `live.animation.duplicate_keys`,
   `live.animation.insert_breakdown`, `live.animation.move_keys`, `live.animation.set_cycle`,
-  `live.animation.set_keys`, `live.attach`, `live.camera.create`, `live.camera.duplicate`,
-  `live.camera.remove`, `live.camera.select`, `live.camera.update`, `live.capabilities`,
-  `live.cells.insert`, `live.cells.remove`, `live.cells.replace`, `live.cells.retime`,
-  `live.cells.set`, `live.column.create`, `live.column.delete`, `live.column.duplicate`,
-  `live.column.move`, `live.column.update`, `live.document.hash`, `live.document.open`,
-  `live.document.save`, `live.fx.connect`, `live.fx.create`, `live.fx.delete`,
-  `live.fx.disconnect`, `live.fx.link.remove`, `live.fx.output.select`, `live.fx.parameter.set`,
-  `live.fx.parameter.set_key`, `live.fx.terminal.set`, `live.history.redo`, `live.history.undo`,
-  `live.inspect`, `live.intake.import`, `live.level.settings.set`, `live.object.create`,
-  `live.object.delete`, `live.object.group`, `live.object.handles.set`, `live.object.parent`,
-  `live.object.pivot.set`, `live.object.rename`, `live.receipt`, `live.scene.output.set`,
-  `live.scene.settings`, `live.session.get`, `live.session.set`, `live.status`
+  `live.animation.set_keys`, `live.attach`, `live.brush.stroke`, `live.camera.create`,
+  `live.camera.duplicate`, `live.camera.remove`, `live.camera.select`, `live.camera.update`,
+  `live.capabilities`, `live.cells.insert`, `live.cells.remove`, `live.cells.replace`,
+  `live.cells.retime`, `live.cells.set`, `live.column.create`, `live.column.delete`,
+  `live.column.duplicate`, `live.column.move`, `live.column.update`, `live.document.hash`,
+  `live.document.open`, `live.document.save`, `live.fx.connect`, `live.fx.create`,
+  `live.fx.delete`, `live.fx.disconnect`, `live.fx.link.remove`, `live.fx.output.select`,
+  `live.fx.parameter.set`, `live.fx.parameter.set_key`, `live.fx.terminal.set`,
+  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.intake.import`,
+  `live.level.settings.set`, `live.object.create`, `live.object.delete`, `live.object.group`,
+  `live.object.handles.set`, `live.object.parent`, `live.object.pivot.set`,
+  `live.object.rename`, `live.palette.update_style`, `live.raster.patch`, `live.receipt`,
+  `live.scene.output.set`, `live.scene.settings`, `live.session.get`, `live.session.set`,
+  `live.status`, `live.vector.fill`, `live.vector.group.create`, `live.vector.group.remove`,
+  `live.vector.order.move`
 <!-- tool-index:end -->
 
 ## Repository checks

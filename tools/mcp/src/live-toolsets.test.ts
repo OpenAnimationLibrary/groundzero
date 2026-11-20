@@ -3,7 +3,12 @@ import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { LIVE_ADAPTER_TOOLS, LIVE_TOOL_NAMES, liveEditorCatalog } from "#mcp/live-protocol";
 import type { LiveHello } from "#mcp/live-protocol";
-import { LIVE_TOOLSET_NAMES, liveToolset, liveToolsetState } from "#mcp/live-toolsets";
+import {
+  CORE_DETACHED_LIVE_TOOLSETS,
+  LIVE_TOOLSET_NAMES,
+  liveToolset,
+  liveToolsetState,
+} from "#mcp/live-toolsets";
 import { createDiscoverServer, createLiveServer } from "#mcp/server";
 
 interface CensusTool {
@@ -63,13 +68,27 @@ async function listed(client: Client): Promise<string[]> {
   return (await client.listTools()).tools.map((tool) => tool.name).sort();
 }
 
+/** The toolset the census gives a live tool, or its listed move out of core. */
+function expectedToolset(name: string): string {
+  return CORE_DETACHED_LIVE_TOOLSETS[name] ?? detachedToolset(name);
+}
+
 function inToolsets(toolsets: string[]): string[] {
-  return catalog.filter((name) => toolsets.includes(detachedToolset(name)));
+  return catalog.filter((name) => toolsets.includes(expectedToolset(name)));
 }
 
 test("every live tool is in the toolset of its detached tool, or in core", () => {
   for (const name of everyLiveTool) {
-    expect([name, liveToolset(name)]).toEqual([name, detachedToolset(name)]);
+    expect([name, liveToolset(name)]).toEqual([name, expectedToolset(name)]);
+  }
+});
+
+test("a live tool moved out of core has its detached tool in core and a known toolset", () => {
+  const detached = new Set(Object.values(census.tools).map((tool) => tool.toolset));
+  for (const [name, toolset] of Object.entries(CORE_DETACHED_LIVE_TOOLSETS)) {
+    expect([name, detachedToolset(name)]).toEqual([name, "core"]);
+    expect([name, detached.has(toolset)]).toEqual([name, true]);
+    expect(LIVE_TOOL_NAMES.has(name)).toBe(true);
   }
 });
 

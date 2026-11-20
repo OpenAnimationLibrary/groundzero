@@ -33,16 +33,29 @@ const DETACHED_TOOLSETS: Readonly<Record<string, readonly string[]>> = {
   ],
   "fx-graph": ["fx.link.remove"],
   intake: ["intake.import"],
+  brushes: ["brush.stroke"],
+  vector: ["vector.fill", "vector.group.create", "vector.group.remove", "vector.order.move"],
 };
 
-const OWNERS = new Map(
-  Object.entries(DETACHED_TOOLSETS).flatMap(([toolset, tools]) =>
+// Live tools whose detached tool sits in core: the core takes no new tools, so each goes to the
+// non-core toolset that holds the writes of its kind (contract w5-live-drawing, AM-LD-4).
+export const CORE_DETACHED_LIVE_TOOLSETS: Readonly<Record<string, string>> = {
+  "live.raster.patch": "raster",
+  "live.palette.update_style": "shared-library",
+};
+
+const OWNERS = new Map([
+  ...Object.entries(DETACHED_TOOLSETS).flatMap(([toolset, tools]) =>
     tools.map((tool) => [LIVE_PREFIX + tool, toolset] as const),
   ),
-);
+  ...Object.entries(CORE_DETACHED_LIVE_TOOLSETS),
+]);
 
 /** The toolsets that hold live tools, core first. */
-export const LIVE_TOOLSET_NAMES: readonly string[] = [CORE, ...Object.keys(DETACHED_TOOLSETS)];
+export const LIVE_TOOLSET_NAMES: readonly string[] = [
+  CORE,
+  ...new Set([...Object.keys(DETACHED_TOOLSETS), ...Object.values(CORE_DETACHED_LIVE_TOOLSETS)]),
+];
 
 /** The toolset of a live tool.
  *
