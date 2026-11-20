@@ -3,12 +3,14 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <functional>
+#include <iostream>
 #include <stdexcept>
 
 #include "automation_live.h"
 #include "automation_live_core.h"
 #include "automation_live_domains.h"
 #include "automation_live_history.h"
+#include "automation_live_sheet.h"
 #include "cellselection.h"
 #include "menubarcommandids.h"
 #include "nativeuiintegrationtest.h"
@@ -21,6 +23,8 @@
 #include "tapp.h"
 #include "tests/mcp_live_sheet_fixture.h"
 #include "toonz/preferences.h"
+#include "toonz/tcolumnhandle.h"
+#include "toonz/tframehandle.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tscenehandle.h"
 #include "toonz/tstageobject.h"
@@ -329,6 +333,41 @@ void sceneSwitch(int index) {
           "A live cell edit across a scene switch was not scene_changed");
 }
 
+// The final behaviour of the core's context helpers (core 853ccae19): the
+// person's frame follows the rows cells.insert and cells.remove shift
+// (rowsAt, rowsDelta), and their undo and redo.
+void contextFollowsRows() {
+  if (!Live::sheetContextFollows()) {
+    std::cout << "mcp-live-sheet: SKIP cells context: waits for the core's "
+                 "withEditorContext and followContext (853ccae19) at merge"
+              << std::endl;
+    return;
+  }
+  LiveSheetTest::Session session;
+  const Handles live = handles(session);
+  TApp::instance()->getCurrentColumn()->setColumnIndex(0);
+  TApp::instance()->getCurrentFrame()->setFrame(5);
+  const auto frame = []() {
+    return TApp::instance()->getCurrentFrame()->getFrame();
+  };
+  const QJsonObject rows{{"column_ids", QJsonArray{live.column0}},
+                         {"start_frame", 1}};
+  QJsonObject insert = rows, remove = rows;
+  insert["length"] = 2;
+  remove["length"] = 1;
+  session.write("live.cells.insert", insert);
+  require(frame() == 7, "The frame did not follow a live row insert");
+  TUndoManager::manager()->undo();
+  require(frame() == 5, "The frame did not follow an insert's undo");
+  TUndoManager::manager()->redo();
+  require(frame() == 7, "The frame did not follow an insert's redo");
+  TUndoManager::manager()->undo();
+  session.write("live.cells.remove", remove);
+  require(frame() == 4, "The frame did not follow a live row removal");
+  TUndoManager::manager()->undo();
+  require(frame() == 5, "The frame did not follow a removal's undo");
+}
+
 }  // namespace
 
 void runNativeLiveCellsTests() {
@@ -344,6 +383,7 @@ void runNativeLiveCellsTests() {
     busyAndPreferences(index);
   }
   unchangedEditAddsNothing();
+  contextFollowsRows();
   sceneSwitch(0);
 }
 

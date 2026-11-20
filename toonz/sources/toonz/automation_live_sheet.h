@@ -79,6 +79,9 @@ struct SchemaNarrowing final {
 struct SheetOutcome final {
   QJsonObject history;
   std::function<QJsonObject(SceneState& state)> fields;
+  // The context_reset runInEditorContext returned, added to the result when
+  // it is not empty.
+  QJsonObject contextReset = {};
 };
 
 using SheetApply =
@@ -132,6 +135,19 @@ QStringList sheetBusyReasonNames();
 // observation_serial and history.
 QJsonObject runSheetTool(SceneState& state, const QString& method,
                          const QJsonObject& params);
+
+// SEAM(w4-core 853ccae19, context helpers): run a route that renumbers or
+// removes what the person's context names, inside a commit, and keep the
+// person's context following its targets (R-X2, R-X5). Returns the result's
+// context_reset ({} when nothing fell back). This base predates the core's
+// helper: the route runs as it is and the result is {}. At merge the body
+// becomes `return withEditorContext(state, [&](const EditorContext&) {
+// return route(); });` and sheetContextFollows() returns true, which enables
+// the tests of the final behaviour.
+struct SheetContextRemap;
+QJsonObject runInEditorContext(SceneState& state,
+                               const std::function<SheetContextRemap()>& route);
+bool sheetContextFollows();
 
 // R-C3, the scope half: throws native_error when a snapshot taken after the
 // edit differs from the one before outside the edit's declared scope.

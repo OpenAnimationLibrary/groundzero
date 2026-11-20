@@ -8,6 +8,9 @@
 #include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
 
+#include <algorithm>
+#include <utility>
+
 namespace GroundzeroAutomation {
 namespace Live {
 
@@ -34,6 +37,57 @@ SheetUndo::SheetUndo(const QString& domain, const QString& label,
 void SheetUndo::notify() const {
   notifySheet(m_scene, m_sheet, m_notifications);
 }
+
+// --------------------------------------------------------------- context
+
+SheetContextRemap columnsInserted(int index, int count) {
+  SheetContextRemap remap;
+  for (int column = index; column < count; ++column) {
+    remap.columns[column] = column + 1;
+    remap.objects[TStageObjectId::ColumnId(column)] =
+        TStageObjectId::ColumnId(column + 1);
+  }
+  return remap;
+}
+
+SheetContextRemap columnRemoved(int index, int count) {
+  SheetContextRemap remap;
+  remap.columns[index]                           = -1;
+  remap.objects[TStageObjectId::ColumnId(index)] = TStageObjectId::NoneId;
+  for (int column = index + 1; column < count; ++column) {
+    remap.columns[column] = column - 1;
+    remap.objects[TStageObjectId::ColumnId(column)] =
+        TStageObjectId::ColumnId(column - 1);
+  }
+  return remap;
+}
+
+SheetContextRemap columnsReordered(const std::vector<TXshColumn*>& before,
+                                   const std::vector<TXshColumn*>& after) {
+  SheetContextRemap remap;
+  for (int from = 0; from < int(before.size()); ++from) {
+    const int to = int(std::find(after.begin(), after.end(), before[from]) -
+                       after.begin());
+    if (to == from || to >= int(after.size())) continue;
+    remap.columns[from] = to;
+    remap.objects[TStageObjectId::ColumnId(from)] =
+        TStageObjectId::ColumnId(to);
+  }
+  return remap;
+}
+
+void followSheetContext(const ToonzScene*, const SheetContextRemap&) {}
+
+LiveContextUndo::LiveContextUndo(const QString& domain, ToonzScene* scene,
+                                 TXsheet* sheet, SheetContextRemap undoRemap,
+                                 SheetContextRemap redoRemap)
+    : SheetUndo(domain, "Context", scene, sheet, 0u)
+    , m_undo(std::move(undoRemap))
+    , m_redo(std::move(redoRemap)) {}
+
+void LiveContextUndo::undo() const { followSheetContext(scene(), m_undo); }
+
+void LiveContextUndo::redo() const { followSheetContext(scene(), m_redo); }
 
 // ---------------------------------------------------------------- curves
 

@@ -3,6 +3,7 @@
 #include "automation_live.h"
 #include "automation_live_core.h"
 #include "automation_live_protocol.h"
+#include "automation_live_sheet_undo.h"
 #include "automation_rig.h"
 
 #include <QSet>
@@ -168,8 +169,18 @@ QJsonObject runSheetTool(SceneState& state, const QString& method,
   result["observation_serial"] =
       refreshScene(state).value("observation_serial");
   result["history"] = outcome.history;
+  if (!outcome.contextReset.isEmpty())
+    result["context_reset"] = outcome.contextReset;
   return result;
 }
+
+QJsonObject runInEditorContext(
+    SceneState&, const std::function<SheetContextRemap()>& route) {
+  route();
+  return {};
+}
+
+bool sheetContextFollows() { return false; }
 
 namespace {
 

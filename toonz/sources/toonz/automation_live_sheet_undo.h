@@ -19,11 +19,13 @@
 
 #include <QStack>
 
+#include <map>
 #include <string>
 #include <vector>
 
 class ToonzScene;
 class TXsheet;
+class TXshColumn;
 
 namespace GroundzeroAutomation {
 namespace Live {
@@ -39,6 +41,34 @@ enum SheetSignal : unsigned {
 };
 void notifySheet(ToonzScene* scene, TXsheet* sheet, unsigned notifications);
 
+// SEAM(w4-core 853ccae19, context helpers; records/w4-core-context-helpers.md):
+// how an edit renumbers what the person's context names. This base predates
+// the core's ContextRemap, withEditorContext and followContext. At merge:
+// replace this struct with `using SheetContextRemap = ContextRemap;` and the
+// body of followSheetContext with `followContext(scene, remap)`; see also
+// runInEditorContext and sheetContextFollows (automation_live_sheet.h).
+struct SheetContextRemap final {
+  // Old id to new id; a removed object maps to TStageObjectId::NoneId.
+  std::map<TStageObjectId, TStageObjectId> objects;
+  // Old column index to new index; -1 when the column was removed.
+  std::map<int, int> columns;
+  // rowsDelta rows inserted (positive) or removed (negative) at rowsAt; -1
+  // when no rows moved.
+  int rowsAt    = -1;
+  int rowsDelta = 0;
+};
+// Columns [index, count) move one place right, their objects with them.
+SheetContextRemap columnsInserted(int index, int count);
+// Column `index` of `count` is removed; later columns move one place left.
+SheetContextRemap columnRemoved(int index, int count);
+// A reorder: each column of `before` goes to its place in `after`.
+SheetContextRemap columnsReordered(const std::vector<TXshColumn*>& before,
+                                   const std::vector<TXshColumn*>& after);
+// Moves the person's current object, column and frame along `remap` while
+// `scene` is the editor's current scene. Does nothing at this base (SEAM).
+void followSheetContext(const ToonzScene* scene,
+                        const SheetContextRemap& remap);
+
 // Base of the image undos: the scene and sheet it edited, and the notifications
 // its undo and redo send.
 class SheetUndo : public LiveUndo {
@@ -50,6 +80,7 @@ public:
 protected:
   void notify() const;
   TXsheet* sheet() const { return m_sheet; }
+  const ToonzScene* scene() const { return m_scene; }
 
 private:
   ToonzScene* m_scene;
@@ -138,6 +169,21 @@ private:
   Image read(const TStageObjectId& id) const;
   void write(const TStageObjectId& id, const Image& image) const;
   std::vector<Entry> m_objects;
+};
+
+// A block child that only follows the person's context (shape (b) of R-U2).
+// Added before an editor command, its undo runs after the command's own undo
+// and follows `undoRemap`; added after it, its redo runs after the command's
+// own redo and follows `redoRemap`. It sends no notification.
+class LiveContextUndo final : public SheetUndo {
+public:
+  LiveContextUndo(const QString& domain, ToonzScene* scene, TXsheet* sheet,
+                  SheetContextRemap undoRemap, SheetContextRemap redoRemap);
+  void undo() const override;
+  void redo() const override;
+
+private:
+  SheetContextRemap m_undo, m_redo;
 };
 
 }  // namespace Live

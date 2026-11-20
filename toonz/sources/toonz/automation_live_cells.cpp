@@ -85,6 +85,12 @@ public:
     image.nameBefore = name(image);
     m_images.push_back(image);
   }
+  // cells.insert and cells.remove shift later rows: the person's frame
+  // follows (core context helpers; a no-op until the seam is wired).
+  void setRows(int at, int delta) {
+    m_rows.rowsAt    = at;
+    m_rows.rowsDelta = delta;
+  }
   void captureAfter() {
     for (Image& image : m_images) {
       image.after     = read(image);
@@ -94,11 +100,15 @@ public:
   void undo() const override {
     for (auto it = m_images.rbegin(); it != m_images.rend(); ++it)
       write(*it, it->before, it->nameBefore);
+    SheetContextRemap back = m_rows;
+    back.rowsDelta         = -m_rows.rowsDelta;
+    followSheetContext(scene(), back);
     notify();
   }
   void redo() const override {
     for (const Image& image : m_images)
       write(image, image.after, image.nameAfter);
+    followSheetContext(scene(), m_rows);
     notify();
   }
   int getSize() const override {
@@ -160,7 +170,21 @@ private:
   }
 
   std::vector<Image> m_images;
+  SheetContextRemap m_rows;
 };
+
+// The rows cells.insert and cells.remove shift: rowsAt and rowsDelta.
+SheetContextRemap shiftedRows(const QString& method,
+                              const QJsonObject& params) {
+  SheetContextRemap remap;
+  const int sign = method == "cells.insert"   ? 1
+                   : method == "cells.remove" ? -1
+                                              : 0;
+  if (sign == 0) return remap;
+  remap.rowsAt    = params.value("start_frame").toInt();
+  remap.rowsDelta = sign * params.value("length").toInt();
+  return remap;
+}
 
 // The live bounds of D-LS-18 on a planned call.
 void requireLiveBounds(const std::vector<const CellPlan*>& changed) {
@@ -212,10 +236,16 @@ SheetOutcome applyCells(SceneState& state, const QString& method,
   TXsheet* sheet           = rootSheet(state);
   auto undo = std::make_unique<LiveCellsUndo>(sceneOf(state), sheet);
   for (const CellPlan* plan : changed) undo->addPlan(*plan);
+  const SheetContextRemap rows = shiftedRows(method, params);
+  undo->setRows(rows.rowsAt, rows.rowsDelta);
+  QJsonObject reset;
   const QJsonObject history = commitUndo(
       state, {"cells", params.value("operation_id").toString(), "Cells"},
       [&]() {
-        for (const CellPlan* plan : changed) applyCellPlan(*sheet, *plan);
+        reset = runInEditorContext(state, [&]() {
+          for (const CellPlan* plan : changed) applyCellPlan(*sheet, *plan);
+          return rows;
+        });
         undo->captureAfter();
         return std::unique_ptr<LiveUndo>(std::move(undo));
       });
@@ -226,7 +256,7 @@ SheetOutcome applyCells(SceneState& state, const QString& method,
         return outsideCells(std::move(snapshot), changedIds);
       });
   notifySheet(sceneOf(state), sheet, FrameCount | XsheetChanged | SceneDirty);
-  return {history, describe};
+  return {history, describe, reset};
 }
 
 SheetTool cellTool(const QString& mirrors, const QString& description,
