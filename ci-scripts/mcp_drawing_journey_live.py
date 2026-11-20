@@ -4,11 +4,12 @@ The packaged editor is launched as a person launches it, with live automation in
 one granted folder (`--automation-live edit`, `--automation-live-root`), in a private home so
 its preferences stay out of the user's. An SDK client attaches through the adapter
 (`tools/mcp/fixtures/live-bridge.mjs`, toolsets `core,brushes,vector`), opens the journey's saved
-package, and applies `live.vector.fill` and `live.brush.stroke` to the character level's second
-drawing. Each edit is undone and redone by the agent; the scene is saved after every undo and
-redo, and each saved drawing is read back by a detached worker. The undone drawing must equal
-the one before the edit, and the redone one must equal what the detached `vector.fill` and
-`brush.stroke` make from the same saved scene with the same input.
+package, and applies `live.vector.fill` (the belly hole) and `live.brush.stroke` (a second
+arm) to the whole saved character drawing, with its nested groups and text. Each edit is undone
+and redone by the agent; the scene is saved after every undo and redo, and each saved drawing
+is read back by a detached worker. The undone drawing must equal the one before the edit, and
+the redone one must equal what the detached `vector.fill` and `brush.stroke` make from the same
+saved scene with the same input.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from mcp_live_sheet_oracle import call, import_editable, make_project, operation
 from mcp_worker import Worker
 
 LIVE_TOOLSETS = "core,brushes,vector"
-SKETCH = {"number": 2, "suffix": ""}
+CHARACTER = {"number": 1, "suffix": ""}
 SESSION_WAIT = 90
 RESPONSE_WAIT = 60
 
@@ -250,15 +251,15 @@ class LiveDrawing:
         return {"undone": undone, "redone": self.save(f"{label}-redone")}
 
 
-def sketch_digest(executable: Path, scene: Path, work: Path) -> str:
-    """The content digest of the character's second drawing in a saved scene."""
+def character_digest(executable: Path, scene: Path, work: Path) -> str:
+    """The content digest of the character drawing in a saved scene."""
     return detached_digests(executable, scene, work, [])[0]
 
 
 def detached_digests(
     executable: Path, scene: Path, work: Path, edits: list[tuple[str, dict[str, Any]]]
 ) -> list[str]:
-    """Import a saved scene in a new worker; digest the sketch before and after each edit."""
+    """Import a saved scene in a new worker; digest the character before and after each edit."""
     case = work / "case"
     (case / "scenes").mkdir(parents=True)
     (case / "drawings").mkdir()
@@ -271,7 +272,7 @@ def detached_digests(
         document = import_editable(worker, project / "scenes" / scene.parent.name / scene.name)
         summary = call(worker, "scene.summary", {"document_id": document})
         level = next(row["level_id"] for row in summary["levels"] if row["name"] == "Courier")
-        target = {"document_id": document, "level_id": level, "drawing_id": SKETCH}
+        target = {"document_id": document, "level_id": level, "drawing_id": CHARACTER}
         digests = [call(worker, "drawing.inspect", target)["content_digest"]]
         revision = summary["revision"]
         for tool, fields in edits:
@@ -285,15 +286,16 @@ def detached_digests(
 
 
 def live_edits(ink: int, paint: int, brush: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
-    """The fill inside the sketch's rectangle and a brush stroke across its middle."""
+    """A fill of the belly hole and a second arm, mirroring the first, on the character."""
     samples = [
-        {"x": -6.0 + index, "y": -3.0 + 0.5 * index, "t_ms": 8 * index} for index in range(13)
+        {"x": -11.0 - 0.8 * index, "y": -10.0 + 0.6 * index, "t_ms": 8 * index}
+        for index in range(14)
     ]
-    drawing = {"drawing_id": SKETCH, "sharing": "all_exposures"}
+    drawing = {"drawing_id": CHARACTER, "sharing": "all_exposures"}
     return [
         (
             "vector.fill",
-            {**drawing, "coordinate_space": "drawing_native", "style_id": paint, "x": 0, "y": 5},
+            {**drawing, "coordinate_space": "drawing_native", "style_id": paint, "x": 0, "y": -12},
         ),
         (
             "brush.stroke",
@@ -350,8 +352,8 @@ def live_journey(paths: dict[str, Path], package: Path, output: Path, edits: lis
     proved = [f"live session listed {len(tools)} tools ({LIVE_TOOLSETS})"]
     for index, ((tool, _fields), files) in enumerate(zip(edits, saved, strict=True)):
         work = output / f"read-{index}"
-        undone = sketch_digest(paths["executable"], files["undone"], work / "undone")
-        redone = sketch_digest(paths["executable"], files["redone"], work / "redone")
+        undone = character_digest(paths["executable"], files["undone"], work / "undone")
+        redone = character_digest(paths["executable"], files["redone"], work / "redone")
         require(undone == expected[index], f"live {tool}: the undo did not restore the drawing")
         require(redone == expected[index + 1], f"live {tool}: the drawing differs from detached")
         proved.append(f"live.{tool}: undo restores, redo equals detached {tool} ({redone[:15]})")

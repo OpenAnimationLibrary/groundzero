@@ -4,7 +4,8 @@ One scripted journey through the detached worker, run once with the raw worker a
 the MCP SDK client and the adapter, each on its own fresh workspace:
 
 - a character drawn in a vector level: outlines (`vector.shape.add`, `brush.stroke`), a body
-  ring filled around an unfilled hole, text, and nested groups (filled eyes in the head group);
+  ring filled around an unfilled hole, text, and nested groups (the eyes in the head group)
+  filled after nesting;
 - a Toonz raster background painted with `raster.patch` and a stroke of a brush preset
   (`brush.preset.apply`, `brush.stroke.raster`);
 - a studio palette linked into the character's palette (a linked style refuses keys), one style
@@ -19,8 +20,9 @@ the MCP SDK client and the adapter, each on its own fresh workspace:
 - a conversion job and a cleanup job cancelled on the reopened scene (their helpers carry the
   test fault `convert-hang`, so each is still running when it is cancelled), with the document,
   the saved package and the scans unchanged;
-- in the `live` mode, the packaged editor draws one fill and one stroke on the saved scene
-  (`mcp_drawing_journey_live.py`), each undone, redone and compared with the detached tools.
+- in the `live` mode, the packaged editor draws one fill and one stroke on the saved character
+  drawing (`mcp_drawing_journey_live.py`), each undone, redone and compared with the detached
+  tools.
 
 A step the later steps do not need (the gradient, each unsupported kind, the cancellations) fails
 on its own and the journey goes on; the report lists every failure. Through the SDK client every
@@ -59,7 +61,6 @@ from run_harness_tests import annotation
 
 MODES = ("worker", "sdk", "live")
 DRAWING = {"number": 1, "suffix": ""}
-SKETCH = {"number": 2, "suffix": ""}
 SIZE, DPI, FRAMES = 128, 120, 12
 # 120 DPI over Stage::inch (53.333 units): 2.25 camera pixels per drawing unit, origin centred.
 UNIT = 2.25
@@ -512,37 +513,23 @@ def regions_at(session: Session, document: str, art: dict, point: tuple) -> list
 
 
 def draw_outlines(session: Session, document: str, art: dict[str, Any]) -> list[int]:
-    """Body ring (outer and inner outline), head, two filled eyes and a brushed arm."""
+    """Body ring (outer and inner outline), head, two eyes and a brushed arm."""
     indices = [
         outline(session, document, art, ellipse(BODY, 12, 10)),
         outline(session, document, art, ellipse(BELLY, 5, 4)),
         outline(session, document, art, ellipse(HEAD, 8, 8)),
-        *(outline(session, document, art, ellipse(eye, 1.5, 1.5), art["eye"]) for eye in EYES),
+        *(outline(session, document, art, ellipse(eye, 1.5, 1.5)) for eye in EYES),
     ]
     require(indices == [0, 1, 2, 3, 4], f"outline indices {indices}")
     draw_arm(session, document, art)
     return indices
 
 
-def draw_sketch(session: Session, document: str, art: dict[str, Any]) -> None:
-    """The character's second drawing, a pose sketch the live editor draws on: one rectangle."""
-    session.write(
-        "drawing.create", document, level_id=art["level_id"], drawing_id=SKETCH, format="vector"
-    )
-    rectangle = {
-        "kind": "rectangle",
-        "center": {"x": 0, "y": 0},
-        "width": 20,
-        "height": 14,
-        "rotation_degrees": 0,
-    }
-    outline(session, document, art, rectangle, drawing=SKETCH)
-
-
 def group_head(session: Session, document: str, art: dict[str, Any]) -> list[dict[str, Any]]:
-    """Group the head with its eyes, each eye its own group: groups two levels deep."""
+    """Group the head with its eyes, then the eyes inside it: groups two levels deep."""
     target = {"level_id": art["level_id"], "drawing_id": DRAWING, "sharing": "all_exposures"}
     session.write("vector.group.create", document, **target, first_index=2, count=3)
+    session.write("vector.group.create", document, **target, first_index=3, count=2, parent_depth=1)
     structure = session.read(
         "vector.structure",
         {"document_id": document, "level_id": art["level_id"], "drawing_id": DRAWING},
@@ -564,9 +551,40 @@ def paint_ring(session: Session, document: str, art: dict[str, Any]) -> None:
     require(hole["parent_region_id"] == ring["region_id"], "the hole is not inside the ring")
 
 
-def paint_face(session: Session, document: str, art: dict[str, Any]) -> None:
-    """Fill the face around the eyes, whose own groups already hold their fills."""
-    fill(session, document, art, (HEAD[0], HEAD[1] - 4), art["skin"])
+def restyled_box(result: dict[str, Any]) -> dict[str, float]:
+    """The bounding box of the one region a fill restyled, from its plan."""
+    restyled = result["plan"]["regions"]["restyled"]
+    require(len(restyled) == 1, f"the fill restyled {len(restyled)} regions: {restyled}")
+    return restyled[0]["bbox"]
+
+
+def inside(box: dict[str, float], center: tuple[float, float], radius: float) -> bool:
+    """Whether a box lies within a circle's bounding square (with a stroke's width spare)."""
+    x, y = center
+    spare = radius + 1
+    return (
+        box["x0"] >= x - spare
+        and box["x1"] <= x + spare
+        and box["y0"] >= y - spare
+        and box["y1"] <= y + spare
+    )
+
+
+def paint_face(session: Session, document: str, art: dict[str, Any]) -> list[str]:
+    """Fill the face in the head group, then each eye inside the group nested in it.
+
+    Each fill's plan names the one region it restyled: the head's for the face, the eye's own
+    for each eye (M56: before its fix, an eye's fill restyled the head's region).
+    """
+    face = restyled_box(fill(session, document, art, (HEAD[0], HEAD[1] - 4), art["skin"]))
+    require(inside(face, HEAD, 8) and not inside(face, EYES[0], 1.5), f"face region: {face}")
+    for eye in EYES:
+        box = restyled_box(fill(session, document, art, eye, art["eye"]))
+        require(inside(box, eye, 1.5), f"the fill at {eye} restyled the region {box}")
+    return [
+        "face fill restyled the head group's region only",
+        "each eye fill restyled only the eye's region in the nested group",
+    ]
 
 
 def use_gradient(session: Session, document: str, art: dict[str, Any]) -> str:
@@ -925,21 +943,18 @@ def compose(session: Session, journey: Journey) -> tuple[str, dict[str, Any]]:
         step["proved"].append("studio styles Ink and Skin linked; palette.links reports both")
     with journey.step("draw outlines, fill the body around a hole, add text") as step:
         draw_outlines(session, document, art)
-        draw_sketch(session, document, art)
         paint_ring(session, document, art)
         text = write_text(session, document, art)
         step["proved"] += [
-            "five shape outlines and one vector brush stroke; a sketch drawing for the editor",
+            "five shape outlines and one vector brush stroke",
             "ring painted around an unpainted hole inside it (vector.regions)",
             f"text 'GZ': {len(text['stroke_indices'])} outline strokes in {art['font']['family']}",
         ]
     journey.independent("use a gradient on the ring", lambda: use_gradient(session, document, art))
-    with journey.step("fill the face, nest the head's groups") as step:
-        paint_face(session, document, art)
+    with journey.step("nest the head's groups and fill inside them") as step:
         groups = group_head(session, document, art)
-        step["proved"].append(
-            f"nested groups: {len(groups)} rows, deepest 2: filled eyes inside the head group"
-        )
+        step["proved"].append(f"nested groups: {len(groups)} rows, deepest 2 (eyes in the head)")
+        step["proved"] += paint_face(session, document, art)
     with journey.step("paint the raster background with a patch and a brush preset") as step:
         background = paint_background(session, document)
         step["proved"].append(f"horizon painted with preset {background['preset']!r}")
