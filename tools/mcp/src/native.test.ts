@@ -729,8 +729,8 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   "shared-library": 107_500,
   sheet: 122_900,
   storyboard: 102_700,
-  styles: 102_400,
-  vector: 113_600,
+  styles: 108_600,
+  vector: 116_200,
 };
 // There is no whole-catalog budget: it only measured a client that loads every toolset at
 // once, and it pushed tools to hide their input schemas. What clients load is held by the

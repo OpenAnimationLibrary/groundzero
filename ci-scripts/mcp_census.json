@@ -1370,10 +1370,35 @@
    "toolset": "core",
    "writes": true
   },
+  "palette.gradient.set": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
   "palette.inspect": {
    "origin": "worker",
    "toolset": "core",
    "writes": false
+  },
+  "palette.keys.copy": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.keys.delete": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.keys.retime": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.keys.set": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
   },
   "palette.link.set": {
    "origin": "worker",
@@ -1444,6 +1469,11 @@
    "origin": "worker",
    "toolset": "styles",
    "writes": true
+  },
+  "palette.style.sample": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": false
   },
   "palette.style.set_params": {
    "origin": "worker",
@@ -1835,6 +1865,11 @@
    "toolset": "vector",
    "writes": true
   },
+  "vector.region.isolate_style": {
+   "origin": "worker",
+   "toolset": "vector",
+   "writes": true
+  },
   "vector.regions": {
    "origin": "worker",
    "toolset": "vector",
@@ -1878,41 +1913,6 @@
   "vector.transform": {
    "origin": "worker",
    "toolset": "vector",
-   "writes": true
-  },
-  "palette.gradient.set": {
-   "origin": "worker",
-   "toolset": "styles",
-   "writes": true
-  },
-  "palette.keys.copy": {
-   "origin": "worker",
-   "toolset": "styles",
-   "writes": true
-  },
-  "palette.keys.delete": {
-   "origin": "worker",
-   "toolset": "styles",
-   "writes": true
-  },
-  "palette.keys.retime": {
-   "origin": "worker",
-   "toolset": "styles",
-   "writes": true
-  },
-  "palette.keys.set": {
-   "origin": "worker",
-   "toolset": "styles",
-   "writes": true
-  },
-  "palette.style.sample": {
-   "origin": "worker",
-   "toolset": "styles",
-   "writes": false
-  },
-  "vector.region.isolate_style": {
-   "origin": "worker",
-   "toolset": "styles",
    "writes": true
   }
  },
