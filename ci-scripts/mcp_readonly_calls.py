@@ -438,6 +438,15 @@ def _links(f: Fixture) -> list[Call]:
     ]
 
 
+def _color_model(f: Fixture) -> list[Call]:
+    return [
+        Call("vector", _pinned(f, level_id=f.ids["arm_level"])),
+        Call("toonz raster", _pinned(f, level_id=f.ids["toonz_level"])),
+        Call("rgba", _pinned(f, level_id=f.ids["rgba_level"]), "unsupported_type"),
+        Call("stale", _stale(f, level_id=f.ids["arm_level"]), "revision_conflict"),
+    ]
+
+
 def _pixels(f: Fixture) -> list[Call]:
     return [
         Call("toonz raster", _drawing(f, "toonz_level", **RECTANGLE)),
@@ -806,6 +815,10 @@ def _ro_links(f: Fixture, document: str) -> list[Call]:
     return _ro_per_level("palette.links", f, document, expected_revision="0")
 
 
+def _ro_color_model(f: Fixture, document: str) -> list[Call]:
+    return _ro_per_level("palette.color_model.inspect", f, document, expected_revision="0")
+
+
 def _ro_vectors(f: Fixture, document: str) -> list[Call]:
     return _ro_per_level("vector.inspect", f, document)
 
@@ -959,6 +972,7 @@ READ_ONLY_CALLS: dict[str, Callable[[Fixture, str], list[Call]]] = {
     "palette.inspect": _ro_palettes,
     "palette.pages": _ro_palettes,
     "palette.links": _ro_links,
+    "palette.color_model.inspect": _ro_color_model,
     "fx.parameter.get": _ro_parameters,
     "animation.channels": _ro_channels,
     "animation.keys": _ro_keys,
@@ -1019,6 +1033,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "palette.inspect": _palette,
     "palette.pages": _pages,
     "palette.links": _links,
+    "palette.color_model.inspect": _color_model,
     "raster.read_pixels": _pixels,
     "render.capabilities": _no_arguments,
     "render.preflight": _preflight,

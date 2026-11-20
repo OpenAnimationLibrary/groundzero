@@ -2473,6 +2473,22 @@
     "handler": "cloneStyle",
     "read": []
   },
+  "palette.color_model.inspect": {
+    "handler": "inspect",
+    "read": []
+  },
+  "palette.color_model.remove": {
+    "handler": "removeModel",
+    "read": []
+  },
+  "palette.color_model.repick": {
+    "handler": "repick",
+    "read": []
+  },
+  "palette.color_model.set": {
+    "handler": "setModel",
+    "read": []
+  },
   "palette.create_style": {
     "handler": "createStyle",
     "read": []

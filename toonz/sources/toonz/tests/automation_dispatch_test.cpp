@@ -327,7 +327,8 @@ QString domainToolset(const QString& name) {
   if (name.startsWith("shared.") || name.startsWith("studio_palette.") ||
       name.startsWith("library.") || name == "palette.links" ||
       name == "palette.studio.load" || name.startsWith("palette.link.") ||
-      name == "palette.reference_colors.apply")
+      name == "palette.reference_colors.apply" ||
+      name.startsWith("palette.color_model."))
     return "shared-library";
   if (name == "fx.recipe.list") return "fx-finishing";
   if (name.startsWith("fx.group.") || name.startsWith("fx.link.") ||

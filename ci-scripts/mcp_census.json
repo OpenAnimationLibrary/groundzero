@@ -1287,6 +1287,26 @@
    "toolset": "core",
    "writes": true
   },
+  "palette.color_model.inspect": {
+   "origin": "worker",
+   "toolset": "core",
+   "writes": false
+  },
+  "palette.color_model.remove": {
+   "origin": "worker",
+   "toolset": "core",
+   "writes": true
+  },
+  "palette.color_model.repick": {
+   "origin": "worker",
+   "toolset": "core",
+   "writes": true
+  },
+  "palette.color_model.set": {
+   "origin": "worker",
+   "toolset": "core",
+   "writes": true
+  },
   "palette.create_style": {
    "origin": "worker",
    "toolset": "core",
@@ -3858,6 +3878,21 @@
     "studio_palette.move",
     "studio_palette.delete",
     "studio_palette.folder.delete"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "palette.color_models",
+   "domain": "Raster artwork and palettes",
+   "outcome": "Attach a PNG colour model to a level palette, pick its colours, re-pick them, remove it, and keep it through package save and reopen.",
+   "classification": "exposed",
+   "tools": [
+    "palette.color_model.inspect",
+    "palette.color_model.set",
+    "palette.color_model.repick",
+    "palette.color_model.remove"
    ],
    "disposition": {
     "kind": "implemented"

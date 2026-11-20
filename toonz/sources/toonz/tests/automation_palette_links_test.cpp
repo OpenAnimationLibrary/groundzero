@@ -1,14 +1,18 @@
 #include "automation.h"
 #include "automation_dispatch.h"
+#include "automation_color_model.h"
 #include "automation_palette_links.h"
 
 #include "tcolorstyles.h"
 #include "tpalette.h"
 #include "tsimplecolorstyles.h"
 #include "tstream.h"
+#include "tundo.h"
 #include "toonz/txshlevel.h"
 #include "toonz/txshsimplelevel.h"
 
+#include <QDir>
+#include <QImage>
 #include <QJsonDocument>
 #include <QTemporaryDir>
 
@@ -209,9 +213,49 @@ void checkNameRoundTrip() {
   }
 }
 
+bool modelAdmitted(const QString& path) {
+  TPaletteP palette(new TPalette);
+  palette->setRefImgPath(TFilePath(path.toStdWString()));
+  return colorModelAdmitted(*palette);
+}
+
+void checkColorModelProfile() {
+  const QString hash = QString(64, 'a');
+  require(modelAdmitted(""), "No colour model is admitted");
+  require(modelAdmitted("/private/x/color-models/" + hash + ".png"),
+          "A worker-private copy is admitted");
+  require(modelAdmitted("$scenefolder/assets/level-3-color-model.png"),
+          "A package asset is admitted");
+  require(!modelAdmitted("/Users/someone/model.png"),
+          "Another absolute path is refused");
+  require(!modelAdmitted("$scenefolder/../model.png"),
+          "Another package path is refused");
+}
+
+// AM-LP-S5-1: a native colour model command runs on a private handle and
+// leaves nothing in the worker's undo history.
+void checkPrivateHistory(Session& session, const QString& level) {
+  const QString image =
+      QDir(session.context().workspace()).filePath("color-model-test.png");
+  QImage pixels(4, 4, QImage::Format_ARGB32);
+  pixels.fill(QColor(10, 200, 30));
+  require(pixels.save(image, "PNG"), "The test writes a PNG");
+  const int before = TUndoManager::manager()->getHistoryCount();
+  const QJsonObject set =
+      session.write("palette.color_model.set", {{"level_id", level},
+                                                {"image_path", image},
+                                                {"behavior", "add_colors"},
+                                                {"pick", "every_color"}});
+  require(set.value("changed").toBool(), "The colour model is attached");
+  session.write("palette.color_model.remove", {{"level_id", level}});
+  require(TUndoManager::manager()->getHistoryCount() == before,
+          "Colour model commands leave no worker undo steps");
+}
+
 }  // namespace
 
 void runAutomationPaletteLinksTests(Context& context) {
+  checkColorModelProfile();
   checkProfile();
   checkNameRoundTrip();
   Session session(context);
@@ -230,6 +274,11 @@ void runAutomationPaletteLinksTests(Context& context) {
           .toString();
   checkLockedPalette(session, document, level);
   checkLinkSet(session, level);
+  const QString vector =
+      session.write("level.create", {{"name", "Model"}, {"format", "vector"}})
+          .value("level_id")
+          .toString();
+  checkPrivateHistory(session, vector);
   checkAnimatedLink(session, document, level);
   context.removeDocument(document);
 }

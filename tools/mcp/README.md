@@ -1583,6 +1583,23 @@ linked `on` and marks an `off` copy as edited; `palette.clone_style` makes an
 unlinked copy. Saved packages keep link names, original names and the edited
 flag.
 
+Four core tools manage a level palette's colour model, the reference image the
+editor's Load Color Model attaches. `palette.color_model.set` takes a PNG from the
+workspace or an input root (at most 16 MiB and 8192 pixels a side), keeps a private
+copy named by its hash, and runs the editor's own loader: `behavior: "keep_palette"`
+only attaches the image, `replace_palette` makes the palette from the image's
+colours (refused for an animated palette), `add_colors` adds them on a new
+`color model` page; `pick` is `every_color`, `integrate_similar` or `chip_grid`
+(with the grid colour, line width and chip order; the grid must not touch the
+image's edges). `palette.color_model.repick` re-reads the colour under each picked
+position of `frame`, `palette.color_model.remove` detaches the image and keeps the
+styles, and `palette.color_model.inspect` reports the image's `asset_revision`
+(null when it cannot be read), size and picked styles. A missing or non-PNG image is
+`asset_unavailable` before any change. A saved package carries the image as
+`assets/level-<n>-color-model.png`, which its palette names through
+`$scenefolder`, and the reopened palette is checked against the image's hash. The
+native commands run on a private palette handle and leave no undo steps.
+
 Three tools add files to a studio palette root and never replace one; they need
 the role granted with `--shared-write` (otherwise `path_denied` with
 `details.reason: "write_not_granted"`) and the `file` grant.
