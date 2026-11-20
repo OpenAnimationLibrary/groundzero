@@ -3265,9 +3265,9 @@
  {
   "id": "brush-jitter-replicator-refused",
   "file": "toonz/sources/toonz/automation_brush_assistance.cpp",
-  "find": "  if (type == \"jitter\")",
-  "replace": "  if (false)",
-  "why": "The jitter replicator is refused with unsupported_kind (D-DT-12).",
+  "find": "      {\"jitter\", \"replicatorJitter\"},",
+  "replace": "      {\"jitter\", \"replicatorMirror\"},",
+  "why": "The inline jitter type reaches the meta model as replicatorJitter, which Meta::buildObject refuses as nondeterministic.",
   "native": true,
   "tests": [
    {
@@ -3282,8 +3282,8 @@
  {
   "id": "brush-replication-chain-bounded",
   "file": "toonz/sources/toonz/automation_brush_assistance.cpp",
-  "find": "    if (multiplier > BrushEngine::kMaxMultiplier)",
-  "replace": "    if (false)",
+  "find": "  if (multiplier > BrushEngine::kMaxMultiplier)",
+  "replace": "  if (false)",
   "why": "A replicator chain past 32 copies is refused before drawing, never shortened.",
   "native": true,
   "tests": [
