@@ -8,6 +8,7 @@
 #include "automation_assistance.h"
 #include "automation_text.h"
 #include "automation_style_keys.h"
+#include "automation_gradient.h"
 #include "automation_path.h"
 #include "automation_audio.h"
 #include "automation_hook.h"
@@ -322,6 +323,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(drawingOperations(), executeDrawing, "core");
   add(vectorToolsetOperations(), executeDrawing, "vector");
   add(styleKeyOperations(), executeStyleKeys, "styles");
+  add(gradientOperations(), executeGradient, "styles");
   add(svgExportOperations(), executeSvgExport, "core");
   add(intakeOperations(), executeIntake, "intake");
   add(renderOperations(), executeRender, "core");

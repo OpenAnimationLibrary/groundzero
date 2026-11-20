@@ -2,6 +2,7 @@
 
 #include "automation_drawing.h"
 #include "automation_drawing_common.h"
+#include "automation_gradient.h"
 
 #include "tcolorstyles.h"
 #include "tpalette.h"
@@ -45,6 +46,7 @@ QString spaceName(Space space) {
 }
 
 QJsonObject styleValue(const TColorStyle& style) {
+  if (Gradients::isGradient(style)) return Gradients::value(style);
   if (typeid(style) == typeid(TSolidColorStyle))
     return {{"kind", "solid"},
             {"color", DrawingCommon::colorJson(style.getMainColor())}};
@@ -152,7 +154,7 @@ TColorStyle* keyedStyle(TPalette* palette, int id) {
   const QString kind = styleValue(*style).value("kind").toString();
   if (kind == "not_admitted")
     throw Error("unsupported_style",
-                "Style keys are edited on solid styles only.",
+                "Style keys are edited on solid and gradient styles only.",
                 {{"style_id", id}, {"native_tag", style->getTagId()}});
   if (!style->getGlobalName().empty() || !style->getOriginalName().empty())
     throw Error("unsupported_style",
@@ -162,7 +164,9 @@ TColorStyle* keyedStyle(TPalette* palette, int id) {
   return style;
 }
 
-QJsonObject styleResult(TPalette* palette, int id) {
+}  // namespace
+
+QJsonObject StyleKeys::styleRecord(TPalette* palette, int id) {
   const TColorStyle& style = *palette->getStyle(id);
   const bool animated      = palette->getKeyframeCount(id) > 0;
   return {{"style_id", id},
@@ -174,6 +178,8 @@ QJsonObject styleResult(TPalette* palette, int id) {
           {"keys", keysJson(palette, id)}};
 }
 
+namespace {
+
 // A key snapshot that carries the style's identity.
 TColorStyleP snapshot(const TColorStyle& base, const TColorStyle& identity) {
   TColorStyleP style(base.clone());
@@ -181,25 +187,48 @@ TColorStyleP snapshot(const TColorStyle& base, const TColorStyle& identity) {
   return style;
 }
 
-// A requested value as a style: kind checked against the style, built on
-// `base` so settings the value does not name are kept.
-TColorStyleP valueStyle(TPalette* palette, int id, const QJsonObject& value,
-                        const TColorStyle& base) {
-  const QString kind       = value.value("kind").toString();
-  const TColorStyle& style = *palette->getStyle(id);
-  if (kind == "sample_at_frame")
-    return snapshot(*palette->sampleStyle(id, value.value("frame").toInt()),
-                    style);
-  const QString styleKind = styleValue(style).value("kind").toString();
-  if (kind != styleKind)
-    throw Error("unsupported_style",
-                "The value kind " + kind + " differs from the style kind " +
-                    styleKind + ".",
-                {{"style_id", id}, {"kind", styleKind}});
-  TColorStyleP result = snapshot(base, style);
-  result->setMainColor(color(value.value("color").toObject(), false));
-  return result;
-}
+// Requested values as styles: kind checked against the style, built on
+// `base` so settings the value does not name are kept. Gradient values are
+// made canonical through the palette serializer (D-DT-9) and need
+// param_policy and max_param_error; `observed` is the largest change made.
+struct ValueBuilder final {
+  const Context& context;
+  const QJsonObject& params;
+  double observed = 0.0;
+
+  TColorStyleP build(TPalette* palette, int id, const QJsonObject& value,
+                     const TColorStyle& base) {
+    const QString kind       = value.value("kind").toString();
+    const TColorStyle& style = *palette->getStyle(id);
+    if (kind == "sample_at_frame")
+      return snapshot(*palette->sampleStyle(id, value.value("frame").toInt()),
+                      style);
+    const QString styleKind = styleValue(style).value("kind").toString();
+    if (kind != styleKind)
+      throw Error("unsupported_style",
+                  "The value kind " + kind + " differs from the style kind " +
+                      styleKind + ".",
+                  {{"style_id", id}, {"kind", styleKind}});
+    if (kind != "solid") return gradient(base, style, value);
+    TColorStyleP result = snapshot(base, style);
+    result->setMainColor(color(value.value("color").toObject(), false));
+    return result;
+  }
+
+  TColorStyleP gradient(const TColorStyle& base, const TColorStyle& identity,
+                        const QJsonObject& value) {
+    if (!params.contains("param_policy") || !params.contains("max_param_error"))
+      throw Error("invalid_params",
+                  "Gradient values need param_policy native_roundtrip and "
+                  "max_param_error.",
+                  {{"reason", "param_policy_missing"}});
+    const auto canonical =
+        Gradients::canonicalValue(context, *snapshot(base, identity), value,
+                                  params.value("max_param_error").toDouble());
+    observed = std::max(observed, canonical.error);
+    return canonical.style;
+  }
+};
 
 bool sameKey(const TPalette::StyleKey& left, const TPalette::StyleKey& right) {
   return left.interpolation == right.interpolation &&
@@ -303,8 +332,8 @@ struct KeyEdit final {
   std::vector<int> changed;
 };
 
-TPalette::StyleKey editedKey(TPalette* palette, int id, int frame,
-                             const QJsonObject& request,
+TPalette::StyleKey editedKey(ValueBuilder& values, TPalette* palette, int id,
+                             int frame, const QJsonObject& request,
                              const Animation& before) {
   const auto existing = before.find(frame);
   const bool isNew    = existing == before.end();
@@ -325,7 +354,7 @@ TPalette::StyleKey editedKey(TPalette* palette, int id, int frame,
     const TColorStyleP base =
         isNew ? palette->sampleStyle(id, frame) : existing->second.style;
     key.style =
-        valueStyle(palette, id, request.value("value").toObject(), *base);
+        values.build(palette, id, request.value("value").toObject(), *base);
   }
   if (request.contains("timing"))
     key.interpolation.timing = timingOf(request.value("timing").toString());
@@ -348,10 +377,11 @@ QJsonObject setKeys(Context& context, Document& document,
   const Animation before = palette->getStyleAnimation(id);
   Animation after        = before;
   KeyEdit edit;
+  ValueBuilder values{context, params};
   for (int index = 0; index < requests.size(); ++index) {
     const int frame = frames[size_t(index)];
-    const auto key =
-        editedKey(palette, id, frame, requests[index].toObject(), before);
+    const auto key      = editedKey(values, palette, id, frame,
+                                    requests[index].toObject(), before);
     const auto existing = before.find(frame);
     if (existing != before.end() && sameKey(existing->second, key)) continue;
     (existing == before.end() ? edit.created : edit.changed).push_back(frame);
@@ -363,21 +393,21 @@ QJsonObject setKeys(Context& context, Document& document,
     install(context, level, palette, id, after, *palette->getStyle(id));
   }
   return {{"level_id", params.value("level_id")},
-          {"style", styleResult(palette, id)},
+          {"style", styleRecord(palette, id)},
           {"created_frames", framesJson(edit.created)},
           {"changed_frames", framesJson(edit.changed)},
-          {"max_param_error", 0.0}};
+          {"max_param_error", values.observed}};
 }
 
 // ---------------------------------------------------------------- delete
 
 // The static value a style takes when its last key goes, and its source.
-TColorStyleP lastKeyValue(TPalette* palette, int id, const QJsonObject& policy,
-                          const Animation& before,
+TColorStyleP lastKeyValue(ValueBuilder& values, TPalette* palette, int id,
+                          const QJsonObject& policy, const Animation& before,
                           const std::vector<int>& removed) {
   const TColorStyle& style = *palette->getStyle(id);
   if (policy.value("kind").toString() == "explicit")
-    return valueStyle(palette, id, policy.value("value").toObject(), style);
+    return values.build(palette, id, policy.value("value").toObject(), style);
   const int frame = policy.value("frame").toInt();
   if (std::find(removed.begin(), removed.end(), frame) == removed.end())
     throw Error("invalid_params",
@@ -412,8 +442,9 @@ QJsonObject deleteKeys(Context& context, Document& document,
                 "a deleted key or an explicit value.",
                 {{"reason", "last_key"}});
   const QJsonObject rule = params.value("when_last_key_removed").toObject();
+  ValueBuilder values{context, params};
   const TColorStyleP unkeyed =
-      policy ? lastKeyValue(palette, id, rule, before, frames)
+      policy ? lastKeyValue(values, palette, id, rule, before, frames)
              : TColorStyleP(palette->getStyle(id)->clone());
   growKeys(document, before, after);
   install(context, level, palette, id, after, *unkeyed);
@@ -423,7 +454,7 @@ QJsonObject deleteKeys(Context& context, Document& document,
                                ? "explicit"
                                : "deleted_key");
   return {{"level_id", params.value("level_id")},
-          {"style", styleResult(palette, id)},
+          {"style", styleRecord(palette, id)},
           {"removed_frames", framesJson(frames)},
           {"static_value_source", source}};
 }
@@ -468,7 +499,7 @@ QJsonObject retimeKeys(Context& context, Document& document,
     install(context, level, palette, id, after, *palette->getStyle(id));
   }
   return {{"level_id", params.value("level_id")},
-          {"style", styleResult(palette, id)},
+          {"style", styleRecord(palette, id)},
           {"moved", moved}};
 }
 
@@ -560,7 +591,7 @@ QJsonObject copyKeys(Context& context, Document& document,
             *to->getStyle(targetId));
   }
   return {{"target_level_id", target.value("level_id")},
-          {"style", styleResult(to, targetId)},
+          {"style", styleRecord(to, targetId)},
           {"copied_frames", framesJson(plan.copied)},
           {"replaced_frames", framesJson(plan.replaced)}};
 }
@@ -581,6 +612,23 @@ QJsonObject frameSchema() { return range(0, 999999); }
 QJsonObject solidValue() {
   return object({{"kind", constant("solid")}, {"color", rgbaSchema()}},
                 {"kind", "color"});
+}
+
+// Solid and gradient values, and `extra` alternatives.
+QJsonObject valueSchema(const QJsonArray& extra = {}) {
+  QJsonArray alternatives{solidValue(),
+                          Gradients::valueSchema("linear_gradient"),
+                          Gradients::valueSchema("radial_gradient")};
+  for (const QJsonValue& alternative : extra) alternatives.append(alternative);
+  return {{"oneOf", alternatives}};
+}
+
+// The canonicalization inputs gradient values need (D-DT-9).
+void insertParamPolicy(QJsonObject& properties) {
+  properties.insert("param_policy", constant("native_roundtrip"));
+  properties.insert(
+      "max_param_error",
+      QJsonObject{{"type", "number"}, {"minimum", 0}, {"maximum", 1}});
 }
 
 QJsonObject frames(int minimum, int maximum) {
@@ -620,13 +668,14 @@ void setCatalog(QJsonArray& tools) {
   const QJsonObject sampled =
       object({{"kind", constant("sample_at_frame")}, {"frame", frameSchema()}},
              {"kind", "frame"});
-  const QJsonObject key = object(
-      {{"frame", frameSchema()},
-       {"value", QJsonObject{{"oneOf", QJsonArray{solidValue(), sampled}}}},
-       {"timing", choice(timingNames())},
-       {"color_space", choice({"palette_rgb", "linear_light"})}},
-      {"frame"});
+  const QJsonObject key =
+      object({{"frame", frameSchema()},
+              {"value", valueSchema({sampled})},
+              {"timing", choice(timingNames())},
+              {"color_space", choice({"palette_rgb", "linear_light"})}},
+             {"frame"});
   properties.insert("keys", boundedArray(key, 1, 256));
+  insertParamPolicy(properties);
   tools.append(operation(
       "palette.keys.set",
       "Add or change keys of one style in one edit. A new key needs value "
@@ -644,10 +693,11 @@ void deleteCatalog(QJsonArray& tools) {
       {{"kind", constant("keep_value_of_frame")}, {"frame", frameSchema()}},
       {"kind", "frame"});
   const QJsonObject given =
-      object({{"kind", constant("explicit")}, {"value", solidValue()}},
+      object({{"kind", constant("explicit")}, {"value", valueSchema()}},
              {"kind", "value"});
   properties.insert("when_last_key_removed",
                     QJsonObject{{"oneOf", QJsonArray{keep, given}}});
+  insertParamPolicy(properties);
   tools.append(operation(
       "palette.keys.delete",
       "Delete keys of one style. Removing every key requires "

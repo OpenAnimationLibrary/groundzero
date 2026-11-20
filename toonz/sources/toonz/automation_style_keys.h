@@ -28,11 +28,16 @@ QString timingName(TPaletteKeyInterpolation::Timing timing);
 /// The named color space of a palette key: palette_rgb or linear_light.
 QString spaceName(TPaletteKeyInterpolation::Space space);
 /// The value of a style as the style tools report it: {kind: solid, color}
-/// for a native solid style, {kind: not_admitted, native_tag} otherwise.
+/// for a native solid style, the named colors and parameters of a linear or
+/// radial gradient (Gradients::value), {kind: not_admitted, native_tag}
+/// otherwise.
 QJsonObject styleValue(const TColorStyle& style);
 /// The keys of a style as [{frame, value, timing, color_space}], in frame
 /// order.
 QJsonArray keysJson(TPalette* palette, int id);
+/// A style as the style tools return it: {style_id, name, kind, native_tag,
+/// animated, static_value (null while it has keys), keys}.
+QJsonObject styleRecord(TPalette* palette, int id);
 
 }  // namespace StyleKeys
 
