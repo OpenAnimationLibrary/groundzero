@@ -103,6 +103,11 @@ TXshSimpleLevel* loadArtwork(const QString& folder,
   if (projectDrawings) writePngs(folder, "art", 2, 72);
   TXshLevel* level = scene()->loadLevel(sequencePath(source, "art"));
   require(level && level->getSimpleLevel(), "The artwork fixture did not load");
+  // Custom DPI: the worker's editable import turns an image-DPI level into a
+  // custom one, which would differ from the editor's routes in every case.
+  level->getSimpleLevel()->getProperties()->setDpiPolicy(
+      LevelProperties::DP_CustomDpi);
+  level->getSimpleLevel()->getProperties()->setDpi(72);
   const int column = sheet()->getColumnCount();
   sheet()->exposeLevel(0, column, level);
   sheet()->getStageObject(TStageObjectId::ColumnId(column));

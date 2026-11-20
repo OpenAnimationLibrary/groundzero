@@ -44,6 +44,17 @@ class OracleMismatch(AssertionError):
     """A route's saved scene differs from the detached tool's."""
 
 
+# A cast folder's level references: the writer lists them in heap-address order
+# (TLevelSet's folder table is keyed by level pointer), so two processes differ.
+FOLDER_LEVELS = re.compile(r"<levels>((?:\s*<level id='\d+'/>)+)\s*</levels>")
+FOLDER_ENTRY = re.compile(r"<level id='(\d+)'/>")
+
+
+def _sorted_folder(match: re.Match[str]) -> str:
+    ids = sorted(int(entry) for entry in FOLDER_ENTRY.findall(match.group(1)))
+    return "<levels>" + "".join(f"<level id='{entry}'/>" for entry in ids) + "</levels>"
+
+
 def canonical_scene(text: str) -> str:
     """Return a scene file's text without save metadata and with whitespace collapsed.
 
@@ -54,6 +65,7 @@ def canonical_scene(text: str) -> str:
         text = re.sub(rf"<{element}\b[^>]*>.*?</{element}>", f"<{element}/>", text, flags=re.S)
     for attribute in DROPPED_ATTRIBUTES:
         text = re.sub(rf'\s{attribute}="[^"]*"', "", text)
+    text = FOLDER_LEVELS.sub(_sorted_folder, text)
     return re.sub(r"\s+", " ", text).strip()
 
 
