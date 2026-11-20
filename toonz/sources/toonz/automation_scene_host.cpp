@@ -1,5 +1,6 @@
 #include "automation_scene_host.h"
 #include "automation_files.h"
+#include "automation_meta_model.h"
 #include "automation_shared_parse.h"
 
 #include "tcolorstyles.h"
@@ -322,6 +323,8 @@ QString levelKind(TXshLevel* level) {
     return "palette";
   case MESH_XSHLEVEL:
     return "mesh";
+  case META_XSHLEVEL:
+    return "meta";
   case ZERARYFX_XSHLEVEL:
     return "generator";
   default:
@@ -334,14 +337,16 @@ bool renderedFormat(const QString& kind, const QString& type) {
                                      "bmp", "jpg", "jpeg", "tzi"};
   if (kind == "vector") return type == "pli";
   if (kind == "toonz_raster") return type == "tlv";
+  if (kind == "meta") return type == "tzm";
   if (kind == "raster" || kind == "scan_raster") return raster.contains(type);
   return false;
 }
 
 bool knownFormat(const QString& type) {
-  static const QStringList known = {
-      "psd", "mp4", "mov",  "avi", "webm", "gif", "exr",  "svg", "pli", "tlv",
-      "png", "tif", "tiff", "tga", "bmp",  "jpg", "jpeg", "tzi", "tzp", "tzu"};
+  static const QStringList known = {"psd",  "mp4", "mov", "avi", "webm", "gif",
+                                    "exr",  "svg", "pli", "tlv", "png",  "tif",
+                                    "tiff", "tga", "bmp", "jpg", "jpeg", "tzi",
+                                    "tzp",  "tzu", "tzm"};
   return known.contains(type);
 }
 
@@ -482,12 +487,37 @@ void classifyStyles(Loader& loader, TXshSimpleLevel* level) {
   }
 }
 
+// A .tzm file goes to the parse helper before any native reader sees it
+// (D-SR-26): a malformed or unknown-version file is a row and is never
+// loaded.
+QString preparseMeta(Loader& loader, TXshSimpleLevel* level,
+                     const TFilePath& decoded) {
+  QFile file;
+  if (openApprovedFile(file, decoded.getQString()) != OpenResult::Opened) {
+    loader.row(level, "missing_file", "The level file cannot be read.");
+    return "missing";
+  }
+  try {
+    if (file.size() > Meta::MaxFileBytes)
+      throw Error("resource_limit", "The file is larger than 4 MiB.");
+    parseSharedFile(loader.context, "tzm", file.read(Meta::MaxFileBytes + 1),
+                    "unsupported_meta");
+  } catch (const Error& error) {
+    loader.row(level, "unsupported_meta", error.message.left(512),
+               ContentRow::Rule::Never);
+    return "failed";
+  }
+  return QString();
+}
+
 LevelState loadSimpleLevel(Loader& loader, TXshSimpleLevel* level) {
   LevelState state{levelKind(level), QString(), 0};
   state.firstPin = int(loader.source.pins.size());
   state.endPin   = state.firstPin;
   TFilePath decoded;
   state.loadStatus = locate(loader, level, decoded);
+  if (state.loadStatus.isEmpty() && state.kind == "meta")
+    state.loadStatus = preparseMeta(loader, level, decoded);
   if (state.loadStatus.isEmpty())
     state.loadStatus = precheck(loader, level, decoded);
   if (!state.loadStatus.isEmpty()) return state;

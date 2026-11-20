@@ -673,7 +673,7 @@ QJsonArray libraryOperations() {
   return {
       sharedDescriptor(
           "library.list",
-          "List Library templates (rigs/symbols) or pose sets with sidecar "
+          "List Library templates or pose sets. Rows carry sidecar "
           "identity, revision, thumbnail state and name collisions. Bounded, "
           "paged, and never inserts an item.",
           {{"kind", kindSchema()},
@@ -684,7 +684,8 @@ QJsonArray libraryOperations() {
           {"kind"}),
       sharedDescriptor(
           "library.inspect",
-          "Inspect one Library item: sidecar identity and revision, ownership "
+          "Inspect one Library item. It reports sidecar identity and revision, "
+          "ownership "
           "semantics, structure summary, dependency files with digests and a "
           "dependency digest for insertion preconditions. Parses a private "
           "copy; never inserts.",

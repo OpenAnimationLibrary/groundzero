@@ -1340,6 +1340,125 @@
      }
     }
    ]
+  },
+  "meta_drawing": {
+   "extends": "scene",
+   "steps": [
+    {
+     "tool": "level.create",
+     "args": {
+      "name": "M",
+      "format": "meta"
+     },
+     "save": {
+      "mlevel": "level_id"
+     }
+    },
+    {
+     "tool": "drawing.create",
+     "args": {
+      "level_id": "$mlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "format": "meta"
+     }
+    }
+   ]
+  },
+  "vec_merge": {
+   "extends": "vec",
+   "steps": [
+    {
+     "tool": "drawing.create",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 2,
+       "suffix": ""
+      },
+      "format": "vector"
+     }
+    },
+    {
+     "tool": "vector.edit",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 2,
+       "suffix": ""
+      },
+      "coordinate_space": "drawing_native",
+      "sharing": "all_exposures",
+      "edits": [
+       {
+        "action": "add",
+        "style_id": 1,
+        "closed": true,
+        "points": [
+         {
+          "x": 17,
+          "y": -3,
+          "thickness": 1
+         },
+         {
+          "x": 20,
+          "y": -3,
+          "thickness": 1
+         },
+         {
+          "x": 23,
+          "y": -3,
+          "thickness": 1
+         },
+         {
+          "x": 23,
+          "y": 0,
+          "thickness": 1
+         },
+         {
+          "x": 23,
+          "y": 3,
+          "thickness": 1
+         },
+         {
+          "x": 20,
+          "y": 3,
+          "thickness": 1
+         },
+         {
+          "x": 17,
+          "y": 3,
+          "thickness": 1
+         },
+         {
+          "x": 17,
+          "y": 0,
+          "thickness": 1
+         },
+         {
+          "x": 17,
+          "y": -3,
+          "thickness": 1
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "tool": "drawing.create",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 3,
+       "suffix": ""
+      },
+      "format": "vector"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -9558,6 +9677,1331 @@
     }
    ],
    "unexercised": "the success path needs a library root granted with --shared-write, which mcp_brush_preset_cases.py grants and drives"
+  },
+  "vector.gap_tolerance.set": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vec",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "the gap-closure tolerance of a vector drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "gap_tolerance_centi": 300
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "gap_tolerance_centi": 0
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "gap_tolerance_centi": 300
+    },
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "assistants.edit": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "meta_drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "objects of one META drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "assistants.inspect",
+     "args": {
+      "level_id": "$mlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$mlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "drawing_native",
+     "operations": [
+      {
+       "op": "add",
+       "at_index": 0,
+       "type": "assistantLine",
+       "enabled": true,
+       "points": [
+        {
+         "name": "a",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "name": "b",
+         "x": 40,
+         "y": 10
+        }
+       ],
+       "properties": []
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$mlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "coordinate_space": "drawing_native",
+      "operations": [
+       {
+        "op": "add",
+        "at_index": 0,
+        "type": "replicatorJitter",
+        "enabled": true,
+        "points": [],
+        "properties": []
+       }
+      ]
+     },
+     "code": "unsupported_kind"
+    }
+   ],
+   "no_noop": "Every operation adds an object or names one by its revision-scoped object_digest, so no fixed argument set repeats exactly; assistant_edits_refuse_before_changing proves that an exact no-op keeps the revision."
+  },
+  "vector.role.set": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "fixture": "vec",
+   "changes": "art roles (radius and stacking) of strokes",
+   "reads": [
+    {
+     "tool": "vector.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "action": "to_colour_art",
+     "stroke_indices": [
+      0
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "action": "move_to_overlay",
+      "stroke_indices": [
+       0
+      ]
+     },
+     "code": "unsupported_target"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "The contract says to_colour_art on Colour Art is an exact no-op; the README says exact no-ops preserve the revision."
+   }
+  },
+  "vector.strokes.copy": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "fixture": "vec",
+   "changes": "strokes added to a drawing",
+   "reads": [
+    {
+     "tool": "vector.structure",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "sharing": "all_exposures",
+     "source": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "first_index": 0,
+      "count": 1
+     },
+     "destination": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "position": "top"
+     },
+     "offset": {
+      "x": 20,
+      "y": 0
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "sharing": "all_exposures",
+      "source": {
+       "level_id": "$vlevel",
+       "drawing_id": {
+        "number": 1,
+        "suffix": ""
+       },
+       "first_index": 0,
+       "count": 2
+      },
+      "destination": {
+       "level_id": "$vlevel",
+       "drawing_id": {
+        "number": 1,
+        "suffix": ""
+       },
+       "position": "top"
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "Every accepted copy adds strokes; a copy of nothing is refused by the schema (count >= 1)."
+  },
+  "palette.studio.load": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_style",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "changes": "the styles and pages of a level palette, from a studio palette",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted at launch, which this harness worker has not; mcp_palette_link_cases.py runs it",
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "source": {
+       "root": "studio_palettes",
+       "path": "Warm.tpl",
+       "expected_file_revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "mode": "merge",
+      "link": "off"
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "no_noop": "the success path is not exercised here; a repeated load is checked to keep the revision in mcp_palette_link_cases.py"
+  },
+  "palette.link.set": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_style",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "changes": "the studio-palette link state of level styles",
+   "success": null,
+   "unexercised": "the success path needs a linked style, which only palette.studio.load from a granted studio palette root creates; mcp_palette_link_cases.py runs it",
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_ids": [
+       4000
+      ],
+      "state": "none"
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "the success path is not exercised here; a repeated switch is checked to keep the revision in the native domain test"
+  },
+  "palette.link.update": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_style",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "changes": "the colours of linked level styles, from studio palettes",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted at launch, which this harness worker has not; mcp_palette_link_cases.py runs it",
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_ids": [
+       4000
+      ],
+      "sources": [
+       {
+        "root": "studio_palettes",
+        "path": "Warm.tpl",
+        "expected_file_revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "the success path is not exercised here"
+  },
+  "palette.reference_colors.apply": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_style",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "changes": "the RGB of unlinked solid styles",
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "colors": [
+      {
+       "style_id": "$style",
+       "color": {
+        "r": 30,
+        "g": 30,
+        "b": 200
+       }
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "colors": [
+       {
+        "style_id": 4000,
+        "color": {
+         "r": 30,
+         "g": 30,
+         "b": 200
+        }
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "studio_palette.publish": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_write_cases.py runs it",
+   "no_noop": "never overwrites; a repeat with on_collision reject is refused as already_exists",
+   "kind": "file",
+   "fixture": "pal_style",
+   "changes": "a new .tpl file in a granted studio palette root",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "root": "studio_palettes",
+      "folder": "",
+      "name": "Hero",
+      "on_collision": "reject"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "studio_palette.import": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_write_cases.py runs it",
+   "no_noop": "never overwrites; a repeat with on_collision reject is refused as already_exists",
+   "kind": "file",
+   "fixture": "scene",
+   "changes": "a new .tpl file in a granted studio palette root",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "reject": [
+    {
+     "args": {
+      "source_path": "${workspace}/absent.tpl",
+      "root": "studio_palettes",
+      "folder": "",
+      "name": "Hero",
+      "on_collision": "reject"
+     },
+     "code": "not_found"
+    }
+   ]
+  },
+  "studio_palette.folder.create": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_write_cases.py runs it",
+   "no_noop": "an existing folder returns created false; mcp_studio_write_cases.py checks it",
+   "kind": "file",
+   "fixture": "scene",
+   "changes": "a new folder in a granted studio palette root",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "reject": [
+    {
+     "args": {
+      "root": "studio_palettes",
+      "parent": "",
+      "name": "Props"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "studio_palette.update": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_lifecycle_cases.py runs it",
+   "no_noop": "every write takes the plan digest of a preview; mcp_studio_lifecycle_cases.py checks stale plans",
+   "kind": "file",
+   "fixture": "pal_style",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "changes": "the bytes of a studio palette file",
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "root": "studio_palettes",
+      "path": "Warm.tpl",
+      "expected_file_revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "write_policy": "write_through",
+      "plan_digest": "plan:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "studio_palette.reference_colors.apply": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_lifecycle_cases.py runs it",
+   "no_noop": "every write takes the plan digest of a preview; mcp_studio_lifecycle_cases.py checks stale plans",
+   "kind": "file",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "changes": "the colours of a studio palette file",
+   "reject": [
+    {
+     "args": {
+      "root": "studio_palettes",
+      "path": "Warm.tpl",
+      "expected_file_revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "colors": [
+       {
+        "style_id": 1,
+        "color": {
+         "r": 1,
+         "g": 1,
+         "b": 1
+        }
+       }
+      ],
+      "write_policy": "write_through",
+      "plan_digest": "plan:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "studio_palette.move": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_lifecycle_cases.py runs it",
+   "no_noop": "every write takes the plan digest of a preview; mcp_studio_lifecycle_cases.py checks stale plans",
+   "kind": "file",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "changes": "the name or folder of a studio palette or folder",
+   "reject": [
+    {
+     "args": {
+      "root": "studio_palettes",
+      "path": "Warm.tpl",
+      "destination_folder": "",
+      "new_name": "Moved.tpl",
+      "expected_revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "write_policy": "write_through",
+      "plan_digest": "plan:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "studio_palette.delete": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_lifecycle_cases.py runs it",
+   "no_noop": "every write takes the plan digest of a preview; mcp_studio_lifecycle_cases.py checks stale plans",
+   "kind": "file",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "changes": "a studio palette moved into recovery",
+   "reject": [
+    {
+     "args": {
+      "root": "studio_palettes",
+      "path": "Warm.tpl",
+      "expected_file_revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "on_known_consumers": "reject",
+      "write_policy": "write_through",
+      "plan_digest": "plan:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "studio_palette.folder.delete": {
+   "group": "drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "unexercised": "the success path needs a studio palette root granted for writing at launch, which this harness worker has not; mcp_studio_lifecycle_cases.py runs it",
+   "no_noop": "every write takes the plan digest of a preview; mcp_studio_lifecycle_cases.py checks stale plans",
+   "kind": "file",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "changes": "an empty studio palette folder removed",
+   "reject": [
+    {
+     "args": {
+      "root": "studio_palettes",
+      "path": "Empty"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "drawing.merge": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vec_merge",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "strokes and paint of the destination drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "mode": "over",
+     "sources": [
+      {
+       "level_id": "$vlevel",
+       "drawing_id": {
+        "number": 2,
+        "suffix": ""
+       }
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "mode": "over",
+      "sources": [
+       {
+        "level_id": "$vlevel",
+        "drawing_id": {
+         "number": 1,
+         "suffix": ""
+        }
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "mode": "over",
+     "sources": [
+      {
+       "level_id": "$vlevel",
+       "drawing_id": {
+        "number": 3,
+        "suffix": ""
+       }
+      }
+     ]
+    },
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "level.canvas.resize": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "canvas size of every drawing of a raster level",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "level.inspect",
+     "args": {
+      "level_id": "$level"
+     }
+    },
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "anchor": "center",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "hook_policy": "follow_artwork",
+     "dry_run": false,
+     "width": 40,
+     "height": 40
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "anchor": "center",
+      "offset": {
+       "x": 0,
+       "y": 0
+      },
+      "hook_policy": "follow_artwork",
+      "dry_run": false,
+      "width": 1,
+      "height": 1
+     },
+     "code": "losses_not_accepted"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$level",
+     "anchor": "center",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "hook_policy": "follow_artwork",
+     "dry_run": false,
+     "width": 32,
+     "height": 32
+    },
+    "documented": "Stated: the same size at the centre without offset changes nothing and keeps the revision."
+   }
+  },
+  "raster.area.clear": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "pixels of a raster drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "raster.read_pixels",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "coordinate_space": "raster_pixels_lower_left",
+      "x": 0,
+      "y": 0,
+      "width": 2,
+      "height": 2
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "mask": {
+      "kind": "rect",
+      "rect": {
+       "x": 0,
+       "y": 0,
+       "width": 2,
+       "height": 2
+      }
+     },
+     "channels": "all"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "coordinate_space": "raster_pixels_lower_left",
+      "mask": {
+       "kind": "rect",
+       "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 2,
+        "height": 2
+       }
+      },
+      "channels": "paint_only"
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "mask": {
+      "kind": "polygon",
+      "points": [
+       {
+        "x": 0,
+        "y": 0
+       },
+       {
+        "x": 0.4,
+        "y": 0
+       },
+       {
+        "x": 0,
+        "y": 0.4
+       }
+      ]
+     },
+     "channels": "all"
+    },
+    "documented": "Stated: a mask that selects no pixel changes nothing."
+   }
+  },
+  "raster.area.copy": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "pixels of a raster drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "raster.read_pixels",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "coordinate_space": "raster_pixels_lower_left",
+      "x": 0,
+      "y": 0,
+      "width": 4,
+      "height": 4
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "source": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "mask": {
+       "kind": "rect",
+       "rect": {
+        "x": 16,
+        "y": 16,
+        "width": 2,
+        "height": 2
+       }
+      }
+     },
+     "target": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "resampling": "closest_pixel",
+     "compose": "replace",
+     "source_after": "keep",
+     "palette_mapping": {
+      "mode": "none"
+     },
+     "dry_run": false,
+     "transform": {
+      "a11": 1,
+      "a12": 0,
+      "a13": -16,
+      "a21": 0,
+      "a22": 1,
+      "a23": -16
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "source": {
+       "level_id": "$level",
+       "drawing_id": {
+        "number": 1,
+        "suffix": ""
+       },
+       "mask": {
+        "kind": "rect",
+        "rect": {
+         "x": 0,
+         "y": 0,
+         "width": 2,
+         "height": 2
+        }
+       }
+      },
+      "target": {
+       "level_id": "$level",
+       "drawing_id": {
+        "number": 1,
+        "suffix": ""
+       }
+      },
+      "sharing": "all_exposures",
+      "coordinate_space": "raster_pixels_lower_left",
+      "resampling": "closest_pixel",
+      "compose": "replace",
+      "source_after": "keep",
+      "palette_mapping": {
+       "mode": "none"
+      },
+      "dry_run": false,
+      "transform": {
+       "a11": 0,
+       "a12": 0,
+       "a13": 0,
+       "a21": 0,
+       "a22": 1,
+       "a23": 0
+      }
+     },
+     "code": "unsupported_transform"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "source": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "mask": {
+       "kind": "rect",
+       "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 2,
+        "height": 2
+       }
+      }
+     },
+     "target": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "resampling": "closest_pixel",
+     "compose": "replace",
+     "source_after": "keep",
+     "palette_mapping": {
+      "mode": "none"
+     },
+     "dry_run": false,
+     "transform": {
+      "a11": 1,
+      "a12": 0,
+      "a13": 0,
+      "a21": 0,
+      "a22": 1,
+      "a23": 0
+     }
+    },
+    "documented": "Stated: a copy that changes no pixel returns changed false and keeps the revision."
+   }
+  },
+  "raster.fill": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "pixels of a raster drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "raster.read_pixels",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "coordinate_space": "raster_pixels_lower_left",
+      "x": 0,
+      "y": 0,
+      "width": 2,
+      "height": 2
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "mode": {
+      "kind": "point",
+      "x": 0,
+      "y": 0
+     },
+     "toonz_raster": null,
+     "rgba8": {
+      "color": {
+       "r": 10,
+       "g": 20,
+       "b": 30,
+       "a": 255
+      },
+      "fill_depth": 0,
+      "empty_only": false
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "coordinate_space": "raster_pixels_lower_left",
+      "mode": {
+       "kind": "point",
+       "x": 0,
+       "y": 0
+      },
+      "toonz_raster": null,
+      "rgba8": null
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "raster_pixels_lower_left",
+     "mode": {
+      "kind": "area",
+      "mask": {
+       "kind": "rect",
+       "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 2,
+        "height": 2
+       }
+      }
+     },
+     "toonz_raster": null,
+     "rgba8": {
+      "color": {
+       "r": 10,
+       "g": 20,
+       "b": 30,
+       "a": 255
+      },
+      "fill_depth": 0,
+      "empty_only": true
+     }
+    },
+    "documented": "Stated: a fill that changes no pixel returns changed false and keeps the revision."
+   }
+  },
+  "palette.color_model.set": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_style",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.color_model.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    },
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "changes": "the colour model of a level palette",
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "image_path": "${inputs}/quadrants.png",
+     "behavior": "keep_palette",
+     "pick": "every_color"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "image_path": "${inputs}/absent.png",
+      "behavior": "keep_palette",
+      "pick": "every_color"
+     },
+     "code": "asset_unavailable"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: attaching the same image with keep_palette again changes nothing."
+   }
+  },
+  "palette.color_model.remove": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_style",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.color_model.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    },
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "changes": "the colour model of a level palette",
+   "success": null,
+   "unexercised": "the success path needs an attached colour model, which this fixture lacks; mcp_color_model_cases.py runs it",
+   "reject": [
+    {
+     "args": {
+      "level_id": "missing"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Removing from a palette without a colour model changes nothing (mcp_color_model_cases.py)."
+   }
+  },
+  "palette.color_model.repick": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_style",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.color_model.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    },
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "changes": "the colours of styles with picked positions",
+   "success": null,
+   "unexercised": "the success path needs a chip-grid colour model, which this fixture lacks; mcp_color_model_cases.py runs it",
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "frame": 0
+     },
+     "code": "asset_unavailable"
+    }
+   ],
+   "no_noop": "the success path is not exercised here; a repeated repick is checked to keep the revision in mcp_color_model_cases.py"
   }
  },
  "known_violations": []

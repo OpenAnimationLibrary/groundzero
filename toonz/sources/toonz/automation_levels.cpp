@@ -36,6 +36,7 @@ QString levelFormat(int type) {
   if (type == TZP_XSHLEVEL) return "toonzRaster";
   if (type == OVL_XSHLEVEL) return "rgba8";
   if (type == SND_XSHLEVEL) return "sound";
+  if (type == META_XSHLEVEL) return "meta";
   return "unsupported";
 }
 
@@ -86,19 +87,20 @@ std::unique_ptr<TXshSimpleLevel> prepareLevel(Context& context,
   const std::map<QString, std::pair<int, QString>> types = {
       {"vector", {PLI_XSHLEVEL, "pli"}},
       {"rgba8", {OVL_XSHLEVEL, "png"}},
-      {"toonzRaster", {TZP_XSHLEVEL, "tlv"}}};
+      {"toonzRaster", {TZP_XSHLEVEL, "tlv"}},
+      {"meta", {META_XSHLEVEL, "tzm"}}};
   const auto type = types.find(format);
   if (type == types.end())
     throw Error("unsupported_format", "Unsupported level format.");
+  const bool paletted = format != "rgba8" && format != "meta";
   requireAssetGrowth(
       *document.scene,
-      format == "rgba8" ? 0 : 2 * AutomationStyleBytes + AutomationPageBytes, 0,
-      1);
+      paletted ? 2 * AutomationStyleBytes + AutomationPageBytes : 0, 0, 1);
   auto level = std::make_unique<TXshSimpleLevel>(name.toStdWString());
   level->setScene(document.scene.get());
   level->setType(type->second.first);
   level->setPath(newLevelPath(context, type->second.second), true);
-  if (format != "rgba8") level->setPalette(new TPalette());
+  if (paletted) level->setPalette(new TPalette());
   return level;
 }
 
@@ -241,10 +243,13 @@ void addLevelOperations(QJsonArray& catalog) {
   QJsonObject level =
       merge(documentSchema(), {{"name", boundedNameSchema(128)}});
   QJsonObject create = level;
-  create.insert("format", enumSchema({"vector", "rgba8", "toonzRaster"}));
+  create.insert("format",
+                enumSchema({"vector", "rgba8", "toonzRaster", "meta"}));
   catalog.append(
       operation("level.create",
-                "Create an empty native level; document limit is 256 levels.",
+                "Create an empty native level; document limit is 256 levels. "
+                "Format meta makes a META level (.tzm) of assistant and "
+                "replicator objects, with no palette, size or DPI.",
                 create, {"document_id", "name", "format"}, true));
   level.insert("path", textSchema());
   level.insert("dpi", numberSchema(1, 2400));

@@ -317,7 +317,9 @@ QJsonObject automationLevelSettings(TXshSimpleLevel& level) {
                        {"premultiply", properties.doPremultiply()},
                        {"white_transparent", properties.whiteTransp()},
                        {"color_space_gamma", properties.colorSpaceGamma()}};
-  if (level.getType() == PLI_XSHLEVEL) return settings;
+  // Vector and META levels have no pixels, so no DPI.
+  if (level.getType() == PLI_XSHLEVEL || level.getType() == META_XSHLEVEL)
+    return settings;
   settings.insert("dpi_policy",
                   properties.getDpiPolicy() == LevelProperties::DP_CustomDpi
                       ? "custom"

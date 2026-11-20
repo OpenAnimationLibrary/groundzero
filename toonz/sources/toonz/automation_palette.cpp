@@ -1,4 +1,6 @@
 #include "automation_drawing_common.h"
+#include "automation_color_model.h"
+#include "automation_palette_links.h"
 
 #include "tcolorstyles.h"
 #include "tpalette.h"
@@ -102,6 +104,17 @@ QJsonObject createStyle(Context& context, Document& document,
   return styleJson(palette, id);
 }
 
+// The editor refreshes an on (+) linked style from its studio palette when it
+// loads the level, which would discard the edit (library-palettes slice 2).
+void requireUnlinkedEdit(const TColorStyle& style, int id) {
+  const std::wstring global = style.getGlobalName();
+  if (!global.empty() && global[0] == L'+')
+    throw Error("unsupported_style",
+                "The style is linked to a studio palette; switch the link off "
+                "with palette.link.set before editing its color",
+                {{"style_id", id}, {"link", "on"}});
+}
+
 TColorStyle* solidEditableStyle(TPalette* palette, int id) {
   if (id == 0) invalid("The transparent style at index zero cannot be changed");
   auto* style = palette->getStyle(id);
@@ -139,6 +152,7 @@ QJsonObject updateStyle(Context& context, Document& document,
   const int id    = styleId(params, palette);
   auto* style     = solidEditableStyle(palette, id);
   const auto rgba = styleColor(params);
+  requireUnlinkedEdit(*style, id);
   const int maximumFrame =
       level->getType() == PLI_XSHLEVEL ? kMaxVectorFrame : 999999;
   requirePaletteKeyGrowth(*document.scene, palette, id, params, maximumFrame);
@@ -171,6 +185,8 @@ QJsonObject updateStyle(Context& context, Document& document,
   }
   context.markMutationStarted();
   palette->replaceStyleAnimation(id, animation, *updated);
+  // As the editor does: a color edit marks a studio-palette copy as edited.
+  if (!style->getOriginalName().empty()) style->setIsEditedFlag(true);
   style->invalidateIcon();
   palette->setDirtyFlag(true);
   level->setDirtyFlag(true);
@@ -332,6 +348,11 @@ QJsonObject renameStyle(Context& context, Document& document,
   const int id       = styleId(params, original);
   const auto* source = solidEditableStyle(original, id);
   const auto name    = styleName(params).toStdWString();
+  if (!source->getGlobalName().empty() && !name.empty() && name[0] == L'@')
+    throw Error("unsupported_style",
+                "A linked style's name cannot begin with @: the native file "
+                "would read it as the original name",
+                {{"style_id", id}});
   if (source->getName() == name) return styleJson(original, id);
   requireAssetGrowth(*document.scene, 0);
   const TPaletteP palette(original->clone());
@@ -361,6 +382,9 @@ QJsonObject cloneStyle(Context& context, Document& document,
   const auto animation = namedAnimation(original, sourceId, name);
   std::unique_ptr<TColorStyle> copied(source->clone());
   copied->setName(name);
+  copied->setGlobalName(L"");
+  copied->setOriginalName(L"");
+  copied->setIsEditedFlag(false);
   const int id = palette->addStyle(copied.release());
   if (id < 0)
     throw Error("resource_limit", "Native palette refused the copied style");
@@ -373,10 +397,10 @@ QJsonObject cloneStyle(Context& context, Document& document,
 }
 
 void validateStyleProfile(const TColorStyle* style) {
-  if (!style || typeid(*style) != typeid(TSolidColorStyle) ||
-      !style->getGlobalName().empty() || !style->getOriginalName().empty())
+  if (!style || typeid(*style) != typeid(TSolidColorStyle))
     throw Error("unsupported_style",
-                "Persistence admits only unlinked native solid styles");
+                "Persistence admits only native solid styles");
+  validateStyleLinkProfile(*style);
 }
 
 void validateAnimatedStyleProfile(TPalette* palette, int id, int maximumFrame) {
@@ -429,7 +453,7 @@ void validatePalettePages(TPalette* palette, bool vectorPalette) {
 void validatePaletteProfile(TPalette* palette, int maximumFrame) {
   if (!palette) return;
   if (palette->getStyleCount() > kMaxStyles || palette->getRefImg() ||
-      !palette->getRefImgPath().isEmpty() || !palette->getGlobalName().empty())
+      !colorModelAdmitted(*palette) || !palette->getGlobalName().empty())
     throw Error("unsupported_palette",
                 "Palette exceeds limits or refers to an external asset");
   validatePalettePages(palette, maximumFrame == kMaxVectorFrame);

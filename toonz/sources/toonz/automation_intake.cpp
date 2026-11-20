@@ -229,7 +229,15 @@ std::pair<QString, QString> entryStatus(const SourceFile& file) {
 }
 
 // The status and reason a file's header gives.
+// Native level and palette files carry a palette intake cannot keep; a
+// scene that holds them is imported with scene.import_editable.
+bool paletteBearing(const QString& format) {
+  return QStringList{"pli", "tlv", "tpl", "tzp", "tzl"}.contains(format);
+}
+
 std::pair<QString, QString> headerStatus(const ImageHeader& header) {
+  if (paletteBearing(header.format))
+    return {"unsupported_format", "palette_bearing_source"};
   if (decoderExtension(header.format).isEmpty())
     return {"unsupported_format", QString()};
   if (!header.valid) return {"invalid_asset", header.problem};
@@ -638,10 +646,13 @@ ImportOptions readOptions(const QJsonObject& params) {
       file.status == "unsupported_format"
           ? "Intake imports PNG only; this file is " + file.header.format + "."
           : "A source file cannot be imported (" + file.status + ").";
-  throw Error(file.status, message,
-              {{"name", file.name},
-               {"format", file.header.format},
-               {"reason", nullable(!file.reason.isEmpty(), file.reason)}});
+  QJsonObject details{
+      {"name", file.name},
+      {"format", file.header.format},
+      {"reason", nullable(!file.reason.isEmpty(), file.reason)}};
+  if (paletteBearing(file.header.format))
+    details.insert("owner_tool", "scene.import_editable");
+  throw Error(file.status, message, details);
 }
 
 void requireFrames(const SourcePlan& plan, const ImportOptions& options) {
@@ -941,6 +952,25 @@ std::vector<LoadedFile> loadSources(Context& context, const SourcePlan& plan,
   return loaded;
 }
 
+// What a source file was and how its palette reached the RGBA8 drawing
+// (w5-vector VD): intake admits single-frame files only, so the selected
+// frame is always the first of one.
+void insertSourceReport(QJsonObject& row, const ImageHeader& header) {
+  row.insert("source_format",
+             QJsonObject{{"container", header.format},
+                         {"pixel_format", header.pixelFormat()},
+                         {"bit_depth", header.bitDepth}});
+  row.insert("frames_in_source", 1);
+  row.insert("frame_selected", 0);
+  row.insert("palette_mapping",
+             header.paletteEntries > 0
+                 ? QJsonValue(QJsonObject{
+                       {"kind", "expanded_to_rgba8"},
+                       {"entries", header.paletteEntries},
+                       {"transparent_entries", header.transparentEntries}})
+                 : QJsonValue());
+}
+
 QJsonArray sourceRecords(const SourcePlan& plan,
                          const std::vector<LoadedFile>& loaded) {
   QJsonArray sources;
@@ -961,6 +991,9 @@ QJsonArray sourceRecords(const SourcePlan& plan,
         {"conversion", QJsonArray::fromStringList(loaded[index].conversion)},
         {"color_metadata",
          QJsonArray::fromStringList(file.header.colorMetadata)}});
+    QJsonObject row = sources.last().toObject();
+    insertSourceReport(row, file.header);
+    sources.replace(sources.size() - 1, row);
   }
   return sources;
 }

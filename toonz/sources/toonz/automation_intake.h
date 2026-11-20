@@ -47,6 +47,10 @@ struct ImageHeader final {
   // Why a well-formed header names a variant intake refuses (multi_page,
   // cmyk, planar, photometric); empty otherwise.
   QString unsupported;
+  // An indexed source's palette: its entries, and how many of them carry
+  // alpha below 255 (PNG tRNS); 0 for a source without a palette.
+  int paletteEntries     = 0;
+  int transparentEntries = 0;
 
   /// The pixel layout when the header is valid, else empty.
   QString pixelFormat() const;

@@ -23,6 +23,7 @@ SECTIONS = ("sheets", "columns", "stage_objects")
 DRAWING_TOOLS = frozenset(
     {
         "drawing.inspect",
+        "assistants.inspect",
         "vector.inspect",
         "vector.structure",
         "vector.opacity.inspect",
@@ -62,16 +63,8 @@ class Call:
 
 def _string(schema: dict[str, Any]) -> str:
     pattern = schema.get("pattern", ".*")
-    candidates = (
-        "x",
-        "0",
-        "",
-        "sha256:" + "0" * 64,
-        "package:" + "0" * 64,
-        "plan:" + "0" * 64,
-        f"fxgroup_{ZERO}",
-    )
-    for candidate in candidates:
+    candidates = ("x", "0", "", "package:" + "0" * 64, "plan:" + "0" * 64, f"fxgroup_{ZERO}")
+    for candidate in (*candidates, "x.tpl", "sha256:" + "0" * 64):
         if len(candidate) >= schema.get("minLength", 0) and re.fullmatch(pattern, candidate):
             return candidate
     raise ValueError(f"No sample string for {schema}")
@@ -331,6 +324,56 @@ def _vector(f: Fixture) -> list[Call]:
     ]
 
 
+def _regions(f: Fixture) -> list[Call]:
+    current = {"expected_revision": f.revision(f.document), "query": "all", "limit": 8}
+    params = _drawing(f, "arm_level", **current)
+    return [
+        Call("all", params),
+        Call("unfilled", {**params, "query": "unfilled"}),
+        Call("stale revision", {**params, "expected_revision": "0"}, "stale_revision"),
+        Call("point without a point", {**params, "query": "point"}, "invalid_params"),
+        Call("raster", _drawing(f, "rgba_level", **current), "unsupported_type"),
+    ]
+
+
+def _assistants(f: Fixture) -> list[Call]:
+    current = f.revision(f.document)
+    return [
+        Call("meta", _drawing(f, "meta_level", expected_revision=current)),
+        Call("stale revision", _drawing(f, "meta_level", expected_revision="0"), "stale_revision"),
+        Call("vector", _drawing(f, "arm_level", expected_revision=current), "unsupported_type"),
+        Call(
+            "missing drawing",
+            _doc(
+                f,
+                level_id=f.ids["meta_level"],
+                drawing_id=MISSING_DRAWING,
+                expected_revision=current,
+            ),
+            "missing_drawing",
+        ),
+    ]
+
+
+def _assistant_preview(f: Fixture) -> list[Call]:
+    current = f.revision(f.document)
+    shape = {"coordinate_space": "drawing_native", "guide_samples": [{"x": 1, "y": 2}]}
+    line = {**shape, "polyline": [{"x": 0, "y": 0}, {"x": 5, "y": 5}]}
+    return [
+        Call("meta", _drawing(f, "meta_level", expected_revision=current, **line)),
+        Call(
+            "stale revision",
+            _drawing(f, "meta_level", expected_revision="0", **line),
+            "stale_revision",
+        ),
+        Call(
+            "vector",
+            _drawing(f, "arm_level", expected_revision=current, **line),
+            "unsupported_type",
+        ),
+    ]
+
+
 def _select(f: Fixture) -> list[Call]:
     query = {"mode": "nearest_centerline", "x": 8, "y": -5, "max_distance": 100}
     params = _drawing(f, "arm_level", coordinate_space="drawing_native", query=query)
@@ -384,6 +427,24 @@ def _palette(f: Fixture) -> list[Call]:
 
 def _pages(f: Fixture) -> list[Call]:
     return _palette_pages(f)
+
+
+def _links(f: Fixture) -> list[Call]:
+    return [
+        Call("vector", _pinned(f, level_id=f.ids["arm_level"], limit=2)),
+        Call("toonz raster", _pinned(f, level_id=f.ids["toonz_level"])),
+        Call("rgba", _pinned(f, level_id=f.ids["rgba_level"]), "unsupported_type"),
+        Call("stale", _stale(f, level_id=f.ids["arm_level"]), "revision_conflict"),
+    ]
+
+
+def _color_model(f: Fixture) -> list[Call]:
+    return [
+        Call("vector", _pinned(f, level_id=f.ids["arm_level"])),
+        Call("toonz raster", _pinned(f, level_id=f.ids["toonz_level"])),
+        Call("rgba", _pinned(f, level_id=f.ids["rgba_level"]), "unsupported_type"),
+        Call("stale", _stale(f, level_id=f.ids["arm_level"]), "revision_conflict"),
+    ]
 
 
 def _pixels(f: Fixture) -> list[Call]:
@@ -596,6 +657,47 @@ def _studio_inspect(_f: Fixture) -> list[Call]:
     ]
 
 
+def _consumers(_f: Fixture) -> list[Call]:
+    palette = {"kind": "studio_palette", "palette_id": "1700000000_1234567890123456789"}
+    return [
+        Call("palette id", {"target": palette}),
+        Call("library item", {"target": {"kind": "library_item", "item_id": "rig-1"}}),
+        Call("both ids", {"target": {**palette, "item_id": "rig-1"}}, "invalid_params"),
+    ]
+
+
+def _studio_preview(_f: Fixture) -> list[Call]:
+    warm = {"root": "studio_palettes", "path": "Global Palettes/Warm.tpl"}
+    stale = {**warm, "expected_file_revision": "sha256:" + "0" * 64}
+    return [
+        Call(
+            "move to a stale revision",
+            {
+                "request": {
+                    "operation": "studio_palette.move",
+                    **warm,
+                    "destination_folder": "",
+                    "new_name": "Moved.tpl",
+                    "expected_revision": "sha256:" + "0" * 64,
+                }
+            },
+            EITHER,
+        ),
+        Call(
+            "delete",
+            {
+                "request": {
+                    "operation": "studio_palette.delete",
+                    **stale,
+                    "on_known_consumers": "reject",
+                }
+            },
+            EITHER,
+        ),
+        Call("unknown operation", {"request": {"operation": "nothing"}}, SCHEMA),
+    ]
+
+
 def _studio_find(_f: Fixture) -> list[Call]:
     return [
         Call("two roots", {"palette_id": "1700000000_1234567890123456789"}),
@@ -733,8 +835,20 @@ def _ro_levels_with_drawings(f: Fixture, document: str) -> list[Call]:
     return _ro_per_level("drawing.inspect", f, document)
 
 
+def _ro_assistants(f: Fixture, document: str) -> list[Call]:
+    return _ro_per_level("assistants.inspect", f, document, expected_revision="0")
+
+
 def _ro_palettes(f: Fixture, document: str) -> list[Call]:
     return _ro_per_level("palette.inspect", f, document)
+
+
+def _ro_links(f: Fixture, document: str) -> list[Call]:
+    return _ro_per_level("palette.links", f, document, expected_revision="0")
+
+
+def _ro_color_model(f: Fixture, document: str) -> list[Call]:
+    return _ro_per_level("palette.color_model.inspect", f, document, expected_revision="0")
 
 
 def _ro_vectors(f: Fixture, document: str) -> list[Call]:
@@ -886,8 +1000,11 @@ READ_ONLY_CALLS: dict[str, Callable[[Fixture, str], list[Call]]] = {
     "scene.source_status": _ro_source_status,
     "column.cells": _ro_cells,
     "drawing.inspect": _ro_levels_with_drawings,
+    "assistants.inspect": _ro_assistants,
     "palette.inspect": _ro_palettes,
     "palette.pages": _ro_palettes,
+    "palette.links": _ro_links,
+    "palette.color_model.inspect": _ro_color_model,
     "fx.parameter.get": _ro_parameters,
     "animation.channels": _ro_channels,
     "animation.keys": _ro_keys,
@@ -932,6 +1049,9 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "animation.sample": _sample,
     "fx.catalog": _no_arguments,
     "column.kinds": _no_arguments,
+    "assistants.types": _no_arguments,
+    "assistants.inspect": _assistants,
+    "assistants.preview": _assistant_preview,
     "fx.graph": _per_document,
     "fx.graph.delta": _delta,
     "fx.parameter.get": _parameter,
@@ -940,9 +1060,12 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "vector.inspect": _vector,
     "vector.select": _select,
     "vector.opacity.inspect": _opacity,
+    "vector.regions": _regions,
     "vector.structure": _structure,
     "palette.inspect": _palette,
     "palette.pages": _pages,
+    "palette.links": _links,
+    "palette.color_model.inspect": _color_model,
     "raster.read_pixels": _pixels,
     "render.capabilities": _no_arguments,
     "render.preflight": _preflight,
@@ -978,6 +1101,8 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "studio_palette.list": _studio_list,
     "studio_palette.inspect": _studio_inspect,
     "studio_palette.find": _studio_find,
+    "shared.consumers": _consumers,
+    "studio_palette.preview": _studio_preview,
     "library.list": _library_list,
     "brush.preset.list": _preset_list,
     "brush.preset.inspect": _preset_inspect,

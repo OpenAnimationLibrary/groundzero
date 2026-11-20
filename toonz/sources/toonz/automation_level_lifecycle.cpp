@@ -1,12 +1,24 @@
 #include "automation_level_lifecycle.h"
 
+#include "automation_consequences.h"
 #include "automation_drawing.h"
+#include "automation_drawing_common.h"
+#include "automation_drawing_digest.h"
+#include "automation_files.h"
 #include "automation_hook.h"
 #include "automation_scene_shared.h"
+#include "automation_vector_regions.h"
 
 #include "tgeometry.h"
+#include "tcolorstyles.h"
+#include "tstream.h"
 #include "timage.h"
 #include "tpalette.h"
+#include "trasterimage.h"
+#include "trop.h"
+#include "ttoonzimage.h"
+#include "tstroke.h"
+#include "tvectorimage.h"
 #include "toonz/hook.h"
 #include "toonz/sceneproperties.h"
 
@@ -22,9 +34,12 @@
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
 
+#include <QElapsedTimer>
 #include <QHash>
+#include <QTemporaryDir>
 
 #include <deque>
+#include <new>
 #include <utility>
 
 namespace GroundzeroAutomation {
@@ -139,7 +154,7 @@ QJsonObject usageRow(Document& document, const LevelUsageColumn& column) {
 
 // ------------------------------------------------------------ settings
 
-enum FormatBit { Vector = 1, ToonzRaster = 2, Rgba8 = 4 };
+enum FormatBit { Vector = 1, ToonzRaster = 2, Rgba8 = 4, Meta = 8 };
 
 struct SettingRule final {
   const char* name;
@@ -162,13 +177,14 @@ const std::vector<SettingRule>& settingRules() {
 int formatBit(const TXshSimpleLevel& level) {
   if (level.getType() == PLI_XSHLEVEL) return Vector;
   if (level.getType() == TZP_XSHLEVEL) return ToonzRaster;
+  if (level.getType() == META_XSHLEVEL) return Meta;
   return Rgba8;
 }
 
 QJsonValue settingValue(const TXshSimpleLevel& level, const QString& name) {
   const LevelProperties& properties = *level.getProperties();
   if (name == "dpi") {
-    if (level.getType() == PLI_XSHLEVEL) return QJsonValue();
+    if (formatBit(level) & (Vector | Meta)) return QJsonValue();
     return properties.getDpiPolicy() == LevelProperties::DP_CustomDpi
                ? properties.getDpi().x
                : properties.getImageDpi().x;
@@ -186,7 +202,7 @@ QString settingRefusal(bool readOnlyDocument, const TXshSimpleLevel& level,
   for (const SettingRule& rule : settingRules()) {
     if (name != rule.name) continue;
     if (!(rule.formats & formatBit(level)))
-      return rule.formats == 0 && level.getType() != PLI_XSHLEVEL
+      return rule.formats == 0 && !(formatBit(level) & (Vector | Meta))
                  ? "linear_raster_only"
                  : "not_applicable_to_format";
     if (readOnlyDocument) return "read_only_document";
@@ -354,6 +370,7 @@ using namespace SceneShared;
 QString formatName(const TXshSimpleLevel& level) {
   if (level.getType() == PLI_XSHLEVEL) return "vector";
   if (level.getType() == TZP_XSHLEVEL) return "toonzRaster";
+  if (level.getType() == META_XSHLEVEL) return "meta";
   return "rgba8";
 }
 
@@ -363,7 +380,8 @@ TXshSimpleLevel* lifecycleLevel(Document& document, const QString& handle) {
   TXshLevel* level        = document.level(handle);
   TXshSimpleLevel* simple = level->getSimpleLevel();
   const int type          = simple ? simple->getType() : NO_XSHLEVEL;
-  if (type != PLI_XSHLEVEL && type != TZP_XSHLEVEL && type != OVL_XSHLEVEL)
+  if (type != PLI_XSHLEVEL && type != TZP_XSHLEVEL && type != OVL_XSHLEVEL &&
+      type != META_XSHLEVEL)
     throw Error("unsupported_level",
                 "Only vector, Toonz raster and RGBA levels have a lifecycle "
                 "here; sound and sub-xsheet levels belong to their own tools.",
@@ -572,6 +590,7 @@ QJsonValue renameLevel(Context& context, const QJsonObject& params) {
 QString levelExtension(const TXshSimpleLevel& level) {
   if (level.getType() == PLI_XSHLEVEL) return "pli";
   if (level.getType() == TZP_XSHLEVEL) return "tlv";
+  if (level.getType() == META_XSHLEVEL) return "tzm";
   return "png";
 }
 
@@ -863,6 +882,763 @@ QJsonObject handleSchema() {
 
 QJsonObject nameSchema() { return boundedNameSchema(128); }
 
+// ------------------------------------------------------------ drawing.merge
+
+constexpr int MaxMergeSources = 16;
+
+struct MergeSource final {
+  TXshSimpleLevel* level;
+  TFrameId frame;
+  TImageP image;
+};
+
+struct MergeRequest final {
+  TXshSimpleLevel* level;
+  TFrameId frame;
+  TImageP image;
+  QString format;
+  QString mode;
+  std::vector<MergeSource> sources;
+  std::map<int, int> styleMap;
+};
+
+[[noreturn]] void refuseMergeFormat(const QString& format) {
+  if (format == "toonzRaster")
+    throw Error("unsupported_type",
+                "Toonz raster drawings are not merged: the native Merge Tlv "
+                "Levels renumbers frames and loses suffixes.",
+                {{"reason", "toonz_raster_merge"}});
+  throw Error("unsupported_type",
+              "Every source must have the destination's format: vector with "
+              "vector, rgba8 with rgba8.",
+              {{"reason", "format_differs"}, {"format", format}});
+}
+
+MergeSource mergeSource(Document& document, const QJsonObject& entry) {
+  TXshSimpleLevel* level = DrawingCommon::simpleLevel(document, entry);
+  const TFrameId frame   = DrawingCommon::frameId(entry);
+  return {level, frame, DrawingCommon::imageFor(level, frame)};
+}
+
+std::map<int, int> mergeStyleMap(const QJsonObject& params) {
+  std::map<int, int> map;
+  for (const QJsonValue& value : params.value("style_map").toArray()) {
+    const QJsonObject entry = value.toObject();
+    const int from          = entry.value("from").toInt();
+    if (!map.emplace(from, entry.value("to").toInt()).second)
+      invalidParams("A style appears more than once in style_map.",
+                    "duplicate_style");
+  }
+  return map;
+}
+
+void requireMergeSources(const MergeRequest& request) {
+  std::set<std::pair<TXshSimpleLevel*, TFrameId>> seen;
+  bool otherLevel = false;
+  for (const MergeSource& source : request.sources) {
+    if (source.level == request.level && source.frame == request.frame)
+      invalidParams("A source is the destination drawing itself.",
+                    "same_drawing");
+    if (!seen.emplace(source.level, source.frame).second)
+      invalidParams("A source drawing is listed more than once.",
+                    "duplicate_source");
+    const QString format = DrawingCommon::imageFormat(source.image);
+    if (format != request.format) refuseMergeFormat(format);
+    otherLevel = otherLevel || source.level != request.level;
+  }
+  if (request.mode == "replace" && request.sources.size() != 1)
+    invalidParams("replace takes exactly one source.", "replace_one_source");
+  if (!request.styleMap.empty() && (!otherLevel || request.format != "vector"))
+    invalidParams("style_map applies only to vector sources of another level.",
+                  "style_map_unused");
+}
+
+MergeRequest mergeRequest(Document& document, const QJsonObject& params) {
+  DrawingCommon::sharing(params);
+  MergeRequest request;
+  request.level  = DrawingCommon::simpleLevel(document, params);
+  request.frame  = DrawingCommon::frameId(params);
+  request.image  = DrawingCommon::imageFor(request.level, request.frame);
+  request.format = DrawingCommon::imageFormat(request.image);
+  if (request.format == "toonzRaster") refuseMergeFormat(request.format);
+  request.mode = params.value("mode").toString();
+  if (request.mode != "over" && request.mode != "under" &&
+      request.mode != "replace")
+    invalidParams("mode must be over, under or replace.", "mode");
+  const QJsonArray sources = params.value("sources").toArray();
+  if (sources.isEmpty() || sources.size() > MaxMergeSources)
+    invalidParams("Name 1 to 16 sources.", "source_count");
+  for (const QJsonValue& value : sources)
+    request.sources.push_back(mergeSource(document, value.toObject()));
+  request.styleMap = mergeStyleMap(params);
+  requireMergeSources(request);
+  if (request.level->isReadOnly())
+    throw Error("locked", "The destination level is read-only.");
+  const std::set<TFrameId> one{request.frame};
+  requireEditableUsage(document, scanLevelUsage(document, request.level, &one));
+  return request;
+}
+
+// Every style a source of another level uses (strokes and region paint)
+// maps through style_map, or keeps its id, to an existing destination style
+// of the right kind.
+std::map<int, int> sourceStyleTable(const MergeRequest& request,
+                                    const MergeSource& source) {
+  const TVectorImageP image = source.image;
+  std::set<int> used;
+  image->getUsedStyles(used);
+  std::set<int> strokeStyles;
+  for (UINT index = 0; index < image->getStrokeCount(); ++index)
+    strokeStyles.insert(image->getStroke(index)->getStyle());
+  const bool foreign = source.level != request.level;
+  TPalette* palette  = DrawingCommon::paletteFor(request.level);
+  std::map<int, int> table{{0, 0}};
+  QJsonArray missing;
+  for (int style : used) {
+    const auto mapped = request.styleMap.find(style);
+    const int target =
+        foreign && mapped != request.styleMap.end() ? mapped->second : style;
+    TColorStyle* found =
+        target < palette->getStyleCount() ? palette->getStyle(target) : nullptr;
+    const bool fits =
+        found && (!strokeStyles.count(style) || found->isStrokeStyle());
+    if (!fits && missing.size() < MaxUsageRows)
+      missing.append(QJsonObject{{"style_id", style}, {"to", target}});
+    table[style] = target;
+  }
+  if (!missing.isEmpty())
+    throw Error("unsupported_style",
+                "Map every style of the source to an existing destination "
+                "style of the same kind with style_map.",
+                {{"reason", "missing_in_destination"}, {"styles", missing}});
+  return table;
+}
+
+std::map<int, int> identityStyleTable(const TVectorImage& image) {
+  std::set<int> used;
+  image.getUsedStyles(used);
+  std::map<int, int> table{{0, 0}};
+  for (int style : used) table[style] = style;
+  return table;
+}
+
+// A copy of the source whose styles are already the destination's.
+TVectorImageP mappedSource(const MergeRequest& request,
+                           const MergeSource& source) {
+  TVectorImageP copy(TVectorImageP(source.image)->cloneImage());
+  TVectorImageP mapped(new TVectorImage);
+  mapped->setPalette(DrawingCommon::paletteFor(request.level));
+  mapped->mergeImage(copy, TAffine(), sourceStyleTable(request, source));
+  return mapped;
+}
+
+// Over: each source in list order goes above the result so far; under: each
+// goes below it; replace: the copy of the one source.
+TVectorImageP mergedVector(const MergeRequest& request,
+                           VectorBase::PlanRequest& plan) {
+  const TVectorImageP original = request.image;
+  TVectorImageP result(original->cloneImage());
+  if (request.mode == "replace") {
+    plan.strokesRemoved = int(original->getStrokeCount());
+    for (UINT index = 0; index < original->getStrokeCount(); ++index)
+      plan.touchedIds.insert(original->getStroke(index)->getId());
+    result = new TVectorImage;
+    result->setPalette(DrawingCommon::paletteFor(request.level));
+  }
+  for (const MergeSource& source : request.sources) {
+    TVectorImageP mapped = mappedSource(request, source);
+    for (UINT index = 0; index < mapped->getStrokeCount(); ++index) {
+      plan.touchedIds.insert(mapped->getStroke(index)->getId());
+      plan.roleRequestedIds.insert(mapped->getStroke(index)->getId());
+    }
+    plan.strokesAdded += int(mapped->getStrokeCount());
+    if (request.mode == "under") {
+      mapped->mergeImage(result, TAffine(), identityStyleTable(*result));
+      result = mapped;
+    } else {
+      result->mergeImage(mapped, TAffine(), identityStyleTable(*mapped));
+    }
+  }
+  result->findRegions();
+  return result;
+}
+
+void requireMergedBounds(const TVectorImage& image) {
+  if (image.getStrokeCount() > DrawingCommon::kMaxStrokes)
+    throw Error("resource_limit", "The merged drawing exceeds 4096 strokes.",
+                {{"bound", "strokes_per_drawing"}});
+  int points = 0;
+  for (UINT index = 0; index < image.getStrokeCount(); ++index)
+    points += image.getStroke(index)->getControlPointCount();
+  if (points > 32768)
+    throw Error("resource_limit",
+                "The merged drawing exceeds 32768 control points.",
+                {{"bound", "control_points_per_drawing"}});
+}
+
+TRasterImageP rasterOf(const TImageP& image) { return TRasterImageP(image); }
+
+void requireSameGrid(const TRasterImageP& destination,
+                     const TRasterImageP& source) {
+  double dx = 0, dy = 0, sx = 0, sy = 0;
+  destination->getDpi(dx, dy);
+  source->getDpi(sx, sy);
+  if (destination->getRaster()->getSize() != source->getRaster()->getSize() ||
+      dx != sx || dy != sy || destination->getOffset() != source->getOffset())
+    throw Error("unsupported_target",
+                "rgba8 sources must have the destination's width, height, "
+                "DPI and offset.",
+                {{"reason", "raster_geometry_differs"}});
+}
+
+TImageP mergedRaster(const MergeRequest& request) {
+  const TRasterImageP destination = rasterOf(request.image);
+  TRasterImageP result            = TImageP(destination->cloneImage());
+  for (const MergeSource& source : request.sources) {
+    const TRasterImageP layer = rasterOf(source.image);
+    requireSameGrid(destination, layer);
+    if (request.mode == "replace") {
+      result->getRaster()->copy(layer->getRaster());
+    } else if (request.mode == "over") {
+      TRop::over(result->getRaster(), layer->getRaster());
+    } else {
+      TRasterP below = layer->getRaster()->clone();
+      TRop::over(below, result->getRaster());
+      result->getRaster()->copy(below);
+    }
+  }
+  result->setSavebox(result->getRaster()->getBounds());
+  return TImageP(result.getPointer());
+}
+
+QJsonObject mergeResult(const MergeRequest& request, bool changed, bool dryRun,
+                        const TImageP& image) {
+  return {{"level_id", QJsonValue()},
+          {"drawing_id", drawingId(request.frame)},
+          {"format", request.format},
+          {"changed", changed},
+          {"dry_run", dryRun},
+          {"content_digest", drawingContentDigest(image)},
+          {"sources_merged", int(request.sources.size())},
+          {"exposures_unchanged", true},
+          {"scope", "detached"},
+          {"sharing", "all_exposures"},
+          {"undo_available", false}};
+}
+
+QJsonObject mergeVector(Context& context, const MergeRequest& request,
+                        const ConsequenceRequest& consequences) {
+  VectorBase::PlanRequest planRequest;
+  const TVectorImageP original = request.image;
+  const TVectorImageP merged   = mergedVector(request, planRequest);
+  requireMergedBounds(*merged);
+  TPalette* palette = DrawingCommon::paletteFor(request.level);
+  const auto canonical =
+      VectorBase::canonicalVector(context, merged, palette, request.frame);
+  const auto plan =
+      VectorBase::vectorPlan(*original, *canonical.image, planRequest);
+  const bool changed =
+      drawingContentDigest(TImageP(canonical.image.getPointer())) !=
+      drawingContentDigest(request.image);
+  const bool publish = changed && !consequences.dryRun;
+  if (publish) requireAcceptedPlan(plan.plan, consequences);
+  if (publish)
+    DrawingCommon::publish(context, request.level, request.frame, canonical);
+  const TImageP shown =
+      publish ? TImageP(canonical.image.getPointer()) : request.image;
+  QJsonObject result =
+      mergeResult(request, publish, consequences.dryRun, shown);
+  result.insert("topology_digest",
+                publish ? plan.topologyAfter : plan.topologyBefore);
+  result.insert("plan", plan.plan.reported);
+  result.insert("plan_digest", plan.plan.digest);
+  result.insert("stroke_count", int(TVectorImageP(shown)->getStrokeCount()));
+  result.insert("geometry_indices_invalidated", publish);
+  return result;
+}
+
+QJsonObject mergeRgba(Context& context, const MergeRequest& request,
+                      const ConsequenceRequest& consequences) {
+  const TImageP merged = mergedRaster(request);
+  const bool changed =
+      drawingContentDigest(merged) != drawingContentDigest(request.image);
+  const bool publish = changed && !consequences.dryRun;
+  if (!consequences.planDigest.isEmpty() ||
+      !consequences.acceptLosses.isEmpty())
+    invalidParams("rgba8 merges have no plan to quote or accept.", "no_plan");
+  if (publish)
+    DrawingCommon::publish(context, request.level, request.frame, merged);
+  QJsonObject result = mergeResult(request, publish, consequences.dryRun,
+                                   publish ? merged : request.image);
+  result.insert("topology_digest", QJsonValue());
+  result.insert("plan", QJsonValue());
+  result.insert("plan_digest", QJsonValue());
+  result.insert("stroke_count", 0);
+  result.insert("geometry_indices_invalidated", false);
+  return result;
+}
+
+QJsonValue mergeDrawings(Context& context, const QJsonObject& params) {
+  Document& document = getDocument(context, params);
+  const auto consequences =
+      consequenceRequest(params, VectorBase::vectorLossKinds());
+  const MergeRequest request = mergeRequest(document, params);
+  QJsonObject result         = request.format == "vector"
+                                   ? mergeVector(context, request, consequences)
+                                   : mergeRgba(context, request, consequences);
+  result.insert("level_id", params.value("level_id"));
+  return result;
+}
+
+QJsonObject mergeSourceSchema() {
+  return {{"type", "object"},
+          {"additionalProperties", false},
+          {"properties",
+           QJsonObject{{"level_id", handleSchema()},
+                       {"drawing_id", DrawingCommon::drawingIdentity()}}},
+          {"required", QJsonArray{"level_id", "drawing_id"}}};
+}
+
+QJsonObject styleMapSchema() {
+  const QJsonObject entry{
+      {"type", "object"},
+      {"additionalProperties", false},
+      {"properties", QJsonObject{{"from", integerSchema(0, 4095)},
+                                 {"to", integerSchema(0, 4095)}}},
+      {"required", QJsonArray{"from", "to"}}};
+  return DrawingCommon::boundedArray(entry, 0, 256);
+}
+
+QJsonObject mergeProperties() {
+  QJsonObject properties{
+      {"document_id", textSchema()},
+      {"level_id", handleSchema()},
+      {"drawing_id", DrawingCommon::drawingIdentity()},
+      {"sharing", enumSchema({"all_exposures"})},
+      {"sources",
+       DrawingCommon::boundedArray(mergeSourceSchema(), 1, MaxMergeSources)},
+      {"mode", enumSchema({"over", "under", "replace"})},
+      {"style_map", styleMapSchema()}};
+  const QJsonObject consequences =
+      consequenceInputProperties(VectorBase::vectorLossKinds());
+  for (auto it = consequences.begin(); it != consequences.end(); ++it)
+    properties.insert(it.key(), it.value());
+  return properties;
+}
+
+// ------------------------------------------------------ level.canvas.resize
+
+constexpr qint64 CanvasDeadlineMs = 10000;
+constexpr int MaxCanvasRows       = 256;
+
+const QStringList& canvasLossKinds() {
+  static const QStringList kinds{"cropped_pixels", "clipped_pixels",
+                                 "discarded_keys", "removed_style",
+                                 "hooks_left_behind"};
+  return kinds;
+}
+
+struct CanvasRequest final {
+  TXshSimpleLevel* level = nullptr;
+  QString format;
+  TDimension before, after;
+  TPointD dpi;
+  // Where the old raster's lower left pixel lands in the new one.
+  TPoint placement;
+  // How far the artwork moves on the stage, in pixels of the level.
+  TPointD shift;
+  bool followHooks = false;
+};
+
+TDimension canvasSize(const QJsonObject& params) {
+  const int width  = params.value("width").toInt();
+  const int height = params.value("height").toInt();
+  if (width < 1 || height < 1 || width > 8192 || height > 8192 ||
+      qint64(width) * height > DrawingCommon::kMaxPixels)
+    invalidParams(
+        "The canvas must be at most 8192 pixels per axis and 16777216 pixels.",
+        "canvas_size");
+  return TDimension(width, height);
+}
+
+// The anchor's position of the old raster inside the new one, per axis:
+// 0 at the low edge, the halved difference at the centre, the difference at
+// the high edge, as the editor's Canvas Size places it.
+int anchorAxis(const QString& anchor, const QString& low, const QString& high,
+               int difference) {
+  if (anchor.contains(low)) return 0;
+  if (anchor.contains(high)) return difference;
+  return difference / 2;
+}
+
+TPoint canvasPlacement(const QJsonObject& params, const TDimension& before,
+                       const TDimension& after) {
+  static const QStringList anchors{"bottom_left", "bottom", "bottom_right",
+                                   "left",        "center", "right",
+                                   "top_left",    "top",    "top_right"};
+  const QString anchor = params.value("anchor").toString();
+  if (!anchors.contains(anchor)) invalidParams("Unknown anchor.", "anchor");
+  const QJsonObject offset = params.value("offset").toObject();
+  const int dx = offset.value("x").toInt(), dy = offset.value("y").toInt();
+  if (std::abs(dx) > 8192 || std::abs(dy) > 8192)
+    invalidParams("offset is at most 8192 pixels per axis.", "offset");
+  return TPoint(anchorAxis(anchor, "left", "right", after.lx - before.lx) + dx,
+                anchorAxis(anchor, "bottom", "top", after.ly - before.ly) + dy);
+}
+
+// Every drawing has the level's size and DPI, so one placement fits all.
+void requireUniformLevel(TXshSimpleLevel* level, const TDimension& size) {
+  for (const TFrameId& frame : level->getFids()) {
+    const TImageP image   = DrawingCommon::imageFor(level, frame);
+    const TRasterP raster = image->raster();
+    if (TRaster64P(raster) || TRasterFP(raster))
+      throw Error("unsupported_precision",
+                  "16-bit and float levels are not resized.",
+                  {{"format", TRaster64P(raster) ? "rgba16" : "rgba_float"},
+                   {"bit_depth", TRaster64P(raster) ? 16 : 32}});
+    if (!raster || raster->getSize() != size)
+      throw Error("unsupported_level",
+                  "Every drawing must have the level's image size.",
+                  {{"reason", "mixed_size"}, {"drawing_id", drawingId(frame)}});
+  }
+}
+
+CanvasRequest canvasRequest(Document& document, const QJsonObject& params) {
+  CanvasRequest request;
+  request.level = lifecycleLevel(document, params.value("level_id").toString());
+  if (request.level->getType() == PLI_XSHLEVEL)
+    throw Error("unsupported_level",
+                "Canvas Size changes rgba8 and Toonz raster levels only.",
+                {{"reason", "vector_level"}});
+  if (request.level->isEmpty())
+    invalidParams("The level has no drawing to resize.", "empty_level");
+  request.format                    = formatName(*request.level);
+  const LevelProperties& properties = *request.level->getProperties();
+  request.before                    = properties.getImageRes();
+  request.dpi = properties.getDpiPolicy() == LevelProperties::DP_CustomDpi
+                    ? properties.getDpi()
+                    : properties.getImageDpi();
+  requireUniformLevel(request.level, request.before);
+  request.after     = canvasSize(params);
+  request.placement = canvasPlacement(params, request.before, request.after);
+  request.shift     = TPointD(
+      request.placement.x - (request.after.lx - request.before.lx) / 2.0,
+      request.placement.y - (request.after.ly - request.before.ly) / 2.0);
+  const QString policy = params.value("hook_policy").toString();
+  if (policy != "follow_artwork" && policy != "keep_coordinates")
+    invalidParams("hook_policy is follow_artwork or keep_coordinates.",
+                  "hook_policy");
+  request.followHooks = policy == "follow_artwork";
+  if (request.level->isReadOnly())
+    throw Error("locked", "The level is read-only.");
+  requireEditableUsage(document, scanLevelUsage(document, request.level));
+  return request;
+}
+
+template <class Pixel>
+qint64 croppedPixels(const TRasterPT<Pixel>& raster, const TRect& kept,
+                     const Pixel& empty) {
+  qint64 cropped = 0;
+  for (int y = 0; y < raster->getLy(); ++y)
+    for (int x = 0; x < raster->getLx(); ++x)
+      if (!kept.contains(TPoint(x, y)) && !(raster->pixels(y)[x] == empty))
+        ++cropped;
+  return cropped;
+}
+
+struct ResizedDrawing final {
+  TFrameId frame;
+  TImageP image;
+  qint64 cropped = 0;
+  TRect savebox;
+  QString digest;
+};
+
+// Keeps a raster locked in the image cache while it is read.
+class ScopedRasterLock final {
+public:
+  explicit ScopedRasterLock(const TRasterP& raster) : m_raster(raster) {
+    m_raster->lock();
+  }
+  ~ScopedRasterLock() { m_raster->unlock(); }
+  ScopedRasterLock(const ScopedRasterLock&)            = delete;
+  ScopedRasterLock& operator=(const ScopedRasterLock&) = delete;
+
+private:
+  TRasterP m_raster;
+};
+
+// The drawing on the new canvas: a new raster of the empty pixel with the
+// old one copied in at the placement, never resampled; DPI kept.
+ResizedDrawing resizedDrawing(const CanvasRequest& request,
+                              const TFrameId& frame) {
+  const TImageP image = DrawingCommon::imageFor(request.level, frame);
+  const TRasterP old  = image->raster();
+  const TRect kept    = TRect(request.after) - request.placement;
+  ResizedDrawing result{frame, {}, 0, TRect(), {}};
+  double dx = 0, dy = 0;
+  ScopedRasterLock lock(old);
+  if (const TToonzImageP toonz = image) {
+    toonz->getDpi(dx, dy);
+    TRasterCM32P raster(request.after);
+    raster->fill(TPixelCM32());
+    raster->copy(old, request.placement);
+    result.cropped = croppedPixels<TPixelCM32>(old, kept, TPixelCM32());
+    TRop::computeBBox(raster, result.savebox);
+    if (result.savebox.isEmpty()) result.savebox = TRect(0, 0, 0, 0);
+    TToonzImageP resized(raster, result.savebox);
+    resized->setDpi(dx, dy);
+    resized->setSubsampling(toonz->getSubsampling());
+    resized->setPalette(toonz->getPalette());
+    result.image = resized;
+    return result;
+  }
+  const TRasterImageP rgba = image;
+  rgba->getDpi(dx, dy);
+  TRaster32P raster(request.after);
+  raster->clear();
+  raster->copy(old, request.placement);
+  result.cropped = croppedPixels<TPixel32>(old, kept, TPixel32::Transparent);
+  TRasterImageP resized(raster);
+  resized->setDpi(dx, dy);
+  resized->setSavebox(raster->getBounds());
+  result.savebox = raster->getBounds();
+  result.image   = resized;
+  return result;
+}
+
+struct HookMove final {
+  int index;
+  Hook* hook;
+  TFrameId frame;
+  TPointD a, b;
+};
+
+// The moved keys as the native hooks sidecar writes and reads them (twice,
+// to a fixed point), so a saved package reopens to the keys the level holds.
+void canonicalHookMoves(Context& context, const HookSet& level,
+                        std::vector<HookMove>& moves) {
+  QTemporaryDir directory(context.scratchDirectory() + "/canvas-hooks-XXXXXX");
+  if (!directory.isValid())
+    throw Error("io_error", "Cannot create private hook preparation storage.");
+  for (int pass = 0; pass < 2; ++pass) {
+    HookSet moved(level);
+    for (const HookMove& move : moves) {
+      moved.getHook(move.index)->setAPos(move.frame, move.a);
+      moved.getHook(move.index)->setBPos(move.frame, move.b);
+    }
+    const TFilePath path(
+        directory.filePath(QString("pass%1.xml").arg(pass)).toStdWString());
+    {
+      TOStream output(path);
+      output.openChild("hooks");
+      moved.saveData(output);
+      output.closeChild();
+    }
+    HookSet loaded;
+    TIStream input(path);
+    std::string tag;
+    if (!input || !input.matchTag(tag) || tag != "hooks")
+      throw Error("native_error", "The native hooks writer failed.");
+    loaded.loadData(input);
+    for (HookMove& move : moves) {
+      move.a = loaded.getHook(move.index)->getAPos(move.frame);
+      move.b = loaded.getHook(move.index)->getBPos(move.frame);
+    }
+  }
+}
+
+std::vector<HookMove> hookMoves(Context& context,
+                                const CanvasRequest& request) {
+  std::vector<HookMove> moves;
+  HookSet& hooks = *request.level->getHookSet();
+  for (int index = 0; index < hooks.getHookCount(); ++index) {
+    Hook* hook = hooks.getHook(index);
+    if (!hook) continue;
+    for (const TFrameId& frame : request.level->getFids())
+      if (hook->isKeyframe(frame))
+        moves.push_back({index, hook, frame,
+                         hook->getAPos(frame) + request.shift,
+                         hook->getBPos(frame) + request.shift});
+  }
+  if (request.followHooks && request.shift != TPointD() && !moves.empty())
+    canonicalHookMoves(context, hooks, moves);
+  return moves;
+}
+
+struct CanvasPlan final {
+  std::vector<ResizedDrawing> drawings;
+  std::vector<HookMove> hooks;
+  Plan plan;
+};
+
+QJsonObject canvasReport(const CanvasRequest& request,
+                         const std::vector<ResizedDrawing>& drawings,
+                         const std::vector<HookMove>& hooks, int rows) {
+  QJsonArray drawingRows, hookRows;
+  qint64 cropped = 0;
+  for (const ResizedDrawing& drawing : drawings) {
+    cropped += drawing.cropped;
+    if (drawingRows.size() == rows) continue;
+    drawingRows.append(QJsonObject{
+        {"drawing_id", drawingId(drawing.frame)},
+        {"cropped_pixels", double(drawing.cropped)},
+        {"savebox", QJsonObject{{"x", drawing.savebox.x0},
+                                {"y", drawing.savebox.y0},
+                                {"width", drawing.savebox.getLx()},
+                                {"height", drawing.savebox.getLy()}}},
+        {"content_digest", drawing.digest}});
+  }
+  const bool moved = request.shift != TPointD();
+  for (const HookMove& move : hooks)
+    if (hookRows.size() < rows)
+      hookRows.append(QJsonObject{{"drawing_id", drawingId(move.frame)},
+                                  {"hook_id", move.hook->getId()},
+                                  {"moved", moved && request.followHooks}});
+  QJsonArray losses;
+  if (cropped > 0) losses.append("cropped_pixels");
+  if (moved && !request.followHooks && !hooks.empty())
+    losses.append("hooks_left_behind");
+  return {{"losses", losses},
+          {"drawings", drawingRows},
+          {"drawings_total", int(drawings.size())},
+          {"cropped_pixels_total", double(cropped)},
+          {"hooks", hookRows},
+          {"placement", QJsonObject{{"x", request.placement.x},
+                                    {"y", request.placement.y}}}};
+}
+
+// Every replacement and hook position is built before the first change; an
+// allocation failure or the deadline changes nothing (DRW-12 #7, #8, F4).
+CanvasPlan prepareCanvas(Context& context, const CanvasRequest& request,
+                         const QElapsedTimer& timer) {
+  CanvasPlan prepared;
+  try {
+    if (writeFaultFires(context, "native:canvas-prepare"))
+      throw std::bad_alloc();
+    for (const TFrameId& frame : request.level->getFids()) {
+      prepared.drawings.push_back(resizedDrawing(request, frame));
+      prepared.drawings.back().digest =
+          drawingContentDigest(prepared.drawings.back().image);
+    }
+  } catch (const std::bad_alloc&) {
+    throw Error("resource_limit",
+                "The resized drawings could not be allocated; nothing changed.",
+                {{"bound", "prepared_bytes"}});
+  }
+  prepared.hooks = hookMoves(context, request);
+  if (timer.elapsed() > CanvasDeadlineMs)
+    throw Error("deadline_exceeded",
+                "Preparing the resize took longer than 10 s; nothing changed.",
+                {{"deadline_ms", CanvasDeadlineMs}});
+  const QJsonObject full =
+      canvasReport(request, prepared.drawings, prepared.hooks, 1 << 30);
+  QStringList unrequested;
+  for (const QJsonValue& loss : full.value("losses").toArray())
+    unrequested.append(loss.toString());
+  prepared.plan = {
+      canvasReport(request, prepared.drawings, prepared.hooks, MaxCanvasRows),
+      planDigest(full), unrequested};
+  return prepared;
+}
+
+// Replace each drawing in level order, then the hooks and the level's image
+// resolution. A failure after the first replacement names what changed.
+int commitCanvas(Context& context, const CanvasRequest& request,
+                 const CanvasPlan& prepared) {
+  int committed = 0;
+  try {
+    for (const ResizedDrawing& drawing : prepared.drawings) {
+      if (committed > 0 && writeFaultFires(context, "native:canvas-commit"))
+        throw Error("native_error", "A drawing replacement failed.");
+      DrawingCommon::publish(context, request.level, drawing.frame,
+                             drawing.image);
+      ++committed;
+    }
+    if (writeFaultFires(context, "native:canvas-res"))
+      throw Error("native_error", "The level resolution was not set.");
+    if (request.followHooks)
+      for (const HookMove& move : prepared.hooks) {
+        move.hook->setAPos(move.frame, move.a);
+        move.hook->setBPos(move.frame, move.b);
+      }
+    request.level->getProperties()->setImageRes(request.after);
+    request.level->setDirtyFlag(true);
+  } catch (const Error& error) {
+    QJsonObject details = error.details;
+    details.insert("committed_drawings", committed);
+    throw Error(error.code, error.message, details);
+  }
+  return committed;
+}
+
+QJsonValue resizeCanvas(Context& context, const QJsonObject& params) {
+  QElapsedTimer timer;
+  timer.start();
+  Document& document          = getDocument(context, params);
+  const auto consequences     = consequenceRequest(params, canvasLossKinds());
+  const CanvasRequest request = canvasRequest(document, params);
+  const qint64 growth = qint64(request.level->getFrameCount()) *
+                        (qint64(request.after.lx) * request.after.ly -
+                         qint64(request.before.lx) * request.before.ly) *
+                        4;
+  requireAssetGrowth(*document.scene, growth);
+  const bool noChange =
+      request.after == request.before && request.placement == TPoint();
+  const CanvasPlan prepared = prepareCanvas(context, request, timer);
+  QJsonObject result        = prepared.plan.reported;
+  const bool commit         = !noChange && !consequences.dryRun;
+  if (commit) requireAcceptedPlan(prepared.plan, consequences);
+  const int committed = commit ? commitCanvas(context, request, prepared) : 0;
+  const auto size     = [](const TDimension& dimension) {
+    return QJsonObject{{"width", dimension.lx}, {"height", dimension.ly}};
+  };
+  result.insert("dry_run", consequences.dryRun);
+  result.insert("plan_digest", prepared.plan.digest);
+  result.insert("changed", commit);
+  result.insert("format", request.format);
+  result.insert("size_before", size(request.before));
+  result.insert("size_after", size(request.after));
+  result.insert("dpi", QJsonObject{{"x", request.dpi.x}, {"y", request.dpi.y}});
+  result.insert("artwork_offset_in",
+                QJsonObject{{"x", request.shift.x / request.dpi.x},
+                            {"y", request.shift.y / request.dpi.y}});
+  result.insert("pixels_resampled", false);
+  result.insert("dpi_changed", false);
+  result.insert("camera_changed", false);
+  result.insert("exposures_changed", false);
+  result.insert("camera_fit",
+                QJsonObject{{"width_in", request.after.lx / request.dpi.x},
+                            {"height_in", request.after.ly / request.dpi.y},
+                            {"xres", request.after.lx},
+                            {"yres", request.after.ly}});
+  result.insert("committed_drawings", committed);
+  return result;
+}
+
+QJsonObject canvasProperties() {
+  QJsonObject properties{
+      {"document_id", textSchema()},
+      {"level_id", handleSchema()},
+      {"width", integerSchema(1, 8192)},
+      {"height", integerSchema(1, 8192)},
+      {"anchor",
+       enumSchema({"bottom_left", "bottom", "bottom_right", "left", "center",
+                   "right", "top_left", "top", "top_right"})},
+      {"offset", QJsonObject{{"type", "object"},
+                             {"additionalProperties", false},
+                             {"properties",
+                              QJsonObject{{"x", integerSchema(-8192, 8192)},
+                                          {"y", integerSchema(-8192, 8192)}}},
+                             {"required", QJsonArray{"x", "y"}}}},
+      {"hook_policy", enumSchema({"follow_artwork", "keep_coordinates"})}};
+  const QJsonObject consequences =
+      consequenceInputProperties(canvasLossKinds());
+  for (auto it = consequences.begin(); it != consequences.end(); ++it)
+    properties.insert(it.key(), it.value());
+  return properties;
+}
+
 }  // namespace
 
 QJsonArray levelLifecycleOperations() {
@@ -910,6 +1686,37 @@ QJsonArray levelLifecycleOperations() {
        {"replacement_level_id", handleSchema()},
        {"allow_type_change", QJsonObject{{"type", "boolean"}}}},
       {"document_id", "level_id", "exposure_policy"}, true));
+  catalog.append(operation(
+      "drawing.merge",
+      "Merge drawings into one drawing of the same format, keeping its id, "
+      "suffix, hooks and exposures. mode over puts each source in list order "
+      "above the result so far, under puts each below it, replace takes one "
+      "source's content. Vector strokes keep groups and paint, through the "
+      "plan protocol (dry_run, plan_digest, accept_losses); styles of another "
+      "level's sources map through style_map or keep their ids. rgba8 "
+      "sources must share the destination's size, DPI and offset and are "
+      "composited premultiplied; they have no plan. Toonz raster is refused. "
+      "Sources and palettes never change.",
+      mergeProperties(),
+      {"document_id", "level_id", "drawing_id", "sharing", "sources", "mode"},
+      true));
+  catalog.append(operation(
+      "level.canvas.resize",
+      "Change the canvas size of every drawing of an rgba8 or Toonz raster "
+      "level, copying pixels into a new raster at a 9-point anchor plus a "
+      "pixel offset: never resampling, never changing DPI, exposures or the "
+      "camera (camera_fit gives what the editor's Set Camera would write). "
+      "hook_policy follow_artwork moves the hooks with the artwork; "
+      "keep_coordinates leaves them, the loss hooks_left_behind when the "
+      "artwork moves. Pixels outside the new canvas are the loss "
+      "cropped_pixels. Every replacement is prepared before the first "
+      "change; dry_run returns the plan, and a plan with losses runs only "
+      "with its plan_digest and accept_losses. artwork_offset_in is how far "
+      "the artwork moves on the stage.",
+      canvasProperties(),
+      {"document_id", "level_id", "width", "height", "anchor", "offset",
+       "hook_policy", "dry_run"},
+      true));
   return catalog;
 }
 
@@ -919,7 +1726,9 @@ QJsonValue executeLevelLifecycle(Context& context, const QString& method,
       {"level.settings.set", setLevelSettings},
       {"level.rename", renameLevel},
       {"level.duplicate", duplicateLevel},
-      {"level.remove", removeLevel}};
+      {"level.remove", removeLevel},
+      {"drawing.merge", mergeDrawings},
+      {"level.canvas.resize", resizeCanvas}};
   const auto handler = handlers.find(method);
   if (handler == handlers.end())
     throw Error("unknown_method", "Unknown level operation: " + method);

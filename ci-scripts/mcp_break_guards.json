@@ -3197,7 +3197,7 @@
  },
  {
   "id": "brush-times-never-decrease",
-  "file": "toonz/sources/toonz/automation_brush.cpp",
+  "file": "toonz/sources/toonz/automation_brush_common.cpp",
   "find": "if (index > 0 && parsed.tMs < last)",
   "replace": "if (false)",
   "why": "A gesture whose sample times decrease is refused before any engine runs.",
@@ -3214,7 +3214,7 @@
  },
  {
   "id": "brush-pressure-input-is-all-or-none",
-  "file": "toonz/sources/toonz/automation_brush.cpp",
+  "file": "toonz/sources/toonz/automation_brush_common.cpp",
   "find": "if (sample.contains(\"pressure\") != pressure)",
   "replace": "if (false)",
   "why": "pressure_input samples needs pressure on every sample and none takes none.",
@@ -3357,6 +3357,969 @@
     "kind": "acceptance",
     "names": [
      "brush_preset_writes_pin_revisions_and_keep_recovery"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-states-the-gap-tolerance",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "    requireStatedGap(params, *drawing.image);\n",
+  "replace": "",
+  "why": "A batch fill under a gap tolerance other than the drawing's stored one is refused, so a fill never closes a gap it was not told about.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "gap_closure_never_beyond_stated_tolerance",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-refuses-boundary-points",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "  if (!facts.boundary.empty() && policy.onBoundary == \"refuse\")\n",
+  "replace": "",
+  "why": "A point inside a stroke's outline is refused when on_boundary is refuse.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "ambiguous_open_and_incompatible_fill_outcomes",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-refuses-overlapping-groups",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "  if (!facts.overlapping.empty() && policy.onOverlap == \"refuse\")\n",
+  "replace": "",
+  "why": "A point held by regions of two groups is refused when on_overlap is refuse.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "ambiguous_open_and_incompatible_fill_outcomes",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-empty-only-skips-paint",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "      if (policy.emptyOnly) applyEmptyOnly(selection, topology);\n",
+  "replace": "",
+  "why": "Empty-only leaves painted regions and styled strokes alone and counts them.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fill_targets_and_policies",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-checks-style-kind",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "  requireStyleKind(policy, palette);\n",
+  "replace": "",
+  "why": "Style 0 on strokes and a style of the wrong kind are refused before anything changes.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "ambiguous_open_and_incompatible_fill_outcomes",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-region-requests-its-own-paint",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "    request.restyleRequestedKeys.insert(topology.row(row).key);\n",
+  "replace": "",
+  "why": "The regions a fill restyles are requested; without them every fill would need accept_losses.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fill_targets_and_policies",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-gap-tolerance-needs-an-accepted-plan",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "  requireAcceptedPlan(plan.plan, request);\n  publish(context, drawing.level, drawing.frame, canonical);\n  return gapResult(",
+  "replace": "  publish(context, drawing.level, drawing.frame, canonical);\n  return gapResult(",
+  "why": "Opening a gap that leaves a painted region without a region is applied only with its plan digest and accepted kinds.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "text-replace-checks-the-current-digest",
+  "file": "toonz/sources/toonz/automation_text.cpp",
+  "find": "  if (now != replace.currentDigest)\n",
+  "replace": "",
+  "why": "A regeneration quoting a digest other than the target's now is refused as stale_target.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "regenerate_owned_result_after_digest_check",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "text-replace-refuses-modified-results",
+  "file": "toonz/sources/toonz/automation_text.cpp",
+  "find": "  if (modified && replace.policy == \"refuse_if_modified\")\n",
+  "replace": "",
+  "why": "A result changed since it was generated is replaced only under replace_modified.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "modified_result_needs_explicit_replacement",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "text-markdown-refuses-code",
+  "file": "toonz/sources/toonz/automation_text.cpp",
+  "find": "  if (code) details.insert(\"reason\", \"code_font\");\n",
+  "replace": "",
+  "why": "Markdown code runs are refused as code_font.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "markdown_on_application_layout",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "meta-brush-header",
+  "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "find": "#include \"tools/replicator.h\"",
+  "replace": "#include \"tools/replicator.h\"\n#include \"tools/toonzrasterbrushtool.h\"",
+  "why": "The META tools stay clear of the reserved brush work: no tnztools brush, eraser, fill or selection header.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_brush_boundary.py"
+   }
+  ]
+ },
+ {
+  "id": "meta-jitter-creatable",
+  "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "find": "  if (name == \"replicatorJitter\")\n",
+  "replace": "  if (false)\n",
+  "why": "The jitter replicator seeds from a process-global counter; it is listed, never created (D-SR-24).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "assistant_types_list_every_registered_type"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "meta-tzm-writer-finalize",
+  "file": "toonz/sources/image/tzm/tiio_tzm.cpp",
+  "find": "    void finalize() override {\n      if (!m_stream) return;",
+  "replace": "    void finalize() override {\n      return;",
+  "why": "The tzm writer writes and reports failures in finalize(), never by throwing from its destructor (N-M1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "meta-digest-untagged-numbers",
+  "file": "toonz/sources/toonz/automation_drawing_digest.cpp",
+  "find": "    return \"n:\" + decimal(value.getDouble());",
+  "replace": "    return decimal(value.getDouble());",
+  "why": "META digest scalars are tagged, so a string and a number never share a record.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "meta-digest-no-round-trip",
+  "file": "toonz/sources/toonz/automation_drawing_digest.cpp",
+  "find": "  if (dynamic_cast<const TMetaImage*>(image.getPointer())) return \"drawing.tzm\";",
+  "replace": "",
+  "why": "A META drawing is made canonical by the native tzm round trip, which keeps 12 digits.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "meta-publish-without-round-trip",
+  "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "find": "  setDrawing(context, level, frame, canonical.image);",
+  "replace": "  setDrawing(context, level, frame, image);",
+  "why": "A META drawing is published as its tzm file reopens it, so a saved package reopens to the same digest.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "perspective_line_mirror_grid_reopen"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "meta-object-digest-check",
+  "file": "toonz/sources/toonz/automation_meta.cpp",
+  "find": "    if (digest != reference.value(\"object_digest\").toString())",
+  "replace": "    if (digest.isEmpty())",
+  "why": "An object reference is valid only while the object at that index is unchanged (D-SR-22, DRW-03 F5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "assistant_edits_refuse_before_changing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "meta-chain-over-limit",
+  "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "find": "    if (refuseOverLimit)\n",
+  "replace": "    if (false)\n",
+  "why": "A replication chain past 256 emitted copies is refused, not skipped silently (D-SR-25).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "assistant_edits_refuse_before_changing",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "meta-scene-host-preparse",
+  "file": "toonz/sources/toonz/automation_scene_host.cpp",
+  "find": "  if (state.loadStatus.isEmpty() && state.kind == \"meta\")\n",
+  "replace": "  if (false)\n",
+  "why": "A .tzm file of a user scene goes through the helper pre-parse before any native reader (D-SR-26).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "malformed_tzm_refused_not_rewritten"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "meta-preparse-finite-numbers",
+  "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "find": "      if (!ok || !std::isfinite(value))",
+  "replace": "      if (!ok)",
+  "why": "A number the editor's reader would read as NaN or infinity is refused before the native load.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "malformed_tzm_refused_not_rewritten"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "meta-preview-paths",
+  "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "find": "      path.push_back(link.index);\n",
+  "replace": "",
+  "why": "Each preview copy names the replicators that made it.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "preview_geometry"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "role-set-plan-accepted",
+  "file": "toonz/sources/toonz/automation_vector_roles.cpp",
+  "find": "  requireAcceptedPlan(plan.plan, request);",
+  "replace": "",
+  "why": "A role write with unrequested consequences needs its plan quoted.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "role_change_hiding_or_topology_needs_plan",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "role-set-flat-targets",
+  "file": "toonz/sources/toonz/automation_vector_roles.cpp",
+  "find": "  requireFlatTargets(structure, write.targets);",
+  "replace": "",
+  "why": "Role writes refuse nested and entered content.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "strokes-copy-own-regions",
+  "file": "toonz/sources/toonz/automation_vector_roles.cpp",
+  "find": "  if (ownRegions(*candidate, plan.before, plan.count, {}) != copied)",
+  "replace": "  if (false)",
+  "why": "A copy whose own regions differ from the source's is refused before publish.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "flat_group_copy_keeps_membership_and_paint"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "strokes-copy-split-destination",
+  "file": "toonz/sources/toonz/automation_vector_roles.cpp",
+  "find": "  if (!rootBoundary(rootUnits(structure), plan.before))",
+  "replace": "  if (false)",
+  "why": "A paste destination inside a group is refused.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "flat_group_copy_keeps_membership_and_paint",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "transform-subset-plan-accepted",
+  "file": "toonz/sources/toonz/automation_vector_transform.cpp",
+  "find": "  if (!request.subset.empty()) requireAcceptedPlan(plan.plan, consequences);",
+  "replace": "",
+  "why": "A subset transform that loses paint needs its plan quoted.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "transform_options"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "group-create-new-group-own-run",
+  "file": "toonz/sources/toonz/automation_vector_groups.cpp",
+  "find": "  requireOwnRun(taken);",
+  "replace": "",
+  "why": "A new group whose own strokes are not one run would be reordered natively.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "nested_group_writes_agree_with_the_model"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "group-write-painted-topology",
+  "file": "toonz/sources/toonz/automation_vector_groups.cpp",
+  "find": "  if (paintedTopology(candidate) != topology)",
+  "replace": "  if (false)",
+  "why": "Group writes that change painted boundaries are refused.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "vector_groups_reject_partial_boundaries",
+     "depth_ladder_edit_inside_after_fresh_reopen",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "group-write-entered-context",
+  "file": "toonz/sources/toonz/automation_vector_groups.cpp",
+  "find": "  const auto restored = restoreEnteredContext(canonical.image, entered);",
+  "replace": "  const QJsonObject restored{{\"before_depth\", entered.depth}, {\"after_depth\", 0}, {\"restored\", \"root\"}};",
+  "why": "An entered group comes back after a write.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "palette-load-rebinds-links",
+  "file": "toonz/sources/toonz/automation_palette_links.cpp",
+  "find": "        (prefix + paletteId + '-' + QString::number(sourceId)).toStdWString());",
+  "replace": "        style.getGlobalName());",
+  "why": "Every style a load links names the pinned palette, so no foreign link is copied in (PRD-09 F8).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_merge_links_round_trip"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "palette-link-on-refuses-animated",
+  "file": "toonz/sources/toonz/automation_palette_links.cpp",
+  "find": "  if (state == \"on\" && palette->getKeyframeCount(id) > 0)",
+  "replace": "  if (false)",
+  "why": "Linking an animated style on would let the editor replace its keys on load.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "palette-reference-colors-keep-alpha",
+  "file": "toonz/sources/toonz/automation_palette_links.cpp",
+  "find": "                         rgb.value(\"b\").toInt(), style.getMainColor().m);",
+  "replace": "                         rgb.value(\"b\").toInt(), 255);",
+  "why": "Reference colors keep each style's alpha.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "reference_colors_keep_ids_and_alpha"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "palette-link-on-requires-unique-id",
+  "file": "toonz/sources/toonz/automation_palette_links.cpp",
+  "find": "  if (!pinned || !search.complete())",
+  "replace": "  if (false)",
+  "why": "An on link must name exactly the pinned file in a complete scan.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_load_refusals_change_nothing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-publish-rebinds-styles",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "find": "    style->setGlobalName(own.toStdWString());",
+  "replace": "",
+  "why": "A published or imported studio palette's styles name its own new id (D-LP-3).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_publish_rebinds_and_never_overwrites"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-write-takes-the-lock",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "find": "  if (create(holder)) return;",
+  "replace": "  m_held = false;\n  return;",
+  "why": "Shared writes take the root's lock and honour another holder (D-LP-4).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_writes_need_the_write_grant_and_the_lock",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-write-needs-write-grant",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "find": "  if (!context.sharedRoots.value(role).writable)",
+  "replace": "  if (false)",
+  "why": "A shared root is written only with --shared-write.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_writes_need_the_write_grant_and_the_lock"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-write-collision-folds-case",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "find": "  if (!taken.contains(foldedName(stem + extension))) return stem;",
+  "replace": "  return stem;",
+  "why": "A new name never equals an existing one after case folding.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_publish_rebinds_and_never_overwrites"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-lifecycle-plan-digest",
+  "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
+  "find": "  if (digest != requiredString(params, \"plan_digest\"))",
+  "replace": "  if (false)",
+  "why": "An in-place shared write commits only the previewed plan (D-LP-5).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_update_replaces_with_recovery"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-lifecycle-keeps-recovery",
+  "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
+  "find": "  if (!hardLink(plan.absolute, kept) && !QFile::copy(plan.absolute, kept))",
+  "replace": "  if (false)",
+  "why": "A replace keeps the previous bytes in recovery.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_update_replaces_with_recovery"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-delete-known-consumers",
+  "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
+  "find": "  if (known > 0 && requiredString(request, \"on_known_consumers\") == \"reject\")",
+  "replace": "  if (false)",
+  "why": "Deleting a referenced shared palette is refused unless the caller proceeds (DRW-11 F1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_delete_respects_known_consumers"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-move-never-overwrites",
+  "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
+  "find": "  if (!caseOnly && sharedFolderNames(destinationDir).contains(foldedName(name)))",
+  "replace": "  if (false)",
+  "why": "A move never takes an existing or case-folded name.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_move_keeps_ids_and_never_overwrites"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "renumber-stay-requires-permutation",
+  "file": "toonz/sources/toonz/automation_drawing_renumber.cpp",
+  "find": "  if (!follow) requirePermutation(mapping);\n",
+  "replace": "",
+  "why": "A reorder (exposures stay) must be a permutation of existing ids.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "renumber_versus_reorder"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "renumber-stay-keeps-cells",
+  "file": "toonz/sources/toonz/automation_drawing_renumber.cpp",
+  "find": "    if (cellsFollow && !exposure.column->setCell(exposure.row, exposure.cell))",
+  "replace": "    if (!exposure.column->setCell(exposure.row, exposure.cell))",
+  "why": "A reorder keeps every cell's drawing id.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "renumber_versus_reorder"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "merge-rgba-same-grid",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "find": "    requireSameGrid(destination, layer);\n",
+  "replace": "",
+  "why": "rgba8 sources must share the destination's size, DPI and offset.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "drawing_merge_refusals_change_nothing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "merge-foreign-styles-mapped",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "find": "  if (!missing.isEmpty())\n    throw Error(\"unsupported_style\",",
+  "replace": "  if (false)\n    throw Error(\"unsupported_style\",",
+  "why": "A foreign source's styles must exist in the destination palette.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "drawing_merge_vector_over_under_replace_keeps_identity"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "intake-palette-bearing-named",
+  "file": "toonz/sources/toonz/automation_intake.cpp",
+  "find": "  if (paletteBearing(header.format))\n    return {\"unsupported_format\", \"palette_bearing_source\"};\n",
+  "replace": "",
+  "why": "Native level and palette files are refused by name with the tool that imports them.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "indexed_source_palette_mapping"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "intake-palette-mapping-reported",
+  "file": "toonz/sources/toonz/automation_intake.cpp",
+  "find": "                 ? QJsonValue(QJsonObject{\n",
+  "replace": "                 && false ? QJsonValue(QJsonObject{\n",
+  "why": "An indexed source reports how its palette was expanded.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "indexed_source_palette_mapping"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "import-plan-palette-mapping",
+  "file": "toonz/sources/toonz/automation_import.cpp",
+  "find": "    if (level->getType() != OVL_XSHLEVEL && level->getPalette())\n      m_plan.paletteMappings.append(",
+  "replace": "    if (false)\n      m_plan.paletteMappings.append(",
+  "why": "The import plan states each kept level's palette mapping.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "import_editable_palette_mapping"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "raster-mask-pixel-centres",
+  "file": "toonz/sources/toonz/automation_raster.cpp",
+  "find": "    const double row = y + 0.5;",
+  "replace": "    const double row = y;",
+  "why": "Masks select pixels by their centres.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "raster-fill-written-premultiplied",
+  "file": "toonz/sources/toonz/automation_raster.cpp",
+  "find": "        raster->pixels(y)[x] = premultiplied;",
+  "replace": "        raster->pixels(y)[x] = raster->pixels(y)[x];",
+  "why": "A translucent rgba8 fill is stored premultiplied.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "raster_fill_and_clear_reopen_and_render_as_the_batch_renderer"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "raster-edit-locked",
+  "file": "toonz/sources/toonz/automation_raster.cpp",
+  "find": "  requireEditableUsage(document, scanLevelUsage(document, level, &one));\n",
+  "replace": "",
+  "why": "A drawing a locked column shows is not edited.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "raster_edit_refusals_change_nothing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "raster-copy-clipped-loss",
+  "file": "toonz/sources/toonz/automation_raster.cpp",
+  "find": "            clipped > 0 ? QStringList{\"clipped_pixels\"} : QStringList{}};",
+  "replace": "            QStringList{}};",
+  "why": "Pixels a copy pushes past the target are a loss to accept.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "copy_resampling_bounds_mapping"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "raster-copy-map-complete",
+  "file": "toonz/sources/toonz/automation_raster.cpp",
+  "find": "    if (!map.count(id) && id != 0) missing.append(id);",
+  "replace": "",
+  "why": "An explicit map covers every style the selection uses.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "copy_resampling_bounds_mapping"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "raster-copy-triangle-nearest-ids",
+  "file": "toonz/sources/toonz/automation_raster.cpp",
+  "find": "    if (m_triangle) pixel.setTone(toneBlend(at));",
+  "replace": "",
+  "why": "Triangle resampling of Toonz raster interpolates the tone.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "canvas-crop-loss",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "find": "  if (cropped > 0) losses.append(\"cropped_pixels\");",
+  "replace": "  if (false) losses.append(\"cropped_pixels\");",
+  "why": "Pixels a resize crops are a loss to accept.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "resize_keeps_pixels_hooks_and_exposures_by_policy"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "canvas-hooks-follow",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "find": "    if (request.followHooks)\n      for (const HookMove& move : prepared.hooks) {",
+  "replace": "    if (false)\n      for (const HookMove& move : prepared.hooks) {",
+  "why": "follow_artwork moves hooks with the artwork.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "resize_keeps_pixels_hooks_and_exposures_by_policy"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "canvas-prepare-before-commit",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "find": "    if (writeFaultFires(context, \"native:canvas-prepare\"))",
+  "replace": "",
+  "why": "An allocation failure during preparation changes nothing.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "canvas_resize_allocation_and_commit_fault"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "color-model-private-history",
+  "file": "toonz/sources/toonz/automation_color_model.cpp",
+  "find": "  if (added > 0) history->popUndo(added);",
+  "replace": "",
+  "why": "Native colour model commands leave no steps in the worker's undo history (AM-LP-S5-1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "color-model-package-copy",
+  "file": "toonz/sources/toonz/automation_persistence.cpp",
+  "find": "      ColorModelPackageCopy model(*level, directory, index);",
+  "replace": "",
+  "why": "A package carries its colour model images (AM-LP-S5-2).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "color_model_survives_package_save_and_reopen"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "color-model-missing-image",
+  "file": "toonz/sources/toonz/automation_color_model.cpp",
+  "find": "  if (!QFileInfo(path).isFile())\n    unavailable(\"The colour model image does not exist.\", \"missing_image\");",
+  "replace": "",
+  "why": "A missing reference image is asset_unavailable before any change (PRD-09 F4).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "color_model_refusals_change_nothing"
     ]
    }
   ]

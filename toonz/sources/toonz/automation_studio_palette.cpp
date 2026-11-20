@@ -399,12 +399,11 @@ QJsonObject inspectPalette(Context& context, const QJsonObject& params) {
 }
 
 struct Scan final {
-  QString target;
-  QJsonArray matches;
+  QSet<QString> targets;
+  StudioPaletteSearch found;
   QSet<QString> reasons;
-  int directories = 0, files = 0, entries = 0;
-  qint64 bytes = 0;
   QElapsedTimer timer;
+  int entries  = 0;
   bool stopped = false;
 
   void stop(const QString& reason) {
@@ -419,17 +418,17 @@ void scanPalette(Scan& scan, const QString& role, const EntryInfo& info,
     scan.reasons.insert("oversized_files");
     return;
   }
-  if (scan.files == ScanFiles) return scan.stop("file_limit");
+  if (scan.found.files == ScanFiles) return scan.stop("file_limit");
   const qint64 head = std::min<qint64>(info.size(), HeadBytes);
-  if (scan.bytes + head > ScanBytes) return scan.stop("byte_limit");
-  ++scan.files;
-  scan.bytes += head;
+  if (scan.found.bytes + head > ScanBytes) return scan.stop("byte_limit");
+  ++scan.found.files;
+  scan.found.bytes += head;
   const PaletteHead parsed = paletteHead(info.absoluteFilePath(), info.size());
   if (parsed.status == "unreadable") scan.reasons.insert("unreadable_entries");
-  if (parsed.id != scan.target) return;
-  if (scan.matches.size() == FindMatches) return scan.stop("row_limit");
-  scan.matches.append(QJsonObject{
-      {"root", role}, {"path", path}, {"size_bytes", double(info.size())}});
+  if (!scan.targets.contains(parsed.id)) return;
+  QVector<StudioPaletteMatch>& matches = scan.found.matches[parsed.id];
+  if (matches.size() == FindMatches) return scan.stop("row_limit");
+  matches.append({role, path, info.size()});
 }
 
 void scanEntry(Scan& scan, const QString& role, const EntryInfo& info,
@@ -468,7 +467,7 @@ void scanRoot(Scan& scan, const QString& role, const QString& root) {
       scan.reasons.insert("unreadable_entries");
       continue;
     }
-    ++scan.directories;
+    ++scan.found.directories;
     for (const EntryInfo& entry : listed) {
       if (scan.stopped) break;
       if (++scan.entries > ScanEntries) return scan.stop("entry_limit");
@@ -491,30 +490,20 @@ QStringList paletteRoots(const Context& context) {
 }
 
 QJsonObject findPalette(Context& context, const QJsonObject& params) {
-  Scan scan;
-  scan.target = requiredString(params, "palette_id");
-  if (!paletteIdGrammar().match(scan.target).hasMatch())
+  const QString target = requiredString(params, "palette_id");
+  if (!paletteIdGrammar().match(target).hasMatch())
     throw Error("invalid_params",
                 "palette_id must match ^[0-9A-Za-z_]{1,64}$.");
-  const QStringList roles = paletteRoots(context);
-  QStringList roots;
-  for (const QString& role : roles) roots.append(sharedRootPath(context, role));
-  scan.timer.start();
-  for (int index = 0; index < roles.size() && !scan.stopped; ++index)
-    scanRoot(scan, roles[index], roots[index]);
-  QStringList reasons = scan.reasons.values();
-  std::sort(reasons.begin(), reasons.end());
-  const bool complete = reasons.isEmpty();
-  return {{"palette_id", scan.target},
-          {"matches", scan.matches},
-          {"unique", complete && scan.matches.size() == 1},
-          {"completeness",
-           QJsonObject{
-               {"status", complete ? "complete" : "partial"},
-               {"reasons", QJsonArray::fromStringList(reasons)},
-               {"scanned", QJsonObject{{"directories", scan.directories},
-                                       {"files_read", scan.files},
-                                       {"bytes_read", double(scan.bytes)}}}}}};
+  const StudioPaletteSearch search = findStudioPalettes(context, {target});
+  QJsonArray matches;
+  for (const StudioPaletteMatch& match : search.matches.value(target))
+    matches.append(QJsonObject{{"root", match.role},
+                               {"path", match.path},
+                               {"size_bytes", double(match.size)}});
+  return {{"palette_id", target},
+          {"matches", matches},
+          {"unique", search.complete() && matches.size() == 1},
+          {"completeness", search.completeness()}};
 }
 
 QJsonObject rootSchema() {
@@ -540,11 +529,61 @@ QJsonObject palettePathSchema() {
 
 }  // namespace
 
+QJsonObject StudioPaletteSearch::completeness() const {
+  return {{"status", complete() ? "complete" : "partial"},
+          {"reasons", QJsonArray::fromStringList(reasons)},
+          {"scanned", QJsonObject{{"directories", directories},
+                                  {"files_read", files},
+                                  {"bytes_read", double(bytes)}}}};
+}
+
+StudioPaletteSearch findStudioPalettes(const Context& context,
+                                       const QSet<QString>& paletteIds) {
+  Scan scan;
+  scan.targets            = paletteIds;
+  const QStringList roles = paletteRoots(context);
+  QStringList roots;
+  for (const QString& role : roles) roots.append(sharedRootPath(context, role));
+  scan.timer.start();
+  for (int index = 0; index < roles.size() && !scan.stopped; ++index)
+    scanRoot(scan, roles[index], roots[index]);
+  scan.found.reasons = scan.reasons.values();
+  std::sort(scan.found.reasons.begin(), scan.found.reasons.end());
+  return scan.found;
+}
+
+bool validPaletteId(const QString& paletteId) {
+  return paletteIdGrammar().match(paletteId).hasMatch();
+}
+
+StudioPaletteSource readStudioPalette(Context& context, const QString& role,
+                                      const QString& path,
+                                      const QString& expectedRevision) {
+  if (role != "studio_palettes" && role != "project_palettes")
+    throw Error("invalid_params",
+                "root must be studio_palettes or project_palettes.");
+  const QStringList segments = sharedSegments(path, false);
+  if (!paletteFileName(segments.last()))
+    throw Error("invalid_path", "Studio palette paths name a .tpl file.");
+  const QString absolute =
+      resolveSharedPath(sharedRootPath(context, role), segments);
+  const SharedFile file = readSharedFile(absolute, PaletteBytes);
+  if (!expectedRevision.isEmpty())
+    requireFileRevision({{"expected_file_revision", expectedRevision}}, file);
+  StudioPaletteSource source;
+  source.role     = role;
+  source.path     = segments.join('/');
+  source.revision = file.revision;
+  source.summary  = parseSharedFile(context, "studio_palette", file.bytes,
+                                    "unsupported_palette");
+  return source;
+}
+
 QJsonArray studioPaletteOperations() {
   return {
       sharedDescriptor(
           "studio_palette.list",
-          "List one studio-palette folder: subfolders first, then .tpl "
+          "List one studio palette folder. Subfolders come first, then .tpl "
           "palettes, each with its native palette id when readable. Bounded "
           "and paged; never imports anything.",
           {{"root", rootSchema()},
@@ -555,7 +594,8 @@ QJsonArray studioPaletteOperations() {
           {"root", "folder"}),
       sharedDescriptor(
           "studio_palette.inspect",
-          "Read one studio palette: identity, file revision, lock/read-only "
+          "Read one studio palette. It reports identity, file revision, "
+          "lock/read-only "
           "state, pages and a page of styles with link metadata. Parses a "
           "private copy of the hashed bytes.",
           {{"root", rootSchema()},
@@ -566,8 +606,8 @@ QJsonArray studioPaletteOperations() {
           {"root", "path"}),
       sharedDescriptor(
           "studio_palette.find",
-          "Locate every .tpl whose native palette id equals palette_id under "
-          "the configured palette roots. Reports duplicates and scan "
+          "Find the .tpl files of a palette id. Searches "
+          "the configured palette roots and reports duplicates and scan "
           "completeness; writes no path cache.",
           {{"palette_id", QJsonObject{{"type", "string"},
                                       {"minLength", 1},

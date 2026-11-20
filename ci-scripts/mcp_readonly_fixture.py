@@ -335,6 +335,23 @@ def _read_only_documents(
     return documents
 
 
+def _meta_level(case: NativeAcceptance, document: str, ids: dict[str, str]) -> None:
+    level = case.mutate("level.create", document, name="Guides", format="meta")["level_id"]
+    ids["meta_level"] = level
+    target = {"level_id": level, "drawing_id": VECTOR_DRAWING}
+    case.mutate("drawing.create", document, **target, format="meta")
+    line = [{"name": "a", "x": 0, "y": 0}, {"name": "b", "x": 30, "y": 10}]
+    add = {"op": "add", "at_index": 0, "type": "assistantLine", "enabled": True}
+    case.mutate(
+        "assistants.edit",
+        document,
+        **target,
+        sharing="all_exposures",
+        coordinate_space="drawing_native",
+        operations=[{**add, "points": line, "properties": []}],
+    )
+
+
 def build(case: NativeAcceptance) -> Fixture:
     """Create the shared roots, a worker that holds them, and one scene with every kind of content.
 
@@ -358,6 +375,7 @@ def build(case: NativeAcceptance) -> Fixture:
     ids["camera"] = summary["camera"]["object_id"]
     _vector_style(case, document, ids["arm_level"])
     _raster_levels(case, document, ids)
+    _meta_level(case, document, ids)
     _animation_and_paths(case, document, ids)
     _effects(case, document, ids)
     _audio_and_panels(case, document, ids)

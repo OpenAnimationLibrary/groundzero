@@ -88,6 +88,45 @@ QString reasoned(const QString& reason, const QString& detail) {
   return reason.isEmpty() ? detail : reason + ": " + detail;
 }
 
+constexpr int MaxMappedStyles = 256;
+
+// Why the editable profile replaces a style: a style of another class, a
+// solid style linked to a studio palette, or one animated through such keys.
+QString replacedStyleKind(TPalette* palette, int id) {
+  const TColorStyle* style = palette->getStyle(id);
+  if (typeid(*style) != typeid(TSolidColorStyle)) return "non_solid";
+  if (!style->getGlobalName().empty() || !style->getOriginalName().empty())
+    return "studio_linked";
+  return "animated_non_solid";
+}
+
+// What importing a level does to its palette: the styles it keeps, the ones
+// it turns into solid styles of their main colour (admitImportStyles, the
+// rule the import applies) and whether a studio palette link is dropped.
+// At most `rows` converted styles are listed; converted_total counts all.
+QJsonObject paletteMapping(const QString& levelId, TXshSimpleLevel* level,
+                           int rows) {
+  TPalette* source = level->getPalette();
+  std::unique_ptr<TPalette> copy(source->clone());
+  const std::vector<int> replaced = admitImportStyles(copy.get());
+  QJsonArray converted;
+  for (int id : replaced) {
+    if (converted.size() >= rows) break;
+    converted.append(
+        QJsonObject{{"style_id", id},
+                    {"kind", replacedStyleKind(source, id)},
+                    {"native_tag", source->getStyle(id)->getTagId()}});
+  }
+  const int styles = source->getStyleCount();
+  return {{"level_id", levelId},
+          {"name", QString::fromStdWString(level->getName())},
+          {"styles", styles},
+          {"kept", styles - int(replaced.size())},
+          {"converted_to_solid", converted},
+          {"converted_total", int(replaced.size())},
+          {"studio_links_dropped", !source->getGlobalName().empty()}};
+}
+
 class Classifier final {
 public:
   explicit Classifier(Document& document)
@@ -111,6 +150,14 @@ private:
     ImportLoss& loss = m_plan.losses[kind];
     loss.effect      = effect;
     loss.items.push_back(std::move(item));
+  }
+
+  // The converted styles still to list across every level's mapping.
+  int mappedStyleRowsLeft() const {
+    int listed = 0;
+    for (const QJsonValue& mapping : m_plan.paletteMappings)
+      listed += mapping.toObject().value("converted_to_solid").toArray().size();
+    return MaxMappedStyles - listed;
   }
 
   ImportItem levelItem(TXshLevel* level, const QString& detail) {
@@ -221,6 +268,9 @@ private:
           levelItem(level, reasoned(limit, detail)));
       return;
     }
+    if (level->getType() != OVL_XSHLEVEL && level->getPalette())
+      m_plan.paletteMappings.append(paletteMapping(
+          m_document.idForLevel(level), level, mappedStyleRowsLeft()));
     for (const ImportItem& style : styles)
       add("style_not_admitted", "replaced", style);
     if (level->getPalette() && !level->getPalette()->getGlobalName().empty())
@@ -553,6 +603,7 @@ QJsonObject importPlan(Context& context, const QJsonObject& params) {
           {"losses", lossArray(plan, samples, itemObject)},
           {"conversions", conversionArray(plan)},
           {"estimate", plan.estimate},
+          {"palette_mappings", plan.paletteMappings},
           {"source_copy", "attach"}};
 }
 
