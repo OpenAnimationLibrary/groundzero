@@ -452,8 +452,18 @@ private:
   }
 
   void stopAction() {
-    auto* action = m_window->findChild<QAction*>("automationLiveStop");
-    require(action && action->isEnabled(), "Production Stop Live Automation action is absent");
+    // The panel's own service (stopped by its Disconnect) left its status
+    // widgets; the running instance's Stop is the one enabled action.
+    QAction* action = nullptr;
+    int enabled     = 0;
+    for (QAction* candidate :
+         m_window->findChildren<QAction*>("automationLiveStop"))
+      if (candidate->isEnabled()) {
+        action = candidate;
+        ++enabled;
+      }
+    require(action && enabled == 1,
+            "Production Stop Live Automation action is absent");
     action->trigger();
     require(!m_live->running(), "Production Stop action left the service running");
   }
