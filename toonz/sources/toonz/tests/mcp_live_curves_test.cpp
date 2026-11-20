@@ -446,8 +446,10 @@ QJsonObject refusedWhile(const QString& reason,
     }
     release();
     seen[edit.tool] = detail;
-    require(detail == "gui_busy:" + reason,
-            "A live curve edit during the person's gesture was not gui_busy");
+    if (detail != "gui_busy:" + reason)
+      throw std::runtime_error(
+          (edit.tool + " during " + reason + " was not gui_busy: " + detail)
+              .toStdString());
   }
   return seen;
 }
@@ -669,11 +671,10 @@ void refusals() {
 }
 
 // R-T3: a result over a long curve stays a receipt of at most 4096 bytes.
-// R-T3 and P-LS12: the largest admitted edit (512 keys in one call) stays a
-// receipt of at most 4096 bytes; its time in the domain tool is recorded.
-void receiptIsBounded() {
+// P-LS12: the time of set_keys in the domain tool by key count.
+double setKeysMs(int count, QJsonObject* result) {
   QJsonArray keys;
-  for (int frame = 100; frame < 612; ++frame)
+  for (int frame = 100; frame < 100 + count; ++frame)
     keys.append(QJsonObject{
         {"frame", frame}, {"value", frame % 7}, {"interpolation", "linear"}});
   LiveSheetTest::Session session;
@@ -681,16 +682,26 @@ void receiptIsBounded() {
       session.params(target(handleOf(session, pegName), {{"keys", keys}}));
   QElapsedTimer timer;
   timer.start();
-  const QJsonObject result =
+  *result =
       Live::runDomainTool(session.state(), "live.animation.set_keys", params);
-  probes["largest_set_keys_ms"] = double(timer.nsecsElapsed()) / 1e6;
+  const double ms = double(timer.nsecsElapsed()) / 1e6;
+  undoOnce();
+  return ms;
+}
+
+// R-T3 and P-LS12: a long edit stays a receipt of at most 4096 bytes; the
+// time of each size is recorded.
+void receiptIsBounded() {
+  QJsonObject timings, result;
+  for (int count : {64, 128, 256, 512})
+    timings[QString::number(count)] = setKeysMs(count, &result);
+  probes["set_keys_ms_by_keys"] = timings;
   const int bytes =
       int(QJsonDocument(result).toJson(QJsonDocument::Compact).size());
   probes["receipt_bytes"] = bytes;
   require(bytes <= 4096 && !result.value("keys_complete").toBool() &&
               result.value("key_count").toInt() == 517,
           "A long curve's result was not a bounded receipt");
-  undoOnce();
 }
 
 // A cycle on a stage base channel is inside the detached profile
