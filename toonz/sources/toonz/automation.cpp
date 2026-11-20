@@ -75,6 +75,7 @@
 #ifdef BUILD_UI_PORT_TESTS
 #include "automation_production.h"
 #include "automation_assistance.h"
+#include "automation_meta.h"
 #include "automation_macro.h"
 #include "automation_path.h"
 #include "automation_audio.h"
@@ -840,6 +841,7 @@ int domainTestResult(Context& context) {
       {"AutomationProductionTests",
        [&context] { runAutomationProductionTests(context); }},
       {"AutomationAssistanceTests", [] { runAutomationAssistanceTests(); }},
+      {"AutomationMetaTests", [&context] { runAutomationMetaTests(context); }},
       {"AutomationMacroTests",
        [&context] { runAutomationMacroTests(context); }},
       {"AutomationTextTests", [&context] { runAutomationTextTests(context); }},

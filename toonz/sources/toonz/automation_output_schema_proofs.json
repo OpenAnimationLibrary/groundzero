@@ -337,6 +337,27 @@
     "handler": "submitNeural",
     "read": []
   },
+  "assistants.types": {
+    "handler": "listTypes",
+    "read": [
+      "creatable",
+      "default",
+      "default_x",
+      "default_y",
+      "family",
+      "items",
+      "maximum",
+      "minimum",
+      "multiplier_limit",
+      "name",
+      "points",
+      "profile",
+      "properties",
+      "refusal",
+      "type",
+      "types"
+    ]
+  },
   "audio.clip.place": {
     "handler": "placeClip",
     "read": []

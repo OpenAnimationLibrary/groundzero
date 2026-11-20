@@ -2055,6 +2055,8 @@ the adapter and the live editor bridge add the rest.
   `vector.group.remove`, `vector.inspect`, `vector.opacity.inspect`,
   `vector.opacity.profile.set`, `vector.opacity.set`, `vector.order.move`, `vector.select`,
   `vector.structure`, `vector.text.create`, `vector.transform`
+- `assistants` toolset (1):
+  `assistants.types`
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`

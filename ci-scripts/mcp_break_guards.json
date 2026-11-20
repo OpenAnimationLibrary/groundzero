@@ -3044,5 +3044,33 @@
     ]
    }
   ]
+ },
+ {
+  "id": "meta-brush-header",
+  "file": "toonz/sources/toonz/automation_meta.cpp",
+  "find": "#include \"tools/replicator.h\"",
+  "replace": "#include \"tools/replicator.h\"\n#include \"tools/toonzrasterbrushtool.h\"",
+  "why": "The META tools stay clear of the reserved brush work: no tnztools brush, eraser, fill or selection header.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_brush_boundary.py"
+   }
+  ]
+ },
+ {
+  "id": "meta-jitter-creatable",
+  "file": "toonz/sources/toonz/automation_meta.cpp",
+  "find": "  if (name == \"replicatorJitter\")\n",
+  "replace": "  if (false)\n",
+  "why": "The jitter replicator seeds from a process-global counter; it is listed, never created (D-SR-24).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "assistant_types_list_every_registered_type"
+    ]
+   }
+  ]
  }
 ]

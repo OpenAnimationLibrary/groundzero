@@ -36,6 +36,7 @@ QString levelFormat(int type) {
   if (type == TZP_XSHLEVEL) return "toonzRaster";
   if (type == OVL_XSHLEVEL) return "rgba8";
   if (type == SND_XSHLEVEL) return "sound";
+  if (type == META_XSHLEVEL) return "meta";
   return "unsupported";
 }
 

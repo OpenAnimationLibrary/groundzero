@@ -7583,6 +7583,187 @@
     ],
     "type": "object"
   },
+  "assistants.types": {
+    "additionalProperties": false,
+    "properties": {
+      "multiplier_limit": {
+        "const": 256
+      },
+      "profile": {
+        "const": "assistants-v1"
+      },
+      "types": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "creatable": {
+              "type": "boolean"
+            },
+            "family": {
+              "enum": [
+                "assistant",
+                "replicator"
+              ],
+              "type": "string"
+            },
+            "points": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "default_x": {
+                    "maximum": 1000000.0,
+                    "minimum": -1000000.0,
+                    "type": "number"
+                  },
+                  "default_y": {
+                    "maximum": 1000000.0,
+                    "minimum": -1000000.0,
+                    "type": "number"
+                  },
+                  "name": {
+                    "maxLength": 32,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "default_x",
+                  "default_y"
+                ],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "minItems": 0,
+              "type": "array"
+            },
+            "properties": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "default": {
+                    "oneOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "maximum": 1000000000.0,
+                        "minimum": -1000000000.0,
+                        "type": "number"
+                      },
+                      {
+                        "maxLength": 128,
+                        "minLength": 0,
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "items": {
+                    "items": {
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 32,
+                    "minItems": 0,
+                    "type": "array"
+                  },
+                  "maximum": {
+                    "oneOf": [
+                      {
+                        "maximum": 1000000000.0,
+                        "minimum": -1000000000.0,
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "minimum": {
+                    "oneOf": [
+                      {
+                        "maximum": 1000000000.0,
+                        "minimum": -1000000000.0,
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "bool",
+                      "double",
+                      "int",
+                      "string",
+                      "enum"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "type",
+                  "minimum",
+                  "maximum",
+                  "items",
+                  "default"
+                ],
+                "type": "object"
+              },
+              "maxItems": 32,
+              "minItems": 0,
+              "type": "array"
+            },
+            "refusal": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "nondeterministic",
+                    "not_in_profile"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "family",
+            "points",
+            "properties",
+            "creatable",
+            "refusal"
+          ],
+          "type": "object"
+        },
+        "maxItems": 32,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "types",
+      "multiplier_limit",
+      "profile"
+    ],
+    "type": "object"
+  },
   "audio.clip.place": {
     "additionalProperties": false,
     "properties": {

@@ -891,6 +891,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "animation.sample": _sample,
     "fx.catalog": _no_arguments,
     "column.kinds": _no_arguments,
+    "assistants.types": _no_arguments,
     "fx.graph": _per_document,
     "fx.graph.delta": _delta,
     "fx.parameter.get": _parameter,

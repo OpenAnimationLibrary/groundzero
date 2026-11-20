@@ -322,6 +322,8 @@ QString levelKind(TXshLevel* level) {
     return "palette";
   case MESH_XSHLEVEL:
     return "mesh";
+  case META_XSHLEVEL:
+    return "meta";
   case ZERARYFX_XSHLEVEL:
     return "generator";
   default:
@@ -339,9 +341,10 @@ bool renderedFormat(const QString& kind, const QString& type) {
 }
 
 bool knownFormat(const QString& type) {
-  static const QStringList known = {
-      "psd", "mp4", "mov",  "avi", "webm", "gif", "exr",  "svg", "pli", "tlv",
-      "png", "tif", "tiff", "tga", "bmp",  "jpg", "jpeg", "tzi", "tzp", "tzu"};
+  static const QStringList known = {"psd",  "mp4", "mov", "avi", "webm", "gif",
+                                    "exr",  "svg", "pli", "tlv", "png",  "tif",
+                                    "tiff", "tga", "bmp", "jpg", "jpeg", "tzi",
+                                    "tzp",  "tzu", "tzm"};
   return known.contains(type);
 }
 

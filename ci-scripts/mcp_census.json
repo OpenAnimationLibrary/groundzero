@@ -346,6 +346,11 @@
    "toolset": "core",
    "writes": true
   },
+  "assistants.types": {
+   "origin": "worker",
+   "toolset": "assistants",
+   "writes": false
+  },
   "audio.clip.place": {
    "origin": "worker",
    "toolset": "audio",
@@ -2250,6 +2255,18 @@
    "disposition": {
     "kind": "planned",
     "milestone": "W5"
+   }
+  },
+  {
+   "id": "drawing.assistants_and_replicators",
+   "domain": "Levels, cast and drawings",
+   "outcome": "List, create, inspect, edit and preview the assistant and replicator objects of META drawings as drawing content.",
+   "classification": "exposed",
+   "tools": [
+    "assistants.types"
+   ],
+   "disposition": {
+    "kind": "implemented"
    }
   },
   {

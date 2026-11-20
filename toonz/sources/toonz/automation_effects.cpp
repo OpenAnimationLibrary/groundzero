@@ -122,6 +122,7 @@ const QHash<QString, Declaration>& declarations() {
          "render_limit", "render_output_failed", "unknown_drawing",
          "unsafe_component_location", "unsupported_containment",
          "unsupported_reference", "unsupported_render_settings"}}},
+      {"assistants.types", {kInspectWorker, {}}},
       {"audio.clip.place",
        {kEdit, {"audio_overlap", "incompatible_column", "timing_conflict"}}},
       {"audio.clip.remove", {kEdit, {"locked", "not_found"}}},
