@@ -116,9 +116,14 @@ def _vectorize(case: NativeAcceptance, document: str, source: dict[str, Any]) ->
 
 
 def _rasterize(
-    case: NativeAcceptance, document: str, level: str, output_format: str
+    case: NativeAcceptance,
+    document: str,
+    level: str,
+    output_format: str,
+    background: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    extra = {"background": WHITE} if output_format == "rgba8" else {}
+    ground = background or WHITE
+    extra = {"background": ground} if output_format == "rgba8" else {}
     return case.mutate(
         "conversion.rasterize",
         document,
@@ -140,6 +145,22 @@ def _wait(case: NativeAcceptance, job: str) -> dict[str, Any]:
             return record
         time.sleep(0.05)
     raise AssertionError(f"Conversion job {job} did not end within 120 seconds")
+
+
+def _middle_row(case: NativeAcceptance, document: str, level: str) -> list[dict[str, int]]:
+    return case.success(
+        "raster.read_pixels",
+        {
+            "document_id": document,
+            "level_id": level,
+            "drawing_id": FIRST,
+            "coordinate_space": "raster_pixels_lower_left",
+            "x": 0,
+            "y": SIZE // 2,
+            "width": SIZE,
+            "height": 1,
+        },
+    )["pixels"]
 
 
 def _publish(
@@ -217,7 +238,7 @@ def conversion_capabilities_describe_every_mode(case: NativeAcceptance) -> None:
     case.assertFalse(modes["rasterize_toonz_raster"]["gl_required"])
     case.assertEqual(
         catalog["rasterize_background"],
-        {"native_default": "opaque_white", "transparent_qualified": False},
+        {"native_default": "opaque_white", "transparent_qualified": True},
     )
     case.assertEqual(catalog["helper"]["memory_bytes"], 2147483648)
     case.assertEqual(catalog["limits"]["drawings_per_job"], 256)
@@ -292,23 +313,21 @@ def rasterize_vector_to_rgba_and_toonz_raster(case: NativeAcceptance) -> None:
     case.assertEqual((row["output"]["width"], row["output"]["dpi"]), (SIZE, DPI))
     flat = _publish(case, document, started["job_id"], "Flat")["level"]
     case.assertEqual(flat["format"], "rgba8")
-    line = case.success(
-        "raster.read_pixels",
-        {
-            "document_id": document,
-            "level_id": flat["level_id"],
-            "drawing_id": FIRST,
-            "coordinate_space": "raster_pixels_lower_left",
-            "x": 0,
-            "y": SIZE // 2,
-            "width": SIZE,
-            "height": 1,
-        },
-    )["pixels"]
+    line = _middle_row(case, document, flat["level_id"])
     white = {"r": 255, "g": 255, "b": 255, "a": 255}
     case.assertEqual((line[0], line[SIZE // 2], line[SIZE - 1]), (white, white, white))
     dark = [x for x, pixel in enumerate(line) if pixel["r"] < 128]
     case.assertTrue(dark and min(dark) < SIZE // 2 < max(dark), dark)
+    clear = _rasterize(case, document, level, "rgba8", {"kind": "transparent"})
+    case.assertEqual(_wait(case, clear["job_id"])["status"], "completed")
+    clear_result = case.success("job.result", {"job_id": clear["job_id"]})
+    case.assertEqual(clear_result["summary"]["background"], {"alpha": "straight", "color": None})
+    glass = _publish(case, document, clear["job_id"], "Glass")["level"]
+    line = _middle_row(case, document, glass["level_id"])
+    case.assertEqual([line[x]["a"] for x in (0, SIZE // 2, SIZE - 1)], [0, 0, 0])
+    covered = {x for x, pixel in enumerate(line) if pixel["a"] > 0}
+    case.assertTrue(set(dark) <= covered, (dark, sorted(covered)))
+    case.assertTrue(all(line[x]["a"] == 255 for x in dark[1:-1] if x - 1 in dark and x + 1 in dark))
     indexed = _rasterize(case, document, level, "toonzRaster")
     case.assertEqual(_wait(case, indexed["job_id"])["status"], "completed")
     toonz = _publish(case, document, indexed["job_id"], "Indexed")["level"]
@@ -378,9 +397,9 @@ def conversion_refusals_change_nothing(case: NativeAcceptance) -> None:
         case,
         "conversion.rasterize",
         document,
-        "unsupported_target",
+        "invalid_params",
         source=_source(ink),
-        background={"kind": "transparent"},
+        background={"kind": "transparent", "color": [0, 0, 0]},
         **raster,
     )
     _refused(

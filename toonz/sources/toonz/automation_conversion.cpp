@@ -599,9 +599,14 @@ QJsonObject ConversionJob::summary() const {
                               {"sha256", file.toObject().value("sha256")}});
   const bool raster = m_request.kind == "rasterize";
   QJsonValue background;
+  // Probe P-9: the OpenGL readback is premultiplied and the native PNG
+  // writer stores it straight, so a transparent ground stays transparent.
   if (raster && m_request.outputFormat == "rgba8")
-    background = QJsonObject{{"alpha", "opaque"},
-                             {"color", m_request.background.value("color")}};
+    background =
+        m_request.background.value("kind") == "transparent"
+            ? QJsonObject{{"alpha", "straight"}, {"color", QJsonValue()}}
+            : QJsonObject{{"alpha", "opaque"},
+                          {"color", m_request.background.value("color")}};
   return {{"kind", common.kind},
           {"settings_sha256", settingsDigest},
           {"input_sha256", common.snapshotManifest},
@@ -815,12 +820,6 @@ void requireRasterOutput(Context& context, const QJsonObject& params) {
   if (background.isEmpty())
     throw Error("invalid_params", "RGBA output needs an explicit background.",
                 {{"field", "background"}});
-  if (background.value("kind") == "transparent")
-    throw Error("unsupported_target",
-                "Transparent rasterization is not qualified in this build "
-                "(conversion.capabilities rasterize_background); use an opaque "
-                "background colour.",
-                {{"reason", "transparent_not_qualified"}});
   ensureGraphicsProbe(context);
   if (!graphicsState(context).usable())
     throw Error("render_unavailable",
@@ -1416,7 +1415,7 @@ QJsonObject capabilities(Context& context) {
            {"toonz_raster", "12-bit ink, 12-bit paint, 8-bit tone"},
            {"vector", "PLI native, canonicalized by the native round trip"}}},
       {"rasterize_background", QJsonObject{{"native_default", "opaque_white"},
-                                           {"transparent_qualified", false}}},
+                                           {"transparent_qualified", true}}},
       {"omitted_native_features",
        QJsonArray{"ToonzRasterConverter script class: one image, ink 1 only, "
                   "no alpha, no DPI",

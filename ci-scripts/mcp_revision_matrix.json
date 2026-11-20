@@ -8811,7 +8811,7 @@
        "kind": "level",
        "level_id": "$vlevel"
       },
-      "output_format": "rgba8",
+      "output_format": "toonzRaster",
       "camera": {
        "width": 16,
        "height": 16,
@@ -8820,10 +8820,15 @@
       "antialias": true,
       "on_drawing_failure": "fail_job",
       "background": {
-       "kind": "transparent"
+       "kind": "opaque",
+       "color": [
+        0,
+        0,
+        0
+       ]
       }
      },
-     "code": "unsupported_target"
+     "code": "invalid_params"
     }
    ],
    "effect": {

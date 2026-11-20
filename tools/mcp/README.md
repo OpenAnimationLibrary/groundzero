@@ -417,8 +417,8 @@ contained launch or not.
   behaviour and known losses, plus limits and the converters left out.
 - `conversion.vectorize` (RGBA or Toonz raster source) and `conversion.rasterize`
   (vector source; `output_format` `rgba8` or `toonzRaster`, `camera {width, height,
-  dpi}`, `antialias`; RGBA needs `background {kind: opaque, color}`, a transparent
-  background is `unsupported_target` until it is qualified) take `source` `{kind:
+  dpi}`, `antialias`; RGBA needs `background`: `{kind: opaque, color}` or `{kind:
+  transparent}`, whose edges are stored with straight alpha) take `source` `{kind:
   level, level_id, drawings?}` (at most 256 drawings) or `{kind: job_input, job_id}`
   (the earlier job's snapshot again, other settings on identical bytes) and
   `on_drawing_failure` (`fail_job` or `continue`). Every vectorizer setting is

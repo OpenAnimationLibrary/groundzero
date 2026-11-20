@@ -93,8 +93,9 @@ TImageP exported(Context& context, const std::string& extension,
 
 // P-9: draw a square over transparent through the export path, write it
 // with the native PNG writer and decode the file as straight RGBA. Edge
-// pixels whose colour is the ink colour are straight; darker ones mean the
-// premultiplied readback reached the file as straight colour.
+// pixels whose colour is the ink colour are straight; darker ones would mean
+// the premultiplied readback reached the file as straight colour. Transparent
+// rasterization is admitted on this result.
 void probeTransparentReadback(Context& context) {
   TPaletteP palette = inkPalette();
   const TRasterImageP image =
@@ -141,6 +142,12 @@ void probeTransparentReadback(Context& context) {
             << "); PNG outside clear " << clear << ", outside opaque "
             << opaqueOutside << ", straight ink edges " << inkEdges
             << ", other edges " << darkEdges << '\n';
+  require(partialInRaster > 0 && premultipliedInRaster == partialInRaster,
+          "P-9 the readback has no antialiased premultiplied edge");
+  require(clear > 0 && opaqueOutside == 0,
+          "P-9 the transparent ground is not transparent in the PNG");
+  require(inkEdges == partialInRaster && darkEdges == 0,
+          "P-9 antialiased edges are not straight ink colour in the PNG");
 }
 
 // P-6: the software Toonz raster export keeps style ids and sets no DPI.
@@ -321,10 +328,11 @@ void admissionRefusals(Context& context) {
          "a drawing the level lacks");
   expect(context, "conversion.vectorize", fixture.vectorize(fixture.numbered),
          "unsupported_drawing_id", "a drawing number past 65535");
-  QJsonObject transparent = fixture.rasterize(fixture.vector, "rgba8");
-  transparent.insert("background", QJsonObject{{"kind", "transparent"}});
-  expect(context, "conversion.rasterize", transparent, "unsupported_target",
-         "transparent rasterization before P-9 qualifies it");
+  QJsonObject coloured = fixture.rasterize(fixture.vector, "rgba8");
+  coloured.insert("background", QJsonObject{{"kind", "transparent"},
+                                            {"color", QJsonArray{0, 0, 0}}});
+  expect(context, "conversion.rasterize", coloured, "invalid_params",
+         "a colour for a transparent background");
   QJsonObject ground = fixture.rasterize(fixture.vector, "toonzRaster");
   ground.insert("background", QJsonObject{{"kind", "opaque"},
                                           {"color", QJsonArray{0, 0, 0}}});
@@ -390,11 +398,11 @@ void capabilitiesListEveryMode(Context& context) {
   require(modes == QStringList{"centerline", "outline", "rasterize_rgba8",
                                "rasterize_toonz_raster"},
           "capabilities do not list the four V1 modes");
-  require(!catalog.value("rasterize_background")
-               .toObject()
-               .value("transparent_qualified")
-               .toBool(),
-          "capabilities advertise transparent rasterization");
+  require(catalog.value("rasterize_background")
+              .toObject()
+              .value("transparent_qualified")
+              .toBool(),
+          "capabilities do not list transparent rasterization (P-9)");
 }
 
 }  // namespace

@@ -156,7 +156,7 @@ const QHash<QString, Declaration>& declarations() {
        {kConvert,
         {"conversion_busy", "invalid_handle", "io_error", "job_discarded",
          "missing_drawing", "render_unavailable", "source_changed",
-         "unknown_job", "unsupported_target", "unsupported_type"}}},
+         "unknown_job", "unsupported_type"}}},
       {"conversion.vectorize",
        {kConvert,
         {"conversion_busy", "invalid_handle", "io_error", "job_discarded",
