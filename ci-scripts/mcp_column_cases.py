@@ -76,7 +76,7 @@ def _refused(case: NativeAcceptance, method: str, document: str, code: str, **pa
     return case.handler_failure(method, case.write_params(document, params), code)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def columns_insert_and_move_keep_their_identity(case: NativeAcceptance) -> None:
     """A column inserted at a position and a block moved to the end keep every handle,
     object, parent and FX link; an unchanged order keeps the revision (SCN-06 #1, #3, F2)."""
@@ -124,7 +124,7 @@ def columns_insert_and_move_keep_their_identity(case: NativeAcceptance) -> None:
     save_and_reopen(case, document, "moved")
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def camstand_and_preview_visibility_are_separate(case: NativeAcceptance) -> None:
     """Hiding a column on the camstand keeps it in renders; hiding it from preview removes
     it; the flags never change each other and survive a reopen (SCN-06 #4, F5)."""
@@ -157,7 +157,7 @@ def camstand_and_preview_visibility_are_separate(case: NativeAcceptance) -> None
     save_and_reopen(case, document, "visibility")
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def column_delete_needs_explicit_fx_and_children_policies(case: NativeAcceptance) -> None:
     """A column feeding an effect, or with stage children, is refused until a policy is
     given; delete_exclusive removes the effect, disconnect keeps it unconnected, and
@@ -204,7 +204,7 @@ def _x_keys(case: NativeAcceptance, document: str, object_id: str) -> list:
     )["keys"]
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def column_duplicates_share_levels_and_copy_curves(case: NativeAcceptance) -> None:
     """A duplicate shows the same drawings, copies curves and the FX branch fed only by
     its source, and later edits of either column leave the other alone (SCN-06 #2)."""
@@ -297,7 +297,7 @@ def column_duplicates_share_levels_and_copy_curves(case: NativeAcceptance) -> No
     save_and_reopen(case, document, "duplicate")
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def column_kinds_name_their_tools(case: NativeAcceptance) -> None:
     """Every native column kind is listed with the tool that creates it or why not."""
     kinds = {row["kind"]: row for row in case.success("column.kinds", {})["kinds"]}
@@ -309,7 +309,7 @@ def column_kinds_name_their_tools(case: NativeAcceptance) -> None:
     case.assertEqual(kinds["mesh"]["reason"], "not_in_editable_profile")
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def column_lifecycle_refuses_macros_and_other_sheets(case: NativeAcceptance) -> None:
     """A macro fed only by the column is refused rather than split, and a duplicate never
     names another sheet, so no cross-sheet copy can keep external links (SCN-06 F4)."""

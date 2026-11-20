@@ -239,6 +239,8 @@ test("cancels a call through MCP only after it has reached the adapter", async (
       executable,
       "--workspace",
       workspace,
+      "--toolsets",
+      "core",
     ]),
     env: { ...process.env, FAKE_NATIVE_LOG: log },
     stderr: "pipe",

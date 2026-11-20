@@ -125,7 +125,7 @@ def _expose(
     )
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def exposure_on_twos_with_blanks_keeps_every_row_through_save_and_reopen(
     case: NativeAcceptance,
 ) -> None:
@@ -180,7 +180,7 @@ def _corner(pixels: list[Any]) -> list[Any]:
     return [pixels[row * 32 + column] for row in range(24, 32) for column in range(8)]
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def repeated_exposure_shares_pixels_and_a_clone_does_not(case: NativeAcceptance) -> None:
     """Edit a drawing exposed twice: both exposures change; its clone keeps the old pixels."""
     document, level, column = case.populated_scene()
@@ -280,7 +280,7 @@ def _past_the_last_frame(
     case.assertEqual(_summary(case, document), before)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def a_ten_thousand_row_exposure_reads_back_whole(case: NativeAcceptance) -> None:
     """Hold one drawing for the largest allowed length and read every row back."""
     scene = _vector_column(case, [ONE])
@@ -338,7 +338,7 @@ def _named(tool: str, extra: dict[str, Any]) -> dict[str, Any]:
     return {"name": "Limits", **extra} if tool == "scene.create" else extra
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def frame_rate_resolution_and_size_limits_are_refused_by_every_setting_tool(
     case: NativeAcceptance,
 ) -> None:
@@ -360,7 +360,7 @@ def frame_rate_resolution_and_size_limits_are_refused_by_every_setting_tool(
     case.assertEqual((summary["camera"]["width_px"], summary["camera"]["height_px"]), (4096, 4096))
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def sixteen_megapixel_cameras_are_the_limit_for_every_setting_tool(case: NativeAcceptance) -> None:
     """Refuse a camera above 16 megapixels with a typed limit and keep the previous one."""
     document = case.create()

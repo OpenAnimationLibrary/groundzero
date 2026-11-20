@@ -513,13 +513,13 @@ void vectorEditCatalog(QJsonArray& tools) {
   properties.insert("include_width", typed("boolean"));
   tools.append(operation(
       "vector.inspect",
-      "Read editable quadratic control points and styles, each stroke's art "
-      "role, zero-thickness flag, opacity scalars, outline options and "
-      "length (include_width adds the radius at every control point with its "
-      "normalized arc position), and a whole-drawing summary of style usage, "
-      "role counts and the gap tolerance in hundredths; regions are not "
-      "computed, and viewer role hiding is editor view state, never part of "
-      "a document",
+      "Read the strokes of a vector drawing. Each stroke has its control "
+      "points, style, art role, zero-thickness flag, opacity scalars, "
+      "outline options and length; include_width adds the radius at every "
+      "control point with its normalized arc position. The summary gives "
+      "style usage, role counts and the gap tolerance in hundredths; regions "
+      "are not computed, and viewer role hiding is editor view state, never "
+      "part of a document",
       properties, {"document_id", "level_id", "drawing_id"}));
   properties = target();
   properties.insert("coordinate_space", choice({"drawing_native"}));
@@ -531,13 +531,12 @@ void vectorEditCatalog(QJsonArray& tools) {
     properties.insert(it.key(), it.value());
   tools.append(operation(
       "vector.edit",
-      "Atomically add, reshape or delete original stroke indices, or "
-      "set_width: absolute radii, uniform or at normalized arc positions "
-      "mapped onto the control points (Line Art at least 0.05; Colour Art "
-      "refuses). add and update take an optional outline {cap, join, "
-      "miter_lower, miter_upper}; add defaults to round, round, 0, 4 and "
-      "update keeps the stroke's. Native thickness is radius, and geometry "
-      "indices expire after mutation. "
+      "Atomically add, reshape or delete strokes by original index, or set "
+      "their width. Native thickness is radius, and geometry indices expire "
+      "after mutation. set_width takes absolute radii, uniform or at "
+      "normalized arc positions (Line Art at least 0.05; Colour Art "
+      "refuses). add and update take an optional outline (add defaults to "
+      "round, round, 0, 4; update keeps the stroke's). "
       "Every call returns its plan: regions restyled, lost and created, "
       "derived role changes and strokes hidden, revealed or newly covered. "
       "dry_run returns the plan and changes nothing. Deleting a boundary of a "

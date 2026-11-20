@@ -779,10 +779,10 @@ void shapeCatalog(QJsonArray& tools) {
                                        QJsonObject{{"type", "null"}}}}});
   tools.append(operation(
       "vector.shape.add",
-      "Add a rectangle, ellipse or regular polygon as one closed native "
-      "quadratic stroke built like the Geometric tool's: pivot at the "
-      "center, explicit rotation, winding, cap, join, style and art role "
-      "(Colour Art radius 0, Line Art radius at least 0.05); optional native "
+      "Add a rectangle, ellipse or regular polygon as a native stroke. It is "
+      "one closed quadratic stroke built like the Geometric tool's: pivot at "
+      "the center, explicit rotation, winding, cap, join, style and art role "
+      "(Colour Art radius 0, Line Art at least 0.05), with optional native "
       "auto group and auto fill (fill_style_id needs auto_group). The stroke "
       "is appended on top; consequences for existing regions come back as a "
       "plan, previewed with dry_run and accepted with plan_digest and "
@@ -809,13 +809,14 @@ void strokeEditCatalog(QJsonArray& tools) {
   properties.insert("keep_properties_of", choice({"first", "second"}));
   tools.append(operation(
       "vector.stroke.edit",
-      "One native structural edit of strokes: split a stroke at up to 64 "
-      "normalized arc positions (index, positions), join two stroke ends "
-      "(first, second, smooth false, keep_properties_of), close an open "
-      "stroke on itself or reverse its direction (index). Group, style, "
-      "outline, width and opacity follow the native rules, which the result "
-      "states with a full index_map; fills are carried by native colour "
-      "transfer and any region change comes back as a plan",
+      "Split, join, close or reverse vector strokes. One operation per call: "
+      "split a stroke at up to 64 normalized arc positions (index, "
+      "positions), join two stroke ends (first, second, smooth false, "
+      "keep_properties_of), close an open stroke on itself or reverse it "
+      "(index). Group, style, outline, width and opacity follow the native "
+      "rules, which the result states with a full index_map; fills are "
+      "carried by native colour transfer and any region change comes back "
+      "as a plan",
       properties,
       {"document_id", "level_id", "drawing_id", "sharing", "operation"}, true));
 }

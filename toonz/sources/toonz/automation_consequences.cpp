@@ -14,13 +14,18 @@ QJsonObject consequenceInputProperties(const QStringList& kinds) {
                                   {"minLength", 71},
                                   {"maxLength", 71},
                                   {"pattern", "^sha256:[0-9a-f]{64}$"}}},
+      // The kinds are named in the description, which tool.describe returns
+      // and the brief listing leaves out; consequenceRequest refuses any
+      // other kind, as an enum would.
       {"accept_losses",
-       QJsonObject{
-           {"type", "array"},
-           {"items", QJsonObject{{"type", "string"},
-                                 {"enum", QJsonArray::fromStringList(kinds)}}},
-           {"minItems", 1},
-           {"maxItems", kinds.size()}}}};
+       QJsonObject{{"type", "array"},
+                   {"description", "Loss kinds the call accepts, each once: " +
+                                       kinds.join(", ")},
+                   {"items", QJsonObject{{"type", "string"},
+                                         {"pattern", "^[a-z_]{1,64}$"}}},
+                   {"uniqueItems", true},
+                   {"minItems", 1},
+                   {"maxItems", kinds.size()}}}};
 }
 
 ConsequenceRequest consequenceRequest(const QJsonObject& params,

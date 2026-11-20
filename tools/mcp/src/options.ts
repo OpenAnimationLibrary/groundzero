@@ -3,6 +3,9 @@ import { access, lstat, realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { liveToolsetState } from "#mcp/live-toolsets";
+import { locateApplication, processEnvironment } from "#mcp/locate";
+import type { LaunchEnvironment, LocatedApplication } from "#mcp/locate";
+import { defaultWorkspace, refuseBroadWorkspace } from "#mcp/workspace";
 
 export interface SharedRoot {
   role: string;
@@ -86,6 +89,7 @@ async function mediaDirectory(path: string): Promise<string> {
 
 const LAUNCH_OPTIONS = {
   executable: { type: "string" },
+  folder: { type: "string" },
   workspace: { type: "string" },
   "input-root": { type: "string", multiple: true },
   "media-tools": { type: "string" },
@@ -123,22 +127,14 @@ function launchArguments(args: string[]) {
     allowPositionals: false,
     tokens: true,
   });
-  const single = ["executable", "workspace", "media-tools", "live-session", "toolsets"];
+  const single = ["executable", "folder", "workspace", "media-tools", "live-session", "toolsets"];
   for (const name of [...single, "grants", "domains"]) {
     if (tokens.filter((token) => token.kind === "option" && token.name === name).length > 1) {
       throw new Error(`Specify --${name} at most once`);
     }
   }
-  if (
-    !values.executable ||
-    (values.workspace === undefined &&
-      values["live-session"] === undefined &&
-      values["live-discover"] !== true)
-  ) {
-    throw new Error(
-      "Usage: groundzero-mcp --executable ABSOLUTE_FILE " +
-        "(--workspace ABSOLUTE_DIR | --live-session ABSOLUTE_SESSION_FILE | --live-discover)",
-    );
+  if (values.folder !== undefined && values.workspace !== undefined) {
+    throw new Error("Give --folder or --workspace, not both: each names the session's workspace");
   }
   return values;
 }
@@ -146,6 +142,7 @@ function launchArguments(args: string[]) {
 type LaunchArguments = ReturnType<typeof launchArguments>;
 
 const DETACHED_ONLY = [
+  "folder",
   "workspace",
   "input-root",
   "media-tools",
@@ -160,8 +157,9 @@ const DETACHED_ONLY = [
 function liveOptions(executable: string, values: LaunchArguments): LiveOptions {
   if (DETACHED_ONLY.some((name) => values[name] !== undefined)) {
     throw new Error(
-      "--live-session and --live-discover cannot be combined with workspace, input-root, " +
-        "media-tools, shared-root, shared-write, output-root, output-modify, grants, or domains",
+      "--live-session and --live-discover cannot be combined with folder, workspace, " +
+        "input-root, media-tools, shared-root, shared-write, output-root, output-modify, " +
+        "grants, or domains",
     );
   }
   const toolsets = liveToolsetNames(values.toolsets);
@@ -180,7 +178,7 @@ function liveOptions(executable: string, values: LaunchArguments): LiveOptions {
 }
 
 function toolsetNames(value: string | undefined): string[] {
-  if (value === undefined) return ["core"];
+  if (value === undefined) return ["starter"];
   const names = value.split(",");
   if (
     names.length > 64 ||
@@ -232,7 +230,7 @@ function domainNames(value = "all"): string[] {
 function grantedToolsets(toolsets: string[], domains: string[]): string[] {
   if (domains.includes("all")) return toolsets;
   const outside = toolsets.filter(
-    (name) => name !== "all" && name !== "core" && !domains.includes(name),
+    (name) => !["all", "core", "starter"].includes(name) && !domains.includes(name),
   );
   if (outside.length > 0) {
     throw new Error(`--toolsets names toolsets outside --domains: ${outside.join(", ")}`);
@@ -336,57 +334,115 @@ async function outputRoots(
   return [...roots].map(([name, path]) => ({ name, path, modify: modify.includes(name) }));
 }
 
+/** Where a session's workspace came from. */
+export type WorkspaceSource = "folder" | "workspace" | "default";
+
+export interface WorkspaceOrigin {
+  path: string;
+  source: WorkspaceSource;
+  /** Whether this launch created the default workspace. */
+  created: boolean;
+}
+
+/** The named folder, or the default workspace, created on first use. */
+async function sessionWorkspace(
+  values: LaunchArguments,
+  environment: LaunchEnvironment,
+): Promise<WorkspaceOrigin> {
+  const named = values.folder !== undefined ? "folder" : "workspace";
+  const given = values.folder ?? values.workspace;
+  if (given === undefined) return { ...(await defaultWorkspace(environment)), source: "default" };
+  const path = await granted(`--${named}`, directory(given));
+  await refuseBroadWorkspace(`--${named}`, path, environment);
+  return { path, source: named, created: false };
+}
+
 async function detachedOptions(
   executable: string,
   values: LaunchArguments,
-): Promise<DetachedOptions> {
-  if (!values.workspace) throw new Error("--workspace must be an absolute directory");
-  const workspace = await granted("--workspace", directory(values.workspace));
+  environment: LaunchEnvironment,
+): Promise<{ options: DetachedOptions; workspace: WorkspaceOrigin }> {
   const inputRoots = await Promise.all(
     (values["input-root"] ?? []).map((root) => granted("--input-root", directory(root))),
   );
   const grants = grantNames(values.grants);
   const domains = domainNames(values.domains);
+  const toolsets = grantedToolsets(toolsetNames(values.toolsets), domains);
+  const media =
+    values["media-tools"] === undefined
+      ? undefined
+      : await granted("--media-tools", mediaDirectory(values["media-tools"]));
+  const origin = await sessionWorkspace(values, environment);
+  const workspace = origin.path;
   const options: DetachedOptions = {
     executable,
     workspace,
     inputRoots: [...new Set(inputRoots)],
     grants,
     domains,
-    toolsets: grantedToolsets(toolsetNames(values.toolsets), domains),
+    toolsets,
     strictResults: values["strict-results"] === true,
   };
-  if (values["media-tools"] !== undefined) {
-    options.mediaToolsDirectory = await granted(
-      "--media-tools",
-      mediaDirectory(values["media-tools"]),
-    );
-  }
+  if (media !== undefined) options.mediaToolsDirectory = media;
   const shared = await sharedRoots(values, workspace);
   if (shared !== undefined) options.sharedRoots = shared;
   const others = [workspace, ...inputRoots, ...(shared ?? []).map((root) => root.path)];
   const output = await outputRoots(values, others);
   if (output !== undefined) options.outputRoots = output;
-  return options;
+  return { options, workspace: origin };
+}
+
+/** A validated launch and where its application and workspace came from. */
+export interface ResolvedLaunch {
+  options: AdapterOptions;
+  application: LocatedApplication;
+  /** The detached session's workspace; absent for a live attachment. */
+  workspace?: WorkspaceOrigin;
+}
+
+/** Validate a launch and fill in what a detached session was not given: the application from
+ * the environment variable or an install location, and the default workspace, created on first
+ * use. A live attachment still needs an explicit --executable.
+ *
+ * Args:
+ *   args: CLI arguments without the Node executable and script.
+ *   environment: The environment, platform, home folder and adapter location to resolve with.
+ * Returns:
+ *   The options and where the application and the workspace were found. Every refusal names
+ *   what to change.
+ */
+export async function resolveLaunch(
+  args: string[],
+  environment: LaunchEnvironment = processEnvironment(),
+): Promise<ResolvedLaunch> {
+  const values = launchArguments(args);
+  // A live attachment starts the trusted connector, so it is always named, never looked up.
+  const live = values["live-session"] !== undefined || values["live-discover"] === true;
+  if (live && values.executable === undefined) {
+    throw new Error(
+      "Usage: groundzero-mcp --executable ABSOLUTE_FILE " +
+        "(--live-session ABSOLUTE_SESSION_FILE | --live-discover)",
+    );
+  }
+  const application = await locateApplication(values.executable, environment);
+  if (live) {
+    return { options: liveOptions(application.executable, values), application };
+  }
+  const detached = await detachedOptions(application.executable, values, environment);
+  return { options: detached.options, application, workspace: detached.workspace };
 }
 
 /** Validate the selected native worker or existing-editor connector launch.
  *
  * Args:
  *   args: CLI arguments without the Node executable and script.
+ *   environment: The environment, platform, home folder and adapter location to resolve with.
  * Returns:
  *   Fixed detached filesystem grants or a trusted executable and explicit live session path.
  */
-export async function parseOptions(args: string[]): Promise<AdapterOptions> {
-  const values = launchArguments(args);
-  if (!values.executable || !isAbsolute(values.executable)) {
-    throw new Error("--executable must be an absolute path");
-  }
-  const executable = await realpath(values.executable);
-  if (!(await lstat(executable)).isFile()) throw new Error("--executable must name a regular file");
-  await access(executable, constants.X_OK);
-  if (values["live-session"] !== undefined || values["live-discover"] === true) {
-    return liveOptions(executable, values);
-  }
-  return detachedOptions(executable, values);
+export async function parseOptions(
+  args: string[],
+  environment: LaunchEnvironment = processEnvironment(),
+): Promise<AdapterOptions> {
+  return (await resolveLaunch(args, environment)).options;
 }
