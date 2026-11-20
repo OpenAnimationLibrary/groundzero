@@ -839,6 +839,10 @@ void removeStageObjectNode(const TStageObjectId &id, TXsheetHandle *xshHandle,
 void removeColumns(const QVector<int> &columnIndexes, TXsheetHandle *xshHandle,
                   TObjectHandle *objHandle, TFxHandle *fxHandle,
                   bool doUndo = true) {
+  // With no column to remove there is no column FX whose downstream nodes
+  // go with it: without this, every FX node with no connected input was
+  // removed whenever a pegbar or camera node was deleted.
+  if (columnIndexes.isEmpty()) return;
   TXsheet *xsh = xshHandle->getXsheet();
   int i;
   QMap<TStageObjectId, QList<TFxPort *>> columnFxConnection;

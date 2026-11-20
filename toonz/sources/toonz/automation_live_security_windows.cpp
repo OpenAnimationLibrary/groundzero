@@ -361,6 +361,19 @@ class WindowsFiles final : public PrivateFiles {
         written != DWORD(bytes.size()) || !FlushFileBuffers(m_file.get()))
       denied("Cannot finalize the private live grant.");
   }
+  void rewrite(const QByteArray& bytes) override {
+    if (!m_owned || !m_file.valid())
+      denied("Only a published live grant can be rewritten.");
+    requireFile(m_file.get(), m_owner);
+    DWORD written = 0;
+    if (SetFilePointer(m_file.get(), 0, nullptr, FILE_BEGIN) ==
+            INVALID_SET_FILE_POINTER ||
+        !SetEndOfFile(m_file.get()) ||
+        !WriteFile(m_file.get(), bytes.constData(), DWORD(bytes.size()),
+                   &written, nullptr) ||
+        written != DWORD(bytes.size()) || !FlushFileBuffers(m_file.get()))
+      denied("Cannot rewrite the private live grant.");
+  }
   qintptr listenDescriptor(const QString&) override {
     denied("Windows live listeners use the native Qt named-pipe server.");
   }
@@ -441,6 +454,16 @@ void verifyPeer(qintptr descriptor, bool client) {
   requireSameIdentity(expected, identity(token.get()));
   if (client) requireSameIdentity(expected, pipeClientIdentity(pipe));
 }
+
+qint64 peerProcessId(qintptr descriptor) {
+  ULONG pid = 0;
+  if (!GetNamedPipeClientProcessId(reinterpret_cast<HANDLE>(descriptor), &pid))
+    return 0;
+  return qint64(pid);
+}
+
+// Process names on Windows are left to the platform milestone (W10).
+QString processChain(qint64) { return {}; }
 
 void closeAccepted(qintptr descriptor) noexcept {
   if (descriptor != 0 && descriptor != qintptr(INVALID_HANDLE_VALUE))

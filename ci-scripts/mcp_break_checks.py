@@ -26,6 +26,8 @@ Test kinds:
               that is put in front of each run, for a shared machine's slot gate; `--env` sets
               environment variables for the run (QT_QPA_PLATFORM, for one).
   static      a script of ci-scripts that exits non-zero when it finds a problem.
+  live        native cases of the editor-window journey (mcp_live.py) by name; listed as
+              not run, because that journey takes the whole machine and is run by hand.
 
 A guard with `"native": true` patches C++ and so needs a rebuilt app: it runs only when
 `--native-build` (a command run in the worktree, with {worktree} replaced) and `--native-app`
@@ -121,8 +123,12 @@ def test_commands(
     if test["kind"] == "static":
         return [[PYTHON, f"ci-scripts/{test['script']}.py"]]
     if app is None:
-        raise ValueError("an acceptance test needs --app")
+        raise ValueError(f"a {test['kind']} test needs --app")
     gate = shlex.split(options.gate or "")
+    if test["kind"] == "gui":
+        output = Path(tempfile.mkdtemp(prefix="gzb-gui-")) / "run"
+        script = [PYTHON, f"ci-scripts/{test['script']}.py", "--executable", str(app)]
+        return [[*gate, *script, "--stuff", str(worktree / "stuff"), "--output", str(output)]]
     runner = [*gate, PYTHON, str(Path(__file__).resolve())]
     runner += ["--acceptance-worktree", str(worktree), "--app", str(app)]
     for setting in options.env:
@@ -199,9 +205,11 @@ def break_one(
 
 def runnable(guard: dict[str, Any], options: argparse.Namespace) -> str:
     """Why a guard cannot run here, or the empty string."""
+    if any(test["kind"] == "live" for test in guard["tests"]):
+        return "runs native cases of the editor-window journey (mcp_live.py); run it by hand"
     if guard.get("native") and not (options.native_build and options.native_app):
         return "patches native code; needs --native-build and --native-app"
-    needs_app = any(test["kind"] == "acceptance" for test in guard["tests"])
+    needs_app = any(test["kind"] in ("acceptance", "gui") for test in guard["tests"])
     if needs_app and not (options.native_app if guard.get("native") else options.app):
         return "runs acceptance cases; needs --app"
     return ""

@@ -1,0 +1,742 @@
+#include "tests/mcp_live_scene_test.h"
+
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QString>
+#include <QtGlobal>
+#include <algorithm>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <string>
+
+#include "automation_live.h"
+#include "automation_live_core.h"
+#include "automation_live_domains.h"
+#include "automation_live_limits.h"
+#include "tapp.h"
+#include "tdoublekeyframe.h"
+#include "tdoubleparam.h"
+#include "tfx.h"
+#include "tparamcontainer.h"
+#include "tundo.h"
+#include "toonz/fxdag.h"
+#include "toonz/levelset.h"
+#include "toonz/tcolumnfxset.h"
+#include "toonz/toonzscene.h"
+#include "toonz/txsheethandle.h"
+#include "toonz/tobjecthandle.h"
+#include "toonz/tfxhandle.h"
+#include "toonz/tscenehandle.h"
+#include "toonz/tstageobject.h"
+#include "toonz/tstageobjecttree.h"
+#include "toonz/txshcell.h"
+#include "toonz/txsheet.h"
+#include "toonz/txshleveltypes.h"
+#include "toonz/txshsimplelevel.h"
+
+namespace {
+
+using GroundzeroAutomation::Error;
+namespace Live = GroundzeroAutomation::Live;
+
+const QString instance = "00000000-0000-4000-8000-0000000000e1";
+
+void require(bool condition, const std::string& message) {
+  if (!condition) throw std::runtime_error(message);
+}
+
+QString operation(int value) {
+  return "00000000-0000-4000-8000-" +
+         QString::number(value, 16).rightJustified(12, '0');
+}
+
+ToonzScene* scene() { return TApp::instance()->getCurrentScene()->getScene(); }
+
+TXsheet* sheet() { return scene()->getTopXsheet(); }
+
+TStageObjectTree* tree() { return sheet()->getStageObjectTree(); }
+
+class Session final {
+public:
+  Session() : m_state(Live::createSceneState(instance)) {}
+
+  QString epoch() {
+    return Live::refreshScene(*m_state).value("scene_epoch").toString();
+  }
+
+  QJsonObject inspect() {
+    return Live::inspectScene(*m_state, {{"scene_epoch", epoch()}});
+  }
+
+  // The refusal code of an inspection that must fail.
+  QString refusedInspect() {
+    try {
+      inspect();
+    } catch (const Error& error) {
+      return error.code;
+    }
+    return "accepted";
+  }
+
+  QString digest() {
+    epoch();
+    return Live::documentDigest(*m_state);
+  }
+
+  Live::SceneState& state() {
+    epoch();
+    return *m_state;
+  }
+
+  // One domain write from a fresh read `inspected`.
+  QJsonObject write(const QString& method, const QJsonObject& inspected,
+                    QJsonObject fields) {
+    fields["instance_id"]          = instance;
+    fields["scene_epoch"]          = epoch();
+    fields["operation_id"]         = operation(++m_operations);
+    fields["expected_fingerprint"] = inspected.value("document_fingerprint");
+    return Live::runDomainTool(*m_state, method, fields);
+  }
+
+  // live.animation.set_keys on the camera x key at frame 10.
+  QJsonObject editCameraX(const QJsonObject& target, double value) {
+    return Live::runDomainTool(
+        *m_state, "live.animation.set_keys",
+        {{"instance_id", instance},
+         {"scene_epoch", epoch()},
+         {"operation_id", operation(++m_operations)},
+         {"expected_fingerprint", target.value("expected_fingerprint")},
+         {"object_id", target.value("object_id")},
+         {"channel", "x"},
+         {"unit", "inch"},
+         {"keys",
+          QJsonArray{QJsonObject{
+              {"frame", 10}, {"value", value}, {"interpolation", "linear"}}}}});
+  }
+
+private:
+  std::shared_ptr<Live::SceneState> m_state;
+  int m_operations = 0;
+};
+
+TDoubleParam* cameraX() {
+  return tree()
+      ->getStageObject(tree()->getCurrentCameraId(), false)
+      ->getParam(TStageObject::T_X);
+}
+
+void setLinearKey(TDoubleParam* curve, int frame, double value) {
+  TDoubleKeyframe key(frame, value);
+  key.m_type       = TDoubleKeyframe::Linear;
+  key.m_isKeyframe = true;
+  curve->setKeyframe(key);
+}
+
+TXshSimpleLevel* addLevel(int index) {
+  auto* level =
+      new TXshSimpleLevel(QString("Limit level %1").arg(index).toStdWString());
+  level->setScene(scene());
+  level->setType(OVL_XSHLEVEL);
+  scene()->getLevelSet()->insertLevel(level);
+  return level;
+}
+
+TFx* addBlur() {
+  std::unique_ptr<TPersist> created(TPersist::create("STD_blurFx"));
+  auto* effect = dynamic_cast<TFx*>(created.get());
+  require(effect != nullptr, "The native Blur factory is unavailable");
+  created.release();
+  auto* graph = sheet()->getFxDag();
+  graph->assignUniqueId(effect);
+  effect->setNewIdentifier();
+  graph->getInternalFxs()->addFx(effect);
+  return effect;
+}
+
+int documentObjects() {
+  int count = 0;
+  for (int index = 0; index < tree()->getStageObjectCount(); ++index) {
+    const auto id = tree()->getStageObject(index)->getId();
+    if (!id.isColumn() || id.getIndex() < sheet()->getColumnCount()) ++count;
+  }
+  return count;
+}
+
+// Keys already in the scene: stage channels and the FX's scalar parameters.
+int sceneKeys() {
+  int keys = 0;
+  for (int index = 0; index < tree()->getStageObjectCount(); ++index)
+    for (int channel = 0; channel < TStageObject::T_ChannelCount; ++channel)
+      keys += tree()
+                  ->getStageObject(index)
+                  ->getParam(TStageObject::Channel(channel))
+                  ->getKeyframeCount();
+  auto* effects = sheet()->getFxDag()->getInternalFxs();
+  for (int index = 0; index < effects->getFxCount(); ++index) {
+    auto* params = effects->getFx(index)->getParams();
+    for (int param = 0; param < params->getParamCount(); ++param)
+      if (auto* curve = dynamic_cast<TDoubleParam*>(params->getParam(param)))
+        keys += curve->getKeyframeCount();
+  }
+  return keys;
+}
+
+// Rows each column of the limit scene exposes and keys.
+constexpr int LimitRows = 64;
+
+// Every root limit reached at once: 64 columns with 1024 exposure runs, 256
+// levels, 128 stage objects, 3072 curve keys and 64 effect nodes.
+void buildSceneAtLimits() {
+  for (int index = scene()->getLevelSet()->getLevelCount();
+       index < Live::MaxLevels; ++index)
+    addLevel(index);
+  auto* levels   = scene()->getLevelSet();
+  const int rows = LimitRows;
+  const int hold = rows / (Live::MaxExposureRuns / Live::MaxRootColumns);
+  for (int column = 0; column < Live::MaxRootColumns; ++column) {
+    auto* level = levels->getLevel(column);
+    for (int row = 0; row < rows; ++row)
+      sheet()->setCell(row, column,
+                       TXshCell(level, TFrameId(1 + (row / hold) % 2)));
+    // Every column's stage object counts against the object limit, keyed or
+    // not.
+    sheet()->getStageObject(TStageObjectId::ColumnId(column));
+  }
+  require(sheet()->getColumnCount() == Live::MaxRootColumns,
+          "The limit scene does not have exactly the column limit");
+  cameraX()->clearKeyframes();
+  setLinearKey(cameraX(), 0, 0);
+  setLinearKey(cameraX(), 10, 1);
+  int keys = sceneKeys();
+  for (int column = 0; keys < Live::MaxCurveKeys; ++column) {
+    auto* curve = sheet()
+                      ->getStageObject(TStageObjectId::ColumnId(column))
+                      ->getParam(TStageObject::T_X);
+    for (int frame = 0; frame < rows && keys < Live::MaxCurveKeys; ++frame) {
+      setLinearKey(curve, frame, frame);
+      ++keys;
+    }
+  }
+  for (int peg = 1; documentObjects() < Live::MaxStageObjects; ++peg)
+    tree()->getStageObject(TStageObjectId::PegbarId(peg), true);
+  while (sheet()->getFxDag()->getInternalFxs()->getFxCount() < Live::MaxFxNodes)
+    addBlur();
+  TUndoManager::manager()->reset();
+}
+
+// The scene was built behind the editor's back: its panels take it in once,
+// as they would have while a person built it, so a timed write measures the
+// editor's reaction to that write and not to the whole new scene.
+void showSceneToEditor() {
+  auto* app = TApp::instance();
+  app->getCurrentScene()->notifySceneChanged(false);
+  app->getCurrentXsheet()->notifyXsheetChanged();
+  app->getCurrentFx()->notifyFxChanged();
+  app->getCurrentObject()->notifyObjectIdChanged(false);
+}
+
+double elapsedMs(const QElapsedTimer& timer) {
+  return timer.nsecsElapsed() / 1e6;
+}
+
+// The fastest of three runs: one slow run on a busy machine is not the cost.
+template <typename Body>
+double fastestMs(Body&& body) {
+  double best = 1e9;
+  for (int run = 0; run < 3; ++run) {
+    QElapsedTimer timer;
+    timer.start();
+    body();
+    best = std::min(best, elapsedMs(timer));
+  }
+  return best;
+}
+
+QJsonObject cameraTarget(const QJsonObject& inspected) {
+  for (const QJsonValue& item : inspected.value("stage_objects").toArray())
+    if (item.toObject().value("kind") == "camera")
+      return {
+          {"object_id", item.toObject().value("object_id")},
+          {"expected_fingerprint", inspected.value("document_fingerprint")}};
+  throw std::runtime_error("The limit scene has no camera");
+}
+
+void requireOneOverRefused(Session& session, const char* what,
+                           const std::function<void()>& add,
+                           const std::function<void()>& remove) {
+  add();
+  const QString code = session.refusedInspect();
+  remove();
+  require(code == "resource_limit",
+          std::string("One ") + what +
+              " over the limit was not refused: " + code.toStdString());
+}
+
+void requireRefusalsPastLimits(Session& session) {
+  requireOneOverRefused(
+      session, "column",
+      [] {
+        sheet()->setCell(
+            0, Live::MaxRootColumns,
+            TXshCell(scene()->getLevelSet()->getLevel(0), TFrameId(1)));
+      },
+      [] { sheet()->removeColumn(Live::MaxRootColumns); });
+  requireOneOverRefused(
+      session, "stage object",
+      [] { tree()->getStageObject(TStageObjectId::PegbarId(900), true); },
+      [] { tree()->removeStageObject(TStageObjectId::PegbarId(900)); });
+  requireOneOverRefused(
+      session, "curve key", [] { setLinearKey(cameraX(), 20, 2); },
+      [] { cameraX()->deleteKeyframe(20); });
+  TFx* extra = nullptr;
+  requireOneOverRefused(
+      session, "effect node", [&] { extra = addBlur(); },
+      [&] { sheet()->getFxDag()->getInternalFxs()->removeFx(extra); });
+  TXshLevel* level = nullptr;
+  requireOneOverRefused(
+      session, "level", [&] { level = addLevel(Live::MaxLevels); },
+      [&] { scene()->getLevelSet()->removeLevel(level); });
+}
+
+QString memberId(const QJsonObject& inspected, const char* section,
+                 const char* idField, const char* field, const QString& value) {
+  for (const QJsonValue& item : inspected.value(section).toArray())
+    if (item.toObject().value(field).toString() == value)
+      return item.toObject().value(idField).toString();
+  throw std::runtime_error(std::string("The limit scene has no ") + section +
+                           " member with " + field + " " + value.toStdString());
+}
+
+QJsonObject firstOf(const QJsonObject& inspected, const char* section) {
+  return inspected.value(section).toArray().at(0).toObject();
+}
+
+// A Blur whose value has no key: the scene's effects are listed in no fixed
+// order, and an earlier test may have keyed one.
+QString plainBlur(const QJsonObject& inspected) {
+  for (const QJsonValue& item : inspected.value("fx").toArray()) {
+    const QJsonObject effect = item.toObject();
+    if (effect.value("type") != "STD_blurFx") continue;
+    for (const QJsonValue& parameter : effect.value("parameters").toArray())
+      if (parameter.toObject().value("name") == "value" &&
+          !parameter.toObject().contains("keys"))
+        return effect.value("fx_id").toString();
+  }
+  throw std::runtime_error("The limit scene has no Blur with a plain value");
+}
+
+// One representative write of a live domain: its tool and, from a fresh
+// read and a round number that makes every call a change, its input.
+struct LimitWrite final {
+  const char* domain;
+  const char* method;
+  std::function<QJsonObject(const QJsonObject& inspected, int round)> fields;
+  // True for a write that takes the scene under a limit (a removal): timed
+  // after the refusals past the limits are proven.
+  bool leavesLimits = false;
+};
+
+// One blank row before the first hold: every later cell of the column
+// moves, and the scene keeps exactly its exposure runs.
+QJsonObject cellsWrite(const QJsonObject& inspected, int) {
+  const QJsonValue column = firstOf(inspected, "columns").value("column_id");
+  return {
+      {"column_ids", QJsonArray{column}}, {"start_frame", 0}, {"length", 1}};
+}
+
+std::vector<LimitWrite> limitWrites() {
+  const auto camera = [](const QJsonObject& inspected) {
+    return memberId(inspected, "stage_objects", "object_id", "kind", "camera");
+  };
+  const auto pegbar = [](const QJsonObject& inspected) {
+    return memberId(inspected, "stage_objects", "object_id", "kind", "pegbar");
+  };
+  return {
+      {"curves", "live.animation.set_keys",
+       [camera](const QJsonObject& inspected, int round) {
+         const QJsonObject key{
+             {"frame", 10}, {"value", 5 + round}, {"interpolation", "linear"}};
+         return QJsonObject{{"object_id", camera(inspected)},
+                            {"channel", "x"},
+                            {"unit", "inch"},
+                            {"keys", QJsonArray{key}}};
+       }},
+      {"cells", "live.cells.insert", cellsWrite},
+      {"columns", "live.column.update",
+       [](const QJsonObject& inspected, int round) {
+         return QJsonObject{
+             {"column_id", firstOf(inspected, "columns").value("column_id")},
+             {"opacity", 0.25 + 0.125 * round}};
+       }},
+      {"settings", "live.scene.settings",
+       [](const QJsonObject&, int round) {
+         return QJsonObject{{"frame_rate", 25 + round}};
+       }},
+      {"settings (camera size)", "live.scene.settings",
+       [](const QJsonObject&, int round) {
+         return QJsonObject{{"width_px", 1280 + 2 * round},
+                            {"height_px", 720},
+                            {"width_in", 12.8},
+                            {"height_in", 7.2}};
+       }},
+      {"objects", "live.object.rename",
+       [pegbar](const QJsonObject& inspected, int round) {
+         return QJsonObject{{"object_id", pegbar(inspected)},
+                            {"name", QString("Limit peg %1").arg(round)}};
+       }},
+      {"cameras", "live.camera.update",
+       [camera](const QJsonObject& inspected, int round) {
+         return QJsonObject{{"camera_id", camera(inspected)},
+                            {"width_px", 800 + 2 * round}};
+       }},
+      {"intake", "live.level.settings.set",
+       [](const QJsonObject& inspected, int round) {
+         return QJsonObject{
+             {"level_id", firstOf(inspected, "levels").value("level_id")},
+             {"settings", QJsonObject{{"premultiply", round % 2 == 0}}}};
+       }},
+      {"fx", "live.fx.parameter.set",
+       [](const QJsonObject& inspected, int round) {
+         return QJsonObject{{"fx_id", plainBlur(inspected)},
+                            {"parameter", "value"},
+                            {"value", 5 + round}};
+       }},
+      {"objects (removal)", "live.object.delete",
+       [pegbar](const QJsonObject& inspected, int) {
+         return QJsonObject{{"object_id", pegbar(inspected)},
+                            {"children_policy", "reattach_to_parent"},
+                            {"report_frames", QJsonArray{0}}};
+       },
+       true}};
+}
+
+// 15 percent under the 20 ms commit rule (R-C1).
+constexpr double WriteBudgetMs = 17;
+
+QJsonObject timedWrite(Session& session, const LimitWrite& write, int round,
+                       double& elapsed) {
+  const QJsonObject inspected = session.inspect();
+  const QJsonObject fields    = write.fields(inspected, round);
+  QElapsedTimer timer;
+  timer.start();
+  try {
+    const QJsonObject written = session.write(write.method, inspected, fields);
+    elapsed                   = elapsedMs(timer);
+    return written;
+  } catch (const Error& error) {
+    throw std::runtime_error(
+        std::string(write.method) + " at the limits was refused: " +
+        error.code.toStdString() + ": " + error.message.toStdString() + " " +
+        QJsonDocument(error.details)
+            .toJson(QJsonDocument::Compact)
+            .toStdString());
+  }
+}
+
+// Times one write of every domain three times, each from a fresh read, with
+// every declared limit reached at once; returns the slowest. The writes that
+// leave the limits are a separate pass.
+double timeDomainWrites(Session& session, bool leavingLimits) {
+  double slowest = 0;
+  for (const LimitWrite& write : limitWrites()) {
+    if (write.leavesLimits != leavingLimits) continue;
+    double fastest = 1e9, worst = 0;
+    for (int round = 0; round < 3; ++round) {
+      double elapsed            = 0;
+      const QJsonObject written = timedWrite(session, write, round, elapsed);
+      require(written.value("changed") == true,
+              std::string(write.method) + " at the limits changed nothing");
+      fastest = std::min(fastest, elapsed);
+      worst   = std::max(worst, elapsed);
+    }
+    qInfo("live limits write: %s %s %.2f to %.2f ms over three", write.domain,
+          write.method, fastest, worst);
+    slowest = std::max(slowest, worst);
+  }
+  return slowest;
+}
+
+// AM-LC-1-2: a root scene at every declared limit can be inspected within
+// the inspection deadline, its document fingerprint is cheap, a key edit
+// (live.animation.set_keys) at the limits fits the commit-time rule, and one
+// past any limit is refused.
+void inspectAtDeclaredLimits() {
+  buildSceneAtLimits();
+  showSceneToEditor();
+  Session session;
+  QJsonObject inspected;
+  const double inspectMs = fastestMs([&] { inspected = session.inspect(); });
+  require(inspected.value("unsupported").toArray().isEmpty(),
+          "The limit scene is not qualified: " +
+              QJsonDocument(inspected.value("unsupported").toArray())
+                  .toJson(QJsonDocument::Compact)
+                  .toStdString());
+  require(inspected.value("columns").toArray().size() == Live::MaxRootColumns &&
+              inspected.value("stage_objects").toArray().size() ==
+                  Live::MaxStageObjects &&
+              inspected.value("levels").toArray().size() == Live::MaxLevels,
+          "The limit scene's inspection does not list every member");
+  require(session.inspect().value("document_fingerprint") ==
+              inspected.value("document_fingerprint"),
+          "A second inspection of an unchanged scene moved its fingerprint");
+  const double digestMs    = fastestMs([&] { session.digest(); });
+  qInfo(
+      "live limits: inspect %.2f ms, fingerprint %.2f ms, inspection %d bytes",
+      inspectMs, digestMs,
+      int(QJsonDocument(inspected).toJson(QJsonDocument::Compact).size()));
+  double slowestWrite = timeDomainWrites(session, false);
+  requireRefusalsPastLimits(session);
+  slowestWrite = std::max(slowestWrite, timeDomainWrites(session, true));
+  // What each part of the scene costs the fingerprint, to say which limit
+  // to lower if the edit is too slow.
+  for (int column = 0; column < Live::MaxRootColumns; ++column)
+    sheet()
+        ->getStageObject(TStageObjectId::ColumnId(column))
+        ->getParam(TStageObject::T_X)
+        ->clearKeyframes();
+  const double withoutKeys = fastestMs([&] { session.digest(); });
+  for (int column = 0; column < Live::MaxRootColumns; ++column)
+    sheet()->clearCells(0, column, LimitRows);
+  const double withoutCells = fastestMs([&] { session.digest(); });
+  qInfo(
+      "live limits: fingerprint without column keys %.2f ms, also without "
+      "exposures %.2f ms",
+      withoutKeys, withoutCells);
+  require(slowestWrite <= WriteBudgetMs,
+          "A live write at the declared limits took more than 17 ms: " +
+              std::to_string(slowestWrite));
+}
+
+// The path of the scope check's refusal of `change` made between its two
+// reads, or "accepted". The change is undone before returning.
+QString scopeRefusal(
+    Session& session, const Live::EditScope& scope,
+    const std::function<void()>& change, const std::function<void()>& restore,
+    const std::function<QJsonObject(QJsonObject)>& outside = {}) {
+  QString path = "accepted";
+  {
+    Live::ScopeCheck check(session.state(), scope);
+    change();
+    try {
+      check.verify(outside);
+    } catch (const Error& error) {
+      require(
+          error.code == "native_error",
+          "A scope refusal is not native_error: " + error.code.toStdString());
+      path = error.details.value("path").toString();
+    }
+  }
+  restore();
+  return path;
+}
+
+void requirePath(const QString& path, const QString& expected,
+                 const char* what) {
+  require(path == expected, std::string(what) + ": " + path.toStdString() +
+                                " instead of " + expected.toStdString());
+}
+
+// R-C3, the scope half, in the core for every domain: a change to a section
+// or member the edit did not declare is refused by name, a change inside
+// the declared scope passes, and a part declared with a filter is compared
+// outside what the filter removes.
+void scopeCheckCatchesUndeclared() {
+  Session session;
+  const QJsonObject inspected = session.inspect();
+  const QString camera =
+      memberId(inspected, "stage_objects", "object_id", "kind", "camera");
+  TStageObject* cameraObject =
+      tree()->getStageObject(tree()->getCurrentCameraId(), false);
+  TStageObject* table = tree()->getStageObject(TStageObjectId::TableId, true);
+  const QString tableId =
+      memberId(inspected, "stage_objects", "object_id", "name",
+               QString::fromStdString(table->getName()));
+  const std::string cameraName = cameraObject->getName();
+  const std::string tableName  = table->getName();
+  const auto renameCamera      = [&] { cameraObject->setName("Scope camera"); };
+  const auto restoreCamera     = [&] { cameraObject->setName(cameraName); };
+  const auto renameTable       = [&] { table->setName("Scope table"); };
+  const auto restoreTable      = [&] { table->setName(tableName); };
+
+  Live::EditScope levelsOnly;
+  levelsOnly.sections = {"levels"};
+  requirePath(scopeRefusal(session, levelsOnly, renameCamera, restoreCamera),
+              "stage_objects",
+              "A change to an undeclared section was not refused");
+
+  Live::EditScope cameraOnly;
+  cameraOnly.members["stage_objects"] = {camera};
+  requirePath(scopeRefusal(session, cameraOnly, renameCamera, restoreCamera),
+              "accepted", "A change to the declared member was refused");
+  requirePath(scopeRefusal(session, cameraOnly, renameTable, restoreTable),
+              "stage_objects[" + tableId + "]",
+              "A change to an undeclared member was not refused");
+
+  Live::EditScope cameraPart;
+  cameraPart.partMembers["stage_objects"] = {camera};
+  const auto withoutName                  = [](QJsonObject view) {
+    QJsonArray objects;
+    for (const QJsonValue& value : view.value("stage_objects").toArray()) {
+      QJsonObject object = value.toObject();
+      object.remove("name");
+      objects.append(object);
+    }
+    view["stage_objects"] = objects;
+    return view;
+  };
+  requirePath(scopeRefusal(session, cameraPart, renameCamera, restoreCamera,
+                           withoutName),
+              "accepted", "A change the filter removes was refused");
+  requirePath(scopeRefusal(session, cameraPart, renameCamera, restoreCamera),
+              ".stage_objects[0].name",
+              "A change outside the declared part was not refused");
+
+  bool refused = false;
+  try {
+    Live::ScopeCheck::verifyAfter(session.state(), levelsOnly);
+  } catch (const Error& error) {
+    refused = error.code == "native_error";
+  }
+  require(refused,
+          "A scope check after the edit ran without a read from "
+          "before it");
+}
+
+// P-LC-7, COV-05 F4: the editor creates stage objects lazily, for an existing
+// column the first time anything asks and for a column past the last one when
+// an empty Xsheet column is painted. Neither changes the document, its
+// fingerprint, its handles, its history or its dirty flag.
+void lazyStageObjectsKeepDocument() {
+  auto* level      = scene()->getLevelSet()->getLevel(0);
+  const int column = sheet()->getColumnCount();
+  sheet()->setCell(0, column, TXshCell(level, TFrameId(1)));
+  TUndoManager::manager()->reset();
+  TApp::instance()->getCurrentScene()->setDirtyFlag(false);
+  Session session;
+  const QJsonObject before = session.inspect();
+  const int count          = TUndoManager::manager()->getHistoryCount();
+  sheet()->getStageObject(TStageObjectId::ColumnId(column));
+  sheet()->getStageObject(TStageObjectId::ColumnId(column + 5));
+  const QJsonObject after = session.inspect();
+  require(after.value("document_fingerprint") ==
+              before.value("document_fingerprint"),
+          "A lazily created stage object moved the document fingerprint");
+  require(after.value("stage_objects") == before.value("stage_objects") &&
+              after.value("columns") == before.value("columns"),
+          "A lazily created stage object re-issued the handles");
+  require(TUndoManager::manager()->getHistoryCount() == count &&
+              !TApp::instance()->getCurrentScene()->getDirtyFlag(),
+          "Observing the scene added history or dirtied it");
+  sheet()->removeColumn(column);
+}
+
+QJsonObject cameraRecord(const QJsonObject& inspected) {
+  for (const QJsonValue& item : inspected.value("stage_objects").toArray())
+    if (item.toObject().value("kind") == "camera") return item.toObject();
+  throw std::runtime_error("The inspection lists no camera");
+}
+
+// AM-LC-1-2: a channel with no key, lock or cycle is its default in
+// channel_defaults; other channels keep their full record; keys list only
+// fields that differ from the native default. The fingerprint covers both.
+void compactCurvesStayCovered() {
+  TUndoManager::manager()->reset();
+  Session session;
+  cameraX()->clearKeyframes();
+  setLinearKey(cameraX(), 0, 0);
+  TDoubleKeyframe eased(10, 1);
+  eased.m_type       = TDoubleKeyframe::SpeedInOut;
+  eased.m_isKeyframe = true;
+  eased.m_speedIn    = TPointD(-2, 0);
+  cameraX()->setKeyframe(eased);
+  const QJsonObject first  = session.inspect();
+  const QJsonObject record = cameraRecord(first);
+  require(record.value("channel_defaults").toObject().size() ==
+              Live::MaxStageChannels,
+          "A stage object does not list every channel's default");
+  const QJsonArray curves = record.value("curves").toArray();
+  require(curves.size() == 1 && curves.at(0).toObject().value("channel") == "x",
+          "A plain channel has a full record, or a keyed one has none");
+  const QJsonArray keys   = curves.at(0).toObject().value("keys").toArray();
+  const QJsonObject plain = keys.at(0).toObject();
+  bool defaultsLeftOut    = plain.contains("frame") && plain.contains("type") &&
+                            plain.contains("value");
+  for (const char* field : {"previous_type", "is_keyframe", "step", "speed_in",
+                            "speed_out", "linked_handles", "expression", "file",
+                            "file_field", "similar_shape_offset"})
+    defaultsLeftOut &= !plain.contains(field);
+  require(defaultsLeftOut && keys.at(1).toObject().contains("speed_in"),
+          "Key records do not list exactly their non-default fields: " +
+              QJsonDocument(keys).toJson(QJsonDocument::Compact).toStdString());
+  auto* y = tree()
+                ->getStageObject(tree()->getCurrentCameraId(), false)
+                ->getParam(TStageObject::T_Y);
+  const double previous = y->getDefaultValue();
+  y->setDefaultValue(previous + 1);
+  const QJsonObject moved = session.inspect();
+  y->setDefaultValue(previous);
+  require(moved.value("document_fingerprint") !=
+              first.value("document_fingerprint"),
+          "A plain channel's default is outside the document fingerprint");
+  y->setEditorLocked(true);
+  const QJsonObject locked = session.inspect();
+  y->setEditorLocked(false);
+  require(cameraRecord(locked).value("curves").toArray().size() == 2 &&
+              locked.value("document_fingerprint") !=
+                  first.value("document_fingerprint"),
+          "A locked channel lost its full record or its fingerprint");
+}
+
+// The curves contract (D-LS-21, AM-LS-2): a cycle on a stage base channel is
+// what the detached tools admit (stageChannelCyclePolicy), so the scene stays
+// qualified and other live writes go on; a cycle on the path position leaves
+// the profile.
+void cyclesFollowTheDetachedPolicy() {
+  TUndoManager::manager()->reset();
+  Session session;
+  cameraX()->clearKeyframes();
+  setLinearKey(cameraX(), 0, 0);
+  setLinearKey(cameraX(), 10, 1);
+  auto* camera = tree()->getStageObject(tree()->getCurrentCameraId(), false);
+  auto* y      = camera->getParam(TStageObject::T_Y);
+  y->enableCycle(true);
+  const QJsonObject cycling = session.inspect();
+  require(cycling.value("unsupported").toArray().isEmpty(),
+          "A cycle on a stage base channel left the qualified profile");
+  const QJsonObject edited = session.editCameraX(cameraTarget(cycling), 4);
+  require(edited.value("changed") == true,
+          "A live write was refused in a scene with a stage cycle");
+  y->enableCycle(false);
+  camera->getParam(TStageObject::T_Path)->enableCycle(true);
+  const QJsonObject path = session.inspect();
+  camera->getParam(TStageObject::T_Path)->enableCycle(false);
+  require(!path.value("unsupported").toArray().isEmpty(),
+          "A cycle on the path position stayed inside the profile");
+}
+
+void named(const char* name, void (*test)()) {
+  try {
+    test();
+  } catch (const Error& error) {
+    throw std::runtime_error(std::string(name) + ": " +
+                             error.message.toStdString() + " " +
+                             QJsonDocument(error.details)
+                                 .toJson(QJsonDocument::Compact)
+                                 .toStdString());
+  } catch (const std::exception& error) {
+    throw std::runtime_error(std::string(name) + ": " + error.what());
+  }
+}
+
+}  // namespace
+
+void runNativeLiveSceneTests() {
+  named("compactCurvesStayCovered", compactCurvesStayCovered);
+  named("lazyStageObjectsKeepDocument", lazyStageObjectsKeepDocument);
+  named("cyclesFollowTheDetachedPolicy", cyclesFollowTheDetachedPolicy);
+  named("scopeCheckCatchesUndeclared", scopeCheckCatchesUndeclared);
+  named("inspectAtDeclaredLimits", inspectAtDeclaredLimits);
+  TUndoManager::manager()->reset();
+}

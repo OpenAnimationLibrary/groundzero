@@ -17,16 +17,9 @@ import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { liveEditorCatalog } from "#mcp/live-protocol";
 
 const protocol = "groundzero-live-v2";
-const catalog = [
-  "live.capabilities",
-  "live.fx.set_scalar_value",
-  "live.inspect",
-  "live.receipt",
-  "live.stage.set_key_value",
-  "live.status",
-];
 
 async function bounded(promise, label, milliseconds = 5000) {
   let timer;
@@ -155,7 +148,8 @@ function checkHello(hello, session) {
   assert.equal(hello.instance_id, session.instance_id);
   assert.equal(hello.mode, session.mode);
   assert.equal(typeof hello.client_id, "string");
-  assert.deepEqual(hello.tools.map((tool) => tool.name).sort(), catalog);
+  const listed = hello.tools.map((tool) => tool.name).sort();
+  assert.deepEqual(listed, liveEditorCatalog(listed.includes("live.document.save")));
   assert.equal(typeof hello.limits, "object");
   assert(!JSON.stringify(hello).includes(session.token), "Authentication leaked its token");
 }
@@ -593,23 +587,21 @@ async function inspectPeer(peer) {
   return response.result;
 }
 
+// live.animation.set_keys raising the camera's linear x key at frame 10 by one.
 function cameraEdit(snapshot) {
   const camera = snapshot.stage_objects.find((item) => item.kind === "camera");
-  const target = snapshot.editable_targets.find(
-    (item) => item.object_id === camera.object_id && item.channel === "x",
-  );
-  assert(target, "Fixed security fixture camera key is missing");
-  const key = target.curve.keys.find((item) => item.frame === 10);
+  const curve = camera?.curves.find((item) => item.channel === "x");
+  const key = curve?.keys.find((item) => item.frame === 10);
+  assert(key, "Fixed security fixture camera key is missing");
   return {
     instance_id: snapshot.instance_id,
     scene_epoch: snapshot.scene_epoch,
     operation_id: randomUUID(),
-    expected_fingerprint: target.expected_fingerprint,
-    object_id: target.object_id,
+    expected_fingerprint: snapshot.document_fingerprint,
+    object_id: camera.object_id,
     channel: "x",
     unit: "inch",
-    frame: 10,
-    value: key.value + 1,
+    keys: [{ frame: 10, value: key.value + 1, interpolation: "linear" }],
   };
 }
 
@@ -621,7 +613,7 @@ async function inspectMode(context, phase) {
   try {
     const snapshot = await inspectPeer(peer);
     const operation = cameraEdit(snapshot);
-    const rejected = await request(peer, "live.stage.set_key_value", operation);
+    const rejected = await request(peer, "live.animation.set_keys", operation);
     assert.equal(rejected.error.code, "permission_denied");
     const receipt = (await request(peer, "live.receipt", { operation_id: operation.operation_id }))
       .result;
@@ -640,7 +632,7 @@ async function modalBusy(context, phase) {
   const operation = cameraEdit(snapshot);
   const before = (await phase("modal-open")).native;
   try {
-    const rejected = await request(peer, "live.stage.set_key_value", operation);
+    const rejected = await request(peer, "live.animation.set_keys", operation);
     assert.equal(rejected.error.code, "gui_busy");
     const inspection = await request(peer, "live.inspect", { scene_epoch: snapshot.scene_epoch });
     assert.equal(inspection.error.code, "gui_busy");
@@ -670,21 +662,21 @@ async function busyRefusal(peer, phase, [open, close, reason]) {
   const before = (await phase(open)).native;
   let rejected;
   try {
-    rejected = await request(peer, "live.stage.set_key_value", operation);
+    rejected = await request(peer, "live.animation.set_keys", operation);
   } finally {
     assert.deepEqual((await phase(close)).native, before, `${open} changed native state`);
   }
   assert.equal(rejected.error?.code, "gui_busy", `${open} admitted a mutation`);
   assert(rejected.error.details.reasons.includes(reason), `${open} did not report ${reason}`);
-  const replayed = await request(peer, "live.stage.set_key_value", operation);
+  const replayed = await request(peer, "live.animation.set_keys", operation);
   assert.deepEqual(replayed.error, rejected.error, `${open} retry was not the retained refusal`);
   assert.deepEqual((await phase("snapshot")).native, before, `${open} retry changed state`);
   const edit = cameraEdit(await inspectPeer(peer));
-  const applied = await request(peer, "live.stage.set_key_value", edit);
+  const applied = await request(peer, "live.animation.set_keys", edit);
   assert.equal(applied.result?.changed, true, `${open} blocked a later edit`);
   const after = (await phase("snapshot")).native;
   assert.equal(after.history_index, before.history_index + 1, `${open} edit not applied once`);
-  assert.deepEqual((await request(peer, "live.stage.set_key_value", edit)).result, applied.result);
+  assert.deepEqual((await request(peer, "live.animation.set_keys", edit)).result, applied.result);
   assert.deepEqual((await phase("snapshot")).native, after, `${open} edit was applied twice`);
   await phase("human-undo");
 }
@@ -732,7 +724,7 @@ async function admissionDeadline(context, phase) {
   try {
     const snapshot = await inspectPeer(first);
     const writes = Array.from({ length: 5 }, () =>
-      queuedRequest("live.stage.set_key_value", cameraEdit(snapshot)),
+      queuedRequest("live.animation.set_keys", cameraEdit(snapshot)),
     );
     const reads = Array.from({ length: 4 }, () =>
       queuedRequest("live.inspect", { scene_epoch: snapshot.scene_epoch }),

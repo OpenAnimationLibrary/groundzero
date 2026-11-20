@@ -290,7 +290,10 @@ def check_renumber_roundtrip(test: NativeAcceptance, image_format: str) -> None:
     package = _save(test, document, f"renumber-boundary-{image_format}")
     manifest = json.loads((package / "manifest.json").read_text())
     expected = sorted(swapped, key=lambda frame: (frame["number"], frame["suffix"]))
-    test.assertEqual(manifest["levels"][0]["drawings"], expected)
+    drawings = manifest["levels"][0]["drawings"]
+    for drawing in drawings:
+        test.assertRegex(drawing.pop("content_digest"), r"^sha256:[0-9a-f]{64}$")
+    test.assertEqual(drawings, expected)
     if image_format == "rgba8":
         test.assertTrue(any(f"{maximum}abcdefgh" in path.name for path in package.rglob("*.png")))
     document, level_id = _open(test, package)

@@ -30,16 +30,12 @@ QString operationId(int value) {
 
 QJsonObject request(int value) {
   return {{"id", "concurrent"},
-          {"method", "live.stage.set_key_value"},
+          {"method", "live.history.undo"},
           {"params", QJsonObject{{"instance_id", instance},
                                  {"scene_epoch", "1"},
                                  {"operation_id", operationId(value)},
-                                 {"expected_fingerprint", QString(64, '0')},
-                                 {"object_id", "concurrent_target"},
-                                 {"channel", "x"},
-                                 {"frame", 0},
-                                 {"value", 1},
-                                 {"unit", "inch"}}}};
+                                 {"entry_id", operationId(0x100000 + value)},
+                                 {"history_token", QString(64, '0')}}}};
 }
 
 QJsonObject outcome(const std::shared_ptr<Ticket>& ticket) {
@@ -347,9 +343,49 @@ void deadlineRace() {
             << committed << "/8 PASS\n";
 }
 
+QString receiptState(SharedState& state, const QString& operation) {
+  const QJsonObject read{{"id", "receipt"},
+                         {"method", "live.receipt"},
+                         {"params", QJsonObject{{"operation_id", operation}}}};
+  return state.admit("client", read, true)
+      .immediate.value("result")
+      .toObject()
+      .value("state")
+      .toString();
+}
+
+// D-LC-11: a write replied pending (a question to the person) keeps its
+// receipt pending until the answer completes it, once.
+void deferredReceipt() {
+  SharedState state{instance, "edit"};
+  const auto admitted = state.admit("client", request(5000), true);
+  const auto started  = state.takeNext();
+  require(bool(admitted.ticket) && bool(started),
+          "The deferred write was not admitted");
+  const QString operation = started->operationId;
+  state.finish(started,
+               {{"result", QJsonObject{{"operation_id", operation},
+                                       {"state", "pending"},
+                                       {"outcome", "awaiting_person"}}}});
+  require(receiptState(state, operation) == "pending",
+          "A write waiting for the person was not reported pending");
+  const QJsonObject done{{"result", QJsonObject{{"operation_id", operation},
+                                                {"state", "completed"},
+                                                {"outcome", "opened"}}}};
+  state.complete(operation, done);
+  require(receiptState(state, operation) == "completed",
+          "The answered write's receipt was not completed");
+  state.complete(operation,
+                 {{"result", QJsonObject{{"state", "completed"},
+                                         {"outcome", "cancelled"}}}});
+  require(state.poll(admitted.ticket) == done,
+          "A completed receipt was replaced a second time");
+}
+
 }  // namespace
 
 void runAutomationLiveRaceTests() {
+  deferredReceipt();
   concurrentClients();
   for (int iteration = 0; iteration < 64; ++iteration) stopRace(iteration);
   std::cout << "automation-live-race-test: 64 Stop/begin races PASS\n";

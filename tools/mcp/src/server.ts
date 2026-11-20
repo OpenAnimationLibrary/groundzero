@@ -17,8 +17,9 @@ import { WorkerError, errorResult, isObject } from "#mcp/errors";
 import { boundedResult, toolResult } from "#mcp/results";
 import { JobLedger } from "#mcp/jobs-ledger";
 import type { WorkerLoss } from "#mcp/jobs-ledger";
-import { LIVE_TOOL_NAMES } from "#mcp/live-protocol";
+import { validLiveCatalog } from "#mcp/live-protocol";
 import type { LiveHello } from "#mcp/live-protocol";
+import { liveToolsetState } from "#mcp/live-toolsets";
 import { ToolsetState, parseToolsets, toolsetDeclaration } from "#mcp/toolsets";
 
 export interface NativeApi {
@@ -78,8 +79,8 @@ async function discover(
     limit: CATALOG_PAGE,
     declarations: true,
   });
-  if (!isObject(first) || first["protocol_version"] !== 4) {
-    throw new WorkerError("INCOMPATIBLE_WORKER", "Expected native automation protocol version 4");
+  if (!isObject(first) || first["protocol_version"] !== 5) {
+    throw new WorkerError("INCOMPATIBLE_WORKER", "Expected native automation protocol version 5");
   }
   const entries = await catalogPages(worker, first);
   const tools = await catalog(entries, true);
@@ -183,7 +184,7 @@ export function createServer(
   let loading: Promise<Catalog> | undefined;
   const load = () =>
     (loading ??= discover(worker, toolsets, domains)
-      .then((state) => compile(state.all(), state))
+      .then((state) => compile(state.all(), state, false))
       .catch((error: unknown) => {
         const failure = catalogFailure(error);
         unavailable(failure);
@@ -192,11 +193,13 @@ export function createServer(
   return serverWithTools(worker, load, { live: false, strict });
 }
 
-/** Expose only the authenticated editor's exact six-tool live catalog.
+/** Expose the authenticated editor's live catalog, narrowed to the selected toolsets.
  *
  * Args:
  *   connection: Native connector whose closure leaves the editor running.
  *   hello: Authenticated native hello containing the active permission mode.
+ *   strict: Refuse results outside their output schema.
+ *   toolsets: Toolsets listed besides core; "all" lists every live tool.
  * Returns:
  *   An MCP server with no detached-worker tools or fallback.
  */
@@ -204,16 +207,152 @@ export async function createLiveServer(
   connection: NativeApi,
   hello: LiveHello,
   strict = false,
+  toolsets: string[] = ["all"],
 ): Promise<Server> {
   const tools = await catalog(hello.tools, false);
-  if (
-    tools.length !== LIVE_TOOL_NAMES.size ||
-    tools.some((tool) => !LIVE_TOOL_NAMES.has(tool.name))
-  ) {
-    throw new WorkerError("INVALID_CATALOG", "Expected the exact six-tool live editor catalog");
+  if (!validLiveCatalog(tools.map((tool) => tool.name))) {
+    throw new WorkerError("INVALID_CATALOG", "Expected a known live editor catalog");
   }
-  const compiled = compile(tools);
+  const compiled = liveCatalog(tools, toolsets);
   return serverWithTools(connection, async () => compiled, { live: true, strict });
+}
+
+const LIVE_UUID = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
+const READ_ONLY = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
+/** The adapter-side live.attach tool of --live-discover. */
+export const ATTACH_TOOL: Tool = {
+  name: "live.attach",
+  description:
+    "Attach to one listening editor by its instance_id when several are listening " +
+    "(live.status lists them).",
+  inputSchema: {
+    type: "object",
+    properties: {
+      instance_id: { type: "string", minLength: 1, maxLength: 128, pattern: LIVE_UUID },
+    },
+    required: ["instance_id"],
+    additionalProperties: false,
+  },
+  annotations: READ_ONLY,
+};
+
+const UNATTACHED_STATUS: Tool = {
+  name: "live.status",
+  description: "Read whether an editor is attached and list the listening editors.",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  annotations: READ_ONLY,
+};
+
+/** One --live-discover session: the connector finds the editor, live.attach chooses one.
+ *
+ * With no editor or several, every call but live.status and live.attach is LIVE_UNAVAILABLE
+ * with the cause, and live.status lists the instances; nothing in it depends on the client.
+ */
+class DiscoverSession implements NativeApi {
+  private connection: LiveConnectionLike | undefined;
+  private refusal: WorkerError | undefined;
+  catalog: Catalog;
+
+  constructor(
+    private readonly launch: (instanceId?: string) => LiveConnectionLike,
+    private readonly changed: () => Promise<void>,
+    private readonly toolsets: string[],
+  ) {
+    this.catalog = liveCatalog([UNATTACHED_STATUS, ATTACH_TOOL], toolsets);
+  }
+
+  async attach(instanceId?: string): Promise<Record<string, unknown>> {
+    const next = this.launch(instanceId);
+    let hello: LiveHello;
+    try {
+      hello = await next.ready;
+    } catch (error) {
+      next.close();
+      if (error instanceof WorkerError && instanceId === undefined) this.refusal = error;
+      throw error;
+    }
+    const tools = await catalog(hello.tools, false);
+    if (!validLiveCatalog(tools.map((tool) => tool.name))) {
+      next.close();
+      throw new WorkerError("INVALID_CATALOG", "Expected a known live editor catalog");
+    }
+    this.connection?.close();
+    this.connection = next;
+    this.refusal = undefined;
+    this.catalog = liveCatalog([...tools, ATTACH_TOOL], this.toolsets);
+    await this.changed();
+    return {
+      instance_id: hello.instanceId,
+      mode: hello.mode,
+      protocol: hello.protocol,
+      build: hello.build,
+    };
+  }
+
+  async request(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+    if (method === "live.attach") return this.attach(String(params["instance_id"]));
+    if (this.connection) return this.connection.request(method, params);
+    const unattached = this.unattached();
+    if (method === "live.status") return { attached: false, ...unattached };
+    throw new WorkerError("LIVE_UNAVAILABLE", "No editor is attached; use live.attach", {
+      ...unattached,
+      outcome_unknown: false,
+    });
+  }
+
+  private unattached(): { cause: unknown; instances: unknown } {
+    const details = this.refusal?.details ?? {};
+    return { cause: details["cause"] ?? "no_instance", instances: details["instances"] ?? [] };
+  }
+
+  close(): void {
+    this.connection?.close();
+  }
+}
+
+/** The part of a live connection the discover session uses. */
+export interface LiveConnectionLike {
+  readonly ready: Promise<LiveHello>;
+  request(method: string, params?: Record<string, unknown>): Promise<unknown>;
+  close(): void;
+}
+
+/** Serve --live-discover: attach to the one listening editor, or wait for live.attach.
+ *
+ * Args:
+ *   launch: Starts the native connector, for one chosen instance or to find the only one.
+ *   strict: Refuse results outside their output schema (tests).
+ *   toolsets: Toolsets listed besides core; "all" lists every live tool.
+ * Returns:
+ *   An MCP server that announces its new catalog after each attach.
+ */
+export async function createDiscoverServer(
+  launch: (instanceId?: string) => LiveConnectionLike,
+  strict = false,
+  toolsets: string[] = ["all"],
+): Promise<Server> {
+  let server: Server | undefined;
+  const changed = async () => {
+    await server?.sendToolListChanged().catch(() => undefined);
+  };
+  const session = new DiscoverSession(launch, changed, toolsets);
+  try {
+    await session.attach();
+  } catch (error) {
+    if (!(error instanceof WorkerError) || error.code !== "LIVE_UNAVAILABLE") throw error;
+  }
+  server = serverWithTools(session, async () => session.catalog, {
+    live: true,
+    strict,
+    listChanged: true,
+  });
+  return server;
 }
 
 interface Compiled {
@@ -223,12 +362,19 @@ interface Compiled {
 }
 
 interface Catalog {
-  tools: Tool[];
+  /** Which tools the session lists and may call. */
+  toolsets: ToolsetState;
+  /** The detached session's toolsets, which its toolset tools switch; none in live mode. */
   state: ToolsetState | undefined;
   validators: Map<string, Compiled>;
 }
 
-function compile(tools: Tool[], state?: ToolsetState): Catalog {
+/** A live catalog: the whole catalog is validated, the selected toolsets are listed. */
+function liveCatalog(tools: Tool[], toolsets: string[]): Catalog {
+  return compile(tools, liveToolsetState(tools, toolsets), true);
+}
+
+function compile(tools: Tool[], toolsets: ToolsetState, live: boolean): Catalog {
   const validators = new Map(
     tools.map((tool) => [
       tool.name,
@@ -241,7 +387,7 @@ function compile(tools: Tool[], state?: ToolsetState): Catalog {
       },
     ]),
   );
-  return { tools, state, validators };
+  return { toolsets, state: live ? undefined : toolsets, validators };
 }
 
 function catalogFailure(error: unknown): WorkerError {
@@ -282,6 +428,8 @@ async function toolsetCall(
 interface Mode {
   live: boolean;
   strict: boolean;
+  /** Announce catalog changes (the detached toolsets and --live-discover attach). */
+  listChanged?: boolean;
 }
 
 /** A listed tool: no output schema, which the adapter keeps for its own result checks. */
@@ -316,23 +464,23 @@ function serverWithTools(worker: NativeApi, load: () => Promise<Catalog>, mode: 
   const { live, strict } = mode;
   const server = new Server(
     { name: "groundzero", version: "0.1.0" },
-    { capabilities: { tools: live ? {} : { listChanged: true } } },
+    { capabilities: { tools: live && !mode.listChanged ? {} : { listChanged: true } } },
   );
   server.onclose = () => worker.close();
   const ledger = new JobLedger();
   server.setRequestHandler("tools/list", async () => {
-    const { tools, state } = await listedCatalog(load);
-    return { tools: (state ? state.visible() : tools).map(listed) };
+    const { toolsets, state } = await listedCatalog(load);
+    return { tools: (state ? state.visible() : toolsets.enabledTools()).map(listed) };
   });
   server.setRequestHandler("tools/call", async (request, context) => {
     let result: CallToolResult;
     try {
       boundedResult({ content: [] }, context.mcpReq.id);
-      const { state, validators } = await load();
+      const { toolsets, state, validators } = await load();
       const name = request.params.name;
       const compiled = validators.get(name);
       if (!compiled) throw new WorkerError("UNKNOWN_TOOL", `Unknown tool: ${name}`);
-      state?.requireEnabled(name);
+      toolsets.requireEnabled(name);
       const args = await validArguments(compiled.input, request.params.arguments ?? {});
       const call = { state, worker, ledger, name, args, signal: context.mcpReq.signal };
       result = await conformingResult(
@@ -377,7 +525,8 @@ function sessionResult(state: ToolsetState | undefined, name: string, value: unk
 
 // A native call whose job records go to the session ledger. A cancelled MCP request is
 // abandoned, never cancelled natively: a job it started is recorded as such. After the
-// worker is lost, job.status and job.list answer from the ledger.
+// worker is lost, job.status and job.list answer from the ledger, which forgets the jobs
+// job.discard released.
 async function ledgerRequest(
   worker: NativeApi,
   ledger: JobLedger,
@@ -387,7 +536,8 @@ async function ledgerRequest(
 ): Promise<unknown> {
   try {
     const value = await worker.request(name, args);
-    ledger.observe(value, signal.aborted);
+    if (name === "job.discard") ledger.forget(String(args["job_id"]));
+    else ledger.observe(value, signal.aborted);
     return name === "job.list" ? ledger.annotate(value) : value;
   } catch (error) {
     const answer = ledgerAnswer(worker, ledger, name, args, error);

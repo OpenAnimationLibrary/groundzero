@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
-import { LIVE_TOOL_NAMES } from "#mcp/live-protocol";
+import { LIVE_CORE_TOOLS } from "#mcp/live-protocol";
 
 type Profile = "modern" | "legacy";
 const fixture = fileURLToPath(new URL("../fixtures/live-server.mjs", import.meta.url));
@@ -78,7 +78,7 @@ async function exercise(slot: ReturnType<typeof clientSlot>) {
     (await slot.client.listTools(undefined, { timeout: 3000 })).tools
       .map((tool) => tool.name)
       .sort(),
-  ).toEqual([...LIVE_TOOL_NAMES].sort());
+  ).toEqual([...LIVE_CORE_TOOLS].sort());
   const response = await slot.client.callTool(
     { name: "live.status", arguments: {} },
     {

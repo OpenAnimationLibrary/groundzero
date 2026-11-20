@@ -11,11 +11,32 @@
 #include <vector>
 
 class TStageObject;
+class TXshLevel;
 class ToonzScene;
 
 namespace GroundzeroAutomation {
 class Context;
 struct Document;
+
+// How the rig checks name stage objects and levels in results and refusals:
+// a detached document's handles, or the live service's.
+class AutomationNames {
+public:
+  virtual ~AutomationNames()                   = default;
+  virtual QString object(TStageObject* object) = 0;
+  virtual QString level(TXshLevel* level)      = 0;
+};
+
+// The handles of one detached document.
+class DocumentNames final : public AutomationNames {
+public:
+  explicit DocumentNames(Document& document) : m_document(document) {}
+  QString object(TStageObject* object) override;
+  QString level(TXshLevel* level) override;
+
+private:
+  Document& m_document;
+};
 
 // Return strict descriptors for rig inspection, handles, pivots and layers.
 QJsonArray rigOperations();
@@ -48,7 +69,8 @@ void validateAutomationStageParent(ToonzScene& scene, TStageObject& object,
 // Resolve the parent handle object.parent keeps or sets for a new parent.
 //
 // Args:
-//   document: Owner of both objects.
+//   scene: Owner of both objects.
+//   names: Names the levels a refusal lists.
 //   object: The reparented child.
 //   parent: Its prospective parent.
 //   requested: Optional parent_handle record; undefined keeps the current
@@ -57,9 +79,62 @@ void validateAutomationStageParent(ToonzScene& scene, TStageObject& object,
 //   A native handle string valid on the prospective parent.
 // Throws:
 //   Error: A hook on a non-column parent or a hook missing from its levels.
-std::string automationParentHandle(Document& document, TStageObject& object,
-                                   TStageObject& parent,
+std::string automationParentHandle(ToonzScene& scene, AutomationNames& names,
+                                   TStageObject& object, TStageObject& parent,
                                    const QJsonValue& requested);
+
+// object.handles.set before the change: its checks and decision.
+struct AutomationHandlesPlan final {
+  std::string own;
+  std::string parent;
+  bool ownChanged    = false;
+  bool parentChanged = false;
+  TPointD center;
+  TPointD offset;
+  std::vector<int> frames;
+  std::vector<TAffine> before;
+};
+
+// Check object.handles.set on an object and decide what changes; changes
+// nothing. Throws as the detached tool does.
+AutomationHandlesPlan automationPlanHandles(ToonzScene& scene,
+                                            AutomationNames& names,
+                                            TStageObject& object,
+                                            const QJsonObject& params);
+
+// object.handles.set's result fields after the planned change, without
+// object_id.
+QJsonObject automationHandlesResult(ToonzScene& scene, TStageObject& object,
+                                    const AutomationHandlesPlan& plan);
+
+// object.pivot.set before the change: the requested center after the native
+// file round trip, the current pivot and the policy.
+struct AutomationPivotPlan final {
+  TPointD center;
+  TPointD currentCenter;
+  TPointD currentOffset;
+  double error       = 0;
+  bool preserveWorld = false;
+  int frame          = 0;
+  bool changed       = false;
+  std::vector<int> frames;
+  std::vector<TAffine> before;
+};
+
+// Check object.pivot.set on an object and decide what changes; changes
+// nothing. `scratch` is a private directory for the round trip files.
+AutomationPivotPlan automationPlanPivot(ToonzScene& scene, TStageObject& object,
+                                        const QJsonObject& params,
+                                        const QString& scratch);
+
+// Move the pivot as planned and store the native round trip of the result.
+void automationApplyPivot(ToonzScene& scene, TStageObject& object,
+                          const AutomationPivotPlan& plan,
+                          const QString& scratch);
+
+// object.pivot.set's result fields after the change, without object_id.
+QJsonObject automationPivotResult(ToonzScene& scene, TStageObject& object,
+                                  const AutomationPivotPlan& plan);
 
 // Input schema of a peg_hole or hook handle record.
 QJsonObject automationHandleInputSchema();

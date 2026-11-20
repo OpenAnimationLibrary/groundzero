@@ -14,17 +14,23 @@ import traceback
 from pathlib import Path
 from typing import Any
 
+from mcp_live_sheet_oracle import SHEET_TOOLS, verify_fixture
+from mcp_png import write_fixture
 from run_harness_tests import annotation
 from run_native_ui_test import isolated_fixture, run_captured_process
 
 
-def stage_fixture(arguments: argparse.Namespace, directory: Path, session: Path) -> Path:
+def stage_fixture(
+    arguments: argparse.Namespace, directory: Path, session: Path, root: Path
+) -> Path:
     """Prepare fixed test paths inside an admitted disposable native profile.
 
     Args:
         arguments: Explicit native application, Node, adapter, and SDK fixture paths.
         directory: Isolated native UI profile owned by this runner.
         session: A new grant path inside a private temporary directory.
+        root: The one folder the editor grants to the live file tools, with a two-frame
+            8-bit PNG sequence under src/ for the live import.
 
     Returns:
         The directory holding the fixture configuration and retained evidence.
@@ -36,7 +42,11 @@ def stage_fixture(arguments: argparse.Namespace, directory: Path, session: Path)
         "client": str(arguments.client),
         "adapter": str(arguments.adapter),
         "session": str(session),
+        "root": str(root),
     }
+    (root / "src").mkdir()
+    for frame in (1, 2):
+        write_fixture(root / "src" / f"seq.{frame:04d}.png", size=8)
     (fixture / "config.json").write_text(json.dumps(settings) + "\n", encoding="utf-8")
     return fixture
 
@@ -134,7 +144,9 @@ def validate_evidence(fixture: Path, report: dict[str, Any], executable: Path) -
         raise AssertionError("Live SDK and independent native observations must both pass")
     report["build_digest"] = validate_build(fixture, sdk, executable)
     validate_clients(sdk)
+    validate_catalog(sdk)
     validate_phases(native)
+    validate_handoff(sdk, native)
     if native.get("sdk_exit_code") != 0 or native.get("sdk_exit_status") != "normal":
         raise AssertionError("The SDK fixture did not exit normally")
     if native.get("service_running") is not False:
@@ -145,34 +157,114 @@ def validate_evidence(fixture: Path, report: dict[str, Any], executable: Path) -
     report["native_phases"] = native["phases"]
 
 
+# The live core's own tools: reads, receipts, history and session steps.
+CORE_TOOLS = {
+    "live.capabilities",
+    "live.status",
+    "live.inspect",
+    "live.receipt",
+    "live.history.undo",
+    "live.history.redo",
+    "live.session.get",
+    "live.session.set",
+}
+FX_TOOLS: tuple[str, ...] = (
+    "live.fx.parameter.set",
+    "live.fx.parameter.set_key",
+    "live.fx.connect",
+    "live.fx.disconnect",
+    "live.fx.terminal.set",
+    "live.fx.create",
+    "live.fx.delete",
+    "live.fx.output.select",
+    "live.fx.link.remove",
+)
+INTAKE_TOOLS: tuple[str, ...] = ("live.level.settings.set", "live.intake.import")
+# Advertised edits with no oracle case that compares the live tool, the editor's own command and
+# the detached tool by saved scene, each with its reason.
+BY_HAND_EXCEPTIONS: dict[str, str] = {
+    # The stage tree's next group id is a native counter that no undo and no new scene rewinds,
+    # so the editor's Group run after the live one saves the next id. The oracle compares the
+    # live and detached scenes; tests/mcp_live_objects_test.cpp (oneEntryAndThreeWays, case
+    # objects-group) compares the live and editor group stacks relative to their first id.
+    "live.object.group": "native group id counter; routes compared by relative group stacks",
+}
+# The document tools an editor lists with a granted folder (R-F1), as the journey's editor
+# does: an open, a save and a digest add no undo entry (R-O6), so there is nothing to undo.
+DOCUMENT_TOOLS = {"live.document.open", "live.document.save", "live.document.hash"}
+
+
+def require_by_hand_cases(tools: tuple[str, ...], cases: list[dict[str, Any]]) -> dict[str, int]:
+    """Require, for every live edit, a case whose live, editor and detached scenes are equal.
+
+    Args:
+        tools: The advertised live edits of one oracle.
+        cases: The oracle's results: the detached tool name and one digest per route.
+
+    Returns:
+        The number of such three-way cases per tool.
+    """
+    counts = dict.fromkeys(tools, 0)
+    for case in cases:
+        digests = case.get("digests", {})
+        tool = f"live.{case.get('tool')}"
+        if tool in counts and set(digests) == {"live", "editor", "detached"}:
+            counts[tool] += len(set(digests.values())) == 1
+    missing = sorted(tool for tool in tools if not counts[tool] and tool not in BY_HAND_EXCEPTIONS)
+    if missing:
+        raise AssertionError(f"No live, by-hand and detached case for {missing}")
+    stale = sorted(tool for tool in tools if counts[tool] and tool in BY_HAND_EXCEPTIONS)
+    if stale:
+        raise AssertionError(f"Listed as a by-hand exception but proven: {stale}")
+    return counts
+
+
 def validate_clients(sdk: dict[str, Any]) -> None:
-    """Require actual client closure and both Stop/shutdown lifecycle observations.
+    """Require actual client closure and the lifecycle and ownership observations.
 
     Args:
         sdk: Evidence written by the official SDK journey process.
     """
-    if sdk.get("clients") != 4 or sdk.get("clients_closed") != 4:
-        raise AssertionError("All four sequential SDK clients must close their transports")
+    if sdk.get("clients") != 6 or sdk.get("clients_closed") != 6:
+        raise AssertionError("All six sequential SDK clients must close their transports")
     if sdk.get("concurrent_clients") != 2:
         raise AssertionError("The live service must be exercised by two concurrent SDK clients")
     for key in (
         "active_shutdown_observed",
         "stop_during_commit_observed",
         "concurrent_connections_observed",
+        "queued_beside_person_observed",
     ):
         if sdk.get(key) is not True:
             raise AssertionError(f"The SDK journey did not observe {key}")
-    tools = {call["tool"] for call in sdk["calls"]}
+    if not sdk.get("core_toolset_refusals"):
+        raise AssertionError("No --toolsets core client was refused the tools outside core")
+
+
+def validate_catalog(sdk: dict[str, Any]) -> None:
+    """Require the advertised catalog to be exactly the qualified edits, each one exercised.
+
+    Args:
+        sdk: Evidence written by the official SDK journey process.
+    """
     expected = {
-        "live.capabilities",
-        "live.status",
-        "live.inspect",
-        "live.receipt",
-        "live.stage.set_key_value",
-        "live.fx.set_scalar_value",
+        *CORE_TOOLS,
+        *FX_TOOLS,
+        *SHEET_TOOLS,
+        *INTAKE_TOOLS,
+        *DOCUMENT_TOOLS,
     }
-    if tools != expected:
-        raise AssertionError("The SDK journey must exercise the exact six-tool catalog")
+    if set(sdk.get("catalog", [])) != expected:
+        raise AssertionError("The editor must advertise the exact live catalog")
+    succeeded = {call["tool"] for call in sdk["calls"] if "error" not in call["result"]}
+    if succeeded - {"live.attach"} != expected:
+        raise AssertionError("The SDK journey must exercise the exact live catalog")
+    # W4 exit: every advertised domain edit is applied, then undone and redone by the agent
+    # with the document compared before and after.
+    unproven = expected - CORE_TOOLS - DOCUMENT_TOOLS
+    unproven -= set(sdk.get("round_trips", []))
+    if unproven:
+        raise AssertionError(f"No agent undo and redo round trip for {sorted(unproven)}")
 
 
 def validate_phases(native: dict[str, Any]) -> None:
@@ -187,8 +279,11 @@ def validate_phases(native: dict[str, Any]) -> None:
         "human-redo",
         "human-stage-edit",
         "history-reset",
+        "history-trim",
+        "person-frame",
         "peg-reinsert",
         "fx-reinsert",
+        "fx-output-and-linked-pair",
         "fx-suppressed-edit",
         "fx-parameter-replace",
         "camera-size-edit",
@@ -203,6 +298,7 @@ def validate_phases(native: dict[str, Any]) -> None:
         "admission-timeout",
         "stop",
         "restart",
+        "restart-discover",
         "arm-stop-on-history",
         "shutdown",
         "camera-lock",
@@ -217,11 +313,39 @@ def validate_phases(native: dict[str, Any]) -> None:
         "gesture-end",
         "save-begin",
         "save-end",
+        "handoff-open",
+        "handoff-artist-edit",
+        "handoff-reinspect",
     }
     if not expected.issubset(phases):
         raise AssertionError(f"Missing native journey phases: {sorted(expected - phases)}")
+    if native.get("panel") is not True:
+        raise AssertionError("The Live Automation panel run did not pass")
     if native.get("stop_during_history") is not True:
         raise AssertionError("Native Stop was not observed inside a committing history callback")
+
+
+def validate_handoff(sdk: dict[str, Any], native: dict[str, Any]) -> None:
+    """Require the J16 handoff in both records: the editor held the package the agent built.
+
+    Args:
+        sdk: Evidence written by the official SDK journey process.
+        native: Independent native controller observations from the same GUI process.
+    """
+    handoff = sdk.get("handoff")
+    if not isinstance(handoff, dict) or len(str(handoff.get("package_sha256"))) != 64:
+        raise AssertionError("The SDK journey recorded no handoff package")
+    if not {"scene.create", "animation.set_keys", "scene.save_copy"} <= set(handoff["detached"]):
+        raise AssertionError("The handoff package was not built and saved by the detached server")
+    seen = {entry["phase"]: entry["handoff"] for entry in native["phases"] if "handoff" in entry}
+    opened = seen.get("handoff-open", {})
+    if opened.get("scene_sha256") != handoff["package_sha256"] or opened.get("dirty") is not False:
+        raise AssertionError("The editor did not hold the unchanged handoff package after the open")
+    final = seen.get("handoff-reinspect", {})
+    if final.get("camera_x_keys") != handoff["final_keys"]:
+        raise AssertionError("The editor does not hold the agent's edit made after the person's")
+    if final.get("scene_sha256") != handoff.get("saved_sha256") or final.get("dirty") is not False:
+        raise AssertionError("The editor does not hold the scene file the live save wrote")
 
 
 def confirm_process_group_exit(state: dict[str, Any]) -> None:
@@ -244,20 +368,44 @@ def confirm_process_group_exit(state: dict[str, Any]) -> None:
     raise AssertionError("The native parent exited but its original process group remains")
 
 
-def qualify(arguments: argparse.Namespace, report: dict[str, Any], session: Path) -> None:
+def sheet_oracle(executable: Path, fixture: Path) -> dict[str, Any]:
+    """Compare the live sheet's three-way cases the fixture wrote, whatever else failed.
+
+    Args:
+        executable: The application whose worker applies the detached tools.
+        fixture: The retained live fixture folder.
+
+    Returns:
+        {"status": "passed", "cases": [...]} or {"status": "failed", "error": ...}.
+    """
+    try:
+        with tempfile.TemporaryDirectory(
+            prefix="gzs-", dir=None if os.name == "nt" else "/tmp"
+        ) as work:
+            # The worker compares canonical paths: /tmp is a link on macOS.
+            cases = verify_fixture(executable, fixture, Path(work).resolve())
+            return {"status": "passed", "cases": cases}
+    except (AssertionError, OSError, RuntimeError, ValueError) as error:
+        return {"status": "failed", "error": str(error)}
+
+
+def qualify(
+    arguments: argparse.Namespace, report: dict[str, Any], session: Path, root: Path
+) -> None:
     """Run the fixed asynchronous native suite and retain evidence after cleanup.
 
     Args:
         arguments: Parsed paths for the real application and official SDK fixture.
         report: Runner result, updated only from observed process evidence.
         session: A new private grant path outside retained evidence.
+        root: A new private folder the editor grants to the live file tools.
     """
     state: dict[str, Any] = {"safe_to_release": True}
     with isolated_fixture(arguments.stuff, arguments.executable, arguments.windows_mesa, state) as (
         directory,
         environment,
     ):
-        fixture = stage_fixture(arguments, directory, session)
+        fixture = stage_fixture(arguments, directory, session, root)
         environment["GROUNDZERO_NATIVE_UI_SUITE"] = "mcp-live"
         try:
             result = run_captured_process(
@@ -268,8 +416,16 @@ def qualify(arguments: argparse.Namespace, report: dict[str, Any], session: Path
                 runtime_state=state,
             )
             report["native_exit_code"] = result.returncode
+            # The three-way cases stand on their own: they are compared even when a later,
+            # unrelated native test fails, and the report keeps both outcomes.
+            report["sheet_oracle"] = sheet_oracle(arguments.executable, fixture)
             if result.returncode != 0:
                 raise AssertionError("Live GUI qualification failed; inspect native-output.txt")
+            if report["sheet_oracle"]["status"] != "passed":
+                raise AssertionError(f"Live sheet oracle failed: {report['sheet_oracle']}")
+            report["by_hand_cases"] = require_by_hand_cases(
+                (*SHEET_TOOLS, *INTAKE_TOOLS), report["sheet_oracle"]["cases"]
+            )
             confirm_process_group_exit(state)
             validate_evidence(fixture, report, arguments.executable)
         finally:
@@ -317,10 +473,13 @@ def main() -> int:
         return 1
     report: dict[str, Any] = {"status": "failed", "profile": "normal-app-live-mcp"}
     try:
-        with tempfile.TemporaryDirectory(
-            prefix="gzl-", dir=None if os.name == "nt" else "/tmp"
-        ) as grant:
-            qualify(arguments, report, Path(grant).resolve() / "session.json")
+        parent = None if os.name == "nt" else "/tmp"
+        with (
+            tempfile.TemporaryDirectory(prefix="gzl-", dir=parent) as grant,
+            tempfile.TemporaryDirectory(prefix="gzr-", dir=parent) as root,
+        ):
+            session = Path(grant).resolve() / "session.json"
+            qualify(arguments, report, session, Path(root).resolve())
     except (AssertionError, KeyError, OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
         report["error"] = traceback.format_exc()
         annotation("Live MCP GUI qualification failed", report["error"])

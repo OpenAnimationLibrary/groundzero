@@ -27,6 +27,7 @@ class TXshLevel;
 namespace GroundzeroAutomation {
 
 struct ReadOnlyScene;
+class FxGraphJournal;
 class JobRegistry;
 class Journal;
 struct SceneHostRegistry;
@@ -116,6 +117,9 @@ struct Document final {
   QString sourceScene;
   // Selection handles issued for this document's drawings.
   std::shared_ptr<SelectionRegistry> selections;
+  // The FX graph journal: snapshots after each write, the creation order of
+  // effects and the handles of schematic and linked groups.
+  std::shared_ptr<FxGraphJournal> fxJournal;
   // Region handles issued for this document's vector drawings.
   std::shared_ptr<RegionHandleRegistry> regionHandles;
 
@@ -191,6 +195,12 @@ public:
   // Wall-clock budget of one render job; past it the job ends as
   // deadline_exceeded with no artifacts.
   int renderDeadlineMs = 600000;
+  // Whether a render is refused when the workspace volume lacks free space
+  // for it; a test flag turns the check off to reach a disk that fills
+  // mid-render.
+  bool renderFreeSpaceChecked = true;
+  // Bytes the render lane may reserve in this worker; a test flag lowers it.
+  qint64 renderStorageBudget = 4LL * 1024 * 1024 * 1024;
   // Set once from validated startup configuration, keyed by shared root role.
   QMap<QString, SharedRootGrant> sharedRoots;
   // Set once from validated startup configuration, keyed by output root name.

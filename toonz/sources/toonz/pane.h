@@ -382,6 +382,8 @@ public:
   virtual void initialize(TPanel *panel) = 0;
   virtual TPanel *createPanel(QWidget *parent);
   static TPanel *createPanel(QWidget *parent, const QString &panelType);
+  //! Whether a factory is registered for this panel type.
+  static bool hasFactory(const QString& panelType);
 
 private:
   static QMap<QString, TPanelFactory *> &tableInstance();

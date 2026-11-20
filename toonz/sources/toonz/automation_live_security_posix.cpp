@@ -20,8 +20,10 @@
 #include <vector>
 
 #ifdef Q_OS_MACOS
+#include <libproc.h>
 #include <sys/acl.h>
 #include <sys/mount.h>
+#include <sys/un.h>
 #elif defined(Q_OS_LINUX)
 #include <linux/magic.h>
 #include <sys/vfs.h>
@@ -276,6 +278,16 @@ class PosixFiles final : public PrivateFiles {
     writeBytes(m_grant.get(), bytes);
   }
 
+  void rewrite(const QByteArray& bytes) override {
+    if (!m_create || m_grant.get() < 0 || !m_ownedGrant)
+      denied("Only a published live grant can be rewritten.");
+    requireFile(status(m_grant.get()));
+    if (::ftruncate(m_grant.get(), 0) != 0 ||
+        ::lseek(m_grant.get(), 0, SEEK_SET) != 0)
+      denied("Cannot rewrite the private live grant.");
+    writeBytes(m_grant.get(), bytes);
+  }
+
   qintptr listenDescriptor(const QString& endpoint) override {
     if (!m_create || m_listener.get() >= 0)
       denied("The live listener already exists.");
@@ -434,6 +446,67 @@ void verifyPeer(qintptr descriptor, bool client) {
   if (descriptor < 0 || descriptor > INT_MAX)
     denied("The local peer handle is invalid.");
   requirePeerUid(int(descriptor));
+}
+
+#ifdef Q_OS_MACOS
+qint64 peerProcessId(qintptr descriptor) {
+  pid_t pid        = 0;
+  socklen_t length = sizeof(pid);
+  const int socket = int(descriptor);
+  const bool resolved =
+      descriptor >= 0 && descriptor <= INT_MAX &&
+      ::getsockopt(socket, SOL_LOCAL, LOCAL_PEERPID, &pid, &length) == 0;
+  return resolved ? qint64(pid) : 0;
+}
+
+QString processName(qint64 pid, qint64& parent) {
+  struct proc_bsdinfo info{};
+  if (::proc_pidinfo(pid_t(pid), PROC_PIDTBSDINFO, 0, &info, sizeof(info)) !=
+      int(sizeof(info)))
+    return {};
+  parent = qint64(info.pbi_ppid);
+  return QString::fromLocal8Bit(info.pbi_comm).left(32);
+}
+#elif defined(Q_OS_LINUX)
+qint64 peerProcessId(qintptr descriptor) {
+  struct ucred credentials{};
+  socklen_t length = sizeof(credentials);
+  if (descriptor < 0 || descriptor > INT_MAX ||
+      ::getsockopt(int(descriptor), SOL_SOCKET, SO_PEERCRED, &credentials,
+                   &length) != 0)
+    return 0;
+  return qint64(credentials.pid);
+}
+
+QString processName(qint64 pid, qint64& parent) {
+  QFile stat(QString("/proc/%1/stat").arg(pid));
+  if (!stat.open(QIODevice::ReadOnly)) return {};
+  const QString line = QString::fromLocal8Bit(stat.read(1024));
+  const int open = line.indexOf('('), close = line.lastIndexOf(')');
+  if (open < 0 || close < open) return {};
+  const QStringList rest = line.mid(close + 2).split(' ');
+  parent                 = rest.size() > 1 ? rest.at(1).toLongLong() : 0;
+  return line.mid(open + 1, close - open - 1).left(32);
+}
+#else
+qint64 peerProcessId(qintptr) { return 0; }
+
+QString processName(qint64, qint64& parent) {
+  parent = 0;
+  return {};
+}
+#endif
+
+QString processChain(qint64 pid) {
+  QStringList names;
+  for (int depth = 0; depth < 3 && pid > 1; ++depth) {
+    qint64 parent      = 0;
+    const QString name = processName(pid, parent);
+    if (name.isEmpty()) break;
+    names.append(name);
+    pid = parent;
+  }
+  return names.join(" < ");
 }
 
 void closeAccepted(qintptr descriptor) noexcept {

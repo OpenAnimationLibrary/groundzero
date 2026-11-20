@@ -3,7 +3,10 @@
 #include "automation_live_state.h"
 
 #include <QCoreApplication>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QList>
+#include <QPair>
 
 #include <chrono>
 #include <functional>
@@ -39,16 +42,12 @@ QString operationId(int value) {
 
 QJsonObject write(int value) {
   return {{"id", "request"},
-          {"method", "live.stage.set_key_value"},
+          {"method", "live.history.undo"},
           {"params", QJsonObject{{"instance_id", instance},
                                  {"scene_epoch", "1"},
                                  {"operation_id", operationId(value)},
-                                 {"expected_fingerprint", QString(64, '0')},
-                                 {"object_id", "stage_fixture"},
-                                 {"channel", "x"},
-                                 {"frame", 0},
-                                 {"value", 1},
-                                 {"unit", "inch"}}}};
+                                 {"entry_id", operationId(0x100000 + value)},
+                                 {"history_token", QString(64, '0')}}}};
 }
 
 QJsonObject read(const QString& method, const QJsonObject& params = {}) {
@@ -89,7 +88,7 @@ void parserFailures() {
     expectError([&]() { parseMessage(input, maximumRequestBytes); },
                 "invalid_params");
   QByteArray deep("0");
-  for (int index = 0; index < 20; ++index) deep = "{\"x\":" + deep + "}";
+  for (int index = 0; index < 30; ++index) deep = "{\"x\":" + deep + "}";
   expectError([&]() { parseMessage(deep, maximumRequestBytes); },
               "invalid_params");
 }
@@ -126,7 +125,7 @@ void workerDuplicateKeys() {
 
 void liveIdentifiersAreWholeString() {
   const QJsonObject valid = write(3).value("params").toObject();
-  const QString method    = "live.stage.set_key_value";
+  const QString method    = "live.history.undo";
   validateParams(method, valid);
   for (const QString& field :
        {QString("instance_id"), QString("scene_epoch"), QString("operation_id"),
@@ -170,19 +169,25 @@ void schemas() {
   request.insert("extra", true);
   expectError([&]() { validateRequest(request); }, "invalid_params");
   QJsonObject params = write(2).value("params").toObject();
-  params.insert("unit", "degree");
-  expectError([&]() { validateParams("live.stage.set_key_value", params); },
-              "invalid_params");
-  params.insert("channel", "rotation");
-  validateParams("live.stage.set_key_value", params);
   params.insert("revision", "1");
-  expectError([&]() { validateParams("live.stage.set_key_value", params); },
+  expectError([&]() { validateParams("live.history.undo", params); },
               "invalid_params");
 }
 
 void plainSchemaRoots() {
   const QJsonArray tools = capabilities("edit").value("tools").toArray();
-  require(tools.size() == 6, "The live catalog has six tools");
+  QStringList names;
+  for (const QJsonValue& tool : tools)
+    names.append(tool.toObject().value("name").toString());
+  names.sort();
+  QStringList qualified = coreToolNames(false) + domainToolNames();
+  qualified.sort();
+  require(names == qualified && qualified.removeDuplicates() == 0,
+          "The live catalog is not the qualified tool set");
+  // The hello that lists the catalog passes the frame parser's own limits.
+  const QJsonObject hello{{"tools", operations(true)}};
+  parseMessage(QJsonDocument(hello).toJson(QJsonDocument::Compact),
+               maximumResponseBytes);
   for (const QJsonValue& tool : tools) {
     const QJsonObject schema = tool.toObject().value("inputSchema").toObject();
     require(schema.value("type") == "object",
@@ -193,23 +198,193 @@ void plainSchemaRoots() {
   }
 }
 
+// Nested session arguments go through the worker's full validator: arrays,
+// booleans and objects are checked, unknown nested fields refused.
+void sessionSchemas() {
+  const QJsonObject valid{
+      {"instance_id", "00000000-0000-4000-8000-000000000001"},
+      {"scene_epoch", "1"},
+      {"operation_id", "00000000-0000-4000-8000-000000000002"},
+      {"expected_session_token", QString(64, 'a')},
+      {"selection",
+       QJsonObject{{"kind", "cells"},
+                   {"column_ids", QJsonArray{"c1"}},
+                   {"rows", QJsonObject{{"first", 0}, {"last", 2}}}}},
+      {"onion_skin", QJsonObject{{"enabled", true}}}};
+  validateParams("live.session.set", valid);
+  QJsonObject params = valid;
+  params.insert("onion_skin", QJsonObject{{"enabled", "yes"}});
+  expectError([&]() { validateParams("live.session.set", params); },
+              "invalid_params");
+  params = valid;
+  params.insert("selection", QJsonObject{{"kind", "cells"}, {"extra", 1}});
+  expectError([&]() { validateParams("live.session.set", params); },
+              "invalid_params");
+  params = valid;
+  QJsonArray many;
+  for (int index = 0; index < 65; ++index) many.append("c");
+  params.insert("selection",
+                QJsonObject{{"kind", "columns"}, {"column_ids", many}});
+  expectError([&]() { validateParams("live.session.set", params); },
+              "invalid_params");
+  require(isWrite("live.session.set") && !isWrite("live.session.get") &&
+              isWrite("live.history.undo") && isWrite("live.history.redo"),
+          "The live write set is wrong");
+}
+
+// R-F1: live.document.save is in the catalog only when a folder is granted,
+// and a session without one refuses it before admission.
+void documentToolNeedsRoot() {
+  const auto names = [](const QJsonObject& catalog) {
+    QStringList result;
+    for (const QJsonValue& tool : catalog.value("tools").toArray())
+      result.append(tool.toObject().value("name").toString());
+    return result;
+  };
+  require(
+      names(capabilities("edit", true)).contains("live.document.save") &&
+          !names(capabilities("edit", false)).contains("live.document.save"),
+      "live.document.save is not gated on a granted folder");
+  require(isFileTool("live.document.save") && isWrite("live.document.save"),
+          "live.document.save is not a writing file tool");
+  const QJsonObject request{
+      {"id", "save"},
+      {"method", "live.document.save"},
+      {"params",
+       QJsonObject{{"instance_id", instance},
+                   {"scene_epoch", "1"},
+                   {"operation_id", "00000000-0000-4000-8000-000000000031"},
+                   {"expected_fingerprint", QString(64, 'a')},
+                   {"mode", "scene_only"}}}};
+  SharedState rootless(instance, "edit", false);
+  expectError([&]() { rootless.admit("client-a", request, true); },
+              "invalid_params");
+  SharedState rooted(instance, "edit", true);
+  require(rooted.admit("client-a", request, true).ticket != nullptr,
+          "live.document.save was not admitted with a granted folder");
+}
+
+// LI1: live.level.settings.set takes level.settings.set's settings object,
+// a coupling choice and nothing else; it is a write in every catalog.
+void levelSettingsSchemas() {
+  QJsonObject params{{"instance_id", instance},
+                     {"scene_epoch", "1"},
+                     {"operation_id", "00000000-0000-4000-8000-000000000041"},
+                     {"expected_fingerprint", QString(64, 'a')},
+                     {"level_id", "00000000-0000-4000-8000-0000000000aa"},
+                     {"settings", QJsonObject{{"premultiply", true}}},
+                     {"coupling", "clear_other"}};
+  validateParams("live.level.settings.set", params);
+  for (const QJsonObject& settings :
+       {QJsonObject{{"premultiply", 1}}, QJsonObject{{"dpi", 0}},
+        QJsonObject{{"subsampling", 1.5}}, QJsonObject{{"name", "x"}}}) {
+    QJsonObject wrong = params;
+    wrong.insert("settings", settings);
+    expectError([&]() { validateParams("live.level.settings.set", wrong); },
+                "invalid_params");
+  }
+  QJsonObject coupling = params;
+  coupling.insert("coupling", "both");
+  expectError([&]() { validateParams("live.level.settings.set", coupling); },
+              "invalid_params");
+  require(isWrite("live.level.settings.set") &&
+              !isFileTool("live.level.settings.set"),
+          "live.level.settings.set is not a write outside the file tools");
+}
+
+// LI2: live.intake.import is a file tool (only with a granted folder) whose
+// input narrows intake.import: PNG, one file name, refuse-only choices.
+void intakeImportSchemas() {
+  const auto names = [](const QJsonObject& catalog) {
+    QStringList result;
+    for (const QJsonValue& tool : catalog.value("tools").toArray())
+      result.append(tool.toObject().value("name").toString());
+    return result;
+  };
+  require(
+      names(capabilities("edit", true)).contains("live.intake.import") &&
+          !names(capabilities("edit", false)).contains("live.intake.import"),
+      "live.intake.import is not gated on a granted folder");
+  require(isFileTool("live.intake.import") && isWrite("live.intake.import"),
+          "live.intake.import is not a writing file tool");
+  const QJsonObject valid{
+      {"instance_id", instance},
+      {"scene_epoch", "1"},
+      {"operation_id", "00000000-0000-4000-8000-000000000051"},
+      {"expected_fingerprint", QString(64, 'a')},
+      {"root", "art"},
+      {"source_directory", "src"},
+      {"sequence_prefix", "seq"},
+      {"sequence_extension", "png"},
+      {"name", "seq"},
+      {"storage", "copy"},
+      {"on_existing", "refuse"},
+      {"dpi_policy", "source"},
+      {"exposure", "new_column"},
+      {"start_frame", 0}};
+  validateParams("live.intake.import", valid);
+  const QList<QPair<QString, QJsonValue>> wrong{
+      {"sequence_extension", "tif"},
+      {"on_existing", "reuse_identical"},
+      {"on_gap", "hold"},
+      {"file_names", QJsonArray{"a.png", "b.png"}},
+      {"start_frame", -1}};
+  for (const auto& field : wrong) {
+    QJsonObject params = valid;
+    params.insert(field.first, field.second);
+    expectError([&]() { validateParams("live.intake.import", params); },
+                "invalid_params");
+  }
+  QJsonObject rootless = valid;
+  rootless.remove("root");
+  expectError([&]() { validateParams("live.intake.import", rootless); },
+              "invalid_params");
+}
+
+// The live FX writes take the detached input without document_id and
+// expected_revision, plus the live write fields (R-T2); value is any JSON
+// value the handler checks against the parameter (AM-LF-2).
 void fxSchemas() {
   QJsonObject params = write(3).value("params").toObject();
-  for (const char* field : {"object_id", "channel", "frame"})
-    params.remove(field);
-  params.insert("fx_id", "fx_fixture");
-  params.insert("parameter", "value");
-  params.insert("unit", "fxLength_native");
-  params.insert("location", "default");
-  validateParams("live.fx.set_scalar_value", params);
-  params.insert("frame", 0);
-  expectError([&]() { validateParams("live.fx.set_scalar_value", params); },
+  for (const char* field : {"entry_id", "history_token"}) params.remove(field);
+  params.insert("expected_fingerprint", QString(64, '0'));
+  params.insert("fx_id", operationId(70));
+  params.insert("parameter", "color");
+  for (const QJsonValue& value : {QJsonValue(1.5), QJsonValue(true),
+                                  QJsonValue(QJsonArray{1, 2, 3, 4})}) {
+    params.insert("value", value);
+    validateParams("live.fx.parameter.set", params);
+  }
+  expectError([&]() { validateParams("live.fx.parameter.set_key", params); },
               "invalid_params");
-  params.insert("location", "existing_key");
-  validateParams("live.fx.set_scalar_value", params);
+  params.insert("frame", 4);
+  validateParams("live.fx.parameter.set_key", params);
+  params.insert("frame", 1000000);
+  expectError([&]() { validateParams("live.fx.parameter.set_key", params); },
+              "invalid_params");
   params.remove("frame");
-  expectError([&]() { validateParams("live.fx.set_scalar_value", params); },
+  params.insert("fx_id", "fx_fixture");
+  expectError([&]() { validateParams("live.fx.parameter.set", params); },
               "invalid_params");
+  QJsonObject terminal = params;
+  for (const char* field : {"parameter", "value"}) terminal.remove(field);
+  terminal.insert("fx_id", operationId(70));
+  terminal.insert("enabled", 1);
+  expectError([&]() { validateParams("live.fx.terminal.set", terminal); },
+              "invalid_params");
+  terminal.insert("enabled", false);
+  validateParams("live.fx.terminal.set", terminal);
+  QJsonObject created = terminal;
+  created.remove("fx_id");
+  created.remove("enabled");
+  created.insert("type", "STD blur");
+  expectError([&]() { validateParams("live.fx.create", created); },
+              "invalid_params");
+  created.insert("type", "STD_blurFx");
+  validateParams("live.fx.create", created);
+  require(isWrite("live.fx.delete") && isWrite("live.fx.link.remove") &&
+              !isWrite("live.fx.set_scalar_value"),
+          "The live FX writes are not the catalog's FX tools");
 }
 
 void sharedReplay() {
@@ -444,9 +619,28 @@ void authenticationVersionChecks() {
   }
 }
 
+// The standalone test program links no domain registry
+// (automation_live_domains.cpp needs the worker's catalogs): the descriptors
+// this file's schema tests name are the protocol's own, registered here.
+const QJsonArray& standaloneCatalog() {
+  static const QJsonArray catalog = []() {
+    QJsonArray tools = fxOperations();
+    for (const QJsonValue& tool : intakeOperations()) tools.append(tool);
+    return tools;
+  }();
+  return catalog;
+}
+
+const QJsonArray& standaloneFileCatalog() {
+  static const QJsonArray catalog = intakeFileOperations();
+  return catalog;
+}
+
 }  // namespace
 
 void runAutomationLiveProtocolTests() {
+  if (domainToolNames().isEmpty())
+    setDomainCatalog(&standaloneCatalog, &standaloneFileCatalog);
   const std::pair<const char*, void (*)()> cases[]{
       {"parser failures", parserFailures},
       {"worker duplicate keys", workerDuplicateKeys},
@@ -454,6 +648,10 @@ void runAutomationLiveProtocolTests() {
       {"parser bounds", parserBounds},
       {"stage schemas", schemas},
       {"FX schemas", fxSchemas},
+      {"Session schemas", sessionSchemas},
+      {"Level settings schemas", levelSettingsSchemas},
+      {"Intake import schemas", intakeImportSchemas},
+      {"Document tool needs a root", documentToolNeedsRoot},
       {"plain schema roots", plainSchemaRoots},
       {"shared replay", sharedReplay},
       {"queue deadline and disconnect", queueAndDeadline},

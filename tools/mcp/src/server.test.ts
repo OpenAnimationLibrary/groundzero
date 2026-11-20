@@ -86,7 +86,7 @@ async function session(strict = false) {
   const request = vi.fn(async (method: string, params: Record<string, unknown> = {}) => {
     if (method === "automation.capabilities") {
       return {
-        protocol_version: 4,
+        protocol_version: 5,
         tools: [
           { ...tool, ...declared, toolset: "core" },
           { ...describe, toolset: "core" },
@@ -210,7 +210,7 @@ test.each([
 ])("rejects a catalog whose output schema or declarations are malformed", async (fields) => {
   const tools = [{ ...tool, ...fields, toolset: "core" }];
   await expectUnusableCatalog(
-    { protocol_version: 4, tools, toolsets: core([tool.name]) },
+    { protocol_version: 5, tools, toolsets: core([tool.name]) },
     /^INVALID_CATALOG$/u,
   );
 });
@@ -220,7 +220,7 @@ test("reads every page of the native tool catalog", async () => {
   const request = vi.fn(async (_method: string, params: Record<string, unknown> = {}) => {
     const offset = params["offset"] ?? 0;
     return {
-      protocol_version: 4,
+      protocol_version: 5,
       tools: [{ ...(offset === 0 ? tool : second), ...declared }],
       next_offset: offset === 0 ? 1 : null,
       toolsets: [{ name: "core", description: "Core tools", tools: [tool.name, second.name] }],
@@ -237,7 +237,7 @@ test("reads every page of the native tool catalog", async () => {
 
 test("refuses a catalog page that never ends", async () => {
   const request = vi.fn(async () => ({
-    protocol_version: 4,
+    protocol_version: 5,
     tools: [{ ...tool, ...declared }],
     next_offset: 1,
     toolsets: [{ name: "core", description: "Core tools", tools: [tool.name] }],
@@ -288,16 +288,16 @@ const core = (names: string[]) => [{ name: "core", description: "Core tools", to
 test.each([
   { protocol_version: 1, tools: [{ ...tool, ...declared }], toolsets: core([tool.name]) },
   {
-    protocol_version: 4,
+    protocol_version: 5,
     tools: [
       { ...tool, ...declared },
       { ...tool, ...declared },
     ],
     toolsets: core([tool.name]),
   },
-  { protocol_version: 4, tools: [{ name: "missing-schema" }], toolsets: core(["missing-schema"]) },
+  { protocol_version: 5, tools: [{ name: "missing-schema" }], toolsets: core(["missing-schema"]) },
   {
-    protocol_version: 4,
+    protocol_version: 5,
     tools: Array.from({ length: 1025 }, (_, i) => ({ ...tool, ...declared, name: `tool.${i}` })),
     toolsets: core(Array.from({ length: 1025 }, (_, i) => `tool.${i}`)),
   },
@@ -305,13 +305,24 @@ test.each([
   await expectUnusableCatalog(catalog, /^(INCOMPATIBLE_WORKER|INVALID_CATALOG)$/u);
 });
 
+test.each([0, 2, 4, "3", null])(
+  "refuses native protocol version %s, older or newer, before exposing any tool",
+  async (version) => {
+    const catalog = { protocol_version: version, tools: [{ ...tool, ...declared }] };
+    await expectUnusableCatalog(
+      { ...catalog, toolsets: core([tool.name]) },
+      /^INCOMPATIBLE_WORKER$/u,
+    );
+  },
+);
+
 test("compiles and rejects invalid native schemas before accepting tool calls", async () => {
   const invalid = {
     ...tool,
     ...declared,
     inputSchema: { type: "object", properties: { name: { type: "not-a-schema-type" } } },
   };
-  const catalog = { protocol_version: 4, tools: [invalid], toolsets: core([tool.name]) };
+  const catalog = { protocol_version: 5, tools: [invalid], toolsets: core([tool.name]) };
   await expectUnusableCatalog(catalog, /^INVALID_CATALOG$/u);
 });
 
@@ -345,8 +356,7 @@ function liveCatalog() {
   return [
     "live.status",
     "live.inspect",
-    "live.stage.set_key_value",
-    "live.fx.set_scalar_value",
+    "live.animation.set_keys",
     "live.receipt",
     "live.capabilities",
   ].map((name) => ({
@@ -401,8 +411,8 @@ test.each(["inspect", "edit"] as const)(
     );
     expect(request).not.toHaveBeenCalled();
     const args = { operation_id: "shared-operation", expected_fingerprint: "a".repeat(64) };
-    await client.callTool({ name: "live.stage.set_key_value", arguments: args });
-    expect(request).toHaveBeenLastCalledWith("live.stage.set_key_value", args);
+    await client.callTool({ name: "live.animation.set_keys", arguments: args });
+    expect(request).toHaveBeenLastCalledWith("live.animation.set_keys", args);
     const rejected = await client.callTool({ name: "scene.create", arguments: {} });
     expect(rejected.isError).toBe(true);
     expect(request).toHaveBeenCalledTimes(1);
@@ -415,13 +425,14 @@ test("retains native live permission decisions", async () => {
   request.mockRejectedValueOnce(
     new WorkerError("permission_denied", "This session is inspect-only"),
   );
-  const denied = await client.callTool({ name: "live.stage.set_key_value", arguments: args });
+  const denied = await client.callTool({ name: "live.animation.set_keys", arguments: args });
   expect(denied.structuredContent).toMatchObject({ error: { code: "permission_denied" } });
 });
 
 test("rejects a live catalog that adds detached authority or omits an approved method", async () => {
   const entries = liveCatalog();
-  for (const tools of [entries.slice(1), [...entries.slice(1), tool]]) {
+  const repeated = [...entries, entries[0] ?? tool];
+  for (const tools of [entries.slice(1), [...entries.slice(1), tool], repeated]) {
     await expect(
       createLiveServer(
         { request: async () => ({}), close: () => {} },
@@ -437,4 +448,35 @@ test("rejects a live catalog that adds detached authority or omits an approved m
       ),
     ).rejects.toMatchObject({ code: "INVALID_CATALOG" });
   }
+});
+
+test("accepts a live catalog that adds known live tools to the core", async () => {
+  const history = ["live.history.undo", "live.history.redo"].map((name) => ({
+    ...tool,
+    name,
+    inputSchema: { type: "object" as const, additionalProperties: false, properties: {} },
+  }));
+  const server = await createLiveServer(
+    { request: async () => ({}), close: () => {} },
+    {
+      protocol: "groundzero-live-v2",
+      build: liveBuild,
+      instanceId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      clientId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      mode: "edit",
+      tools: [...liveCatalog(), ...history],
+      limits: {},
+    },
+  );
+  const client = new Client({ name: "live-adapter-test", version: "1.0.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  closers.push(async () => {
+    await client.close();
+    await server.close();
+  });
+  const names = (await client.listTools()).tools.map((entry) => entry.name);
+  expect(names).toContain("live.history.undo");
+  expect(names).toContain("live.history.redo");
 });

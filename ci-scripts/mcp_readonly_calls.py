@@ -62,7 +62,7 @@ class Call:
 
 def _string(schema: dict[str, Any]) -> str:
     pattern = schema.get("pattern", ".*")
-    for candidate in ("x", "0", "", "package:" + "0" * 64, "plan:" + "0" * 64):
+    for candidate in ("x", "0", "", "package:" + "0" * 64, "plan:" + "0" * 64, f"fxgroup_{ZERO}"):
         if len(candidate) >= schema.get("minLength", 0) and re.fullmatch(pattern, candidate):
             return candidate
     raise ValueError(f"No sample string for {schema}")
@@ -284,6 +284,20 @@ def _parameter(f: Fixture) -> list[Call]:
     ]
 
 
+def _delta(f: Fixture) -> list[Call]:
+    current = f.revision(f.document)
+    future = str(int(current) + 1)
+    return [
+        Call("from current", _doc(f, from_revision=current)),
+        Call("future", _doc(f, from_revision=future), "invalid_params", "future_revision"),
+        Call(
+            "unknown",
+            {"document_id": _missing("document"), "from_revision": "0"},
+            "document_not_found",
+        ),
+    ]
+
+
 def _recipes(_f: Fixture) -> list[Call]:
     return [
         Call("all", {}),
@@ -452,6 +466,24 @@ def _save_preflight(f: Fixture) -> list[Call]:
     ]
 
 
+def _delivery_preflight(f: Fixture) -> list[Call]:
+    def request(path: str, job: str, root: str = "renders", **extra: Any) -> dict[str, Any]:
+        items = [{"job_id": job, "folder": "frames"}]
+        return {"destination": {"root": root, "path": path}, "items": items, **extra}
+
+    job = f.ids["job"]
+    return [
+        Call("one preview", request("planned", job)),
+        Call("last page", request("planned", job, offset=1, limit=1)),
+        Call("existing destination", request("saved", job)),
+        Call("read-only document's job", request("planned", f.ids["read_only_job"])),
+        Call("unknown job", request("planned", _missing("job"))),
+        Call("root not granted", request("planned", job, root="archive"), "root_unavailable"),
+        Call("reserved name", request(".groundzero-x", job), "invalid_path", "reserved"),
+        Call("past the files", request("planned", job, offset=2), "invalid_params"),
+    ]
+
+
 def _ro_save_preflight(_f: Fixture, document: str) -> list[Call]:
     params = {"document_id": document, "expected_revision": "0", "directory": "planned"}
     return [
@@ -609,6 +641,10 @@ def _ro_document(_f: Fixture, document: str) -> list[Call]:
     return [Call("document", {"document_id": document})]
 
 
+def _ro_delta(f: Fixture, document: str) -> list[Call]:
+    return [Call("current", {"document_id": document, "from_revision": f.revision(document)})]
+
+
 def _ro_jobs(_f: Fixture, document: str) -> list[Call]:
     return [Call("document's jobs", {"document_id": document})]
 
@@ -754,7 +790,12 @@ def _preflight_request(**extra: Any) -> dict[str, Any]:
 
 def _preflight(f: Fixture) -> list[Call]:
     sequence: dict[str, Any] = {"kind": "sequence", "start_frame": 0, "end_frame": 2}
-    failing: dict[str, Any] = {**sequence, "start_frame": 5, "end_frame": 1, "format": "mp4"}
+    failing: dict[str, Any] = {
+        **sequence,
+        "start_frame": 5,
+        "end_frame": 1,
+        "profile": "opaque8-mp4",
+    }
     return [
         Call("preview", _pinned(f, **_preflight_request())),
         Call("sequence", _pinned(f, None, **sequence)),
@@ -781,7 +822,7 @@ def _ro_preflight(_f: Fixture, document: str) -> list[Call]:
     return [
         Call("preview", {**pinned, **_preflight_request()}),
         Call("sequence", {**pinned, **sequence}),
-        Call("mp4", {**pinned, **sequence, "format": "mp4"}),
+        Call("mp4", {**pinned, **sequence, "profile": "opaque8-mp4"}),
         Call(
             "stale", {**pinned, **_preflight_request(), "expected_revision": "1"}, "stale_revision"
         ),
@@ -799,6 +840,7 @@ READ_ONLY_CALLS: dict[str, Callable[[Fixture, str], list[Call]]] = {
     "scene.dependencies": _ro_pinned,
     "scene.validate": _ro_pinned,
     "fx.graph": _ro_document,
+    "fx.graph.delta": _ro_delta,
     "scene.inventory": _inventory,
     "scene.source_status": _ro_source_status,
     "column.cells": _ro_cells,
@@ -850,6 +892,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "fx.catalog": _no_arguments,
     "column.kinds": _no_arguments,
     "fx.graph": _per_document,
+    "fx.graph.delta": _delta,
     "fx.parameter.get": _parameter,
     "fx.recipe.list": _recipes,
     "drawing.inspect": _drawings,
@@ -873,6 +916,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "operation.list": _operations,
     "scene.package_info": _package,
     "scene.save_preflight": _save_preflight,
+    "delivery.preflight": _delivery_preflight,
     "scene.import_plan": _editable_import_plan,
     "cast.list": _pinned_with("stale_revision"),
     "camera.list": _pinned_with("stale_revision"),

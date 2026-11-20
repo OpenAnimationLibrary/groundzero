@@ -39,14 +39,17 @@
       "scene.create",
       "scene.open",
       "scene.open_read_only",
-      "scene.import_editable"
+      "scene.import_editable",
+      "live.document.open"
      ]
     },
     "modify": {
      "tools": [
       "scene.settings",
       "scene.output.set",
-      "scene.guides.set"
+      "scene.guides.set",
+      "live.scene.output.set",
+      "live.scene.settings"
      ]
     },
     "duplicate": {
@@ -185,13 +188,15 @@
      "tools": [
       "level.create",
       "level.import",
-      "intake.import"
+      "intake.import",
+      "live.intake.import"
      ]
     },
     "modify": {
      "tools": [
       "level.settings.set",
-      "level.rename"
+      "level.rename",
+      "live.level.settings.set"
      ]
     },
     "duplicate": {
@@ -342,27 +347,32 @@
     },
     "create": {
      "tools": [
-      "column.create"
+      "column.create",
+      "live.column.create"
      ]
     },
     "modify": {
      "tools": [
-      "column.update"
+      "column.update",
+      "live.column.update"
      ]
     },
     "duplicate": {
      "tools": [
-      "column.duplicate"
+      "column.duplicate",
+      "live.column.duplicate"
      ]
     },
     "reorder": {
      "tools": [
-      "column.move"
+      "column.move",
+      "live.column.move"
      ]
     },
     "remove": {
      "tools": [
-      "column.delete"
+      "column.delete",
+      "live.column.delete"
      ]
     },
     "persist": {
@@ -392,7 +402,8 @@
      "tools": [
       "column.expose",
       "lipsync.apply",
-      "cells.set"
+      "cells.set",
+      "live.cells.set"
      ]
     },
     "modify": {
@@ -400,7 +411,8 @@
       "column.expose",
       "drawing.renumber",
       "cells.set",
-      "cells.replace"
+      "cells.replace",
+      "live.cells.replace"
      ]
     },
     "duplicate": {
@@ -411,13 +423,16 @@
     "reorder": {
      "tools": [
       "cells.insert",
-      "cells.retime"
+      "cells.retime",
+      "live.cells.insert",
+      "live.cells.retime"
      ]
     },
     "remove": {
      "tools": [
       "cells.clear",
-      "cells.remove"
+      "cells.remove",
+      "live.cells.remove"
      ]
     },
     "persist": {
@@ -450,7 +465,8 @@
     },
     "create": {
      "tools": [
-      "object.create"
+      "object.create",
+      "live.object.create"
      ]
     },
     "modify": {
@@ -461,7 +477,12 @@
       "object.rename",
       "object.group",
       "object.group.rename",
-      "object.ungroup"
+      "object.ungroup",
+      "live.object.group",
+      "live.object.handles.set",
+      "live.object.parent",
+      "live.object.pivot.set",
+      "live.object.rename"
      ]
     },
     "duplicate": {
@@ -475,7 +496,8 @@
     },
     "remove": {
      "tools": [
-      "object.delete"
+      "object.delete",
+      "live.object.delete"
      ]
     },
     "persist": {
@@ -505,19 +527,23 @@
     },
     "create": {
      "tools": [
-      "camera.create"
+      "camera.create",
+      "live.camera.create"
      ]
     },
     "modify": {
      "tools": [
       "camera.update",
       "scene.settings",
-      "camera.select"
+      "camera.select",
+      "live.camera.select",
+      "live.camera.update"
      ]
     },
     "duplicate": {
      "tools": [
-      "camera.duplicate"
+      "camera.duplicate",
+      "live.camera.duplicate"
      ]
     },
     "reorder": {
@@ -526,7 +552,8 @@
     },
     "remove": {
      "tools": [
-      "camera.remove"
+      "camera.remove",
+      "live.camera.remove"
      ]
     },
     "persist": {
@@ -557,22 +584,26 @@
     "create": {
      "tools": [
       "animation.set_keys",
-      "animation.insert_breakdown"
+      "animation.insert_breakdown",
+      "live.animation.insert_breakdown",
+      "live.animation.set_keys"
      ]
     },
     "modify": {
      "tools": [
       "animation.set_keys",
       "animation.retime_curve",
-      "live.stage.set_key_value",
       "animation.move_keys",
-      "animation.set_cycle"
+      "animation.set_cycle",
+      "live.animation.move_keys",
+      "live.animation.set_cycle"
      ]
     },
     "duplicate": {
      "tools": [
       "animation.copy_curve",
-      "animation.duplicate_keys"
+      "animation.duplicate_keys",
+      "live.animation.duplicate_keys"
      ]
     },
     "reorder": {
@@ -581,7 +612,8 @@
     },
     "remove": {
      "tools": [
-      "animation.delete_keys"
+      "animation.delete_keys",
+      "live.animation.delete_keys"
      ]
     },
     "persist": {
@@ -607,13 +639,15 @@
       "fx.graph",
       "fx.catalog",
       "fx.parameter.get",
-      "fx.recipe.list"
+      "fx.recipe.list",
+      "fx.graph.delta"
      ]
     },
     "create": {
      "tools": [
       "fx.create",
-      "fx.macro.create"
+      "fx.macro.create",
+      "live.fx.create"
      ]
     },
     "modify": {
@@ -626,7 +660,17 @@
       "fx.disconnect",
       "fx.terminal.set",
       "fx.output.select",
-      "live.fx.set_scalar_value"
+      "live.fx.parameter.set",
+      "live.fx.parameter.set_key",
+      "live.fx.connect",
+      "live.fx.disconnect",
+      "live.fx.terminal.set",
+      "live.fx.output.select",
+      "live.fx.link.remove",
+      "fx.layout.set",
+      "fx.link.add",
+      "fx.link.remove",
+      "fx.port_group.set"
      ]
     },
     "duplicate": {
@@ -641,7 +685,8 @@
     "remove": {
      "tools": [
       "fx.delete",
-      "fx.macro.expand"
+      "fx.macro.expand",
+      "live.fx.delete"
      ]
     },
     "persist": {
@@ -655,6 +700,53 @@
       "scene.open"
      ],
      "evidence": "mcp_fx_authoring_cases.py"
+    }
+   }
+  },
+  {
+   "id": "fx_schematic_group",
+   "name": "FX schematic group",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "fx.graph",
+      "fx.graph.delta"
+     ]
+    },
+    "create": {
+     "tools": [
+      "fx.group.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "fx.group.rename"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "a group is a label on its members; the editor has no group copy"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "nesting follows creation order; a new group is always the outermost"
+    },
+    "remove": {
+     "tools": [
+      "fx.group.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_fx_group_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_fx_group_cases.py"
     }
    }
   },
@@ -1291,7 +1383,8 @@
       "render.submit",
       "scene.check.submit",
       "drawing.analysis.submit",
-      "assistance.neural.preview"
+      "assistance.neural.preview",
+      "review.compare.submit"
      ]
     },
     "modify": {
@@ -1308,7 +1401,8 @@
     },
     "remove": {
      "tools": [
-      "job.cancel"
+      "job.cancel",
+      "job.discard"
      ]
     },
     "persist": {
@@ -1327,7 +1421,8 @@
    "cells": {
     "inspect": {
      "tools": [
-      "artifact.read"
+      "artifact.read",
+      "delivery.preflight"
      ]
     },
     "create": {
@@ -1335,7 +1430,8 @@
       "raster.export_png",
       "audio.mixdown",
       "fx.preset.save",
-      "vector.export_svg"
+      "vector.export_svg",
+      "delivery.publish"
      ]
     },
     "modify": {
@@ -1359,13 +1455,15 @@
       "raster.export_png",
       "audio.mixdown",
       "fx.preset.save",
-      "vector.export_svg"
+      "vector.export_svg",
+      "delivery.publish"
      ],
      "evidence": [
       "mcp_acceptance.py",
       "mcp_audio_cases.py",
       "mcp_fx_authoring_cases.py",
-      "mcp_intake_cases.py"
+      "mcp_intake_cases.py",
+      "mcp_delivery_cases.py"
      ]
     },
     "recover": {
@@ -1377,6 +1475,10 @@
  ],
  "outside": {
   "toolsets.enable": "session configuration; it changes which tools are advertised, not a scene resource",
-  "toolsets.disable": "session configuration; it changes which tools are advertised, not a scene resource"
+  "toolsets.disable": "session configuration; it changes which tools are advertised, not a scene resource",
+  "live.history.redo": "steps the editor's own undo history forward over a step the live service added; it acts on that history, not on one resource family (proven by tests/mcp_live_history_test.cpp and the live journey)",
+  "live.history.undo": "steps the editor's own undo history back over a step the live service added; it acts on that history, not on one resource family (proven by tests/mcp_live_history_test.cpp and the live journey)",
+  "live.session.set": "changes the editor's view state (frame, selection, current objects), which no scene resource holds and no fingerprint covers",
+  "live.document.save": "saves the editor's open scene inside a granted folder, not a draft's package; proven in the editor by tests/mcp_live_document_test.cpp, which no case file in ci-scripts can name"
  }
 }

@@ -1,4 +1,5 @@
 #include "automation_live_state.h"
+#include "automation_live_files.h"
 
 #include "automation_build_identity.h"
 
@@ -24,8 +25,10 @@ QJsonObject failure(const QString& code, const QString& message,
 
 }  // namespace
 
-SharedState::SharedState(QString instanceId, QString mode)
-    : m_instanceId(std::move(instanceId)), m_mode(std::move(mode)) {
+SharedState::SharedState(QString instanceId, QString mode, bool fileTools)
+    : m_instanceId(std::move(instanceId))
+    , m_mode(std::move(mode))
+    , m_fileTools(fileTools) {
   m_status = {{"instance_id", m_instanceId},
               {"mode", m_mode},
               {"scene_epoch", QJsonValue()},
@@ -61,7 +64,8 @@ QJsonObject SharedState::receipt(const QString& operationId) const {
   const auto found = m_receipts.constFind(operationId);
   if (found == m_receipts.constEnd()) return result;
   const Ticket& ticket = *found.value();
-  if (ticket.phase != Ticket::Phase::Terminal) {
+  if (ticket.phase != Ticket::Phase::Terminal ||
+      ticket.outcome.value("result").toObject().value("state") == "pending") {
     result.insert("state", "pending");
   } else if (ticket.outcome.contains("result")) {
     result.insert("state", "completed");
@@ -80,7 +84,7 @@ Admission SharedState::cachedRead(const QJsonObject& request) const {
   const QString method = request.value("method").toString();
   if (method == "live.status") return {{}, {{"result", m_status}}};
   if (method == "live.capabilities")
-    return {{}, {{"result", capabilities(m_mode)}}};
+    return {{}, {{"result", capabilities(m_mode, m_fileTools)}}};
   if (method == "live.receipt")
     return {{},
             {{"result", receipt(request.value("params")
@@ -90,8 +94,30 @@ Admission SharedState::cachedRead(const QJsonObject& request) const {
   return {};
 }
 
+void SharedState::setRoots(const QList<LiveRoot>& roots) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_roots = roots;
+}
+
 Admission SharedState::admit(const QString& clientId,
                              const QJsonObject& request, bool replyAvailable) {
+  // live.document.hash reads files on this (bridge) thread, outside the lock
+  // and never on the application thread (AM-LC-1-4).
+  if (request.value("method") == "live.document.hash") {
+    QList<LiveRoot> roots;
+    {
+      std::lock_guard<std::mutex> lock(m_mutex);
+      checkAvailable();
+      if (!m_fileTools)
+        throw Error("invalid_params",
+                    "The requested method is not in the live catalog: no "
+                    "folder is granted for file tools.");
+      validateParams("live.document.hash", request.value("params").toObject());
+      roots = m_roots;
+    }
+    return {{},
+            {{"result", hashFiles(roots, request.value("params").toObject())}}};
+  }
   std::lock_guard<std::mutex> lock(m_mutex);
   checkAvailable();
   const QString method     = request.value("method").toString();
@@ -107,7 +133,16 @@ Admission SharedState::admit(const QString& clientId,
       return {{}, replay(found.value())};
     }
   }
+  if (isFileTool(method) && !m_fileTools)
+    throw Error("invalid_params",
+                "The requested method is not in the live catalog: no folder "
+                "is granted for file tools.");
   validateParams(method, params);
+  for (auto& client : m_clients) {
+    if (client.clientId != clientId) continue;
+    ++client.calls;
+    client.lastCall = method.left(64);
+  }
   const Admission cached = cachedRead(request);
   if (!cached.immediate.isEmpty()) return cached;
   return enqueue(clientId, request, replyAvailable);
@@ -233,6 +268,17 @@ void SharedState::finish(const std::shared_ptr<Ticket>& ticket,
   ticket->request = {};
 }
 
+void SharedState::complete(const QString& operationId,
+                           const QJsonObject& outcome) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  const auto found = m_receipts.find(operationId);
+  if (found == m_receipts.end()) return;
+  Ticket& ticket = *found.value();
+  if (ticket.phase == Ticket::Phase::Terminal &&
+      ticket.outcome.value("result").toObject().value("state") == "pending")
+    ticket.outcome = outcome;
+}
+
 QJsonObject SharedState::poll(const std::shared_ptr<Ticket>& ticket) {
   std::lock_guard<std::mutex> lock(m_mutex);
   expire(*ticket);
@@ -287,6 +333,40 @@ void SharedState::disableWrites() {
 bool SharedState::writesDisabled() const {
   std::lock_guard<std::mutex> lock(m_mutex);
   return m_writesDisabled;
+}
+
+QJsonObject SharedState::status() const {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_status;
+}
+
+void SharedState::clientAttached(const ClientInfo& client) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_clients.append(client);
+}
+
+void SharedState::clientDetached(const QString& clientId) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  for (int index = 0; index < m_clients.size(); ++index)
+    if (m_clients.at(index).clientId == clientId) {
+      m_clients.removeAt(index);
+      return;
+    }
+}
+
+QList<ClientInfo> SharedState::clients() const {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_clients;
+}
+
+void SharedState::setAdmissionOpen(bool open) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_admissionOpen = open;
+}
+
+bool SharedState::admissionOpen() const {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_admissionOpen;
 }
 
 }  // namespace Live

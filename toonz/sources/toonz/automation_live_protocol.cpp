@@ -1,6 +1,8 @@
 #include "automation_live_protocol.h"
 
 #include "automation_build_identity.h"
+#include "automation_live_limits.h"
+#include "automation_schema_check.h"
 
 #include <QJsonDocument>
 #include <QJsonParseError>
@@ -15,6 +17,39 @@ namespace Live {
 namespace {
 
 const QString liveAdvice = " Inspect the live capabilities and retry.";
+
+DomainCatalog domainCatalog     = nullptr;
+DomainCatalog domainFileCatalog = nullptr;
+
+const QJsonArray& domainOperations() {
+  static const QJsonArray none;
+  return domainCatalog ? domainCatalog() : none;
+}
+
+// The domain tools listed only when a folder is granted (R-F1).
+const QJsonArray& domainFileOperations() {
+  static const QJsonArray none;
+  return domainFileCatalog ? domainFileCatalog() : none;
+}
+
+bool named(const QJsonArray& tools, const QString& method) {
+  for (const QJsonValue& item : tools)
+    if (item.toObject().value("name") == method) return true;
+  return false;
+}
+
+bool isDomainWrite(const QString& method) {
+  for (const QJsonArray& tools : {domainOperations(), domainFileOperations()})
+    for (const QJsonValue& item : tools) {
+      const QJsonObject entry = item.toObject();
+      if (entry.value("name") == method)
+        return !entry.value("annotations")
+                    .toObject()
+                    .value("readOnlyHint")
+                    .toBool(true);
+    }
+  return false;
+}
 
 void invalid(const QString& message) {
   throw Error("invalid_params", message + liveAdvice);
@@ -183,21 +218,6 @@ QJsonObject commonWrite() {
           {"expected_fingerprint", patterned("^[0-9a-f]{64}$")}};
 }
 
-// `rule` states in words the condition between arguments that the handler
-// checks: MCP clients accept only a plain object at an input schema's root.
-QJsonObject writeDescriptor(const QString& name, const QString& rule,
-                            QJsonObject properties, QJsonArray required) {
-  const QJsonObject common = commonWrite();
-  for (auto it = common.constBegin(); it != common.constEnd(); ++it) {
-    properties.insert(it.key(), it.value());
-    required.append(it.key());
-  }
-  return descriptor(
-      name,
-      "Edit one qualified existing native scalar with one undo entry. " + rule,
-      properties, required, true);
-}
-
 void checkString(const QString& value, const QJsonObject& schema) {
   if (value.isEmpty() || value.size() > schema.value("maxLength").toInt())
     invalid("A string exceeds its live schema bounds.");
@@ -209,75 +229,154 @@ void checkString(const QString& value, const QJsonObject& schema) {
     invalid("A live identity or fingerprint has an invalid encoding.");
 }
 
-QJsonObject stageOperation() {
-  return writeDescriptor(
-      "live.stage.set_key_value",
-      "Channels x and y take unit inch; rotation takes unit degree.",
-      {{"object_id", stringSchema()},
-       {"channel", choices({"x", "y", "rotation"})},
+// A live FX write (W4 live FX contract): the detached fx.* tool's input
+// without document_id and expected_revision, plus the live write fields
+// (R-T2).
+QJsonObject fxWrite(const QString& name, const QString& description,
+                    QJsonObject properties, QJsonArray required,
+                    bool destructive = false) {
+  const QJsonObject common = commonWrite();
+  for (auto it = common.constBegin(); it != common.constEnd(); ++it) {
+    properties.insert(it.key(), it.value());
+    required.append(it.key());
+  }
+  QJsonObject result =
+      descriptor(name, description, properties, required, true);
+  QJsonObject hints        = result.value("annotations").toObject();
+  hints["destructiveHint"] = destructive;
+  result["annotations"]    = hints;
+  return result;
+}
+
+QJsonObject fxValue() {
+  return {{"description",
+           "A JSON value matching the parameter's descriptor (number, "
+           "integer, boolean, or an array of numbers for a composite), "
+           "checked as fx.parameter.set checks it."}};
+}
+
+QJsonArray fxDescriptors() {
+  const QString uuid =
+      "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
+  const QJsonObject fx{{"fx_id", patterned(uuid)}};
+  QJsonObject parameter      = fx;
+  parameter["parameter"]     = stringSchema();
+  parameter["value"]         = fxValue();
+  QJsonObject key            = parameter;
+  key["frame"]               = numberSchema(0, 999999, true);
+  QJsonObject port           = fx;
+  port["port"]               = stringSchema();
+  QJsonObject connection     = port;
+  connection["source_fx_id"] = patterned(uuid);
+  QJsonObject terminal       = fx;
+  terminal["enabled"]        = QJsonObject{{"type", "boolean"}};
+  QJsonObject creation{{"type", QJsonObject{{"type", "string"},
+                                            {"minLength", 1},
+                                            {"maxLength", 64},
+                                            {"pattern", "^[A-Za-z0-9_]+$"}}},
+                       {"name", stringSchema(256)},
+                       {"frame_count", numberSchema(1, 10000, true)}};
+  return {
+      fxWrite("live.fx.parameter.set",
+              "Set an unanimated parameter of an admitted effect in the open "
+              "editor as one undo step; same checks and result as "
+              "fx.parameter.set.",
+              parameter, {"fx_id", "parameter", "value"}),
+      fxWrite("live.fx.parameter.set_key",
+              "Set one linear key with step 1 on every channel of an "
+              "animatable parameter at frame, as one undo step; same rules as "
+              "fx.parameter.set_key, whatever the editor's key preferences.",
+              key, {"fx_id", "parameter", "value", "frame"}),
+      fxWrite("live.fx.connect",
+              "Connect a named input port to a source effect in the open "
+              "editor as one undo step; never changes a terminal link.",
+              connection, {"fx_id", "port", "source_fx_id"}),
+      fxWrite("live.fx.disconnect",
+              "Disconnect an effect's named input port in the open editor as "
+              "one undo step.",
+              port, {"fx_id", "port"}),
+      fxWrite("live.fx.terminal.set",
+              "Connect or disconnect an effect from the Xsheet composite in "
+              "the open editor as one undo step.",
+              terminal, {"fx_id", "enabled"}),
+      fxWrite("live.fx.create",
+              "Create a disconnected admitted effect or generator column in "
+              "the open editor as one undo step; output nodes are not created "
+              "live.",
+              creation, {"type"}),
+      fxWrite("live.fx.delete",
+              "Delete an effect and its edges in the open editor as one undo "
+              "step; consumers are left disconnected, never bridged.",
+              fx, {"fx_id"}, true),
+      fxWrite("live.fx.output.select",
+              "Make an output node the scene's current output in the open "
+              "editor as one undo step.",
+              fx, {"fx_id"}),
+      fxWrite("live.fx.link.remove",
+              "Give an effect its own copy of its linked parameters in the "
+              "open editor as one undo step; values and keys stay equal.",
+              fx, {"fx_id"})};
+}
+
+QJsonObject historyOperation(const QString& name, const QString& rule) {
+  const QJsonObject common = commonWrite();
+  return descriptor(name, rule,
+                    {{"instance_id", common.value("instance_id")},
+                     {"scene_epoch", common.value("scene_epoch")},
+                     {"operation_id", common.value("operation_id")},
+                     {"entry_id", common.value("operation_id")},
+                     {"history_token", common.value("expected_fingerprint")}},
+                    {"instance_id", "scene_epoch", "operation_id", "entry_id",
+                     "history_token"},
+                    true);
+}
+
+QJsonObject arrayOf(const QJsonObject& items, int maximum) {
+  return {{"type", "array"}, {"items", items}, {"maxItems", maximum}};
+}
+
+QJsonObject objectOf(const QJsonObject& properties,
+                     const QJsonArray& required) {
+  return {{"type", "object"},
+          {"properties", properties},
+          {"required", required},
+          {"additionalProperties", false}};
+}
+
+QJsonObject selectionSchema() {
+  const QJsonObject row = numberSchema(0, 999999, true);
+  return objectOf(
+      {{"kind", choices({"none", "cells", "columns", "stage_objects", "fx",
+                         "keyframes"})},
+       {"column_ids", arrayOf(stringSchema(), 64)},
+       {"object_ids", arrayOf(stringSchema(), 128)},
+       {"fx_ids", arrayOf(stringSchema(), 64)},
+       {"rows", objectOf({{"first", row}, {"last", row}}, {"first", "last"})}},
+      {"kind"});
+}
+
+QJsonObject sessionSetOperation() {
+  const QJsonObject common = commonWrite();
+  return descriptor(
+      "live.session.set",
+      "Set the person's frame, selection (none, cells or columns), onion "
+      "skin, open panels or viewer fit if nothing changed since "
+      "expected_session_token; give at least one. Never changes the "
+      "document. Edit mode only.",
+      {{"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_session_token", common.value("expected_fingerprint")},
        {"frame", numberSchema(0, 999999, true)},
-       {"value", numberSchema(-1000000, 1000000)},
-       {"unit", choices({"inch", "degree"})}},
-      {"object_id", "channel", "frame", "value", "unit"});
-}
-
-QJsonObject fxOperation() {
-  return writeDescriptor(
-      "live.fx.set_scalar_value",
-      "frame is required with location existing_key and refused with default.",
-      {{"fx_id", stringSchema()},
-       {"parameter", choices({"value"})},
-       {"location", choices({"default", "existing_key"})},
-       {"frame", numberSchema(0, 999999, true)},
-       {"value", numberSchema(0, 10000)},
-       {"unit", choices({"fxLength_native"})}},
-      {"fx_id", "parameter", "location", "value", "unit"});
-}
-
-void checkConditionalParams(const QString& method, const QJsonObject& params) {
-  if (method == "live.fx.set_scalar_value" &&
-      params.contains("frame") != (params.value("location") == "existing_key"))
-    invalid("frame is required only for an existing FX key.");
-  if (method == "live.stage.set_key_value") {
-    const QString unit =
-        params.value("channel") == "rotation" ? "degree" : "inch";
-    if (params.value("unit") != unit)
-      invalid("The stage channel requires its exact native unit.");
-  }
-}
-
-void checkNumber(double value, const QJsonObject& schema) {
-  if (!std::isfinite(value) || value < schema.value("minimum").toDouble() ||
-      value > schema.value("maximum").toDouble())
-    invalid("A numeric argument is outside the live schema bounds.");
-  if (schema.value("type") == "integer" && std::floor(value) != value)
-    invalid("The frame must be an integer.");
-}
-
-void checkValue(const QJsonValue& value, const QJsonObject& schema) {
-  const QString type = schema.value("type").toString();
-  if (type == "string") {
-    if (!value.isString()) invalid("An argument must be a string.");
-    checkString(value.toString(), schema);
-  } else {
-    if (!value.isDouble()) invalid("An argument must be a number.");
-    checkNumber(value.toDouble(), schema);
-  }
-  if (schema.contains("enum") &&
-      !schema.value("enum").toArray().contains(value))
-    invalid("An argument is not one of the admitted values.");
-}
-
-void checkObject(const QJsonObject& params, const QJsonObject& schema) {
-  const QJsonObject properties = schema.value("properties").toObject();
-  for (const QJsonValue& required : schema.value("required").toArray())
-    if (!params.contains(required.toString()))
-      invalid("A required argument is missing.");
-  for (auto it = params.constBegin(); it != params.constEnd(); ++it) {
-    if (!properties.contains(it.key()))
-      invalid("Unknown argument: " + it.key());
-    checkValue(it.value(), properties.value(it.key()).toObject());
-  }
+       {"selection", selectionSchema()},
+       {"onion_skin",
+        objectOf({{"enabled", QJsonObject{{"type", "boolean"}}}}, {"enabled"})},
+       {"panels", objectOf({{"open", arrayOf(stringSchema(64), 8)},
+                            {"raise", stringSchema(64)}},
+                           {})},
+       {"viewer_fit", QJsonObject{{"type", "boolean"}}}},
+      {"instance_id", "scene_epoch", "operation_id", "expected_session_token"},
+      true);
 }
 
 }  // namespace
@@ -291,7 +390,9 @@ QJsonObject parseMessage(const QByteArray& bytes, int maximumBytes) {
   const QJsonDocument document = QJsonDocument::fromJson(bytes, &error);
   if (error.error != QJsonParseError::NoError || !document.isObject())
     invalid("A live frame must contain exactly one valid JSON object.");
-  JsonShape(bytes, {16, true, liveAdvice}).validate();
+  // The hello carries every tool's input schema; the deepest (the cell
+  // tools' drawing runs) nests 17 levels inside it.
+  JsonShape(bytes, {24, true, liveAdvice}).validate();
   return document.object();
 }
 
@@ -321,41 +422,255 @@ QJsonObject limits() {
           {"pending_gui_requests", 8},
           {"pending_per_client", 4},
           {"admission_deadline_ms", 2000},
-          {"inspection_soft_deadline_ms", 25},
-          {"stage_objects", 128},
-          {"fx_nodes", 64},
-          {"level_metadata_records", 256},
-          {"root_columns", 64},
-          {"exposure_entries", 4096},
-          {"parameter_records", 256},
-          {"curve_keys", 4096},
-          {"handles_per_epoch", 1024},
+          {"inspection_soft_deadline_ms", InspectionDeadlineMs},
+          {"fingerprint_deadline_ms", FingerprintDeadlineMs},
+          {"stage_objects", MaxStageObjects},
+          {"fx_nodes", MaxFxNodes},
+          {"output_fx_nodes", MaxOutputFx},
+          {"level_metadata_records", MaxLevels},
+          {"root_columns", MaxRootColumns},
+          {"exposure_entries", MaxExposureRuns},
+          {"fx_parameter_records", MaxFxParameters},
+          {"curve_keys", MaxCurveKeys},
+          {"handles_per_membership", MaxHandles},
           {"receipts", 2048},
           {"receipt_bytes", maximumReceiptBytes},
           {"receipt_storage_bytes", 8 * 1024 * 1024}};
 }
 
-QJsonArray operations() {
+QJsonArray baseOperations();
+
+QJsonObject documentSaveOperation() {
+  const QJsonObject common = commonWrite();
+  return descriptor(
+      "live.document.save",
+      "Save the live scene inside a granted folder: scene_only writes the "
+      "scene file in place, save_all also its changed levels and palettes, "
+      "save_as (with root and path, only then) writes a new scene file that "
+      "never replaces one and becomes the editor's document, its assets "
+      "referenced where they are. Asks the person nothing and adds no undo "
+      "step. Edit mode only.",
+      {{"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_fingerprint", common.value("expected_fingerprint")},
+       {"mode", choices({"scene_only", "save_all", "save_as"})},
+       {"root", stringSchema(64)},
+       {"path", stringSchema(1024)}},
+      {"instance_id", "scene_epoch", "operation_id", "expected_fingerprint",
+       "mode"},
+      true);
+}
+
+QJsonObject documentOpenOperation() {
+  const QJsonObject common = commonWrite();
+  return descriptor(
+      "live.document.open",
+      "Open a scene inside a granted folder (source path: root, path and "
+      "expected_sha256 required) or revert the current scene (source revert: "
+      "no root, path or digest; unsaved_policy cancel_if_dirty). Never "
+      "discards the person's unsaved work: cancel_if_dirty cancels, "
+      "save_scene and save_all save it first, ask_person asks them in the "
+      "Live Automation panel and replies pending (outcome awaiting_person; "
+      "live.receipt gives the result later; live writes are gui_busy "
+      "meanwhile; the question expires after 10 minutes). Every file the scene "
+      "uses must "
+      "exist inside a granted folder, else handoff_unqualified and nothing "
+      "changes. project_policy refuse (default) cancels a scene of another "
+      "project; switch makes its project current. Resets history and starts "
+      "a new scene epoch: inspect again. Edit mode only.",
+      {{"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_fingerprint", common.value("expected_fingerprint")},
+       {"source", choices({"path", "revert"})},
+       {"root", stringSchema(64)},
+       {"path", stringSchema(1024)},
+       {"expected_sha256", patterned("^[0-9a-f]{64}$")},
+       {"unsaved_policy",
+        choices({"save_scene", "save_all", "cancel_if_dirty", "ask_person"})},
+       {"project_policy", choices({"refuse", "switch"})}},
+      {"instance_id", "scene_epoch", "operation_id", "expected_fingerprint",
+       "source", "unsaved_policy"},
+      true);
+}
+
+void setDomainCatalog(DomainCatalog catalog, DomainCatalog fileCatalog) {
+  domainCatalog     = catalog;
+  domainFileCatalog = fileCatalog;
+}
+
+QJsonObject liveWriteProperties() { return commonWrite(); }
+
+QJsonArray fxOperations() { return fxDescriptors(); }
+
+QStringList coreToolNames(bool fileTools) {
+  QStringList names{"live.capabilities", "live.history.redo",
+                    "live.history.undo", "live.inspect",
+                    "live.receipt",      "live.session.get",
+                    "live.session.set",  "live.status"};
+  if (fileTools)
+    names << "live.document.hash" << "live.document.open"
+          << "live.document.save";
+  return names;
+}
+
+QStringList domainToolNames(bool fileTools) {
+  QStringList names;
+  for (const QJsonValue& item : domainOperations())
+    names.append(item.toObject().value("name").toString());
+  if (fileTools)
+    for (const QJsonValue& item : domainFileOperations())
+      names.append(item.toObject().value("name").toString());
+  return names;
+}
+
+QJsonObject documentHashOperation() {
+  return descriptor(
+      "live.document.hash",
+      "Compute the SHA-256 of up to 16 files inside granted folders (each a "
+      "root label and a relative path), off the editor's thread within one "
+      "second. Each file reports size, modified time, content_sha256 and "
+      "hash_state (computed, cached, too_large over 64 MiB, deadline, "
+      "unreadable, denied, invalid). live.inspect then reports these digests "
+      "while the files keep that size and time. Changes nothing.",
+      {{"files", arrayOf(objectOf({{"root", stringSchema(64)},
+                                   {"path", stringSchema(1024)}},
+                                  {"root", "path"}),
+                         16)}},
+      {"files"});
+}
+
+// live.level.settings.set (contract w4-live-fx, LI1): level.settings.set's
+// input without document_id, plus the common live write fields.
+QJsonObject levelSettingsOperation() {
+  const QJsonObject common = commonWrite();
+  const QJsonObject flag{{"type", "boolean"}};
+  return descriptor(
+      "live.level.settings.set",
+      "Change a level's interpretation settings in the open editor as one "
+      "undo step, with level.settings.set's fields and rules: premultiply "
+      "and white_transparent cannot both be on, and turning one on while the "
+      "other is on needs coupling clear_other; subsampling and gamma are "
+      "refused on a level with unsaved drawings. Edit mode only.",
+      {{"level_id", common.value("instance_id")},
+       {"settings",
+        objectOf({{"dpi", numberSchema(1, 2400)},
+                  {"premultiply", flag},
+                  {"white_transparent", flag},
+                  {"antialias_softness", numberSchema(0, 100, true)},
+                  {"subsampling", numberSchema(1, 100, true)},
+                  {"color_space_gamma", numberSchema(0.1, 10)}},
+                 {})},
+       {"coupling", choices({"none", "clear_other"})},
+       {"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_fingerprint", common.value("expected_fingerprint")}},
+      {"level_id", "settings", "instance_id", "scene_epoch", "operation_id",
+       "expected_fingerprint"},
+      true);
+}
+
+// live.intake.import (contract w4-live-fx, LI2, amendment-w4-live-intake-1):
+// intake.import's input narrowed to what the editor's own Load does with
+// the same pixels, with the granted folder named by its label (R-F1).
+QJsonObject intakeImportOperation() {
+  const QJsonObject common = commonWrite();
+  QJsonObject names{{"type", "array"},
+                    {"items", stringSchema(255)},
+                    {"minItems", 1},
+                    {"maxItems", 1}};
+  return descriptor(
+      "live.intake.import",
+      "Import a contiguous 8-bit PNG sequence (1 to 32 frames) or one PNG "
+      "file from a granted folder into the open scene as one undo step, "
+      "through the editor's own Load with every question answered. Give "
+      "file_names or sequence_prefix with sequence_extension; storage copy "
+      "publishes hashed copies into the scene's import folder (which must be "
+      "granted too), link keeps the sequence where it is; start_frame is "
+      "required with exposure new_column. A level of that name or file is "
+      "name_conflict. Edit mode only.",
+      {{"root", stringSchema(64)},
+       {"source_directory", stringSchema(4096)},
+       {"file_names", names},
+       {"sequence_prefix", stringSchema(128)},
+       {"sequence_extension", patterned("^[Pp][Nn][Gg]$")},
+       {"name", stringSchema(128)},
+       {"storage", choices({"copy", "link"})},
+       {"on_existing", choices({"refuse"})},
+       {"dpi_policy", choices({"source", "value"})},
+       {"dpi", numberSchema(1, 2400)},
+       {"on_gap", choices({"refuse"})},
+       {"exposure", choices({"none", "new_column"})},
+       {"start_frame", numberSchema(0, 999999, true)},
+       {"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_fingerprint", common.value("expected_fingerprint")}},
+      {"root", "source_directory", "name", "storage", "on_existing",
+       "dpi_policy", "exposure", "instance_id", "scene_epoch", "operation_id",
+       "expected_fingerprint"},
+      true);
+}
+
+QJsonArray operations(bool fileTools) {
+  QJsonArray result = baseOperations();
+  if (fileTools) {
+    result.append(documentSaveOperation());
+    result.append(documentOpenOperation());
+    result.append(documentHashOperation());
+  }
+  for (const QJsonValue& item : domainOperations()) result.append(item);
+  if (fileTools)
+    for (const QJsonValue& item : domainFileOperations()) result.append(item);
+  return result;
+}
+
+QJsonArray intakeOperations() { return {levelSettingsOperation()}; }
+
+QJsonArray intakeFileOperations() { return {intakeImportOperation()}; }
+
+QJsonArray baseOperations() {
   return {
       descriptor("live.status",
                  "Read cached editor admission and scene identity.", {}, {}),
       descriptor("live.inspect",
-                 "Inspect bounded native metadata and qualified edit targets.",
+                 "Inspect bounded native metadata and the document fingerprint "
+                 "live writes carry.",
                  {{"scene_epoch", patterned("^[0-9]+$")}}, {"scene_epoch"}),
-      stageOperation(),
-      fxOperation(),
       descriptor("live.receipt",
                  "Read an app-owned operation receipt without native access.",
                  {{"operation_id", commonWrite().value("operation_id")}},
                  {"operation_id"}),
       descriptor("live.capabilities",
                  "Read this live session's exact scoped native catalog.", {},
-                 {})};
+                 {}),
+      historyOperation("live.history.undo",
+                       "Undo one step this live service added, only if it is "
+                       "still the newest step the caller saw. Edit mode only."),
+      historyOperation("live.history.redo",
+                       "Redo one step this live service added, only if it is "
+                       "the next redo step the caller saw. Edit mode only."),
+      descriptor("live.session.get",
+                 "Read the editor's frame, selection, current objects, onion "
+                 "skin and open panels as information only; no tool acts on "
+                 "them.",
+                 {{"scene_epoch", patterned("^[0-9]+$")}}, {"scene_epoch"}),
+      sessionSetOperation()};
 }
 
 bool isWrite(const QString& method) {
-  return method == "live.stage.set_key_value" ||
-         method == "live.fx.set_scalar_value";
+  return method == "live.history.undo" || method == "live.history.redo" ||
+         method == "live.session.set" ||
+         (isFileTool(method) && method != "live.document.hash") ||
+         isDomainWrite(method);
+}
+
+bool isFileTool(const QString& method) {
+  return method == "live.document.save" || method == "live.document.open" ||
+         method == "live.document.hash" ||
+         named(domainFileOperations(), method);
 }
 
 void validateRequest(const QJsonObject& request) {
@@ -373,21 +688,25 @@ void validateRequest(const QJsonObject& request) {
 }
 
 void validateParams(const QString& method, const QJsonObject& params) {
-  for (const QJsonValue& item : operations()) {
+  for (const QJsonValue& item : operations(true)) {
     const QJsonObject entry = item.toObject();
     if (entry.value("name") != method) continue;
-    checkObject(params, entry.value("inputSchema").toObject());
-    checkConditionalParams(method, params);
+    try {
+      validate(params, entry.value("inputSchema").toObject(), "params", 0);
+    } catch (const Error& error) {
+      if (error.code != "invalid_params") throw;
+      invalid(error.message);
+    }
     return;
   }
   invalid("The requested method is not in the live catalog.");
 }
 
-QJsonObject capabilities(const QString& mode) {
+QJsonObject capabilities(const QString& mode, bool fileTools) {
   return {{"mode", mode},
           {"protocol", liveProtocol},
           {"build", buildIdentity()},
-          {"tools", operations()},
+          {"tools", operations(fileTools)},
           {"limits", limits()},
           {"profiles", QJsonArray{"qualified_target_dependencies_v1",
                                   "live_root_metadata_v1"}},

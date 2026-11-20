@@ -27,9 +27,22 @@ public:
   ~LiveUi();
   LiveUi(const LiveUi&)            = delete;
   LiveUi& operator=(const LiveUi&) = delete;
+  // The owner the launcher or the panel made, if any.
+  static LiveUi* current();
+  // The current owner, or a new one the Live Automation panel uses; it is
+  // released when the application quits.
+  static LiveUi& forWindow(QApplication& application, QMainWindow& window);
+  // Start with the launch options.
   void start();
+  // Start a new service instance with these options (the panel's Connect);
+  // an empty session path means the per-user discovery directory.
+  void connect(Options options);
   void stop();
   bool running() const;
+  // The current or last service instance; null before the first connect.
+  Service* service() const;
+  void onChanged(std::function<void()> listener);
+  void onApplying(ApplyingListener listener);
 
 private:
   class Impl;

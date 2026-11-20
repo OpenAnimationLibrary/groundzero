@@ -45,6 +45,7 @@
 #include "previewfxmanager.h"
 #include "comboviewerpane.h"
 #include "historypane.h"
+#include "liveautomationpanel.h"
 #include "cleanupsettingspane.h"
 
 #include "vectorguideddrawingpane.h"
@@ -1632,6 +1633,25 @@ public:
 
 OpenFloatingPanel openHistoryPanelCommand(MI_OpenHistoryPanel, "HistoryPanel",
                                           QObject::tr("History"));
+
+//=============================================================================
+// Live Automation
+//-----------------------------------------------------------------------------
+
+class LiveAutomationPanelFactory final : public TPanelFactory {
+public:
+  LiveAutomationPanelFactory() : TPanelFactory("LiveAutomationPanel") {}
+  void initialize(TPanel* panel) override {
+    panel->setWidget(new LiveAutomationPanel(panel));
+    UiTranslations::setCaption(panel, "windowTitle",
+                               QObject::tr("Live Automation"));
+    panel->setIsMaximizable(false);
+  }
+} liveAutomationPanelFactory;
+
+OpenFloatingPanel openLiveAutomationPanelCommand(
+    MI_OpenLiveAutomationPanel, "LiveAutomationPanel",
+    QObject::tr("Live Automation"));
 //=============================================================================
 
 #if defined(x64)

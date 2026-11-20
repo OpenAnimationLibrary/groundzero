@@ -2,6 +2,7 @@
 #include "automation.h"
 #include "automation_animation.h"
 #include "automation_fx.h"
+#include "automation_fx_profile.h"
 
 #include "tdoubleparam.h"
 #include "tfx.h"
@@ -32,6 +33,10 @@ struct ExternalChannel final {
   QString kind;
   QString valueSpace;
   QString editVia;
+  // For an effect channel: the parameter and the index of the channel in a
+  // point or color parameter (-1 for a scalar).
+  QString parameter;
+  int component = -1;
 };
 
 QString requiredText(const QJsonObject& params, const QString& field) {
@@ -51,7 +56,7 @@ void addEffectChannels(TParam* param, const QString& name,
                        std::vector<ExternalChannel>& channels) {
   if (auto* number = dynamic_cast<TDoubleParam*>(param)) {
     channels.push_back({number, name, unitFor(*number), "fx_parameter",
-                        "fx_parameter", "fx.parameter.set_key"});
+                        "fx_parameter", "animation.set_keys", name});
     return;
   }
   auto* set = dynamic_cast<TParamSet*>(param);
@@ -63,13 +68,11 @@ void addEffectChannels(TParam* param, const QString& name,
     const QString component =
         name + "." + QString::fromStdString(set->getParamName(index));
     channels.push_back({number, component, unitFor(*number), "fx_parameter",
-                        "fx_parameter", "fx.parameter.set_key"});
+                        "fx_parameter", "animation.set_keys", name, index});
   }
 }
 
-std::vector<ExternalChannel> effectChannels(Document& document,
-                                            const QString& fxId) {
-  TFx* fx = automationOwnedFx(document, fxId);
+std::vector<ExternalChannel> effectChannels(TFx* fx) {
   if (dynamic_cast<TMacroFx*>(fx))
     throw Error("unsupported_target",
                 "Expand the macro before reading member parameters.");
@@ -84,6 +87,11 @@ std::vector<ExternalChannel> effectChannels(Document& document,
       throw Error("resource_limit", "The effect has too many parameters.");
   }
   return channels;
+}
+
+std::vector<ExternalChannel> effectChannels(Document& document,
+                                            const QString& fxId) {
+  return effectChannels(automationOwnedFx(document, fxId));
 }
 
 TXshLevelColumn* levelColumn(Document& document, const QString& columnId) {
@@ -116,7 +124,43 @@ QJsonObject targetRecord(const QJsonObject& params,
   return target;
 }
 
-QJsonObject describe(const QJsonObject& params, const ExternalChannel& item) {
+AutomationFxChannel fxChannel(Document& document, const QJsonObject& params,
+                              const ExternalChannel& item) {
+  return {automationOwnedFx(document, requiredText(params, "fx_id")),
+          item.curve, item.parameter, item.channel, item.component};
+}
+
+// Bounds and kinds an effect channel admits, and why it cannot be written
+// (empty when it can).
+struct EffectAdmission final {
+  QString reason;
+  double minimum  = -MaxBound;
+  double maximum  = MaxBound;
+  bool linearOnly = false;
+};
+
+EffectAdmission effectAdmission(Document& document, const QJsonObject& params,
+                                const ExternalChannel& item) {
+  EffectAdmission result;
+  const AutomationFxChannel channel = fxChannel(document, params, item);
+  try {
+    automationRequireFxChannelWritable(document, channel);
+    TFx* native              = automationParameterFx(channel.fx);
+    const std::string name   = item.parameter.toStdString();
+    const QJsonObject schema = automationFxChannelSchema(
+        native, native->getParams()->getParam(name), name, item.component);
+    result.minimum    = schema.value("minimum").toDouble(-MaxBound);
+    result.maximum    = schema.value("maximum").toDouble(MaxBound);
+    result.linearOnly = automationFxLinearOnly(native, name);
+    result.reason     = animationUnsupportedReason(*item.curve);
+  } catch (const Error& error) {
+    result.reason = error.message;
+  }
+  return result;
+}
+
+QJsonObject describeRemap(const QJsonObject& params,
+                          const ExternalChannel& item) {
   const TDoubleParam& curve = *item.curve;
   double minimum = 0, maximum = 0, step = 1;
   if (!curve.getValueRange(minimum, maximum, step) ||
@@ -125,26 +169,20 @@ QJsonObject describe(const QJsonObject& params, const ExternalChannel& item) {
     maximum = MaxBound;
   }
   const QString content = animationUnsupportedReason(curve, CyclePolicy::Allow);
-  const QString reason =
-      !content.isEmpty()
-          ? content
-          : (item.editVia.isEmpty()
-                 ? QString(
-                       "Read only: remap curves have no animation edit tool.")
-                 : "Read only here: edit this parameter with " + item.editVia +
-                       ".");
   return {{"channel", item.channel},
           {"unit", item.unit},
           {"kind", item.kind},
           {"target", targetRecord(params, item)},
-          {"edit_via",
-           item.editVia.isEmpty() ? QJsonValue() : QJsonValue(item.editVia)},
+          {"edit_via", QJsonValue()},
           {"editor_locked", curve.isEditorLocked()},
           {"cycle", curve.isCycleEnabled()},
           {"cycle_supported", false},
           {"key_count", curve.getKeyframeCount()},
           {"writable", false},
-          {"unsupported_reason", reason},
+          {"unsupported_reason",
+           content.isEmpty()
+               ? QString("Read only: remap curves have no animation edit tool.")
+               : content},
           {"interpolations", QJsonArray()},
           {"frame_bounds", QJsonArray{0, MaxFrame}},
           {"value_bounds", QJsonArray{minimum, maximum}},
@@ -153,9 +191,39 @@ QJsonObject describe(const QJsonObject& params, const ExternalChannel& item) {
           {"sample_time", "fractional"}};
 }
 
-ExternalChannel findChannel(Document& document, const QJsonObject& params) {
-  const QString name = requiredText(params, "channel");
-  for (const auto& item : externalChannels(document, params))
+QJsonObject describe(Document& document, const QJsonObject& params,
+                     const ExternalChannel& item) {
+  if (item.parameter.isEmpty()) return describeRemap(params, item);
+  const TDoubleParam& curve       = *item.curve;
+  const EffectAdmission admission = effectAdmission(document, params, item);
+  const QJsonArray kinds =
+      admission.linearOnly
+          ? QJsonArray{"linear"}
+          : QJsonArray{"constant", "linear", "ease_in_out", "speed_in_out"};
+  return {{"channel", item.channel},
+          {"unit", item.unit},
+          {"kind", item.kind},
+          {"target", targetRecord(params, item)},
+          {"edit_via", item.editVia},
+          {"editor_locked", curve.isEditorLocked()},
+          {"cycle", curve.isCycleEnabled()},
+          {"cycle_supported", false},
+          {"key_count", curve.getKeyframeCount()},
+          {"writable", admission.reason.isEmpty()},
+          {"unsupported_reason", admission.reason.isEmpty()
+                                     ? QJsonValue()
+                                     : QJsonValue(admission.reason)},
+          {"interpolations", kinds},
+          {"frame_bounds", QJsonArray{0, MaxFrame}},
+          {"value_bounds", QJsonArray{admission.minimum, admission.maximum}},
+          {"step_bounds", QJsonArray{1, admission.linearOnly ? 1 : 1000}},
+          {"key_time", "integer"},
+          {"sample_time", "fractional"}};
+}
+
+ExternalChannel findIn(const std::vector<ExternalChannel>& items,
+                       const QString& name, const QJsonObject& params) {
+  for (const auto& item : items)
     if (item.channel == name) {
       if (requiredText(params, "unit") != item.unit)
         throw Error("invalid_unit",
@@ -164,6 +232,16 @@ ExternalChannel findChannel(Document& document, const QJsonObject& params) {
     }
   throw Error("unsupported_channel",
               "This target has no such animation channel.");
+}
+
+ExternalChannel findChannel(Document& document, const QJsonObject& params) {
+  const QString name = requiredText(params, "channel");
+  return findIn(externalChannels(document, params), name, params);
+}
+
+void requireNoLayer(const QJsonObject& params) {
+  if (params.contains("layer_id"))
+    throw Error("invalid_params", "layer_id belongs to an object_id request.");
 }
 
 QJsonObject identity(const QJsonObject& params, const ExternalChannel& item) {
@@ -191,7 +269,8 @@ QJsonObject describeAnimationExternalChannels(Document& document,
     throw Error("invalid_params", "layer_id belongs to an object_id request.");
   QJsonArray channels;
   const auto items = externalChannels(document, params);
-  for (const auto& item : items) channels.append(describe(params, item));
+  for (const auto& item : items)
+    channels.append(describe(document, params, item));
   QJsonObject result{{"channels", channels},
                      {"value_space", items.empty() ? "fx_parameter"
                                                    : items.front().valueSpace}};
@@ -205,15 +284,48 @@ QJsonObject describeAnimationExternalChannels(Document& document,
   return result;
 }
 
-QJsonObject inspectAnimationExternalKeys(Document& document,
-                                         const QJsonObject& params) {
-  const auto item    = findChannel(document, params);
+AutomationFxChannel automationFxChannel(Document& document,
+                                        const QJsonObject& params) {
+  requireNoLayer(params);
+  const QString name = requiredText(params, "channel");
+  TFx* fx = automationOwnedFx(document, requiredText(params, "fx_id"));
+  const ExternalChannel item = findIn(effectChannels(fx), name, params);
+  return {fx, item.curve, item.parameter, item.channel, item.component};
+}
+
+AutomationFxChannel automationEffectChannel(TFx* fx,
+                                            const QJsonObject& params) {
+  requireNoLayer(params);
+  const QString name         = requiredText(params, "channel");
+  const ExternalChannel item = findIn(effectChannels(fx), name, params);
+  return {fx, item.curve, item.parameter, item.channel, item.component};
+}
+
+namespace {
+
+QJsonObject keysRecord(const QJsonObject& params, const ExternalChannel& item) {
   QJsonObject result = identity(params, item);
   result.insert("value_space", item.valueSpace);
   result.insert("editor_locked", item.curve->isEditorLocked());
   result.insert("cycle", item.curve->isCycleEnabled());
   result.insert("keys", inspectAnimationKeys(*item.curve));
   return result;
+}
+
+}  // namespace
+
+QJsonObject inspectAnimationExternalKeys(Document& document,
+                                         const QJsonObject& params) {
+  return keysRecord(params, findChannel(document, params));
+}
+
+QJsonObject automationEffectKeys(const AutomationFxChannel& channel,
+                                 const QJsonObject& params) {
+  ExternalChannel item{channel.curve,           channel.channel,
+                       unitFor(*channel.curve), "fx_parameter",
+                       "fx_parameter",          "animation.set_keys",
+                       channel.parameter,       channel.component};
+  return keysRecord(params, item);
 }
 
 QJsonObject sampleAnimationExternal(Document& document,

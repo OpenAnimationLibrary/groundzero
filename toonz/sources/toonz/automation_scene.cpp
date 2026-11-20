@@ -1,5 +1,6 @@
 #include "automation.h"
 #include "automation_animation.h"
+#include "automation_animation_keys.h"
 #include "automation_animation_targets.h"
 #include "automation_audio.h"
 #include "automation_path.h"
@@ -9,6 +10,7 @@
 #include "automation_projects.h"
 #include "automation_rig.h"
 #include "automation_scene_host.h"
+#include "automation_scene_settings.h"
 #include "automation_scene_shared.h"
 
 #include "tdoubleparam.h"
@@ -171,10 +173,7 @@ QJsonObject describeScene(Document& document, bool includeDrawings = true,
                                              : QJsonValue(document.project)}};
 }
 
-struct Settings {
-  int width, height;
-  double widthIn, heightIn, fps;
-};
+using Settings = SceneSettings;
 
 Settings readSettings(const QJsonObject& params, ToonzScene& scene) {
   TCamera* camera = scene.getCurrentCamera();
@@ -254,31 +253,48 @@ QJsonValue sceneSummary(Context& context, const QJsonObject& params) {
 
 }  // namespace
 
-QJsonValue SceneShared::updateSettings(Context& context,
-                                       const QJsonObject& params) {
-  Document& document      = getDocument(context, params);
-  const Settings settings = readSettings(params, *document.scene);
-  const Settings current  = readSettings({}, *document.scene);
-  const bool cameraChanged =
-      settings.width != current.width || settings.height != current.height ||
-      settings.widthIn != current.widthIn ||
-      settings.heightIn != current.heightIn || settings.fps != current.fps;
-  if (!cameraChanged && sameBackgroundColor(*document.scene, params))
-    return describeScene(document);
-  if (cameraChanged) {
-    TStageObject* camera = tree(document)->getStageObject(
-        tree(document)->getCurrentCameraId(), false);
-    requireEditable(document, camera);
-  }
+SettingsChange SceneShared::planSceneSettings(ToonzScene& scene,
+                                              const QJsonObject& params) {
+  SettingsChange change;
+  change.next               = readSettings(params, scene);
+  change.current            = readSettings({}, scene);
+  change.cameraChanged      = change.next.width != change.current.width ||
+                              change.next.height != change.current.height ||
+                              change.next.widthIn != change.current.widthIn ||
+                              change.next.heightIn != change.current.heightIn ||
+                              change.next.fps != change.current.fps;
+  change.backgroundChanged  = !sameBackgroundColor(scene, params);
+  TStageObjectTree* objects = scene.getXsheet()->getStageObjectTree();
+  change.camera = objects->getStageObject(objects->getCurrentCameraId(), false);
+  return change;
+}
+
+void SceneShared::requireSettingsTiming(ToonzScene& scene,
+                                        const SettingsChange& change) {
   // Native clip positions are rounded when the frame rate changes.
-  if (settings.fps != current.fps &&
-      automationSceneHasSoundClips(*document.scene))
+  if (change.next.fps != change.current.fps &&
+      automationSceneHasSoundClips(scene))
     throw Error("timing_conflict",
                 "Remove every sound clip before changing the frame rate.",
-                {{"frame_rate", current.fps}});
+                {{"frame_rate", change.current.fps}});
+}
+
+void SceneShared::applySceneSettings(ToonzScene& scene,
+                                     const SettingsChange& change,
+                                     const QJsonObject& params) {
+  if (change.cameraChanged) applySettings(scene, change.next);
+  applyBackgroundColor(scene, params);
+}
+
+QJsonValue SceneShared::updateSettings(Context& context,
+                                       const QJsonObject& params) {
+  Document& document          = getDocument(context, params);
+  const SettingsChange change = planSceneSettings(*document.scene, params);
+  if (!change.changed()) return describeScene(document);
+  if (change.cameraChanged) requireEditable(document, change.camera);
+  requireSettingsTiming(*document.scene, change);
   context.markMutationStarted();
-  if (cameraChanged) applySettings(*document.scene, settings);
-  applyBackgroundColor(*document.scene, params);
+  applySceneSettings(*document.scene, change, params);
   return describeScene(document);
 }
 
@@ -314,128 +330,57 @@ QJsonValue createObject(Context& context, const QJsonObject& params) {
   if (objects->getStageObjectCount() >= MaxEntities)
     throw Error("resource_limit",
                 "The document already contains 4096 stage objects.");
-  int index = 0;
-  while (objects->getStageObject(TStageObjectId::PegbarId(index), false))
-    ++index;
   context.markMutationStarted();
-  TStageObject* object =
-      objects->getStageObject(TStageObjectId::PegbarId(index));
-  object->setName(name.toStdString());
+  TStageObject* object = automationCreatePegbar(*document.scene, name);
   return describeObject(document, object);
-}
-
-void checkParentCycle(Document& document, TStageObject* object,
-                      TStageObject* parent) {
-  TStageObject* ancestor = parent;
-  for (int depth = 0; ancestor && depth <= MaxEntities; ++depth) {
-    if (ancestor == object)
-      throw Error("cycle", "The requested parent would create a cycle.");
-    ancestor = tree(document)->getStageObject(ancestor->getParent(), false);
-  }
-  if (ancestor) throw Error("cycle", "The existing parent chain is cyclic.");
-}
-
-void checkParent(Document& document, TStageObject* object,
-                 TStageObject* parent) {
-  if (object->getId().isTable())
-    throw Error("invalid_parent", "The table cannot be reparented.");
-  if (object->getId().isPegbar() && parent->getId().isColumn())
-    throw Error("invalid_parent", "A pegbar cannot be parented to a column.");
-  if (parent->getId().isColumn()) {
-    TXshColumn* column =
-        document.scene->getXsheet()->getColumn(parent->getId().getIndex());
-    if (!column || !column->canBeParent())
-      throw Error("invalid_parent", "This column cannot parent stage objects.");
-  }
-  checkParentCycle(document, object, parent);
 }
 
 QJsonValue parentObject(Context& context, const QJsonObject& params) {
   Document& document   = getDocument(context, params);
   TStageObject* object = document.object(requiredString(params, "object_id"));
   TStageObject* parent = document.object(requiredString(params, "parent_id"));
-  requireEditable(document, object);
-  checkParent(document, object, parent);
-  validateAutomationStageParent(*document.scene, *object, *parent);
-  const std::string handle = automationParentHandle(
-      document, *object, *parent, params.value("parent_handle"));
-  const auto frames = automationReportFrames(params);
-  const auto before = automationPlacements(*document.scene, *object, frames);
-  const QJsonObject world = automationApplyParent(context, document, *object,
-                                                  *parent, handle, params);
-  QJsonObject result = describeObject(document, object);
-  result.insert("parent_handle", automationHandleRecord(handle));
+  DocumentNames names(document);
+  const AutomationParentPlan plan =
+      automationPlanParent(*document.scene, names, *object, *parent, params);
+  if (plan.changed) {
+    context.markMutationStarted();
+    automationAttachParent(plan);
+    automationCompensateParent(plan);
+  }
+  const QJsonObject world = automationVerifyParent(plan);
+  QJsonObject result      = describeObject(document, object);
+  result.insert("parent_handle", automationHandleRecord(plan.handle));
   if (!world.isEmpty()) result.insert("world_preservation", world);
   insertAutomationWorldChanges(
-      result, frames, before,
-      automationPlacements(*document.scene, *object, frames));
+      result, plan.frames, plan.before,
+      automationPlacements(*document.scene, *object, plan.frames));
   return result;
 }
 
-struct Channel {
-  TStageObject::Channel native;
-  QString unit;
+// One channel of an effect parameter named by fx_id: its curve is the
+// effect's own, shared by every member of its linked group.
+struct AnimationFxTarget final {
+  AnimationKeyTarget target;
+  AutomationFxChannel fx;
 };
 
-const std::map<QString, Channel>& animationChannels() {
-  static const std::map<QString, Channel> channels = {
-      {"x", {TStageObject::T_X, "inch"}},
-      {"y", {TStageObject::T_Y, "inch"}},
-      {"z", {TStageObject::T_Z, "native_z"}},
-      {"rotation", {TStageObject::T_Angle, "degree"}},
-      {"scale_x", {TStageObject::T_ScaleX, "scalar"}},
-      {"scale_y", {TStageObject::T_ScaleY, "scalar"}},
-      {"scale", {TStageObject::T_Scale, "scalar"}},
-      {"path_position", {TStageObject::T_Path, "percent"}}};
-  return channels;
+AnimationFxTarget readFxTarget(Document& document, const QJsonObject& params) {
+  if (params.contains("column_id"))
+    throw Error("unsupported_target",
+                "Time remap curves are read only; no animation tool writes "
+                "them.");
+  const AutomationFxChannel channel = automationFxChannel(document, params);
+  AnimationKeyTarget target;
+  target.curve      = channel.curve;
+  target.valueSpace = "fx_parameter";
+  target.effect     = true;
+  return {target, channel};
 }
 
-const Channel WeightChannel{TStageObject::T_ChannelCount, "scalar"};
-
-Channel readChannel(const QJsonObject& params) {
-  const auto& channels = animationChannels();
-  const QString name   = requiredString(params, "channel");
-  const auto channel   = channels.find(name);
-  if (channel == channels.end() && name != "weight")
-    throw Error("unsupported_channel", "Unsupported animation channel.");
-  const Channel result = name == "weight" ? WeightChannel : channel->second;
-  if (requiredString(params, "unit") != result.unit)
-    throw Error("invalid_unit",
-                "This channel requires unit " + result.unit + ".");
-  return result;
-}
-
-// The base channel of an object, or one curve or the weight of its layer.
-struct CurveTarget {
-  TStageObject* object;
-  TDoubleParam* curve;
-  Channel channel;
-  QString valueSpace;
-  int layer = -1;
-};
-
-bool isWeight(const CurveTarget& target) {
-  return target.channel.native == TStageObject::T_ChannelCount;
-}
-
-// Cyclic curves are qualified for the base channels of stage objects only;
-// weights, path positions and offset-layer curves keep refusing them.
-CyclePolicy cyclePolicy(const CurveTarget& target) {
-  return target.layer < 0 && !isWeight(target) &&
-                 target.channel.native != TStageObject::T_Path
-             ? CyclePolicy::Allow
-             : CyclePolicy::Refuse;
-}
-
-CurveTarget readTarget(Document& document, const QJsonObject& params) {
-  TStageObject* object  = document.object(requiredString(params, "object_id"));
-  const Channel channel = readChannel(params);
-  const bool weight     = channel.native == TStageObject::T_ChannelCount;
-  if (!params.contains("layer_id")) {
-    if (weight)
-      throw Error("invalid_params", "The weight channel requires layer_id.");
-    return {object, object->getParam(channel.native), channel, "base_channel"};
-  }
+AnimationKeyTarget readTarget(Document& document, const QJsonObject& params) {
+  TStageObject* object = document.object(requiredString(params, "object_id"));
+  const AnimationChannel channel = readAnimationChannel(params);
+  if (!params.contains("layer_id")) return animationBaseTarget(object, channel);
   const auto layer =
       automationLayer(document, requiredString(params, "layer_id"));
   if (layer.object != object)
@@ -443,46 +388,47 @@ CurveTarget readTarget(Document& document, const QJsonObject& params) {
   if (channel.native == TStageObject::T_Path)
     throw Error("unsupported_channel",
                 "Offset layers have no path_position curve.");
-  if (weight)
+  if (channel.native == TStageObject::T_ChannelCount)
     return {object, object->getOffsetLayer(layer.index).m_weight.getPointer(),
             channel, "offset_layer_weight", layer.index};
   return {object, object->getOffsetParam(layer.index, channel.native), channel,
           "offset_layer_curve", layer.index};
 }
 
-QString curveAdmission(Document& document, const CurveTarget& target) {
+QString curveAdmission(Document& document, const AnimationKeyTarget& target) {
   try {
     if (target.channel.native == TStageObject::T_Path)
       requireAutomationPathTarget(*document.scene, *target.object, true);
     else
       requireEditable(document, target.object);
     if (target.curve->isEditorLocked()) return "The channel is editor-locked.";
-    return animationUnsupportedReason(*target.curve, cyclePolicy(target));
+    return animationUnsupportedReason(*target.curve,
+                                      animationCyclePolicy(target));
   } catch (const Error& error) {
     return error.message;
   }
 }
 
 QJsonObject channelDescriptor(Document& document, const QString& name,
-                              const CurveTarget& target,
+                              const AnimationKeyTarget& target,
                               const QJsonObject& identity) {
   const QString reason = curveAdmission(document, target);
   const bool path      = target.channel.native == TStageObject::T_Path;
-  const int bound      = isWeight(target) ? 10 : 1000000;
+  const int bound      = isAnimationWeight(target) ? 10 : 1000000;
   QJsonObject address  = identity;
   address.insert("channel", name);
   address.insert("unit", target.channel.unit);
   return {
       {"channel", name},
       {"unit", target.channel.unit},
-      {"kind", target.layer < 0   ? "stage_channel"
-               : isWeight(target) ? "offset_layer_weight"
-                                  : "offset_layer_channel"},
+      {"kind", target.layer < 0            ? "stage_channel"
+               : isAnimationWeight(target) ? "offset_layer_weight"
+                                           : "offset_layer_channel"},
       {"target", address},
       {"edit_via", "animation.set_keys"},
       {"editor_locked", target.curve->isEditorLocked()},
       {"cycle", target.curve->isCycleEnabled()},
-      {"cycle_supported", cyclePolicy(target) == CyclePolicy::Allow},
+      {"cycle_supported", animationCyclePolicy(target) == CyclePolicy::Allow},
       {"key_count", target.curve->getKeyframeCount()},
       {"writable", reason.isEmpty()},
       {"unsupported_reason",
@@ -528,185 +474,127 @@ QJsonValue inspectAnimationChannels(Context& context, const QJsonObject& params)
       {"offset_layers", automationLayerSummaries(document, *object)}};
 }
 
-QJsonArray readArray(const QJsonObject& params, const QString& name) {
-  if (!params.value(name).isArray())
-    throw Error("invalid_argument", name + " must be an array.");
-  const QJsonArray values = params.value(name).toArray();
-  if (values.isEmpty() || values.size() > MaxSpan)
-    throw Error("resource_limit",
-                name + " must contain between 1 and 10000 items.");
-  return values;
-}
-
-std::vector<int> readFrames(const QJsonObject& params) {
-  std::vector<int> frames;
-  QSet<int> seen;
-  for (const QJsonValue& value : readArray(params, "frames")) {
-    const int frame =
-        integerParam({{"frame", value}}, "frame", 0, MaxFrame, -1);
-    if (seen.contains(frame))
-      throw Error("invalid_argument", "frames must not contain duplicates.");
-    seen.insert(frame);
-    frames.push_back(frame);
-  }
-  return frames;
-}
-
 QJsonValue inspectKeys(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   if (isAnimationExternalRequest(params))
     return inspectAnimationExternalKeys(document, params);
-  const CurveTarget target = readTarget(document, params);
-  if (target.channel.native == TStageObject::T_Path)
-    requireAutomationPathTarget(*document.scene, *target.object, false);
-  return QJsonObject{{"object_id", document.idForObject(target.object)},
-                     {"channel", params.value("channel")},
-                     {"unit", target.channel.unit},
-                     {"value_space", target.valueSpace},
-                     {"editor_locked", target.curve->isEditorLocked()},
-                     {"cycle", target.curve->isCycleEnabled()},
-                     {"keys", inspectAnimationKeys(*target.curve)}};
+  const AnimationKeyTarget target = readTarget(document, params);
+  return describeAnimationTarget(target, *document.scene,
+                                 document.idForObject(target.object), params);
 }
 
-void requireWeightKeys(const CurveTarget& target,
-                       const std::vector<TDoubleKeyframe>& keys) {
-  if (!isWeight(target)) return;
-  for (const auto& key : keys)
-    if (std::abs(key.m_value) > 10)
-      throw Error("invalid_argument",
-                  "Layer weights must stay within -10 and 10.",
-                  {{"frame", key.m_frame}, {"field", "value"}});
+// A key tool on one channel of an effect parameter (fx_id): the write check,
+// the edit run on a detached copy of the effect, whose profile (bounds, speed
+// handles, constraints) must admit it, and the result that also names every
+// effect sharing the curve. set_cycle refuses an effect channel in its plan.
+QJsonValue editFxKeys(Context& context, Document& document,
+                      const QJsonObject& params, AnimationKeyTool tool) {
+  const AnimationFxTarget effect = readFxTarget(document, params);
+  if (tool != AnimationKeyTool::SetCycle)
+    automationRequireFxChannelWritable(document, effect.fx);
+  const AnimationKeyPlan plan = planAnimationKeys(
+      tool, *document.scene, effect.target, params,
+      [&](const AnimationKeyEdit& edit) {
+        automationValidateFxChannelEdit(
+            document, effect.fx,
+            [&edit](TDoubleParam& curve) { applyAnimationKeyEdit(curve, edit); });
+      });
+  if (plan.changed) {
+    context.markMutationStarted();
+    applyAnimationKeys(plan);
+  }
+  QJsonObject result = inspectAnimationExternalKeys(document, params);
+  automationAddFxAffected(document, effect.fx.fx, result);
+  addAnimationToolFields(plan, result);
+  return result;
+}
+
+QJsonValue editKeys(Context& context, const QJsonObject& params,
+                    AnimationKeyTool tool) {
+  Document& document = getDocument(context, params);
+  if (isAnimationExternalRequest(params))
+    return editFxKeys(context, document, params, tool);
+  const AnimationKeyTarget target = readTarget(document, params);
+  requireEditable(document, target.object);
+  const AnimationKeyPlan plan =
+      planAnimationKeys(tool, *document.scene, target, params);
+  if (plan.changed) {
+    context.markMutationStarted();
+    applyAnimationKeys(plan);
+  }
+  return describeAnimationKeys(plan, *document.scene,
+                               document.idForObject(target.object), params);
 }
 
 QJsonValue setKeys(Context& context, const QJsonObject& params) {
-  Document& document       = getDocument(context, params);
-  const CurveTarget target = readTarget(document, params);
-  requireEditable(document, target.object);
-  TDoubleParam* curve = target.curve;
-  if (target.channel.native == TStageObject::T_Path)
-    requireAutomationPathTarget(*document.scene, *target.object, true);
-  const auto edit = prepareAnimationKeyEdit(*curve, readArray(params, "keys"),
-                                            cyclePolicy(target));
-  requireWeightKeys(target, edit.keys);
-  if (target.channel.native == TStageObject::T_Path) {
-    TDoubleParamP prospective(new TDoubleParam(*curve));
-    for (const auto& key : edit.keys) prospective->setKeyframe(key);
-    validateAutomationPathPosition(*prospective);
-  }
-  if (!edit.changed) return inspectKeys(context, params);
-  context.markMutationStarted();
-  for (const auto& key : edit.keys) curve->setKeyframe(key);
-  return inspectKeys(context, params);
+  return editKeys(context, params, AnimationKeyTool::SetKeys);
 }
 
 QJsonValue deleteKeys(Context& context, const QJsonObject& params) {
-  Document& document       = getDocument(context, params);
-  const CurveTarget target = readTarget(document, params);
-  requireEditable(document, target.object);
-  const std::vector<int> frames = readFrames(params);
-  if (target.channel.native == TStageObject::T_Path)
-    requireAutomationPathTarget(*document.scene, *target.object, true);
-  validateAnimationKeyDeletion(*target.curve, frames, cyclePolicy(target));
-  context.markMutationStarted();
-  for (const int frame : frames) target.curve->deleteKeyframe(frame);
-  return inspectKeys(context, params);
-}
-
-void requireStageBaseChannel(const CurveTarget& target, const QString& tool) {
-  if (target.layer >= 0 || isWeight(target) ||
-      target.channel.native == TStageObject::T_Path)
-    throw Error("unsupported_channel",
-                tool +
-                    " edits stage base channels only; use "
-                    "animation.set_keys for path_position, weights and "
-                    "offset layers.");
+  return editKeys(context, params, AnimationKeyTool::DeleteKeys);
 }
 
 QJsonValue insertBreakdown(Context& context, const QJsonObject& params) {
-  Document& document       = getDocument(context, params);
-  const CurveTarget target = readTarget(document, params);
-  requireEditable(document, target.object);
-  requireStageBaseChannel(target, "animation.insert_breakdown");
-  const auto edit =
-      prepareAnimationBreakdown(*target.curve, params, cyclePolicy(target));
-  context.markMutationStarted();
-  applyAnimationKeyEdit(*target.curve, edit);
-  const int frame    = params.value("frame").toInt();
-  QJsonObject result = inspectKeys(context, params).toObject();
-  result.insert("inserted_frame", frame);
-  result.insert("inserted_value", target.curve->getValue(frame));
-  return result;
-}
-
-QJsonArray editedFrames(const AnimationKeyEdit& edit) {
-  QJsonArray frames;
-  for (const auto& key : edit.keys) frames.append(key.m_frame);
-  return frames;
-}
-
-QJsonValue changeKeys(Context& context, const QJsonObject& params,
-                      bool duplicate) {
-  Document& document       = getDocument(context, params);
-  const CurveTarget target = readTarget(document, params);
-  requireEditable(document, target.object);
-  requireStageBaseChannel(
-      target, duplicate ? "animation.duplicate_keys" : "animation.move_keys");
-  const std::vector<int> frames = readFrames(params);
-  const int frameOffset =
-      integerParam(params, "frame_offset", -MaxFrame, MaxFrame, 0);
-  const double valueOffset =
-      numberParam(params, "value_offset", -2000000, 2000000, 0);
-  const CyclePolicy policy = cyclePolicy(target);
-  const auto edit =
-      duplicate ? prepareAnimationKeyDuplicate(*target.curve, frames,
-                                               frameOffset, valueOffset, policy)
-                : prepareAnimationKeyMove(*target.curve, frames, frameOffset,
-                                          valueOffset, policy);
-  if (edit.changed) {
-    context.markMutationStarted();
-    applyAnimationKeyEdit(*target.curve, edit);
-  }
-  QJsonObject result = inspectKeys(context, params).toObject();
-  if (duplicate)
-    result.insert("created_frames", editedFrames(edit));
-  else
-    result.insert("moved_frames", editedFrames(edit));
-  return result;
-}
-
-QJsonValue setCycle(Context& context, const QJsonObject& params) {
-  Document& document       = getDocument(context, params);
-  const CurveTarget target = readTarget(document, params);
-  requireEditable(document, target.object);
-  requireStageBaseChannel(target, "animation.set_cycle");
-  if (!params.value("enabled").isBool())
-    throw Error("invalid_argument", "enabled must be a boolean.");
-  const bool enabled = params.value("enabled").toBool();
-  if (prepareAnimationCycle(*target.curve, enabled)) {
-    context.markMutationStarted();
-    target.curve->enableCycle(enabled);
-  }
-  return inspectKeys(context, params);
+  return editKeys(context, params, AnimationKeyTool::InsertBreakdown);
 }
 
 QJsonValue moveKeys(Context& context, const QJsonObject& params) {
-  return changeKeys(context, params, false);
+  return editKeys(context, params, AnimationKeyTool::MoveKeys);
 }
 
 QJsonValue duplicateKeys(Context& context, const QJsonObject& params) {
-  return changeKeys(context, params, true);
+  return editKeys(context, params, AnimationKeyTool::DuplicateKeys);
 }
 
-TDoubleParam* wholeCurveTarget(Document& document, const QJsonObject& target,
-                               bool writable) {
+QJsonValue setCycle(Context& context, const QJsonObject& params) {
+  return editKeys(context, params, AnimationKeyTool::SetCycle);
+}
+
+// One whole curve named by a copy or retime target: a stage base channel or
+// an effect channel.
+struct WholeCurve final {
+  TDoubleParam* curve;
+  AutomationFxChannel fx;
+};
+
+WholeCurve wholeCurveTarget(Document& document, const QJsonObject& target,
+                            bool writable) {
+  if (isAnimationExternalRequest(target)) {
+    const AnimationFxTarget effect = readFxTarget(document, target);
+    if (writable) automationRequireFxChannelWritable(document, effect.fx);
+    return {effect.target.curve, effect.fx};
+  }
   auto* object = document.object(requiredString(target, "object_id"));
-  if (readChannel(target).native == TStageObject::T_Path)
-    throw Error("unsupported_channel", "Whole-curve copy and retime do not admit path_position.");
+  const AnimationChannel channel = readAnimationChannel(target);
+  if (channel.native == TStageObject::T_Path ||
+      channel.native == TStageObject::T_ChannelCount)
+    throw Error("unsupported_channel",
+                "Whole-curve copy and retime admit stage base channels and "
+                "effect channels, not path_position or weight.");
   if (writable) requireEditable(document, object);
   if (object->getOffsetLayerCount() != 0)
     throw Error("unsupported_interpolation",
                 "Whole-curve edits do not admit offset layers.");
-  return object->getParam(readChannel(target).native);
+  return {object->getParam(channel.native), {}};
+}
+
+// Validates a whole-curve edit of an effect channel on a detached copy of the
+// effect, and names the effects that share the curve in the result.
+void validateWholeFxEdit(Document& document, const WholeCurve& target,
+                         const AnimationCurveEdit& edit) {
+  if (!target.fx.fx) return;
+  automationValidateFxChannelEdit(
+      document, target.fx,
+      [&edit](TDoubleParam& curve) { applyAnimationCurveEdit(curve, edit); });
+}
+
+void addWholeFxAffected(Document& document, const WholeCurve& target,
+                        QJsonObject& result) {
+  if (!target.fx.fx) return;
+  QJsonObject affected;
+  automationAddFxAffected(document, target.fx.fx, affected);
+  result.insert("affected_fx_ids", affected.value("affected_fx_ids"));
+  result.insert("linked_group_id", affected.value("linked_group_id"));
 }
 
 QJsonValue copyAnimationCurve(Context& context, const QJsonObject& params) {
@@ -716,45 +604,52 @@ QJsonValue copyAnimationCurve(Context& context, const QJsonObject& params) {
   if (source.value("unit") != destination.value("unit"))
     throw Error("invalid_params",
                 "Curve copy requires matching source and destination units.");
-  auto* sourceCurve      = wholeCurveTarget(document, source, false);
-  auto* destinationCurve = wholeCurveTarget(document, destination, true);
-  const auto edit = prepareAnimationCurveCopy(*sourceCurve, *destinationCurve);
+  const WholeCurve from = wholeCurveTarget(document, source, false);
+  const WholeCurve to   = wholeCurveTarget(document, destination, true);
+  const auto edit       = prepareAnimationCurveCopy(*from.curve, *to.curve);
+  validateWholeFxEdit(document, to, edit);
   if (edit.changed) {
     context.markMutationStarted();
-    applyAnimationCurveEdit(*destinationCurve, edit);
+    applyAnimationCurveEdit(*to.curve, edit);
   }
-  return QJsonObject{{"source", source},
+  QJsonObject result{{"source", source},
                      {"destination", destination},
-                     {"default_value", destinationCurve->getDefaultValue()},
-                     {"cycle", destinationCurve->isCycleEnabled()},
-                     {"keys", inspectAnimationKeys(*destinationCurve)},
+                     {"default_value", to.curve->getDefaultValue()},
+                     {"cycle", to.curve->isCycleEnabled()},
+                     {"keys", inspectAnimationKeys(*to.curve)},
                      {"independent", true},
                      {"affected_domains", QJsonArray{"destination_channel"}}};
+  addWholeFxAffected(document, to, result);
+  return result;
 }
 
 QJsonValue retimeAnimationCurve(Context& context, const QJsonObject& params) {
-  Document& document = getDocument(context, params);
-  auto* curve        = wholeCurveTarget(document, params, true);
+  Document& document     = getDocument(context, params);
+  const WholeCurve curve = wholeCurveTarget(document, params, true);
   const QJsonObject mapping{{"origin_frame", params.value("origin_frame")},
                             {"shift_frames", params.value("shift_frames")},
                             {"scale", params.value("scale")}};
-  const auto edit = prepareAnimationCurveRetime(*curve, mapping);
+  const auto edit = prepareAnimationCurveRetime(*curve.curve, mapping);
+  validateWholeFxEdit(document, curve, edit);
   if (edit.changed) {
     context.markMutationStarted();
-    applyAnimationCurveEdit(*curve, edit);
+    applyAnimationCurveEdit(*curve.curve, edit);
   }
-  return QJsonObject{{"object_id", params.value("object_id")},
+  const char* owner = curve.fx.fx ? "fx_id" : "object_id";
+  QJsonObject result{{owner, params.value(owner)},
                      {"channel", params.value("channel")},
                      {"unit", params.value("unit")},
-                     {"default_value", curve->getDefaultValue()},
-                     {"cycle", curve->isCycleEnabled()},
-                     {"keys", inspectAnimationKeys(*curve)},
+                     {"default_value", curve.curve->getDefaultValue()},
+                     {"cycle", curve.curve->isCycleEnabled()},
+                     {"keys", inspectAnimationKeys(*curve.curve)},
                      {"time_mapping", mapping},
                      {"affected_domains", QJsonArray{"target_channel"}}};
+  addWholeFxAffected(document, curve, result);
+  return result;
 }
 
-void requireSampledLayers(const CurveTarget& target) {
-  requireSupportedAnimationCurve(*target.curve, cyclePolicy(target));
+void requireSampledLayers(const AnimationKeyTarget& target) {
+  requireSupportedAnimationCurve(*target.curve, animationCyclePolicy(target));
   if (target.layer >= 0) {
     requireSupportedAnimationCurve(
         *target.object->getOffsetLayer(target.layer).m_weight);
@@ -769,7 +664,7 @@ void requireSampledLayers(const CurveTarget& target) {
   }
 }
 
-QJsonObject sampleValue(const CurveTarget& target, double frame) {
+QJsonObject sampleValue(const AnimationKeyTarget& target, double frame) {
   double value = 0;
   std::string error;
   if (!target.curve->getValueChecked(frame, value, error) ||
@@ -787,7 +682,8 @@ QJsonObject sampleValue(const CurveTarget& target, double frame) {
             {"offset_value", offset}};
   }
   const auto& layer   = target.object->getOffsetLayer(target.layer);
-  const double weight = isWeight(target) ? 1 : layer.m_weight->getValue(frame);
+  const double weight =
+      isAnimationWeight(target) ? 1 : layer.m_weight->getValue(frame);
   return {{"frame", frame},
           {"value", value},
           {"weighted_value", layer.m_enabled ? weight * value : 0.0}};
@@ -797,8 +693,8 @@ QJsonValue sampleAnimation(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   if (isAnimationExternalRequest(params))
     return sampleAnimationExternal(document, params);
-  const CurveTarget target = readTarget(document, params);
-  const QJsonArray frames  = readArray(params, "frames");
+  const AnimationKeyTarget target = readTarget(document, params);
+  const QJsonArray frames         = readAnimationArray(params, "frames");
   requireSampledLayers(target);
   if (target.channel.native == TStageObject::T_Path)
     requireAutomationPathTarget(*document.scene, *target.object, false);
@@ -931,21 +827,29 @@ QJsonObject wholeCurveOperation(const QString& name, const QString& description,
   return descriptor;
 }
 
-void addWholeCurveOperations(QJsonArray& catalog) {
-  const QJsonObject target{
-      {"object_id",
-       QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 128}}},
+// The target of a key write: object_id with a stage channel, or fx_id with a
+// channel name animation.channels publishes for that effect. Exactly one of
+// the two; the worker checks the name and unit.
+QJsonObject keyTargetSchema() {
+  const QJsonObject handle{
+      {"type", "string"}, {"minLength", 1}, {"maxLength", 128}};
+  return {
+      {"object_id", handle},
+      {"fx_id", handle},
       {"channel",
-       QJsonObject{{"enum", QJsonArray{"x", "y", "z", "rotation", "scale_x",
-                                       "scale_y", "scale"}}}},
-      {"unit", QJsonObject{{"enum", QJsonArray{"inch", "degree", "scalar",
-                                               "native_z"}}}}};
-  const auto targetSchema =
-      strictObjectSchema(target, {"object_id", "channel", "unit"});
+       QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 160}}},
+      {"unit",
+       QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 64}}}};
+}
+
+void addWholeCurveOperations(QJsonArray& catalog) {
+  const QJsonObject target = keyTargetSchema();
+  const auto targetSchema  = strictObjectSchema(target, {"channel", "unit"});
   catalog.append(wholeCurveOperation(
       "animation.copy_curve",
       "Copy a supported whole curve into an independently owned destination "
-      "channel.",
+      "channel. Each side names one of object_id (a stage base channel) or "
+      "fx_id (an effect channel from animation.channels).",
       merge(documentSchema(),
             {{"source", targetSchema},
              {"destination", targetSchema},
@@ -958,14 +862,15 @@ void addWholeCurveOperations(QJsonArray& catalog) {
   catalog.append(wholeCurveOperation(
       "animation.retime_curve",
       "Apply exact rational timing to one whole curve, preserving its values "
-      "and ownership.",
+      "and ownership; name object_id (a stage base channel) or fx_id (an "
+      "effect channel).",
       merge(merge(documentSchema(), target),
             {{"origin_frame", integerSchema(0, MaxFrame)},
              {"shift_frames", integerSchema(-MaxFrame, MaxFrame)},
              {"scale", scale},
              {"step_policy", QJsonObject{{"const", "scale_exact"}}}}),
-      {"document_id", "object_id", "channel", "unit", "origin_frame",
-       "shift_frames", "scale", "step_policy"}));
+      {"document_id", "channel", "unit", "origin_frame", "shift_frames",
+       "scale", "step_policy"}));
 }
 
 void addAnimationOperations(QJsonArray& catalog) {
@@ -1003,8 +908,8 @@ void addAnimationOperations(QJsonArray& catalog) {
       "target and tool for each: the stage channels of object_id (layer_id "
       "lists that offset layer's channels and weight), the numeric parameters "
       "of fx_id, or the time remap curve of a level column_id. Name exactly "
-      "one of object_id, fx_id and column_id; effect and remap curves are "
-      "read only here.",
+      "one of object_id, fx_id and column_id. Effect channels are written by "
+      "the key tools named in edit_via; remap curves are read only.",
       merge(documentSchema(), readTargets), {"document_id"}));
   QJsonObject animation = merge(
       object,
@@ -1013,7 +918,6 @@ void addAnimationOperations(QJsonArray& catalog) {
        {"unit",
         enumSchema({"inch", "degree", "scalar", "native_z", "percent"})},
        {"layer_id", layer}});
-  const QJsonArray required{"document_id", "object_id", "channel", "unit"};
   QJsonObject readable =
       merge(documentSchema(),
             merge(readTargets, {{"channel", QJsonObject{{"type", "string"},
@@ -1028,10 +932,6 @@ void addAnimationOperations(QJsonArray& catalog) {
       "offset layer curve, an effect parameter (fx_id) or a time remap curve "
       "(column_id); take channel and unit from animation.channels.",
       readable, {"document_id", "channel", "unit"}));
-  QJsonArray withFrames = required;
-  withFrames.append("frames");
-  const QJsonObject frames =
-      merge(animation, {{"frames", arraySchema(integerSchema(0, MaxFrame))}});
   catalog.append(operation(
       "animation.sample",
       "Sample effective local channel values with their base and offset-layer "
@@ -1040,9 +940,19 @@ void addAnimationOperations(QJsonArray& catalog) {
       "curve.",
       merge(readable, {{"frames", arraySchema(numberSchema(0, MaxFrame))}}),
       {"document_id", "channel", "unit", "frames"}));
-  catalog.append(operation("animation.delete_keys",
-                           "Delete existing keys after complete validation.",
-                           frames, withFrames, true));
+  // The key writes take object_id or fx_id (an effect channel).
+  const QJsonObject keyed = merge(documentSchema(), keyTargetSchema());
+  const QJsonArray keyRequired{"document_id", "channel", "unit"};
+  QJsonArray keyFramesRequired = keyRequired;
+  keyFramesRequired.append("frames");
+  catalog.append(operation(
+      "animation.delete_keys",
+      "Delete existing keys after complete validation, from a stage channel "
+      "(object_id, layer_id) or an effect channel (fx_id); other keys and "
+      "the default value are unchanged.",
+      merge(keyed, {{"layer_id", layer},
+                    {"frames", arraySchema(integerSchema(0, MaxFrame))}}),
+      keyFramesRequired, true));
   QJsonObject stage = animation;
   stage.remove("layer_id");
   stage.insert("channel", enumSchema({"x", "y", "z", "rotation", "scale_x",
@@ -1053,11 +963,12 @@ void addAnimationOperations(QJsonArray& catalog) {
       "Insert a key inside a segment as the editor's Set Breakdown Key: "
       "favour_percent (-100 to 200) of the way from the previous key's value "
       "to the next one's, or an explicit value. The segment keeps its "
-      "interpolation and step; other keys are unchanged.",
-      merge(stage, {{"frame", integerSchema(0, MaxFrame)},
+      "interpolation and step; other keys are unchanged. Name a stage base "
+      "channel (object_id) or an effect channel (fx_id).",
+      merge(keyed, {{"frame", integerSchema(0, MaxFrame)},
                     {"favour_percent", numberSchema(-100, 200)},
                     {"value", numberSchema(-1000000, 1000000)}}),
-      {"document_id", "object_id", "channel", "unit", "frame"}, true));
+      {"document_id", "channel", "unit", "frame"}, true));
   const QJsonObject keyFrames{
       {"frames", arraySchema(integerSchema(0, MaxFrame))},
       {"frame_offset", integerSchema(-MaxFrame, MaxFrame)},
@@ -1068,18 +979,18 @@ void addAnimationOperations(QJsonArray& catalog) {
       "editor's key drag: each moved key keeps its interpolation, step and "
       "handles, the key order is kept, and every other key is unchanged. A "
       "shift that lands on or crosses another key, leaves a handle outside "
-      "its segment or leaves the bounds is refused.",
-      merge(stage, keyFrames),
-      {"document_id", "object_id", "channel", "unit", "frames"}, true));
+      "its segment or leaves the bounds is refused. Name a stage base "
+      "channel (object_id) or an effect channel (fx_id).",
+      merge(keyed, keyFrames), keyFramesRequired, true));
   catalog.append(operation(
       "animation.duplicate_keys",
       "Copy existing keys verbatim to frame_offset frames later (or earlier) "
       "with value_offset added, as the editor's copy and paste. A copy may "
       "not land on an existing key, and no key's incoming control kind may "
-      "change; existing keys are unchanged.",
-      merge(stage, keyFrames),
-      {"document_id", "object_id", "channel", "unit", "frames", "frame_offset"},
-      true));
+      "change; existing keys are unchanged. Name a stage base channel "
+      "(object_id) or an effect channel (fx_id).",
+      merge(keyed, keyFrames),
+      {"document_id", "channel", "unit", "frames", "frame_offset"}, true));
   catalog.append(operation(
       "animation.set_cycle",
       "Turn the editor's Cycle on or off for a stage base channel curve: past "
@@ -1088,12 +999,20 @@ void addAnimationOperations(QJsonArray& catalog) {
       "inside the key span are unchanged; the result reports cycle.",
       merge(stage, {{"enabled", QJsonObject{{"type", "boolean"}}}}),
       {"document_id", "object_id", "channel", "unit", "enabled"}, true));
-  QJsonArray withKeys = required;
+  QJsonArray withKeys = keyRequired;
   withKeys.append("keys");
   catalog.append(operation(
       "animation.set_keys",
-      "Replace sparse keys with explicit steps and independent incoming/outgoing controls.",
-      merge(animation, {{"keys", arraySchema(animationKeySchema())}}), withKeys, true));
+      "Replace sparse keys with explicit steps and independent "
+      "incoming/outgoing "
+      "controls, on a stage channel (object_id, layer_id) or an effect channel "
+      "(fx_id and a channel animation.channels lists). An effect key, and "
+      "both handle points of an effect speed segment, must lie in the "
+      "parameter's admitted bounds; a write to one linked effect changes and "
+      "reports every member.",
+      merge(keyed,
+            {{"layer_id", layer}, {"keys", arraySchema(animationKeySchema())}}),
+      withKeys, true));
 }
 
 }  // namespace

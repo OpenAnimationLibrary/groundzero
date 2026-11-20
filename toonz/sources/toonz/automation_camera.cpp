@@ -1,3 +1,5 @@
+#include "automation_camera.h"
+
 #include "automation_object.h"
 #include "automation_path.h"
 #include "automation_rig.h"
@@ -45,29 +47,23 @@ void requireTopSheet(const QJsonObject& params) {
                 {{"reason", "nested_sheet_editing"}});
 }
 
-std::vector<TStageObject*> cameras(Document& document) {
-  std::vector<TStageObject*> result;
-  for (int index = 0; index < tree(document)->getStageObjectCount(); ++index)
-    if (tree(document)->getStageObject(index)->getId().isCamera())
-      result.push_back(tree(document)->getStageObject(index));
-  std::sort(result.begin(), result.end(),
-            [](TStageObject* left, TStageObject* right) {
-              return left->getId().getIndex() < right->getId().getIndex();
-            });
-  return result;
-}
-
 // Reads never create a stage object; native getStageObject(id) would.
-TStageObject* cameraById(Document& document, const TStageObjectId& id) {
-  return tree(document)->getStageObject(id, false);
+TStageObject* cameraById(TStageObjectTree& objects, const TStageObjectId& id) {
+  return objects.getStageObject(id, false);
 }
 
-TStageObject* readCamera(Document& document, const QString& handle) {
-  TStageObject* object = document.object(handle);
+TStageObject* readCamera(CameraStage& stage, const QString& handle) {
+  TStageObject* object = stage.object(handle);
   if (!object->getId().isCamera())
     throw Error("invalid_handle", "The handle does not name a camera.",
                 {{"camera_id", handle}});
   return object;
+}
+
+// A camera is never a column, so requireEditable reduces to its own lock.
+void requireUnlocked(TStageObject* camera) {
+  if (camera->isLocked())
+    throw Error("locked", "Unlock the target before modifying it.");
 }
 
 QJsonValue interestRecord(TCamera& camera) {
@@ -87,57 +83,62 @@ int animatedChannels(TStageObject& object) {
   return animated;
 }
 
-QJsonArray roles(Document& document, TStageObject* object) {
+QJsonArray roles(TStageObjectTree& objects, TStageObject* object) {
   QJsonArray result;
-  if (tree(document)->getCurrentCameraId() == object->getId())
-    result.append("output");
-  if (tree(document)->getCurrentPreviewCameraId() == object->getId())
+  if (objects.getCurrentCameraId() == object->getId()) result.append("output");
+  if (objects.getCurrentPreviewCameraId() == object->getId())
     result.append("preview");
   return result;
 }
 
-QJsonValue handleOrNull(Document& document, TStageObject* object) {
-  return object ? QJsonValue(document.idForObject(object)) : QJsonValue();
-}
-
-TStageObject* parentOf(Document& document, TStageObject* object) {
+TStageObject* parentOf(TStageObjectTree& objects, TStageObject* object) {
   if (object->getParent() == TStageObjectId::NoneId) return nullptr;
-  return tree(document)->getStageObject(object->getParent(), false);
+  return objects.getStageObject(object->getParent(), false);
 }
 
-QJsonObject cameraRecord(Document& document, TStageObject* object) {
-  TCamera& camera   = *object->getCamera();
-  const TPointD dpi = camera.getDpi();
-  return {{"camera_id", document.idForObject(object)},
-          {"name", QString::fromStdString(object->getName())},
-          {"width_px", camera.getRes().lx},
-          {"height_px", camera.getRes().ly},
-          {"width_in", camera.getSize().lx},
-          {"height_in", camera.getSize().ly},
-          {"dpi_x", dpi.x},
-          {"dpi_y", dpi.y},
-          {"square_pixels", camera.isPixelSquared()},
-          {"x_prevalence", camera.isXPrevalence()},
-          {"interest_rect", interestRecord(camera)},
-          {"parent_id", handleOrNull(document, parentOf(document, object))},
-          {"roles", roles(document, object)},
-          {"animated_channels", animatedChannels(*object)},
-          {"follows_path", object->isPathEnabled()},
-          {"offset_layers", object->getOffsetLayerCount()}};
-}
-
-TStageObject* targetCamera(Document& document, const QJsonObject& params) {
+TStageObject* targetCamera(CameraStage& stage, const QJsonObject& params) {
   if (params.contains("camera_id"))
-    return readCamera(document, params.value("camera_id").toString());
-  return cameraById(document, tree(document)->getCurrentCameraId());
+    return readCamera(stage, params.value("camera_id").toString());
+  return cameraById(stage.tree(), stage.tree().getCurrentCameraId());
 }
+
+// The detached tools' stage: a document's top sheet and its handles.
+class DocumentCameras final : public CameraStage {
+public:
+  explicit DocumentCameras(Document& document) : m_document(document) {}
+  ToonzScene& scene() override { return *m_document.scene; }
+  TStageObjectTree& tree() override { return *SceneShared::tree(m_document); }
+  TStageObject* object(const QString& id) override {
+    return m_document.object(id);
+  }
+  QJsonValue handle(TStageObject* object) override {
+    return object ? QJsonValue(m_document.idForObject(object)) : QJsonValue();
+  }
+  void requireRemovable(TStageObject& camera) override {
+    automationRequireRemovable(m_document, camera);
+  }
+  QJsonArray layerMap(TStageObject* source, TStageObject* copy) override {
+    const QJsonArray from = automationLayerSummaries(m_document, *source);
+    const QJsonArray to   = automationLayerSummaries(m_document, *copy);
+    QJsonArray map;
+    for (int index = 0; index < std::min(from.size(), to.size()); ++index)
+      map.append(QJsonObject{
+          {"source_layer_id", from.at(index).toObject().value("layer_id")},
+          {"layer_id", to.at(index).toObject().value("layer_id")}});
+    return map;
+  }
+
+private:
+  Document& m_document;
+};
 
 QJsonValue inspectCamera(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   requireTopSheet(params);
-  TStageObject* camera = targetCamera(document, params);
+  DocumentCameras stage(document);
+  TStageObject* camera = targetCamera(stage, params);
   if (!camera) return describeCamera(document);
-  QJsonObject record = cameraRecord(document, camera);
+  QJsonObject record = cameraRecord(stage, camera);
   record.insert("object_id", record.value("camera_id"));
   return record;
 }
@@ -155,32 +156,31 @@ QJsonValue listCameras(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   requireRevision(document, params);
   requireTopSheet(params);
-  const std::vector<TStageObject*> all = cameras(document);
+  DocumentCameras stage(document);
+  const std::vector<TStageObject*> all = stageCameras(stage.tree());
   const int offset = integerParam(params, "offset", 0, 4096, 0);
   const int limit  = integerParam(params, "limit", 1, MaxListed, MaxListed);
   QJsonArray page;
   for (int index = offset; index < int(all.size()) && page.size() < limit;
        ++index)
-    page.append(cameraRecord(document, all[index]));
+    page.append(cameraRecord(stage, all[index]));
   const int next = offset + page.size();
-  TStageObject* output =
-      cameraById(document, tree(document)->getCurrentCameraId());
   TStageObject* preview =
-      cameraById(document, tree(document)->getCurrentPreviewCameraId());
-  return QJsonObject{{"cameras", page},
-                     {"output_camera_id", handleOrNull(document, output)},
-                     {"preview_camera_id", handleOrNull(document, preview)},
-                     {"preview_camera_status", preview ? "ok" : "dangling"},
-                     {"total", int(all.size())},
-                     {"offset", offset},
-                     {"limit", limit},
-                     {"next_offset", next < int(all.size()) ? QJsonValue(next)
-                                                            : QJsonValue()}};
+      cameraById(stage.tree(), stage.tree().getCurrentPreviewCameraId());
+  QJsonObject result = cameraRoles(stage);
+  result.insert("cameras", page);
+  result.insert("preview_camera_status", preview ? "ok" : "dangling");
+  result.insert("total", int(all.size()));
+  result.insert("offset", offset);
+  result.insert("limit", limit);
+  result.insert("next_offset",
+                next < int(all.size()) ? QJsonValue(next) : QJsonValue());
+  return result;
 }
 
 // ---------------------------------------------------------------- update
 
-QString readCameraName(Document& document, const QJsonObject& params,
+QString readCameraName(CameraStage& stage, const QJsonObject& params,
                        TStageObject* self) {
   const QString name = nameParam(params);
   static const QRegularExpression reserved("^Camera[0-9]+$");
@@ -188,17 +188,12 @@ QString readCameraName(Document& document, const QJsonObject& params,
     throw Error("invalid_params",
                 "Camera<digits> names follow camera numbers; choose another.",
                 {{"reason", "reserved_name"}});
-  for (TStageObject* camera : cameras(document))
+  for (TStageObject* camera : stageCameras(stage.tree()))
     if (camera != self && QString::fromStdString(camera->getName()) == name)
       throw Error("name_conflict", "Another camera has that name.",
                   {{"name", name}});
   return name;
 }
-
-struct CameraValues {
-  TDimension res;
-  TDimensionD size;
-};
 
 CameraValues readValues(const QJsonObject& params, const TCamera& camera) {
   CameraValues values{camera.getRes(), camera.getSize()};
@@ -243,142 +238,71 @@ TRect readInterest(const QJsonObject& params, TCamera& camera,
 QJsonValue updateCamera(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   requireTopSheet(params);
-  TStageObject* object      = targetCamera(document, params);
-  TCamera& camera           = *object->getCamera();
-  const CameraValues values = readValues(params, camera);
-  const TRect interest      = readInterest(params, camera, values.res);
-  const QString name        = params.contains("name")
-                                  ? readCameraName(document, params, object)
-                                  : QString::fromStdString(object->getName());
-  const bool same           = values.res == camera.getRes() &&
-                              values.size.lx == camera.getSize().lx &&
-                              values.size.ly == camera.getSize().ly &&
-                              interest == camera.getInterestRect() &&
-                              name.toStdString() == object->getName();
-  if (!same) {
-    requireEditable(document, object);
+  DocumentCameras stage(document);
+  const CameraUpdatePlan plan = planCameraUpdate(stage, params);
+  if (plan.changed) {
     context.markMutationStarted();
-    camera.setSize(values.size);
-    camera.setRes(values.res);
-    camera.setInterestRect(interest);
-    object->setName(name.toStdString());
+    applyCameraUpdate(plan);
   }
   return inspectCamera(context, params);
 }
 
 // --------------------------------------------------------- create and copy
 
-void requireCameraRoom(Document& document) {
-  if (int(cameras(document).size()) >= MaxCameras)
+void requireCameraRoom(CameraStage& stage) {
+  if (int(stageCameras(stage.tree()).size()) >= MaxCameras)
     throw Error("resource_limit", "A sheet holds at most 64 cameras.");
-  requireAutomationPathObjectGrowth(*document.scene);
+  requireAutomationPathObjectGrowth(stage.scene());
 }
 
-TStageObject* newCamera(Document& document) {
+TStageObject* newCamera(TStageObjectTree& objects) {
   int index = 0;
-  while (cameraById(document, TStageObjectId::CameraId(index))) ++index;
-  return tree(document)->getStageObject(TStageObjectId::CameraId(index), true);
+  while (cameraById(objects, TStageObjectId::CameraId(index))) ++index;
+  return objects.getStageObject(TStageObjectId::CameraId(index), true);
 }
 
 QJsonValue createCamera(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   requireTopSheet(params);
-  const QString name = readCameraName(document, params, nullptr);
-  requireCameraRoom(document);
-  const CameraValues values = readValues(params, TCamera());
+  DocumentCameras stage(document);
+  const CameraCreatePlan plan = planCameraCreate(stage, params);
   context.markMutationStarted();
-  TStageObject* object = newCamera(document);
-  object->getCamera()->setSize(values.size);
-  object->getCamera()->setRes(values.res);
-  object->setName(name.toStdString());
-  return QJsonObject{{"camera", cameraRecord(document, object)}};
+  TStageObject* object = applyCameraCreate(stage, plan);
+  return QJsonObject{{"camera", cameraRecord(stage, object)}};
 }
 
 // The rigging profile's bound of 1024 offset layers per scene.
-void requireLayerRoom(Document& document, TStageObject& source) {
+void requireLayerRoom(TStageObjectTree& objects, TStageObject& source) {
   int layers = source.getOffsetLayerCount();
-  for (int index = 0; index < tree(document)->getStageObjectCount(); ++index)
-    layers += tree(document)->getStageObject(index)->getOffsetLayerCount();
+  for (int index = 0; index < objects.getStageObjectCount(); ++index)
+    layers += objects.getStageObject(index)->getOffsetLayerCount();
   if (layers > 1024)
     throw Error("resource_limit", "A scene holds at most 1024 offset layers.",
                 {{"reason", "offset_layers"}});
 }
 
-QJsonArray layerMap(Document& document, TStageObject* source,
-                    TStageObject* copy) {
-  const QJsonArray from = automationLayerSummaries(document, *source);
-  const QJsonArray to   = automationLayerSummaries(document, *copy);
-  QJsonArray map;
-  for (int index = 0; index < std::min(from.size(), to.size()); ++index)
-    map.append(QJsonObject{
-        {"source_layer_id", from.at(index).toObject().value("layer_id")},
-        {"layer_id", to.at(index).toObject().value("layer_id")}});
-  return map;
-}
-
 QJsonValue duplicateCamera(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   requireTopSheet(params);
-  TStageObject* source =
-      readCamera(document, requiredString(params, "camera_id"));
-  if (source->isPathEnabled())
-    throw Error("unsupported_target",
-                "Cameras that follow a motion path are not duplicated here.",
-                {{"reason", "follows_path"}});
-  const QString name = readCameraName(document, params, nullptr);
-  requireCameraRoom(document);
-  requireLayerRoom(document, *source);
-  const bool keepParent =
-      params.value("parent_policy").toString() == "same_parent";
+  DocumentCameras stage(document);
+  const CameraDuplicatePlan plan = planCameraDuplicate(stage, params);
   context.markMutationStarted();
-  TStageObject* copy = newCamera(document);
-  std::unique_ptr<TStageObjectParams> state(source->getParams());
-  // assignParams deep-copies curves, cycle flags included, and offset layers.
-  copy->assignParams(state.get());
-  *copy->getCamera() = *source->getCamera();
-  copy->setName(name.toStdString());
-  copy->setParent(keepParent ? source->getParent() : TStageObjectId::NoneId);
-  copy->setParentHandle(keepParent ? source->getParentHandle() : "B");
-  return QJsonObject{{"camera", cameraRecord(document, copy)},
-                     {"source_camera_id", document.idForObject(source)},
-                     {"layer_map", layerMap(document, source, copy)},
-                     {"independent_curves", true}};
+  TStageObject* copy = applyCameraDuplicate(stage, plan);
+  return describeCameraDuplicate(stage, plan, copy);
 }
 
 // ---------------------------------------------------------------- select
 
-QJsonObject roleResult(Document& document) {
-  TStageObjectTree* objects = tree(document);
-  return {{"output_camera_id",
-           handleOrNull(document,
-                        cameraById(document, objects->getCurrentCameraId()))},
-          {"preview_camera_id",
-           handleOrNull(
-               document,
-               cameraById(document, objects->getCurrentPreviewCameraId()))}};
-}
-
 QJsonValue selectCamera(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   requireTopSheet(params);
-  TStageObject* camera =
-      readCamera(document, requiredString(params, "camera_id"));
-  const QJsonArray wanted = params.value("roles").toArray();
-  const bool output       = wanted.contains("output");
-  const bool preview      = wanted.contains("preview");
-  if (wanted.size() != int(output) + int(preview))
-    throw Error("invalid_params", "Name each role once.",
-                {{"reason", "roles"}});
-  const TStageObjectId id   = camera->getId();
-  TStageObjectTree* objects = tree(document);
-  const bool same = (!output || objects->getCurrentCameraId() == id) &&
-                    (!preview || objects->getCurrentPreviewCameraId() == id);
-  if (!same) {
+  DocumentCameras stage(document);
+  const CameraSelectPlan plan = planCameraSelect(stage, params);
+  if (plan.changed) {
     context.markMutationStarted();
-    if (output) objects->setCurrentCameraId(id);
-    if (preview) objects->setCurrentPreviewCameraId(id);
+    applyCameraSelect(stage, plan);
   }
-  return roleResult(document);
+  return cameraRoles(stage);
 }
 
 // ---------------------------------------------------------------- remove
@@ -400,23 +324,18 @@ void forgetCamera(Document& document, TStageObject* camera) {
   forgetHandles(document.objects, camera);
 }
 
-std::vector<TStageObject*> childrenOf(Document& document,
+std::vector<TStageObject*> childrenOf(TStageObjectTree& objects,
                                       TStageObject* object) {
   std::vector<TStageObject*> children;
-  for (int index = 0; index < tree(document)->getStageObjectCount(); ++index) {
-    TStageObject* other = tree(document)->getStageObject(index);
+  for (int index = 0; index < objects.getStageObjectCount(); ++index) {
+    TStageObject* other = objects.getStageObject(index);
     if (other != object && other->getParent() == object->getId())
       children.push_back(other);
   }
   return children;
 }
 
-struct Replacements {
-  TStageObject* output  = nullptr;
-  TStageObject* preview = nullptr;
-};
-
-TStageObject* readReplacement(Document& document, const QJsonObject& value,
+TStageObject* readReplacement(CameraStage& stage, const QJsonObject& value,
                               const QString& role, bool held,
                               TStageObject* removed) {
   if (!value.contains(role)) {
@@ -431,30 +350,19 @@ TStageObject* readReplacement(Document& document, const QJsonObject& value,
     throw Error("invalid_params",
                 "The camera does not hold the " + role + " role.",
                 {{"reason", "replacement"}});
-  TStageObject* camera = readCamera(document, value.value(role).toString());
+  TStageObject* camera = readCamera(stage, value.value(role).toString());
   if (camera == removed)
     throw Error("invalid_params", "A camera cannot replace itself.",
                 {{"reason", "replacement"}});
   return camera;
 }
 
-Replacements readReplacements(Document& document, const QJsonObject& params,
-                              TStageObject* removed) {
-  const QJsonObject value   = params.value("replacement").toObject();
-  const TStageObjectId id   = removed->getId();
-  TStageObjectTree* objects = tree(document);
-  return {readReplacement(document, value, "output",
-                          objects->getCurrentCameraId() == id, removed),
-          readReplacement(document, value, "preview",
-                          objects->getCurrentPreviewCameraId() == id, removed)};
-}
-
-void requireChildren(Document& document, TStageObject* camera,
+void requireChildren(CameraStage& stage, TStageObject* camera,
                      const QString& policy) {
-  const std::vector<TStageObject*> children = childrenOf(document, camera);
+  const std::vector<TStageObject*> children = childrenOf(stage.tree(), camera);
   QJsonArray listed;
   for (TStageObject* child : children)
-    if (listed.size() < MaxListed) listed.append(document.idForObject(child));
+    if (listed.size() < MaxListed) listed.append(stage.handle(child));
   if (!children.empty() && policy != "reattach_to_parent")
     throw Error("has_dependents",
                 "The camera has stage children; give children_policy "
@@ -467,34 +375,9 @@ void requireChildren(Document& document, TStageObject* camera,
   for (TStageObject* child : children)
     if (child->getParentHandle() != "B" &&
         camera->getParent() == TStageObjectId::NoneId)
-      throw Error("has_dependents",
-                  "A child uses a handle the table does not have.",
-                  {{"reason", "hook_handle"},
-                   {"object_id", document.idForObject(child)}});
-}
-
-QJsonArray reattachChildren(Document& document,
-                            const std::vector<TStageObject*>& children,
-                            const std::vector<std::vector<TAffine>>& before,
-                            const std::vector<int>& frames) {
-  QJsonArray result;
-  for (size_t index = 0; index < children.size(); ++index) {
-    TStageObject* child = children[index];
-    // Children of a parentless camera go to the table, as the editor's
-    // unlink does.
-    if (child->getParent() == TStageObjectId::NoneId) {
-      child->setParent(TStageObjectId::TableId);
-      child->setParentHandle("B");
-    }
-    QJsonObject row{
-        {"object_id", document.idForObject(child)},
-        {"new_parent_id", handleOrNull(document, parentOf(document, child))}};
-    insertAutomationWorldChanges(
-        row, frames, before[index],
-        automationPlacements(*document.scene, *child, frames));
-    result.append(row);
-  }
-  return result;
+      throw Error(
+          "has_dependents", "A child uses a handle the table does not have.",
+          {{"reason", "hook_handle"}, {"object_id", stage.handle(child)}});
 }
 
 int unnamedAbove(const std::vector<TStageObject*>& all, TStageObject* removed) {
@@ -509,38 +392,12 @@ int unnamedAbove(const std::vector<TStageObject*>& all, TStageObject* removed) {
 QJsonValue removeCamera(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   requireTopSheet(params);
-  const QString id     = requiredString(params, "camera_id");
-  TStageObject* camera = readCamera(document, id);
-  requireEditable(document, camera);
-  const std::vector<TStageObject*> all = cameras(document);
-  if (all.size() <= 1)
-    throw Error("in_use", "A sheet keeps at least one camera.",
-                {{"reason", "last_camera"}});
-  const Replacements replacement = readReplacements(document, params, camera);
-  requireChildren(document, camera, params.value("children_policy").toString());
-  automationRequireRemovable(document, *camera);
-  const std::vector<int> frames             = automationReportFrames(params);
-  const std::vector<TStageObject*> children = childrenOf(document, camera);
-  std::vector<std::vector<TAffine>> before;
-  for (TStageObject* child : children)
-    before.push_back(automationPlacements(*document.scene, *child, frames));
-  const int materialized = unnamedAbove(all, camera);
+  DocumentCameras stage(document);
+  const CameraRemovePlan plan = planCameraRemove(stage, params);
   context.markMutationStarted();
-  forgetCamera(document, camera);
-  TStageObjectTree* objects = tree(document);
-  objects->removeStageObject(camera->getId());
-  const int renumbered = objects->compactCameraIds();
-  if (replacement.output)
-    objects->setCurrentCameraId(replacement.output->getId());
-  if (replacement.preview)
-    objects->setCurrentPreviewCameraId(replacement.preview->getId());
-  QJsonObject result = roleResult(document);
-  result.insert("removed_camera_id", id);
-  result.insert("children_reattached",
-                reattachChildren(document, children, before, frames));
-  result.insert("cameras_renumbered", renumbered);
-  result.insert("names_materialized", materialized);
-  return result;
+  forgetCamera(document, plan.camera);
+  const int renumbered = applyCameraRemove(stage, plan);
+  return describeCameraRemove(stage, plan, renumbered);
 }
 
 QJsonObject interestSchema() {
@@ -652,4 +509,224 @@ void addCameraSheetHandlers(SceneHandlers& handlers) {
 }
 
 }  // namespace SceneShared
+using namespace SceneShared;
+
+std::vector<TStageObject*> stageCameras(TStageObjectTree& objects) {
+  std::vector<TStageObject*> result;
+  for (int index = 0; index < objects.getStageObjectCount(); ++index)
+    if (objects.getStageObject(index)->getId().isCamera())
+      result.push_back(objects.getStageObject(index));
+  std::sort(result.begin(), result.end(),
+            [](TStageObject* left, TStageObject* right) {
+              return left->getId().getIndex() < right->getId().getIndex();
+            });
+  return result;
+}
+
+QJsonObject cameraRecord(CameraStage& stage, TStageObject* object) {
+  TCamera& camera   = *object->getCamera();
+  const TPointD dpi = camera.getDpi();
+  return {{"camera_id", stage.handle(object)},
+          {"name", QString::fromStdString(object->getName())},
+          {"width_px", camera.getRes().lx},
+          {"height_px", camera.getRes().ly},
+          {"width_in", camera.getSize().lx},
+          {"height_in", camera.getSize().ly},
+          {"dpi_x", dpi.x},
+          {"dpi_y", dpi.y},
+          {"square_pixels", camera.isPixelSquared()},
+          {"x_prevalence", camera.isXPrevalence()},
+          {"interest_rect", interestRecord(camera)},
+          {"parent_id", stage.handle(parentOf(stage.tree(), object))},
+          {"roles", roles(stage.tree(), object)},
+          {"animated_channels", animatedChannels(*object)},
+          {"follows_path", object->isPathEnabled()},
+          {"offset_layers", object->getOffsetLayerCount()}};
+}
+
+QJsonObject cameraRoles(CameraStage& stage) {
+  TStageObjectTree& objects = stage.tree();
+  return {
+      {"output_camera_id",
+       stage.handle(cameraById(objects, objects.getCurrentCameraId()))},
+      {"preview_camera_id",
+       stage.handle(cameraById(objects, objects.getCurrentPreviewCameraId()))}};
+}
+
+CameraCreatePlan planCameraCreate(CameraStage& stage,
+                                  const QJsonObject& params) {
+  CameraCreatePlan plan;
+  plan.name = readCameraName(stage, params, nullptr);
+  requireCameraRoom(stage);
+  plan.values = readValues(params, TCamera());
+  return plan;
+}
+
+TStageObject* applyCameraCreate(CameraStage& stage,
+                                const CameraCreatePlan& plan) {
+  TStageObject* object = newCamera(stage.tree());
+  object->getCamera()->setSize(plan.values.size);
+  object->getCamera()->setRes(plan.values.res);
+  object->setName(plan.name.toStdString());
+  return object;
+}
+
+CameraUpdatePlan planCameraUpdate(CameraStage& stage,
+                                  const QJsonObject& params) {
+  CameraUpdatePlan plan;
+  plan.camera     = targetCamera(stage, params);
+  TCamera& camera = *plan.camera->getCamera();
+  plan.values     = readValues(params, camera);
+  plan.interest   = readInterest(params, camera, plan.values.res);
+  plan.name    = params.contains("name")
+                     ? readCameraName(stage, params, plan.camera).toStdString()
+                     : plan.camera->getName();
+  plan.changed = !(plan.values.res == camera.getRes() &&
+                   plan.values.size.lx == camera.getSize().lx &&
+                   plan.values.size.ly == camera.getSize().ly &&
+                   plan.interest == camera.getInterestRect() &&
+                   plan.name == plan.camera->getName());
+  if (plan.changed) requireUnlocked(plan.camera);
+  return plan;
+}
+
+void applyCameraUpdate(const CameraUpdatePlan& plan) {
+  TCamera& camera = *plan.camera->getCamera();
+  camera.setSize(plan.values.size);
+  camera.setRes(plan.values.res);
+  camera.setInterestRect(plan.interest);
+  plan.camera->setName(plan.name);
+}
+
+CameraDuplicatePlan planCameraDuplicate(CameraStage& stage,
+                                        const QJsonObject& params) {
+  CameraDuplicatePlan plan;
+  plan.source = readCamera(stage, requiredString(params, "camera_id"));
+  if (plan.source->isPathEnabled())
+    throw Error("unsupported_target",
+                "Cameras that follow a motion path are not duplicated here.",
+                {{"reason", "follows_path"}});
+  plan.name = readCameraName(stage, params, nullptr);
+  requireCameraRoom(stage);
+  requireLayerRoom(stage.tree(), *plan.source);
+  plan.keepParent = params.value("parent_policy").toString() == "same_parent";
+  return plan;
+}
+
+TStageObject* applyCameraDuplicate(CameraStage& stage,
+                                   const CameraDuplicatePlan& plan) {
+  TStageObject* source = plan.source;
+  TStageObject* copy   = newCamera(stage.tree());
+  std::unique_ptr<TStageObjectParams> state(source->getParams());
+  // assignParams deep-copies curves, cycle flags included, and offset layers.
+  copy->assignParams(state.get());
+  *copy->getCamera() = *source->getCamera();
+  copy->setName(plan.name.toStdString());
+  copy->setParent(plan.keepParent ? source->getParent()
+                                  : TStageObjectId::NoneId);
+  copy->setParentHandle(plan.keepParent ? source->getParentHandle() : "B");
+  return copy;
+}
+
+QJsonObject describeCameraDuplicate(CameraStage& stage,
+                                    const CameraDuplicatePlan& plan,
+                                    TStageObject* copy) {
+  return {{"camera", cameraRecord(stage, copy)},
+          {"source_camera_id", stage.handle(plan.source)},
+          {"layer_map", stage.layerMap(plan.source, copy)},
+          {"independent_curves", true}};
+}
+
+CameraSelectPlan planCameraSelect(CameraStage& stage,
+                                  const QJsonObject& params) {
+  CameraSelectPlan plan;
+  plan.camera = readCamera(stage, requiredString(params, "camera_id"));
+  const QJsonArray wanted = params.value("roles").toArray();
+  plan.output             = wanted.contains("output");
+  plan.preview            = wanted.contains("preview");
+  if (wanted.size() != int(plan.output) + int(plan.preview))
+    throw Error("invalid_params", "Name each role once.",
+                {{"reason", "roles"}});
+  const TStageObjectId id   = plan.camera->getId();
+  TStageObjectTree& objects = stage.tree();
+  plan.changed =
+      !((!plan.output || objects.getCurrentCameraId() == id) &&
+        (!plan.preview || objects.getCurrentPreviewCameraId() == id));
+  return plan;
+}
+
+void applyCameraSelect(CameraStage& stage, const CameraSelectPlan& plan) {
+  const TStageObjectId id = plan.camera->getId();
+  if (plan.output) stage.tree().setCurrentCameraId(id);
+  if (plan.preview) stage.tree().setCurrentPreviewCameraId(id);
+}
+
+CameraRemovePlan planCameraRemove(CameraStage& stage,
+                                  const QJsonObject& params) {
+  CameraRemovePlan plan;
+  plan.cameraId = requiredString(params, "camera_id");
+  plan.camera   = readCamera(stage, plan.cameraId);
+  requireUnlocked(plan.camera);
+  const std::vector<TStageObject*> all = stageCameras(stage.tree());
+  if (all.size() <= 1)
+    throw Error("in_use", "A sheet keeps at least one camera.",
+                {{"reason", "last_camera"}});
+  const QJsonObject replacement = params.value("replacement").toObject();
+  const TStageObjectId id       = plan.camera->getId();
+  TStageObjectTree& objects     = stage.tree();
+  plan.output =
+      readReplacement(stage, replacement, "output",
+                      objects.getCurrentCameraId() == id, plan.camera);
+  plan.preview =
+      readReplacement(stage, replacement, "preview",
+                      objects.getCurrentPreviewCameraId() == id, plan.camera);
+  requireChildren(stage, plan.camera,
+                  params.value("children_policy").toString());
+  stage.requireRemovable(*plan.camera);
+  plan.frames   = automationReportFrames(params);
+  plan.children = childrenOf(objects, plan.camera);
+  for (TStageObject* child : plan.children)
+    plan.before.push_back(
+        automationPlacements(stage.scene(), *child, plan.frames));
+  plan.materialized = unnamedAbove(all, plan.camera);
+  return plan;
+}
+
+int applyCameraRemove(CameraStage& stage, const CameraRemovePlan& plan) {
+  TStageObjectTree& objects = stage.tree();
+  objects.removeStageObject(plan.camera->getId());
+  const int renumbered = objects.compactCameraIds();
+  if (plan.output) objects.setCurrentCameraId(plan.output->getId());
+  if (plan.preview) objects.setCurrentPreviewCameraId(plan.preview->getId());
+  // Children of a parentless camera go to the table, as the editor's unlink
+  // does.
+  for (TStageObject* child : plan.children)
+    if (child->getParent() == TStageObjectId::NoneId) {
+      child->setParent(TStageObjectId::TableId);
+      child->setParentHandle("B");
+    }
+  return renumbered;
+}
+
+QJsonObject describeCameraRemove(CameraStage& stage,
+                                 const CameraRemovePlan& plan, int renumbered) {
+  QJsonArray reattached;
+  for (size_t index = 0; index < plan.children.size(); ++index) {
+    TStageObject* child = plan.children[index];
+    QJsonObject row{
+        {"object_id", stage.handle(child)},
+        {"new_parent_id", stage.handle(parentOf(stage.tree(), child))}};
+    insertAutomationWorldChanges(
+        row, plan.frames, plan.before[index],
+        automationPlacements(stage.scene(), *child, plan.frames));
+    reattached.append(row);
+  }
+  QJsonObject result = cameraRoles(stage);
+  result.insert("removed_camera_id", plan.cameraId);
+  result.insert("children_reattached", reattached);
+  result.insert("cameras_renumbered", renumbered);
+  result.insert("names_materialized", plan.materialized);
+  return result;
+}
+
 }  // namespace GroundzeroAutomation

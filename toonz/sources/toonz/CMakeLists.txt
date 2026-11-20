@@ -62,11 +62,13 @@ set(MOC_HEADERS
     fxparameditorpopup.h
     histogrampopup.h
     historypane.h
+    liveautomationpanel.h
     imageviewer.h
     layerfooterpanel.h
     layerheaderpanel.h
     levelcreatepopup.h
     levelsettingspopup.h
+    levelsettingsundo.h
     linesfadepopup.h
     lipsyncpopup.h
     autolipsyncpopup.h
@@ -198,11 +200,15 @@ endif()
 set(HEADERS
     automation.h
     automation_animation.h
+    automation_animation_keys.h
     automation_animation_targets.h
     automation_build_identity.h
     automation_jobs.h
     automation_journal.h
     automation_fx_profile.h
+    automation_fx_journal.h
+    automation_fx_parameter.h
+    automation_live_fx.h
     automation_path.h
     automation_audio.h
     automation_rig.h
@@ -228,6 +234,7 @@ set(HEADERS
     automation_import.h
     automation_production.h
     automation_root_publish.h
+    automation_delivery.h
     automation_scene_check.h
     automation_assistance.h
     automation_neural.h
@@ -330,6 +337,7 @@ set(SOURCES
     automation_effects.cpp
     automation_grants.cpp
     automation_animation.cpp
+    automation_animation_keys.cpp
     automation_animation_targets.cpp
     automation_path.cpp
     automation_audio.cpp
@@ -369,11 +377,16 @@ set(SOURCES
     automation_intake_formats.cpp
     automation_output.cpp
     automation_fx.cpp
+    automation_fx_journal.cpp
+    automation_fx_groups.cpp
+    automation_fx_link.cpp
     automation_fx_preflight.cpp
     automation_fx_profile.cpp
     automation_fx_recipes.cpp
     automation_drawing.cpp
     automation_render.cpp
+    automation_render_profile.cpp
+    automation_compare.cpp
     automation_media.cpp
     automation_runtime.cpp
     automation_shutdown.cpp
@@ -382,6 +395,7 @@ set(SOURCES
     automation_import.cpp
     automation_import_job.cpp
     automation_root_publish.cpp
+    automation_delivery.cpp
     automation_production.cpp
     automation_scene_check.cpp
     automation_assistance.cpp
@@ -408,12 +422,32 @@ set(SOURCES
     automation_live.cpp
     automation_live_protocol.cpp
     automation_live_state.cpp
+    automation_live_files.cpp
     automation_live_transport.cpp
     automation_live_scene.cpp
+    automation_live_snapshot.cpp
+    automation_live_history.cpp
+    automation_live_session.cpp
+    automation_live_document.cpp
+    automation_live_domains.cpp
+    automation_live_sheet.cpp
+    automation_live_sheet_guards.cpp
+    automation_live_sheet_snapshot.cpp
+    automation_live_sheet_undo.cpp
+    automation_live_cells.cpp
+    automation_live_columns.cpp
+    automation_live_settings.cpp
+    automation_live_objects.cpp
+    automation_live_camera.cpp
+    automation_live_fx.cpp
+    automation_live_intake.cpp
+    automation_live_curves.cpp
+    automation_schema_check.cpp
     automation_live_security.cpp
     automation_live_security_posix.cpp
     automation_live_security_windows.cpp
     automation_live_connector.cpp
+    automation_live_discovery.cpp
     automation_live_startup.cpp
     activechecks.cpp
     languagemanager.cpp
@@ -521,6 +555,7 @@ set(SOURCES
     layerheaderpanel.cpp
     levelcreatepopup.cpp
     levelsettingspopup.cpp
+    levelsettingsundo.cpp
     lipsyncpopup.cpp
     autolipsyncpopup.cpp
     magpiefileimportpopup.cpp
@@ -639,6 +674,7 @@ set(SOURCES
     mergecmapped.cpp
     comboviewerpane.cpp
     historypane.cpp
+    liveautomationpanel.cpp
     cleanupsettingspane.cpp
     audiorecordingpopup.cpp
     locatorpopup.cpp
@@ -714,7 +750,13 @@ endif()
 set(OBJCSOURCES filebrowsermodel.cpp automation_activity.cpp)
 
 # Resource file(s)
-set(RESOURCES toonz.qrc automation_schemas.qrc)
+# The worker names new effects from the shipped FX string table, built in so
+# that it never reads the user's config folder.
+set(AUTOMATION_STRING_TABLE "${CMAKE_SOURCE_DIR}/../../stuff/config/current.txt")
+configure_file(automation_strings.qrc.in
+    "${CMAKE_CURRENT_BINARY_DIR}/automation_strings.qrc" @ONLY)
+set(RESOURCES toonz.qrc automation_schemas.qrc
+    "${CMAKE_CURRENT_BINARY_DIR}/automation_strings.qrc")
 
 if(BUILD_ENV_MSVC)
     set(RC_FILE toonz.rc)
@@ -1280,7 +1322,9 @@ if(BUILD_UI_PORT_TESTS)
     add_dependencies(OpenToonz mcp_path_test)
     add_executable(mcp_live_protocol_test
         automation_build_identity.cpp
-        automation_error.cpp automation_live_protocol.cpp automation_live_state.cpp
+        automation_error.cpp automation_schema_check.cpp
+        automation_live_protocol.cpp automation_live_state.cpp
+        automation_live_files.cpp
         tests/automation_live_protocol_test.cpp)
     target_compile_definitions(mcp_live_protocol_test PRIVATE
         AUTOMATION_LIVE_PROTOCOL_STANDALONE AUTOMATION_IDENTITY_EXECUTABLE_ONLY)
@@ -1294,7 +1338,9 @@ if(BUILD_UI_PORT_TESTS)
     add_dependencies(OpenToonz mcp_live_protocol_test)
     add_executable(mcp_live_race_test
         automation_build_identity.cpp
-        automation_error.cpp automation_live_protocol.cpp automation_live_state.cpp
+        automation_error.cpp automation_schema_check.cpp
+        automation_live_protocol.cpp automation_live_state.cpp
+        automation_live_files.cpp
         tests/automation_live_race_test.cpp)
     target_compile_definitions(mcp_live_race_test PRIVATE
         AUTOMATION_LIVE_RACE_STANDALONE AUTOMATION_IDENTITY_EXECUTABLE_ONLY)
@@ -1341,9 +1387,12 @@ if(BUILD_UI_PORT_TESTS)
         add_dependencies(OpenToonz mcp_containment_test)
         add_executable(mcp_live_security_test
             automation_build_identity.cpp
-            automation_error.cpp automation_live_protocol.cpp
+            automation_error.cpp automation_schema_check.cpp
+            automation_live_protocol.cpp
             automation_live_security.cpp automation_live_security_posix.cpp
-            automation_live_connector.cpp automation_live_state.cpp
+            automation_live_connector.cpp automation_live_discovery.cpp
+            automation_live_state.cpp
+            automation_live_files.cpp
             automation_live_transport.cpp tests/automation_live_security_test.cpp)
         target_include_directories(mcp_live_security_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
         target_compile_definitions(mcp_live_security_test PRIVATE
@@ -1378,6 +1427,8 @@ if(BUILD_UI_PORT_TESTS)
         VERBATIM)
     target_sources(OpenToonz PRIVATE tests/automation_media_process_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_runtime_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_render_profile_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_compare_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_jobs_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_journal_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_drawing_analysis_test.cpp)
@@ -1421,8 +1472,22 @@ if(BUILD_UI_PORT_TESTS)
         tests/mcp_live_generation_test.cpp tests/mcp_live_generation_test.h)
     target_sources(OpenToonz PRIVATE
         tests/mcp_live_history_test.cpp tests/mcp_live_history_test.h
+        tests/mcp_live_scene_test.cpp tests/mcp_live_scene_test.h
+        tests/mcp_live_session_test.cpp tests/mcp_live_session_test.h
+        tests/mcp_live_panel_test.cpp tests/mcp_live_panel_test.h
+        tests/mcp_live_document_test.cpp tests/mcp_live_document_test.h
+        tests/mcp_live_intake_test.cpp tests/mcp_live_intake_test.h
         tests/mcp_live_lifecycle_test.cpp tests/mcp_live_lifecycle_test.h
-        tests/mcp_live_disabled_test.cpp tests/mcp_live_disabled_test.h)
+        tests/mcp_live_disabled_test.cpp tests/mcp_live_disabled_test.h
+        tests/mcp_live_fx_test.cpp tests/mcp_live_fx_test.h)
+    target_sources(OpenToonz PRIVATE
+        tests/mcp_live_sheet_fixture.cpp tests/mcp_live_sheet_fixture.h
+        tests/mcp_live_sheet_test.cpp tests/mcp_live_sheet_test.h
+        tests/mcp_live_sheet_undo_test.cpp tests/mcp_live_sheet_oracle_test.cpp
+        tests/mcp_live_cells_test.cpp tests/mcp_live_columns_test.cpp
+        tests/mcp_live_settings_test.cpp tests/mcp_live_objects_test.cpp
+        tests/mcp_live_camera_test.cpp tests/mcp_live_curves_test.cpp
+        tests/mcp_live_curves_fx_test.cpp)
     target_sources(OpenToonz PRIVATE
         mcpliveintegrationtest.cpp mcpliveintegrationtest.h
         tests/mcp_live_security_fixture.cpp tests/mcp_live_security_fixture.h)

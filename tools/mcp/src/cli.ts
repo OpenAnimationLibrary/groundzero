@@ -4,7 +4,7 @@ import { WorkerError } from "#mcp/errors";
 import { parseOptions } from "#mcp/options";
 import type { DetachedOptions, WorkerOptions } from "#mcp/options";
 import { launchLive } from "#mcp/live";
-import { createLiveServer, createServer } from "#mcp/server";
+import { createDiscoverServer, createLiveServer, createServer } from "#mcp/server";
 import type { NativeApi } from "#mcp/server";
 import { guardedStdioTransport } from "#mcp/stdio-guard";
 import { launchWorker } from "#mcp/worker";
@@ -45,6 +45,14 @@ async function main(): Promise<void> {
   };
   const handle = serveStdio(
     async () => {
+      if ("liveSession" in options && options.liveSession === undefined) {
+        const discovered = await createDiscoverServer(
+          (instanceId) => launchLive(options, instanceId),
+          options.strictResults,
+          options.toolsets,
+        );
+        return discovered;
+      }
       const live = "liveSession" in options ? launchLive(options) : undefined;
       const worker = live ?? deferredWorker(options as DetachedOptions);
       workers.add(worker);
@@ -58,7 +66,10 @@ async function main(): Promise<void> {
           close,
           ...("loss" in worker ? { loss: () => worker.loss?.() } : {}),
         };
-        if (live) return await createLiveServer(api, await live.ready, options.strictResults);
+        if (live) {
+          const hello = await live.ready;
+          return await createLiveServer(api, hello, options.strictResults, options.toolsets);
+        }
         const detached = options as DetachedOptions;
         return createServer(
           api,

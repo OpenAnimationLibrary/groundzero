@@ -35,13 +35,19 @@ README_PATH = ROOT / "tools" / "mcp" / "README.md"
 NATIVE_TESTS = ROOT / "toonz" / "sources" / "toonz" / "tests"
 ADAPTER_SOURCES = ROOT / "tools" / "mcp" / "src"
 ACCEPTANCE = "ci-scripts/mcp_acceptance.py"
-SCRIPT_EVIDENCE = ("mcp_shot.py", "mcp_live.py")
+SCRIPT_EVIDENCE = ("mcp_shot.py", "mcp_live.py", "mcp_live_sheet_oracle.py")
 NATIVE_ADAPTER_TEST = "tools/mcp/src/native.test.ts"
 REVISION_MATRIX_PATH = SCRIPTS / "mcp_revision_matrix.json"
 NATIVE_SOURCE_DIR = "toonz/sources/toonz"
+# The live sheet slices list their tools in live-sheet-tools.ts, one list per slice.
 ADAPTER_TOOL_FILES = {
-    "adapter": "tools/mcp/src/toolsets.ts",
-    "live_bridge": "tools/mcp/src/live-protocol.ts",
+    "adapter": ("tools/mcp/src/toolsets.ts",),
+    "live_bridge": (
+        "tools/mcp/src/live-protocol.ts",
+        "tools/mcp/src/live-sheet-tools.ts",
+        "tools/mcp/src/live-fx-tools.ts",
+        "tools/mcp/src/live-intake-tools.ts",
+    ),
 }
 PASSED_TEST = re.compile(r"^(test_\w+) \(\S+\) \.\.\. ok$", re.MULTILINE)
 
@@ -230,8 +236,8 @@ def derive_sources(census: dict[str, Any], root: Path = ROOT) -> dict[str, list[
         for path in sorted((root / NATIVE_SOURCE_DIR).glob("automation*.cpp"))
     }
     adapter = {
-        origin: (relative, (root / relative).read_text(encoding="utf-8"))
-        for origin, relative in ADAPTER_TOOL_FILES.items()
+        origin: [(relative, (root / relative).read_text(encoding="utf-8")) for relative in files]
+        for origin, files in ADAPTER_TOOL_FILES.items()
     }
     result: dict[str, list[str]] = {}
     for tool, entry in census["tools"].items():
@@ -239,8 +245,7 @@ def derive_sources(census: dict[str, Any], root: Path = ROOT) -> dict[str, list[
         if entry["origin"] == "worker":
             result[tool] = [name for name, text in native.items() if quoted in text]
         else:
-            name, text = adapter[entry["origin"]]
-            result[tool] = [name] if quoted in text else []
+            result[tool] = [name for name, text in adapter[entry["origin"]] if quoted in text]
     return result
 
 
@@ -302,28 +307,26 @@ def _quoted_names(text: str, pattern: str) -> set[str]:
 
 def check_adapter_sources(census: dict[str, Any], root: Path = ROOT) -> list[str]:
     """Compare adapter-owned and live-bridge tool names with their source files."""
-    sources = {
-        "adapter": (
-            root / "tools/mcp/src/toolsets.ts",
-            r'name: "(toolsets\.[a-z_]+)"',
-        ),
-        "live_bridge": (
-            root / "tools/mcp/src/live-protocol.ts",
-            r'^\s+"(live\.[a-z_.]+)",$',
-        ),
-    }
+    patterns = {"adapter": r'name: "(toolsets\.[a-z_]+)"', "live_bridge": r'"(live\.[a-z_.]+)"'}
     problems: list[str] = []
-    for origin, (path, pattern) in sources.items():
-        text = path.read_text(encoding="utf-8")
-        actual = set(re.findall(pattern, text, re.MULTILINE))
+    for origin, pattern in patterns.items():
+        files = ADAPTER_TOOL_FILES[origin]
+        named = {
+            Path(relative).name: set(
+                re.findall(pattern, (root / relative).read_text(encoding="utf-8"), re.MULTILINE)
+            )
+            for relative in files
+        }
         listed = {name for name, entry in census["tools"].items() if entry["origin"] == origin}
+        for file, actual in named.items():
+            problems.extend(
+                f"{origin} tool {name}: in {file} but not in the census"
+                for name in sorted(actual - listed)
+            )
+        everywhere = set().union(*named.values())
         problems.extend(
-            f"{origin} tool {name}: in {path.name} but not in the census"
-            for name in sorted(actual - listed)
-        )
-        problems.extend(
-            f"{origin} tool {name}: in the census but not in {path.name}"
-            for name in sorted(listed - actual)
+            f"{origin} tool {name}: in the census but not in {' or '.join(named)}"
+            for name in sorted(listed - everywhere)
         )
     return problems
 

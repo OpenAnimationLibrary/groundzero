@@ -16,7 +16,9 @@
 #include "automation_intake.h"
 #include "automation_level_lifecycle.h"
 #include "automation_scene_host.h"
+#include "automation_compare.h"
 #include "automation_import.h"
+#include "automation_render_profile.h"
 #include "automation_runtime.h"
 #include "automation_shared_parse.h"
 #include "automation_shutdown.h"
@@ -34,6 +36,7 @@
 #include "toonz/preferences.h"
 #include "toonz/studiopalette.h"
 #include "toonz/toonzfolders.h"
+#include "tw/stringtable.h"
 
 #include <QAbstractEventDispatcher>
 #include <QApplication>
@@ -121,6 +124,8 @@ struct Options {
 #ifdef BUILD_UI_PORT_TESTS
   bool testDomains = false;
   int testRenderDeadlineMs = 0;
+  bool testRenderFreeSpaceUnchecked = false;
+  qint64 testRenderStorageBudget    = 0;
   QString childFault;
   QString renderFault;
   QString writeFault;
@@ -433,6 +438,14 @@ Options parseOptions(const QStringList& arguments) {
       options.testRenderDeadlineMs = arguments[++index].toInt();
       continue;
     }
+    if (key == "--test-render-storage-budget" && index + 1 < arguments.size()) {
+      options.testRenderStorageBudget = arguments[++index].toLongLong();
+      continue;
+    }
+    if (key == "--test-render-free-space-unchecked") {
+      options.testRenderFreeSpaceUnchecked = true;
+      continue;
+    }
     if (key == "--test-child-fault" && index + 1 < arguments.size()) {
       options.childFault = arguments[++index];
       continue;
@@ -529,6 +542,26 @@ QString createRuntimeDirectory(const QString& workspace) {
   return path;
 }
 
+// FxDag::assignUniqueId names a new effect from the FX string table, which
+// the editor reads from its config folder ("Glow02"). The worker's config
+// folder is its private runtime, so it gets the table built into this
+// program, loaded by the same native code; without it every new effect would
+// be named after its type ("STDglowFx02"). The table has no per-language
+// copy: the editor's effect names do not depend on its language.
+void installStringTable() {
+  const QString target = (TEnv::getConfigDir() + "current.txt").getQString();
+  if (!QFile::copy(":/automation/current.txt", target) ||
+      !QFile::setPermissions(target,
+                             QFileDevice::ReadOwner | QFileDevice::WriteOwner))
+    throw Error("io_error",
+                "Could not install the FX string table in the worker "
+                "runtime: " +
+                    target);
+  if (!TStringTable::instance()->getItem("STD_glowFx"))
+    throw Error("io_error",
+                "The worker's FX string table did not load: " + target);
+}
+
 void initializeNative(const QString& runtime, const char* executable,
                       const Options& options) {
   QSettings::setDefaultFormat(QSettings::IniFormat);
@@ -547,6 +580,7 @@ void initializeNative(const QString& runtime, const char* executable,
                   "Could not initialize a native worker directory.");
     TEnv::setArgPathValue("TOONZ" + entry.first, path.toStdString());
   }
+  installStringTable();
   StudioPalette::enable(false);
   Preferences::instance()->setValue(projectRoot, 8, false);
   Preferences::instance()->setValue(autosaveEnabled, false, false);
@@ -778,6 +812,8 @@ int domainTestResult(Context& context) {
     runAutomationSceneHostTests(context);
     runAutomationImportTests(context);
     runAutomationRuntimeTests(context);
+    runAutomationRenderProfileTests();
+    runAutomationCompareTests();
     runAutomationJobsTests(context);
     runAutomationJournalTests(context);
     runAutomationSceneCheckTests(context);
@@ -900,6 +936,9 @@ int executeWorker(QApplication& application, QFile& output,
 #ifdef BUILD_UI_PORT_TESTS
   if (options.testRenderDeadlineMs > 0)
     context.renderDeadlineMs = options.testRenderDeadlineMs;
+  context.renderFreeSpaceChecked = !options.testRenderFreeSpaceUnchecked;
+  if (options.testRenderStorageBudget > 0)
+    context.renderStorageBudget = options.testRenderStorageBudget;
   // An MCP client's worker is started by the adapter, which passes no test
   // flags; its tests set the child fault in the environment instead.
   context.childFault = options.childFault.isEmpty()

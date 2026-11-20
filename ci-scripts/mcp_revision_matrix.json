@@ -47,10 +47,10 @@
   "live_undo": {
    "question": "What does a stale edit see when live undo returns content to an earlier fingerprint?",
    "current": [
-    "The live fingerprint hashes the qualified metadata of the scene, the target and the undo history's change generation (automation_live_scene.cpp, snapshot and fingerprint). Undo, redo and every new history entry advance that generation (tundo.cpp), so the fingerprint after an edit and its undo differs from the one before the edit, although the content is the same.",
-    "An edit that carries an earlier fingerprint is refused with stale_target (automation_live_scene.cpp, requireFresh). Nothing changes and no undo entry is added. The error's details give a reason and the current_fingerprint: content_changed when the qualified metadata differs from what the fingerprint covered (also for a fingerprint the editor did not issue), history_changed when the metadata is the same but the history moved, and target_replaced when the target's native parameter was replaced. The editor keeps a bounded record of the fingerprints it issued to tell these apart.",
+    "The live document fingerprint hashes the qualified metadata of the scene and the undo history's change generation (automation_live_scene.cpp, snapshot and fingerprint). Undo, redo and every new history entry advance that generation (tundo.cpp), so the fingerprint after an edit and its undo differs from the one before the edit, although the content is the same.",
+    "An edit that carries an earlier fingerprint is refused with stale_target (automation_live_scene.cpp, requireDocumentFresh). Nothing changes and no undo entry is added. The error's details give a reason and the current_fingerprint: content_changed when the qualified metadata differs from what the fingerprint covered (also for a fingerprint the editor did not issue), and history_changed when the metadata is the same but the history moved. The editor keeps a bounded record of the fingerprints it issued to tell these apart.",
     "A history change also clears the observed state and advances the observation serial (automation_live_scene.cpp, observeHistory). A history reset or a scene switch starts a new scene epoch, and an edit with the old epoch is refused with scene_changed (automation_live_scene.cpp, requireEpoch).",
-    "Native tests in the live fixture (tests/mcp_live_history_test.cpp) cover an edit prepared before an undo and before a redo, the reasons for each, a retry with the reported current fingerprint, a replaced target and a fingerprint the editor never issued.",
+    "Native tests in the live fixture (tests/mcp_live_history_test.cpp) cover an edit prepared before an undo and before a redo, the reasons for each, a retry with the reported current fingerprint and a fingerprint the editor never issued.",
     "The detached worker has no undo, so its revision only moves forward."
    ],
    "options": [
@@ -1231,6 +1231,112 @@
      "save": {
       "package": "package_directory",
       "package_id": "package_id"
+     }
+    }
+   ]
+  },
+  "done_job": {
+   "extends": "shown",
+   "steps": [
+    {
+     "tool": "render.preview",
+     "args": {
+      "frame": 0,
+      "width": 16,
+      "height": 16
+     },
+     "save": {
+      "job": "job_id"
+     }
+    },
+    {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "until_terminal": true
+    }
+   ]
+  },
+  "rendered": {
+   "extends": "exposed",
+   "steps": [
+    {
+     "tool": "render.submit",
+     "args": {
+      "start_frame": 0,
+      "end_frame": 1,
+      "width": 8,
+      "height": 8
+     },
+     "save": {
+      "ref_job": "job_id"
+     },
+     "settle": {
+      "tool": "job.status",
+      "args": {
+       "job_id": "$ref_job"
+      }
+     }
+    }
+   ]
+  },
+  "fx_grouped": {
+   "extends": "fxs",
+   "steps": [
+    {
+     "tool": "fx.group.create",
+     "args": {
+      "fx_ids": [
+       "$blur",
+       "$card"
+      ],
+      "name": "Pair"
+     },
+     "save": {
+      "group": "group.group_id"
+     }
+    }
+   ]
+  },
+  "fx_blurs": {
+   "extends": "fxs",
+   "steps": [
+    {
+     "tool": "fx.create",
+     "args": {
+      "type": "STD_blurFx",
+      "name": "Blur2"
+     },
+     "save": {
+      "blur2": "fx_id"
+     }
+    }
+   ]
+  },
+  "fx_linked_blurs": {
+   "extends": "fx_blurs",
+   "steps": [
+    {
+     "tool": "fx.link.add",
+     "args": {
+      "fx_id": "$blur2",
+      "linked_to_fx_id": "$blur"
+     }
+    }
+   ]
+  },
+  "fx_over": {
+   "extends": "fxs",
+   "steps": [
+    {
+     "tool": "fx.create",
+     "args": {
+      "type": "overFx",
+      "name": "Over"
+     },
+     "save": {
+      "over": "fx_id"
      }
     }
    ]
@@ -8079,6 +8185,380 @@
      "code": "unsupported_target"
     }
    ]
+  },
+  "job.discard": {
+   "group": "render",
+   "kind": "file",
+   "fixture": "done_job",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "job",
+   "changes": "removes a finished job's private files and frees its retention slot",
+   "bumps": "none; a job is not part of a document",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "job_id": "$job"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "job_id": "job_unknown"
+     },
+     "code": "unknown_job"
+    }
+   ],
+   "effect": {
+    "read": {
+     "tool": "job.list",
+     "args": {},
+     "pick": "total"
+    }
+   },
+   "noop": {
+    "policy": "rejects",
+    "code": "job_discarded",
+    "documented": "A second discard of the same job with a new operation_id answers job_discarded and changes nothing."
+   }
+  },
+  "review.compare.submit": {
+   "group": "render",
+   "kind": "file",
+   "fixture": "rendered",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "job",
+   "changes": "starts an image review job that compares frozen render frames; the job reads finished render files and never edits the document",
+   "bumps": "none; a review reads render artifacts and never edits the document",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "range": {
+      "reference_job_id": "$ref_job",
+      "candidate_job_id": "$ref_job"
+     }
+    },
+    "save": {
+     "job": "job_id"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "range": {
+       "reference_job_id": "$ref_job",
+       "candidate_job_id": "$ref_job"
+      },
+      "mode": "premultiplied",
+      "tolerance": "exact"
+     },
+     "code": "profile_conflict"
+    }
+   ],
+   "effect": {
+    "read": {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "pick": "job_id"
+    }
+   },
+   "settle": {
+    "tool": "job.status",
+    "args": {
+     "job_id": "$job"
+    }
+   }
+  },
+  "fx.group.create": {
+   "group": "fx",
+   "kind": "document",
+   "domain": "Effects",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "fx.graph"
+    }
+   ],
+   "fixture": "fxs",
+   "changes": "a new outermost schematic group",
+   "success": {
+    "args": {
+     "fx_ids": [
+      "$blur",
+      "$card"
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "fx_ids": [
+       "$blur",
+       "$blur"
+      ]
+     },
+     "code": "invalid_group"
+    }
+   ],
+   "no_noop": "Every call adds another group, so there is no value to repeat."
+  },
+  "fx.group.remove": {
+   "group": "fx",
+   "kind": "document",
+   "domain": "Effects",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "fx.graph"
+    }
+   ],
+   "fixture": "fx_grouped",
+   "changes": "removes one schematic group",
+   "success": {
+    "args": {
+     "group_id": "$group"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "group_id": "fxgroup_00000000-0000-0000-0000-000000000000"
+     },
+     "code": "unknown_group"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "unknown_group",
+    "documented": "The group is gone after the first call, so a repeat is refused."
+   }
+  },
+  "fx.group.rename": {
+   "group": "fx",
+   "kind": "document",
+   "domain": "Effects",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "fx.graph"
+    }
+   ],
+   "fixture": "fx_grouped",
+   "changes": "the name of a schematic group",
+   "success": {
+    "args": {
+     "group_id": "$group",
+     "name": "Renamed"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "group_id": "fxgroup_00000000-0000-0000-0000-000000000000",
+      "name": "X"
+     },
+     "code": "unknown_group"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "fx.layout.set": {
+   "group": "fx",
+   "kind": "document",
+   "domain": "Effects",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "fx.graph"
+    }
+   ],
+   "fixture": "fxs",
+   "changes": "schematic positions of effects",
+   "success": {
+    "args": {
+     "positions": [
+      {
+       "fx_id": "$blur",
+       "position": {
+        "x": 10,
+        "y": 20
+       }
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "positions": [
+       {
+        "fx_id": "$blur",
+        "position": {
+         "x": 10000000.0,
+         "y": 0
+        }
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "fx.link.add": {
+   "group": "fx",
+   "kind": "document",
+   "domain": "Effects",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "fx.graph"
+    }
+   ],
+   "fixture": "fx_blurs",
+   "changes": "links an effect's parameters to another effect's",
+   "success": {
+    "args": {
+     "fx_id": "$blur2",
+     "linked_to_fx_id": "$blur"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "fx_id": "$blur",
+      "linked_to_fx_id": "$card"
+     },
+     "code": "link_incompatible"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "An effect already in the group is a no-op."
+   }
+  },
+  "fx.link.remove": {
+   "group": "fx",
+   "kind": "document",
+   "domain": "Effects",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "fx.graph"
+    }
+   ],
+   "fixture": "fx_linked_blurs",
+   "changes": "gives a linked effect its own parameters",
+   "success": {
+    "args": {
+     "fx_id": "$blur2"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "fx_id": "fx_missing"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "An unlinked effect is a no-op."
+   }
+  },
+  "fx.port_group.set": {
+   "group": "fx",
+   "kind": "document",
+   "domain": "Effects",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "fx.graph"
+    }
+   ],
+   "fixture": "fx_over",
+   "changes": "the sources and ports of a dynamic port group",
+   "success": {
+    "args": {
+     "fx_id": "$over",
+     "group": "Source",
+     "sources": [
+      "$card",
+      "$blur",
+      "$card"
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "fx_id": "$over",
+      "group": "Light",
+      "sources": []
+     },
+     "code": "unknown_port_group"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Sources equal to the current ones leave the group alone."
+   }
+  },
+  "delivery.publish": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "published file",
+   "changes": "publishes completed render jobs' files into a new directory below an output root",
+   "bumps": "none; a delivery copies render output and changes no document",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "reject": [
+    {
+     "args": {
+      "destination": {
+       "root": "deliveries",
+       "path": "take"
+      },
+      "items": [
+       {
+        "job_id": "job_unknown",
+        "folder": "frames"
+       }
+      ]
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "success": null,
+   "unexercised": "the success path needs a worker started with a granted output root, which the matrix worker is not; mcp_delivery_cases.py publishes"
   }
  },
  "known_violations": []

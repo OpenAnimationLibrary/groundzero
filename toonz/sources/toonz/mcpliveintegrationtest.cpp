@@ -31,19 +31,29 @@
 #include "tdoubleparam.h"
 #include "tests/mcp_live_generation_test.h"
 #include "tests/mcp_live_history_test.h"
+#include "tests/mcp_live_intake_test.h"
 #include "tests/mcp_live_lifecycle_test.h"
+#include "tests/mcp_live_panel_test.h"
+#include "tests/mcp_live_scene_test.h"
+#include "tests/mcp_live_session_test.h"
+#include "tests/mcp_live_document_test.h"
+#include "tests/mcp_live_sheet_test.h"
 #include "tests/mcp_live_security_fixture.h"
 #include "texception.h"
 #include "tools/toolhandle.h"
 #include "tfx.h"
 #include "toonz/doubleparamcmd.h"
 #include "toonz/fxdag.h"
+#include "toonz/tcolumnfx.h"
+#include "toonz/txsheethandle.h"
 #include "toonz/levelset.h"
 #include "toonz/preferences.h"
 #include "toonz/tcamera.h"
 #include "toonz/tcolumnfxset.h"
 #include "toonz/tfxhandle.h"
+#include "toonz/tframehandle.h"
 #include "toonz/toonzscene.h"
+#include "toonz/tproject.h"
 #include "toonz/tscenehandle.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
@@ -176,10 +186,12 @@ class LiveFixture final : public QObject {
   QTimer m_deadline;
   QByteArray m_pending;
   QString m_session;
+  QString m_root;
   QString m_error;
   QJsonArray m_phases;
   QMetaObject::Connection m_historyStop;
   bool m_finished = false;
+  bool m_panelPassed         = false;
   bool m_historyStopObserved = false;
   bool m_shutdownRequested = false;
   bool m_afterExit = false;
@@ -203,20 +215,48 @@ public:
       QString error;
       require(resetNativeUiIntegrationScene(&error), error.toUtf8().constData());
       runNativeGenerationTests();
+      runNativeLiveIntakeTests(fixturePath(""));
       require(resetNativeUiIntegrationScene(&error), error.toUtf8().constData());
+      runNativeLiveSheetTests();
+      require(resetNativeUiIntegrationScene(&error),
+              error.toUtf8().constData());
+      prepareScene();
+      runNativeLiveSceneTests();
+      require(resetNativeUiIntegrationScene(&error),
+              error.toUtf8().constData());
       prepareScene();
       runNativeLiveHistoryTests();
+      require(resetNativeUiIntegrationScene(&error),
+              error.toUtf8().constData());
+      prepareScene();
+      runNativeLiveSessionTests();
+      require(resetNativeUiIntegrationScene(&error),
+              error.toUtf8().constData());
+      prepareScene();
+      runNativeLiveDocumentTests(fixturePath(""));
       require(resetNativeUiIntegrationScene(&error),
               error.toUtf8().constData());
       prepareScene();
       const QJsonObject settings = readObject(fixturePath("config.json"));
       m_session = settings.value("session").toString();
       require(QFileInfo(m_session).isAbsolute(), "Live fixture grant path is not absolute");
+      m_root = settings.value("root").toString();
+      require(QFileInfo(m_root).isDir() &&
+                  QFileInfo(m_root).canonicalFilePath() == m_root,
+              "Live fixture granted folder is not a canonical folder");
       prepareMcpLivePrivateDirectory(QFileInfo(m_session).absolutePath());
       runNativeLiveLifecycleTests(m_window,
                                   QFileInfo(m_session).absolutePath());
-      restart("edit");
-      launch(settings);
+      runNativeLivePanelTests(m_window, QDir::current().canonicalPath(),
+                              [this, settings](const QString& failure) {
+                                guard([&]() {
+                                  require(failure.isEmpty(),
+                                          failure.toUtf8().constData());
+                                  m_panelPassed = true;
+                                  restart("edit");
+                                  launch(settings);
+                                });
+                              });
     });
   }
 
@@ -287,25 +327,35 @@ private:
   QJsonObject nativeState() {
     auto* current = TApp::instance()->getCurrentScene();
     auto* history = TUndoManager::manager();
-    return {{"scene_present", current->getScene() != nullptr},
-            {"original_scene_current", current->getScene() == m_scene},
-            {"history_count", history->getHistoryCount()},
-            {"history_index", history->getCurrentHistoryIndex()},
-            {"dirty", current->getDirtyFlag()},
-            {"camera_locked", m_camera->isLocked()},
-            {"camera_width_in", m_camera->getCamera()->getSize().lx},
-            {"art_pixel", rgba(TRaster32P(m_image->getRaster())->pixels(0)[0])},
-            {"art_palette", rgba(m_level->getPalette()->getStyle(1)->getMainColor())},
-            {"camera_x", parameterState(m_camera->getParam(TStageObject::T_X), "camera")},
-            {"peg_x", parameterState(m_peg->getParam(TStageObject::T_X), "peg")},
-            {"blur", parameterState(blurParameter(m_blur.getPointer()), "blur")},
-            {"keyed_blur", parameterState(blurParameter(m_keyedBlur.getPointer()), "keyed-blur")}};
+    return {
+        {"scene_present", current->getScene() != nullptr},
+        {"original_scene_current", current->getScene() == m_scene},
+        {"history_count", history->getHistoryCount()},
+        {"history_index", history->getCurrentHistoryIndex()},
+        {"dirty", current->getDirtyFlag()},
+        {"frame", TApp::instance()->getCurrentFrame()->getFrame()},
+        {"camera_locked", m_camera->isLocked()},
+        {"camera_width_in", m_camera->getCamera()->getSize().lx},
+        {"art_pixel", rgba(TRaster32P(m_image->getRaster())->pixels(0)[0])},
+        {"art_palette",
+         rgba(m_level->getPalette()->getStyle(1)->getMainColor())},
+        {"camera_x",
+         parameterState(m_camera->getParam(TStageObject::T_X), "camera")},
+        {"peg_x", parameterState(m_peg->getParam(TStageObject::T_X), "peg")},
+        {"blur", parameterState(blurParameter(m_blur.getPointer()), "blur")},
+        {"keyed_blur", parameterState(blurParameter(m_keyedBlur.getPointer()),
+                                      "keyed-blur")}};
   }
 
-  void restart(const QString& mode) {
+  // An empty session path publishes into the per-user discovery directory,
+  // where the adapter's --live-discover finds it.
+  void restart(const QString& mode) { restart(mode, m_session); }
+
+  void restart(const QString& mode, const QString& session) {
     if (m_live) m_live->stop();
     m_live.reset();
-    m_live = std::make_unique<LiveUi>(*qApp, *m_window, Options{mode, m_session});
+    m_live = std::make_unique<LiveUi>(*qApp, *m_window,
+                                      Options{mode, session, {m_root}});
     m_live->start();
     require(m_live->running(), "Production LiveUi did not start its service");
   }
@@ -314,8 +364,9 @@ private:
     m_client.setProgram(configuredFile(settings, "node"));
     m_client.setArguments({configuredFile(settings, "client"), "--executable",
                            QCoreApplication::applicationFilePath(), "--adapter",
-                           configuredFile(settings, "adapter"), "--session", m_session,
-                           "--evidence", fixturePath("")});
+                           configuredFile(settings, "adapter"), "--session",
+                           m_session, "--root", m_root, "--evidence",
+                           fixturePath("")});
     m_client.setStandardErrorFile(fixturePath("sdk.stderr.log"));
     connect(&m_client, &QProcess::readyReadStandardOutput, this,
             [this]() { guard([this]() { readPhases(); }); });
@@ -350,10 +401,72 @@ private:
     }
   }
 
-  void humanStageEdit() {
-    auto* parameter = m_peg->getParam(TStageObject::T_X);
+  static void moveKey(TDoubleParam* parameter) {
     KeyframeSetter edit(parameter, parameter->getClosestKeyframe(10));
     edit.setValue(parameter->getValue(10) + 0.25);
+  }
+
+  void humanStageEdit() { moveKey(m_peg->getParam(TStageObject::T_X)); }
+
+  // J16: the x curve of the current camera of the scene the editor shows
+  // now, which after the handoff is the opened package, not the fixture's.
+  static TDoubleParam* handoffCurve() {
+    ToonzScene* scene = TApp::instance()->getCurrentScene()->getScene();
+    require(scene, "The handoff has no current scene");
+    auto* tree = scene->getXsheet()->getStageObjectTree();
+    return tree->getStageObject(tree->getCurrentCameraId(), false)
+        ->getParam(TStageObject::T_X);
+  }
+
+  // The person keeps working in the opened scene: one key moves, with its
+  // own undo step, and the scene has unsaved changes.
+  static void handoffArtistEdit() {
+    moveKey(handoffCurve());
+    TApp::instance()->getCurrentScene()->setDirtyFlag(true);
+  }
+
+  // What the editor itself holds after a handoff step, read without the
+  // live service.
+  static QJsonObject handoffState() {
+    auto* handle      = TApp::instance()->getCurrentScene();
+    ToonzScene* scene = handle->getScene();
+    require(scene, "The handoff has no current scene");
+    const QString file =
+        scene->decodeFilePath(scene->getScenePath()).getQString();
+    QJsonArray keys;
+    TDoubleParam* curve = handoffCurve();
+    for (int index = 0; index < curve->getKeyframeCount(); ++index)
+      keys.append(QJsonArray{curve->getKeyframe(index).m_frame,
+                             curve->getKeyframe(index).m_value});
+    auto project = scene->getProject();
+    return {{"scene_file", QFileInfo(file).canonicalFilePath()},
+            {"untitled", scene->isUntitled()},
+            {"scene_sha256",
+             QFileInfo(file).isFile()
+                 ? QString::fromLatin1(
+                       QCryptographicHash::hash(readFile(file),
+                                                QCryptographicHash::Sha256)
+                           .toHex())
+                 : QString()},
+            {"project_current", project && project->isCurrent()},
+            {"dirty", handle->getDirtyFlag()},
+            {"history_count", TUndoManager::manager()->getHistoryCount()},
+            {"levels", scene->getLevelSet()->getLevelCount()},
+            {"columns", scene->getXsheet()->getColumnCount()},
+            {"camera_x_keys", keys}};
+  }
+
+  std::map<QString, std::function<void()>> handoffActions() {
+    return {{"handoff-open", []() {}},
+            {"handoff-artist-edit", []() { handoffArtistEdit(); }},
+            {"handoff-reinspect", []() {}}};
+  }
+
+  // A person's edit with an undo memory of zero trims every older entry.
+  void trimHistory() {
+    TUndoManager::manager()->setUndoMemorySize(0);
+    humanStageEdit();
+    Preferences::instance()->setUndoMemorySize();
   }
 
   void reinsertPeg() {
@@ -366,6 +479,22 @@ private:
     auto* effects = m_scene->getXsheet()->getFxDag()->getInternalFxs();
     effects->removeFx(m_blur.getPointer());
     effects->addFx(m_blur.getPointer());
+  }
+
+  // The person's second output node and a linked pair of Blurs: what the
+  // output choice and the unlink of the SDK journey change.
+  void addOutputAndLinkedPair() {
+    std::unique_ptr<TPersist> created(TPersist::create("Toonz_outputFx"));
+    auto* output = dynamic_cast<TOutputFx*>(created.get());
+    require(output, "Native output factory is unavailable");
+    created.release();
+    output->setName(L"Live second output");
+    auto* graph = m_scene->getXsheet()->getFxDag();
+    graph->assignUniqueId(output);
+    graph->addOutputFx(output);
+    const TFxP blur = makeBlur(m_scene, L"Live linked blur");
+    makeBlur(m_scene, L"Live linked blur twin")->linkParams(blur.getPointer());
+    TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
   }
 
   void suppressedFxEdit() {
@@ -410,8 +539,18 @@ private:
   }
 
   void stopAction() {
-    auto* action = m_window->findChild<QAction*>("automationLiveStop");
-    require(action && action->isEnabled(), "Production Stop Live Automation action is absent");
+    // The panel's own service (stopped by its Disconnect) left its status
+    // widgets; the running instance's Stop is the one enabled action.
+    QAction* action = nullptr;
+    int enabled     = 0;
+    for (QAction* candidate :
+         m_window->findChildren<QAction*>("automationLiveStop"))
+      if (candidate->isEnabled()) {
+        action = candidate;
+        ++enabled;
+      }
+    require(action && enabled == 1,
+            "Production Stop Live Automation action is absent");
     action->trigger();
     require(!m_live->running(), "Production Stop action left the service running");
   }
@@ -470,25 +609,43 @@ private:
         {"human-redo", []() { nativeCommand(MI_Redo); }},
         {"human-stage-edit", [this]() { humanStageEdit(); }},
         {"history-reset", []() { TUndoManager::manager()->reset(); }},
+        {"history-trim", [this]() { trimHistory(); }},
+        {"person-frame",
+         []() { TApp::instance()->getCurrentFrame()->setFrame(4); }},
         {"peg-reinsert", [this]() { reinsertPeg(); }},
         {"fx-reinsert", [this]() { reinsertFx(); }},
+        {"fx-output-and-linked-pair", [this]() { addOutputAndLinkedPair(); }},
         {"fx-suppressed-edit", [this]() { suppressedFxEdit(); }},
         {"fx-parameter-replace", [this]() { replaceFxParameter(); }},
         {"camera-size-edit", [this]() { resizeCamera(); }},
         {"camera-lock", [this]() { m_camera->lock(true); }},
         {"camera-unlock", [this]() { m_camera->lock(false); }},
-        {"curve-lock", [this]() { m_camera->getParam(TStageObject::T_X)->setEditorLocked(true); }},
+        {"curve-lock",
+         [this]() {
+           m_camera->getParam(TStageObject::T_X)->setEditorLocked(true);
+         }},
         {"curve-unlock",
-         [this]() { m_camera->getParam(TStageObject::T_X)->setEditorLocked(false); }},
-        {"cycle-enable", [this]() { m_camera->getParam(TStageObject::T_X)->enableCycle(true); }},
-        {"cycle-disable", [this]() { m_camera->getParam(TStageObject::T_X)->enableCycle(false); }},
+         [this]() {
+           m_camera->getParam(TStageObject::T_X)->setEditorLocked(false);
+         }},
+        {"cycle-enable",
+         [this]() {
+           m_camera->getParam(TStageObject::T_X)->enableCycle(true);
+         }},
+        {"cycle-disable",
+         [this]() {
+           m_camera->getParam(TStageObject::T_X)->enableCycle(false);
+         }},
         {"excluded-artwork-edit", [this]() { artworkEdit(); }},
-        {"scene-null", []() { TApp::instance()->getCurrentScene()->setScene(nullptr); }},
+        {"scene-null",
+         []() { TApp::instance()->getCurrentScene()->setScene(nullptr); }},
         {"scene-replace", [this]() { replaceScene(); }},
-        {"scene-reinstate", [this]() { TApp::instance()->getCurrentScene()->setScene(m_scene); }},
+        {"scene-reinstate",
+         [this]() { TApp::instance()->getCurrentScene()->setScene(m_scene); }},
         {"inspect-mode", [this]() { restart("inspect"); }},
         {"edit-mode", [this]() { restart("edit"); }},
         {"restart", [this]() { restart("edit"); }},
+        {"restart-discover", [this]() { restart("edit", QString()); }},
         {"stop", [this]() { stopAction(); }},
         {"arm-stop-on-history", [this]() { armHistoryStop(); }},
         {"modal-open",
@@ -508,10 +665,12 @@ private:
     require(
         request.size() == 2 && request.value("id").isString() && request.value("phase").isString(),
         "Unknown SDK fixture phase schema");
-    require(m_phases.size() < 128, "Live fixture exceeded 128 native phases");
+    require(m_phases.size() < 512, "Live fixture exceeded 512 native phases");
     const QString name = request.value("phase").toString();
     auto handlers      = actions();
     handlers.merge(busyActions());
+    handlers.merge(handoffActions());
+    handlers.merge(liveSheetPhases());
     const auto found = handlers.find(name);
     require(found != handlers.end(), "Unknown fixed native live phase");
     found->second();
@@ -519,7 +678,13 @@ private:
                        {"native", nativeState()},
                        {"stop_during_history", m_historyStopObserved}};
     if (name == "security-files") result["files"] = createMcpLiveInsecureFiles(m_session);
-    m_phases.append(QJsonObject{{"phase", name}, {"native", result.value("native")}});
+    if (name.startsWith("handoff-")) result["handoff"] = handoffState();
+    if (m_live && m_live->service())
+      result["instance_id"] =
+          m_live->service()->panelState().value("instance_id");
+    QJsonObject entry{{"phase", name}, {"native", result.value("native")}};
+    if (result.contains("handoff")) entry["handoff"] = result.value("handoff");
+    m_phases.append(entry);
     const QByteArray response =
         QJsonDocument(QJsonObject{{"id", request.value("id")}, {"result", result}})
             .toJson(QJsonDocument::Compact) +
@@ -564,10 +729,12 @@ private:
                   {{"status", succeeded(code, status) ? "passed" : "failed"},
                    {"error", m_error},
                    {"sdk_exit_code", code},
-                   {"sdk_exit_status", status == QProcess::NormalExit ? "normal" : "crashed"},
+                   {"sdk_exit_status",
+                    status == QProcess::NormalExit ? "normal" : "crashed"},
                    {"service_running", m_live && m_live->running()},
                    {"active_shutdown", m_shutdownRequested},
                    {"stop_during_history", m_historyStopObserved},
+                   {"panel", m_panelPassed},
                    {"phases", m_phases}});
     } catch (const std::exception& error) {
       std::cerr << "mcp-live-native: evidence failure: " << error.what() << std::endl;

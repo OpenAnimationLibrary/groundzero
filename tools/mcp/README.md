@@ -212,6 +212,68 @@ same rule; its `operation.status` verdict is `published` once the package left i
 place and `not_published` while it is still there. Removal keeps the registration, so
 a copy of the same bytes elsewhere still opens.
 
+The `delivery` toolset publishes finished renders into an output root (start the
+adapter with `--toolsets delivery`; `--domains` must allow it). A delivery is a new
+directory holding one folder per completed render job of this worker
+(`render.submit` sequences of any profile, PNG, EXR or MP4, and `render.preview`
+frames) and `delivery.json`. Both tools take `destination {root, path}` (the path
+grammar and refusals above; the parent must already exist) and `items`, 1 to 8
+`{job_id, folder}`: each job and each folder once (`folder` is letters, digits, `.`,
+`_` or `-`, not `delivery.json`; otherwise `invalid_params` with `details.reason`
+`duplicate_job`, `duplicate_folder` or `reserved_folder`). Files keep the job's names
+(`frame.0001.png`, numbered scene frame + 1, or `movie.mp4`).
+
+- `delivery.preflight` writes nothing. It runs nine checks in order, each `{name,
+  state, code, detail}`: `root`, `path` (a link or variant spelling on the way:
+  `path_denied`), `parent` (`missing_parent`, `destination_unwritable`), `collision`
+  (`already_exists`), `jobs` (`job_discarded` for a job released by `job.discard`,
+  `unknown_job`, `artifacts_unavailable` for a job not completed or of an earlier
+  worker, `unsupported_target` with `reason` `not_a_render_job` or `scene_host_job`
+  for a read-only document's render), `artifacts` (each job file still the regular
+  file the render verified, at its size: `invalid_artifact`), `filesystem`
+  (`publication_unsupported` once a publication on that volume was refused), `space`
+  (free bytes at least the delivery's exact size plus 4 MiB: `insufficient_space`) and
+  `journal`. A failing check is a result: `ready` false and `first_failure`. It
+  reports the `plan` (`location`, `files` and `bytes` including `delivery.json`,
+  `manifest_bytes`, `free_bytes`, `same_volume_as_workspace`, `folders`), one page of
+  the planned `files` in publication order (`offset`, `limit` up to 256, default 64;
+  each `{path, folder, role, frame, size_bytes, sha256, media_type}`), `files_total`,
+  `next_offset` (null on the last page) and `not_included`.
+- `delivery.publish` (`operation_id`) runs the same checks and refuses on the first
+  failure before writing anything, with that check's code and `details.check`. It
+  then copies each job file into a staging container in the destination's parent,
+  hashing every byte against the digest the render verified, re-reads each copy and
+  publishes the directory by one rename that never replaces (the engine of
+  `scene.save_copy` above, with the same journal records and recovery). The result is
+  `published`, `location` (stored spelling), `manifest_sha256` (delivery.json's
+  SHA-256, which binds every file's), `content_sha256`, `files`, `bytes`, `folders`
+  and `not_included`. An exact retry returns the recorded result and writes nothing,
+  after a restart too (`receipt.source: journal`).
+
+A failure after copying began is `partially_applied` with `details.cause_code`
+`delivery_write_failed` (a refused rename is `publication_unsupported` itself),
+`details.stage` (`stage`, `copy`, `verify`, `flush`, `publish`), `details.reason`
+(`no_space`, `not_writable`, `device_lost`, `io_error`, `staged_changed` when a job
+file changed since its render, `copy_changed`, `name_taken`) and how far it got, file
+by file in the order the preflight lists: `files_total`, `files_copied`,
+`failed_file`, `not_reached`, `published: false` and `container_left`. Nothing ever
+exists under the final name before the rename.
+
+`delivery.json` (format `groundzero-delivery`, version 1; compact UTF-8, sorted keys,
+no absolute path) holds `publication {operation_id, request_sha256 (SHA-256 of the
+compact sorted request without operation_id), published_utc}`, `producer
+{application, version, build_digest, source_commit: null, platform, media_tools}`,
+one `folders` row per job as its record states it (`job_id`, `kind`, `profile`,
+`document_id`, `source_revision`, `snapshot_manifest_sha256`, `source_fingerprint`,
+`frames`, `frame_rate`, `width`, `height`, `alpha`, `color`, `conversions`,
+`omissions`, `fx_provenance`, `movie`, `files`, `bytes`), every file as `{path,
+folder, role, frame, size_bytes, sha256, media_type}`, `not_included` and `totals`.
+`not_included` names what a delivery never holds: the render snapshot
+(`private_to_job`), the scene package (`publish_with_scene_save_copy`), audio
+(`renders_are_video_only`) and the job records (`in_the_journal`).
+`ci-scripts/mcp_delivery_verify.py DIR [--manifest-sha256 X] [--ffprobe PATH]`
+checks a delivery with the standard library alone.
+
 What a session may do is fixed at launch, with no prompts and no tool that changes
 it. `--grants LIST` names grant classes, comma-separated:
 
@@ -271,7 +333,7 @@ handshake, since a cold start on a loaded machine spends most of that loading th
 executable. A worker that does not answer in time fails the call with a message that
 says the handshake timed out and after how many milliseconds.
 
-The adapter requires native automation protocol version 4. An older or newer
+The adapter requires native automation protocol version 5. An older or newer
 worker is refused with `INCOMPATIBLE_WORKER`.
 
 Ask the MCP host to list tools to see the capabilities of that binary. Tool input
@@ -369,13 +431,15 @@ values. Launched with `--strict-results`, as the acceptance tests do, the adapte
 instead returns `INVALID_RESULT` with the tool, `outcome` (`applied` for a write,
 `none` for a read), the `operation_id` and at most 16 failing paths.
 
-Workers retain up to 2,048 ordinary write receipts within a 64 MiB serialized
-budget. The first cancellation for each retained job, at most 64, has separate
-reserved receipt capacity, capped at 16 KiB per result. That cancellation
-and its exact retry remain available when ordinary receipt capacity is exhausted.
-Further cancellation requests with new operation IDs use ordinary capacity;
-reuse the first ID to retrieve its receipt. Status queries remain available,
-and reusing an operation ID for different arguments always conflicts.
+Workers keep up to 2,048 ordinary write receipts in memory within a 64 MiB serialized
+budget. Past that, the oldest receipts the workspace journal holds leave memory and no
+write is refused: an exact retry of such an operation is answered from the journal with
+the result it recorded, unchanged (a later worker adds a `receipt`), until journal
+retention turns it into a stub (`receipt_expired`). A receipt the journal does not hold
+is never dropped; a worker whose journal is unavailable refuses writes as before. The
+first cancellation for each retained job, at most 64, has separate reserved receipt
+capacity, capped at 16 KiB per result. Status queries remain available, and reusing an
+operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and solid
@@ -390,12 +454,32 @@ admitted ranges are narrower than the native ones: blur and glow radii are limit
 to 0–200, HSV percentage scales to 0–400 and multiply offsets to −255–255; multiply
 truncates fractional offsets toward zero in its native integer kernel. Parameters
 with native menu choices accept integers only, and a color without a native matte
-requires alpha 255. Every admitted effect uses its catalog `native_fx_version` and
-scalar linear animation keys. These bounds also apply to presets, macro members,
-scene packages and render snapshots, so a scene saved with a value outside them does
-not reopen. Each catalog entry also lists `extent_parameters`, `constraints`,
-`required_inputs`, `seed_parameters` and `replay_class`. There is no live editor
-connection or undo history in this profile.
+requires alpha 255. Every admitted effect uses its catalog `native_fx_version`; its curves
+hold constant, linear, ease or speed keys whose values, and the handle points of every speed
+segment, stay inside these bounds (the start and end points of the linear gradient keep
+linear keys with step 1, since their separation constraint is checked on linear segments).
+`fx.parameter.set_key` writes one linear key to every channel of a parameter and is refused
+inside a speed or ease segment; `fx.parameter.set_key` on a parameter that cannot
+animate (a menu choice or a switch) is `NOT_ANIMATABLE`: use `fx.parameter.set`. These
+bounds also apply to presets, macro members, scene packages and render snapshots, so a
+scene saved with a value outside them does not reopen. A connection the native graph
+does not take is undone: the port keeps its previous source and `fx.connect` fails with
+`NATIVE_FAILURE`, `reason: silent_refusal`, `restored` and `previous_source_fx_id`,
+never turning the link into a disconnection. Each catalog entry also lists `extent_parameters`, `constraints`,
+`required_inputs`, `seed_parameters`, `replay_class`, `profile_version`, `origin`
+(`kind: builtin` and the native `plugin_id`) and `hidden`; `menu_categories` is
+`not_reported` (the editor's menu layout is not in the worker's runtime). Each parameter of
+the catalog and of `fx.parameter.get`, `set` and `set_key` describes its `kind` (`number`,
+`integer_choice`, `integer`, `enum`, `boolean`, `color`, `point` or `unsupported`), its
+`default` (color components 0 to 255), `bounds` with `admitted` (what the worker accepts),
+`native` and `slider` ranges (a null side is unbounded) and their `source`, its `measure`
+and `unit` (as `animation.channels` names it), and for menus `choices` of `{id, label}`
+where the id is the value. `fx.parameter.get` also gives the result's `revision`, `type` and
+`native_fx_version`, and per parameter `sample {frame, value}`, `animated` and
+`edit_constraint`: null, `locked_column` (via the column), `outside_profile`,
+`unsupported_type`, or `linked_parameters` (via the group: a write changes every member).
+Parameters still carry `value` and `keyframes`; their removal waits for the next protocol
+version. There is no live editor connection or undo history in this profile.
 
 A linear gradient's start and end points must be equal or at least 0.001 apart at
 every frame, keys included. A violation fails with `PARAMETER_CONSTRAINT`, naming
@@ -461,6 +545,77 @@ at most 128 inputs, and its container and members count toward the 4096-node gra
 limit. Scene packages and render snapshots verify member parameter state and
 boundary connections through native save/reopen before publication.
 
+An effect created without a `name` gets the editor's default name and saved id: the effect's
+name from the FX string table shipped with this build (`stuff/config/current.txt`), without
+spaces or punctuation, and a two-digit count (`Glow01`, `ErodeDilate01`, `ColorCard02`). The
+worker never reads the table from the user's settings folder, so an editor whose installed
+table is older or edited may name new effects differently. Scenes saved by earlier workers,
+whose effects are named after their type (`STDglowFx01`), open unchanged.
+
+Every FX write (`fx.create`, `fx.delete`, `fx.connect`, `fx.disconnect`, `fx.terminal.set`,
+`fx.output.select`, `fx.parameter.set`, `fx.parameter.set_key`, `fx.rename`, `fx.enabled.set`,
+`fx.duplicate`, `fx.preset.apply`, `fx.macro.*`, the `fx-graph` tools, and the animation key
+writes that can address an effect channel: `animation.set_keys`, `delete_keys`, `move_keys`,
+`duplicate_keys`, `insert_breakdown`, `retime_curve` and `copy_curve`) returns
+`graph_delta`: `null` when the call changed nothing and kept the revision, otherwise what its
+step changed in the top sheet's graph, from the worker's own before-and-after snapshots
+rather than from the tool's description of itself. Entries are `current_output`, `node`
+(`created`, `removed` or `changed` with `aspects` and `parameters_changed`), `edge`,
+`terminal`, `linked_group` and `group`, each with `cause` `requested` (named by the call) or
+`implicit` (for example the terminal link `fx.delete` clears or `fx.macro.create` moves); at
+most 512, with `truncated` and `total_entries`. An exact retry returns the recorded delta.
+`fx.graph.delta {document_id, from_revision}` returns the net change from that revision to
+the current one, paged with `offset`, `limit` (≤512) and `expected_revision`; an effect
+created and removed inside the range is listed as `transient`. The worker keeps the last
+1024 steps and 2 MiB per document (`fx.graph`'s `delta_window` says how far back); older
+revisions, sub-sheets and one step over 256 KiB answer `delta_unavailable` with the reason,
+and `fx.graph` stays the fallback. Every result names `evidence_kind: "structural"`: a delta
+says what changed in the graph, not what a render looks like.
+
+`fx.graph` lists effects in creation order, 64 a page by default (`limit` up to 512, page
+at most 1 MiB): repeat with `offset` set to `next_offset` and `expected_revision` set to the
+first page's `revision` until `next_offset` is null; a changed document answers
+`stale_revision`. Each page reports `total_effects`, `node_count` and `limits`. Effects
+carry `position` (`null` when the editor places the node itself), `group_ids` (innermost
+first), `linked_group_id` and `edit_constraints` (`locked_column`, `outside_profile`), and
+the page lists the `groups` (id, name, members, member count, enclosing group) and
+`linked_groups` that have a member on it. The `fx-graph`
+toolset edits the schematic: `fx.group.create` makes a new outermost group of 2–512 effects
+(a macro brings its members) with the editor's default name `Group <n>`, refusing
+duplicates, the Xsheet node and outputs, a selection that would split an existing group
+(`invalid_group` with `reason`), stacks deeper than 16 and more than 1024 groups;
+`fx.group.remove` ungroups and `fx.group.rename` renames one group everywhere it is
+carried; `fx.layout.set` sets up to 256 positions within ±1,000,000, or `null` to unplace,
+keeping six significant digits as the scene file does. None of them changes a connection or
+a render. Packages record positions, group stacks and names, parameter links and grown port
+groups with the macro fingerprint, so `scene.save_copy` and `scene.open` refuse a scene that
+would not read back the same. A grouped
+effect cannot join a macro (`INVALID_MACRO`, `reason: grouped_member`); `fx.rename` also
+renames a macro, and a new macro takes its root's position.
+
+`fx.link.add {fx_id, linked_to_fx_id}` links an effect's parameters to another effect of the
+same type, version and parameters, as the editor's linked effects: it takes that group's
+values and keys (`overwritten_parameters` names the ones that differed), keeps its own
+connections, name and placement, and refuses an effect already in another group
+(`already_linked`), a different type (`link_incompatible`), the Xsheet node, outputs, macros
+and level columns (`unsupported_link`) and groups over 64. Every parameter edit of a member
+(`fx.parameter.set`, `fx.parameter.set_key`, `fx.preset.apply`, and the animation key writes
+on an effect channel) then changes them all, is
+refused when any member's column is locked, and reports `affected_fx_ids` and
+`linked_group_id`. `fx.link.remove` gives one member its own copy with equal values;
+deleting a member unlinks it first; `fx.duplicate` always makes an independent copy. Links
+survive save and reopen. A parameter whose curve the editor locked refuses every write with
+`locked` (`reason: curve_locked`, naming the channel).
+
+Over, multiply, screen and blend have a dynamic `Source` port group (catalog and graph
+`port_groups`: prefix, minimum 2, maximum 64; each port names its `group` and position).
+`fx.port_group.set {fx_id, group, sources}` sets its sources in order, index 0 being the
+first port, the top of an over's stack; the group takes the editor's form, one empty port
+after the sources and at least the minimum, adding ports named `Source<n>` and removing
+them from the end. `fx.connect` to a port the group no longer has is `UNKNOWN_PORT` with
+`port_group` and `use: fx.port_group.set`. A grown group copies into macros and reopens in
+order.
+
 PNG inputs support up to 8 bits per channel, 8192 pixels per axis, and 16,777,216
 pixels per image. Vector drawings are limited to 4096 strokes and 32768 control
 points, with coordinates within ±32768 and radii up to 255 native units. Palettes
@@ -509,7 +664,8 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   SHA-256, and `name_conflict` listing the differences otherwise), `dpi_policy` (`source`,
   which needs one density in every file, or `value` with `dpi`), `on_gap` (`refuse` by
   default, `hold` or `blank` for missing frames) and `exposure` (`none`, or `new_column`
-  from `start_frame`). Each drawing row names its `decoder` and its `conversion` steps:
+  from `start_frame`; the new column keeps the editor's default name, as after the
+  editor's own Load). Each drawing row names its `decoder` and its `conversion` steps:
   `depth_16_to_8_rounded`, `expanded_to_rgba8`, `opaque_alpha_added`, `lossy_source`,
   `fourth_byte_ignored` (32-bit BMP), `straight_alpha_premultiplied` (TGA and 16-bit TIFF,
   whose native readers return straight alpha). Passing the preflight's `plan_digest`
@@ -674,7 +830,7 @@ published channels, Plastic deformation, and hook tracker regions are outside th
 profile, and these tools have no live-editor or undo counterpart.
 
 `animation.insert_breakdown` is the editor's Set Breakdown Key on a stage base channel
-(not `path_position`, weights or offset layers): it adds a key at an integer `frame`
+(not `path_position`, weights or offset layers) or an effect channel: it adds a key at an integer `frame`
 strictly between two keys, with either `favour_percent` (-100 to 200) of the way from the
 previous key's value to the next one's, or an explicit `value`. The new key takes the
 segment's interpolation and step. A speed segment is cut so its shape is kept before the
@@ -685,7 +841,8 @@ outside the keys, or sits on a curve with expression, file, similar-shape or cyc
 is refused and nothing changes.
 
 `animation.move_keys` and `animation.duplicate_keys` take `frames` (existing key frames),
-`frame_offset` (whole frames, negative allowed) and `value_offset` on a stage base channel.
+`frame_offset` (whole frames, negative allowed) and `value_offset` on a stage base channel
+or an effect channel.
 A move keeps every moved key's interpolation, step and handles and changes only its frame
 and value; it keeps the key order, so it is refused when a key would land on or cross
 another key (`key_exists`, `order_changed`), leave its frames or values out of bounds, or
@@ -717,8 +874,22 @@ parameter component of the effect, named parameter-dot-component for pixel and p
 parameters, such as the Red component of a color), or `column_id` (the `time_remap`
 curve of a level column, with `remap_enabled`). `animation.keys` and `animation.sample`
 read the same targets by passing `fx_id` or `column_id` with the descriptor's `channel` and
-`unit`. Effect parameter and remap curves are read only here (`writable` is false): edit an
-effect parameter with `fx.parameter.set_key`; remap curves have no edit tool. A curve with
+`unit`. Remap curves are read only (`writable` false, `edit_via` null).
+
+Effect channels take the same key edits as stage channels: `animation.set_keys`,
+`delete_keys`, `move_keys`, `duplicate_keys`, `insert_breakdown`, `retime_curve` and
+`copy_curve` (on either side) accept `fx_id` with a `channel` and `unit` that
+`animation.channels` lists, in place of `object_id` (naming both is `invalid_params`; macros
+are `unsupported_target`; `animation.set_cycle` stays on stage channels). A channel's
+descriptor gives `edit_via` `animation.set_keys`, `writable`, its `interpolations` and its
+admitted `value_bounds` (color channels are native fractions 0 to 1). Every key value, and
+both handle points of every speed segment, must lie in those bounds, or the write is
+`OUT_OF_RANGE` with `fx_id`, `parameter`, `channel` and `frame` and nothing changes; an ease
+or constant segment stays between its keys and a speed segment inside the hull of its
+points, so the curve stays in bounds at every frame. Each result adds `affected_fx_ids`
+(every member of the effect's linked group) and `linked_group_id`, and the write is refused
+when a member's column or the curve is locked (`locked`, `reason: curve_locked`). Deleting
+an effect's keys leaves its other channels and its default value unchanged. A curve with
 expression, file or similar-shape keys is listed with its keys marked unsupported, without
 their text, and `animation.sample` refuses it with `unsupported_interpolation`.
 
@@ -1312,12 +1483,32 @@ outputs_present}` when its worker died first; `job.result` for it is
 `artifacts_unavailable` or `result_unavailable` with `details.reason`
 `previous_worker`.
 
+A worker keeps every finished job, with its files and its results, until the client
+releases it: call `job.discard` (`job_id`, `operation_id`) once you no longer need a
+job's result or artifacts. It works on any job kind, but only on a terminal job: a running
+one is refused with `in_use`, `details.reason` `not_terminal` and `details.next`
+`job.cancel`. It removes the job's private directory (for a render, the frames or movie
+and the snapshot manifest), frees its slot in the lane, and returns `job_id`, `kind`,
+`final_status`, `discarded: true`, `freed_bytes` and `retained_jobs {render, analysis}`;
+an exact retry returns the same result, in a later worker too. Afterwards `job.status`,
+`job.result`, `job.cancel`, `job.discard` and `artifact.read` of the job or its artifacts
+answer `job_discarded` (`details.job_id`, `kind`, `final_status`,
+`discarded_by_operation_id`), also after a worker restart, and `job.list` no longer lists
+it. Nothing is released without this call: at 32 retained jobs a lane refuses the next one
+(`render_limit`, or `resource_limit` for analysis) with `details.releasable`, the oldest
+finished jobs (at most 8: `job_id`, `kind`, `status`, `document_id`, `ended_ms`),
+`releasable_count`, `retained`, `lane`, `limit` and `next: "job.discard"`; discard the jobs
+you are done with and submit again. A job of a read-only document is released through its
+scene host the same way; one whose host has ended is released with the document's
+`scene.discard`. Jobs of an earlier worker cannot be discarded (`unknown_job`,
+`other_worker`): their files are removed when the next worker starts.
+
 A render job of an editable draft renders from a private snapshot of the draft's scene and
 artwork. The snapshot exists while the job runs, even if the draft is discarded meanwhile.
 When the job ends, whatever its outcome, the scene and artwork are removed; only
 `snapshot/manifest.json`, whose SHA-256 the record names, stays with the artifacts that
-`job.result` serves until the worker ends. A job that failed or was canceled keeps nothing. A
-later worker removes everything a dead worker left.
+`job.result` serves until the job is discarded or the worker ends. A job that failed or was
+canceled keeps nothing. A later worker removes everything a dead worker left.
 
 `vector.inspect` returns each stroke's art `role` (`line_art`, `colour_art`, `underlay`
 or `overlay`, derived with the editor's rule: a stroke whose control points all have
@@ -1387,14 +1578,56 @@ in its scene host and fails with `source_changed` when a pinned source file chan
 analysis job runs at a time per worker and its hosts (`analysis_busy`), and a worker
 retains 32 (`resource_limit`, `details.limit: retained_analysis_jobs`).
 
-`render.submit` accepts `format: "png"` (the default) or `format: "mp4"` when the
-configured media tools and native movie writer are available. MP4 requires even
-dimensions up to 2048 pixels, `step: 1`, and at most 120 frames within the render
-storage budget. Its output has no audio or alpha; transparent areas use a black
-matte. `job.result` returns a movie's `workspace_relative_path`, SHA-256,
-size, dimensions, timing, and observed codec metadata after verification. Movie
-bytes stay in that workspace file; `artifact.read` remains PNG-only and rejects
-movie IDs with `unsupported_artifact_kind`.
+`render.submit` takes an output `profile`: `rgba8-png` (the default; 8-bit straight
+alpha), `opaque8-mp4` when the configured media tools and native movie writer are
+available, `rgba-half-exr` or `rgba-float-exr` (OpenEXR scanline files, ZIP, RGBA,
+premultiplied alpha, linear light). MP4 requires even dimensions up to 2048 pixels,
+`step: 1`, and at most 120 frames. Its output has no audio or alpha; transparent areas
+use a black matte. `job.result` returns a movie's or an EXR frame's
+`workspace_relative_path`, SHA-256, size and dimensions after verification (an EXR
+frame's header, channels, sample type, compression and chunk table are checked).
+Those bytes stay in the workspace file; `artifact.read` serves PNG images only and
+rejects movie and EXR ids with `unsupported_artifact_kind` and `details.hint:
+"job.result"`.
+
+`pipeline` chooses the channel depth and color space the render computes in:
+`profile_default` (8-bit nonlinear for PNG and MP4, float nonlinear for EXR, gamma 2.2)
+or `scene`, the scene's stored `bpp`, linear setting and color space gamma. Every
+render reports, in its `effective` output, `color` (the pipeline, the written output and the
+scene's stored settings), `conversions` and `omissions`. Conversions are
+`inherent` (`depremultiply_truncation` for PNG; `yuv420_subsampling`,
+`lossy_video_codec`, `alpha_flattened_black` for MP4; `half_float_range` for half EXR)
+or `avoidable`: `quantize_to_8bit` and `clip_hdr` (a deeper pipeline written to 8 bits),
+`linearize_quantized` (an integer pipeline written to EXR),
+`fx_integer_intermediate` (one row per effect that cannot compute in float, in a float
+pipeline) and `output_setting_ignored` (under `pipeline: "scene"`, one row per stored
+setting the worker does not apply). An avoidable conversion refuses the job with
+`unaccepted_conversion` unless its kind is listed in `accept_conversions`; the job
+records each one with `accepted`. Omissions name the stored output settings a render
+does not apply (time stretch, stereoscopic, field rendering, shrink, multimedia,
+clapperboard, render gamma, a different aspect export, and the scene's audio), each
+with the scene's value. A job may reserve 2 GiB of render storage
+(`count × (width × height × bytes per pixel + 64 KiB)`, 4 bytes per pixel for PNG and
+MP4, 8 for half and 16 for float EXR), a worker 4 GiB, and the workspace volume must
+keep 1 GiB free beyond the reservation.
+
+`review.compare.submit` starts an `image_review` job on the analysis lane that compares
+pairs of 8-bit PNG render frames: `pairs` (1-120, each side an `artifact` or a
+`job_frame` of a completed render job) or `range` (two jobs paired by frame number;
+`frame_mismatch` lists the frames either lacks). The comparison uses stored code values
+with no color management, in `premultiplied` (default) or `straight` mode, over `rgba`
+or `rgb`, in an optional `region`, against a `tolerance` profile (`exact`, `rounding`,
+`straight_alpha_roundtrip`, `native_fx_regression`) or explicit integers. Each pair
+row reports both sides (job, revision, frame, digests, size, DPI, camera, fit scale,
+crop, color settings), every condition that differs between them, per-channel
+integer sums with binary64 mean and RMSE, a 256-bin histogram, nearest-rank
+percentiles, changed pixels and their box, a grid and the largest 4-connected changed
+regions, a verdict, and a difference image (`changed`, `all` or `none`; at most 16 per
+job). Sizes that differ are `size_mismatch` and never resampled. `sheet: true` adds
+one review sheet (reference, candidate and difference per pair, at most 16 rows,
+reduced by one integer factor to fit 2048 pixels). Images are job artifacts read with
+`artifact.read`; the summary row names the evidence as visual. Review storage is
+64 MiB per job and 128 MiB per worker.
 
 `runtime.inspect` reports what this worker can actually run: its identity (the
 `instance_id` and build that job records carry) and platform (operating system and version, the machine's and the build's CPU
@@ -1418,21 +1651,21 @@ not admissions: `formats.admitted` names what each tool accepts.
 
 Every render requires usable graphics. `render.preflight` takes the arguments of
 `render.preview` (`kind: "preview"`, `frame`) or `render.submit`
-(`kind: "sequence"`, `start_frame`, `end_frame`, `step`, `format`), plus
-`expected_revision`, and runs all 15 checks the job tools apply, in order:
-`frame_range`, `dimensions`, `scene_numbering`, `fx_graph`, `fx_extent`,
-`graphics`, `writer`, `media_tools`, `encoder`, `dependencies`, `storage`, `lane`,
-`retention`, `render_admission` and `source_pins`. Every check runs and reports
-its status, code and details, so one call lists every problem; `effective`
-describes the output (size, preview fit scale, frames, rate, profile, 8-bit
-nonlinear color with gamma 2.2, alpha, no audio, camera resolution, size and DPI,
-and a full-camera crop). `render.preview`, `render.submit` and
+(`kind: "sequence"`, `start_frame`, `end_frame`, `step`, `profile`, `pipeline`,
+`accept_conversions`), plus `expected_revision`, and runs all 16 checks the job tools
+apply, in order: `frame_range`, `dimensions`, `scene_numbering`, `fx_graph`,
+`fx_extent`, `graphics`, `writer`, `media_tools`, `encoder`, `conversions`,
+`dependencies`, `storage`, `lane`, `retention`, `render_admission` and `source_pins`.
+Every check runs and reports its status, code and details, so one call lists every
+problem; `effective` describes the output (size, preview fit scale, frames, rate,
+profile, color pipeline and output, conversions, omissions, alpha, no audio, camera
+resolution, size and DPI, and a full-camera crop). `render.preview`, `render.submit` and
 `assistance.neural.preview` refuse with the first failing check's code and
 `details.check` before any job, directory or snapshot exists; an `end_frame`
 before `start_frame` is `invalid_params` with `details.reason:
 "end_before_start"`. Unavailable graphics, writer, media tools and encoder are
 `render_unavailable` with `details.cause` `gl_unavailable`,
-`png_writer_unavailable`, `mp4_writer_unregistered`,
+`png_writer_unavailable`, `exr_writer_unavailable`, `mp4_writer_unregistered`,
 `media_tools_not_configured`, `media_tools_changed` or `codec_unavailable`. A
 granted media tool replaced after its first probe refuses MP4 with
 `media_tools_changed`. A sound source whose private copy is missing or changed
@@ -1499,8 +1732,30 @@ have no verified helper containment.
 
 ## Live editor sessions
 
-Launch the normal application with an explicit permission mode and a new session
-file in an existing private directory:
+The simplest way: in the editor, open **Window > Live Automation**, choose Inspect only
+or Edit, add the folders the agent may open and save, and press **Connect**. Live
+automation is off at every launch until you do. The panel shows the attached clients
+(with a Revoke button each), the agent's steps and whether each is still in the
+editor's history, what the agent may do, and two buttons that copy the setup line for
+Claude Code and for Codex. Both start the same server:
+
+```sh
+claude mcp add --scope user groundzero-live -- node /path/to/dist/cli.js \
+  --executable /path/to/Groundzero --live-discover
+codex mcp add groundzero-live -- node /path/to/dist/cli.js \
+  --executable /path/to/Groundzero --live-discover
+```
+
+With `--live-discover` the connector finds the editor in a per-user private folder
+(`/private/tmp/gz-live-<uid>` on macOS, `/tmp/gz-live-<uid>` on Linux); the adapter never
+reads the session file. With one editor listening it attaches at once. With none or
+several, only `live.status` (which lists up to eight editors: `instance_id`, `pid`,
+`mode`, `connected_since`, `build_matches`) and `live.attach` (`instance_id`) are listed;
+after an attach the tool list changes and the client is told. Revoke closes that
+client, refuses its queued calls, replaces the session token and refuses new clients
+(`admission_closed`) until you press Allow New Clients. Disconnect ends the session.
+
+A launcher can still start live automation explicitly with an existing private directory:
 
 ```sh
 /opt/groundzero/bin/Groundzero --automation-live inspect \
@@ -1524,9 +1779,21 @@ node /opt/groundzero-mcp/dist/cli.js \
 The adapter starts a non-GUI connector to the selected editor. Native code checks
 the session-file security and operating-system peer identity before authenticating.
 Live attachment excludes `--workspace`, `--input-root`, `--media-tools`,
-`--shared-root`, `--shared-write`, `--output-root`, `--output-modify`, `--toolsets`,
+`--shared-root`, `--shared-write`, `--output-root`, `--output-modify`,
 `--grants` and `--domains`; the
 editor's own `inspect` or `edit` mode is the live grant.
+
+A live session lists every live tool the editor advertises unless `--toolsets` narrows it.
+`--toolsets sheet,rigging` lists the `core` live tools and those of the named toolsets;
+`--toolsets core` lists the `core` ones alone, and `--toolsets all` is the default. A live
+tool is in the toolset of the detached tool it is named after (`live.cells.set` with
+`cells.set`); the tools only the live editor has (`live.status`, `live.inspect`,
+`live.capabilities`, `live.receipt`, `live.history.*`, `live.session.*`, `live.document.*`,
+`live.attach`) are in `core`. The live toolsets are `core`, `sheet`, `rigging`, `fx-graph`
+and `intake`; any other name stops the adapter at startup with `Unknown toolset`. Calling a
+live tool outside the selected toolsets returns `TOOLSET_DISABLED`, with the toolset in
+`details.toolset`, and nothing reaches the editor. The selection is fixed for the session:
+a live session has no `toolsets.enable`. The editor's catalog is still checked whole.
 
 The editor and the connector must be the same build. The session file, the
 authentication and the editor's hello carry the bridge protocol
@@ -1551,30 +1818,197 @@ other failure before the hello is `LIVE_UNAVAILABLE` with the connector's refusa
 code as `cause`. `live.status` and `live.capabilities` also report `protocol`
 and `build`.
 
-Both permission modes advertise exactly `live.status`, `live.inspect`,
-`live.stage.set_key_value`, `live.fx.set_scalar_value`, `live.receipt`, and
-`live.capabilities`. Inspect mode rejects writes with `permission_denied`.
-Edit mode can change an existing camera/pegbar x, y, or rotation key, or the
-qualified native Blur scalar. A changed value creates one native undo entry;
-same-value edits preserve history. Use the returned schemas and editable-target
-fingerprints rather than detached revision fields. Fingerprints cover qualified
-target dependencies; pixels, palette content, and asset bytes are excluded.
+Without `--automation-live-session` the session file goes into the per-user discovery
+folder. `--automation-live-root DIR` (repeatable) grants a folder for the live file
+tools, as the panel's folder list does.
+
+Both permission modes advertise `live.status`, `live.inspect`, `live.receipt`,
+`live.capabilities`, `live.history.undo`, `live.history.redo`, `live.session.get`,
+`live.session.set`, the live domain tools below, and `live.document.save`,
+`live.document.open` and `live.document.hash` when a folder is granted.
+Inspect mode rejects writes with `permission_denied`.
+Edit mode runs the live domain writes (keys go through `live.animation.set_keys` and the other
+`live.animation.*` tools, on stage channels and, with `fx_id`, on effect channels). A write that
+changes the scene creates one native undo entry; one that changes nothing preserves history.
+Writes carry the `document_fingerprint` of `live.inspect` as `expected_fingerprint` rather than
+detached revision fields. Fingerprints cover the qualified document; pixels, palette content,
+and asset bytes are excluded.
 
 Fingerprints also follow the native undo history, so an edit prepared before an
 undo or redo is refused with `stale_target` even when the undo restored the
 earlier values. The refusal's details give a `reason` and the
 `current_fingerprint`: `content_changed` (the qualified metadata differs from
 what the fingerprint covered, also used for a fingerprint the editor did not
-issue), `history_changed` (the metadata is the same but the history moved), or
-`target_replaced` (the target's native parameter was replaced). Check the
+issue) or `history_changed` (the metadata is the same but the history moved). Check the
 current value with `live.inspect`, then retry with `current_fingerprint` under a
 new operation UUID.
+
+Every edit that changes the scene is exactly one step in the editor's own history, named
+"Live Automation: ..." in the History panel. Write results carry `history`:
+`index_before`, `index_after`, `count_before`, `count_after`, `entries_added`,
+`entry_id` (the agent's step, or null), `redo_discarded` (redo steps of the person the
+edit dropped), `trimmed` and `token`. `live.status` and `live.inspect` carry `history`
+(`token`, `index`, `count`, `head_entry_id`, `redo_entry_id`; an id is null when that
+step is not the agent's), and `live.inspect` a `document_fingerprint`.
+
+`live.inspect` lists every stage object's 15 channel defaults in `channel_defaults`
+and a full record in `curves` only for a channel with keys, an editor lock or a cycle;
+a channel without one is its default at every frame. A key lists `frame`, `value` and
+`type`, and any other field only when it differs from its default. The fingerprint
+covers the same data. A root scene can be inspected up to the limits the hello
+advertises: 64 columns with 4096 exposures, 128 stage objects, 256 levels, 64 effect
+nodes (plus the column, xsheet and output nodes), 2048 effect parameters and 4096
+curve keys; one past any of them is `resource_limit`. Stage objects the editor creates
+for columns the sheet does not have are not part of the document and are not listed.
+
+`live.history.undo` and `live.history.redo` take an `entry_id` and the `history_token`
+last read. They reverse one step this client added, only while it is the newest step
+(or the next redo step) and nothing moved: a person's step in the way is
+`history_not_owned`, any other movement or another client's step is `history_changed`,
+and a step no longer in the history is `history_trimmed` (its `state` detail: `discarded`,
+`trimmed`, `reset` or `unknown`). They never undo the person's work and never loop.
+The person's own Undo and Redo work on agent steps as on any other, also after the
+session ends. A route that processes events during a commit is refused (`gui_busy`,
+reason `event_loop_during_commit`). While the person is inside a sub-xsheet every live
+write is `gui_busy` (`sub_xsheet_open`).
+
+The live sheet tools are the detached tools of the same name run in the open editor, on its
+root sheet: cells (`live.cells.set`, `live.cells.insert`, `live.cells.remove`,
+`live.cells.replace`, `live.cells.retime`), columns (`live.column.create`,
+`live.column.move`, `live.column.update`, `live.column.delete`, `live.column.duplicate`),
+scene settings (`live.scene.settings`, `live.scene.output.set`), stage objects
+(`live.object.create`, `live.object.rename`, `live.object.parent`, `live.object.delete`,
+`live.object.group`, `live.object.pivot.set`, `live.object.handles.set`), cameras
+(`live.camera.create`, `live.camera.update`, `live.camera.select`, `live.camera.duplicate`,
+`live.camera.remove`) and curves (`live.animation.set_keys`, `live.animation.delete_keys`,
+`live.animation.move_keys`, `live.animation.duplicate_keys`,
+`live.animation.insert_breakdown`, `live.animation.set_cycle`). Each takes the detached
+tool's arguments without `document_id`, `expected_revision` and `sheet_path`, plus
+`instance_id`, `scene_epoch`, `operation_id` and the document's `expected_fingerprint`, with
+handles from `live.inspect`. It refuses what the detached tool refuses before anything
+changes, is one history step the person's Undo restores exactly, and leaves the saved scene
+equal to the detached tool's and to the editor's own command. The result adds `changed`,
+`undo_entry_added`, `before_fingerprint`, `after_fingerprint`, `observation_serial` and
+`history` to the detached result's fields, and `context_reset` when the edit removed what
+the person had current (a deleted pegbar, column or camera: the editor falls back as it
+does for its own command). The person's frame, selection and current column, object, level
+and effect are kept, following a target the edit renumbers. `live.inspect` lists exposures
+as runs (`start`, `length`, `level_id`, `drawing_id`; at most 1024 runs in the scene) and at
+most 3072 curve keys. `live.column.delete` deletes level columns only; `live.camera.duplicate`
+refuses a camera with offset layers; the curve tools address the base channels of root
+stage objects (no offset layers, weights or `path_position`). `live.scene.settings` and
+`live.scene.output.set` change what the detached tools of those names change. An edit the
+person is in the middle of (a drag in the Xsheet, the timeline, the schematic or the
+function editor, an open cell editor or settings window) is `gui_busy` with its `reasons`.
+
+The live FX tools are the detached FX tools of the same name run in the open editor:
+`live.fx.parameter.set`, `live.fx.parameter.set_key`, `live.fx.connect`,
+`live.fx.disconnect`, `live.fx.terminal.set`, `live.fx.create`, `live.fx.delete`,
+`live.fx.output.select` and `live.fx.link.remove`. Each takes the detached tool's
+arguments without `document_id` and `expected_revision`, plus `instance_id`,
+`scene_epoch`, `operation_id` and the document's `expected_fingerprint`, with effect
+handles from `live.inspect`. It refuses what the detached tool refuses, with the same
+codes and details, before anything changes, and returns the detached result's fields
+with the live ones and a `graph_delta` (the W3 delta format without revisions, cut to
+fit the 4096-byte receipt: compare `entries` with `total_entries`). Each edit is one
+history step, the person's Undo restores it exactly, and the saved scene equals the
+detached tool's and the editor's own command's. A key is linear with step 1 whatever
+the editor's keyframe preferences. Connecting a source whose only output was its
+Xsheet link keeps that link; deleting an effect leaves its consumers disconnected.
+Live inspection admits the detached FX profile, linked effects included: each effect
+reports `linked_group_id` (`fxlink_` and the handle of the group's first member in
+sheet order, or null) and its dynamic `port_groups`. Not live: output creation and
+deletion of the current output (`unsupported_target`, reasons
+`output_creation_not_live` and `current_output`), and unlinking a generator
+(`generator_unlink_undo`). A drag in the FX Schematic or a held button in FX Settings
+is `gui_busy` (`fx_schematic_drag`, `fx_settings_drag`).
+
+With at least one granted folder the catalog adds `live.document.save` (`mode`:
+`scene_only` or `save_all`, with the document's `expected_fingerprint`). It saves the
+live scene in place and asks the person nothing: a question the editor would ask (broken
+expression references, an overwrite) stops the save with a reason in `failures`. Every
+file it would write must lie inside a granted folder, else `permission_denied` before
+anything is written; an untitled scene is `unsupported_target`. The result gives
+`outcome` (`saved`, `partially_saved`, `not_saved`), `written`, `unchanged`, `failed`,
+`manifest_sha256`, `document` (`root`, `path` relative to it, `sha256`, `name`,
+`project`) and `dirty_after`. A save adds no undo step.
+
+`live.document.save` with `mode: save_as`, `root` and `path` writes a new scene file
+inside a granted folder (never replacing a file: `already_exists`); the editor's document
+becomes that file, its assets referenced where they are, and the scene epoch stays.
+
+`live.document.open` (also only with a granted folder) opens a scene (`source: path`
+with `root`, `path` and the file's `expected_sha256`) or reverts the current one
+(`source: revert`, nothing else). It never discards the person's unsaved work:
+`unsaved_policy` `cancel_if_dirty` returns `outcome: cancelled`, `reason:
+unsaved_changes`; `save_scene` and `save_all` save first under the same folder rule
+(a failed save cancels with `save_failed`); `ask_person` asks the person in the Live
+Automation panel (Save All, Save Scene, Discard, Cancel) and replies `state: pending`,
+`outcome: awaiting_person`. Every live write is then `gui_busy` (`awaiting_person`)
+until they answer; `live.receipt` with the open's `operation_id` gives the final
+result: the transition they chose, or `cancelled` with `person_cancelled`,
+`question_expired` (10 minutes, Disconnect or Stop) or `scene_changed`. A revert takes
+`cancel_if_dirty` or `ask_person`.
+Before anything changes, the scene is read privately and every file it uses must exist
+inside a granted folder and not be a draft's private file, else `handoff_unqualified`
+with counts and up to 8 paths; a wrong digest is `handoff_unqualified` too. A scene of
+another project is `cancelled`/`other_project` unless `project_policy: switch`, which
+makes its project current first. The editor asks nothing. An open resets the history
+and starts a new `scene_epoch` (also for a scene of the same name): every earlier
+handle, fingerprint and history token is refused, so inspect again. The result gives
+`outcome` (`opened`, `reverted`, `cancelled`), `scene_epoch`, `previous_epoch`,
+`history_reset`, `saved`, `document` and `resources` (`count` and `manifest_sha256`).
+
+`live.inspect` also has `document`: the scene's `name`, `dirty`, its `file` and each file
+it uses (`resources`, at most 256, with `resource_count`), each with `root` and `path`,
+`inside_root`, `exists`, `size`, `modified` and `content_sha256`. Inspect never reads a
+file: a digest is reported (`hash_state: cached`) only when one computed earlier is still
+valid for that size and time, else it is null (`not_computed`). Opening and saving compute
+the digests of the files they read; `live.document.hash` (with a granted folder) computes
+them for up to 16 named files (`root` and `path` each) off the editor's thread within one
+second, reporting `hash_state` `computed`, `cached`, `too_large` (over 64 MiB), `deadline`,
+`unreadable`, `denied` or `invalid`.
+`live.level.settings.set` changes a level's `dpi`, `premultiply`, `white_transparent`,
+`antialias_softness`, `subsampling` or `color_space_gamma` (handle from `live.inspect`,
+whose levels list these settings as `properties`) with `level.settings.set`'s rules:
+turning premultiply or white transparency on while the other is on needs `coupling`
+`clear_other`, and subsampling and gamma are refused (`unsupported_target`, reason
+`unsaved_level`) on a level with unsaved drawings, where the Level Settings popup skips
+them silently. The change is one history step made of the popup's own undo entries; the
+same settings again change nothing. The result gives `settings_before`, `settings`,
+`changed_settings`, `coupled_cleared`, the stage size before and after, `exposures` and
+up to 16 exposing root `columns`.
+
+With a granted folder the catalog also adds `live.intake.import`: a contiguous 8-bit PNG
+sequence of 1 to 32 frames (`sequence_prefix`, `sequence_extension` `png`) or one PNG file
+(`file_names`, copy only) from `source_directory` inside the granted folder named by
+`root` (its label), as one new level and one undo step. It runs `intake.import`'s own
+source checks, then the editor's own Load with every question answered (load in place,
+never rename or convert), so no dialog opens. `storage` `copy` publishes the hashed bytes
+into the scene's import folder, which must also be granted, never replacing a file
+(`already_exists`); `link` keeps the sequence where it is. `exposure` `new_column` needs
+`start_frame` and appends one column; `none` adds the level to the cast only. A level of
+that name (dirty or not) or of that file is `name_conflict` (details `level_id`,
+`dirty`); other formats are `unsupported_format` (reason `live_format`: use
+`intake.import`). The result gives `level_id`, `exposure` (`column_id`, `start_frame`,
+`length`), for a copy `copied_files` (`root`, `directory` relative to it, `entries` of
+`number` and `sha256`), `drawings`, `conversion` and `files_kept_on_undo` (Undo removes the
+level and its column; copied files stay). The editor's own History and recent-files
+lists record the import as they do for the person's.
+
+`live.session.get` reads the frame, frame type, selection (by live handle; members that
+left the scene are counted as `gone`), current column, object, FX and level, onion skin
+and open panels, with a `session_token`. `live.session.set` sets the frame, a `none`,
+`cells` or `columns` selection, the onion skin, open or raised panels, or a viewer fit only if the person changed nothing since that token
+(`session_changed` otherwise). It never touches the document: no history step, no
+dirty flag, the same fingerprint. No other live tool reads or sets the selection,
+frame or clipboard.
 
 The editor accepts two authenticated clients sharing handles and operation
 receipts. Each connection permits four pending requests, with 64 KiB requests
 and 1 MiB native responses. Busy GUI work is rejected with `gui_busy`;
 `live.status` and `live.receipt` remain available with their documented cached
-semantics. There is no live rendering, filesystem operation, or generic undo tool.
+semantics. There is no live rendering or filesystem operation.
 
 Disconnecting an adapter leaves the editor and admitted edits running. After a
 lost reply, reconnect to the same instance and query `live.receipt` with the
@@ -1589,7 +2023,7 @@ exits, and a new instance requires fresh inspection. Use the editor's visible
 Every tool a session can advertise. Worker tools belong to the toolset named here;
 the adapter and the live editor bridge add the rest.
 
-- `core` toolset (128):
+- `core` toolset (131):
   `animation.channels`, `animation.copy_curve`, `animation.delete_keys`,
   `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.keys`,
   `animation.move_keys`, `animation.retime_curve`, `animation.sample`, `animation.set_cycle`,
@@ -1599,32 +2033,38 @@ the adapter and the live editor bridge add the rest.
   `column.update`, `drawing.analysis.submit`, `drawing.clone`, `drawing.create`,
   `drawing.inspect`, `drawing.remove`, `drawing.renumber`, `fx.catalog`, `fx.connect`,
   `fx.create`, `fx.delete`, `fx.disconnect`, `fx.duplicate`, `fx.enabled.set`, `fx.graph`,
-  `fx.macro.create`, `fx.macro.expand`, `fx.output.select`, `fx.parameter.get`,
-  `fx.parameter.set`, `fx.parameter.set_key`, `fx.preset.apply`, `fx.preset.save`, `fx.rename`,
-  `fx.terminal.set`, `job.cancel`, `job.list`, `job.result`, `job.status`, `journal.status`,
-  `level.create`, `level.import`, `level.inspect`, `motion_path.create`, `motion_path.delete`,
-  `motion_path.duplicate`, `motion_path.inspect`, `motion_path.list`, `motion_path.rename`,
-  `motion_path.update`, `object.create`, `object.parent`, `object.path.attach`,
-  `object.path.detach`, `operation.list`, `operation.status`, `package.remove`,
-  `palette.clone_style`, `palette.create_style`, `palette.inspect`, `palette.page.create`,
-  `palette.page.move`, `palette.page.remove`, `palette.page.rename`, `palette.pages`,
-  `palette.rename_style`, `palette.style.move`, `palette.update_style`, `project.create`,
-  `project.duplicate`, `project.inspect`, `project.list`, `project.scenes`, `raster.export_png`,
-  `raster.import_png`, `raster.patch`, `raster.read_pixels`, `render.capabilities`,
-  `render.preflight`, `render.preview`, `render.submit`, `runtime.inspect`,
-  `scene.check.submit`, `scene.create`, `scene.dependencies`, `scene.discard`,
-  `scene.import_editable`, `scene.import_plan`, `scene.inventory`, `scene.open`,
-  `scene.open_read_only`, `scene.package_info`, `scene.save_copy`, `scene.save_preflight`,
-  `scene.settings`, `scene.source_status`, `scene.summary`, `scene.validate`, `text.fonts`,
-  `tool.describe`, `vector.edit`, `vector.export_svg`, `vector.fill`, `vector.group.create`,
+  `fx.graph.delta`, `fx.macro.create`, `fx.macro.expand`, `fx.output.select`,
+  `fx.parameter.get`, `fx.parameter.set`, `fx.parameter.set_key`, `fx.preset.apply`,
+  `fx.preset.save`, `fx.rename`, `fx.terminal.set`, `job.cancel`, `job.discard`, `job.list`,
+  `job.result`, `job.status`, `journal.status`, `level.create`, `level.import`, `level.inspect`,
+  `motion_path.create`, `motion_path.delete`, `motion_path.duplicate`, `motion_path.inspect`,
+  `motion_path.list`, `motion_path.rename`, `motion_path.update`, `object.create`,
+  `object.parent`, `object.path.attach`, `object.path.detach`, `operation.list`,
+  `operation.status`, `package.remove`, `palette.clone_style`, `palette.create_style`,
+  `palette.inspect`, `palette.page.create`, `palette.page.move`, `palette.page.remove`,
+  `palette.page.rename`, `palette.pages`, `palette.rename_style`, `palette.style.move`,
+  `palette.update_style`, `project.create`, `project.duplicate`, `project.inspect`,
+  `project.list`, `project.scenes`, `raster.export_png`, `raster.import_png`, `raster.patch`,
+  `raster.read_pixels`, `render.capabilities`, `render.preflight`, `render.preview`,
+  `render.submit`, `review.compare.submit`, `runtime.inspect`, `scene.check.submit`,
+  `scene.create`, `scene.dependencies`, `scene.discard`, `scene.import_editable`,
+  `scene.import_plan`, `scene.inventory`, `scene.open`, `scene.open_read_only`,
+  `scene.package_info`, `scene.save_copy`, `scene.save_preflight`, `scene.settings`,
+  `scene.source_status`, `scene.summary`, `scene.validate`, `text.fonts`, `tool.describe`,
+  `vector.edit`, `vector.export_svg`, `vector.fill`, `vector.group.create`,
   `vector.group.remove`, `vector.inspect`, `vector.opacity.inspect`,
   `vector.opacity.profile.set`, `vector.opacity.set`, `vector.order.move`, `vector.select`,
   `vector.structure`, `vector.text.create`, `vector.transform`
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
+- `delivery` toolset (2):
+  `delivery.preflight`, `delivery.publish`
 - `fx-finishing` toolset (1):
   `fx.recipe.list`
+- `fx-graph` toolset (7):
+  `fx.group.create`, `fx.group.remove`, `fx.group.rename`, `fx.layout.set`, `fx.link.add`,
+  `fx.link.remove`, `fx.port_group.set`
 - `intake` toolset (3):
   `intake.import`, `intake.preflight`, `intake.provenance`
 - `lipsync` toolset (3):
@@ -1649,8 +2089,20 @@ the adapter and the live editor bridge add the rest.
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
-  `live.capabilities`, `live.fx.set_scalar_value`, `live.inspect`, `live.receipt`,
-  `live.stage.set_key_value`, `live.status`
+  `live.animation.delete_keys`, `live.animation.duplicate_keys`,
+  `live.animation.insert_breakdown`, `live.animation.move_keys`, `live.animation.set_cycle`,
+  `live.animation.set_keys`, `live.attach`, `live.camera.create`, `live.camera.duplicate`,
+  `live.camera.remove`, `live.camera.select`, `live.camera.update`, `live.capabilities`,
+  `live.cells.insert`, `live.cells.remove`, `live.cells.replace`, `live.cells.retime`,
+  `live.cells.set`, `live.column.create`, `live.column.delete`, `live.column.duplicate`,
+  `live.column.move`, `live.column.update`, `live.document.hash`, `live.document.open`,
+  `live.document.save`, `live.fx.connect`, `live.fx.create`, `live.fx.delete`,
+  `live.fx.disconnect`, `live.fx.link.remove`, `live.fx.output.select`, `live.fx.parameter.set`,
+  `live.fx.parameter.set_key`, `live.fx.terminal.set`, `live.history.redo`, `live.history.undo`,
+  `live.inspect`, `live.intake.import`, `live.level.settings.set`, `live.object.create`,
+  `live.object.delete`, `live.object.group`, `live.object.handles.set`, `live.object.parent`,
+  `live.object.pivot.set`, `live.object.rename`, `live.receipt`, `live.scene.output.set`,
+  `live.scene.settings`, `live.session.get`, `live.session.set`, `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks

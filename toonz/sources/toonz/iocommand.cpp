@@ -4,6 +4,7 @@
 #include <exception>
 
 #include "iocommand.h"
+#include "transitionchoices.h"
 #include "activechecks.h"
 #include "importpdf.h"
 
@@ -2018,26 +2019,59 @@ void IoCmd::newScene() {
 // IoCmd::saveScene(scenePath, flags)
 //---------------------------------------------------------------------------
 
+namespace {
+IoCmd::TransitionChoices activeChoices;
+IoCmd::ScopedTransitionChoices* activeScope = nullptr;
+}  // namespace
+
+const IoCmd::TransitionChoices& IoCmd::currentTransitionChoices() {
+  return activeChoices;
+}
+
+bool IoCmd::transitionQuiet() {
+  return activeChoices.warnings == TransitionChoices::Refuse;
+}
+
+void IoCmd::transitionStopped(const QString& reason) {
+  if (activeScope && activeScope->m_reason.isEmpty())
+    activeScope->m_reason = reason;
+}
+
+IoCmd::ScopedTransitionChoices::ScopedTransitionChoices(
+    const TransitionChoices& choices)
+    : m_previous(activeChoices), m_outer(activeScope) {
+  activeChoices = choices;
+  activeScope   = this;
+}
+
+IoCmd::ScopedTransitionChoices::~ScopedTransitionChoices() {
+  activeChoices = m_previous;
+  activeScope   = m_outer;
+}
+
 bool IoCmd::saveScene(const TFilePath &path, int flags) {
   bool overwrite     = (flags & SILENTLY_OVERWRITE) != 0;
   bool saveSubxsheet = (flags & SAVE_SUBXSHEET) != 0;
   bool isAutosave    = (flags & AUTO_SAVE) != 0;
+  const bool quiet   = isAutosave || transitionQuiet();
   TApp *app          = TApp::instance();
 
   assert(!path.isEmpty());
   TFilePath scenePath = path;
   if (scenePath.getType() == "") scenePath = scenePath.withType("tnz");
   if (scenePath.getType() != "tnz") {
-    if (!isAutosave)
+    if (!quiet)
       error(UiTranslations::text(QObject::tr("%1 has an invalid file extension."))
                 .arg(toQString(path)));
+    transitionStopped("invalid_extension");
     return false;
   }
   TFileStatus dirStatus(scenePath.getParentDir());
   if (!(dirStatus.doesExist() && dirStatus.isWritable())) {
-    if (!isAutosave)
+    if (!quiet)
       error(UiTranslations::text(QObject::tr("%1 is an invalid path."))
                 .arg(toQString(scenePath.getParentDir())));
+    transitionStopped("folder_not_writable");
     return false;
   }
 
@@ -2048,6 +2082,11 @@ bool IoCmd::saveScene(const TFilePath &path, int flags) {
           saveSubxsheet))
     return false;
 
+  if (!overwrite && TFileStatus(scenePath).doesExist() &&
+      currentTransitionChoices().overwrite == TransitionChoices::Refuse) {
+    transitionStopped("already_exists");
+    return false;
+  }
   if (!overwrite && TFileStatus(scenePath).doesExist()) {
     QString question;
     question = UiTranslations::text(QObject::tr(
@@ -2067,10 +2106,11 @@ bool IoCmd::saveScene(const TFilePath &path, int flags) {
   SaveInProgressGuard saveGuard;
   if (!saveGuard.acquired()) return false;
 
-  // Automatically remove unused levels
-  if (!saveSubxsheet && !isAutosave &&
+  // Automatically remove unused levels. A non-interactive save (live
+  // automation) only saves: the removal is an edit with its own undo entry.
+  if (!saveSubxsheet && !isAutosave && !transitionQuiet() &&
       Preferences::instance()->isAutoRemoveUnusedLevelsEnabled()) {
-    if (LevelCmd::removeUnusedLevelsFromCast(false))
+    if (LevelCmd::removeUnusedLevelsFromCast(false) && !quiet)
       DVGui::info(
           QObject::tr("Removed unused levels from the scene cast. (This "
                       "behavior can be disabled in Preferences.)"));
@@ -2170,13 +2210,14 @@ bool IoCmd::saveScene(const TFilePath &path, int flags) {
     restoreCheckPaths();
   } catch (const TSystemException &se) {
     restoreCheckPaths();
-    if (!isAutosave)
-      DVGui::warning(QString::fromStdWString(se.getMessage()));
+    if (!quiet) DVGui::warning(QString::fromStdWString(se.getMessage()));
+    transitionStopped("save_failed");
     saveSucceeded = false;
   } catch (...) {
     restoreCheckPaths();
-    if (!isAutosave)
+    if (!quiet)
       DVGui::error(UiTranslations::text(QObject::tr("Couldn't save %1")).arg(toQString(scenePath)));
+    transitionStopped("save_failed");
     saveSucceeded = false;
   }
 
@@ -2238,6 +2279,10 @@ bool IoCmd::saveScene(int flags) {
   ToonzScene *scene = TApp::instance()->getCurrentScene()->getScene();
   if (scene->isUntitled()) {
     if (flags & AUTO_SAVE) return false;
+    if (transitionQuiet()) {
+      transitionStopped("untitled");
+      return false;
+    }
 
     static SaveSceneAsPopup *popup = 0;
     if (!popup) popup = new SaveSceneAsPopup();
@@ -2460,16 +2505,17 @@ bool IoCmd::saveNonSceneFiles(int flags) {
     return false;
   }
 
-  bool result = false;
+  const bool quiet = isAutosave || transitionQuiet();
+  bool result      = false;
   try {
-    result = resources.save(scene->getScenePath(), !isAutosave);
+    result = resources.save(scene->getScenePath(), !quiet);
     if (result) resources.updatePaths();
     FullColorPalette::instance()->savePalette(scene);
   } catch (...) {
     result = false;
-    if (!isAutosave)
-      DVGui::error(QObject::tr("Couldn't save all scene resources."));
+    if (!quiet) DVGui::error(QObject::tr("Couldn't save all scene resources."));
   }
+  if (!result) transitionStopped("resources_failed");
 
   if (!result) app->getCurrentScene()->setDirtyFlag(true);
 
@@ -2563,14 +2609,23 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
     QString msg;
     msg = UiTranslations::text(QObject::tr("File %1 doesn't look like a TOONZ Scene"))
               .arg(QString::fromStdWString(scenePath.getWideString()));
-    DVGui::error(msg);
+    if (!transitionQuiet()) DVGui::error(msg);
+    transitionStopped("not_a_scene");
     return false;
   }
-  if (!TSystem::doesExistFileOrLevel(scenePath)) return false;
+  if (!TSystem::doesExistFileOrLevel(scenePath)) {
+    transitionStopped("missing");
+    return false;
+  }
 
   // - Check if a .tmp file exists
   TFilePath scenePathTemp(scenePath.getWideString() +
                           QString(".tmp").toStdWString());
+  if (TSystem::doesExistFileOrLevel(scenePathTemp) && transitionQuiet()) {
+    // The person decides whether to salvage the interrupted save.
+    transitionStopped("interrupted_save");
+    return false;
+  }
   if (TSystem::doesExistFileOrLevel(scenePathTemp)) {
     QString question =
         UiTranslations::text(QObject::tr(
@@ -2601,7 +2656,17 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
               "Please delete scenes.xml if this scene dones't belong to any "
               "project."))
               .arg(QString::fromStdWString(scenePath.getWideString()));
-    DVGui::warning(msg);
+    if (!transitionQuiet()) DVGui::warning(msg);
+  }
+  const TransitionChoices::Choice projectChoice =
+      currentTransitionChoices().project;
+  if (sceneProject && !sceneProject->isCurrent() &&
+      projectChoice != TransitionChoices::Ask) {
+    if (projectChoice == TransitionChoices::Refuse) {
+      transitionStopped("other_project");
+      return false;
+    }
+    pm->setCurrentProjectPath(sceneProject->getProjectPath());
   }
   if (sceneProject && !sceneProject->isCurrent()) {
     QString sceneProjectName =
@@ -2691,7 +2756,8 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
             .arg(QString::fromStdWString(scenePath.getWideString()))
             .arg(detailMsg);
 
-    DVGui::warning(msg);
+    if (!transitionQuiet()) DVGui::warning(msg);
+    transitionStopped("load_problems");
   } catch (...) {
     printf("%s:%s Exception ...:\n", __FILE__, __FUNCTION__);
     QString msg;
@@ -2699,7 +2765,8 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
               "There were problems loading the scene %1.\n Some files may be "
               "missing."))
               .arg(QString::fromStdWString(scenePath.getWideString()));
-    DVGui::warning(msg);
+    if (!transitionQuiet()) DVGui::warning(msg);
+    transitionStopped("load_problems");
   }
   printf("%s:%s end load:\n", __FILE__, __FUNCTION__);
   auto project = scene->getProject();
@@ -2758,7 +2825,8 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
               "There were problems loading the scene %1.\nSome levels have not "
               "been loaded because their version is not supported"))
               .arg(QString::fromStdWString(scenePath.getWideString()));
-    DVGui::warning(msg);
+    if (!transitionQuiet()) DVGui::warning(msg);
+    transitionStopped("load_problems");
   }
 
   bool exist = TSystem::doesExistFileOrLevel(
@@ -2767,7 +2835,7 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
   if (act) act->setEnabled(exist);
 
   // check if the output dpi is incompatible with pixels only mode
-  if (Preferences::instance()->getPixelsOnly()) {
+  if (Preferences::instance()->getPixelsOnly() && !transitionQuiet()) {
     TPointD dpi = scene->getCurrentCamera()->getDpi();
     if (!areAlmostEqual(dpi.x, Stage::standardDpi, 0.1) ||
         !areAlmostEqual(dpi.y, Stage::standardDpi, 0.1)) {
@@ -2812,10 +2880,13 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
       }
     }
     if (!modifiedPNGLevelNames.isEmpty()) {
-      DVGui::info(UiTranslations::text(QObject::tr("The Premultiply options in the following levels "
-                              "are disabled, since PNG files are premultiplied "
-                              "on loading in the current version: %1"))
-                      .arg(modifiedPNGLevelNames.join(", ")));
+      if (!transitionQuiet())
+        DVGui::info(
+            UiTranslations::text(
+                QObject::tr("The Premultiply options in the following levels "
+                            "are disabled, since PNG files are premultiplied "
+                            "on loading in the current version: %1"))
+                .arg(modifiedPNGLevelNames.join(", ")));
       app->getCurrentScene()->setDirtyFlag(true);
     }
   }

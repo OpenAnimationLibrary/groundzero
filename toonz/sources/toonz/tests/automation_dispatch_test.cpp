@@ -49,7 +49,12 @@ QJsonObject call(Dispatcher& dispatcher, const QString& method,
 QJsonObject result(Dispatcher& dispatcher, const QString& method,
                    const QJsonObject& params) {
   const QJsonObject response = call(dispatcher, method, params);
-  require(response.contains("result"), "Receipt fixture operation failed");
+  if (!response.contains("result"))
+    throw std::runtime_error(("Receipt fixture operation failed: " + method +
+                              " " +
+                              QJsonDocument(response.value("error").toObject())
+                                  .toJson(QJsonDocument::Compact))
+                                 .toStdString());
   return response.value("result").toObject();
 }
 
@@ -138,9 +143,11 @@ void fillByteQuota(Dispatcher& dispatcher) {
         call(dispatcher, "fixture.receipt",
              {{"operation_id", "payload-" + QString::number(accepted)}});
     if (response.contains("error")) {
+      const QJsonObject error = response.value("error").toObject();
       require(
-          response.value("error").toObject().value("code") == "resource_limit",
-          "Byte exhaustion returned the wrong error");
+          error.value("code") == "resource_limit" &&
+              error.value("details").toObject().value("reason") == "no_journal",
+          "Byte exhaustion without a journal returned the wrong error");
       break;
     }
   }
@@ -230,8 +237,10 @@ QString bytePressure(Context& context, Dispatcher& dispatcher) {
 QJsonValue escapedCancellation(Context& context, const QString& method,
                                const QJsonObject& params) {
   QJsonObject response = executeJobs(context, method, params).toObject();
+  // Sized so the escaped receipt of a render job record lands between 12 and
+  // 16 KiB.
   response.insert("failure", QJsonObject{{"code", "padding"},
-                                         {"message", QString(2048, QChar(1))}});
+                                         {"message", QString(1800, QChar(1))}});
   return response;
 }
 
@@ -305,6 +314,7 @@ void partialCancellation(Context& context, Dispatcher& dispatcher) {
 
 QString domainToolset(const QString& name) {
   if (name.startsWith("audio.")) return "audio";
+  if (name.startsWith("delivery.")) return "delivery";
   if (name.startsWith("storyboard.")) return "storyboard";
   if (name.startsWith("lipsync.")) return "lipsync";
   if (name.startsWith("rig.") || name.startsWith("hook.") ||
@@ -317,6 +327,9 @@ QString domainToolset(const QString& name) {
       name.startsWith("library."))
     return "shared-library";
   if (name == "fx.recipe.list") return "fx-finishing";
+  if (name.startsWith("fx.group.") || name.startsWith("fx.link.") ||
+      name == "fx.layout.set" || name == "fx.port_group.set")
+    return "fx-graph";
   static const QSet<QString> sheet{
       "column.move",      "column.duplicate", "column.kinds",
       "camera.list",      "camera.create",    "camera.duplicate",
@@ -482,8 +495,8 @@ void toolsetCatalog(Context& context) {
   Dispatcher dispatcher(context);
   const QJsonObject capabilities =
       result(dispatcher, "automation.capabilities", {});
-  require(capabilities.value("protocol_version").toInt() == 4,
-          "The catalog reports protocol version 4");
+  require(capabilities.value("protocol_version").toInt() == 5,
+          "The catalog reports protocol version 5");
   QHash<QString, QString> listed;
   for (const QJsonValue& value : capabilities.value("toolsets").toArray()) {
     const QJsonObject toolset = value.toObject();

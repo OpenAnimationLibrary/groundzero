@@ -7,16 +7,18 @@ import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { handoffJourney } from "#fixtures/live-document";
+import { blurParameters, fxDependencies, fxGraph, fxRefusals } from "#fixtures/live-fx";
 import { verifyLiveSecurity } from "#fixtures/live-security";
+import { levelSettingsJourney } from "#fixtures/live-intake";
+import { sessionJourney } from "#fixtures/live-session";
+import { sheetJourney } from "#fixtures/live-sheet";
+import { liveEditorCatalog } from "#mcp/live-protocol";
+import { liveToolset } from "#mcp/live-toolsets";
+import { queuedBesidePerson, undoJourney } from "#fixtures/live-undo";
 
-const tools = [
-  "live.capabilities",
-  "live.fx.set_scalar_value",
-  "live.inspect",
-  "live.receipt",
-  "live.stage.set_key_value",
-  "live.status",
-];
+// The exact catalog of an editor that granted a folder, as the journey's editor does.
+const tools = liveEditorCatalog(true);
 const pending = new Map();
 let sequence = 0;
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -48,25 +50,33 @@ function options() {
       executable: { type: "string" },
       adapter: { type: "string" },
       session: { type: "string" },
+      root: { type: "string" },
       evidence: { type: "string" },
     },
     strict: true,
     allowPositionals: false,
   });
-  for (const name of ["executable", "adapter", "session", "evidence"]) {
+  for (const name of ["executable", "adapter", "session", "root", "evidence"]) {
     assert(values[name] && isAbsolute(values[name]), `Fixture ${name} must be absolute`);
   }
   return values;
 }
 
-async function connect(context, label) {
+// `toolsets` starts the adapter with --toolsets: the catalog is then those toolsets' tools.
+async function connect(context, label, { discover = false, toolsets } = {}) {
   const client = new Client(
     { name: `groundzero-live-${label}`, version: "1.0.0" },
     { versionNegotiation: { mode: { pin: "2026-07-28" } } },
   );
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [context.adapter, "--executable", context.executable, "--live-session", context.session],
+    args: [
+      context.adapter,
+      "--executable",
+      context.executable,
+      ...(discover ? ["--live-discover"] : ["--live-session", context.session]),
+      ...(toolsets ? ["--toolsets", toolsets.join(",")] : []),
+    ],
     env: { ...process.env },
     stderr: "inherit",
   });
@@ -75,7 +85,11 @@ async function connect(context, label) {
     await client.connect(transport);
     const catalog = await client.listTools();
     assert.equal(catalog.nextCursor, undefined);
-    assert.deepEqual(catalog.tools.map((tool) => tool.name).sort(), tools);
+    const listed = catalog.tools.map((tool) => tool.name).sort();
+    const enabled = tools.filter((name) => !toolsets || toolsets.includes(liveToolset(name)));
+    if (discover) assert.deepEqual(listed, [...enabled, "live.attach"].sort());
+    else assert.deepEqual(listed, enabled);
+    slot.listed = listed;
     return slot;
   } catch (error) {
     await client.close();
@@ -122,52 +136,42 @@ async function inspect(slot, report) {
   return result;
 }
 
+// The keyed x channel of the first stage object of `kind`, as live.animation.set_keys edits it,
+// with the snapshot's document fingerprint.
 function stage(snapshot, kind) {
   const object = snapshot.stage_objects.find((item) => item.kind === kind);
   assert(object, `Missing native ${kind}`);
-  const target = snapshot.editable_targets.find(
-    (item) => item.object_id === object.object_id && item.channel === "x",
-  );
-  assert(target, `Missing editable ${kind} x curve`);
-  return target;
+  const curve = object.curves.find((item) => item.channel === "x");
+  assert(curve, `Missing keyed ${kind} x curve`);
+  return {
+    tool: "live.animation.set_keys",
+    object_id: object.object_id,
+    channel: "x",
+    unit: "inch",
+    curve,
+    expected_fingerprint: snapshot.document_fingerprint,
+  };
 }
 
-function blur(snapshot, name) {
-  const effect = snapshot.fx.find((item) => item.name === name);
-  assert(effect, `Missing native ${name}`);
-  const target = snapshot.editable_targets.find((item) => item.fx_id === effect.fx_id);
-  assert(target, `Missing editable native ${name}`);
-  return target;
-}
-
+// The existing linear key at frame 10 set to `value`.
 function edit(snapshot, target, value) {
-  const request = {
+  return {
     instance_id: snapshot.instance_id,
     scene_epoch: snapshot.scene_epoch,
     operation_id: randomUUID(),
     expected_fingerprint: target.expected_fingerprint,
-    value,
+    object_id: target.object_id,
+    channel: target.channel,
     unit: target.unit,
+    keys: [{ frame: 10, value, interpolation: "linear" }],
   };
-  if (target.object_id) {
-    Object.assign(request, { object_id: target.object_id, channel: target.channel, frame: 10 });
-  } else {
-    Object.assign(request, {
-      fx_id: target.fx_id,
-      parameter: target.parameter,
-      location: target.location,
-    });
-    if (target.location === "existing_key") request.frame = 10;
-  }
-  return request;
 }
 
-function changed(result, before, after) {
+function changed(result, after) {
   assert.equal(result.state, "completed");
   assert.equal(result.changed, true);
   assert.equal(result.undo_entry_added, true);
-  assert.equal(result.before_value, before);
-  assert.equal(result.after_value, after);
+  assert.equal(result.keys.find((key) => key.frame === 10).value, after);
   assert.notEqual(result.before_fingerprint, result.after_fingerprint);
 }
 
@@ -193,7 +197,7 @@ async function stageJourney(first, second, report) {
   const target = stage(original, "camera");
   const request = edit(original, target, 3);
   const applied = await success(first, target.tool, request, report);
-  changed(applied, 1, 3);
+  changed(applied, 3);
   const nativeAfter = (await phase("snapshot")).native;
   assert.equal(nativeAfter.history_count, nativeBefore.history_count + 1);
   assert.deepEqual(nativeAfter.camera_x.keys, [
@@ -206,7 +210,13 @@ async function stageJourney(first, second, report) {
   metadataPreserved(target.curve, stage(observed, "camera").curve, 10, 3);
   await failure(second, target.tool, edit(peer, stage(peer, "camera"), 4), "stale_target", report);
   assert.deepEqual(await success(second, target.tool, request, report), applied);
-  await failure(second, target.tool, { ...request, value: 4 }, "operation_conflict", report);
+  await failure(
+    second,
+    target.tool,
+    { ...request, keys: [{ frame: 10, value: 4, interpolation: "linear" }] },
+    "operation_conflict",
+    report,
+  );
   await redoPreservation(second, report, nativeBefore, nativeAfter);
   await close(first, report);
   assert.deepEqual(await success(second, target.tool, request, report), applied);
@@ -238,13 +248,13 @@ async function redoPreservation(client, report, original, applied) {
     client,
     target.tool,
     { ...edit(snapshot, target, 2), unit: "degree" },
-    "invalid_params",
+    "invalid_unit",
     report,
   );
   await failure(
     client,
     target.tool,
-    { ...edit(snapshot, target, 2), frame: 5 },
+    { ...edit(snapshot, target, 2), channel: "path_position", unit: "percent" },
     "unsupported_target",
     report,
   );
@@ -257,41 +267,6 @@ async function redoPreservation(client, report, original, applied) {
   assert.equal(redone.history_index, applied.history_index);
 }
 
-async function effectJourney(client, report, name, value, nativeField) {
-  const snapshot = await inspect(client, report);
-  const target = blur(snapshot, name);
-  const before = (await phase("snapshot")).native;
-  const request = edit(snapshot, target, value);
-  const previous = target.location === "default" ? target.curve.default : 6;
-  changed(await success(client, target.tool, request, report), previous, value);
-  const after = (await phase("snapshot")).native;
-  assert.equal(after.history_count, before.history_count + 1);
-  const refreshed = blur(await inspect(client, report), name);
-  if (target.location === "existing_key") {
-    metadataPreserved(target.curve, refreshed.curve, 10, value);
-    assert.equal(after[nativeField].midpoint, (2 + value) / 2);
-  } else {
-    assert.equal(after[nativeField].default, value);
-    assert.deepEqual(refreshed.curve, { ...target.curve, default: value });
-  }
-  const undone = (await phase("human-undo")).native;
-  assert.deepEqual(undone[nativeField], before[nativeField]);
-  const fresh = await inspect(client, report);
-  const wrongLocation = edit(fresh, blur(fresh, name), value);
-  if (target.location === "default") {
-    wrongLocation.location = "existing_key";
-    wrongLocation.frame = 0;
-  } else {
-    wrongLocation.location = "default";
-    delete wrongLocation.frame;
-  }
-  await failure(client, target.tool, wrongLocation, "unsupported_target", report);
-  sameHistory(undone, (await phase("snapshot")).native);
-  const redone = (await phase("human-redo")).native;
-  assert.deepEqual(redone[nativeField], after[nativeField]);
-  assert.equal(redone.history_count, after.history_count);
-}
-
 async function staleHumanEdit(client, report) {
   const before = await inspect(client, report);
   const target = stage(before, "pegbar");
@@ -301,34 +276,34 @@ async function staleHumanEdit(client, report) {
   assert.deepEqual(after, observed, "Rejected stale edit changed native state or history");
 }
 
+// A locked camera or curve, read after the lock, refuses the edit before any change.
 async function lockedTarget(client, report, kind) {
-  const snapshot = await inspect(client, report);
-  const target = stage(snapshot, "camera");
   const before = (await phase("snapshot")).native;
   const locked = (await phase(`${kind}-lock`)).native;
   assert.equal(kind === "camera" ? locked.camera_locked : locked.camera_x.editor_locked, true);
   sameHistory(before, locked);
+  const snapshot = await inspect(client, report);
+  const target = stage(snapshot, "camera");
   await failure(client, target.tool, edit(snapshot, target, 6), "locked", report);
   assert.deepEqual((await phase("snapshot")).native, locked);
   assert.deepEqual((await phase(`${kind}-unlock`)).native, before);
 }
 
-async function unsupportedCycle(client, report) {
+// A cycle on a stage base channel keeps the scene qualified, as the detached
+// tools admit it.
+async function cycleStaysQualified(client, report) {
   const snapshot = await inspect(client, report);
-  const target = stage(snapshot, "camera");
   const before = (await phase("snapshot")).native;
   const cycled = (await phase("cycle-enable")).native;
   assert.equal(cycled.camera_x.cycle, true);
   sameHistory(before, cycled);
-  const unsupported = await success(
+  const qualified = await success(
     client,
     "live.inspect",
     { scene_epoch: snapshot.scene_epoch },
     report,
   );
-  assert(unsupported.unsupported.length > 0);
-  assert.deepEqual(unsupported.editable_targets, []);
-  await failure(client, target.tool, edit(snapshot, target, 6), "unsupported_target", report);
+  assert.deepEqual(qualified.unsupported, []);
   assert.deepEqual((await phase("snapshot")).native, cycled);
   assert.deepEqual((await phase("cycle-disable")).native, before);
 }
@@ -338,7 +313,7 @@ async function restrictionsPreserveRedo(client, report) {
   const undone = (await phase("human-undo")).native;
   await lockedTarget(client, report, "camera");
   await lockedTarget(client, report, "curve");
-  await unsupportedCycle(client, report);
+  await cycleStaysQualified(client, report);
   assert.deepEqual((await phase("snapshot")).native, undone);
   const redone = (await phase("human-redo")).native;
   assert.deepEqual(redone.keyed_blur, applied.keyed_blur);
@@ -347,20 +322,13 @@ async function restrictionsPreserveRedo(client, report) {
 }
 
 async function dependencyChanges(client, report) {
-  let snapshot = await inspect(client, report);
+  const snapshot = await inspect(client, report);
   const camera = stage(snapshot, "camera");
   const previous = (await phase("snapshot")).native;
   const resized = (await phase("camera-size-edit")).native;
   sameHistory(previous, resized);
   assert.equal(resized.camera_width_in, previous.camera_width_in + 0.125);
   await failure(client, camera.tool, edit(snapshot, camera, 4), "stale_target", report);
-  snapshot = await inspect(client, report);
-  const target = blur(snapshot, "Live default blur");
-  const mutated = (await phase("fx-suppressed-edit")).native;
-  sameHistory(resized, mutated);
-  assert.equal(mutated.blur.default, resized.blur.default + 0.5);
-  await failure(client, target.tool, edit(snapshot, target, 5), "stale_target", report);
-  assert.deepEqual((await phase("snapshot")).native, mutated);
 }
 
 async function excludedArtwork(client, report) {
@@ -373,33 +341,28 @@ async function excludedArtwork(client, report) {
   assert.deepEqual(changedArtwork.art_pixel, [211, 31, 77, 255]);
   assert.deepEqual(changedArtwork.art_palette, [17, 149, 233, 255]);
   const after = await inspect(client, report);
-  assert.deepEqual(
-    after.editable_targets,
-    snapshot.editable_targets,
-    "Excluded artwork content was incorrectly represented as a target dependency",
+  assert.equal(
+    after.document_fingerprint,
+    snapshot.document_fingerprint,
+    "Excluded artwork content was incorrectly represented as a document dependency",
   );
   assert.equal(after.consistency, "qualified_target_dependencies_v1");
 }
 
-async function replacedParameter(client, report) {
-  const snapshot = await inspect(client, report);
-  const target = blur(snapshot, "Live default blur");
-  const before = (await phase("snapshot")).native;
-  const replaced = (await phase("fx-parameter-replace")).native;
-  assert.deepEqual(replaced, before, "Equal-value parameter replacement changed native values");
-  await failure(client, target.tool, edit(snapshot, target, 6), "stale_target", report);
-  const fresh = blur(await inspect(client, report), "Live default blur");
-  assert.deepEqual(fresh.curve, target.curve);
-  assert.notEqual(fresh.expected_fingerprint, target.expected_fingerprint);
-  assert.deepEqual((await phase("snapshot")).native, before);
-}
-
+// A handle the membership change retired is refused as target_deleted, also with the fingerprint
+// of a fresh inspection.
 async function membershipRetirement(client, report, name, choose) {
   const before = await inspect(client, report);
   const target = choose(before);
   const observed = (await phase(name)).native;
-  await failure(client, target.tool, edit(before, target, 7), "target_deleted", report);
   const after = await inspect(client, report);
+  await failure(
+    client,
+    target.tool,
+    { ...edit(after, target, 7), expected_fingerprint: after.document_fingerprint },
+    "target_deleted",
+    report,
+  );
   const replacement = choose(after);
   assert.notEqual(replacement.object_id ?? replacement.fx_id, target.object_id ?? target.fx_id);
   assert.deepEqual((await phase("snapshot")).native, observed);
@@ -448,7 +411,7 @@ async function destructiveSceneReplacement(client, report) {
   );
   const newScene = await inspect(client, report);
   assert.notEqual(newScene.scene_epoch, before.scene_epoch);
-  assert.equal(newScene.editable_targets.length, 0);
+  assert(newScene.stage_objects.every((item) => item.curves.length === 0));
   const restored = (await phase("scene-reinstate")).native;
   assert.equal(restored.original_scene_current, true);
   await failure(
@@ -459,11 +422,80 @@ async function destructiveSceneReplacement(client, report) {
     report,
   );
   const cleared = await inspect(client, report);
-  assert.deepEqual(
-    cleared.editable_targets,
-    [],
+  assert(
+    cleared.stage_objects.every((item) => item.curves.length === 0),
     "Native New Scene clears the retired scene before its pointer can be reinstated",
   );
+}
+
+// The document a snapshot describes, with every handle replaced by its order of first appearance:
+// an undone removal gives the member a new handle (R-O4), and view state is not content.
+const CONTENT = [
+  "scene",
+  "levels",
+  "columns",
+  "stage_objects",
+  "fx",
+  "scene_properties",
+  "camera_roles",
+];
+// A linked group is named by its first member's handle (fxlink_<handle>).
+const HANDLE = /^(fxlink_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function content(snapshot) {
+  const order = new Map();
+  return JSON.stringify(
+    CONTENT.map((section) => snapshot[section]),
+    (key, value) => {
+      if (key === "dirty") return undefined;
+      if (typeof value !== "string" || !HANDLE.test(value)) return value;
+      if (!order.has(value)) order.set(value, `#${order.size}`);
+      return order.get(value);
+    },
+  );
+}
+
+// Equal texts, or a failure that shows both around their first difference.
+function same(actual, expected, message) {
+  if (actual === expected) return;
+  let at = 0;
+  while (actual[at] === expected[at]) at += 1;
+  const around = (text) => text.slice(Math.max(0, at - 160), at + 160);
+  assert.fail(`${message}\n  now:    ${around(actual)}\n  wanted: ${around(expected)}`);
+}
+
+// The W4 exit proof for one advertised edit: after it was applied (`before` was read just before
+// it), the agent undoes it and the document is what it was, then redoes it and the document is
+// what the edit made it.
+async function roundTrip(slot, tool, before, result, report) {
+  const step = (snapshot) => ({
+    instance_id: snapshot.instance_id,
+    scene_epoch: snapshot.scene_epoch,
+    operation_id: randomUUID(),
+    entry_id: result.history.entry_id,
+    history_token: snapshot.history.token,
+  });
+  const after = await inspect(slot, report);
+  await success(slot, "live.history.undo", step(after), report);
+  const undone = await inspect(slot, report);
+  same(content(undone), content(before), `${tool}: agent undo did not restore the scene`);
+  await success(slot, "live.history.redo", step(undone), report);
+  const redone = await inspect(slot, report);
+  same(content(redone), content(after), `${tool}: agent redo did not reapply the edit`);
+  report.round_trips.push(tool);
+}
+
+function journeyHelpers(report) {
+  return {
+    phase,
+    stage,
+    edit,
+    roundTrip: (slot, tool, before, result) => roundTrip(slot, tool, before, result, report),
+    call: (slot, name, args) => call(slot, name, args, report),
+    inspect: (slot) => inspect(slot, report),
+    success: (slot, name, args) => success(slot, name, args, report),
+    failure: (slot, name, args, code) => failure(slot, name, args, code, report),
+  };
 }
 
 async function journey(context, report, slots) {
@@ -479,20 +511,30 @@ async function journey(context, report, slots) {
   report.capabilities_build = capabilities.build;
   assert(capabilities.fingerprint_exclusions.includes("pixels"));
   assert(capabilities.fingerprint_exclusions.includes("palette_colors_and_animation"));
+  await undoJourney(journeyHelpers(report), first, second);
+  await sessionJourney(journeyHelpers(report), first, second);
+  await queuedBesidePerson(journeyHelpers(report), first, second);
+  report.queued_beside_person_observed = true;
   await stageJourney(first, second, report);
-  await effectJourney(second, report, "Live default blur", 4, "blur");
-  await effectJourney(second, report, "Live keyed blur", 8, "keyed_blur");
+  await blurParameters(journeyHelpers(report), second);
   await restrictionsPreserveRedo(second, report);
   await staleHumanEdit(second, report);
   await dependencyChanges(second, report);
-  await replacedParameter(second, report);
+  await fxDependencies(journeyHelpers(report), second);
+  await fxGraph(journeyHelpers(report), second);
   await excludedArtwork(second, report);
   await membershipRetirement(second, report, "peg-reinsert", (snapshot) =>
     stage(snapshot, "pegbar"),
   );
-  await membershipRetirement(second, report, "fx-reinsert", (snapshot) =>
-    blur(snapshot, "Live default blur"),
-  );
+  await fxRefusals(journeyHelpers(report), second);
+  // The stage journey closed the first client; the domain journeys run with two again.
+  const partner = await connect(context, "domains");
+  slots.push(partner);
+  report.clients = slots.length;
+  await sheetJourney(journeyHelpers(report), partner, second);
+  await levelSettingsJourney(journeyHelpers(report), partner, second);
+  await close(partner, report);
+  await coreToolsetClient(context, report, slots);
   await sceneRetirement(second, report);
   const before = (await phase("snapshot")).native;
   const stopped = (await phase("stop")).native;
@@ -501,6 +543,24 @@ async function journey(context, report, slots) {
   await close(second, report);
   const stoppedEdit = await stopDuringCommit(context, report, slots);
   await activeShutdown(context, report, slots, stoppedEdit);
+}
+
+// A client started with --toolsets core lists the core live tools only (connect compares the
+// list) and is refused every other advertised tool by the adapter, before the editor sees it.
+async function coreToolsetClient(context, report, slots) {
+  const client = await connect(context, "core-toolset", { toolsets: ["core"] });
+  slots.push(client);
+  report.clients = slots.length;
+  const hidden = tools.filter((name) => liveToolset(name) !== "core");
+  assert(hidden.includes("live.cells.set") && !client.listed.includes("live.cells.set"));
+  const status = await success(client, "live.status", {}, report);
+  const before = (await phase("snapshot")).native;
+  for (const name of hidden) {
+    await failure(client, name, { scene_epoch: status.scene_epoch }, "TOOLSET_DISABLED", report);
+  }
+  assert.deepEqual((await phase("snapshot")).native, before);
+  report.core_toolset_refusals = hidden.length;
+  await close(client, report);
 }
 
 async function connectPair(context, report, slots) {
@@ -512,6 +572,7 @@ async function connectPair(context, report, slots) {
   for (const result of results) {
     if (result.status === "rejected") throw result.reason;
   }
+  report.catalog = slots[0].listed;
   report.concurrent_connections_observed = true;
 }
 
@@ -552,24 +613,48 @@ async function stopDuringCommit(context, report, slots) {
   return { curve: target.curve, value };
 }
 
+// The last editor session is found through the per-user discovery directory, as the
+// panel's setup lines connect: --live-discover, then live.attach if several editors listen.
+// A quitting editor still answers status from its cached observations until its quit closes
+// the connection: the connector must report it gone within two seconds.
+async function unavailableSoon(slot, report) {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const response = await call(slot, "live.status", {}, report);
+    if (response.isError === true) {
+      assert.equal(response.structuredContent.error.code, "LIVE_UNAVAILABLE");
+      return;
+    }
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+  }
+  assert.fail("The live connector still answered two seconds after the editor shut down");
+}
+
 async function activeShutdown(context, report, slots, stoppedEdit) {
-  await phase("restart");
-  const client = await connect(context, "shutdown");
+  const restarted = await phase("restart-discover");
+  const client = await connect(context, "shutdown", { discover: true });
   slots.push(client);
   report.clients = slots.length;
+  const status = await success(client, "live.status", {}, report);
+  if (status.instance_id !== restarted.instance_id) {
+    await success(client, "live.attach", { instance_id: restarted.instance_id }, report);
+  }
+  report.discovered = true;
   const snapshot = await inspect(client, report);
   metadataPreserved(stoppedEdit.curve, stage(snapshot, "camera").curve, 10, stoppedEdit.value);
   await destructiveSceneReplacement(client, report);
+  report.handoff = await handoffJourney(journeyHelpers(report), context, client);
   const before = (await phase("snapshot")).native;
   assert.deepEqual((await phase("shutdown")).native, before);
-  await failure(client, "live.status", {}, "LIVE_UNAVAILABLE", report);
+  await unavailableSoon(client, report);
   await assert.rejects(readFile(context.session), { code: "ENOENT" });
   report.active_shutdown_observed = true;
 }
 
 async function main() {
   const context = options();
-  const report = { status: "failed", clients: 0, clients_closed: 0, calls: [] };
+  const report = { status: "failed", clients: 0, clients_closed: 0, calls: [], round_trips: [] };
   const slots = [];
   try {
     await journey(context, report, slots);

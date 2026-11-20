@@ -24,6 +24,9 @@ public:
             std::function<void()> stopped);
   void start();
   bool stop();
+  // Transport thread: close one client, refuse its queued calls, rotate the
+  // grant token and close admission of new clients (D-LC-22).
+  void revokeClient(const QString& clientId);
 
 private:
   struct Pending {
@@ -46,6 +49,7 @@ private:
   void receive(QLocalSocket* socket);
   bool consume(Connection& connection);
   void authenticate(Connection& connection, const QJsonObject& message);
+  bool refuseClosedAdmission(Connection& connection);
   void request(Connection& connection, const QJsonObject& message);
   void send(Connection& connection, const QJsonObject& response);
   void sweep();

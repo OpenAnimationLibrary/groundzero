@@ -4,13 +4,16 @@
 #include "automation_production.h"
 #include "automation_projects.h"
 #include "automation_scene_check.h"
+#include "automation_schema_check.h"
 #include "automation_assistance.h"
 #include "automation_text.h"
 #include "automation_path.h"
 #include "automation_audio.h"
 #include "automation_hook.h"
+#include "automation_delivery.h"
 #include "automation_import.h"
 #include "automation_files.h"
+#include "automation_fx_journal.h"
 #include "automation_intake.h"
 #include "automation_jobs.h"
 #include "automation_journal.h"
@@ -41,6 +44,9 @@ constexpr int MaximumCapabilityPage   = 64;
 constexpr int MaximumCapabilityOffset = 4096;
 constexpr int DefaultCapabilityPage   = 16;
 constexpr qint64 maximumReceiptBytes = 64 * 1024 * 1024;
+// Ordinary receipts kept in memory without a journal; with one, its
+// memoryReceipts limit, past which the oldest it holds are dropped.
+constexpr int MaximumMemoryReceipts  = 2048;
 constexpr qint64 maximumResultBytes  = 8 * 1024 * 1024 - 1024;
 // One reserved first cancellation per retained job: two lanes of 32.
 constexpr int maximumControlReceipts = 2 * JobsPerLane;
@@ -78,150 +84,6 @@ Error boundedControlError(const Error& error, const QString& operationId,
        {"job_id", controlJob},
        {"outcome", "unknown"},
        {"diagnostic_truncated", true}});
-}
-
-void reject(const QString& path, const QString& reason) {
-  throw Error("invalid_params", path + ": " + reason);
-}
-
-bool hasType(const QJsonValue& value, const QString& type) {
-  static const QHash<QString, QJsonValue::Type> types = {
-      {"object", QJsonValue::Object}, {"array", QJsonValue::Array},
-      {"string", QJsonValue::String}, {"boolean", QJsonValue::Bool},
-      {"null", QJsonValue::Null},     {"number", QJsonValue::Double},
-      {"integer", QJsonValue::Double}};
-  auto expected = types.constFind(type);
-  if (expected == types.constEnd() || value.type() != expected.value())
-    return false;
-  if (!value.isDouble()) return true;
-  if (!std::isfinite(value.toDouble())) return false;
-  return type != "integer" || std::floor(value.toDouble()) == value.toDouble();
-}
-
-void validate(const QJsonValue& value, const QJsonObject& schema,
-              const QString& path, int depth);
-
-void validateAlternatives(const QJsonValue& value,
-                          const QJsonArray& alternatives, const QString& path,
-                          int depth) {
-  int matches = 0;
-  for (const QJsonValue& candidate : alternatives) {
-    try {
-      validate(value, candidate.toObject(), path, depth + 1);
-      ++matches;
-    } catch (const Error& error) {
-      if (error.code != "invalid_params") throw;
-    }
-  }
-  if (matches != 1)
-    reject(path, "Value must match exactly one supported shape.");
-}
-
-void validateObject(const QJsonObject& value, const QJsonObject& schema,
-                    const QString& path, int depth) {
-  const QJsonObject properties = schema.value("properties").toObject();
-  for (const QJsonValue& key : schema.value("required").toArray())
-    if (!value.contains(key.toString()))
-      reject(path, "Missing field: " + key.toString());
-  for (auto it = value.constBegin(); it != value.constEnd(); ++it) {
-    if (!properties.contains(it.key())) {
-      if (schema.value("additionalProperties") == QJsonValue(false))
-        reject(path, "Unknown field: " + it.key());
-      continue;
-    }
-    validate(it.value(), properties.value(it.key()).toObject(),
-             path + "." + it.key(), depth + 1);
-  }
-}
-
-void validateArray(const QJsonArray& value, const QJsonObject& schema,
-                   const QString& path, int depth) {
-  if (schema.contains("minItems") &&
-      value.size() < schema.value("minItems").toInt())
-    reject(path, "Too few array items.");
-  if (schema.contains("maxItems") &&
-      value.size() > schema.value("maxItems").toInt())
-    reject(path, "Too many array items.");
-  if (!schema.value("items").isObject()) return;
-  for (int index = 0; index < value.size(); ++index)
-    validate(value.at(index), schema.value("items").toObject(),
-             path + "[" + QString::number(index) + "]", depth + 1);
-}
-
-void validateChoices(const QJsonValue& value, const QJsonObject& schema,
-                     const QString& path) {
-  if (schema.contains("type") &&
-      !hasType(value, schema.value("type").toString()))
-    reject(path, "Expected type " + schema.value("type").toString());
-  if (schema.contains("enum") &&
-      !schema.value("enum").toArray().contains(value))
-    reject(path, "Value is not in the supported enumeration.");
-  if (schema.contains("const") && schema.value("const") != value)
-    reject(path, "Value does not match the required constant.");
-}
-
-int unicodeLength(const QString& value, const QString& path) {
-  int size = 0;
-  for (int index = 0; index < value.size(); ++index) {
-    const QChar unit = value.at(index);
-    if (unit.isHighSurrogate()) {
-      if (++index == value.size() || !value.at(index).isLowSurrogate())
-        reject(path, "String contains an unpaired Unicode surrogate.");
-    } else if (unit.isLowSurrogate()) {
-      reject(path, "String contains an unpaired Unicode surrogate.");
-    }
-    ++size;
-  }
-  return size;
-}
-
-// The dispatcher validates on one thread, so the cache needs no lock.
-const QRegularExpression& wholeStringPattern(const QString& pattern) {
-  static QHash<QString, QRegularExpression> compiled;
-  auto found = compiled.find(pattern);
-  if (found == compiled.end()) {
-    const QRegularExpression expression(
-        QRegularExpression::anchoredPattern(pattern));
-    if (!expression.isValid())
-      throw Error("internal_error",
-                  "A published schema pattern is not a valid expression.");
-    found = compiled.insert(pattern, expression);
-  }
-  return found.value();
-}
-
-void validateString(const QString& value, const QJsonObject& schema,
-                    const QString& path) {
-  const int size = unicodeLength(value, path);
-  if (schema.contains("minLength") && size < schema.value("minLength").toInt())
-    reject(path, "String is too short.");
-  if (schema.contains("maxLength") && size > schema.value("maxLength").toInt())
-    reject(path, "String is too long.");
-  if (schema.contains("pattern") &&
-      !wholeStringPattern(schema.value("pattern").toString())
-           .match(value)
-           .hasMatch())
-    reject(path, "String does not match its published pattern.");
-}
-
-void validateNumber(double value, const QJsonObject& schema,
-                    const QString& path) {
-  if (schema.contains("minimum") && value < schema.value("minimum").toDouble())
-    reject(path, "Number is below the supported minimum.");
-  if (schema.contains("maximum") && value > schema.value("maximum").toDouble())
-    reject(path, "Number is above the supported maximum.");
-}
-
-void validate(const QJsonValue& value, const QJsonObject& schema,
-              const QString& path, int depth) {
-  if (depth > 32) reject(path, "JSON nesting exceeds the supported limit.");
-  if (schema.contains("oneOf"))
-    validateAlternatives(value, schema.value("oneOf").toArray(), path, depth);
-  validateChoices(value, schema, path);
-  if (value.isObject()) validateObject(value.toObject(), schema, path, depth);
-  if (value.isArray()) validateArray(value.toArray(), schema, path, depth);
-  if (value.isString()) validateString(value.toString(), schema, path);
-  if (value.isDouble()) validateNumber(value.toDouble(), schema, path);
 }
 
 // The effect class of a writing tool: publication when it writes outside the
@@ -310,7 +172,13 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "explicit copy or link choice, and import provenance."},
       {"vector",
        "Vector artwork: regions and fills, gap tolerance, shapes, stroke "
-       "split and join, art roles and stroke copy between drawings."}};
+       "split and join, art roles and stroke copy between drawings."},
+      {"fx-graph",
+       "FX schematic structure: groups, group names and node placement."},
+      {"delivery",
+       "Publication of completed render jobs into a granted output root: a "
+       "preflight of every file and check, and a verified no-replace "
+       "publication with its delivery.json manifest."}};
   return descriptions;
 }
 
@@ -443,6 +311,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(sceneInventoryOperations(), executeSceneInventory, "core");
   add(fxOperations(), executeFx, "core");
   add(fxRecipeOperations(), executeFx, "fx-finishing");
+  add(fxGraphOperations(), executeFx, "fx-graph");
   add(drawingOperations(), executeDrawing, "core");
   add(vectorToolsetOperations(), executeDrawing, "vector");
   add(svgExportOperations(), executeSvgExport, "core");
@@ -451,6 +320,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(runtimeOperations(), executeRuntime, "core");
   add(jobOperations(), executeJobs, "core");
   add(persistenceOperations(), executePersistence, "core");
+  add(deliveryOperations(), executeDelivery, "delivery");
   add(importOperations(), executeImport, "core");
   add(journalOperations(), executeJournal, "core");
   add(productionOperations(), executeProduction, "core");
@@ -631,7 +501,7 @@ QJsonObject Dispatcher::capabilities(const QJsonObject& params) const {
     page.append(descriptor);
   }
   return QJsonObject{
-      {"protocol_version", 4},
+      {"protocol_version", 5},
       {"worker", workerIdentity(m_context)},
       {"workspace", m_context.workspace()},
       {"tools", page},
@@ -697,7 +567,10 @@ QJsonObject Dispatcher::executeWrite(const Entry& entry, const QString& method,
   const QString jobId = params.value("job_id").toString();
   const bool control = method == "job.cancel" && !m_controlJobs.contains(jobId);
   const QString controlJob = control ? jobId : QString();
-  checkReceiptCapacity(control);
+  // A first cancellation of an id no job holds (unknown or discarded) is
+  // refused by its handler without a receipt, so it needs no reserve.
+  if (!control || jobRegistry(m_context).retains(jobId))
+    checkReceiptCapacity(control);
   validate(params, entry.descriptor.value("inputSchema").toObject(), "params",
            0);
   const quint64 revision   = checkRevision(params);
@@ -713,9 +586,10 @@ QJsonObject Dispatcher::executeWrite(const Entry& entry, const QString& method,
     checkResult(entry.descriptor, result);
 #endif
     key.response = {{"result", result}};
-    recordOutcome(journal, operationId, key.response);
+    key.durable  = recordOutcome(journal, operationId, key.response);
     rememberReceipt(operationId, key, controlJob);
     if (writeClass == "job") recordJobStart(journal, operationId, result);
+    if (method == "job.discard") forgetJob(params.value("job_id").toString());
     writeFaultFires(m_context, "journal:outcome");
     return result;
   } catch (const Error& error) {
@@ -723,7 +597,7 @@ QJsonObject Dispatcher::executeWrite(const Entry& entry, const QString& method,
       const Error recorded =
           boundedControlError(error, operationId, controlJob);
       key.response = {{"error", errorObject(recorded)}};
-      recordOutcome(journal, operationId, key.response);
+      key.durable  = recordOutcome(journal, operationId, key.response);
       rememberReceipt(operationId, key, controlJob);
       throw recorded;
     }
@@ -818,10 +692,11 @@ bool Dispatcher::admit(Journal& journal, const QString& method,
 // The reply waits for the outcome on disk. When it cannot be recorded the
 // change still stands and is returned; the journal is then unavailable to
 // this worker, and a later worker reconciles the operation as interrupted.
-void Dispatcher::recordOutcome(Journal* journal, const QString& operationId,
+// True when the journal holds the outcome.
+bool Dispatcher::recordOutcome(Journal* journal, const QString& operationId,
                                const QJsonObject& response) {
   writeFaultFires(m_context, "journal:handler");
-  if (!journal) return;
+  if (!journal) return false;
   const QJsonObject result = response.value("result").toObject();
   const QJsonObject error  = response.value("error").toObject();
   const QJsonValue revision =
@@ -829,7 +704,7 @@ void Dispatcher::recordOutcome(Journal* journal, const QString& operationId,
           ? result.value("revision")
           : error.value("details").toObject().value("revision");
   const QJsonValue job = result.value("job_id");
-  journal->outcome(
+  return journal->outcome(
       operationId, response,
       {{"code", error.isEmpty() ? QJsonValue() : error.value("code")},
        {"revision", revision.isString() ? revision : QJsonValue()},
@@ -880,6 +755,15 @@ QJsonObject Dispatcher::replayJournal(Journal& journal,
 QJsonObject Dispatcher::recordedResponse(Journal& journal,
                                          const JournalOperation& operation) {
   const QJsonObject response = journal.response(operation);
+  // This worker's own outcome, its in-memory receipt dropped: the reply is
+  // the one it gave, byte for byte, as an in-memory replay would be.
+  if (operation.writer == m_instance) {
+    if (!response.contains("error")) return response.value("result").toObject();
+    const QJsonObject error = response.value("error").toObject();
+    throw Error(error.value("code").toString(),
+                error.value("message").toString(),
+                error.value("details").toObject());
+  }
   const QJsonObject receipt{
       {"source", "journal"},
       {"recorded_by_worker", operation.writer},
@@ -897,29 +781,67 @@ QJsonObject Dispatcher::recordedResponse(Journal& journal,
   return result;
 }
 
-void Dispatcher::checkReceiptCapacity(bool control) const {
+bool Dispatcher::receiptsFit() const {
+  Journal* journal = workspaceJournal(m_context);
+  const int maximum =
+      journal ? journal->limits().memoryReceipts : MaximumMemoryReceipts;
+  return m_receipts.size() - m_controlJobs.size() < maximum &&
+         m_receiptBytes <= maximumReceiptBytes - maximumResultBytes;
+}
+
+// Drops the oldest receipts the journal holds until a new one fits; an exact
+// retry of a dropped operation is answered from the journal. A receipt the
+// journal does not hold is never dropped.
+void Dispatcher::dropDurableReceipts() {
+  while (!receiptsFit() && !m_droppable.empty()) {
+    const auto found = m_receipts.find(m_droppable.front());
+    m_droppable.pop_front();
+    if (found == m_receipts.end()) continue;
+    m_receiptBytes -= receiptSize(found->response);
+    m_receipts.erase(found);
+  }
+}
+
+void Dispatcher::checkReceiptCapacity(bool control) {
   // The reserve holds one first cancellation per retained job; an unknown id's
   // cancellation is refused without a receipt and takes no slot.
   if (control) {
     const int retained = jobRegistry(m_context).retainedCount();
     if (m_controlJobs.size() < std::min(retained, maximumControlReceipts))
       return;
-  } else if (m_receipts.size() - m_controlJobs.size() < 2048 &&
-             m_receiptBytes <= maximumReceiptBytes - maximumResultBytes) {
-    return;
+    throw Error("resource_limit",
+                "The worker receipt limit was reached; start a new worker.");
   }
-  throw Error("resource_limit",
-              "The worker receipt limit was reached; start a new worker.");
+  dropDurableReceipts();
+  if (receiptsFit()) return;
+  Journal* journal = workspaceJournal(m_context);
+  throw Error(
+      "resource_limit",
+      "The worker's in-memory receipts are full and none can be dropped: "
+      "the workspace journal does not hold them. Start a new worker.",
+      {{"limit", "receipts"},
+       {"reason", journal ? "journal_unavailable" : "no_journal"},
+       {"journal_reason",
+        journal ? QJsonValue(journal->unavailableReason()) : QJsonValue()}});
+}
+
+// A discarded job no longer holds a first-cancellation reserve or a pending
+// terminal record; its cancel receipt stays, as an ordinary one.
+void Dispatcher::forgetJob(const QString& id) {
+  m_controlJobs.remove(id);
+  m_journaledJobs.remove(id);
 }
 
 void Dispatcher::rememberReceipt(const QString& operationId,
                                  const Receipt& receipt,
                                  const QString& controlJob) {
   m_receipts.insert(operationId, receipt);
-  if (controlJob.isEmpty())
-    m_receiptBytes += receiptSize(receipt.response);
-  else
+  if (!controlJob.isEmpty()) {
     m_controlJobs.insert(controlJob);
+    return;
+  }
+  m_receiptBytes += receiptSize(receipt.response);
+  if (receipt.durable) m_droppable.push_back(operationId);
 }
 
 void Dispatcher::finishRevision(QJsonObject& result, const QString& documentId,
@@ -953,17 +875,22 @@ QJsonObject Dispatcher::applyWrite(const Entry& entry, const QString& method,
                                    quint64 revision) {
   const QString documentId   = params.value("document_id").toString();
   const bool mutatesDocument = advancesRevision(entry.descriptor);
+  if (mutatesDocument && !documentId.isEmpty())
+    prepareFxGraphJournal(m_context, documentId);
   try {
     QJsonObject result     = asObject(invoke(entry, method, params));
     const QString resultId = documentId.isEmpty()
                                  ? result.value("document_id").toString()
                                  : documentId;
-    if (mutatesDocument && m_context.mutationStarted()) {
+    const bool advanced    = mutatesDocument && m_context.mutationStarted();
+    if (advanced) {
       finishRevision(result, resultId, revision);
     } else if (!documentId.isEmpty()) {
       result.insert("document_id", documentId);
       result.insert("revision", QString::number(revision));
     }
+    if (mutatesDocument)
+      recordFxGraphStep(m_context, resultId, method, params, advanced, &result);
     result.insert("operation_id", params.value("operation_id"));
     return result;
   } catch (const Error& error) {
@@ -972,6 +899,8 @@ QJsonObject Dispatcher::applyWrite(const Entry& entry, const QString& method,
     details.insert("cause_code", error.code);
     details.insert("operation_id", params.value("operation_id"));
     if (mutatesDocument) finishRevision(details, documentId, revision);
+    if (mutatesDocument)
+      recordFxGraphStep(m_context, documentId, method, params, true, nullptr);
     throw Error("partially_applied",
                 "The operation failed after mutation began: " + error.message,
                 details);

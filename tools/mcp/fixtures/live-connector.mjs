@@ -3,14 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createConnection } from "node:net";
 
 const mode = process.argv[2];
-const methods = [
-  "live.status",
-  "live.inspect",
-  "live.stage.set_key_value",
-  "live.fx.set_scalar_value",
-  "live.receipt",
-  "live.capabilities",
-];
+const methods = ["live.status", "live.inspect", "live.receipt", "live.capabilities"];
 const build = { application: "groundzero", version: "1.8", build_digest: "c".repeat(64) };
 const identity = { protocol: "groundzero-live-v2", build };
 const hello = {

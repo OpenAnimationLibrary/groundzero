@@ -196,12 +196,18 @@ export class LiveConnection {
 /** Attach using the explicitly selected native connector; native code validates the grant and peer.
  *
  * Args:
- *   options: Trusted executable and absolute existing-editor session-file path.
+ *   options: Trusted executable and an existing-editor session-file path, or none to let the
+ *     connector find the listening editor in the per-user discovery directory.
+ *   instanceId: With discovery, the editor instance live.attach chose.
  * Returns:
  *   An authenticated connection promise without starting or owning an editor process.
  */
-export function launchLive(options: LiveOptions): LiveConnection {
-  const child = spawn(options.executable, ["--automation-live-connect", options.liveSession], {
+export function launchLive(options: LiveOptions, instanceId?: string): LiveConnection {
+  const target =
+    options.liveSession !== undefined
+      ? [options.liveSession]
+      : ["--discover", ...(instanceId === undefined ? [] : ["--instance", instanceId])];
+  const child = spawn(options.executable, ["--automation-live-connect", ...target], {
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
     shell: false,

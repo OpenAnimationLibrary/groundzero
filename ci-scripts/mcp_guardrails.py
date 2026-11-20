@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 
+from mcp_live_rules import live_rule_violations
+
 # Source files that run inside a read-only scene host process.
 SCENE_HOST_SOURCES = (
     "toonz/sources/toonz/automation_scene_host.cpp",
@@ -70,6 +72,10 @@ def main() -> int:
             f"::error file={filename},line={line},title=Scene host denylist::"
             f"A scene host must not call {call}"
         )
+    live = live_rule_violations(root)
+    for filename, line, what in live:
+        print(f"::error file={filename},line={line},title=Live core rule::{what}")
+    violations += live
     diff = subprocess.run(
         ["git", "diff", "--name-only", "--diff-filter=AMR", "-z", f"{args.base}...HEAD", "--"],
         check=True,

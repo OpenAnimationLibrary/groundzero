@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
  "claims": {
-  "protocol_version": 4,
+  "protocol_version": 5,
   "fx_profile": "builtin-2d-v2",
   "fx_builtins": 31
  },
@@ -17,13 +17,18 @@
  "non_tool_tokens": [
   "details.blockers",
   "details.cause",
+  "details.cause_code",
   "details.check",
+  "details.job_id",
   "details.missing",
   "details.native_binding",
+  "details.next",
   "details.plan_digest",
   "details.reason",
+  "details.releasable",
   "details.scope",
   "details.slice",
+  "details.stage",
   "details.status",
   "details.toolset",
   "formats.admitted"
@@ -52,8 +57,8 @@
    "evidence": {
     "kind": "enum",
     "tool": "render.submit",
-    "property": "format",
-    "value": "mp4"
+    "property": "profile",
+    "value": "opaque8-mp4"
    }
   },
   {
@@ -184,9 +189,14 @@
    "tokens": [
     "EXR"
    ],
-   "role": "level files in a read-only user scene",
-   "state": "refused",
-   "reason": "scene.open_read_only reports a level in this format as not_applicable and does not load it"
+   "role": "half and float image sequence output (render.submit); EXR level files in a read-only user scene are still reported not_applicable and not loaded",
+   "state": "supported",
+   "evidence": {
+    "kind": "enum",
+    "tool": "render.submit",
+    "property": "profile",
+    "value": "rgba-half-exr"
+   }
   },
   {
    "id": "svg",
@@ -506,6 +516,16 @@
    "toolset": "core",
    "writes": true
   },
+  "delivery.preflight": {
+   "origin": "worker",
+   "toolset": "delivery",
+   "writes": false
+  },
+  "delivery.publish": {
+   "origin": "worker",
+   "toolset": "delivery",
+   "writes": true
+  },
   "drawing.analysis.submit": {
    "origin": "worker",
    "toolset": "core",
@@ -576,6 +596,41 @@
    "toolset": "core",
    "writes": false
   },
+  "fx.graph.delta": {
+   "origin": "worker",
+   "toolset": "core",
+   "writes": false
+  },
+  "fx.group.create": {
+   "origin": "worker",
+   "toolset": "fx-graph",
+   "writes": true
+  },
+  "fx.group.remove": {
+   "origin": "worker",
+   "toolset": "fx-graph",
+   "writes": true
+  },
+  "fx.group.rename": {
+   "origin": "worker",
+   "toolset": "fx-graph",
+   "writes": true
+  },
+  "fx.layout.set": {
+   "origin": "worker",
+   "toolset": "fx-graph",
+   "writes": true
+  },
+  "fx.link.add": {
+   "origin": "worker",
+   "toolset": "fx-graph",
+   "writes": true
+  },
+  "fx.link.remove": {
+   "origin": "worker",
+   "toolset": "fx-graph",
+   "writes": true
+  },
   "fx.macro.create": {
    "origin": "worker",
    "toolset": "core",
@@ -604,6 +659,11 @@
   "fx.parameter.set_key": {
    "origin": "worker",
    "toolset": "core",
+   "writes": true
+  },
+  "fx.port_group.set": {
+   "origin": "worker",
+   "toolset": "fx-graph",
    "writes": true
   },
   "fx.preset.apply": {
@@ -662,6 +722,11 @@
    "writes": false
   },
   "job.cancel": {
+   "origin": "worker",
+   "toolset": "core",
+   "writes": true
+  },
+  "job.discard": {
    "origin": "worker",
    "toolset": "core",
    "writes": true
@@ -751,34 +816,269 @@
    "toolset": "lipsync",
    "writes": false
   },
-  "live.capabilities": {
+  "live.animation.delete_keys": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.animation.duplicate_keys": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.animation.insert_breakdown": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.animation.move_keys": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.animation.set_cycle": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.animation.set_keys": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.attach": {
+   "origin": "live_bridge",
+   "toolset": "core",
    "writes": false
   },
-  "live.fx.set_scalar_value": {
+  "live.camera.create": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.camera.duplicate": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.camera.remove": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.camera.select": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.camera.update": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.capabilities": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": false
+  },
+  "live.cells.insert": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.cells.remove": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.cells.replace": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.cells.retime": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.cells.set": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.column.create": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.column.delete": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.column.duplicate": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.column.move": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.column.update": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.document.hash": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": false
+  },
+  "live.document.open": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.document.save": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.fx.connect": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.fx.create": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.fx.delete": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.fx.disconnect": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.fx.link.remove": {
+   "origin": "live_bridge",
+   "toolset": "fx-graph",
+   "writes": true
+  },
+  "live.fx.output.select": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.fx.parameter.set": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.fx.parameter.set_key": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.fx.terminal.set": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.history.redo": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.history.undo": {
+   "origin": "live_bridge",
+   "toolset": "core",
    "writes": true
   },
   "live.inspect": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": false
+  },
+  "live.intake.import": {
+   "origin": "live_bridge",
+   "toolset": "intake",
+   "writes": true
+  },
+  "live.level.settings.set": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.object.create": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.object.delete": {
+   "origin": "live_bridge",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "live.object.group": {
+   "origin": "live_bridge",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "live.object.handles.set": {
+   "origin": "live_bridge",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "live.object.parent": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.object.pivot.set": {
+   "origin": "live_bridge",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "live.object.rename": {
+   "origin": "live_bridge",
+   "toolset": "rigging",
+   "writes": true
   },
   "live.receipt": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": false
   },
-  "live.stage.set_key_value": {
+  "live.scene.output.set": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.scene.settings": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.session.get": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": false
+  },
+  "live.session.set": {
+   "origin": "live_bridge",
+   "toolset": "core",
    "writes": true
   },
   "live.status": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": false
   },
   "motion_path.create": {
@@ -1027,6 +1327,11 @@
    "writes": true
   },
   "render.submit": {
+   "origin": "worker",
+   "toolset": "core",
+   "writes": true
+  },
+  "review.compare.submit": {
    "origin": "worker",
    "toolset": "core",
    "writes": true
@@ -1391,7 +1696,7 @@
    "outcome": "Change the value of an existing camera or peg x, y or rotation key in the running editor as one undo step.",
    "classification": "optional",
    "tools": [
-    "live.stage.set_key_value"
+    "live.animation.set_keys"
    ],
    "requires": "an editor launched with live automation in edit mode",
    "disposition": {
@@ -1399,12 +1704,20 @@
    }
   },
   {
-   "id": "session.live_blur_edit",
-   "domain": "Session and capability discovery",
-   "outcome": "Change the qualified Blur scalar of an effect in the running editor as one undo step.",
+   "id": "fx.live_graph_edits",
+   "domain": "Effects",
+   "outcome": "Edit effect parameters and keys, wiring, terminal links, effects and the output choice in the running editor, each as one undo step equal to the detached FX tool.",
    "classification": "optional",
    "tools": [
-    "live.fx.set_scalar_value"
+    "live.fx.parameter.set",
+    "live.fx.parameter.set_key",
+    "live.fx.connect",
+    "live.fx.disconnect",
+    "live.fx.terminal.set",
+    "live.fx.create",
+    "live.fx.delete",
+    "live.fx.output.select",
+    "live.fx.link.remove"
    ],
    "requires": "an editor launched with live automation in edit mode",
    "disposition": {
@@ -1415,45 +1728,56 @@
    "id": "session.live_undo_redo",
    "domain": "Session and capability discovery",
    "outcome": "Undo and redo editor history through a typed operation, with stale-edit detection.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "optional",
+   "tools": [
+    "live.history.undo",
+    "live.history.redo"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W4"
-   }
+    "kind": "implemented"
+   },
+   "requires": "an editor connected to live automation in edit mode"
   },
   {
    "id": "session.live_document_lifecycle",
    "domain": "Session and capability discovery",
    "outcome": "Open, switch, save and close live editor documents with explicit handles.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "optional",
+   "tools": [
+    "live.document.open",
+    "live.document.hash"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W4"
-   }
+    "kind": "implemented"
+   },
+   "requires": "an editor connected to live automation in edit mode with a granted folder"
   },
   {
    "id": "session.navigation_and_selection",
    "domain": "Session and capability discovery",
    "outcome": "Read and set the editor selection, current frame, viewer and panels without it acting as a hidden edit target.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "optional",
+   "tools": [
+    "live.session.get",
+    "live.session.set"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W4"
-   }
+    "kind": "implemented"
+   },
+   "requires": "an editor connected to live automation; setting needs edit mode"
   },
   {
    "id": "session.instance_discovery",
    "domain": "Session and capability discovery",
    "outcome": "Find authorized running editor instances without a session file passed by hand.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "optional",
+   "tools": [
+    "live.attach"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W4"
-   }
+    "kind": "implemented"
+   },
+   "requires": "an editor connected through Window > Live Automation or launched with live automation"
   },
   {
    "id": "session.generic_command_dispatch",
@@ -1496,7 +1820,8 @@
    "outcome": "Change frame rate, pixel size and physical size of an existing scene.",
    "classification": "exposed",
    "tools": [
-    "scene.settings"
+    "scene.settings",
+    "live.scene.settings"
    ],
    "disposition": {
     "kind": "implemented"
@@ -1665,12 +1990,14 @@
    "id": "scene.save_in_place",
    "domain": "Projects and scenes",
    "outcome": "Save the live scene and its assets in place with a per-asset result.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "optional",
+   "tools": [
+    "live.document.save"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W4"
-   }
+    "kind": "implemented"
+   },
+   "requires": "an editor connected to live automation in edit mode with a granted folder"
   },
   {
    "id": "scene.output_settings",
@@ -1681,7 +2008,8 @@
     "scene.properties.inspect",
     "scene.output.set",
     "scene.guides.set",
-    "scene.settings"
+    "scene.settings",
+    "live.scene.output.set"
    ],
    "disposition": {
     "kind": "implemented"
@@ -1930,7 +2258,8 @@
    "outcome": "Append an empty level column with a stable handle.",
    "classification": "exposed",
    "tools": [
-    "column.create"
+    "column.create",
+    "live.column.create"
    ],
    "disposition": {
     "kind": "implemented"
@@ -1942,7 +2271,8 @@
    "outcome": "Change a column's name, visibility, lock or opacity.",
    "classification": "exposed",
    "tools": [
-    "column.update"
+    "column.update",
+    "live.column.update"
    ],
    "disposition": {
     "kind": "implemented"
@@ -1954,7 +2284,8 @@
    "outcome": "Delete an unlocked column that has no stage children.",
    "classification": "exposed",
    "tools": [
-    "column.delete"
+    "column.delete",
+    "live.column.delete"
    ],
    "disposition": {
     "kind": "implemented"
@@ -1998,7 +2329,14 @@
     "cells.retime",
     "cells.replace",
     "column.move",
-    "column.duplicate"
+    "column.duplicate",
+    "live.cells.set",
+    "live.cells.insert",
+    "live.cells.remove",
+    "live.cells.replace",
+    "live.cells.retime",
+    "live.column.move",
+    "live.column.duplicate"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2044,7 +2382,8 @@
    "classification": "exposed",
    "tools": [
     "camera.inspect",
-    "camera.update"
+    "camera.update",
+    "live.camera.update"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2056,7 +2395,8 @@
    "outcome": "Create a pegbar with a stable handle.",
    "classification": "exposed",
    "tools": [
-    "object.create"
+    "object.create",
+    "live.object.create"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2068,7 +2408,8 @@
    "outcome": "Attach an object to a parent and optional parent handle, keeping local keys or keeping world placement exactly, or by an explicit bake when exactness is impossible.",
    "classification": "exposed",
    "tools": [
-    "object.parent"
+    "object.parent",
+    "live.object.parent"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2106,7 +2447,9 @@
    "classification": "exposed",
    "tools": [
     "animation.set_keys",
-    "animation.delete_keys"
+    "animation.delete_keys",
+    "live.animation.set_keys",
+    "live.animation.delete_keys"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2118,7 +2461,8 @@
    "outcome": "Insert a breakdown key into a segment, as the editor's Set Breakdown Key, keeping every other key and segment unchanged.",
    "classification": "exposed",
    "tools": [
-    "animation.insert_breakdown"
+    "animation.insert_breakdown",
+    "live.animation.insert_breakdown"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2131,7 +2475,9 @@
    "classification": "exposed",
    "tools": [
     "animation.move_keys",
-    "animation.duplicate_keys"
+    "animation.duplicate_keys",
+    "live.animation.move_keys",
+    "live.animation.duplicate_keys"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2143,7 +2489,8 @@
    "outcome": "Turn a stage channel's cycle on or off and read, sample, edit, copy, retime, save and reopen cyclic curves.",
    "classification": "exposed",
    "tools": [
-    "animation.set_cycle"
+    "animation.set_cycle",
+    "live.animation.set_cycle"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2203,7 +2550,11 @@
     "camera.create",
     "camera.duplicate",
     "camera.select",
-    "camera.remove"
+    "camera.remove",
+    "live.camera.create",
+    "live.camera.select",
+    "live.camera.duplicate",
+    "live.camera.remove"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2275,7 +2626,8 @@
     "render.preview",
     "render.submit",
     "scene.save_copy",
-    "scene.open"
+    "scene.open",
+    "live.column.create"
    ],
    "journey": [
     "ci-scripts/mcp_shot.py"
@@ -2304,7 +2656,9 @@
    "classification": "exposed",
    "tools": [
     "object.handles.set",
-    "object.pivot.set"
+    "object.pivot.set",
+    "live.object.pivot.set",
+    "live.object.handles.set"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2319,7 +2673,9 @@
     "object.duplicate",
     "object.rename",
     "object.delete",
-    "rig.dependents"
+    "rig.dependents",
+    "live.object.rename",
+    "live.object.delete"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2334,7 +2690,8 @@
     "object.group",
     "object.group.rename",
     "object.ungroup",
-    "object.groups"
+    "object.groups",
+    "live.object.group"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2807,6 +3164,33 @@
    }
   },
   {
+   "id": "fx.graph_deltas",
+   "domain": "Effects",
+   "outcome": "See what each write changed in the effect graph, and the net change since any recent revision.",
+   "classification": "exposed",
+   "tools": [
+    "fx.graph.delta"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "fx.schematic_groups_and_layout",
+   "domain": "Effects",
+   "outcome": "Group, ungroup and name effects in the schematic and set node positions.",
+   "classification": "exposed",
+   "tools": [
+    "fx.group.create",
+    "fx.group.remove",
+    "fx.group.rename",
+    "fx.layout.set"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "fx.finishing_recipes",
    "domain": "Effects",
    "outcome": "Build light wrap, rim light, exposure grade, cross dissolve and iris wipe from listed recipes of ordinary tool calls.",
@@ -2856,7 +3240,8 @@
     "render.submit",
     "job.status",
     "job.result",
-    "artifact.read"
+    "artifact.read",
+    "live.column.create"
    ],
    "journey": [
     "ci-scripts/mcp_acceptance.py::test_recipe_dolly_shot_assembly_runs_literally",
@@ -2881,12 +3266,15 @@
   {
    "id": "fx.linked_parameters",
    "domain": "Effects",
-   "outcome": "Link or unlink parameters between effects and edit dynamic port groups.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Link or unlink the parameters of effects of one type, and set the sources of dynamic port groups.",
+   "classification": "exposed",
+   "tools": [
+    "fx.link.add",
+    "fx.link.remove",
+    "fx.port_group.set"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W3"
+    "kind": "implemented"
    }
   },
   {
@@ -3033,11 +3421,25 @@
    "id": "render.contact_sheets_and_compare",
    "domain": "Rendering and review",
    "outcome": "Compare before and after renders and produce contact sheets.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "review.compare.submit"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W3"
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "render.publish_to_output_root",
+   "domain": "Rendering and review",
+   "outcome": "Publish completed renders' verified frames, movies and EXR files into a granted output root as a delivery directory with a manifest, after a preflight that names every file and check, never replacing anything and reporting a failure file by file.",
+   "classification": "exposed",
+   "tools": [
+    "delivery.preflight",
+    "delivery.publish"
+   ],
+   "disposition": {
+    "kind": "implemented"
    }
   },
   {
@@ -3379,6 +3781,45 @@
    "disposition": {
     "kind": "implemented"
    }
+  },
+  {
+   "id": "job.discard_job",
+   "domain": "Rendering and review",
+   "outcome": "Release a finished job: remove its private files and artifacts and free its retention slot, so a long-lived worker keeps rendering.",
+   "classification": "exposed",
+   "tools": [
+    "job.discard",
+    "job.list"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "session.live_level_settings",
+   "domain": "Session and capability discovery",
+   "outcome": "Change a level's interpretation settings in the running editor as one undo step, with level.settings.set's coupling and dirty-level rules.",
+   "classification": "optional",
+   "tools": [
+    "live.level.settings.set"
+   ],
+   "requires": "an editor launched with live automation in edit mode",
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "level.live_png_import",
+   "domain": "Levels, cast and drawings",
+   "outcome": "Import an 8-bit PNG sequence or file into the running editor's scene as one undo step, through the editor's own Load with every choice explicit, with intake.import's checks and a copy manifest.",
+   "classification": "optional",
+   "tools": [
+    "live.intake.import"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   },
+   "requires": "an editor connected to live automation in edit mode with a granted folder"
   }
  ]
 }

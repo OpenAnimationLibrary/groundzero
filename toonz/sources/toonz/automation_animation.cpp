@@ -2,6 +2,7 @@
 #include "automation.h"
 
 #include "tdoubleparam.h"
+#include "toonz/tstageobject.h"
 
 #include <QJsonObject>
 #include <QSet>
@@ -12,6 +13,13 @@
 #include <map>
 
 namespace GroundzeroAutomation {
+
+CyclePolicy stageChannelCyclePolicy(int channel) {
+  return channel >= 0 && channel < TStageObject::T_ChannelCount &&
+                 channel != TStageObject::T_Path
+             ? CyclePolicy::Allow
+             : CyclePolicy::Refuse;
+}
 namespace {
 
 constexpr int MaxAnimationFrame    = 1000000;

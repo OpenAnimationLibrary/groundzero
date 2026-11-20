@@ -56,12 +56,12 @@ bool showsSubSheet(TXsheet& sheet, int index) {
   return false;
 }
 
-void requireLevelColumn(Document& document, const Target& target) {
+void requireLevelColumn(CellSheet& cells, const Target& target) {
   QString kind  = "level";
   QString owner = "";
   switch (target.column->getColumnType()) {
   case TXshColumn::eLevelType:
-    if (!showsSubSheet(*document.scene->getXsheet(), target.index)) return;
+    if (!showsSubSheet(cells.sheet(), target.index)) return;
     kind  = "sub_xsheet";
     owner = "subxsheet.instance.set";
     break;
@@ -84,24 +84,24 @@ void requireLevelColumn(Document& document, const Target& target) {
                {"owner_tool", owner.isEmpty() ? QJsonValue() : owner}});
 }
 
-bool isLocked(Document& document, const Target& target) {
+bool isLocked(CellSheet& cells, const Target& target) {
   if (target.column->isLocked()) return true;
-  TStageObject* object = tree(document)->getStageObject(
+  TStageObject* object = cells.sheet().getStageObjectTree()->getStageObject(
       TStageObjectId::ColumnId(target.index), false);
   return object && object->isLocked();
 }
 
-void requireUnlocked(Document& document, const std::vector<Target>& targets) {
+void requireUnlocked(CellSheet& cells, const std::vector<Target>& targets) {
   QJsonArray locked;
   for (const Target& target : targets)
-    if (isLocked(document, target)) locked.append(target.id);
+    if (isLocked(cells, target)) locked.append(target.id);
   if (!locked.isEmpty())
     throw Error("locked", "Unlock every target column before editing cells.",
                 {{"column_ids", locked}});
 }
 
 // Resolve distinct level columns; `unlocked` also refuses locked ones.
-std::vector<Target> readTargets(Document& document, const QJsonArray& ids,
+std::vector<Target> readTargets(CellSheet& cells, const QJsonArray& ids,
                                 bool unlocked) {
   std::vector<Target> targets;
   QSet<QString> seen;
@@ -111,25 +111,25 @@ std::vector<Target> readTargets(Document& document, const QJsonArray& ids,
       throw Error("invalid_params", "A column is named twice.",
                   {{"reason", "duplicate_column"}, {"column_id", id}});
     seen.insert(id);
-    TXshColumn* column = document.column(id);
-    targets.push_back({column, columnIndex(document, column), id});
+    TXshColumn* column = cells.column(id);
+    targets.push_back({column, cells.columnIndex(column), id});
   }
-  for (const Target& target : targets) requireLevelColumn(document, target);
-  if (unlocked) requireUnlocked(document, targets);
+  for (const Target& target : targets) requireLevelColumn(cells, target);
+  if (unlocked) requireUnlocked(cells, targets);
   return targets;
 }
 
-std::vector<Target> readTargets(Document& document, const QJsonObject& params,
+std::vector<Target> readTargets(CellSheet& cells, const QJsonObject& params,
                                 bool unlocked) {
-  return readTargets(document, params.value("column_ids").toArray(), unlocked);
+  return readTargets(cells, params.value("column_ids").toArray(), unlocked);
 }
 
 // --------------------------------------------------------------- drawings
 
-TXshLevel* readCellLevel(Document& document, const QString& id) {
+TXshLevel* readCellLevel(CellSheet& cells, const QString& id) {
   TXshLevel* level = nullptr;
   try {
-    level = document.level(id);
+    level = cells.level(id);
   } catch (const Error&) {
     throw Error("missing_level", "No level of this document has that handle.",
                 {{"level_id", id}});
@@ -171,12 +171,12 @@ void requireSettable(const Target& target, const TXshCell& cell) {
 
 // ------------------------------------------------------------------ plans
 
-CellPlan newPlan(Document& document, const Target& target) {
+CellPlan newPlan(CellSheet& cells, const Target& target) {
   CellPlan plan;
   plan.column   = target.column;
   plan.index    = target.index;
   plan.columnId = target.id;
-  plan.before   = CellModel::read(*document.scene->getXsheet(), target.index);
+  plan.before   = CellModel::read(cells.sheet(), target.index);
   return plan;
 }
 
@@ -194,9 +194,8 @@ void requireBlock(qint64 columns, qint64 length) {
 }
 
 // The save profile's bounds on the cells the document would store.
-void requireStoredCells(Document& document,
-                        const std::vector<CellPlan>& plans) {
-  TXsheet& sheet = *document.scene->getXsheet();
+void requireStoredCells(CellSheet& cells, const std::vector<CellPlan>& plans) {
+  TXsheet& sheet = cells.sheet();
   std::map<int, const CellPlan*> planned;
   for (const CellPlan& plan : plans) planned[plan.index] = &plan;
   qint64 stored = 0;
@@ -230,8 +229,6 @@ QJsonObject scope() {
           {"shared", false}};
 }
 
-using RowsDelta = int (*)(const CellPlan&, int start, int length);
-
 int noShift(const CellPlan&, int, int) { return 0; }
 
 int insertShift(const CellPlan& plan, int start, int length) {
@@ -243,35 +240,28 @@ int removeShift(const CellPlan& plan, int start, int length) {
                                                                       : 0;
 }
 
-// Check the stored bounds, apply every changed plan and describe the result.
-QJsonObject runPlans(Context& context, Document& document,
-                     std::vector<CellPlan>& plans, RowsDelta delta, int start,
-                     int length) {
+// The planned call: every plan modelled and the stored bounds checked.
+CellCall planned(CellSheet& cells, std::vector<CellPlan> plans,
+                 CellCall::RowsDelta delta, int start, int length) {
   for (CellPlan& plan : plans) modelCellPlan(plan);
-  requireStoredCells(document, plans);
+  requireStoredCells(cells, plans);
+  CellCall call;
+  call.plans  = std::move(plans);
+  call.delta  = delta;
+  call.start  = start;
+  call.length = length;
+  return call;
+}
+
+// Apply every changed plan of a planned call and describe the result.
+QJsonObject runCall(Context& context, Document& document, CellCall call) {
   std::vector<CellPlan> changed;
-  for (const CellPlan& plan : plans)
+  for (const CellPlan& plan : call.plans)
     if (!plan.before.equals(plan.after)) changed.push_back(plan);
   if (!changed.empty()) {
     applyCellPlans(context, document, changed);
   }
-  QJsonArray columns;
-  int total = 0;
-  for (const CellPlan& plan : plans) {
-    const int rows = plan.before.changedRows(plan.after);
-    total += rows;
-    columns.append(
-        QJsonObject{{"column_id", plan.columnId},
-                    {"changed", rows > 0},
-                    {"cells_changed", rows},
-                    {"rows_delta", rows > 0 ? delta(plan, start, length) : 0},
-                    {"cell_range_before", cellRange(plan.before)},
-                    {"cell_range_after", cellRange(plan.after)}});
-  }
-  return {{"columns", columns},
-          {"cells_changed", total},
-          {"scope", scope()},
-          {"curves_moved", false}};
+  return describeCellCall(call);
 }
 
 // ---------------------------------------------------------------- cells.set
@@ -281,8 +271,7 @@ struct Runs {
   std::vector<std::pair<int, bool>> spans;  // length, drawing run
 };
 
-Runs readRuns(Document& document, const Target& target,
-              const QJsonArray& runs) {
+Runs readRuns(CellSheet& cells, const Target& target, const QJsonArray& runs) {
   Runs result;
   for (int index = 0; index < runs.size(); ++index) {
     const QJsonObject run = runs.at(index).toObject();
@@ -296,7 +285,7 @@ Runs readRuns(Document& document, const Target& target,
       continue;
     }
     const QString levelId = run.value("level_id").toString();
-    TXshLevel* level      = readCellLevel(document, levelId);
+    TXshLevel* level      = readCellLevel(cells, levelId);
     const TFrameId frame  = readFrame(run.value("drawing_id").toObject());
     if (!hasDrawing(level, frame))
       throw Error("missing_drawing", "The level has no such drawing.",
@@ -336,14 +325,13 @@ void addRunOps(CellPlan& plan, int start, const Runs& runs) {
   }
 }
 
-QJsonValue setCells(Context& context, const QJsonObject& params) {
-  Document& document = getDocument(context, params);
+CellCall planSet(CellSheet& cells, const QJsonObject& params) {
   requireTopSheet(params);
   const QJsonArray columns = params.value("columns").toArray();
   QJsonArray ids;
   for (const QJsonValue& column : columns)
     ids.append(column.toObject().value("column_id"));
-  const std::vector<Target> targets = readTargets(document, ids, true);
+  const std::vector<Target> targets = readTargets(cells, ids, true);
   const bool overwrite              = params.value("overwrite").toBool();
   std::vector<CellPlan> plans;
   QJsonArray occupied;
@@ -351,14 +339,14 @@ QJsonValue setCells(Context& context, const QJsonObject& params) {
   for (size_t index = 0; index < targets.size(); ++index) {
     const QJsonObject column = columns.at(int(index)).toObject();
     const Runs runs =
-        readRuns(document, targets[index], column.value("runs").toArray());
+        readRuns(cells, targets[index], column.value("runs").toArray());
     const int start  = column.value("start_frame").toInt();
     const int length = int(runs.cells.size());
     total += length;
     if (total > MaxCallCells)
       throw Error("resource_limit", "One call writes at most 100000 cells.");
     requireFrameRange(start + length - 1);
-    CellPlan plan = newPlan(document, targets[index]);
+    CellPlan plan = newPlan(cells, targets[index]);
     if (!overwrite) requireFree(plan, start, length, occupied);
     addRunOps(plan, start, runs);
     plans.push_back(plan);
@@ -367,42 +355,29 @@ QJsonValue setCells(Context& context, const QJsonObject& params) {
     throw Error("occupied_cells",
                 "The intervals contain cells; set overwrite to replace them.",
                 {{"rows", occupied}});
-  return runPlans(context, document, plans, noShift, 0, 0);
+  return planned(cells, std::move(plans), noShift, 0, 0);
 }
 
 // ------------------------------------------ cells.clear, remove and insert
 
-QJsonValue intervalEdit(Context& context, const QJsonObject& params,
-                        CellOp::Kind kind, RowsDelta delta) {
-  Document& document = getDocument(context, params);
+CellCall planInterval(CellSheet& cells, const QJsonObject& params,
+                      CellOp::Kind kind, CellCall::RowsDelta delta) {
   requireTopSheet(params);
-  const std::vector<Target> targets = readTargets(document, params, true);
+  const std::vector<Target> targets = readTargets(cells, params, true);
   const int start                   = params.value("start_frame").toInt();
   const int length                  = params.value("length").toInt();
   requireFrameRange(start + length - 1);
   requireBlock(qint64(targets.size()), length);
   std::vector<CellPlan> plans;
   for (const Target& target : targets) {
-    CellPlan plan = newPlan(document, target);
+    CellPlan plan = newPlan(cells, target);
     plan.ops.push_back({kind, start, length, {}});
     modelCellPlan(plan);
     if (kind == CellOp::Insert && !plan.after.empty())
       requireFrameRange(plan.after.last());
     plans.push_back(plan);
   }
-  return runPlans(context, document, plans, delta, start, length);
-}
-
-QJsonValue clearCells(Context& context, const QJsonObject& params) {
-  return intervalEdit(context, params, CellOp::Clear, noShift);
-}
-
-QJsonValue removeCells(Context& context, const QJsonObject& params) {
-  return intervalEdit(context, params, CellOp::Remove, removeShift);
-}
-
-QJsonValue insertCells(Context& context, const QJsonObject& params) {
-  return intervalEdit(context, params, CellOp::Insert, insertShift);
+  return planned(cells, std::move(plans), delta, start, length);
 }
 
 // --------------------------------------------------------------- cells.copy
@@ -413,16 +388,16 @@ struct CopyRequest {
   bool insert, move;
 };
 
-CopyRequest readCopy(Document& document, const QJsonObject& params) {
+CopyRequest readCopy(CellSheet& cells, const QJsonObject& params) {
   const QJsonObject source      = params.value("source").toObject();
   const QJsonObject destination = params.value("destination").toObject();
   CopyRequest request;
   request.move   = params.value("source_after").toString() == "clear";
   request.insert = params.value("placement").toString() == "insert";
   request.sources =
-      readTargets(document, source.value("column_ids").toArray(), request.move);
+      readTargets(cells, source.value("column_ids").toArray(), request.move);
   request.destinations =
-      readTargets(document, destination.value("column_ids").toArray(), true);
+      readTargets(cells, destination.value("column_ids").toArray(), true);
   if (request.sources.size() != request.destinations.size())
     throw Error("invalid_params",
                 "Name as many destination columns as source columns.",
@@ -448,27 +423,26 @@ void refuseOverlappingMove(const CopyRequest& request) {
             {{"reason", "overlapping_move_insert"}, {"column_id", source.id}});
 }
 
-CellPlan& planFor(Document& document, std::vector<CellPlan>& plans,
+CellPlan& planFor(CellSheet& cells, std::vector<CellPlan>& plans,
                   const Target& target) {
   for (CellPlan& plan : plans)
     if (plan.column == target.column) return plan;
-  plans.push_back(newPlan(document, target));
+  plans.push_back(newPlan(cells, target));
   return plans.back();
 }
 
-QJsonValue copyCells(Context& context, const QJsonObject& params) {
-  Document& document = getDocument(context, params);
+CellCall planCopy(CellSheet& cells, const QJsonObject& params) {
   requireTopSheet(params);
-  const CopyRequest request = readCopy(document, params);
+  const CopyRequest request = readCopy(cells, params);
   refuseOverlappingMove(request);
   std::vector<std::vector<TXshCell>> blocks;
   int cleared = 0;
   for (size_t index = 0; index < request.sources.size(); ++index) {
-    const CellModel cells = CellModel::read(*document.scene->getXsheet(),
-                                            request.sources[index].index);
+    const CellModel source =
+        CellModel::read(cells.sheet(), request.sources[index].index);
     std::vector<TXshCell> block;
     for (int row = request.start; row < request.start + request.length; ++row)
-      block.push_back(cells.at(row));
+      block.push_back(source.at(row));
     for (const TXshCell& cell : block) {
       requireSettable(request.destinations[index], cell);
       cleared += cell.isEmpty() ? 0 : 1;
@@ -479,10 +453,10 @@ QJsonValue copyCells(Context& context, const QJsonObject& params) {
   plans.reserve(request.sources.size() * 2);
   if (request.move)
     for (const Target& source : request.sources)
-      planFor(document, plans, source)
+      planFor(cells, plans, source)
           .ops.push_back({CellOp::Clear, request.start, request.length, {}});
   for (size_t index = 0; index < request.destinations.size(); ++index) {
-    CellPlan& plan = planFor(document, plans, request.destinations[index]);
+    CellPlan& plan = planFor(cells, plans, request.destinations[index]);
     if (request.insert)
       plan.ops.push_back(
           {CellOp::Insert, request.destination, request.length, {}});
@@ -493,12 +467,12 @@ QJsonValue copyCells(Context& context, const QJsonObject& params) {
     modelCellPlan(plan);
     if (!plan.after.empty()) requireFrameRange(plan.after.last());
   }
-  QJsonObject result =
-      runPlans(context, document, plans, request.insert ? insertShift : noShift,
-               request.destination, request.length);
-  result.insert("source_cells_cleared", request.move ? cleared : 0);
-  result.insert("placement", params.value("placement"));
-  return result;
+  CellCall call =
+      planned(cells, std::move(plans), request.insert ? insertShift : noShift,
+              request.destination, request.length);
+  call.extra = {{"source_cells_cleared", request.move ? cleared : 0},
+                {"placement", params.value("placement")}};
+  return call;
 }
 
 // ------------------------------------------------------------ cells.replace
@@ -511,20 +485,18 @@ struct Replacement {
   CellMap pairs;
 };
 
-std::pair<TXshLevel*, TFrameId> readReference(Document& document,
+std::pair<TXshLevel*, TFrameId> readReference(CellSheet& cells,
                                               const QJsonObject& value) {
-  TXshLevel* level =
-      readCellLevel(document, value.value("level_id").toString());
+  TXshLevel* level = readCellLevel(cells, value.value("level_id").toString());
   return {level, readFrame(value.value("drawing_id").toObject())};
 }
 
-Replacement readReplacement(Document& document, const QJsonObject& mapping) {
+Replacement readReplacement(CellSheet& cells, const QJsonObject& mapping) {
   Replacement result;
   if (mapping.value("kind").toString() == "level") {
     result.from =
-        readCellLevel(document, mapping.value("from_level_id").toString());
-    result.to =
-        readCellLevel(document, mapping.value("to_level_id").toString());
+        readCellLevel(cells, mapping.value("from_level_id").toString());
+    result.to = readCellLevel(cells, mapping.value("to_level_id").toString());
     if (result.from == result.to)
       throw Error("invalid_params", "Replace a level by a different level.",
                   {{"reason", "same_level"}});
@@ -534,8 +506,8 @@ Replacement readReplacement(Document& document, const QJsonObject& mapping) {
   if (pairs.size() > MaxPairs)
     throw Error("invalid_params", "A mapping holds at most 4096 pairs.");
   for (const QJsonValue& value : pairs) {
-    const auto from = readReference(document, value["from"].toObject());
-    const auto to   = readReference(document, value["to"].toObject());
+    const auto from = readReference(cells, value["from"].toObject());
+    const auto to   = readReference(cells, value["to"].toObject());
     if (from == to || result.pairs.count(from))
       throw Error("invalid_params",
                   "Each pair maps one distinct drawing to a different one.",
@@ -588,20 +560,19 @@ void addReplaceOps(CellPlan& plan, const Target& target, int start, int length,
   }
 }
 
-QJsonValue replaceCells(Context& context, const QJsonObject& params) {
-  Document& document = getDocument(context, params);
+CellCall planReplace(CellSheet& cells, const QJsonObject& params) {
   requireTopSheet(params);
-  const std::vector<Target> targets = readTargets(document, params, true);
+  const std::vector<Target> targets = readTargets(cells, params, true);
   const int start                   = params.value("start_frame").toInt();
   const int length                  = params.value("length").toInt();
   requireFrameRange(start + length - 1);
   requireBlock(qint64(targets.size()), length);
   const Replacement mapping =
-      readReplacement(document, params.value("mapping").toObject());
+      readReplacement(cells, params.value("mapping").toObject());
   std::vector<CellPlan> plans;
   QJsonArray missing;
   for (const Target& target : targets) {
-    CellPlan plan = newPlan(document, target);
+    CellPlan plan = newPlan(cells, target);
     addReplaceOps(plan, target, start, length, mapping, missing);
     plans.push_back(plan);
   }
@@ -609,7 +580,7 @@ QJsonValue replaceCells(Context& context, const QJsonObject& params) {
     throw Error("missing_drawing",
                 "The target level lacks drawings the interval exposes.",
                 {{"drawings", missing}});
-  return runPlans(context, document, plans, noShift, start, length);
+  return planned(cells, std::move(plans), noShift, start, length);
 }
 
 // ------------------------------------------------------------- cells.retime
@@ -671,15 +642,14 @@ int retimeShift(const CellPlan& plan, int start, int length) {
   return plan.after.last() - plan.before.last();
 }
 
-QJsonValue retimeCells(Context& context, const QJsonObject& params) {
-  Document& document = getDocument(context, params);
+CellCall planRetime(CellSheet& cells, const QJsonObject& params) {
   requireTopSheet(params);
-  const std::vector<Target> targets = readTargets(document, params, true);
+  const std::vector<Target> targets = readTargets(cells, params, true);
   const RetimeRequest request       = readRetime(params);
   std::vector<CellPlan> plans;
   qint64 added = 0;
   for (const Target& target : targets) {
-    CellPlan plan = newPlan(document, target);
+    CellPlan plan = newPlan(cells, target);
     if (!plan.before.empty()) added += retimeRowsAdded(request);
     if (added > MaxRowsAdded)
       throw Error("resource_limit",
@@ -689,11 +659,42 @@ QJsonValue retimeCells(Context& context, const QJsonObject& params) {
     if (!plan.after.empty()) requireFrameRange(plan.after.last());
     plans.push_back(plan);
   }
-  QJsonObject result = runPlans(context, document, plans, retimeShift,
-                                request.start, request.length);
-  result.insert("operation",
-                params.value("operation").toObject().value("kind"));
-  return result;
+  CellCall call = planned(cells, std::move(plans), retimeShift, request.start,
+                          request.length);
+  call.extra    = {
+      {"operation", params.value("operation").toObject().value("kind")}};
+  return call;
+}
+
+// ------------------------------------------------------ detached handlers
+
+// The detached document's top sheet and handles.
+class DocumentCells final : public CellSheet {
+public:
+  explicit DocumentCells(Document& document) : m_document(document) {}
+  TXsheet& sheet() override { return *m_document.scene->getXsheet(); }
+  TXshColumn* column(const QString& id) override {
+    return m_document.column(id);
+  }
+  int columnIndex(TXshColumn* column) override {
+    return SceneShared::columnIndex(m_document, column);
+  }
+  TXshLevel* level(const QString& id) override { return m_document.level(id); }
+
+private:
+  Document& m_document;
+};
+
+template <CellCall (*Plan)(CellSheet&, const QJsonObject&)>
+QJsonValue detached(Context& context, const QJsonObject& params) {
+  Document& document = getDocument(context, params);
+  DocumentCells cells(document);
+  return runCall(context, document, Plan(cells, params));
+}
+
+template <CellOp::Kind Kind, CellCall::RowsDelta Delta>
+CellCall planIntervalOf(CellSheet& cells, const QJsonObject& params) {
+  return planInterval(cells, params, Kind, Delta);
 }
 
 // ------------------------------------------------------------------ catalog
@@ -899,16 +900,58 @@ void addCellToolOperations(QJsonArray& catalog) {
 }
 
 void addCellToolHandlers(SceneHandlers& handlers) {
-  handlers.insert({{"cells.set", setCells},
-                   {"cells.clear", clearCells},
-                   {"cells.remove", removeCells},
-                   {"cells.insert", insertCells},
-                   {"cells.copy", copyCells},
-                   {"cells.retime", retimeCells},
-                   {"cells.replace", replaceCells}});
+  handlers.insert(
+      {{"cells.set", detached<planSet>},
+       {"cells.clear", detached<planIntervalOf<CellOp::Clear, noShift>>},
+       {"cells.remove", detached<planIntervalOf<CellOp::Remove, removeShift>>},
+       {"cells.insert", detached<planIntervalOf<CellOp::Insert, insertShift>>},
+       {"cells.copy", detached<planCopy>},
+       {"cells.retime", detached<planRetime>},
+       {"cells.replace", detached<planReplace>}});
 }
 
 }  // namespace SceneShared
+
+CellCall planCellCall(CellSheet& sheet, const QString& method,
+                      const QJsonObject& params) {
+  using namespace SceneShared;
+  static const std::map<QString, CellCall (*)(CellSheet&, const QJsonObject&)>
+      planners{{"cells.set", planSet},
+               {"cells.clear", planIntervalOf<CellOp::Clear, noShift>},
+               {"cells.remove", planIntervalOf<CellOp::Remove, removeShift>},
+               {"cells.insert", planIntervalOf<CellOp::Insert, insertShift>},
+               {"cells.copy", planCopy},
+               {"cells.retime", planRetime},
+               {"cells.replace", planReplace}};
+  const auto found = planners.find(method);
+  if (found == planners.end())
+    throw Error("invalid_params", "Not a cell tool: " + method + ".");
+  return found->second(sheet, params);
+}
+
+QJsonObject describeCellCall(const CellCall& call) {
+  QJsonArray columns;
+  int total = 0;
+  for (const CellPlan& plan : call.plans) {
+    const int rows = plan.before.changedRows(plan.after);
+    total += rows;
+    columns.append(
+        QJsonObject{{"column_id", plan.columnId},
+                    {"changed", rows > 0},
+                    {"cells_changed", rows},
+                    {"rows_delta",
+                     rows > 0 ? call.delta(plan, call.start, call.length) : 0},
+                    {"cell_range_before", SceneShared::cellRange(plan.before)},
+                    {"cell_range_after", SceneShared::cellRange(plan.after)}});
+  }
+  QJsonObject result{{"columns", columns},
+                     {"cells_changed", total},
+                     {"scope", SceneShared::scope()},
+                     {"curves_moved", false}};
+  for (auto it = call.extra.begin(); it != call.extra.end(); ++it)
+    result.insert(it.key(), it.value());
+  return result;
+}
 
 QJsonArray sheetOperations() {
   QJsonArray catalog;

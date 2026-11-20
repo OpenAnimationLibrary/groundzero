@@ -1,16 +1,81 @@
 import { WorkerError, isObject } from "#mcp/errors";
+import { LIVE_FX_TOOLS } from "#mcp/live-fx-tools";
+import { LIVE_INTAKE_FILE_TOOLS, LIVE_INTAKE_TOOLS } from "#mcp/live-intake-tools";
+import { LIVE_SHEET_TOOLS } from "#mcp/live-sheet-tools";
 
 export const LIVE_REQUEST_BYTES = 64 * 1024;
 export const LIVE_RESPONSE_BYTES = 1024 * 1024;
 export const LIVE_PENDING_REQUESTS = 4;
-export const LIVE_TOOL_NAMES = new Set([
+/** The tools every live editor catalog carries. */
+export const LIVE_CORE_TOOLS = new Set([
   "live.status",
   "live.inspect",
-  "live.stage.set_key_value",
-  "live.fx.set_scalar_value",
   "live.receipt",
   "live.capabilities",
 ]);
+/** The tools the live core lists in every editor hello. */
+export const LIVE_EDITOR_TOOLS: readonly string[] = [
+  ...LIVE_CORE_TOOLS,
+  "live.history.undo",
+  "live.history.redo",
+  "live.session.get",
+  "live.session.set",
+];
+/** The tools the editor lists only when the person granted a folder (R-F1). */
+export const LIVE_FILE_TOOLS: readonly string[] = [
+  "live.document.save",
+  "live.document.open",
+  "live.document.hash",
+];
+/** The qualified tools of the live domains: each domain adds its own list here, once. */
+export const LIVE_DOMAIN_TOOLS: readonly string[] = [
+  ...LIVE_SHEET_TOOLS,
+  ...LIVE_FX_TOOLS,
+  ...LIVE_INTAKE_TOOLS,
+];
+/** The domain tools the editor lists only when the person granted a folder (R-F1). */
+export const LIVE_DOMAIN_FILE_TOOLS: readonly string[] = [...LIVE_INTAKE_FILE_TOOLS];
+/** Every tool a live editor may advertise; the editor's catalog is a subset holding the core. */
+export const LIVE_TOOL_NAMES = new Set([
+  ...LIVE_EDITOR_TOOLS,
+  ...LIVE_FILE_TOOLS,
+  ...LIVE_DOMAIN_TOOLS,
+  ...LIVE_DOMAIN_FILE_TOOLS,
+]);
+
+/** The exact, sorted tool names an editor's hello lists.
+ *
+ * Args:
+ *   fileTools: Whether the person granted a folder to this live instance.
+ * Returns:
+ *   The core's tools, the file tools when granted, and every domain's tools.
+ */
+export function liveEditorCatalog(fileTools: boolean): string[] {
+  return [
+    ...LIVE_EDITOR_TOOLS,
+    ...LIVE_DOMAIN_TOOLS,
+    ...(fileTools ? [...LIVE_FILE_TOOLS, ...LIVE_DOMAIN_FILE_TOOLS] : []),
+  ].sort();
+}
+
+/** Live tools the adapter answers itself under --live-discover. */
+export const LIVE_ADAPTER_TOOLS = new Set(["live.attach"]);
+
+/** Require a catalog of known, unique live tools that holds every core tool.
+ *
+ * Args:
+ *   names: Tool names of one live catalog.
+ * Returns:
+ *   Whether the catalog is one an editor of this protocol can advertise.
+ */
+export function validLiveCatalog(names: string[]): boolean {
+  const unique = new Set(names);
+  return (
+    unique.size === names.length &&
+    names.every((name) => LIVE_TOOL_NAMES.has(name)) &&
+    [...LIVE_CORE_TOOLS].every((name) => unique.has(name))
+  );
+}
 
 export const LIVE_PROTOCOL = "groundzero-live-v2";
 const REFUSAL_CODES = new Set([
@@ -22,6 +87,9 @@ const REFUSAL_CODES = new Set([
   "live_security",
   "connector_io",
   "invalid_frame",
+  "admission_closed",
+  "no_instance",
+  "several_instances",
 ]);
 const MISMATCH_CODES = new Set(["protocol_mismatch", "build_mismatch"]);
 export const LIVE_RECOVERY =
@@ -29,7 +97,7 @@ export const LIVE_RECOVERY =
   "Do not blindly replay edits; a new instance requires inspection.";
 
 /** Why a live edit's expected_fingerprint is stale; fingerprints follow the undo history. */
-export type StaleTargetReason = "content_changed" | "history_changed" | "target_replaced";
+export type StaleTargetReason = "content_changed" | "history_changed";
 
 /** Details of a stale_target refusal: retry with current_fingerprint after re-checking. */
 export interface StaleTargetDetails {
@@ -38,11 +106,7 @@ export interface StaleTargetDetails {
   [context: string]: unknown;
 }
 
-const STALE_TARGET_REASONS = new Set<unknown>([
-  "content_changed",
-  "history_changed",
-  "target_replaced",
-]);
+const STALE_TARGET_REASONS = new Set<unknown>(["content_changed", "history_changed"]);
 
 export interface LiveBuild {
   application: "groundzero";
@@ -78,7 +142,7 @@ export function exactFields(value: Record<string, unknown>, fields: string[]): v
 }
 
 function checkDepth(value: unknown, depth: number): void {
-  if (depth > 16) throw new Error("Live JSON nesting exceeds 16 levels");
+  if (depth > 24) throw new Error("Live JSON nesting exceeds 24 levels");
   if (typeof value === "number" && !Number.isFinite(value)) {
     throw new Error("Live JSON contains a non-finite number");
   }
@@ -131,8 +195,12 @@ export function liveHello(value: unknown): LiveHello {
 }
 
 function liveCatalog(tools: unknown, limits: unknown) {
-  if (!Array.isArray(tools) || tools.length !== LIVE_TOOL_NAMES.size || !isObject(limits)) {
-    throw new Error("Live hello requires the exact live catalog and limits");
+  if (
+    !Array.isArray(tools) ||
+    !isObject(limits) ||
+    !validLiveCatalog(tools.map((tool: unknown) => (isObject(tool) ? String(tool["name"]) : "")))
+  ) {
+    throw new Error("Live hello requires a known live catalog and limits");
   }
   checkLimits(limits);
   return { tools, limits };
@@ -176,7 +244,7 @@ function peerIdentity(value: unknown, nullableBuild: boolean): unknown {
  *   LIVE_INCOMPATIBLE for a protocol or build mismatch, else LIVE_UNAVAILABLE naming the cause.
  */
 export function liveRefusal(value: Record<string, unknown>): WorkerError {
-  const { code, message, connector, editor } = refusalFields(value);
+  const { code, message, connector, editor, instances } = refusalFields(value);
   if (MISMATCH_CODES.has(code)) {
     return new WorkerError("LIVE_INCOMPATIBLE", message, {
       cause: code,
@@ -190,7 +258,26 @@ export function liveRefusal(value: Record<string, unknown>): WorkerError {
     outcome_unknown: false,
     instance_id: null,
     recovery: LIVE_RECOVERY,
+    ...(instances === undefined ? {} : { instances }),
   });
+}
+
+function refusalDetails(details: unknown) {
+  if (!isObject(details)) throw new Error("Invalid live refusal details");
+  const listed = "instances" in details;
+  exactFields(details, listed ? ["connector", "editor", "instances"] : ["connector", "editor"]);
+  return {
+    connector: peerIdentity(details["connector"], false),
+    editor: peerIdentity(details["editor"], true),
+    instances: listed ? instanceList(details["instances"]) : undefined,
+  };
+}
+
+function instanceList(value: unknown): unknown[] {
+  if (!Array.isArray(value) || value.length > 8 || !value.every(isObject)) {
+    throw new Error("Invalid live instance list");
+  }
+  return value;
 }
 
 function refusalFields(value: Record<string, unknown>) {
@@ -205,14 +292,7 @@ function refusalFields(value: Record<string, unknown>) {
   if (typeof message !== "string" || message.length < 1 || message.length > 512) {
     throw new Error("Invalid live refusal message");
   }
-  if (!isObject(details)) throw new Error("Invalid live refusal details");
-  exactFields(details, ["connector", "editor"]);
-  return {
-    code,
-    message,
-    connector: peerIdentity(details["connector"], false),
-    editor: peerIdentity(details["editor"], true),
-  };
+  return { code, message, ...refusalDetails(details) };
 }
 
 function liveIdentity(value: unknown): string {
