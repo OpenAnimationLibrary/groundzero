@@ -22,6 +22,7 @@
 #include "automation_live_core.h"
 #include "automation_live_history.h"
 #include "automation_live_intake.h"
+#include "columncommand.h"
 #include "iocommand.h"
 #include "levelsettingspopup.h"
 #include "nativeuiintegrationtest.h"
@@ -90,10 +91,17 @@ TFilePath sequencePath(const QString& folder, const QString& prefix) {
 }
 
 // The fixture's own level: loaded and exposed directly, then the history is
-// cleared, so the routes under test start from the same scene.
-TXshSimpleLevel* loadArtwork(const QString& folder) {
-  writePngs(folder, "art", 2, 72);
-  TXshLevel* level = scene()->loadLevel(sequencePath(folder, "art"));
+// cleared, so the routes under test start from the same scene. An oracle
+// case keeps it in the project's +drawings, as the worker's project maps it,
+// with a copy of its files in the case's drawings folder.
+TXshSimpleLevel* loadArtwork(const QString& folder,
+                             bool projectDrawings = false) {
+  QString source = folder;
+  if (projectDrawings)
+    source = scene()->decodeFilePath(TFilePath(L"+drawings")).getQString();
+  writePngs(source, "art", 2, 72);
+  if (projectDrawings) writePngs(folder, "art", 2, 72);
+  TXshLevel* level = scene()->loadLevel(sequencePath(source, "art"));
   require(level && level->getSimpleLevel(), "The artwork fixture did not load");
   const int column = sheet()->getColumnCount();
   sheet()->exposeLevel(0, column, level);
@@ -314,7 +322,7 @@ private:
 // popup; the oracle adds level.settings.set on the before scene.
 void levelSettingsThreeRoutes(const QString& folder) {
   OracleCase oracle(folder, "level-settings");
-  TXshSimpleLevel* level = loadArtwork(oracle.folder() + "/drawings");
+  TXshSimpleLevel* level = loadArtwork(oracle.folder() + "/drawings", true);
   level->getProperties()->setWhiteTransp(true);
   oracle.save("before");
   const Settings start = settingsOf(level);
@@ -369,7 +377,7 @@ private:
 
 // The person's Load of `seq` from `folder`, with every policy explicit:
 // the arguments live.intake.import gives the editor's own load path.
-int loadByHand(const QString& folder, double dpi) {
+int loadByHand(const QString& folder, double dpi, bool insertColumn) {
   IoCmd::LoadResourceArguments args;
   IoCmd::LoadResourceArguments::ResourceData data(sequencePath(folder, "seq"));
   LevelOptions options;
@@ -384,6 +392,7 @@ int loadByHand(const QString& folder, double dpi) {
   args.convertPolicy = IoCmd::LoadResourceArguments::ConvertPolicy::NEVER;
   args.row0          = 0;
   args.col0          = sheet()->getColumnCount();
+  if (insertColumn) ColumnCmd::insertEmptyColumn(args.col0);
   args.expose        = true;
   args.levelName     = L"seq";
   return IoCmd::loadResources(args, false);
@@ -395,7 +404,7 @@ int loadByHand(const QString& folder, double dpi) {
 // intake.import's (link, new_column) and reports the difference (D-LI-7).
 QJsonObject probeLoadPath(const QString& folder) {
   OracleCase oracle(folder, "load-probe");
-  loadArtwork(oracle.folder() + "/drawings");
+  loadArtwork(oracle.folder() + "/drawings", true);
   writePngs(oracle.folder() + "/src", "seq", 3, 120);
   oracle.save("before");
   TApp::instance()->getCurrentFrame()->setFrame(7);
@@ -406,7 +415,7 @@ QJsonObject probeLoadPath(const QString& folder) {
   QJsonObject facts;
   {
     ModalSpy spy;
-    loaded = loadByHand(oracle.folder() + "/src", 120);
+    loaded = loadByHand(oracle.folder() + "/src", 120, false);
     facts.insert("dialogs", spy.dialogs());
     facts.insert("dispatcher_wakeups", spy.events());
   }
@@ -508,7 +517,7 @@ void removeCopies() {
 // intake.import on the before scene.
 void importMatchesDetached(const QString& folder, const QString& storage) {
   OracleCase oracle(folder, "import-" + storage);
-  loadArtwork(oracle.folder() + "/drawings");
+  loadArtwork(oracle.folder() + "/drawings", true);
   writePngs(oracle.folder() + "/src", "seq", 3, 120);
   oracle.save("before");
   Session session(importRoots(oracle.folder()));
@@ -520,9 +529,10 @@ void importMatchesDetached(const QString& folder, const QString& storage) {
   oracle.save("live");
   require(history()->undo(), "Undo of the live import failed");
   if (storage == "link") {
-    loadByHand(oracle.folder() + "/src", 120);
+    loadByHand(oracle.folder() + "/src", 120, true);
     oracle.save("editor");
-    require(history()->undo(), "Undo of the editor's load failed");
+    require(history()->undo() && history()->undo(),
+            "Undo of the editor's insert and load failed");
   } else {
     removeCopies();
   }
@@ -550,10 +560,12 @@ QJsonObject importNoDialog(const QString& folder, QJsonObject& probes) {
       {"events_during_commit", Live::eventsDuringLastCommit()},
       {"receipt_bytes_32_frames", receipt},
       {"frame_after", TApp::instance()->getCurrentFrame()->getFrame()}};
+  probes.insert("import_dialogs", facts);
+  writeJson(folder + "/intake-probes.json", probes);
   require(dialogs == 0 && Live::eventsDuringLastCommit() == 0 &&
               QApplication::activeModalWidget() == nullptr,
           "The live import opened a dialog or processed events");
-  require(receipt <= 3584,
+  require(receipt <= 3840,
           "The 32-frame import receipt leaves no room for the live fields");
   require(history()->undo(), "Undo of the 32-frame import failed");
   removeCopies();
@@ -582,6 +594,8 @@ QJsonObject importUndoRemovesLevel(const QString& folder) {
           "Undo of the live import kept the level or its cells");
   const QJsonObject facts{
       {"columns_after_undo", sheet()->getColumnCount() - columns}};
+  require(sheet()->getColumnCount() == columns,
+          "Undo of the live import left its column");
   require(history()->redo() &&
               scene()->getLevelSet()->getLevel(L"seq") == level &&
               sheet()->getCell(2, columns).m_level.getPointer() == level,

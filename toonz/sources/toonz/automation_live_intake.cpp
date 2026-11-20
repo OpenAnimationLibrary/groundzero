@@ -9,6 +9,7 @@
 #include "automation_live_core.h"
 #include "automation_live_history.h"
 #include "automation_intake.h"
+#include "columncommand.h"
 #include "iocommand.h"
 #include "levelsettingsundo.h"
 
@@ -559,6 +560,10 @@ QJsonObject intakeImport(SceneState& state, const QJsonObject& params) {
                     //   });
                     // (no rows or columns move: the column is appended) and
                     // its context_reset joins the result.
+                    // The editor's Insert Column first: the Load's own undo
+                    // only clears the cells of a column it did not insert
+                    // (P-LI-4), so Undo of this step removes the column.
+                    if (args.expose) ColumnCmd::insertEmptyColumn(column);
                     loaded = IoCmd::loadResources(args, false);
                   }));
   } catch (const Error& error) {

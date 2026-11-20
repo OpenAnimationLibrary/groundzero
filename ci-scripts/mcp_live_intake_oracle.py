@@ -33,7 +33,6 @@ from mcp_scene_access_cases import project_xml, scenes_xml
 from mcp_worker import Worker
 
 ORACLE_FOLDER = "intake-oracle"
-PROJECT = "IntakeOracle"
 TERMINAL = {"completed", "failed", "cancelled"}
 # Save metadata that differs between routes and says nothing about the scene: the writer's
 # name, the save history, cast identities and every file location.
@@ -76,7 +75,8 @@ def first_difference(left: Path, right: Path, context: int = 160) -> str:
 def make_project(case: Path) -> None:
     """Add the project files the worker needs around the fixture's scenes and drawings."""
     folders = {"drawings": "drawings", "scenes": "scenes", "extras": "extras", "outputs": "outputs"}
-    (case / f"{PROJECT}_otprj.xml").write_text(project_xml(folders), encoding="utf-8")
+    # A project is a folder holding <folder name>_otprj.xml.
+    (case / f"{case.name}_otprj.xml").write_text(project_xml(folders), encoding="utf-8")
     (case / "scenes" / "scenes.xml").write_text(scenes_xml(), encoding="utf-8")
 
 
@@ -104,10 +104,13 @@ def wait(worker: Worker, job: str) -> dict[str, Any]:
     raise OracleMismatch(f"Job {job} did not finish within 120 s")
 
 
-def import_editable(worker: Worker, scene: Path) -> str:
+def import_editable(worker: Worker, scene: Path, name: str) -> str:
     """Open a scene read-only, import it with every planned loss accepted, adopt it."""
     listing = call(worker, "project.list", {"limit": 64})
-    project = next(row["project_id"] for row in listing["projects"] if row["name"] == PROJECT)
+    projects = [row["project_id"] for row in listing["projects"] if row["name"] == name]
+    if not projects:
+        raise OracleMismatch(f"The worker lists no project {name}: {listing}")
+    project = projects[0]
     params = {"path": str(scene), "project_id": project, "operation_id": operation(worker)}
     source = call(worker, "scene.open_read_only", params)["document_id"]
     plan = call(worker, "scene.import_plan", {"document_id": source})
@@ -163,9 +166,9 @@ def detached_scene(executable: Path, case: Path, record: dict[str, Any], work: P
     workspace = work / "workspace"
     workspace.mkdir(parents=True)
     worker = Worker(executable, workspace, case, work / "worker.log")
-    target = work / "saved"
+    target = workspace / "saved"
     try:
-        document = import_editable(worker, case / "scenes" / "before.tnz")
+        document = import_editable(worker, case / "scenes" / "before.tnz", case.name)
         apply_tool(worker, document, record, case)
         revision = call(worker, "scene.summary", {"document_id": document})["revision"]
         call(
@@ -180,7 +183,8 @@ def detached_scene(executable: Path, case: Path, record: dict[str, Any], work: P
         )
     finally:
         worker.close()
-    scenes = sorted(target.rglob("*.tnz"))
+    # A package keeps the scene it was imported from under provenance/.
+    scenes = sorted(path for path in target.rglob("*.tnz") if "provenance" not in path.parts)
     if len(scenes) != 1:
         raise OracleMismatch(f"The detached save wrote {len(scenes)} scene files")
     return scenes[0]
