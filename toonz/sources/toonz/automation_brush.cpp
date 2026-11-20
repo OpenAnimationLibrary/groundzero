@@ -4,6 +4,7 @@
 #include "automation_drawing.h"
 #include "automation_drawing_common.h"
 #include "automation_drawing_digest.h"
+#include "automation_drawing_inspection.h"
 #include "automation_vector_regions.h"
 
 #include "tcolorstyles.h"
@@ -17,6 +18,7 @@
 #include "tools/artlayer.h"
 #include "tools/brushpaintmode.h"
 #include "tools/vectorbrushbuilder.h"
+#include "tools/vectorpaintclip.h"
 
 #include <QCryptographicHash>
 #include <QJsonDocument>
@@ -24,6 +26,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace GroundzeroAutomation {
 using namespace DrawingCommon;
@@ -50,7 +53,8 @@ QJsonObject vectorBrushSchema() {
       {"cap", choice({"butt", "round", "projecting"})},
       {"join", choice({"miter", "round", "bevel"})},
       {"miter_limit", range(0, 100)},
-      {"paint_mode", choice({"normal", "paint_fills", "paint_behind"})},
+      {"paint_mode", choice({"normal", "paint_fills", "paint_behind",
+                             "paint_inside", "paint_selection"})},
       {"draw_order", choice({"over_all", "under_all", "palette_order"})},
       {"auto_close", typed("boolean")},
       {"auto_fill", typed("boolean")},
@@ -58,7 +62,12 @@ QJsonObject vectorBrushSchema() {
       {"art_layer", choice({"off", "line_art", "colour_art"})},
       {"fitting", fittingSchema()},
       {"geometry_policy", choice({"native_pli_roundtrip"})}};
-  return strictObject(properties, properties.keys());
+  QStringList required = properties.keys();
+  // paint_selection names its mask: a vector.select handle of this drawing.
+  properties.insert(
+      "selection_id",
+      QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 128}});
+  return strictObject(properties, required);
 }
 
 QJsonObject toonzRasterBrushSchema() {
@@ -172,6 +181,34 @@ BrushEngine::VectorSettings vectorSettings(const QJsonObject& brush,
                 "A paint mode needs a brush with nonzero width on Line Art",
                 {{"reason", "paint_mode_needs_width"}});
   return settings;
+}
+
+// Paint Selection's mask: the area of the strokes a vector.select handle
+// names, as the Selection tool hands it to the Brush.
+QPainterPath selectionArea(Document& document, const QJsonObject& params,
+                           const TVectorImageP& image) {
+  const QJsonObject brush = params.value("brush").toObject();
+  const bool selection =
+      brush.value("paint_mode").toString() == "paint_selection";
+  if (brush.contains("selection_id") != selection)
+    throw Error("invalid_params",
+                "selection_id goes with paint_mode paint_selection, and only "
+                "with it",
+                {{"reason", "selection_id"}});
+  if (!selection) return {};
+  const std::vector<int> indices =
+      resolveSelection(document, brush.value("selection_id").toString(),
+                       requiredString(params, "level_id"),
+                       params.value("drawing_id").toObject());
+  ArtLayer::Filter filter(*image);
+  std::set<int> editable;
+  for (int index : indices)
+    if (filter.isEditable(index)) editable.insert(index);
+  const QPainterPath area = VectorPaintClip::selectedArea(image, editable);
+  if (area.isEmpty())
+    throw Error("unsupported_geometry", "The selection has no area to paint in",
+                {{"reason", "empty_selection_area"}});
+  return area;
 }
 
 const TStroke* strokeById(const TVectorImage& image, int id, int* index) {
@@ -417,6 +454,8 @@ StrokeRun runStroke(Context& context, Document& document,
   run.source = vectorFor(run.level, run.frame);
   run.vectorSettings =
       vectorSettings(brush, paletteFor(run.level), cameraDpi(document));
+  run.vectorSettings.selectionArea =
+      selectionArea(document, params, TVectorImageP(run.source));
   run.vector =
       runVectorStroke(context, run.level, run.frame, TVectorImageP(run.source),
                       gesture, run.vectorSettings, run.help, deadline);

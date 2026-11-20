@@ -634,3 +634,95 @@ def brush_stroke_inline_assistance(case: NativeAcceptance) -> None:
     for assistance, code in refusals:
         args = stroke_args(level, assistance=assistance)
         case.handler_failure("brush.stroke", case.write_params(document, args), code)
+
+
+def _filled_square(case: NativeAcceptance, document: str, level: str) -> int:
+    """A closed square from -5 to 5 filled with a new style; returns that style."""
+    corners = [(-5, -5), (0, -5), (5, -5), (5, 0), (5, 5), (0, 5), (-5, 5), (-5, 0), (-5, -5)]
+    points = [{"x": x, "y": y, "thickness": 0.5} for x, y in corners]
+    edit = {"action": "add", "style_id": 1, "closed": True, "points": points}
+    target = {"level_id": level, "drawing_id": DRAWING}
+    case.mutate(
+        "vector.edit",
+        document,
+        **target,
+        coordinate_space="drawing_native",
+        sharing="all_exposures",
+        edits=[edit],
+    )
+    style = case.mutate(
+        "palette.create_style",
+        document,
+        level_id=level,
+        name="Fill",
+        color={"r": 200, "g": 30, "b": 30, "a": 255},
+    )["style_id"]
+    case.mutate(
+        "vector.fill",
+        document,
+        **target,
+        coordinate_space="drawing_native",
+        sharing="all_exposures",
+        x=0,
+        y=0,
+        style_id=style,
+    )
+    return style
+
+
+def _across() -> list[dict[str, Any]]:
+    return [{"x": -2 + 1.2 * index, "y": 0.5, "t_ms": 5 * index} for index in range(11)]
+
+
+@acceptance_case
+def brush_stroke_paint_inside_and_selection(case: NativeAcceptance) -> None:
+    """Paint Inside clips to the region under the start; Paint Selection to a selection.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document = case.create("Constrained")
+    level = vector_level(case, document)
+    style = _filled_square(case, document, level)
+    brush = vector_brush(style_id=style, paint_mode="paint_inside")
+    inside = case.mutate(
+        "brush.stroke",
+        document,
+        **stroke_args(level, brush=brush, samples=_across(), pressure_input="none"),
+    )
+    added = inside["vector"]["strokes_added"]
+    case.assertEqual([stroke["kind"] for stroke in added], ["fill_shape"])
+    case.assertLessEqual(added[0]["bbox"]["x1"], 5.0001, "the paint left the region")
+    outside = [{"x": 20 + index, "y": 20, "t_ms": index} for index in range(5)]
+    args = stroke_args(level, brush=brush, samples=outside, pressure_input="none")
+    case.handler_failure("brush.stroke", case.write_params(document, args), "unsupported_geometry")
+    query = {"mode": "nearest_centerline", "x": 5, "y": 0, "max_distance": 1}
+    selected = case.success(
+        "vector.select",
+        {
+            "document_id": document,
+            "expected_revision": case.revisions[document],
+            "level_id": level,
+            "drawing_id": DRAWING,
+            "coordinate_space": "drawing_native",
+            "query": query,
+        },
+    )
+    selection = vector_brush(
+        style_id=style, paint_mode="paint_selection", selection_id=selected["selection_id"]
+    )
+    painted = case.mutate(
+        "brush.stroke",
+        document,
+        **stroke_args(level, brush=selection, samples=_across(), pressure_input="none"),
+    )
+    case.assertEqual(len(painted["vector"]["strokes_added"]), 1)
+    stale = stroke_args(level, brush=selection, samples=_across(), pressure_input="none")
+    case.handler_failure("brush.stroke", case.write_params(document, stale), "stale_selection")
+    missing = stroke_args(
+        level,
+        brush=vector_brush(style_id=style, paint_mode="paint_selection"),
+        samples=_across(),
+        pressure_input="none",
+    )
+    case.handler_failure("brush.stroke", case.write_params(document, missing), "invalid_params")
