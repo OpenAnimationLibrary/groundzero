@@ -17,17 +17,8 @@
 #include <tools/cursors.h>
 
 #include <tools/inputmanager.h>
-#include <tools/fluidwidth.h>
 #include <tools/brushpaintmode.h>
-#include <tools/modifiers/modifierline.h>
-#include <tools/modifiers/modifiertangents.h>
-#include <tools/modifiers/modifierassistants.h>
-#include <tools/modifiers/modifiersegmentation.h>
-#include <tools/modifiers/modifiersimplify.h>
-#include <tools/modifiers/modifiersmooth.h>
-#ifndef NDEBUG
-#include <tools/modifiers/modifiertest.h>
-#endif
+#include <tools/vectorbrushbuilder.h>
 
 #include <QCoreApplication>
 #include <QRadialGradient>
@@ -49,7 +40,8 @@ class BluredBrush;
 //    Brush Tool declaration
 //************************************************************************
 
-class ToonzVectorBrushTool final : public TTool, public TInputHandler {
+class ToonzVectorBrushTool final : public TTool,
+                                   public VectorBrush::GestureOwner {
   Q_DECLARE_TR_FUNCTIONS(ToonzVectorBrushTool)
 
 public:
@@ -73,14 +65,12 @@ public:
   void mouseMove(const TPointD &pos, const TMouseEvent &e) override;
   bool keyDown(QKeyEvent *event) override;
 
-  void inputMouseMove(const TPointD &position,
-                      const TInputState &state) override;
-  void inputSetBusy(bool busy) override;
-  void inputPaintTracks(const TTrackList &tracks) override;
-  void inputInvalidateRect(const TRectD &bounds) override {
-    invalidate(bounds);
-  }
-  TTool *inputGetTool() override { return this; };
+  VectorBrush::PointSettings gestureSettings() const override;
+  void gestureBusy(bool busy) override;
+  void gesturePainted(const TRectD& changed, const TPointD& position) override;
+  void gestureHover(const TPointD& position, const TInputState& state) override;
+  void gestureInvalidate(const TRectD& bounds) override { invalidate(bounds); }
+  TTool* gestureTool() override { return this; }
 
   void draw() override;
 
@@ -175,27 +165,9 @@ protected:
     return m_autoClose.getValue() && !m_bypassAutoClose;
   }
 
-  // Fluid Width: speed sensitive thickness. m_fluidActive is decided when a
-  // stroke is about to start (see updateModifiers); the filters keep the speed
-  // history of each track of the stroke being drawn, in step with m_tracks.
-  FluidWidth::Params m_fluidParams;
-  bool m_fluidActive = false;
-  std::vector<FluidWidth::Filter> m_fluidFilters;
+  // The gesture being drawn: input modifiers, stroke generators and fit.
+  VectorBrush::Gesture m_gesture;
 
-  TInputManager m_inputmanager;
-  TSmartPointerT<TModifierLine> m_modifierLine;
-  TSmartPointerT<TModifierTangents> m_modifierTangents;
-  TSmartPointerT<TModifierAssistants> m_modifierAssistants;
-  TSmartPointerT<TModifierSegmentation> m_modifierSegmentation;
-  TSmartPointerT<TModifierSegmentation> m_modifierSmoothSegmentation;
-  TSmartPointerT<TModifierSmooth> m_modifierSmooth[3];
-  TSmartPointerT<TModifierSimplify> m_modifierSimplify;
-#ifndef NDEBUG
-  TSmartPointerT<TModifierTest> m_modifierTest;
-#endif
-  TInputModifier::List m_modifierReplicate;
-
-  TrackList m_tracks;
   TrackList m_rangeTracks;
   StrokeList m_firstStrokes;
   TFrameId m_firstFrameId, m_veryFirstFrameId;

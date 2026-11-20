@@ -237,20 +237,6 @@ bool addStrokeToImage(TTool::Application *application, const TVectorImageP &vi,
   return int(vi->getStrokeCount()) > before;
 }
 
-//=========================================================================================================
-
-double computeThickness(double pressure, const TDoublePairProperty &property,
-                        bool enablePressure, bool isPath ) {
-  // Colour Art strokes, like motion paths, have no thickness
-  if (isPath || ArtLayer::target() == ArtLayer::TARGET_COLOUR_ART) return 0.0;
-  if (!enablePressure) return property.getValue().second * 0.5;
-  double t      = pressure * pressure * pressure;
-  double thick0 = property.getValue().first;
-  double thick1 = property.getValue().second;
-  if (thick1 < 0.0001) thick0 = thick1 = 0.0;
-  return (thick0 + (thick1 - thick0) * t) * 0.5;  
-}
-
 }  // namespace
 
 //===================================================================
@@ -281,6 +267,7 @@ ToonzVectorBrushTool::ToonzVectorBrushTool(std::string name, int targetType)
     , m_autoClose("Auto Close", false)
     , m_autoGroup("Auto Group", false)
     , m_autoFill("Auto Fill", false)
+    , m_gesture(*this, TToolTimer::ticks())
     , m_styleId()
     , m_minThick()
     , m_maxThick()
@@ -377,22 +364,6 @@ ToonzVectorBrushTool::ToonzVectorBrushTool(std::string name, int targetType)
   m_autoClose.setId("AutoClose");
   m_autoGroup.setId("AutoGroup");
   m_autoFill.setId("Autofill");
-
-  m_inputmanager.setHandler(this);
-  m_modifierLine               = new TModifierLine();
-  m_modifierTangents           = new TModifierTangents();
-  m_modifierAssistants         = new TModifierAssistants();
-  m_modifierSegmentation       = new TModifierSegmentation();
-  m_modifierSmoothSegmentation = new TModifierSegmentation(TPointD(1, 1), 3);
-  for(int i = 0; i < 3; ++i)
-    m_modifierSmooth[i]        = new TModifierSmooth();
-  m_modifierSimplify           = new TModifierSimplify();
-#ifndef NDEBUG
-  m_modifierTest = new TModifierTest();
-#endif
-
-  m_inputmanager.addModifier(
-      TInputModifierP(m_modifierAssistants.getPointer()));
 }
 
 //-------------------------------------------------------------------------------------------------------
@@ -495,9 +466,9 @@ void ToonzVectorBrushTool::onActivate() {
 
 void ToonzVectorBrushTool::onImageChanged() {
   if (m_active) m_skipStrokeUntilDown = true;
-  m_inputmanager.reset();
+  m_gesture.manager().reset();
   m_active = false;
-  m_tracks.clear();
+  m_gesture.tracks().clear();
 }
 
 //-----------------------------------------------------------------------------
@@ -508,16 +479,15 @@ void ToonzVectorBrushTool::onDeactivate() {
    * ---*/
 
   // End current stroke.
-  m_inputmanager.finishTracks();
+  m_gesture.manager().finishTracks();
   resetFrameRange();
   m_skipStrokeUntilDown = false;
 }
 
 //--------------------------------------------------------------------------------------------------
 
-void ToonzVectorBrushTool::inputMouseMove(
-  const TPointD &position, const TInputState &state )
-{
+void ToonzVectorBrushTool::gestureHover(const TPointD& position,
+                                        const TInputState& state) {
   struct Locals {
     ToonzVectorBrushTool *m_this;
 
@@ -600,7 +570,7 @@ void ToonzVectorBrushTool::copyStrokes(StrokeList &dst, const StrokeList &src) {
 
 //--------------------------------------------------------------------------------------------------
 
-void ToonzVectorBrushTool::inputSetBusy(bool busy) {
+void ToonzVectorBrushTool::gestureBusy(bool busy) {
   PaintWarningScope warningScope;
   if (m_active == busy) return;
   
@@ -609,8 +579,8 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
     // begin painting //////////////////////////
     
     m_styleId = 0;
-    m_bypassAutoClose = m_inputmanager.state.isKeyPressed(TKey::shift);
-    m_tracks.clear();
+    m_bypassAutoClose = m_gesture.manager().state.isKeyPressed(TKey::shift);
+    m_gesture.tracks().clear();
     m_trailSelection      = TrailCycle::Selection();
     m_trailCanStamp       = false;
     m_trailGesturePalette = TPaletteP();
@@ -684,7 +654,7 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
   struct Cleanup {
     ToonzVectorBrushTool &owner;
     inline ~Cleanup() {
-      owner.m_tracks.clear();
+      owner.m_gesture.tracks().clear();
       owner.m_trailSelection      = TrailCycle::Selection();
       owner.m_trailCanStamp       = false;
       owner.m_trailGesturePalette = TPaletteP();
@@ -692,20 +662,17 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
     }
   } cleanup = {*this};
 
-  // remove empty tracks
-  for(TrackList::iterator i = m_tracks.begin(); i != m_tracks.end(); )
-    if (i->isEmpty()) i = m_tracks.erase(i); else ++i;
-  
-  if (m_tracks.empty())
-    return;
-  
+  m_gesture.removeEmptyTracks();
+  TrackList& tracks = m_gesture.tracks();
+  if (tracks.empty()) return;
+
   // make motion path (if need)
     
   if (m_isPath) {
     double error = 20.0 * m_pixelSize;
 
-    m_tracks.resize(1);
-    TStroke *stroke = m_tracks.front().makeStroke(error);
+    tracks.resize(1);
+    TStroke* stroke = tracks.front().makeStroke(error);
 
     TVectorImageP vi = getImage(true);
     if (!vi) return;
@@ -740,65 +707,23 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
   if (!vi) return;
   QMutexLocker lock(vi->getMutex());
   TTool::Application *app = TTool::getApplication();
-  
+
   // prepare strokes
-    
-  StrokeList strokes;
-  strokes.reserve(m_tracks.size());
-  for(TrackList::iterator i = m_tracks.begin(); i != m_tracks.end(); ++i) {
-    StrokeGenerator &track = *i;
-    
-    track.filterPoints();
-    double error = 30.0/(1 + 0.5 * m_accuracy.getValue())*m_pixelSize;
-    TStroke *stroke = track.makeStroke(error);
-    bool isClickStamp = false;
 
-    // Promote only newly drawn point-like Trails, not ordinary brush dots,
-    // motion paths, Frame Range endpoints, or any nonzero-length drag.
-    if (m_trailCanStamp && !m_frameRange.getIndex() &&
-        stroke->getLength() == 0.0) {
-      std::vector<TThickPoint> points;
-      stroke->getControlPoints(points);
-      std::array<TThickPoint, 5> carrier;
-      if (TrailStamp::makeClickCarrier(points, carrier)) {
-        stroke->reshape(carrier.data(), int(carrier.size()));
-        // Snap can flag a stationary click as self-snapped. The carrier must
-        // remain open; closing it would remove its directional extent.
-        track.setLoop(false);
-        isClickStamp = true;
-      }
-    }
-
-    stroke->setStyle(m_styleId);
-    ArtLayer::applyTarget(*stroke);
-
-    TStroke::OutlineOptions &options = stroke->outlineOptions();
-    options.m_capStyle   = m_capStyle.getIndex();
-    options.m_joinStyle  = m_joinStyle.getIndex();
-    options.m_miterUpper = m_miterJoinLimit.getValue();
-    if (m_trailSelection.active) {
-      options.m_patternFrameOffset = m_trailSelection.offset;
-      options.m_patternFrameStep   = m_trailSelection.step;
-    }
-
-    if ( stroke->getControlPointCount() == 3
-      && stroke->getControlPoint(0) != stroke->getControlPoint(2) )
-                                        // gli stroke con solo 1 chunk vengono
-                                        // fatti dal tape tool...e devono venir
-                                        // riconosciuti come speciali di
-                                        // autoclose proprio dal fatto che
-                                        // hanno 1 solo chunk.
-      stroke->insertControlPoints(0.5);
-
-    // Keep the single-click carrier open even when Auto Close is enabled.
-    if (!isClickStamp) {
-      if ((!m_frameRange.getIndex() || autoCloseEnabled()) && track.getLoop())
-        stroke->setSelfLoop(true);
-      if (autoCloseEnabled()) closeOpenStroke(stroke);
-    }
-
-    strokes.push_back(stroke);
-  }
+  VectorBrush::FitOptions fit;
+  fit.accuracy        = m_accuracy.getValue();
+  fit.styleId         = m_styleId;
+  fit.artTarget       = ArtLayer::target();
+  fit.capStyle        = m_capStyle.getIndex();
+  fit.joinStyle       = m_joinStyle.getIndex();
+  fit.miterLimit      = m_miterJoinLimit.getValue();
+  fit.trailClickStamp = m_trailCanStamp && !m_frameRange.getIndex();
+  fit.trailActive     = m_trailSelection.active;
+  fit.trailOffset     = m_trailSelection.offset;
+  fit.trailStep       = m_trailSelection.step;
+  fit.loopWhenSnapped = !m_frameRange.getIndex() || autoCloseEnabled();
+  fit.autoClose       = autoCloseEnabled();
+  StrokeList strokes  = m_gesture.makeStrokes(fit);
 
   // add stroke to image
   
@@ -808,8 +733,8 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
       // remember strokes for first srame
       copyStrokes(m_firstStrokes, strokes);
       m_firstFrameId = getFrameId();
-      m_rangeTracks  = m_tracks;
-      
+      m_rangeTracks  = tracks;
+
       if (app) {
         m_col        = app->getCurrentColumn()->getColumnIndex();
         m_firstFrame = app->getCurrentFrame()->getFrame();
@@ -825,7 +750,7 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
       // painted of first frame again, so
       // just replace the remembered strokes for first frame
       copyStrokes(m_firstStrokes, strokes);
-      m_rangeTracks = m_tracks;
+      m_rangeTracks = tracks;
     } else {
       // paint frame range strokes
       TFrameId currentId = getFrameId();
@@ -849,8 +774,8 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
                               currentPaintMode());
         TUndoManager::manager()->endBlock();
       }
-      
-      if (m_inputmanager.state.isKeyPressed(TInputState::Key::control)) {
+
+      if (m_gesture.manager().state.isKeyPressed(TInputState::Key::control)) {
         if (app && m_firstFrameId > currentId) {
           if (app->getCurrentFrame()->isEditingScene()) {
             app->getCurrentColumn()->setColumnIndex(curCol);
@@ -862,7 +787,7 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
         
         resetFrameRange();
         copyStrokes(m_firstStrokes, strokes);
-        m_rangeTracks     = m_tracks;
+        m_rangeTracks     = tracks;
         m_firstFrameId    = currentId;
         m_firstFrameRange = false;
       } else {
@@ -927,62 +852,35 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
 
 //--------------------------------------------------------------------------------------------------
 
-void ToonzVectorBrushTool::inputPaintTracks(const TTrackList &tracks) {
-  if (tracks.empty()) return;
-  if (m_inputmanager.state.isKeyPressed(TKey::shift)) m_bypassAutoClose = true;
+VectorBrush::PointSettings ToonzVectorBrushTool::gestureSettings() const {
+  VectorBrush::PointSettings settings;
+  settings.minSize     = m_thickness.getValue().first;
+  settings.maxSize     = m_thickness.getValue().second;
+  settings.pressure    = m_pressure.getValue();
+  settings.artTarget   = ArtLayer::target();
+  settings.motionPath  = m_isPath;
+  settings.selfSnapped = m_snappedSelf;
+  return settings;
+}
 
-  TRectD invalidateRect;
+//--------------------------------------------------------------------------------------------------
 
-  size_t count = m_isPath ? 1 : tracks.size();
-  // Fluid Width: the speed history is kept per track, point by point, in step
-  // with the stroke generators (a new stroke starts with empty m_tracks).
-  const bool fluid = m_fluidActive && !m_isPath;
-  if (m_tracks.empty()) m_fluidFilters.clear();
-  m_tracks.resize(count);
-  if (fluid) m_fluidFilters.resize(count);
-  const double fluidUnit = m_pixelSize > 1e-9 ? m_pixelSize : 1.0;
-  for(size_t i = 0; i < count; ++i) {
-    const TTrack &track = *tracks[i];
-    StrokeGenerator &gen = m_tracks[i];
-    
-    while(track.pointsRemoved) {
-      gen.pop();
-      if (fluid) m_fluidFilters[i].pop();
-      --track.pointsRemoved;
-    }
-    
-    while(track.pointsAdded) {
-      const TTrackPoint &p = track.current();
-      double t = computeThickness(p.pressure, m_thickness, m_pressure.getValue(), m_isPath);
-      // thinner where the pen moves fast; speed is measured in screen pixels
-      if (fluid)
-        t *=
-            m_fluidFilters[i].push(p.time, p.length / fluidUnit, m_fluidParams);
-      gen.add(TThickPoint(p.position, t * Stage::inch / m_cameraDpi), 0);
-      --track.pointsAdded;
-    }
-    
-    bool loop = m_snappedSelf
-            && track.fixedFinished()
-            && !track.empty()
-            && areAlmostEqual(track.front().position, track.back().position);
-    gen.setLoop(loop);
-    
-    invalidateRect += gen.getLastModifiedRegion();
-    if (!i) {
-      TPointD halfThick(m_maxThick * 0.5, m_maxThick * 0.5);
-      invalidateRect += TRectD(m_brushPos - halfThick, m_brushPos + halfThick);
-      m_brushPos = m_mousePos = track.current().position;
-      invalidateRect += TRectD(m_brushPos - halfThick, m_brushPos + halfThick);
-    }
-  }
-  
-  if (!invalidateRect.isEmpty()) {
-    if (m_isPath) {
-      if (getViewer()) getViewer()->GLInvalidateRect(invalidateRect);
-    } else {
-      invalidate(invalidateRect.enlarge(10));
-    }
+void ToonzVectorBrushTool::gesturePainted(const TRectD& changed,
+                                          const TPointD& position) {
+  if (m_gesture.manager().state.isKeyPressed(TKey::shift))
+    m_bypassAutoClose = true;
+
+  TRectD invalidateRect = changed;
+  TPointD halfThick(m_maxThick * 0.5, m_maxThick * 0.5);
+  invalidateRect += TRectD(m_brushPos - halfThick, m_brushPos + halfThick);
+  m_brushPos = m_mousePos = position;
+  invalidateRect += TRectD(m_brushPos - halfThick, m_brushPos + halfThick);
+
+  if (invalidateRect.isEmpty()) return;
+  if (m_isPath) {
+    if (getViewer()) getViewer()->GLInvalidateRect(invalidateRect);
+  } else {
+    invalidate(invalidateRect.enlarge(10));
   }
 }
 
@@ -991,35 +889,17 @@ void ToonzVectorBrushTool::inputPaintTracks(const TTrackList &tracks) {
 void ToonzVectorBrushTool::updateModifiers() {
   m_pixelSize = getPixelSize();
   m_cameraDpi = getApplication()->getCurrentScene()->getScene()->getCurrentCamera()->getDpi().x;
-  int smoothRadius = (int)round(m_smooth.getValue());
-  m_modifierAssistants->magnetism = m_assistants.getValue() ? 1 : 0;
-  m_fluidParams                   = FluidWidth::Params(m_fluidWidth.getValue());
-  m_fluidActive                   = m_fluidWidth.getValue() > 0;
-  m_modifierSegmentation->setStep(TPointD(m_pixelSize, m_pixelSize));
-  m_modifierSmoothSegmentation->setStep(TPointD(2*m_pixelSize, 2*m_pixelSize));
-  m_modifierSimplify->step = 2*m_pixelSize;
-  m_inputmanager.drawPreview = false;
 
-  m_modifierReplicate.clear();
-  if (m_assistants.getValue())
-    TReplicator::scanReplicators(this, nullptr, &m_modifierReplicate, false, true, false, false, nullptr);
-  
-  m_inputmanager.clearModifiers();
-  m_inputmanager.addModifier(TInputModifierP(m_modifierTangents.getPointer()));
-  if (smoothRadius > 0) {
-    m_inputmanager.addModifier(TInputModifierP(m_modifierSmoothSegmentation.getPointer()));
-    for(int i = 0; i < 3; ++i) {
-      m_modifierSmooth[i]->radius = smoothRadius;
-      m_inputmanager.addModifier(TInputModifierP(m_modifierSmooth[i].getPointer()));
-    }
-  }
-  m_inputmanager.addModifier(TInputModifierP(m_modifierAssistants.getPointer()));
-#ifndef NDEBUG
-  m_inputmanager.addModifier(TInputModifierP(m_modifierTest.getPointer()));
-#endif
-  m_inputmanager.addModifiers(m_modifierReplicate);
-  m_inputmanager.addModifier(TInputModifierP(m_modifierSegmentation.getPointer()));
-  m_inputmanager.addModifier(TInputModifierP(m_modifierSimplify.getPointer()));
+  VectorBrush::GestureSetup setup;
+  setup.pixelSize    = m_pixelSize;
+  setup.cameraDpi    = m_cameraDpi;
+  setup.smoothRadius = (int)round(m_smooth.getValue());
+  setup.assistants   = m_assistants.getValue();
+  setup.fluidWidth   = m_fluidWidth.getValue();
+  if (setup.assistants)
+    TReplicator::scanReplicators(this, nullptr, &setup.replicators, false, true,
+                                 false, false, nullptr);
+  m_gesture.setup(setup);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -1079,24 +959,16 @@ void ToonzVectorBrushTool::handleMouseEvent(MouseEventType type,
 
   if (shift && !m_autoClose.getValue() && type == ME_DOWN &&
       e.button() == Qt::LeftButton && !m_active) {
-    m_modifierAssistants->magnetism = 0;
-    // A straight line has only its two end points, so it keeps one width.
-    m_fluidActive = false;
-    m_inputmanager.clearModifiers();
-    m_inputmanager.addModifier(TInputModifierP(m_modifierLine.getPointer()));
-    m_inputmanager.addModifier(TInputModifierP(m_modifierAssistants.getPointer()));
-    m_inputmanager.addModifiers(m_modifierReplicate);
-    m_inputmanager.addModifier(TInputModifierP(m_modifierSegmentation.getPointer()));
-    m_inputmanager.addModifier(TInputModifierP(m_modifierSimplify.getPointer()));
-    m_inputmanager.drawPreview = true;
+    m_gesture.useStraightLine();
   }
+  TInputManager& inputmanager = m_gesture.manager();
 
-  if (alt != m_inputmanager.state.isKeyPressed(TKey::alt))
-    m_inputmanager.keyEvent(alt, TKey::alt, t, nullptr);
-  if (shift != m_inputmanager.state.isKeyPressed(TKey::shift))
-    m_inputmanager.keyEvent(shift, TKey::shift, t, nullptr);
-  if (control != m_inputmanager.state.isKeyPressed(TKey::control))
-    m_inputmanager.keyEvent(control, TKey::control, t, nullptr);
+  if (alt != inputmanager.state.isKeyPressed(TKey::alt))
+    inputmanager.keyEvent(alt, TKey::alt, t, nullptr);
+  if (shift != inputmanager.state.isKeyPressed(TKey::shift))
+    inputmanager.keyEvent(shift, TKey::shift, t, nullptr);
+  if (control != inputmanager.state.isKeyPressed(TKey::control))
+    inputmanager.keyEvent(control, TKey::control, t, nullptr);
 
   if (m_skipStrokeUntilDown) {
     if (type == ME_DOWN)
@@ -1118,7 +990,7 @@ void ToonzVectorBrushTool::handleMouseEvent(MouseEventType type,
   if (type == ME_MOVE) {
     qApp->processEvents(QEventLoop::ExcludeUserInputEvents);
     THoverList hovers(1, snappedPos);
-    m_inputmanager.hoverEvent(hovers);
+    inputmanager.hoverEvent(hovers);
   } else
   if (pickerMode) {
     if (type == ME_DOWN) getViewer()->doPickGuideStroke(pos);
@@ -1127,9 +999,9 @@ void ToonzVectorBrushTool::handleMouseEvent(MouseEventType type,
     bool   hasPressure = e.isTablet();
     double pressure    = hasPressure ? e.m_pressure : 1.0;
     bool   final       = type == ME_UP;
-    m_inputmanager.trackEvent(
-      deviceId, 0, snappedPos, pressure, TPointD(), hasPressure, false, final, t);
-    m_inputmanager.processTracks();
+    inputmanager.trackEvent(deviceId, 0, snappedPos, pressure, TPointD(),
+                            hasPressure, false, final, t);
+    inputmanager.processTracks();
   }
 }
 
@@ -1405,8 +1277,9 @@ void ToonzVectorBrushTool::snap(const TPointD &pos, bool snapEnabled, bool withS
       }
     
       // finally snap to first point of track (self snap)
-      if (withSelfSnap && !m_tracks.empty() && !m_tracks.front().isEmpty()) {
-        TPointD p = m_tracks.front().getFirstPoint();
+      TrackList& tracks = m_gesture.tracks();
+      if (withSelfSnap && !tracks.empty() && !tracks.front().isEmpty()) {
+        TPointD p = tracks.front().getFirstPoint();
         double d2 = tdistance2(pos, p);
         if (d2 < minDistance2) {
           m_snappedSelf = true;
@@ -1443,7 +1316,8 @@ void ToonzVectorBrushTool::snap(const TPointD &pos, bool snapEnabled, bool withS
 
 void ToonzVectorBrushTool::draw() {
   m_pixelSize = getPixelSize();
-  m_inputmanager.draw();
+  m_gesture.setPixelSize(m_pixelSize);
+  m_gesture.manager().draw();
 
   for (TrackList::iterator i = m_rangeTracks.begin(); i != m_rangeTracks.end();
        ++i) {
@@ -1465,7 +1339,8 @@ void ToonzVectorBrushTool::draw() {
 
   // draw track
   tglColor(m_currentColor);
-  for(TrackList::iterator i = m_tracks.begin(); i != m_tracks.end(); ++i)
+  TrackList& tracks = m_gesture.tracks();
+  for (TrackList::iterator i = tracks.begin(); i != tracks.end(); ++i)
     i->drawAllFragments();
   
   // draw snapping

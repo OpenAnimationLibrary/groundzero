@@ -11,8 +11,23 @@
 #include "tfilepath.h"
 #include "tvectorimage.h"
 #include "tools/brushpaintmode.h"
+#include "tools/artlayer.h"
+#include "tools/fluidwidth.h"
+#include "tools/inputmanager.h"
+#include "tools/modifiers/modifierline.h"
+#include "tools/modifiers/modifiertangents.h"
+#include "tools/modifiers/modifierassistants.h"
+#include "tools/modifiers/modifiersegmentation.h"
+#include "tools/modifiers/modifiersimplify.h"
+#include "tools/modifiers/modifiersmooth.h"
+#ifndef NDEBUG
+#include "tools/modifiers/modifiertest.h"
+#endif
+#include "toonz/strokegenerator.h"
 
 #include <QString>
+
+#include <vector>
 
 #undef DVAPI
 #undef DVVAR
@@ -26,6 +41,7 @@
 
 class QPainterPath;
 class TStroke;
+class TTool;
 class TUndo;
 class TXshSimpleLevel;
 
@@ -81,6 +97,124 @@ DVAPI void closeOpenStroke(TStroke* stroke);
 //! it can.
 DVAPI QString paintShapeProblem(const TVectorImageP& image,
                                 const TStroke& stroke);
+
+//-----------------------------------------------------------------------------
+
+//! What turns a point of a gesture into a point of a stroke. The gesture asks
+//! its owner for it at every point, as the tool read its options at every
+//! point.
+struct PointSettings {
+  double minSize = 1, maxSize = 5;    //!< the Size option, in camera pixels
+  bool pressure              = true;  //!< the Pressure option
+  ArtLayer::Target artTarget = ArtLayer::TARGET_OFF;
+  bool motionPath  = false;  //!< a motion path is drawn: one track, no width
+  bool selfSnapped = false;  //!< the pointer is snapped to the first point
+};
+
+//! Whoever a gesture belongs to: the editor's Brush, or a caller without an
+//! editor.
+class GestureOwner {
+public:
+  virtual ~GestureOwner() {}
+  virtual PointSettings gestureSettings() const = 0;
+  //! Painting begins (true) or all tracks are finished (false).
+  virtual void gestureBusy(bool busy) = 0;
+  //! Points were added: \b changed is what the stroke generators changed,
+  //! \b position the last point of the first track.
+  virtual void gesturePainted(const TRectD& changed,
+                              const TPointD& position) = 0;
+  virtual void gestureHover(const TPointD& position, const TInputState& state) {
+  }
+  virtual void gestureInvalidate(const TRectD& bounds) {}
+  //! The tool the assistants and replicators are looked up through.
+  virtual TTool* gestureTool() { return nullptr; }
+};
+
+//! What the tool read from the viewer, the scene and its options when a
+//! stroke was about to start.
+struct GestureSetup {
+  double pixelSize = 1;     //!< length of a viewer pixel in drawing units
+  double cameraDpi = 1;     //!< of the scene camera: sizes are in its pixels
+  int smoothRadius = 0;     //!< the rounded Smooth option
+  bool assistants  = true;  //!< the Assistants option
+  int fluidWidth   = 0;     //!< the Fluid Width option
+  TInputModifier::List replicators;  //!< of the scene, when assistants is on
+};
+
+//! What the tool read when it turned the tracks of a gesture into strokes.
+struct FitOptions {
+  double accuracy            = 20;  //!< the Accuracy option
+  int styleId                = 1;
+  ArtLayer::Target artTarget = ArtLayer::TARGET_OFF;
+  int capStyle = 1, joinStyle = 1, miterLimit = 4;
+  //! A stroke without length becomes the carrier of one Trail stamp.
+  bool trailClickStamp = false;
+  bool trailActive     = false;  //!< set the Trail pattern offset and step
+  int trailOffset = 0, trailStep = 0;
+  bool loopWhenSnapped = true;   //!< a self-snapped track makes a closed stroke
+  bool autoClose       = false;  //!< the Auto Close option, unless bypassed
+};
+
+//! A pointer gesture of the vector Brush: the input modifiers the points go
+//! through, the stroke generators they feed and the fit that makes strokes of
+//! them. Events are given to manager() with their time in timer ticks.
+class DVAPI Gesture final : public TInputHandler {
+public:
+  //! \b firstTicks is the time before the first event.
+  Gesture(GestureOwner& owner, TTimerTicks firstTicks);
+
+  TInputManager& manager() { return m_manager; }
+  const TInputManager& manager() const { return m_manager; }
+
+  //! Builds the modifier chain of a freehand stroke.
+  void setup(const GestureSetup& setup);
+  //! Replaces the chain by the one of a straight line (Shift at the press).
+  void useStraightLine();
+
+  //! The viewer pixel size the fit and Fluid Width use. setup() sets it; the
+  //! tool also follows the viewer whenever it draws.
+  void setPixelSize(double pixelSize) { m_pixelSize = pixelSize; }
+  double pixelSize() const { return m_pixelSize; }
+  double cameraDpi() const { return m_cameraDpi; }
+
+  //! The stroke generator of each track of the gesture.
+  std::vector<StrokeGenerator>& tracks() { return m_tracks; }
+  void removeEmptyTracks();
+  //! Fits a stroke to each track. The strokes are the caller's.
+  std::vector<TStroke*> makeStrokes(const FitOptions& options);
+
+  void inputMouseMove(const TPointD& position,
+                      const TInputState& state) override;
+  void inputSetBusy(bool busy) override;
+  void inputPaintTracks(const TTrackList& tracks) override;
+  void inputInvalidateRect(const TRectD& bounds) override;
+  TTool* inputGetTool() override;
+
+private:
+  GestureOwner& m_owner;
+  TInputManager m_manager;
+  TSmartPointerT<TModifierLine> m_modifierLine;
+  TSmartPointerT<TModifierTangents> m_modifierTangents;
+  TSmartPointerT<TModifierAssistants> m_modifierAssistants;
+  TSmartPointerT<TModifierSegmentation> m_modifierSegmentation;
+  TSmartPointerT<TModifierSegmentation> m_modifierSmoothSegmentation;
+  TSmartPointerT<TModifierSmooth> m_modifierSmooth[3];
+  TSmartPointerT<TModifierSimplify> m_modifierSimplify;
+#ifndef NDEBUG
+  TSmartPointerT<TModifierTest> m_modifierTest;
+#endif
+  TInputModifier::List m_modifierReplicate;
+
+  // Fluid Width: speed sensitive thickness. The filters keep the speed
+  // history of each track, in step with m_tracks.
+  FluidWidth::Params m_fluidParams;
+  bool m_fluidActive = false;
+  std::vector<FluidWidth::Filter> m_fluidFilters;
+
+  std::vector<StrokeGenerator> m_tracks;
+  double m_pixelSize = 0;
+  double m_cameraDpi = 0;
+};
 
 }  // namespace VectorBrush
 

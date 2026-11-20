@@ -5,6 +5,7 @@
 #include "tools/toolhandle.h"
 #include "tools/artlayer.h"
 #include "tools/vectorpaintclip.h"
+#include "trailstamp.h"
 
 #include "toonzqt/imageutils.h"
 #include "toonzqt/tselectionhandle.h"
@@ -13,6 +14,7 @@
 #include "toonz/txsheethandle.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/contouroutline.h"
+#include "toonz/stage2.h"
 
 #include "tundo.h"
 #include "tstroke.h"
@@ -27,6 +29,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -846,4 +849,217 @@ void VectorBrush::insertStroke(const TVectorImageP& vi, TStroke* stroke,
   strokes.clear();
 
   sink.imageChanged(id, sl);
+}
+
+//=============================================================================
+//
+// Gesture
+//
+//-----------------------------------------------------------------------------
+
+namespace {
+
+double computeThickness(double pressure,
+                        const VectorBrush::PointSettings& settings) {
+  // Colour Art strokes, like motion paths, have no thickness
+  if (settings.motionPath || settings.artTarget == ArtLayer::TARGET_COLOUR_ART)
+    return 0.0;
+  if (!settings.pressure) return settings.maxSize * 0.5;
+  double t      = pressure * pressure * pressure;
+  double thick0 = settings.minSize;
+  double thick1 = settings.maxSize;
+  if (thick1 < 0.0001) thick0 = thick1 = 0.0;
+  return (thick0 + (thick1 - thick0) * t) * 0.5;
+}
+
+}  // namespace
+
+VectorBrush::Gesture::Gesture(GestureOwner& owner, TTimerTicks firstTicks)
+    : m_owner(owner), m_manager(firstTicks) {
+  m_manager.setHandler(this);
+  m_modifierLine               = new TModifierLine();
+  m_modifierTangents           = new TModifierTangents();
+  m_modifierAssistants         = new TModifierAssistants();
+  m_modifierSegmentation       = new TModifierSegmentation();
+  m_modifierSmoothSegmentation = new TModifierSegmentation(TPointD(1, 1), 3);
+  for (int i = 0; i < 3; ++i) m_modifierSmooth[i] = new TModifierSmooth();
+  m_modifierSimplify = new TModifierSimplify();
+#ifndef NDEBUG
+  m_modifierTest = new TModifierTest();
+#endif
+
+  m_manager.addModifier(TInputModifierP(m_modifierAssistants.getPointer()));
+}
+
+void VectorBrush::Gesture::setup(const GestureSetup& setup) {
+  m_pixelSize                     = setup.pixelSize;
+  m_cameraDpi                     = setup.cameraDpi;
+  const int smoothRadius          = setup.smoothRadius;
+  m_modifierAssistants->magnetism = setup.assistants ? 1 : 0;
+  m_fluidParams                   = FluidWidth::Params(setup.fluidWidth);
+  m_fluidActive                   = setup.fluidWidth > 0;
+  m_modifierSegmentation->setStep(TPointD(m_pixelSize, m_pixelSize));
+  m_modifierSmoothSegmentation->setStep(
+      TPointD(2 * m_pixelSize, 2 * m_pixelSize));
+  m_modifierSimplify->step = 2 * m_pixelSize;
+  m_manager.drawPreview    = false;
+
+  m_modifierReplicate = setup.replicators;
+
+  m_manager.clearModifiers();
+  m_manager.addModifier(TInputModifierP(m_modifierTangents.getPointer()));
+  if (smoothRadius > 0) {
+    m_manager.addModifier(
+        TInputModifierP(m_modifierSmoothSegmentation.getPointer()));
+    for (int i = 0; i < 3; ++i) {
+      m_modifierSmooth[i]->radius = smoothRadius;
+      m_manager.addModifier(TInputModifierP(m_modifierSmooth[i].getPointer()));
+    }
+  }
+  m_manager.addModifier(TInputModifierP(m_modifierAssistants.getPointer()));
+#ifndef NDEBUG
+  m_manager.addModifier(TInputModifierP(m_modifierTest.getPointer()));
+#endif
+  m_manager.addModifiers(m_modifierReplicate);
+  m_manager.addModifier(TInputModifierP(m_modifierSegmentation.getPointer()));
+  m_manager.addModifier(TInputModifierP(m_modifierSimplify.getPointer()));
+}
+
+void VectorBrush::Gesture::useStraightLine() {
+  m_modifierAssistants->magnetism = 0;
+  // A straight line has only its two end points, so it keeps one width.
+  m_fluidActive = false;
+  m_manager.clearModifiers();
+  m_manager.addModifier(TInputModifierP(m_modifierLine.getPointer()));
+  m_manager.addModifier(TInputModifierP(m_modifierAssistants.getPointer()));
+  m_manager.addModifiers(m_modifierReplicate);
+  m_manager.addModifier(TInputModifierP(m_modifierSegmentation.getPointer()));
+  m_manager.addModifier(TInputModifierP(m_modifierSimplify.getPointer()));
+  m_manager.drawPreview = true;
+}
+
+void VectorBrush::Gesture::inputMouseMove(const TPointD& position,
+                                          const TInputState& state) {
+  m_owner.gestureHover(position, state);
+}
+
+void VectorBrush::Gesture::inputSetBusy(bool busy) {
+  m_owner.gestureBusy(busy);
+}
+
+void VectorBrush::Gesture::inputInvalidateRect(const TRectD& bounds) {
+  m_owner.gestureInvalidate(bounds);
+}
+
+TTool* VectorBrush::Gesture::inputGetTool() { return m_owner.gestureTool(); }
+
+void VectorBrush::Gesture::inputPaintTracks(const TTrackList& tracks) {
+  if (tracks.empty()) return;
+  const PointSettings settings = m_owner.gestureSettings();
+
+  TRectD changed;
+
+  size_t count = settings.motionPath ? 1 : tracks.size();
+  // Fluid Width: the speed history is kept per track, point by point, in step
+  // with the stroke generators (a new stroke starts with empty m_tracks).
+  const bool fluid = m_fluidActive && !settings.motionPath;
+  if (m_tracks.empty()) m_fluidFilters.clear();
+  m_tracks.resize(count);
+  if (fluid) m_fluidFilters.resize(count);
+  const double fluidUnit = m_pixelSize > 1e-9 ? m_pixelSize : 1.0;
+  for (size_t i = 0; i < count; ++i) {
+    const TTrack& track  = *tracks[i];
+    StrokeGenerator& gen = m_tracks[i];
+
+    while (track.pointsRemoved) {
+      gen.pop();
+      if (fluid) m_fluidFilters[i].pop();
+      --track.pointsRemoved;
+    }
+
+    while (track.pointsAdded) {
+      const TTrackPoint& p = track.current();
+      double t             = computeThickness(p.pressure, settings);
+      // thinner where the pen moves fast; speed is measured in screen pixels
+      if (fluid)
+        t *=
+            m_fluidFilters[i].push(p.time, p.length / fluidUnit, m_fluidParams);
+      gen.add(TThickPoint(p.position, t * Stage::inch / m_cameraDpi), 0);
+      --track.pointsAdded;
+    }
+
+    bool loop = settings.selfSnapped && track.fixedFinished() &&
+                !track.empty() &&
+                areAlmostEqual(track.front().position, track.back().position);
+    gen.setLoop(loop);
+
+    changed += gen.getLastModifiedRegion();
+  }
+
+  m_owner.gesturePainted(changed, tracks.front()->current().position);
+}
+
+void VectorBrush::Gesture::removeEmptyTracks() {
+  for (std::vector<StrokeGenerator>::iterator i = m_tracks.begin();
+       i != m_tracks.end();)
+    if (i->isEmpty())
+      i = m_tracks.erase(i);
+    else
+      ++i;
+}
+
+std::vector<TStroke*> VectorBrush::Gesture::makeStrokes(const FitOptions& fit) {
+  std::vector<TStroke*> strokes;
+  strokes.reserve(m_tracks.size());
+  for (std::vector<StrokeGenerator>::iterator i = m_tracks.begin();
+       i != m_tracks.end(); ++i) {
+    StrokeGenerator& track = *i;
+
+    track.filterPoints();
+    double error      = 30.0 / (1 + 0.5 * fit.accuracy) * m_pixelSize;
+    TStroke* stroke   = track.makeStroke(error);
+    bool isClickStamp = false;
+
+    // Promote only newly drawn point-like Trails, not ordinary brush dots,
+    // motion paths, Frame Range endpoints, or any nonzero-length drag.
+    if (fit.trailClickStamp && stroke->getLength() == 0.0) {
+      std::vector<TThickPoint> points;
+      stroke->getControlPoints(points);
+      std::array<TThickPoint, 5> carrier;
+      if (TrailStamp::makeClickCarrier(points, carrier)) {
+        stroke->reshape(carrier.data(), int(carrier.size()));
+        // Snap can flag a stationary click as self-snapped. The carrier must
+        // remain open; closing it would remove its directional extent.
+        track.setLoop(false);
+        isClickStamp = true;
+      }
+    }
+
+    stroke->setStyle(fit.styleId);
+    ArtLayer::applyTarget(fit.artTarget, *stroke);
+
+    TStroke::OutlineOptions& options = stroke->outlineOptions();
+    options.m_capStyle               = fit.capStyle;
+    options.m_joinStyle              = fit.joinStyle;
+    options.m_miterUpper             = fit.miterLimit;
+    if (fit.trailActive) {
+      options.m_patternFrameOffset = fit.trailOffset;
+      options.m_patternFrameStep   = fit.trailStep;
+    }
+
+    // A stroke of one chunk is what the Tape tool makes, and autoclose
+    // recognizes it by that: give the Brush's stroke a second chunk.
+    if (stroke->getControlPointCount() == 3 &&
+        stroke->getControlPoint(0) != stroke->getControlPoint(2))
+      stroke->insertControlPoints(0.5);
+
+    // Keep the single-click carrier open even when Auto Close is enabled.
+    if (!isClickStamp) {
+      if (fit.loopWhenSnapped && track.getLoop()) stroke->setSelfLoop(true);
+      if (fit.autoClose) closeOpenStroke(stroke);
+    }
+
+    strokes.push_back(stroke);
+  }
+  return strokes;
 }
