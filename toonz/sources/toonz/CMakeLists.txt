@@ -364,6 +364,7 @@ set(SOURCES
     automation_brush_common.cpp
     automation_brush_erase.cpp
     automation_brush_raster.cpp
+    automation_brush_assistance.cpp
     automation_vector_edit.cpp
     automation_vector_fill.cpp
     automation_vector_groups.cpp

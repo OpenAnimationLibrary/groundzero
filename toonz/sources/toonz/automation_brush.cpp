@@ -90,11 +90,6 @@ QJsonObject fullColorBrushSchema() {
   return strictObject(properties, properties.keys());
 }
 
-QJsonObject assistanceSchema() {
-  return {{"oneOf",
-           QJsonArray{strictObject({{"mode", choice({"off"})}}, {"mode"})}}};
-}
-
 QJsonObject strokeProperties() {
   QJsonObject properties = target();
   properties.insert("sharing", choice({"all_exposures"}));
@@ -104,21 +99,13 @@ QJsonObject strokeProperties() {
                                                      fullColorBrushSchema()}}});
   properties.insert("samples", samplesSchema(true));
   properties.insert("pressure_input", choice({"none", "samples"}));
-  properties.insert("assistance", assistanceSchema());
+  properties.insert(
+      "assistance",
+      assistanceSchema({"drawing_native", "raster_pixels_lower_left"}));
   properties.insert(
       "expected_revision",
       QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 80}});
   return properties;
-}
-
-QJsonObject offAssistance() {
-  return {{"mode", "off"}, {"multiplier", 1}, {"fingerprint", QJsonValue()}};
-}
-
-BrushEngine::Assistance assistance(const QJsonObject& params) {
-  if (params.value("assistance").toObject().value("mode").toString() != "off")
-    invalid("assistance mode must be off");
-  return {};
 }
 
 int indexOf(const QString& value, const QStringList& names) {
@@ -366,6 +353,7 @@ struct StrokeRun final {
   QString engine;
   TImageP source;
   BrushEngine::Assistance help;
+  QJsonObject helpReported;
   QString inputs;
   // vector
   BrushEngine::VectorSettings vectorSettings;
@@ -413,9 +401,16 @@ StrokeRun runStroke(Context& context, Document& document,
   const Gesture gesture =
       parseGesture(params.value("samples").toArray(),
                    requiredString(params, "pressure_input"));
-  run.help   = assistance(params);
-  run.inputs = inputsDigest(params);
-  if (run.engine != "vector") {
+  const bool vector = run.engine == "vector";
+  const TAffine toTrack =
+      vector ? TAffine() : TTranslation(-run.source->raster()->getCenterD());
+  InlineAssistance help = parseAssistance(
+      params.value("assistance").toObject(),
+      vector ? "drawing_native" : "raster_pixels_lower_left", toTrack);
+  run.help         = help.engine;
+  run.helpReported = help.reported;
+  run.inputs       = inputsDigest(params);
+  if (!vector) {
     runRasterStroke(run, brush, gesture, deadline);
     return run;
   }
@@ -438,7 +433,7 @@ QJsonObject strokeResult(const StrokeRun& run, const TImageP& drawing) {
                      {"inputs_digest", run.inputs},
                      {"output_digest", run.output},
                      {"determinism", "same_build_and_platform"},
-                     {"assistance", offAssistance()},
+                     {"assistance", run.helpReported},
                      {"generated_point_count", run.generatedPoints},
                      {"warnings", QJsonArray()},
                      {"content_digest", drawingContentDigest(drawing)}};

@@ -764,6 +764,18 @@ and Toonz raster erasing to one style. The native erasers have one size and no
 pressure. A vector result counts `strokes_removed` (strokes the eraser took out, whole
 or cut) and `strokes_split` (the pieces of cut strokes it left).
 
+`assistance` is `{mode: off}` or a frozen inline set given with the stroke, never
+read from the scene: `{mode: inline, space, replicators, assistants, magnetism,
+guide_screen_scale}`, `space` being the samples' coordinate space. Up to 8 replicators
+(`mirror`, `grid`, `affine`, `star`) and 16 assistants (`line`, `ellipse`,
+`vanishing_point`, `perspective`, `fisheye`) each name their points and fields with
+the native names (`a`, `b`, `center`, `restrictA`, `count`, ...); `magnetism` applies
+to every assistant and `skip_first`/`skip_last` to a replicator. A point the type's
+constraints would move, coincident points, an unknown point or field, a value outside
+its native range, the `jitter` replicator (`unsupported_kind`) and a chain of more
+than 32 copies (`resource_limit`, never silently shortened) are refused. The result's
+`assistance` reports the mode, the multiplier and a `fingerprint` of the inline set.
+
 One request is one gesture and one revision: the engine runs on a copy, and nothing
 changes on a refusal (decreasing times, missing or unexpected pressure, a style that
 cannot draw or fill, an engine that does not match the drawing, a polygon without

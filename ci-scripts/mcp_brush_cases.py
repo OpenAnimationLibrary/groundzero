@@ -559,3 +559,78 @@ def brush_erase_engines_and_modes(case: NativeAcceptance) -> None:
     case.handler_failure("brush.erase", params, "unsupported_geometry")
     wrong = {**params, "eraser": {**hard, "selective_style_id": None}}
     case.handler_failure("brush.erase", wrong, "unsupported_type")
+
+
+def _point(name: str, x: float, y: float) -> dict[str, Any]:
+    return {"name": name, "x": x, "y": y}
+
+
+def _inline(
+    replicators: list[dict[str, Any]],
+    assistants: list[dict[str, Any]],
+    space: str = "drawing_native",
+) -> dict[str, Any]:
+    return {
+        "mode": "inline",
+        "space": space,
+        "replicators": replicators,
+        "assistants": assistants,
+        "magnetism": 1,
+        "guide_screen_scale": 1,
+    }
+
+
+def _mirror(x: float) -> dict[str, Any]:
+    return {"type": "mirror", "points": [_point("a", x, 0), _point("b", x, -50)], "fields": []}
+
+
+@acceptance_case
+def brush_stroke_inline_assistance(case: NativeAcceptance) -> None:
+    """Frozen inline replicators and assistants; jitter and long chains are refused.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document = case.create("Assisted")
+    level = vector_level(case, document)
+    mirrored = stroke_args(level, samples=curve(scale=0.1), assistance=_inline([_mirror(0)], []))
+    planned = preview(case, document, mirrored)
+    result = case.mutate("brush.stroke", document, **mirrored)
+    case.assertEqual(len(result["vector"]["strokes_added"]), 2)
+    case.assertEqual(result["output_digest"], planned["output_digest"])
+    assistance = result["assistance"]
+    case.assertEqual((assistance["mode"], assistance["multiplier"]), ("inline", 2))
+    case.assertRegex(assistance["fingerprint"], DIGEST)
+    line = {
+        "type": "line",
+        "points": [_point("a", -6, -1), _point("b", 6, 1)],
+        "fields": [{"name": "restrictA", "value": True}],
+    }
+    guided = stroke_args(level, samples=curve(scale=0.1), assistance=_inline([], [line]))
+    case.assertEqual(case.mutate("brush.stroke", document, **guided)["assistance"]["multiplier"], 1)
+    toonz = raster_level(case, document, "toonzRaster")
+    style = _style(case, document, toonz)
+    raster_mirror = _inline([_mirror(16)], [], "raster_pixels_lower_left")
+    painted = case.mutate(
+        "brush.stroke",
+        document,
+        **stroke_args(
+            toonz,
+            brush=toonz_brush(style),
+            samples=raster_line()[:5],
+            pressure_input="none",
+            assistance=raster_mirror,
+        ),
+    )
+    rect = painted["raster"]["changed_rect"]
+    case.assertGreater(rect["x"] + rect["width"], 20, "the mirror copy is missing")
+    jitter = {"type": "jitter", "points": [_point("center", 0, 0)], "fields": []}
+    refusals = [
+        (_inline([jitter], []), "unsupported_kind"),
+        (_inline([_mirror(index) for index in range(6)], []), "resource_limit"),
+        (_inline([], [{**line, "points": [_point("zz", 0, 0)]}]), "invalid_params"),
+        (_inline([], [line], "raster_pixels_lower_left"), "invalid_params"),
+    ]
+    for assistance, code in refusals:
+        args = stroke_args(level, assistance=assistance)
+        case.handler_failure("brush.stroke", case.write_params(document, args), code)

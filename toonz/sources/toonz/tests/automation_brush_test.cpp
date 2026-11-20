@@ -11,7 +11,10 @@
 #include "toonz/toonzscene.h"
 #include "toonz/ttileset.h"
 #include "toonz/txshsimplelevel.h"
+#include "tools/assistant.h"
+#include "tools/replicator.h"
 #include "tools/toolutils.h"
+#include "tmetaimage.h"
 #include "tools/toonzrasterbrushbuilder.h"
 #include "tools/vectorbrushbuilder.h"
 #include "trop.h"
@@ -612,6 +615,118 @@ void fullColorStrokes(Context& context, Document& document) {
   fullColorErasers(f);
 }
 
+void assistanceRefusals(const Fixture& f);
+
+QJsonObject inlinePoint(const char* name, double x, double y) {
+  return {{"name", name}, {"x", x}, {"y", y}};
+}
+
+QJsonObject inlineAssistance(const QJsonArray& replicators,
+                             const QJsonArray& assistants,
+                             const char* space = "drawing_native") {
+  return {{"mode", "inline"},
+          {"space", space},
+          {"replicators", replicators},
+          {"assistants", assistants},
+          {"magnetism", 1},
+          {"guide_screen_scale", 1}};
+}
+
+QJsonObject lineSpec() {
+  return {{"type", "line"},
+          {"points",
+           QJsonArray{inlinePoint("a", -40, -10), inlinePoint("b", 40, 10)}},
+          {"fields", QJsonArray()}};
+}
+
+QJsonObject mirrorSpec(double x) {
+  return {
+      {"type", "mirror"},
+      {"points", QJsonArray{inlinePoint("a", x, 0), inlinePoint("b", x, -50)}},
+      {"fields", QJsonArray()}};
+}
+
+TMetaObjectP nativeObject(const char* type, const TPointD& a,
+                          const TPointD& b) {
+  TMetaObjectP object(new TMetaObject(std::string(type)));
+  TAssistantBase* handler = object->getHandler<TAssistantBase>();
+  require(handler, "meta object type not registered");
+  handler->setDefaults();
+  handler->movePoint(TStringId("a"), a);
+  handler->movePoint(TStringId("b"), b);
+  return object;
+}
+
+// The builder with the assistance given as a drawing, as the editor-free
+// check of brushstroke_test gives it.
+QString assistedDirectDigest(const Fixture& f, int drawing,
+                             const TMetaObjectP& object) {
+  Direct direct(
+      TVectorImageP(f.level->getFrame(TFrameId(drawing), false)->cloneImage()));
+  direct.point.minSize = 2;
+  direct.point.maxSize = 8;
+  VectorBrush::GestureSetup setup;
+  setup.pixelSize  = 1;
+  setup.cameraDpi  = f.document.scene->getCurrentCamera()->getDpi().x;
+  setup.assistants = true;
+  auto* meta       = new TMetaImage;
+  {
+    TMetaImage::Writer writer(*meta);
+    writer->push_back(object);
+  }
+  auto source = std::make_shared<TModifierAssistants::FixedSource>();
+  source->sources.push_back({TImageP(meta), TAffine()});
+  TReplicator::scanReplicators(source->sources, nullptr, &setup.replicators,
+                               true);
+  direct.gesture.setAssistantSource(source);
+  direct.gesture.setup(setup);
+  const QJsonArray samples = curve(true);
+  for (int i = 0; i < samples.size(); ++i) {
+    const QJsonObject s = samples.at(i).toObject();
+    direct.gesture.manager().trackEvent(
+        1, 0, TPointD(s.value("x").toDouble(), s.value("y").toDouble()),
+        s.value("pressure").toDouble(), TPointD(), true, false,
+        i + 1 == samples.size(),
+        1000000000 +
+            TTimerTicks(std::llround(s.value("t_ms").toDouble() * 1e6)));
+    direct.gesture.manager().processTracks();
+  }
+  const auto canonical = VectorBase::canonicalVector(
+      f.context, direct.image, f.level->getPalette(), TFrameId(drawing));
+  return drawingContentDigest(TImageP(canonical.image.getPointer()));
+}
+
+void assistedStrokes(Context& context, Document& document) {
+  const Fixture f    = vectorFixture(context, document);
+  QJsonObject params = strokeParams(f, 1);
+  params.insert("assistance", inlineAssistance({}, {lineSpec()}));
+  const QString line = assistedDirectDigest(
+      f, 1, nativeObject("assistantLine", TPointD(-40, -10), TPointD(40, 10)));
+  auto result = call(context, "brush.stroke", params);
+  require(result.value("content_digest").toString() == line,
+          "the inline line assistant differs from the builder's");
+  const QJsonObject reported = result.value("assistance").toObject();
+  require(reported.value("mode") == "inline" &&
+              reported.value("multiplier").toInt() == 1 &&
+              reported.value("fingerprint").toString().startsWith("sha256:"),
+          "the assistance is not reported");
+  params = strokeParams(f, 2);
+  params.insert("assistance", inlineAssistance({mirrorSpec(3)}, {}));
+  const QString mirror = assistedDirectDigest(
+      f, 2, nativeObject("replicatorMirror", TPointD(3, 0), TPointD(3, -50)));
+  result = call(context, "brush.stroke", params);
+  require(result.value("content_digest").toString() == mirror &&
+              result.value("assistance").toObject().value("multiplier") == 2,
+          "the inline mirror replicator differs from the builder's");
+  require(result.value("vector")
+                  .toObject()
+                  .value("strokes_added")
+                  .toArray()
+                  .size() == 2,
+          "the mirror did not make two strokes");
+  assistanceRefusals(f);
+}
+
 }  // namespace
 
 void runAutomationBrushTests(Context& context) {
@@ -625,6 +740,51 @@ void runAutomationBrushTests(Context& context) {
   toonzRasterStrokes(context, document);
   fullColorStrokes(context, document);
   context.removeDocument(document.id);
+  auto& assisted = context.addDocument(std::make_unique<ToonzScene>());
+  assistedStrokes(context, assisted);
+  context.removeDocument(assisted.id);
 }
 
+}  // namespace GroundzeroAutomation
+
+namespace GroundzeroAutomation {
+namespace {
+
+void assistanceRefusals(const Fixture& f) {
+  const QJsonObject base = strokeParams(f, 1);
+  auto with              = [&](const QJsonObject& assistance) {
+    QJsonObject params = base;
+    params.insert("assistance", assistance);
+    return params;
+  };
+  QJsonObject jitter = mirrorSpec(3);
+  jitter.insert("type", "jitter");
+  jitter.insert("points", QJsonArray{inlinePoint("center", 0, 0)});
+  rejects(f, "brush.stroke", with(inlineAssistance({jitter}, {})),
+          "unsupported_kind", "jitter replicator");
+  QJsonObject unknown = lineSpec();
+  unknown.insert("points", QJsonArray{inlinePoint("zz", 0, 0)});
+  rejects(f, "brush.stroke", with(inlineAssistance({}, {unknown})),
+          "invalid_params", "unknown point");
+  QJsonObject coincident = lineSpec();
+  coincident.insert("points",
+                    QJsonArray{inlinePoint("a", 5, 5), inlinePoint("b", 5, 5)});
+  rejects(f, "brush.stroke", with(inlineAssistance({}, {coincident})),
+          "unsupported_geometry", "coincident points");
+  QJsonObject field = lineSpec();
+  field.insert("fields",
+               QJsonArray{QJsonObject{{"name", "magnetism"}, {"value", 0.5}}});
+  rejects(f, "brush.stroke", with(inlineAssistance({}, {field})),
+          "invalid_params", "reserved field");
+  rejects(f, "brush.stroke",
+          with(inlineAssistance({}, {lineSpec()}, "raster_pixels_lower_left")),
+          "invalid_params", "assistance in another space");
+  // Six mirrors: 64 copies, past the multiplier 32.
+  QJsonArray mirrors;
+  for (int i = 0; i < 6; ++i) mirrors.append(mirrorSpec(3 + i));
+  rejects(f, "brush.stroke", with(inlineAssistance(mirrors, {})),
+          "resource_limit", "replication multiplier");
+}
+
+}  // namespace
 }  // namespace GroundzeroAutomation

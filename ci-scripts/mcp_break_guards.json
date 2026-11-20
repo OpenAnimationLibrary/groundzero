@@ -3128,5 +3128,39 @@
     ]
    }
   ]
+ },
+ {
+  "id": "brush-jitter-replicator-refused",
+  "file": "toonz/sources/toonz/automation_brush_assistance.cpp",
+  "find": "  if (type == \"jitter\")",
+  "replace": "  if (false)",
+  "why": "The jitter replicator is refused with unsupported_kind (D-DT-12).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_stroke_inline_assistance",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-replication-chain-bounded",
+  "file": "toonz/sources/toonz/automation_brush_assistance.cpp",
+  "find": "    if (multiplier > BrushEngine::kMaxMultiplier)",
+  "replace": "    if (false)",
+  "why": "A replicator chain past 32 copies is refused before drawing, never shortened.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_stroke_inline_assistance",
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

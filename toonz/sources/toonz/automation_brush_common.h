@@ -83,6 +83,25 @@ void requireVectorBounds(const TVectorImage& image, const std::vector<int>& ids,
                          TPalette* palette);
 double cameraDpi(Document& document);
 
+/// The assistance of a stroke: off, or inline replicators and assistants
+/// (slice B4) in one of `spaces`.
+QJsonObject assistanceSchema(const QStringList& spaces);
+struct InlineAssistance final {
+  BrushEngine::Assistance engine;
+  QJsonObject reported;  //!< {mode, multiplier, fingerprint}
+};
+/// Build the frozen assistance of a stroke whose samples are in `space`;
+/// `imageToTrack` maps that space to the engine's track coordinates.
+///
+/// Throws:
+///   Error: unsupported_kind for the jitter replicator or an absent type;
+///   invalid_params for an unknown point or field, a wrong type, a value out
+///   of its native range or another space; unsupported_geometry for
+///   coincident points or a point the type's constraints move;
+///   resource_limit past the replication multiplier 32.
+InlineAssistance parseAssistance(const QJsonObject& spec, const QString& space,
+                                 const TAffine& imageToTrack);
+
 void eraseCatalog(QJsonArray& tools);
 QJsonObject brushErase(Context& context, Document& document,
                        const QJsonObject& params);
