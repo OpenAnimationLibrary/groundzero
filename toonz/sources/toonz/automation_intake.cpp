@@ -1877,8 +1877,12 @@ SvgContent verifiedContent(const TVectorImageP& image) {
     if (!stroke->getOpacityProfile().empty())
       throw Error("unsupported_content",
                   "Strokes with an opacity envelope are outside the verified "
-                  "SVG subset; the native writer rasterizes them.",
-                  {{"reason", "opacity_envelope"}, {"stroke", int(index)}});
+                  "SVG subset; the native writer rasterizes them. "
+                  "conversion.svg_export owns rasterized SVG with a loss "
+                  "report.",
+                  {{"reason", "opacity_envelope"},
+                   {"stroke", int(index)},
+                   {"owner_tool", "conversion.svg_export"}});
     if (!solidStyle(palette, stroke->getStyle()))
       throw Error("unsupported_content",
                   "Only solid styles are in the verified SVG subset.",
