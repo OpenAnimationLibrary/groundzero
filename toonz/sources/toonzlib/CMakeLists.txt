@@ -720,6 +720,12 @@ if(BUILD_RELIABILITY_TESTS)
     add_test(NAME vectorizer_cancel COMMAND vectorizer_cancel_test)
     set_tests_properties(vectorizer_cancel PROPERTIES TIMEOUT 60)
 
+    add_executable(outline_palette_reuse_test tests/outline_palette_reuse_test.cpp)
+    target_link_libraries(outline_palette_reuse_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME outline_palette_reuse COMMAND outline_palette_reuse_test)
+    set_tests_properties(outline_palette_reuse PROPERTIES TIMEOUT 60)
+
     add_executable(save_transaction_test tests/save_transaction_test.cpp)
     target_link_libraries(save_transaction_test PRIVATE
         toonzlib tnzbase tnzcore image Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
