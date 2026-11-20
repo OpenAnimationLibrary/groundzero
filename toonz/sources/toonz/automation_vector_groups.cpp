@@ -130,8 +130,8 @@ struct GroupEdit final {
   int count;
   int before   = 0;
   bool changed = true;
-  std::vector<int> order;
-  std::vector<int> membership;
+  std::vector<int> order{};
+  std::vector<int> membership{};
 };
 
 void requireFlatGroups(const GroupStructure& structure) {
