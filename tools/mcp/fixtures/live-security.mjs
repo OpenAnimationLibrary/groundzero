@@ -17,16 +17,9 @@ import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { liveEditorCatalog } from "#mcp/live-protocol";
 
 const protocol = "groundzero-live-v2";
-const catalog = [
-  "live.capabilities",
-  "live.fx.set_scalar_value",
-  "live.inspect",
-  "live.receipt",
-  "live.stage.set_key_value",
-  "live.status",
-];
 
 async function bounded(promise, label, milliseconds = 5000) {
   let timer;
@@ -155,7 +148,8 @@ function checkHello(hello, session) {
   assert.equal(hello.instance_id, session.instance_id);
   assert.equal(hello.mode, session.mode);
   assert.equal(typeof hello.client_id, "string");
-  assert.deepEqual(hello.tools.map((tool) => tool.name).sort(), catalog);
+  const listed = hello.tools.map((tool) => tool.name).sort();
+  assert.deepEqual(listed, liveEditorCatalog(listed.includes("live.document.save")));
   assert.equal(typeof hello.limits, "object");
   assert(!JSON.stringify(hello).includes(session.token), "Authentication leaked its token");
 }

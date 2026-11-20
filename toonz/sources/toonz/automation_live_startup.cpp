@@ -244,6 +244,11 @@ public:
   // A new service instance per connect keeps "a grant cannot restart" true
   // per instance (D-LC-21, D-LC-25).
   void connect(Options next) {
+    // Before any widget is made: widgets off the application thread abort.
+    if (!qApp || QThread::currentThread() != qApp->thread())
+      throw Error("gui_busy",
+                  "The live service must run on the editor application "
+                  "thread.");
     if (service && service->running()) service->stop();
     if (service && service->running())
       throw Error("gui_busy",

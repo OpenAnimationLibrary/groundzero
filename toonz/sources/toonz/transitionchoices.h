@@ -10,12 +10,15 @@ namespace IoCmd {
 //! ScopedTransitionChoices, and a refused question stops the transition with
 //! a reason instead of showing a dialog.
 struct TransitionChoices {
-  enum Choice { Ask, Refuse };
+  enum Choice { Ask, Refuse, Accept };
   //! Warnings and questions before or during a save (broken expression
   //! references, failed resources, removed unused levels).
   Choice warnings = Ask;
   //! Replacing an existing scene file.
   Choice overwrite = Ask;
+  //! Loading a scene of a project that is not the current one: Refuse stops
+  //! the load, Accept makes the scene's project current first.
+  Choice project = Ask;
 };
 
 //! The choices in force on the GUI thread.

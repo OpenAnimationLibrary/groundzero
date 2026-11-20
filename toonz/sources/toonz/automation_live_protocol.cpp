@@ -1,6 +1,7 @@
 #include "automation_live_protocol.h"
 
 #include "automation_build_identity.h"
+#include "automation_live_limits.h"
 #include "automation_schema_check.h"
 
 #include <QJsonDocument>
@@ -16,6 +17,25 @@ namespace Live {
 namespace {
 
 const QString liveAdvice = " Inspect the live capabilities and retry.";
+
+DomainCatalog domainCatalog = nullptr;
+
+const QJsonArray& domainOperations() {
+  static const QJsonArray none;
+  return domainCatalog ? domainCatalog() : none;
+}
+
+bool isDomainWrite(const QString& method) {
+  for (const QJsonValue& item : domainOperations()) {
+    const QJsonObject entry = item.toObject();
+    if (entry.value("name") == method)
+      return !entry.value("annotations")
+                  .toObject()
+                  .value("readOnlyHint")
+                  .toBool(true);
+  }
+  return false;
+}
 
 void invalid(const QString& message) {
   throw Error("invalid_params", message + liveAdvice);
@@ -349,15 +369,17 @@ QJsonObject limits() {
           {"pending_gui_requests", 8},
           {"pending_per_client", 4},
           {"admission_deadline_ms", 2000},
-          {"inspection_soft_deadline_ms", 25},
-          {"stage_objects", 128},
-          {"fx_nodes", 64},
-          {"level_metadata_records", 256},
-          {"root_columns", 64},
-          {"exposure_entries", 4096},
-          {"parameter_records", 256},
-          {"curve_keys", 4096},
-          {"handles_per_epoch", 1024},
+          {"inspection_soft_deadline_ms", InspectionDeadlineMs},
+          {"fingerprint_deadline_ms", FingerprintDeadlineMs},
+          {"stage_objects", MaxStageObjects},
+          {"fx_nodes", MaxFxNodes},
+          {"output_fx_nodes", MaxOutputFx},
+          {"level_metadata_records", MaxLevels},
+          {"root_columns", MaxRootColumns},
+          {"exposure_entries", MaxExposures},
+          {"fx_parameter_records", MaxFxParameters},
+          {"curve_keys", MaxCurveKeys},
+          {"handles_per_membership", MaxHandles},
           {"receipts", 2048},
           {"receipt_bytes", maximumReceiptBytes},
           {"receipt_storage_bytes", 8 * 1024 * 1024}};
@@ -369,22 +391,88 @@ QJsonObject documentSaveOperation() {
   const QJsonObject common = commonWrite();
   return descriptor(
       "live.document.save",
-      "Save the live scene in place inside a granted folder: scene_only "
-      "writes the scene file, save_all also its changed levels and palettes. "
-      "Asks the person nothing and adds no undo step. Edit mode only.",
+      "Save the live scene inside a granted folder: scene_only writes the "
+      "scene file in place, save_all also its changed levels and palettes, "
+      "save_as (with root and path, only then) writes a new scene file that "
+      "never replaces one and becomes the editor's document, its assets "
+      "referenced where they are. Asks the person nothing and adds no undo "
+      "step. Edit mode only.",
       {{"instance_id", common.value("instance_id")},
        {"scene_epoch", common.value("scene_epoch")},
        {"operation_id", common.value("operation_id")},
        {"expected_fingerprint", common.value("expected_fingerprint")},
-       {"mode", choices({"scene_only", "save_all"})}},
+       {"mode", choices({"scene_only", "save_all", "save_as"})},
+       {"root", stringSchema(64)},
+       {"path", stringSchema(1024)}},
       {"instance_id", "scene_epoch", "operation_id", "expected_fingerprint",
        "mode"},
       true);
 }
 
+QJsonObject documentOpenOperation() {
+  const QJsonObject common = commonWrite();
+  return descriptor(
+      "live.document.open",
+      "Open a scene inside a granted folder (source path: root, path and "
+      "expected_sha256 required) or revert the current scene (source revert: "
+      "no root, path or digest; unsaved_policy cancel_if_dirty). Never "
+      "discards the person's unsaved work: cancel_if_dirty cancels, "
+      "save_scene and save_all save it first, ask_person asks them in the "
+      "Live Automation panel and replies pending (outcome awaiting_person; "
+      "live.receipt gives the result later; live writes are gui_busy "
+      "meanwhile; the question expires after 10 minutes). Every file the scene "
+      "uses must "
+      "exist inside a granted folder, else handoff_unqualified and nothing "
+      "changes. project_policy refuse (default) cancels a scene of another "
+      "project; switch makes its project current. Resets history and starts "
+      "a new scene epoch: inspect again. Edit mode only.",
+      {{"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_fingerprint", common.value("expected_fingerprint")},
+       {"source", choices({"path", "revert"})},
+       {"root", stringSchema(64)},
+       {"path", stringSchema(1024)},
+       {"expected_sha256", patterned("^[0-9a-f]{64}$")},
+       {"unsaved_policy",
+        choices({"save_scene", "save_all", "cancel_if_dirty", "ask_person"})},
+       {"project_policy", choices({"refuse", "switch"})}},
+      {"instance_id", "scene_epoch", "operation_id", "expected_fingerprint",
+       "source", "unsaved_policy"},
+      true);
+}
+
+void setDomainCatalog(DomainCatalog catalog) { domainCatalog = catalog; }
+
+QStringList coreToolNames(bool fileTools) {
+  QStringList names{"live.capabilities",
+                    "live.fx.set_scalar_value",
+                    "live.history.redo",
+                    "live.history.undo",
+                    "live.inspect",
+                    "live.receipt",
+                    "live.session.get",
+                    "live.session.set",
+                    "live.stage.set_key_value",
+                    "live.status"};
+  if (fileTools) names << "live.document.open" << "live.document.save";
+  return names;
+}
+
+QStringList domainToolNames() {
+  QStringList names;
+  for (const QJsonValue& item : domainOperations())
+    names.append(item.toObject().value("name").toString());
+  return names;
+}
+
 QJsonArray operations(bool fileTools) {
   QJsonArray result = baseOperations();
-  if (fileTools) result.append(documentSaveOperation());
+  if (fileTools) {
+    result.append(documentSaveOperation());
+    result.append(documentOpenOperation());
+  }
+  for (const QJsonValue& item : domainOperations()) result.append(item);
   return result;
 }
 
@@ -422,11 +510,12 @@ bool isWrite(const QString& method) {
   return method == "live.stage.set_key_value" ||
          method == "live.fx.set_scalar_value" ||
          method == "live.history.undo" || method == "live.history.redo" ||
-         method == "live.session.set" || isFileTool(method);
+         method == "live.session.set" || isFileTool(method) ||
+         isDomainWrite(method);
 }
 
 bool isFileTool(const QString& method) {
-  return method == "live.document.save";
+  return method == "live.document.save" || method == "live.document.open";
 }
 
 void validateRequest(const QJsonObject& request) {

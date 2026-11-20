@@ -48,6 +48,9 @@ public:
   void finish(const std::shared_ptr<Ticket>& ticket,
               const QJsonObject& outcome);
   QJsonObject poll(const std::shared_ptr<Ticket>& ticket);
+  // D-LC-11: a write replied pending (a question to the person) gets its
+  // terminal outcome later; receipt() reports pending until then.
+  void complete(const QString& operationId, const QJsonObject& outcome);
   void disconnect(const QString& clientId);
   void revoke();
   void updateStatus(QJsonObject status);

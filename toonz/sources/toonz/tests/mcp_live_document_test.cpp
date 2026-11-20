@@ -3,13 +3,16 @@
 #include <QApplication>
 #include <QCryptographicHash>
 #include <QDialog>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QTimer>
 #include <QWidget>
+#include <functional>
 #include <stdexcept>
+#include <string>
 
 #include "automation_live.h"
 #include "automation_live_core.h"
@@ -21,6 +24,7 @@
 #include "toonz/levelset.h"
 #include "toonz/preferences.h"
 #include "toonz/toonzscene.h"
+#include "toonz/tproject.h"
 #include "toonz/tscenehandle.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
@@ -111,6 +115,51 @@ public:
                    {"mode", mode}});
   }
 
+  QJsonObject open(const QJsonObject& fields) {
+    const QJsonObject read = inspect();
+    QJsonObject params{
+        {"instance_id", instance},
+        {"scene_epoch", read.value("scene_epoch")},
+        {"operation_id", operation(++m_operations)},
+        {"expected_fingerprint", read.value("document_fingerprint")}};
+    for (auto it = fields.begin(); it != fields.end(); ++it)
+      params.insert(it.key(), it.value());
+    return Live::documentOpen(*m_state, params);
+  }
+
+  // The refusal code of an open that must change nothing at all.
+  QString refusedOpen(const QJsonObject& fields) {
+    const Before before = now();
+    try {
+      open(fields);
+    } catch (const Error& error) {
+      require(now() == before, "A refused live open changed the editor");
+      return error.code;
+    }
+    throw std::runtime_error("A live open was not refused");
+  }
+
+  struct Before final {
+    ToonzScene* scene;
+    bool dirty;
+    int count, index;
+    QString epoch;
+    bool operator==(const Before& other) const {
+      return scene == other.scene && dirty == other.dirty &&
+             count == other.count && index == other.index &&
+             epoch == other.epoch;
+    }
+  };
+
+  Live::SceneState& state() { return *m_state; }
+
+  Before now() {
+    auto* history = TUndoManager::manager();
+    return {scene(), TApp::instance()->getCurrentScene()->getDirtyFlag(),
+            history->getHistoryCount(), history->getCurrentHistoryIndex(),
+            Live::refreshScene(*m_state).value("scene_epoch").toString()};
+  }
+
   QString refused(const QString& mode, const QString& fingerprint = {}) {
     const auto count = TUndoManager::manager()->getHistoryCount();
     try {
@@ -181,8 +230,9 @@ void saveOutsideRootRefused(const QString& root, const QString& file) {
           "A refused live save wrote the scene file");
 }
 
-// P-LC-5: with Refuse the editor's save opens no dialog; the question it
-// would ask (removed unused levels) is skipped.
+// P-LC-5, R-O6: with Refuse the editor's save opens no dialog and only
+// saves: the automatic removal of unused levels (an edit with an undo entry
+// and a message) is left to the person's own saves.
 void noPromptUnderExplicitChoices(const QString& root) {
   auto* preferences   = Preferences::instance();
   const bool expose   = preferences->getBoolValue(autoExposeEnabled);
@@ -202,6 +252,192 @@ void noPromptUnderExplicitChoices(const QString& root) {
   require(prompts == 0, "A live save opened a dialog");
 }
 
+QJsonObject pathOpen(const QString& root, const QString& file,
+                     const QString& policy) {
+  return {{"source", "path"},
+          {"root", QFileInfo(root).fileName()},
+          {"path", QFileInfo(file).fileName()},
+          {"expected_sha256", sha256(file)},
+          {"unsaved_policy", policy}};
+}
+
+// A scene with no levels, saved into the root by a private scene.
+QString cleanScene(const QString& root) {
+  const QString file = root + "/clean.tnz";
+  ToonzScene clean;
+  TProjectManager::instance()->initializeScene(&clean);
+  clean.save(TFilePath(file.toStdWString()));
+  require(QFileInfo(file).isFile(), "The clean fixture scene was not saved");
+  return file;
+}
+
+// SCN-03 #2, F5, F6, COV-05 #7: an open that cannot qualify, or that would
+// discard the person's unsaved work, refuses or cancels and changes nothing.
+void openRefusalsKeepEverything(const QString& root, const QString& clean,
+                                const QString& withArtwork) {
+  Session session({root});
+  touchScene();
+  const Session::Before before = session.now();
+  const QJsonObject cancel =
+      session.open(pathOpen(root, clean, "cancel_if_dirty"));
+  require(cancel.value("outcome") == "cancelled" &&
+              cancel.value("reason") == "unsaved_changes" &&
+              session.now() == before,
+          "cancel_if_dirty did not cancel and keep the person's work");
+  QJsonObject wrong        = pathOpen(root, clean, "save_scene");
+  wrong["expected_sha256"] = QString(64, '0');
+  require(session.refusedOpen(wrong) == "handoff_unqualified",
+          "An open with another file's digest was not refused");
+  require(session.refusedOpen(pathOpen(root, withArtwork, "save_scene")) ==
+              "handoff_unqualified",
+          "A scene with a missing level was not refused before the open");
+  QJsonObject outside = pathOpen(root, clean, "save_scene");
+  outside["path"]     = "../clean.tnz";
+  require(session.refusedOpen(outside) == "permission_denied",
+          "A scene path that leaves its root was not refused");
+  require(session.refusedOpen(
+              {{"source", "revert"}, {"unsaved_policy", "save_scene"}}) ==
+              "invalid_params",
+          "A revert with a save policy was not refused");
+}
+
+// SCN-03 #4, #6, COV-05 F1: open saves the person's work first under
+// save_scene, starts a new epoch and refuses everything from the old one; a
+// revert reloads the file; reopening the same name is a new epoch again.
+void openAndRevertAdvanceEpoch(const QString& root, const QString& clean,
+                               const QString& withArtwork) {
+  Session session({root});
+  touchScene();
+  const QString before = sha256(withArtwork);
+  PromptWatch watch;
+  const QJsonObject opened = session.open(pathOpen(root, clean, "save_scene"));
+  require(opened.value("outcome") == "opened" &&
+              opened.value("history_reset") == true &&
+              opened.value("saved").toObject().value("written") == 1 &&
+              opened.value("document").toObject().value("path") == "clean.tnz",
+          "live.document.open did not save the work and open the scene");
+  require(sha256(withArtwork) != before,
+          "save_scene did not save the person's scene before the open");
+  require(opened.value("scene_epoch") != opened.value("previous_epoch") &&
+              TUndoManager::manager()->getHistoryCount() == 0 &&
+              !TApp::instance()->getCurrentScene()->getDirtyFlag(),
+          "The open did not start a clean epoch");
+  auto* tree         = scene()->getXsheet()->getStageObjectTree();
+  auto* x            = tree->getStageObject(tree->getCurrentCameraId(), false)
+                           ->getParam(TStageObject::T_X);
+  const double saved = x->getDefaultValue();
+  x->setDefaultValue(saved + 3);
+  const QJsonObject reverted = session.open(
+      {{"source", "revert"}, {"unsaved_policy", "cancel_if_dirty"}});
+  auto* revertedTree = scene()->getXsheet()->getStageObjectTree();
+  require(
+      reverted.value("outcome") == "reverted" &&
+          reverted.value("scene_epoch") != opened.value("scene_epoch") &&
+          revertedTree
+                  ->getStageObject(revertedTree->getCurrentCameraId(), false)
+                  ->getParam(TStageObject::T_X)
+                  ->getDefaultValue() == saved,
+      "A revert did not reload the scene file in a new epoch");
+  const QJsonObject again =
+      session.open(pathOpen(root, clean, "cancel_if_dirty"));
+  require(again.value("outcome") == "opened" &&
+              again.value("scene_epoch") != reverted.value("scene_epoch"),
+          "Reopening the same scene name did not start a new epoch");
+  require(watch.prompts() == 0, "A live open opened a dialog");
+}
+
+// D3, SCN-04 #5 (linked copy): save_as writes a new scene file inside a root
+// that becomes the editor's document, in the same epoch; it never replaces a
+// file; outside a root it is refused.
+void saveAsLinkedCopy(const QString& root) {
+  Session session({root});
+  touchScene();
+  const QString epoch = session.now().epoch;
+  const auto saveAs   = [&](const QString& path) {
+    const QJsonObject read = session.inspect();
+    return Live::documentSave(
+        session.state(),
+        {{"instance_id", instance},
+         {"scene_epoch", read.value("scene_epoch")},
+         {"operation_id", operation(900 + path.size())},
+         {"expected_fingerprint", read.value("document_fingerprint")},
+         {"mode", "save_as"},
+         {"root", QFileInfo(root).fileName()},
+         {"path", path}});
+  };
+  const QString copy = root + "/linked-copy.tnz";
+  QFile::remove(copy);
+  const QJsonObject saved = saveAs("linked-copy.tnz");
+  require(saved.value("outcome") == "saved" && QFileInfo(copy).isFile() &&
+              saved.value("document").toObject().value("path") ==
+                  "linked-copy.tnz" &&
+              session.now().epoch == epoch,
+          "save_as did not make the new file the document in the same epoch");
+  const QDateTime written = QFileInfo(copy).lastModified();
+  bool refused            = false;
+  try {
+    saveAs("linked-copy.tnz");
+  } catch (const Error& error) {
+    refused = error.code == "already_exists";
+  }
+  require(refused && QFileInfo(copy).lastModified() == written,
+          "save_as replaced an existing file");
+  refused = false;
+  try {
+    saveAs("../outside.tnz");
+  } catch (const Error& error) {
+    refused = error.code == "permission_denied";
+  }
+  require(refused, "save_as outside the granted folder was not refused");
+}
+
+// D-LC-11, SCN-03 #2: ask_person replies pending and changes nothing; every
+// live write waits; the person's answer runs the transition (Discard, Save
+// Scene) or cancels it (Cancel, expiry, a scene change meanwhile).
+void askPersonQuestion(const QString& root, const QString& clean) {
+  Session session({root});
+  touchScene();
+  const Session::Before before = session.now();
+  const QJsonObject asked = session.open(pathOpen(root, clean, "ask_person"));
+  require(
+      asked.value("outcome") == "awaiting_person" &&
+          asked.value("state") == "pending" && session.now() == before &&
+          Live::pendingQuestion(session.state()).value("target") == "clean.tnz",
+      "ask_person did not wait for the person and keep everything");
+  require(session.refused("scene_only") == "gui_busy",
+          "A live write ran while the person's question was open");
+  const auto answer = [&](const QString& choice) {
+    return Live::answerQuestion(session.state(), choice)
+        .value("result")
+        .toObject();
+  };
+  const QJsonObject cancel = answer("cancel");
+  require(cancel.value("outcome") == "cancelled" &&
+              cancel.value("reason") == "person_cancelled" &&
+              session.now() == before,
+          "The person's Cancel changed the editor");
+  session.open(pathOpen(root, clean, "ask_person"));
+  TUndoManager::manager()->reset();
+  require(answer("discard").value("reason") == "scene_changed",
+          "A question outlived a change of the person's scene");
+  touchScene();
+  session.open(pathOpen(root, clean, "ask_person"));
+  require(answer("expire").value("reason") == "question_expired",
+          "An expired question did not cancel");
+  session.open(pathOpen(root, clean, "ask_person"));
+  const QJsonObject saved = answer("save_scene");
+  require(saved.value("outcome") == "opened" &&
+              saved.value("saved").toObject().value("written") == 1,
+          "Save Scene did not save the work and open the scene");
+  touchScene();
+  session.open(pathOpen(root, clean, "ask_person"));
+  const QJsonObject discarded = answer("discard");
+  require(discarded.value("outcome") == "opened" &&
+              !TApp::instance()->getCurrentScene()->getDirtyFlag() &&
+              !Live::questionPending(session.state()),
+          "Discard did not open the scene without saving");
+}
+
 }  // namespace
 
 void runNativeLiveDocumentTests(const QString& folder) {
@@ -219,7 +455,26 @@ void runNativeLiveDocumentTests(const QString& folder) {
   }
   require(!scene()->isUntitled(), "The fixture scene stayed untitled");
   TUndoManager::manager()->reset();
-  saveModesManifests(canonical, file);
-  saveOutsideRootRefused(canonical, file);
-  noPromptUnderExplicitChoices(canonical);
+  const auto named = [](const char* name, const std::function<void()>& test) {
+    try {
+      test();
+    } catch (const Error& error) {
+      throw std::runtime_error(std::string(name) + ": " +
+                               error.message.toStdString());
+    } catch (const std::exception& error) {
+      throw std::runtime_error(std::string(name) + ": " + error.what());
+    }
+  };
+  named("saveModesManifests", [&] { saveModesManifests(canonical, file); });
+  named("saveOutsideRootRefused",
+        [&] { saveOutsideRootRefused(canonical, file); });
+  named("noPromptUnderExplicitChoices",
+        [&] { noPromptUnderExplicitChoices(canonical); });
+  const QString clean = cleanScene(canonical);
+  named("openRefusalsKeepEverything",
+        [&] { openRefusalsKeepEverything(canonical, clean, file); });
+  named("openAndRevertAdvanceEpoch",
+        [&] { openAndRevertAdvanceEpoch(canonical, clean, file); });
+  named("askPersonQuestion", [&] { askPersonQuestion(canonical, clean); });
+  named("saveAsLinkedCopy", [&] { saveAsLinkedCopy(canonical); });
 }

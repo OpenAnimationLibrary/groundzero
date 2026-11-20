@@ -1719,5 +1719,230 @@
    }
   ],
   "native": true
+ },
+ {
+  "id": "live-plain-channel-in-fingerprint",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "      writer.number(channelName(index), finite(curve->getDefaultValue()));",
+  "replace": "      writer.viewOnly(channelName(index), finite(curve->getDefaultValue()));",
+  "why": "A plain stage channel's default stays inside the document fingerprint.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "compactCurvesStayCovered"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-document-objects-only",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "  return !id.isColumn() || id.getIndex() < sheet.getColumnCount();",
+  "replace": "  return true;",
+  "why": "Stage objects of columns the sheet does not have are not document members.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "lazyStageObjectsKeepDocument"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-retire-on-member-change",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "  if (members == state.membership) return;",
+  "replace": "  if (false) return;",
+  "why": "Handles retire only when the covered members change, not on any generation move.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "lazyStageObjectsKeepDocument"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-materialize-column-objects",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "      sheet->getStageObject(TStageObjectId::ColumnId(index));",
+  "replace": "      continue;",
+  "why": "An existing column's lazily created stage object never moves the document.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "setFrameAndSelection",
+     "lazyStageObjectsKeepDocument"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-handle-budget-counts-live-handles",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "    // R-S4: the budget bounds the handles that exist, not those retired.\n    issued = 0;",
+  "replace": "    // R-S4: the budget bounds the handles that exist, not those retired.",
+  "why": "Retired handles return to the handle budget.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "retiredHandlesFreeTheBudget"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-root-sheet-binding",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "    state.sheet = state.scene ? state.scene->getTopXsheet() : nullptr;",
+  "replace": "    state.sheet = state.scene ? state.scene->getXsheet() : nullptr;",
+  "why": "Live edits bind to the scene's root sheet, also inside a sub-xsheet.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "subXsheetRefusesWrites"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-setup-lines-quick-start",
+  "file": "toonz/sources/toonz/liveautomationpanel.cpp",
+  "find": "      \"_/.,:=@%+-\";",
+  "replace": "      \"_/.:=@-\";",
+  "why": "The panel's setup lines quote words by the quick start's rules.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "panel (copy step)"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-open-cancel-if-dirty",
+  "file": "toonz/sources/toonz/automation_live_document.cpp",
+  "find": "    if (request.policy == \"cancel_if_dirty\")\n      return cancelled(state, \"unsaved_changes\", saved);",
+  "replace": "    if (false)\n      return cancelled(state, \"unsaved_changes\", saved);",
+  "why": "cancel_if_dirty never discards the person's unsaved work.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "openRefusalsKeepEverything"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-open-sha256",
+  "file": "toonz/sources/toonz/automation_live_document.cpp",
+  "find": "  if (fileSha256(file) != requiredString(params, \"expected_sha256\"))",
+  "replace": "  if (false)",
+  "why": "An open checks the scene file's digest.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "openRefusalsKeepEverything"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-open-resource-preflight",
+  "file": "toonz/sources/toonz/automation_live_document.cpp",
+  "find": "  requireQualified(resources);",
+  "replace": "",
+  "why": "An open refuses a scene with missing or outside resources before changing anything.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "openRefusalsKeepEverything"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-context-restore",
+  "file": "toonz/sources/toonz/automation_live_session.cpp",
+  "find": "  selection->popSelection();\n  restoreContext(state, saved, remap);\n  const QJsonObject after",
+  "replace": "  selection->popSelection();\n  const QJsonObject after",
+  "why": "withEditorContext puts the person's context back after a route.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "editorContextHelpers"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-stage-cycle-policy",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "  if (!simpleKeys || (curve->isCycleEnabled() && cycles != CyclePolicy::Allow))",
+  "replace": "  if (!simpleKeys || curve->isCycleEnabled())",
+  "why": "A cycle on a stage base channel keeps the scene inside the live profile, as the detached tools admit it.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "cyclesFollowTheDetachedPolicy"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-save-as-never-replaces",
+  "file": "toonz/sources/toonz/automation_live_document.cpp",
+  "find": "  if (QFileInfo::exists(file))\n    throw Error(\"already_exists\", \"save_as never replaces a file.\",",
+  "replace": "  if (false)\n    throw Error(\"already_exists\", \"save_as never replaces a file.\",",
+  "why": "save_as never replaces an existing file.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "saveAsLinkedCopy"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-question-blocks-writes",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "  if (questionPending(state))\n    throw Error(\"gui_busy\",",
+  "replace": "  if (false)\n    throw Error(\"gui_busy\",",
+  "why": "Every live write waits while a question to the person is open.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "askPersonQuestion"
+    ]
+   }
+  ],
+  "native": true
  }
 ]

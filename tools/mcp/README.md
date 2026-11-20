@@ -1775,7 +1775,7 @@ tools, as the panel's folder list does.
 Both permission modes advertise `live.status`, `live.inspect`,
 `live.stage.set_key_value`, `live.fx.set_scalar_value`, `live.receipt`,
 `live.capabilities`, `live.history.undo`, `live.history.redo`, `live.session.get` and
-`live.session.set`, and `live.document.save` when a folder is granted. Inspect mode rejects writes with `permission_denied`.
+`live.session.set`, and `live.document.save` and `live.document.open` when a folder is granted. Inspect mode rejects writes with `permission_denied`.
 Edit mode can change an existing camera/pegbar x, y, or rotation key, or the
 qualified native Blur scalar. A changed value creates one native undo entry;
 same-value edits preserve history. Use the returned schemas and editable-target
@@ -1800,6 +1800,16 @@ edit dropped), `trimmed` and `token`. `live.status` and `live.inspect` carry `hi
 (`token`, `index`, `count`, `head_entry_id`, `redo_entry_id`; an id is null when that
 step is not the agent's), and `live.inspect` a `document_fingerprint`.
 
+`live.inspect` lists every stage object's 15 channel defaults in `channel_defaults`
+and a full record in `curves` only for a channel with keys, an editor lock or a cycle;
+a channel without one is its default at every frame. A key lists `frame`, `value` and
+`type`, and any other field only when it differs from its default. The fingerprint
+covers the same data. A root scene can be inspected up to the limits the hello
+advertises: 64 columns with 4096 exposures, 128 stage objects, 256 levels, 64 effect
+nodes (plus the column, xsheet and output nodes), 2048 effect parameters and 4096
+curve keys; one past any of them is `resource_limit`. Stage objects the editor creates
+for columns the sheet does not have are not part of the document and are not listed.
+
 `live.history.undo` and `live.history.redo` take an `entry_id` and the `history_token`
 last read. They reverse one step this client added, only while it is the newest step
 (or the next redo step) and nothing moved: a person's step in the way is
@@ -1820,6 +1830,32 @@ anything is written; an untitled scene is `unsupported_target`. The result gives
 `outcome` (`saved`, `partially_saved`, `not_saved`), `written`, `unchanged`, `failed`,
 `manifest_sha256`, `document` (`root`, `path` relative to it, `sha256`, `name`,
 `project`) and `dirty_after`. A save adds no undo step.
+
+`live.document.save` with `mode: save_as`, `root` and `path` writes a new scene file
+inside a granted folder (never replacing a file: `already_exists`); the editor's document
+becomes that file, its assets referenced where they are, and the scene epoch stays.
+
+`live.document.open` (also only with a granted folder) opens a scene (`source: path`
+with `root`, `path` and the file's `expected_sha256`) or reverts the current one
+(`source: revert`, nothing else). It never discards the person's unsaved work:
+`unsaved_policy` `cancel_if_dirty` returns `outcome: cancelled`, `reason:
+unsaved_changes`; `save_scene` and `save_all` save first under the same folder rule
+(a failed save cancels with `save_failed`); `ask_person` asks the person in the Live
+Automation panel (Save All, Save Scene, Discard, Cancel) and replies `state: pending`,
+`outcome: awaiting_person`. Every live write is then `gui_busy` (`awaiting_person`)
+until they answer; `live.receipt` with the open's `operation_id` gives the final
+result: the transition they chose, or `cancelled` with `person_cancelled`,
+`question_expired` (10 minutes, Disconnect or Stop) or `scene_changed`. A revert takes
+`cancel_if_dirty` or `ask_person`.
+Before anything changes, the scene is read privately and every file it uses must exist
+inside a granted folder and not be a draft's private file, else `handoff_unqualified`
+with counts and up to 8 paths; a wrong digest is `handoff_unqualified` too. A scene of
+another project is `cancelled`/`other_project` unless `project_policy: switch`, which
+makes its project current first. The editor asks nothing. An open resets the history
+and starts a new `scene_epoch` (also for a scene of the same name): every earlier
+handle, fingerprint and history token is refused, so inspect again. The result gives
+`outcome` (`opened`, `reverted`, `cancelled`), `scene_epoch`, `previous_epoch`,
+`history_reset`, `saved`, `document` and `resources` (`count` and `manifest_sha256`).
 
 `live.session.get` reads the frame, frame type, selection (by live handle; members that
 left the scene are counted as `gone`), current column, object, FX and level, onion skin
@@ -1914,9 +1950,10 @@ the adapter and the live editor bridge add the rest.
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
-  `live.attach`, `live.capabilities`, `live.document.save`, `live.fx.set_scalar_value`,
-  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`,
-  `live.session.set`, `live.stage.set_key_value`, `live.status`
+  `live.attach`, `live.capabilities`, `live.document.open`, `live.document.save`,
+  `live.fx.set_scalar_value`, `live.history.redo`, `live.history.undo`, `live.inspect`,
+  `live.receipt`, `live.session.get`, `live.session.set`, `live.stage.set_key_value`,
+  `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks

@@ -55,6 +55,42 @@ QString uuid(int value) {
 
 // A connector's side of the bridge, on the GUI thread, never blocking on a
 // reply that needs the GUI: replies are polled by the step runner.
+// The quick start's own cases (tools/mcp/src/doctor.test.ts, "prints the
+// client lines"): the panel builds its lines by the same rules.
+void requireQuickStartLines() {
+  const auto posix = LiveAutomationPanel::setupLines(
+      "groundzero", "/usr/local/bin/node",
+      {"/opt/gz mcp/dist/cli.js", "--folder", "/Users/ann/Ann's Shot"}, false);
+  require(posix.claude ==
+              "claude mcp add --scope user groundzero -- /usr/local/bin/node "
+              "'/opt/gz mcp/dist/cli.js' --folder '/Users/ann/Ann'\\''s Shot'",
+          "The Claude Code line differs from the quick start's");
+  require(posix.codex ==
+              "codex mcp add groundzero -- /usr/local/bin/node "
+              "'/opt/gz mcp/dist/cli.js' --folder '/Users/ann/Ann'\\''s Shot'",
+          "The Codex line differs from the quick start's");
+  require(posix.codexToml ==
+              "[mcp_servers.groundzero]\n"
+              "command = \"/usr/local/bin/node\"\n"
+              "args = [\"/opt/gz mcp/dist/cli.js\", \"--folder\", "
+              "\"/Users/ann/Ann's Shot\"]\n"
+              "startup_timeout_sec = 30\n"
+              "tool_timeout_sec = 120",
+          "The Codex config block differs from the quick start's");
+  const auto windows = LiveAutomationPanel::setupLines(
+      "groundzero", "C:\\Program Files\\nodejs\\node.exe",
+      {"C:\\GZ\\mcp\\dist\\cli.js", "--folder", "D:\\Art \"B\""}, true);
+  require(windows.claude ==
+              "claude mcp add --scope user groundzero -- \"C:\\Program "
+              "Files\\nodejs\\node.exe\" C:\\GZ\\mcp\\dist\\cli.js --folder "
+              "\"D:\\Art \\\"B\\\"\"",
+          "The Windows Claude Code line differs from the quick start's");
+  require(windows.codexToml.contains(
+              "args = [\"C:\\\\GZ\\\\mcp\\\\dist\\\\cli.js\", \"--folder\", "
+              "\"D:\\\\Art \\\"B\\\"\"]"),
+          "The Windows Codex config block differs from the quick start's");
+}
+
 class RawClient final {
 public:
   void connect(const QString& endpoint, const QString& instance,
@@ -389,20 +425,23 @@ private:
          }});
     m_steps.push_back(
         {"copy", [this]() {
-           const QStringList lines = LiveAutomationPanel::setupLines();
-           const char* buttons[]   = {"liveCopyClaude", "liveCopyCodex"};
-           for (int index = 0; index < 2; ++index) {
+           requireQuickStartLines();
+           const auto setup      = LiveAutomationPanel::liveSetupLines();
+           const QString lines[] = {setup.claude, setup.codex, setup.codexToml};
+           const char* buttons[] = {"liveCopyClaude", "liveCopyCodex",
+                                    "liveCopyCodexConfig"};
+           for (int index = 0; index < 3; ++index) {
              child<QAbstractButton>(buttons[index])->click();
              const QString copied = QApplication::clipboard()->text();
              require(
-                 copied == lines.at(index) &&
-                     copied.contains("--live-discover") &&
+                 copied == lines[index] && copied.contains("--live-discover") &&
                      copied.contains(QCoreApplication::applicationFilePath()),
                  "A copy button did not put its setup line on the clipboard");
            }
            require(
-               lines.at(0).startsWith("claude mcp add ") &&
-                   lines.at(1).startsWith("codex mcp add "),
+               setup.claude.startsWith(
+                   "claude mcp add --scope user groundzero-live -- ") &&
+                   setup.codex.startsWith("codex mcp add groundzero-live -- "),
                "The setup lines are not the Claude Code and Codex commands");
            return true;
          }});

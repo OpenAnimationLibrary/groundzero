@@ -21,6 +21,14 @@ QByteArray frameMessage(const QJsonObject& value, int maximumBytes);
 void validateRequest(const QJsonObject& request);
 void validateParams(const QString& method, const QJsonObject& params);
 bool isWrite(const QString& method);
+// The live domains' descriptors (the domain seam): set once before the
+// catalog is built; their names join the catalog after the core's tools.
+using DomainCatalog = const QJsonArray& (*)();
+void setDomainCatalog(DomainCatalog catalog);
+// The tools the core itself lists (with fileTools: when a folder is granted)
+// and the registered domain tools: together exactly the advertised catalog.
+QStringList coreToolNames(bool fileTools);
+QStringList domainToolNames();
 // Tools that read or write files inside granted roots (R-F1).
 bool isFileTool(const QString& method);
 QJsonObject capabilities(const QString& mode, bool fileTools = false);

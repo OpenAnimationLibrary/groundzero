@@ -429,9 +429,8 @@ bool isPath(const CurveTarget& target) {
 // Cyclic curves are qualified for the base channels of stage objects only;
 // weights, path positions, offset-layer and effect curves keep refusing them.
 CyclePolicy cyclePolicy(const CurveTarget& target) {
-  return !isFx(target) && target.layer < 0 && !isWeight(target) &&
-                 !isPath(target)
-             ? CyclePolicy::Allow
+  return !isFx(target) && target.layer < 0 && !isWeight(target)
+             ? stageChannelCyclePolicy(target.channel.native)
              : CyclePolicy::Refuse;
 }
 

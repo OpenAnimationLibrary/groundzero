@@ -33,6 +33,7 @@
 #include "tests/mcp_live_history_test.h"
 #include "tests/mcp_live_lifecycle_test.h"
 #include "tests/mcp_live_panel_test.h"
+#include "tests/mcp_live_scene_test.h"
 #include "tests/mcp_live_session_test.h"
 #include "tests/mcp_live_document_test.h"
 #include "tests/mcp_live_security_fixture.h"
@@ -209,6 +210,10 @@ public:
       require(resetNativeUiIntegrationScene(&error), error.toUtf8().constData());
       runNativeGenerationTests();
       require(resetNativeUiIntegrationScene(&error), error.toUtf8().constData());
+      prepareScene();
+      runNativeLiveSceneTests();
+      require(resetNativeUiIntegrationScene(&error),
+              error.toUtf8().constData());
       prepareScene();
       runNativeLiveHistoryTests();
       require(resetNativeUiIntegrationScene(&error),
@@ -447,8 +452,18 @@ private:
   }
 
   void stopAction() {
-    auto* action = m_window->findChild<QAction*>("automationLiveStop");
-    require(action && action->isEnabled(), "Production Stop Live Automation action is absent");
+    // The panel's own service (stopped by its Disconnect) left its status
+    // widgets; the running instance's Stop is the one enabled action.
+    QAction* action = nullptr;
+    int enabled     = 0;
+    for (QAction* candidate :
+         m_window->findChildren<QAction*>("automationLiveStop"))
+      if (candidate->isEnabled()) {
+        action = candidate;
+        ++enabled;
+      }
+    require(action && enabled == 1,
+            "Production Stop Live Automation action is absent");
     action->trigger();
     require(!m_live->running(), "Production Stop action left the service running");
   }

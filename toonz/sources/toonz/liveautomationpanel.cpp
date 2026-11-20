@@ -52,16 +52,52 @@ QString stateWords(const QString& state) {
   return state;
 }
 
-// POSIX single quotes when a word needs them, as the quick start prints.
-QString shellWord(const QString& word) {
+// The quick start's word rules (tools/mcp/src/doctor.ts): a word made only of
+// these characters is written as it is, any other is quoted.
+bool plainWord(const QString& word, bool windows) {
   static const QString plain =
-      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./:=@";
-  bool simple = !word.isEmpty();
-  for (const QChar character : word) simple &= plain.contains(character);
-  if (simple) return word;
+      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+      "_/.,:=@%+-";
+  if (word.isEmpty()) return false;
+  for (const QChar character : word)
+    if (!plain.contains(character) && !(windows && character == '\\'))
+      return false;
+  return true;
+}
+
+// POSIX single quotes, or double quotes on Windows, when a word needs them.
+QString shellWord(const QString& word, bool windows) {
+  if (plainWord(word, windows)) return word;
   QString quoted = word;
-  quoted.replace("'", "'\\''");
-  return "'" + quoted + "'";
+  if (windows) return "\"" + quoted.replace("\"", "\\\"") + "\"";
+  return "'" + quoted.replace("'", "'\\''") + "'";
+}
+
+// A TOML basic string written as JSON.stringify writes it, DEL escaped.
+QString tomlString(const QString& value) {
+  QString result = "\"";
+  for (const QChar character : value) {
+    const ushort code = character.unicode();
+    if (character == '"' || character == '\\')
+      result += QString("\\") + character;
+    else if (code == '\b')
+      result += "\\b";
+    else if (code == '\f')
+      result += "\\f";
+    else if (code == '\n')
+      result += "\\n";
+    else if (code == '\r')
+      result += "\\r";
+    else if (code == '\t')
+      result += "\\t";
+    else if (code < 0x20)
+      result += QString("\\u%1").arg(code, 4, 16, QChar('0'));
+    else if (code == 0x7f)
+      result += "\\u007F";
+    else
+      result += character;
+  }
+  return result + "\"";
 }
 
 // The adapter that ships inside the application (quick start D-QS-6).
@@ -75,20 +111,48 @@ QString adapterPath() {
 #endif
 }
 
+// An absolute Node.js (D-QS-8: a client started from the desktop does not get
+// the shell's PATH). The desktop's own PATH lacks the usual install folders.
 QString nodePath() {
-  const QString found = QStandardPaths::findExecutable("node");
+  QString found = QStandardPaths::findExecutable("node");
+  if (found.isEmpty())
+    found = QStandardPaths::findExecutable(
+        "node", {"/opt/homebrew/bin", "/usr/local/bin"});
   return found.isEmpty() ? QString("node") : found;
 }
 
 }  // namespace
 
-QStringList LiveAutomationPanel::setupLines() {
-  QStringList server{
-      shellWord(nodePath()), shellWord(adapterPath()), "--executable",
-      shellWord(QCoreApplication::applicationFilePath()), "--live-discover"};
-  const QString command = server.join(' ');
-  return {"claude mcp add --scope user groundzero-live -- " + command,
-          "codex mcp add groundzero-live -- " + command};
+LiveAutomationPanel::SetupLines LiveAutomationPanel::setupLines(
+    const QString& name, const QString& node, const QStringList& args,
+    bool windows) {
+  QStringList words{shellWord(node, windows)};
+  QStringList toml;
+  for (const QString& arg : args) {
+    words.append(shellWord(arg, windows));
+    toml.append(tomlString(arg));
+  }
+  const QString command = words.join(' ');
+  return {QString("claude mcp add --scope user %1 -- %2").arg(name, command),
+          QString("codex mcp add %1 -- %2").arg(name, command),
+          QStringList{QString("[mcp_servers.%1]").arg(name),
+                      "command = " + tomlString(node),
+                      "args = [" + toml.join(", ") + "]",
+                      "startup_timeout_sec = 30", "tool_timeout_sec = 120"}
+              .join('\n')};
+}
+
+LiveAutomationPanel::SetupLines LiveAutomationPanel::liveSetupLines() {
+#ifdef Q_OS_WIN
+  const bool windows = true;
+#else
+  const bool windows = false;
+#endif
+  return setupLines(
+      "groundzero-live", nodePath(),
+      {adapterPath(), "--executable", QCoreApplication::applicationFilePath(),
+       "--live-discover"},
+      windows);
 }
 
 LiveAutomationPanel::LiveAutomationPanel(QWidget* parent) : QWidget(parent) {
@@ -161,18 +225,53 @@ void LiveAutomationPanel::build() {
   m_steps->setRootIsDecorated(false);
   layout->addWidget(m_steps);
 
+  // D-LC-11: the agent's open asks the person what to do with unsaved work.
+  m_question = new QGroupBox(tr("The agent asks"), this);
+  m_question->setObjectName("liveQuestion");
+  auto* question = new QVBoxLayout(m_question);
+  m_questionText = new QLabel(m_question);
+  m_questionText->setWordWrap(true);
+  question->addWidget(m_questionText);
+  auto* answers             = new QHBoxLayout;
+  const char* answerNames[] = {"liveAnswerSaveAll", "liveAnswerSaveScene",
+                               "liveAnswerDiscard", "liveAnswerCancel"};
+  const char* answerKeys[]  = {"save_all", "save_scene", "discard", "cancel"};
+  const QString answerLabels[] = {tr("Save All"), tr("Save Scene"),
+                                  tr("Discard"), tr("Cancel")};
+  for (int index = 0; index < 4; ++index) {
+    auto* button = new QPushButton(answerLabels[index], m_question);
+    button->setObjectName(answerNames[index]);
+    const QString key = answerKeys[index];
+    QObject::connect(button, &QPushButton::clicked, this, [this, key]() {
+      try {
+        if (liveUi() && liveUi()->service())
+          liveUi()->service()->answerQuestion(key);
+        refresh();
+      } catch (const Error& error) {
+        m_questionText->setText(error.message);
+      }
+    });
+    answers->addWidget(button);
+  }
+  question->addLayout(answers);
+  m_question->hide();
+  layout->addWidget(m_question);
+
   layout->addWidget(new QLabel(tr("What the agent may do"), this));
   m_catalog = new QListWidget(this);
   m_catalog->setObjectName("liveCatalog");
   layout->addWidget(m_catalog);
 
   layout->addWidget(new QLabel(tr("Set up a client"), this));
-  const char* names[]     = {"liveCopyClaude", "liveCopyCodex"};
-  const QString labels[]  = {tr("Copy for Claude Code"), tr("Copy for Codex")};
-  const QStringList lines = setupLines();
-  for (int index = 0; index < 2; ++index) {
+  const char* names[]    = {"liveCopyClaude", "liveCopyCodex",
+                            "liveCopyCodexConfig"};
+  const QString labels[] = {tr("Copy for Claude Code"), tr("Copy for Codex"),
+                            tr("Copy Codex config")};
+  const SetupLines setup = liveSetupLines();
+  const QString lines[]  = {setup.claude, setup.codex, setup.codexToml};
+  for (int index = 0; index < 3; ++index) {
     auto* row      = new QHBoxLayout;
-    m_lines[index] = new QLineEdit(lines.at(index), this);
+    m_lines[index] = new QLineEdit(lines[index], this);
     m_lines[index]->setReadOnly(true);
     auto* copy = new QPushButton(labels[index], this);
     copy->setObjectName(names[index]);
@@ -359,6 +458,19 @@ void LiveAutomationPanel::showCatalog(const QString& mode) {
   }
 }
 
+void LiveAutomationPanel::showQuestion(const QJsonObject& question) {
+  m_question->setVisible(!question.isEmpty());
+  if (question.isEmpty()) return;
+  m_questionText->setText(
+      (question.value("revert").toBool()
+           ? tr("The agent wants to revert to %1.")
+           : tr("The agent wants to open %1."))
+          .arg(question.value("target").toString()) +
+      " " +
+      tr("The current scene has unsaved changes. Save them first, discard "
+         "them, or cancel."));
+}
+
 void LiveAutomationPanel::refresh() {
   showStatus();
   const bool running = liveUi() && liveUi()->running();
@@ -366,6 +478,7 @@ void LiveAutomationPanel::refresh() {
       running ? liveUi()->service()->panelState() : QJsonObject();
   showClients(state);
   if (running) showSteps(state);
+  showQuestion(state.value("question").toObject());
   showCatalog(running ? state.value("mode").toString()
                       : m_mode->currentData().toString());
 }

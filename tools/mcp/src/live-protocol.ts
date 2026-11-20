@@ -12,15 +12,35 @@ export const LIVE_CORE_TOOLS = new Set([
   "live.receipt",
   "live.capabilities",
 ]);
-/** Every tool a live editor may advertise; the editor's catalog is a subset holding the core. */
-export const LIVE_TOOL_NAMES = new Set([
+/** The tools the live core lists in every editor hello. */
+export const LIVE_EDITOR_TOOLS: readonly string[] = [
   ...LIVE_CORE_TOOLS,
   "live.history.undo",
   "live.history.redo",
   "live.session.get",
   "live.session.set",
-  "live.document.save",
+];
+/** The tools the editor lists only when the person granted a folder (R-F1). */
+export const LIVE_FILE_TOOLS: readonly string[] = ["live.document.save", "live.document.open"];
+/** The qualified tools of the live domains: each domain adds its own list here, once. */
+export const LIVE_DOMAIN_TOOLS: readonly string[] = [];
+/** Every tool a live editor may advertise; the editor's catalog is a subset holding the core. */
+export const LIVE_TOOL_NAMES = new Set([
+  ...LIVE_EDITOR_TOOLS,
+  ...LIVE_FILE_TOOLS,
+  ...LIVE_DOMAIN_TOOLS,
 ]);
+
+/** The exact, sorted tool names an editor's hello lists.
+ *
+ * Args:
+ *   fileTools: Whether the person granted a folder to this live instance.
+ * Returns:
+ *   The core's tools, the file tools when granted, and every domain's tools.
+ */
+export function liveEditorCatalog(fileTools: boolean): string[] {
+  return [...LIVE_EDITOR_TOOLS, ...(fileTools ? LIVE_FILE_TOOLS : []), ...LIVE_DOMAIN_TOOLS].sort();
+}
 
 /** Live tools the adapter answers itself under --live-discover. */
 export const LIVE_ADAPTER_TOOLS = new Set(["live.attach"]);

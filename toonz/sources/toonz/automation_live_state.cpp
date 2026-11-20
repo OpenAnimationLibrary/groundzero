@@ -63,7 +63,8 @@ QJsonObject SharedState::receipt(const QString& operationId) const {
   const auto found = m_receipts.constFind(operationId);
   if (found == m_receipts.constEnd()) return result;
   const Ticket& ticket = *found.value();
-  if (ticket.phase != Ticket::Phase::Terminal) {
+  if (ticket.phase != Ticket::Phase::Terminal ||
+      ticket.outcome.value("result").toObject().value("state") == "pending") {
     result.insert("state", "pending");
   } else if (ticket.outcome.contains("result")) {
     result.insert("state", "completed");
@@ -242,6 +243,17 @@ void SharedState::finish(const std::shared_ptr<Ticket>& ticket,
     ticket->outcome = outcome;
   ticket->phase   = Ticket::Phase::Terminal;
   ticket->request = {};
+}
+
+void SharedState::complete(const QString& operationId,
+                           const QJsonObject& outcome) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  const auto found = m_receipts.find(operationId);
+  if (found == m_receipts.end()) return;
+  Ticket& ticket = *found.value();
+  if (ticket.phase == Ticket::Phase::Terminal &&
+      ticket.outcome.value("result").toObject().value("state") == "pending")
+    ticket.outcome = outcome;
 }
 
 QJsonObject SharedState::poll(const std::shared_ptr<Ticket>& ticket) {

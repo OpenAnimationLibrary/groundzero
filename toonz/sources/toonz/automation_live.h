@@ -52,6 +52,9 @@ public:
   // and close admission of new clients until allowNewClients().
   void revokeClient(const QString& clientId);
   void allowNewClients();
+  // GUI thread. The person's answer to an open live.document.open question:
+  // save_all, save_scene, discard or cancel. Completes that call's receipt.
+  void answerQuestion(const QString& answer);
   void setApplyingListener(ApplyingListener listener);
 
 private:
@@ -80,6 +83,14 @@ void setCaller(SceneState& state, const QString& clientId);
 void setRoots(SceneState& state, const QStringList& roots);
 // live.document.save (automation_live_document.cpp).
 QJsonObject documentSave(SceneState& state, const QJsonObject& params);
+// live.document.open (automation_live_document.cpp), and its question to the
+// person (ask_person): what the panel shows, the answer (save_all,
+// save_scene, discard, cancel; expire or stop end it unanswered) returning
+// {operation_id, result} for the receipt, and whether it outlived 10 minutes.
+QJsonObject documentOpen(SceneState& state, const QJsonObject& params);
+QJsonObject pendingQuestion(SceneState& state);
+QJsonObject answerQuestion(SceneState& state, const QString& answer);
+bool questionExpired(SceneState& state);
 // live.session.get and live.session.set (automation_live_session.cpp).
 QJsonObject sessionGet(SceneState& state, const QJsonObject& params);
 QJsonObject sessionSet(SceneState& state, const QJsonObject& params);
