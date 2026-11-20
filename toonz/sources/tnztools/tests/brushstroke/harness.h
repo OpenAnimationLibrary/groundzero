@@ -189,6 +189,7 @@ public:
 
   TImageP image(int row = -1) const;
   TXshSimpleLevel* level() const { return m_level.getPointer(); }
+  const Gesture& gesture(const char* name);
 
   Viewer viewer;
   Application& app;
@@ -198,7 +199,6 @@ private:
   void place(const TImageP& image);
   TProperty* property(const char* name) const;
   void changed(const char* name);
-  const Gesture& gesture(const char* name);
 
   QString m_gestureDir;
   std::vector<std::pair<std::string, Gesture>> m_gestures;

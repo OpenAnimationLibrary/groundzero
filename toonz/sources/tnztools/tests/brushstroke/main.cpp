@@ -182,6 +182,21 @@ int run(const Options& options) {
     else
       check(test, record, options, totals);
   }
+  const int caseCount = ran;
+  bool builderFailed  = false;
+  if (QString("vector_builder_alone").contains(options.filter)) {
+    ++ran;
+    try {
+      checkVectorBuilderAlone(fixture);
+      std::cout << "brushstroke: the vector builder without an editor draws "
+                   "what the tool draws"
+                << std::endl;
+    } catch (const std::exception& error) {
+      std::cout << "brushstroke: vector_builder_alone FAIL: " << error.what()
+                << std::endl;
+      builderFailed = true;
+    }
+  }
   fixture.begin();
   require(ran > 0, "no case matches the filter");
   if (totals.numbersOff)
@@ -189,9 +204,10 @@ int run(const Options& options) {
               << " numbers differ from the golden data, by up to "
               << totals.largest << " (" << totals.where << "); "
               << numberTolerance << " is allowed" << std::endl;
-  std::cout << "brushstroke: " << (ran - totals.failed) << " of " << ran
-            << " cases passed on " << platformKey().toStdString() << std::endl;
-  return totals.failed ? 1 : 0;
+  std::cout << "brushstroke: " << (caseCount - totals.failed) << " of "
+            << caseCount << " cases passed on " << platformKey().toStdString()
+            << std::endl;
+  return totals.failed || builderFailed ? 1 : 0;
 }
 
 }  // namespace

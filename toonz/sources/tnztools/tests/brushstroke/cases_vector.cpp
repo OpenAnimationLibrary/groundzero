@@ -2,9 +2,14 @@
 
 #include "tools/assistant.h"
 #include "tools/strokeselection.h"
+#include "tools/vectorbrushbuilder.h"
+#include "toonz/tcamera.h"
+#include "toonz/toonzscene.h"
 #include "tregion.h"
 #include "tstroke.h"
 #include "tundo.h"
+
+#include <cmath>
 
 namespace brushstroke {
 
@@ -359,6 +364,109 @@ void addVectorBrushCases(std::vector<Case>& cases) {
   addOrderCases(cases);
   addPaintModeCases(cases);
   addAssistedCases(cases);
+}
+
+namespace {
+
+// A caller of the builder that has no editor: it records no undo and has
+// nothing to refresh.
+class Alone final : public VectorBrush::GestureOwner,
+                    public VectorBrush::InsertSink {
+public:
+  VectorBrush::PointSettings point;
+  VectorBrush::FitOptions fit;
+  VectorBrush::InsertOptions insert;
+  VectorBrush::Gesture gesture;
+  TVectorImageP image;
+
+  Alone() : gesture(*this, 0), image(new TVectorImage) {
+    image->setPalette(makePalette().getPointer());
+  }
+
+  VectorBrush::PointSettings gestureSettings() const override { return point; }
+  void gestureBusy(bool busy) override {
+    if (busy) return;
+    gesture.removeEmptyTracks();
+    for (TStroke* stroke : gesture.makeStrokes(fit)) {
+      VectorBrush::insertStroke(image, stroke, insert, nullptr, TFrameId(1),
+                                *this);
+      delete stroke;
+    }
+    gesture.tracks().clear();
+  }
+  void gesturePainted(const TRectD&, const TPointD&) override {}
+
+  bool recordsUndo() const override { return false; }
+  void addUndo(TUndo*) override {
+    require(false, "the builder made an undo object for a caller without one");
+  }
+  void beginUndoBlock() override {}
+  void endUndoBlock() override {}
+  void imageChanged(const TFrameId&, TXshSimpleLevel*) override {}
+  void warning(const QString& message) override {
+    require(false, "the builder warned: " + message.toStdString());
+  }
+};
+
+struct AloneVariant {
+  const char* name;
+  const char* gesture;
+  int smooth, fluidWidth;
+  bool breakAngles;
+};
+
+}  // namespace
+
+void checkVectorBuilderAlone(Fixture& f) {
+  const AloneVariant variants[] = {
+      {"pressure", "curve", 0, 0, false},
+      {"smooth and fluid", "zigzag", 12, 50, true}};
+  for (const AloneVariant& variant : variants) {
+    f.begin();
+    vectorBrush(f);
+    f.setNumber("Smooth:", variant.smooth);
+    f.setNumber("Fluid Width:", variant.fluidWidth);
+    f.setBool("Break", variant.breakAngles);
+    f.play(variant.gesture);
+    Record tool;
+    recordVector(tool, "drawing", f.image());
+    require(tool.lines.size() > 1,
+            std::string("the tool drew nothing: ") + variant.name);
+
+    VectorBrush::GestureSetup setup;
+    setup.pixelSize    = f.viewer.pixelSize;
+    setup.cameraDpi    = f.app.scene.getScene()->getCurrentCamera()->getDpi().x;
+    setup.smoothRadius = variant.smooth;
+    setup.assistants   = false;
+    setup.fluidWidth   = variant.fluidWidth;
+    const Gesture& samples = f.gesture(variant.gesture);
+
+    Record alone;
+    TTool::setApplication(nullptr);
+    try {
+      Alone caller;
+      caller.point.minSize      = 2;
+      caller.point.maxSize      = 6;
+      caller.insert.breakAngles = variant.breakAngles;
+      caller.gesture.setup(setup);
+      for (size_t i = 0; i < samples.size(); ++i) {
+        const Sample& sample = samples[i];
+        caller.gesture.manager().trackEvent(
+            1, 0, TPointD(sample.x, sample.y), sample.pressure, TPointD(), true,
+            false, i + 1 == samples.size(),
+            1000000000 + TTimerTicks(std::llround(sample.tMs * 1e6)));
+        caller.gesture.manager().processTracks();
+      }
+      recordVector(alone, "drawing", caller.image);
+    } catch (...) {
+      TTool::setApplication(&f.app);
+      throw;
+    }
+    TTool::setApplication(&f.app);
+    require(
+        tool.lines == alone.lines,
+        std::string("the builder alone and the tool differ: ") + variant.name);
+  }
 }
 
 }  // namespace brushstroke

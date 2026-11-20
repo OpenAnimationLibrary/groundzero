@@ -453,8 +453,10 @@ static void addStrokeWithAutoOptions(VectorBrush::InsertSink& sink,
     vi->enterGroup(vi->getStrokeIndexById(*i));
 
   vi->findRegions();
-  sink.addUndo(new UndoVectorAutoOptions(level, fid, frameCreated, levelCreated,
-                                         before, cloneWithEnteredGroup(vi)));
+  if (sink.recordsUndo())
+    sink.addUndo(new UndoVectorAutoOptions(level, fid, frameCreated,
+                                           levelCreated, before,
+                                           cloneWithEnteredGroup(vi)));
   sink.imageChanged(fid, level);
 }
 
@@ -692,9 +694,10 @@ static bool addPaintModeShape(VectorBrush::InsertSink& sink,
     // is a more deeply nested sibling. It retains the prepared region fills
     // and inserts above that group's artwork without crossing outer layers.
     vi->mergeImage(std::vector<const TVectorImage*>{paint.getPointer()});
-    sink.addUndo(new UndoVectorAutoOptions(level, fid, frameCreated,
-                                           levelCreated, before,
-                                           cloneWithEnteredGroup(vi)));
+    if (sink.recordsUndo())
+      sink.addUndo(new UndoVectorAutoOptions(level, fid, frameCreated,
+                                             levelCreated, before,
+                                             cloneWithEnteredGroup(vi)));
     sink.imageChanged(fid, level);
     return true;
   }
@@ -721,8 +724,10 @@ static bool addPaintModeShape(VectorBrush::InsertSink& sink,
     fillShapeRegions(*vi, index, stroke.getStyle(),
                      mode == BrushPaintMode::MODE_PAINT_BEHIND);
   }
-  sink.addUndo(new UndoVectorAutoOptions(level, fid, frameCreated, levelCreated,
-                                         before, cloneWithEnteredGroup(vi)));
+  if (sink.recordsUndo())
+    sink.addUndo(new UndoVectorAutoOptions(level, fid, frameCreated,
+                                           levelCreated, before,
+                                           cloneWithEnteredGroup(vi)));
   sink.imageChanged(fid, level);
   return true;
 }
@@ -793,9 +798,12 @@ void VectorBrush::insertStroke(const TVectorImageP& vi, TStroke* stroke,
       }
       // Undo removes later splits before retiring the drawing; redo creates it
       // first.
-      sink.addUndo(new UndoPencil(str, fillInformation, sl, id,
-                                  i == 0 && frameCreated,
-                                  i == 0 && levelCreated, autoGroup, autoFill));
+      if (sink.recordsUndo())
+        sink.addUndo(
+            new UndoPencil(str, fillInformation, sl, id, i == 0 && frameCreated,
+                           i == 0 && levelCreated, autoGroup, autoFill));
+      else
+        delete fillInformation;
     }
     sink.endUndoBlock();
   } else {
@@ -819,8 +827,11 @@ void VectorBrush::insertStroke(const TVectorImageP& vi, TStroke* stroke,
       break;
     }
 
-    sink.addUndo(new UndoPencil(str, fillInformation, sl, id, frameCreated,
-                                levelCreated, autoGroup, autoFill));
+    if (sink.recordsUndo())
+      sink.addUndo(new UndoPencil(str, fillInformation, sl, id, frameCreated,
+                                  levelCreated, autoGroup, autoFill));
+    else
+      delete fillInformation;
   }
 
   if (autoGroup && stroke->isSelfLoop()) {

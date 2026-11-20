@@ -56,6 +56,10 @@ enum DrawOrder { OverAll = 0, UnderAll, PaletteOrder };
 class InsertSink {
 public:
   virtual ~InsertSink() {}
+  //! Whether the insertion makes undo objects. They are the editor's: they
+  //! read the application's current column and frame when they are made. A
+  //! caller without an editor returns false and gets none.
+  virtual bool recordsUndo() const { return true; }
   //! \b undo is owned by the sink from here on.
   virtual void addUndo(TUndo* undo)                                      = 0;
   virtual void beginUndoBlock()                                          = 0;

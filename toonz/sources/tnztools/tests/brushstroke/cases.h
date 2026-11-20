@@ -31,6 +31,11 @@ void addToonzRasterBrushCases(std::vector<Case>& cases);
 void addFullColorBrushCases(std::vector<Case>& cases);
 void addEraserCases(std::vector<Case>& cases);
 
+// Draws the same gestures with the vector Brush and with the exported builder
+// alone, while there is no application for it to read, and requires the same
+// strokes of both.
+void checkVectorBuilderAlone(Fixture& fixture);
+
 }  // namespace brushstroke
 
 #endif
