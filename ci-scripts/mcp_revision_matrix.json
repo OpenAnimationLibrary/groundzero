@@ -2125,6 +2125,472 @@
     "file": "${workspace}/mix.wav"
    }
   },
+  "brush.erase": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vec",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "strokes or pixels of one drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "eraser": {
+      "engine": "vector",
+      "mode": "area",
+      "coordinate_space": "drawing_native",
+      "polygon": [
+       {
+        "x": -10,
+        "y": -10
+       },
+       {
+        "x": 10,
+        "y": -10
+       },
+       {
+        "x": 10,
+        "y": 10
+       },
+       {
+        "x": -10,
+        "y": 10
+       }
+      ],
+      "invert": false,
+      "selective_style_id": null,
+      "geometry_policy": "native_pli_roundtrip"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "eraser": {
+       "engine": "vector",
+       "mode": "area",
+       "coordinate_space": "drawing_native",
+       "polygon": [
+        {
+         "x": 1,
+         "y": 1
+        },
+        {
+         "x": 1,
+         "y": 1
+        },
+        {
+         "x": 2,
+         "y": 2
+        }
+       ],
+       "invert": false,
+       "selective_style_id": null,
+       "geometry_policy": "native_pli_roundtrip"
+      }
+     },
+     "code": "unsupported_geometry"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "eraser": {
+      "engine": "vector",
+      "mode": "area",
+      "coordinate_space": "drawing_native",
+      "polygon": [
+       {
+        "x": 100,
+        "y": 100
+       },
+       {
+        "x": 110,
+        "y": 100
+       },
+       {
+        "x": 110,
+        "y": 110
+       }
+      ],
+      "invert": false,
+      "selective_style_id": null,
+      "geometry_policy": "native_pli_roundtrip"
+     }
+    },
+    "documented": "A call that erases nothing keeps the revision (brush.erase description)."
+   }
+  },
+  "brush.stroke": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vec_empty",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "strokes of a vector drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "stroke": {
+      "brush": {
+       "engine": "vector",
+       "coordinate_space": "drawing_native",
+       "style_id": 1,
+       "size": {
+        "min": 2,
+        "max": 8
+       },
+       "accuracy": 20,
+       "smooth": 0,
+       "pressure_sensitivity": false,
+       "break_sharp_angles": false,
+       "fluid_width": 0,
+       "cap": "round",
+       "join": "round",
+       "miter_limit": 4,
+       "paint_mode": "normal",
+       "draw_order": "over_all",
+       "auto_close": false,
+       "auto_fill": false,
+       "auto_group": false,
+       "art_layer": "off",
+       "fitting": {
+        "pixel_size": 1
+       },
+       "geometry_policy": "native_pli_roundtrip"
+      },
+      "samples": [
+       {
+        "x": -20,
+        "y": 0,
+        "t_ms": 0
+       },
+       {
+        "x": 0,
+        "y": 10,
+        "t_ms": 10
+       },
+       {
+        "x": 20,
+        "y": 0,
+        "t_ms": 20
+       }
+      ],
+      "pressure_input": "none",
+      "assistance": {
+       "mode": "off"
+      }
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "stroke": {
+       "brush": {
+        "engine": "vector",
+        "coordinate_space": "drawing_native",
+        "style_id": 1,
+        "size": {
+         "min": 2,
+         "max": 8
+        },
+        "accuracy": 20,
+        "smooth": 0,
+        "pressure_sensitivity": false,
+        "break_sharp_angles": false,
+        "fluid_width": 0,
+        "cap": "round",
+        "join": "round",
+        "miter_limit": 4,
+        "paint_mode": "normal",
+        "draw_order": "over_all",
+        "auto_close": false,
+        "auto_fill": false,
+        "auto_group": false,
+        "art_layer": "off",
+        "fitting": {
+         "pixel_size": 1
+        },
+        "geometry_policy": "native_pli_roundtrip"
+       },
+       "samples": [
+        {
+         "x": -20,
+         "y": 0,
+         "t_ms": 0
+        },
+        {
+         "x": 0,
+         "y": 10,
+         "t_ms": 10
+        },
+        {
+         "x": 20,
+         "y": 0,
+         "t_ms": 5
+        }
+       ],
+       "pressure_input": "none",
+       "assistance": {
+        "mode": "off"
+       }
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "Every accepted gesture adds at least one stroke, and a repeat with the same operation_id replays its receipt; the rule applies: a rejected call changes nothing."
+  },
+  "brush.stroke.range": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vec_spare",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "strokes of every drawing in the range",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 2,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "sharing": "all_exposures",
+     "range": {
+      "brush": {
+       "engine": "vector",
+       "coordinate_space": "drawing_native",
+       "style_id": 1,
+       "size": {
+        "min": 2,
+        "max": 8
+       },
+       "accuracy": 20,
+       "smooth": 0,
+       "pressure_sensitivity": false,
+       "break_sharp_angles": false,
+       "fluid_width": 0,
+       "cap": "round",
+       "join": "round",
+       "miter_limit": 4,
+       "paint_mode": "normal",
+       "draw_order": "over_all",
+       "auto_close": false,
+       "auto_fill": false,
+       "auto_group": false,
+       "art_layer": "off",
+       "fitting": {
+        "pixel_size": 1
+       },
+       "geometry_policy": "native_pli_roundtrip"
+      },
+      "first": {
+       "drawing_id": {
+        "number": 1,
+        "suffix": ""
+       },
+       "samples": [
+        {
+         "x": -20,
+         "y": 0,
+         "t_ms": 0
+        },
+        {
+         "x": 0,
+         "y": 10,
+         "t_ms": 10
+        },
+        {
+         "x": 20,
+         "y": 0,
+         "t_ms": 20
+        }
+       ]
+      },
+      "last": {
+       "drawing_id": {
+        "number": 2,
+        "suffix": ""
+       },
+       "samples": [
+        {
+         "x": -20,
+         "y": 0,
+         "t_ms": 0
+        },
+        {
+         "x": 0,
+         "y": 10,
+         "t_ms": 10
+        },
+        {
+         "x": 20,
+         "y": 0,
+         "t_ms": 20
+        }
+       ]
+      },
+      "curve": "linear",
+      "include_first": true,
+      "include_last": true,
+      "pressure_input": "none"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "sharing": "all_exposures",
+      "range": {
+       "brush": {
+        "engine": "vector",
+        "coordinate_space": "drawing_native",
+        "style_id": 1,
+        "size": {
+         "min": 2,
+         "max": 8
+        },
+        "accuracy": 20,
+        "smooth": 0,
+        "pressure_sensitivity": false,
+        "break_sharp_angles": false,
+        "fluid_width": 0,
+        "cap": "round",
+        "join": "round",
+        "miter_limit": 4,
+        "paint_mode": "normal",
+        "draw_order": "over_all",
+        "auto_close": false,
+        "auto_fill": false,
+        "auto_group": false,
+        "art_layer": "off",
+        "fitting": {
+         "pixel_size": 1
+        },
+        "geometry_policy": "native_pli_roundtrip"
+       },
+       "first": {
+        "drawing_id": {
+         "number": 2,
+         "suffix": ""
+        },
+        "samples": [
+         {
+          "x": -20,
+          "y": 0,
+          "t_ms": 0
+         },
+         {
+          "x": 0,
+          "y": 10,
+          "t_ms": 10
+         },
+         {
+          "x": 20,
+          "y": 0,
+          "t_ms": 20
+         }
+        ]
+       },
+       "last": {
+        "drawing_id": {
+         "number": 2,
+         "suffix": ""
+        },
+        "samples": [
+         {
+          "x": -20,
+          "y": 0,
+          "t_ms": 0
+         },
+         {
+          "x": 0,
+          "y": 10,
+          "t_ms": 10
+         },
+         {
+          "x": 20,
+          "y": 0,
+          "t_ms": 20
+         }
+        ]
+       },
+       "curve": "linear",
+       "include_first": true,
+       "include_last": true,
+       "pressure_input": "none"
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "Every accepted range adds a stroke to each drawing it plans; the rule applies: a rejected call changes nothing."
+  },
   "camera.create": {
    "group": "scene",
    "kind": "document",

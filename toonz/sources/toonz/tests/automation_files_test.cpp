@@ -279,6 +279,59 @@ void checkHardLinks(const QString& root) {
               QFile(base + "/fresh.txt").exists(),
           "A publication to a free name succeeds");
 }
+
+QString digestOf(const QByteArray& bytes) {
+  return "sha256:" + QString::fromLatin1(QCryptographicHash::hash(
+                                             bytes, QCryptographicHash::Sha256)
+                                             .toHex());
+}
+
+// N-F1: an in-place replace keeps the old bytes, refuses a changed or
+// absent target and never follows a link.
+void checkReplace(const QString& root) {
+  QTemporaryDir temporary(root + "/files-XXXXXX");
+  const QString base = sandbox(temporary, "replace");
+  write(base + "/presets.txt", "old presets");
+  write(base + "/staged.txt", "new presets");
+  require(replaceApproved(base + "/staged.txt", base + "/presets.txt",
+                          base + "/recovery-1.txt",
+                          digestOf("other")) == ReplaceResult::TargetChanged &&
+              contents(base + "/presets.txt") == "old presets" &&
+              !QFile::exists(base + "/recovery-1.txt"),
+          "A replace of a changed target must change nothing");
+  require(replaceApproved(base + "/staged.txt", base + "/absent.txt",
+                          base + "/recovery-1.txt",
+                          digestOf("x")) == ReplaceResult::Missing,
+          "A replace of an absent target is Missing");
+  require(replaceApproved(base + "/staged.txt", base + "/presets.txt",
+                          base + "/recovery-1.txt",
+                          digestOf("old presets")) == ReplaceResult::Replaced,
+          "A replace of the expected target succeeds");
+  require(contents(base + "/presets.txt") == "new presets" &&
+              contents(base + "/recovery-1.txt") == "old presets" &&
+              !QFile::exists(base + "/staged.txt"),
+          "A replace must leave the new bytes and a recovery of the old");
+  write(base + "/staged.txt", "third");
+  require(replaceApproved(base + "/staged.txt", base + "/presets.txt",
+                          base + "/recovery-1.txt",
+                          digestOf("new presets")) == ReplaceResult::Failed &&
+              contents(base + "/presets.txt") == "new presets",
+          "A replace never overwrites an existing recovery name");
+  const QString outside = sandbox(temporary, "elsewhere");
+  write(outside + "/real.txt", "real");
+  require(::symlink(QFile::encodeName(outside + "/real.txt").constData(),
+                    QFile::encodeName(base + "/linked.txt").constData()) == 0,
+          "Cannot make a link fixture");
+  bool refused = false;
+  try {
+    replaceApproved(base + "/staged.txt", base + "/linked.txt",
+                    base + "/recovery-2.txt", digestOf("real"));
+  } catch (const Error& error) {
+    refused = error.code == "path_denied";
+  }
+  require(refused && contents(outside + "/real.txt") == "real",
+          "A replace must refuse a target that is a link");
+}
 #endif
 
 // Output-root paths: the grammar, and a walk that never follows a link or a
@@ -414,6 +467,7 @@ void runAutomationFilesTests(Context& context) {
   checkLinks(root);
   checkSwaps(root);
   checkHardLinks(root);
+  checkReplace(root);
   checkPublicationPrimitives(root);
   checkTreeRemoval(root);
   checkRootWalk(root);

@@ -343,6 +343,7 @@ QString domainToolset(const QString& name) {
       "vector.regions",     "vector.gap_tolerance.set", "vector.shape.add",
       "vector.stroke.edit", "vector.role.set",          "vector.strokes.copy"};
   if (vector.contains(name)) return "vector";
+  if (name.startsWith("brush.")) return "brushes";
   return "core";
 }
 

@@ -253,6 +253,9 @@
       "vector.transform",
       "vector.opacity.set",
       "vector.opacity.profile.set",
+      "brush.stroke",
+      "brush.erase",
+      "brush.stroke.range",
       "raster.patch",
       "drawing.renumber"
      ]

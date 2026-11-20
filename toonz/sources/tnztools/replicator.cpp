@@ -116,6 +116,77 @@ TReplicator::drawReplicatorPoints(const TPointD *points, int count) {
 
 //---------------------------------------------------------------------------------------------------
 
+namespace {
+
+// The replicators of one drawing: adds their points and modifiers until the
+// multiplier limit is reached and draws them if a viewer is given.
+void scanReplicatorsOfImage(
+  const TMetaImage &metaImage,
+  const TAffine &imageToTrack,
+  TReplicator::PointList *inOutPoints,
+  TInputModifier::List *outModifiers,
+  bool enabledOnly,
+  TToolViewer *drawViewer,
+  bool markEnabled,
+  long long &multiplier,
+  bool &outOfLimit )
+{
+  TMetaImage::Reader reader(metaImage);
+  for(TMetaObjectListCW::iterator i = reader->begin(); i != reader->end(); ++i) {
+    if (*i)
+    if (const TReplicator *replicator = (*i)->getHandler<TReplicator>())
+    if (!enabledOnly || replicator->getEnabled())
+    {
+      if (!multiplier) multiplier = 1;
+      bool enabled = replicator->getEnabled();
+
+      if (enabled) {
+        int m = replicator->getMultipler();
+        if (m <= 0) m = 1;
+        if (multiplier*m > TReplicator::multiplierLimit) {
+          outOfLimit = true;
+        } else {
+          multiplier *= m;
+          if (inOutPoints)
+            replicator->getPoints(imageToTrack, *inOutPoints);
+          if (outModifiers)
+            replicator->getModifiers(imageToTrack, *outModifiers);
+        }
+      }
+
+      if (drawViewer) {
+        unsigned int oldFlags = TReplicator::drawFlags;
+        if (enabled && outOfLimit) TReplicator::drawFlags |= TReplicator::DRAW_ERROR;
+        replicator->draw(drawViewer, enabled && markEnabled);
+        TReplicator::drawFlags = oldFlags;
+      }
+    }
+  } // for each meta object
+}
+
+} // namespace
+
+
+int
+TReplicator::scanReplicators(
+  const TAssistantSourceList &sources,
+  PointList *inOutPoints,
+  TInputModifier::List *outModifiers,
+  bool enabledOnly )
+{
+  bool outOfLimit = false;
+  long long multiplier = 0;
+  for(TAssistantSourceList::const_iterator i = sources.begin(); i != sources.end(); ++i)
+    if (i->image)
+    if (i->image->getType() == TImage::META)
+    if (const TMetaImage *metaImage = dynamic_cast<const TMetaImage*>(i->image.getPointer()))
+      scanReplicatorsOfImage(
+        *metaImage, i->imageToTrack, inOutPoints, outModifiers, enabledOnly,
+        nullptr, false, multiplier, outOfLimit );
+  return (int)multiplier;
+}
+
+
 int
 TReplicator::scanReplicators(
   TTool *tool,
@@ -173,37 +244,9 @@ TReplicator::scanReplicators(
           tglMultMatrix(imageToTrack);
         }
 
-        TMetaImage::Reader reader(*metaImage);
-        for(TMetaObjectListCW::iterator i = reader->begin(); i != reader->end(); ++i) {
-          if (*i)
-          if (const TReplicator *replicator = (*i)->getHandler<TReplicator>())
-          if (!enabledOnly || replicator->getEnabled())
-          {
-            if (!multiplier) multiplier = 1;
-            bool enabled = replicator->getEnabled();
-            
-            if (enabled) {
-              int m = replicator->getMultipler();
-              if (m <= 0) m = 1;
-              if (multiplier*m > multiplierLimit) {
-                outOfLimit = true;
-              } else {
-                multiplier *= m;
-                if (inOutPoints)
-                  replicator->getPoints(imageToTrack, *inOutPoints);
-                if (outModifiers)
-                  replicator->getModifiers(imageToTrack, *outModifiers);
-              }
-            }
-            
-            if (draw) {
-              unsigned int oldFlags = TReplicator::drawFlags;
-              if (enabled && outOfLimit) TReplicator::drawFlags |= TReplicator::DRAW_ERROR;
-              replicator->draw(viewer, enabled && markEnabled);
-              TReplicator::drawFlags = oldFlags;
-            }
-          }
-        } // for each meta object
+        scanReplicatorsOfImage(
+          *metaImage, imageToTrack, inOutPoints, outModifiers, enabledOnly,
+          draw ? viewer : nullptr, markEnabled, multiplier, outOfLimit );
         
         if (draw) {
           glPopMatrix();

@@ -6,13 +6,7 @@
 #include <ctime>
 
 #include <tools/inputmanager.h>
-#ifndef NDEBUG
-#include <tools/modifiers/modifiertest.h>
-#endif
-#include <tools/modifiers/modifierline.h>
-#include <tools/modifiers/modifiertangents.h>
-#include <tools/modifiers/modifierassistants.h>
-#include <tools/modifiers/modifiersegmentation.h>
+#include <tools/fullcolorbrushbuilder.h>
 
 #include "toonzrasterbrushtool.h"
 #include "mypainttoonzbrush.h"
@@ -41,23 +35,11 @@ class Brush;
 //************************************************************************
 
 class FullColorBrushTool final : public TTool,
-                                 public RasterController,
-                                 public TInputHandler {
+                                 public FullColorBrush::GestureOwner {
   Q_DECLARE_TR_FUNCTIONS(FullColorBrushTool)
-public:
-  class TrackHandler : public TTrackHandler {
-  public:
-    MyPaintToonzBrush brush;
-
-    TrackHandler(const TRaster32P &ras, RasterController &controller,
-                 const mypaint::Brush &brush)
-        : brush(ras, controller, brush) {}
-  };
 
 private:
   void updateCurrentStyle();
-  void applyClassicToonzBrushSettings(mypaint::Brush &mypaintBrush);
-  void applyToonzBrushSettings(mypaint::Brush &mypaintBrush);
 
 public:
   FullColorBrushTool(std::string name);
@@ -73,22 +55,20 @@ public:
   void onActivate() override;
   void onDeactivate() override;
 
-  bool askRead(const TRect &rect) override;
-  bool askWrite(const TRect &rect) override;
-
   bool preLeftButtonDown() override;
   void leftButtonDown(const TPointD &pos, const TMouseEvent &e) override;
   void leftButtonDrag(const TPointD &pos, const TMouseEvent &e) override;
   void leftButtonUp(const TPointD &pos, const TMouseEvent &e) override;
   void mouseMove(const TPointD &pos, const TMouseEvent &e) override;
 
-  void inputMouseMove(const TPointD &position,
-                      const TInputState &state) override;
-  void inputSetBusy(bool busy) override;
-  void inputPaintTrackPoint(const TTrackPoint &point, const TTrack &track,
-                            bool firstTrack, bool preview) override;
-  void inputInvalidateRect(const TRectD &bounds) override;
-  TTool *inputGetTool() override { return this; };
+  FullColorBrush::PointSettings gestureSettings() override;
+  FullColorBrush::BrushSettings gestureBrush() override;
+  TRasterImageP gestureSourceImage() override;
+  void gestureBusy(bool busy) override;
+  void gesturePainted(const TRectD& changed, const TPointD& position,
+                      bool firstTrack) override;
+  void gestureHover(const TPointD& position, const TInputState& state) override;
+  void gestureInvalidate(const TRectD& bounds) override;
 
   void draw() override;
 
@@ -102,7 +82,6 @@ public:
 
   void onImageChanged() override;
   void setWorkAndBackupImages();
-  void updateWorkAndBackupRasters(const TRect &rect);
 
   void initPresets();
   void initTips();
@@ -127,15 +106,8 @@ private:
                         const TMouseEvent &e);
 
 protected:
-  TInputManager m_inputmanager;
-#ifndef NDEBUG
-  TSmartPointerT<TModifierTest> m_modifierTest;
-#endif
-  TSmartPointerT<TModifierLine> m_modifierLine;
-  TSmartPointerT<TModifierTangents> m_modifierTangents;
-  TSmartPointerT<TModifierAssistants> m_modifierAssistants;
-  TSmartPointerT<TModifierSegmentation> m_modifierSegmentation;
-  TInputModifier::List m_modifierReplicate;
+  // The gesture being drawn: input modifiers, brush, saved tiles.
+  FullColorBrush::Gesture m_gesture;
 
   TPropertyGroup m_prop;
 
@@ -158,14 +130,6 @@ protected:
   TPointD m_mousePos,  //!< Current mouse position, in world coordinates.
       m_brushPos;      //!< World position the brush will be painted at.
 
-  TRasterP m_backUpRas;
-  TRaster32P m_workRaster;
-
-  TRect m_strokeRect, m_strokeSegmentRect, m_lastRect;
-
-  TTileSetFullColor *m_tileSet;
-  TTileSaverFullColor *m_tileSaver;
-
   BrushPresetManager
       m_presetsManager;  //!< Manager for presets of this tool instance
   FullColorBrushToolNotifier *m_notifier;
@@ -176,7 +140,6 @@ protected:
   std::shared_ptr<const MyPaintTip> m_tipImage;  //!< 0 for the round dab
   bool m_firstTime;
 
-  bool m_started;
   TFrameId m_strokeFrameId;
   TXshSimpleLevelP m_strokeLevel;
 

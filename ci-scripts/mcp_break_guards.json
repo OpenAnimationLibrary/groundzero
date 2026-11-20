@@ -3177,5 +3177,156 @@
     ]
    }
   ]
+ },
+ {
+  "id": "brush-pixel-size-is-explicit",
+  "file": "toonz/sources/toonz/automation_brush.cpp",
+  "find": "brush.value(\"fitting\").toObject().value(\"pixel_size\").toDouble();",
+  "replace": "1.0;",
+  "why": "The fit and the point budget use the request's fitting.pixel_size, never a fixed or viewer pixel size.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_stroke_refusals_change_nothing",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-times-never-decrease",
+  "file": "toonz/sources/toonz/automation_brush.cpp",
+  "find": "if (index > 0 && parsed.tMs < last)",
+  "replace": "if (false)",
+  "why": "A gesture whose sample times decrease is refused before any engine runs.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_stroke_refusals_change_nothing",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-pressure-input-is-all-or-none",
+  "file": "toonz/sources/toonz/automation_brush.cpp",
+  "find": "if (sample.contains(\"pressure\") != pressure)",
+  "replace": "if (false)",
+  "why": "pressure_input samples needs pressure on every sample and none takes none.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_stroke_refusals_change_nothing",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-erase-nothing-keeps-revision",
+  "file": "toonz/sources/toonz/automation_brush_erase.cpp",
+  "find": "  if (run.changed()) {",
+  "replace": "  if (true) {",
+  "why": "An erase that erases nothing publishes nothing and keeps the revision.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_erase_engines_and_modes",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-toonz-raster-centres-the-cursor",
+  "file": "toonz/sources/toonz/automation_brush_raster.cpp",
+  "find": "  return TPointD(raster->getLx() % 2 == 0 ? -0.5 : 0.0,",
+  "replace": "  return TPointD(0.0 * raster->getLx(),",
+  "why": "The Toonz raster engines get the pointer centred on a pixel as the tool centres it.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-jitter-replicator-refused",
+  "file": "toonz/sources/toonz/automation_brush_assistance.cpp",
+  "find": "  if (type == \"jitter\")",
+  "replace": "  if (false)",
+  "why": "The jitter replicator is refused with unsupported_kind (D-DT-12).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_stroke_inline_assistance",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-replication-chain-bounded",
+  "file": "toonz/sources/toonz/automation_brush_assistance.cpp",
+  "find": "    if (multiplier > BrushEngine::kMaxMultiplier)",
+  "replace": "    if (false)",
+  "why": "A replicator chain past 32 copies is refused before drawing, never shortened.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_stroke_inline_assistance",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-range-plans-before-drawing",
+  "file": "toonz/sources/toonz/automation_brush_range.cpp",
+  "find": "      if (pass == 0) continue;",
+  "replace": "",
+  "why": "A range plans every pair before any destination changes.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_stroke_range_draws_every_drawing_between",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "files-replace-checks-the-target",
+  "file": "toonz/sources/toonz/automation_files.cpp",
+  "find": "  if (sha256Of(current.get()) != expectedSha256)",
+  "replace": "  if (false)",
+  "why": "An in-place replace refuses a target whose bytes are not the expected ones.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

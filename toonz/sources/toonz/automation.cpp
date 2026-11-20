@@ -83,6 +83,7 @@
 #include "automation_storyboard.h"
 #include "automation_lipsync.h"
 #include "automation_text.h"
+#include "automation_brush.h"
 #include "automation_vector_opacity.h"
 #include "automation_vector_regions.h"
 #include "automation_vector_geometry.h"
@@ -846,6 +847,8 @@ int domainTestResult(Context& context) {
       {"AutomationMacroTests",
        [&context] { runAutomationMacroTests(context); }},
       {"AutomationTextTests", [&context] { runAutomationTextTests(context); }},
+      {"AutomationBrushTests",
+       [&context] { runAutomationBrushTests(context); }},
       {"AutomationMediaProcessTests",
        [&context] { runAutomationMediaProcessTests(context); }},
       {"AutomationSceneHostTests",

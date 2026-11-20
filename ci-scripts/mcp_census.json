@@ -397,6 +397,21 @@
    "toolset": "core",
    "writes": false
   },
+  "brush.erase": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": true
+  },
+  "brush.stroke": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": true
+  },
+  "brush.stroke.range": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": true
+  },
   "camera.create": {
    "origin": "worker",
    "toolset": "sheet",
@@ -2972,7 +2987,21 @@
   {
    "id": "vector.brush_strokes",
    "domain": "Vector drawing",
-   "outcome": "Draw deterministic sampled brush and eraser strokes with brush presets.",
+   "outcome": "Draw deterministic sampled brush strokes and erase through the editor's own vector, Toonz raster and full-colour brush and eraser engines, with a dry run of the engine's output.",
+   "classification": "exposed",
+   "tools": [
+    "brush.erase",
+    "brush.stroke",
+    "brush.stroke.range"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "brush.presets_and_resources",
+   "domain": "Vector drawing",
+   "outcome": "Inspect, create, update, import and apply brush presets and brush resources in a granted shared root.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {
