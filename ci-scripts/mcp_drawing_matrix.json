@@ -534,6 +534,346 @@
     "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
    }
   },
+  "brush.preset.apply": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "brush.preset.create": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "brush.preset.delete": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "brush.preset.import": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "brush.preset.inspect": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "brush.preset.list": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "brush.preset.update": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "brush.resource.import": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "brush.resource.inspect": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "brush.resource.list": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
   "brush.stroke": {
    "reopen_pli": {
     "status": "proven",
@@ -642,6 +982,40 @@
     "cases": [
      "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
     ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "brush.tip.import_abr": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
    },
    "cancellation": {
     "status": "not_applicable",
@@ -1229,6 +1603,40 @@
     "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
    }
   },
+  "palette.gradient.set": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
   "palette.inspect": {
    "reopen_pli": {
     "status": "not_applicable",
@@ -1261,6 +1669,150 @@
    "undo": {
     "status": "not_applicable",
     "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "palette.keys.copy": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.keys.delete": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.keys.retime": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.keys.set": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
    }
   },
   "palette.link.set": {
@@ -1723,6 +2275,218 @@
     "cases": [
      "ci-scripts/mcp_acceptance.py::test_palette_page_rejections_preserve_palette"
     ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.style.remap": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.style.replace_type": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.style.sample": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "palette.style.set_params": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "palette.style_types": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "palette.texture_style.create": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
    },
    "undo": {
     "status": "not_available",
@@ -2580,6 +3344,42 @@
      "ci-scripts/mcp_acceptance.py::test_vector_group_noops_and_rejections",
      "ci-scripts/mcp_acceptance.py::test_nested_refusals_leave_drawing_unchanged"
     ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "vector.region.isolate_style": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
    },
    "undo": {
     "status": "not_available",

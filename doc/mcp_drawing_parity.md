@@ -60,14 +60,14 @@ Recorded 2026-11-20 13:07:39: First recorded run of the drawing matrix's cited c
 
 | Proof | What it shows | proven | gap | n/a | none |
 | --- | --- | --- | --- | --- | --- |
-| Reopen PLI | a vector drawing saved to a package and reopened, compared with the reader | 30 | 10 | 25 | 0 |
-| Reopen TLV | a Toonz raster drawing saved to a package and reopened, compared exactly | 20 | 9 | 36 | 0 |
-| Reopen PNG | an RGBA drawing saved to a package and reopened, compared exactly | 11 | 5 | 49 | 0 |
-| Pixels | rendered or read pixels compared with an expectation made another way | 24 | 26 | 15 | 0 |
-| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 45 | 5 | 15 | 0 |
-| Cancellation | a running job is cancelled and leaves the document as it was | 1 | 0 | 64 | 0 |
-| Whole on refusal | a refused call or batch leaves the drawing and its revision unchanged | 37 | 13 | 15 | 0 |
-| Undo | an editor undo restores the drawing (live drawing, not built) | 0 | 0 | 15 | 50 |
+| Reopen PLI | a vector drawing saved to a package and reopened, compared with the reader | 30 | 27 | 31 | 0 |
+| Reopen TLV | a Toonz raster drawing saved to a package and reopened, compared exactly | 20 | 25 | 43 | 0 |
+| Reopen PNG | an RGBA drawing saved to a package and reopened, compared exactly | 11 | 12 | 65 | 0 |
+| Pixels | rendered or read pixels compared with an expectation made another way | 24 | 43 | 21 | 0 |
+| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 54 | 13 | 21 | 0 |
+| Cancellation | a running job is cancelled and leaves the document as it was | 1 | 0 | 87 | 0 |
+| Whole on refusal | a refused call or batch leaves the drawing and its revision unchanged | 37 | 30 | 21 | 0 |
+| Undo | an editor undo restores the drawing (live drawing, not built) | 0 | 0 | 21 | 67 |
 
 ## Matrix
 
@@ -79,9 +79,20 @@ Recorded 2026-11-20 13:07:39: First recorded run of the drawing matrix's cited c
 | `assistants.types` | assistants | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `brush.erase` | brushes | gap | n/a | n/a | gap | proven (1) | n/a | gap | none |
 | `brush.erase.raster` | brushes | n/a | gap | gap | gap | proven (1) | n/a | gap | none |
+| `brush.preset.apply` | brush-presets | gap | gap | gap | gap | gap | n/a | gap | none |
+| `brush.preset.create` | brush-presets | gap | gap | gap | gap | gap | n/a | gap | none |
+| `brush.preset.delete` | brush-presets | gap | gap | gap | gap | gap | n/a | gap | none |
+| `brush.preset.import` | brush-presets | gap | gap | gap | gap | gap | n/a | gap | none |
+| `brush.preset.inspect` | brush-presets | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `brush.preset.list` | brush-presets | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `brush.preset.update` | brush-presets | gap | gap | gap | gap | gap | n/a | gap | none |
+| `brush.resource.import` | brush-presets | gap | gap | gap | gap | gap | n/a | gap | none |
+| `brush.resource.inspect` | brush-presets | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `brush.resource.list` | brush-presets | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `brush.stroke` | brushes | proven (1) | proven (1) | proven (1) | gap | proven (1) | n/a | proven (1) | none |
 | `brush.stroke.range` | brushes | proven (1) | n/a | n/a | gap | proven (1) | n/a | gap | none |
 | `brush.stroke.raster` | brushes | n/a | proven (1) | proven (1) | gap | proven (1) | n/a | gap | none |
+| `brush.tip.import_abr` | brush-presets | gap | gap | gap | gap | gap | n/a | gap | none |
 | `drawing.analysis.submit` | core | gap | gap | gap | gap | proven (1) | proven (1) | proven (1) | none |
 | `drawing.clone` | core | proven (2) | proven (1) | proven (1) | gap | proven (1) | n/a | proven (1) | none |
 | `drawing.create` | core | proven (2) | proven (2) | proven (2) | gap | proven (1) | n/a | proven (1) | none |
@@ -96,7 +107,12 @@ Recorded 2026-11-20 13:07:39: First recorded run of the drawing matrix's cited c
 | `palette.color_model.repick` | shared-library | gap | gap | n/a | gap | gap | n/a | gap | none |
 | `palette.color_model.set` | shared-library | proven (1) | proven (1) | n/a | gap | proven (1) | n/a | proven (1) | none |
 | `palette.create_style` | core | proven (3) | proven (2) | n/a | proven (1) | proven (1) | n/a | proven (1) | none |
+| `palette.gradient.set` | styles | gap | gap | n/a | gap | gap | n/a | gap | none |
 | `palette.inspect` | core | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `palette.keys.copy` | styles | gap | gap | n/a | gap | proven (1) | n/a | gap | none |
+| `palette.keys.delete` | styles | gap | gap | n/a | gap | proven (1) | n/a | gap | none |
+| `palette.keys.retime` | styles | gap | gap | n/a | gap | proven (1) | n/a | gap | none |
+| `palette.keys.set` | styles | gap | gap | n/a | gap | proven (1) | n/a | gap | none |
 | `palette.link.set` | shared-library | gap | gap | n/a | gap | gap | n/a | gap | none |
 | `palette.link.update` | shared-library | gap | gap | n/a | gap | gap | n/a | gap | none |
 | `palette.links` | shared-library | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
@@ -109,6 +125,12 @@ Recorded 2026-11-20 13:07:39: First recorded run of the drawing matrix's cited c
 | `palette.rename_style` | core | proven (1) | proven (1) | n/a | gap | proven (1) | n/a | proven (1) | none |
 | `palette.studio.load` | shared-library | proven (1) | proven (1) | n/a | gap | gap | n/a | proven (1) | none |
 | `palette.style.move` | core | proven (1) | proven (1) | n/a | gap | proven (1) | n/a | proven (1) | none |
+| `palette.style.remap` | styles | gap | gap | n/a | gap | proven (1) | n/a | gap | none |
+| `palette.style.replace_type` | styles | gap | gap | n/a | gap | proven (1) | n/a | gap | none |
+| `palette.style.sample` | styles | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `palette.style.set_params` | styles | gap | gap | n/a | gap | proven (1) | n/a | gap | none |
+| `palette.style_types` | styles | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `palette.texture_style.create` | styles | gap | gap | n/a | gap | proven (1) | n/a | gap | none |
 | `palette.update_style` | core | proven (3) | proven (2) | n/a | proven (1) | proven (1) | n/a | proven (3) | none |
 | `raster.area.clear` | raster | n/a | proven (1) | proven (1) | proven (1) | proven (1) | n/a | proven (1) | none |
 | `raster.area.copy` | raster | n/a | gap | gap | proven (1) | proven (1) | n/a | gap | none |
@@ -129,6 +151,7 @@ Recorded 2026-11-20 13:07:39: First recorded run of the drawing matrix's cited c
 | `vector.opacity.profile.set` | vector | proven (2) | n/a | n/a | proven (2) | proven (1) | n/a | proven (3) | none |
 | `vector.opacity.set` | vector | proven (1) | n/a | n/a | proven (1) | proven (1) | n/a | proven (2) | none |
 | `vector.order.move` | vector | proven (2) | n/a | n/a | proven (2) | proven (1) | n/a | proven (2) | none |
+| `vector.region.isolate_style` | vector | gap | n/a | n/a | gap | proven (1) | n/a | gap | none |
 | `vector.regions` | vector | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `vector.role.set` | vector | proven (1) | n/a | n/a | gap | proven (1) | n/a | proven (1) | none |
 | `vector.select` | core | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
@@ -143,13 +166,13 @@ Recorded 2026-11-20 13:07:39: First recorded run of the drawing matrix's cited c
 
 The tools whose proof is still missing, by proof.
 
-- **Reopen PLI** (10): `brush.erase`, `drawing.analysis.submit`, `drawing.remove`, `palette.color_model.remove`, `palette.color_model.repick`, `palette.link.set`, `palette.link.update`, `palette.reference_colors.apply`, `vector.export_svg`, `vector.gap_tolerance.set`
-- **Reopen TLV** (9): `brush.erase.raster`, `drawing.analysis.submit`, `drawing.remove`, `palette.color_model.remove`, `palette.color_model.repick`, `palette.link.set`, `palette.link.update`, `palette.reference_colors.apply`, `raster.area.copy`
-- **Reopen PNG** (5): `brush.erase.raster`, `drawing.analysis.submit`, `drawing.remove`, `level.canvas.resize`, `raster.area.copy`
-- **Pixels** (26): `assistants.edit`, `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`, `brush.stroke.raster`, `drawing.analysis.submit`, `drawing.clone`, `drawing.create`, `drawing.remove`, `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`, `palette.link.set`, `palette.link.update`, `palette.page.create`, `palette.page.move`, `palette.page.remove`, `palette.page.rename`, `palette.reference_colors.apply`, `palette.rename_style`, `palette.studio.load`, `palette.style.move`, `vector.export_svg`, `vector.role.set`, `vector.text.create`
-- **Stale revision, retry** (5): `palette.color_model.remove`, `palette.color_model.repick`, `palette.link.set`, `palette.link.update`, `palette.studio.load`
+- **Reopen PLI** (27): `brush.erase`, `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`, `brush.preset.update`, `brush.resource.import`, `brush.tip.import_abr`, `drawing.analysis.submit`, `drawing.remove`, `palette.color_model.remove`, `palette.color_model.repick`, `palette.gradient.set`, `palette.keys.copy`, `palette.keys.delete`, `palette.keys.retime`, `palette.keys.set`, `palette.link.set`, `palette.link.update`, `palette.reference_colors.apply`, `palette.style.remap`, `palette.style.replace_type`, `palette.style.set_params`, `palette.texture_style.create`, `vector.export_svg`, `vector.gap_tolerance.set`, `vector.region.isolate_style`
+- **Reopen TLV** (25): `brush.erase.raster`, `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`, `brush.preset.update`, `brush.resource.import`, `brush.tip.import_abr`, `drawing.analysis.submit`, `drawing.remove`, `palette.color_model.remove`, `palette.color_model.repick`, `palette.gradient.set`, `palette.keys.copy`, `palette.keys.delete`, `palette.keys.retime`, `palette.keys.set`, `palette.link.set`, `palette.link.update`, `palette.reference_colors.apply`, `palette.style.remap`, `palette.style.replace_type`, `palette.style.set_params`, `palette.texture_style.create`, `raster.area.copy`
+- **Reopen PNG** (12): `brush.erase.raster`, `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`, `brush.preset.update`, `brush.resource.import`, `brush.tip.import_abr`, `drawing.analysis.submit`, `drawing.remove`, `level.canvas.resize`, `raster.area.copy`
+- **Pixels** (43): `assistants.edit`, `brush.erase`, `brush.erase.raster`, `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`, `brush.preset.update`, `brush.resource.import`, `brush.stroke`, `brush.stroke.range`, `brush.stroke.raster`, `brush.tip.import_abr`, `drawing.analysis.submit`, `drawing.clone`, `drawing.create`, `drawing.remove`, `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`, `palette.gradient.set`, `palette.keys.copy`, `palette.keys.delete`, `palette.keys.retime`, `palette.keys.set`, `palette.link.set`, `palette.link.update`, `palette.page.create`, `palette.page.move`, `palette.page.remove`, `palette.page.rename`, `palette.reference_colors.apply`, `palette.rename_style`, `palette.studio.load`, `palette.style.move`, `palette.style.remap`, `palette.style.replace_type`, `palette.style.set_params`, `palette.texture_style.create`, `vector.export_svg`, `vector.region.isolate_style`, `vector.role.set`, `vector.text.create`
+- **Stale revision, retry** (13): `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`, `brush.preset.update`, `brush.resource.import`, `brush.tip.import_abr`, `palette.color_model.remove`, `palette.color_model.repick`, `palette.gradient.set`, `palette.link.set`, `palette.link.update`, `palette.studio.load`
 - **Cancellation** (0): none
-- **Whole on refusal** (13): `brush.erase`, `brush.erase.raster`, `brush.stroke.range`, `brush.stroke.raster`, `palette.color_model.remove`, `palette.color_model.repick`, `palette.link.set`, `palette.link.update`, `palette.reference_colors.apply`, `raster.area.copy`, `vector.gap_tolerance.set`, `vector.shape.add`, `vector.stroke.edit`
+- **Whole on refusal** (30): `brush.erase`, `brush.erase.raster`, `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`, `brush.preset.update`, `brush.resource.import`, `brush.stroke.range`, `brush.stroke.raster`, `brush.tip.import_abr`, `palette.color_model.remove`, `palette.color_model.repick`, `palette.gradient.set`, `palette.keys.copy`, `palette.keys.delete`, `palette.keys.retime`, `palette.keys.set`, `palette.link.set`, `palette.link.update`, `palette.reference_colors.apply`, `palette.style.remap`, `palette.style.replace_type`, `palette.style.set_params`, `palette.texture_style.create`, `raster.area.copy`, `vector.gap_tolerance.set`, `vector.region.isolate_style`, `vector.shape.add`, `vector.stroke.edit`
 
 ## Cases cited
 
@@ -202,7 +225,7 @@ The tools whose proof is still missing, by proof.
 | `test_raster_patch_refuses_bad_payloads_before_writing` | mcp_drawing_w5_cases | A wrong pixel count, an oversized rectangle and an invalid tone leave the drawing as it was. | 1 |
 | `test_raster_payloads_are_tagged_and_state_their_precision` | mcp_drawing_w5_cases | RGBA is premultiplied 8-bit; ink, paint and tone are indexes; neither is read as the other. | 2 |
 | `test_resize_keeps_pixels_hooks_and_exposures_by_policy` | mcp_raster_cases | Expand, crop and shift a Toonz raster level's canvas; reopen and render it. | 2 |
-| `test_revision_matrix_drawing` | mcp_revision_cases | Run every tool of the `drawing` group of the revision table: stale revision, exact retry, no-op and late retry | 42 |
+| `test_revision_matrix_drawing` | mcp_revision_cases | Run every tool of the `drawing` group of the revision table: stale revision, exact retry, no-op and late retry | 51 |
 | `test_revision_matrix_lifecycle` | mcp_revision_cases | Run every tool of the `lifecycle` group of the revision table: stale revision, exact retry, no-op and late retry | 2 |
 | `test_revision_matrix_scene` | mcp_revision_cases | Run every tool of the `scene` group of the revision table: stale revision, exact retry, no-op and late retry | 1 |
 | `test_rgba_drawing_data_survives_native_roundtrip` | mcp_drawing_cases | Check premultiplied RGBA8 pixels and authored DPI across PNG persistence. | 7 |
