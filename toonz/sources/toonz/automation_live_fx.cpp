@@ -967,6 +967,11 @@ QJsonObject fxSnapshotFields(SceneState& state, TFx* fx) {
           {"port_groups", groups}};
 }
 
+TFx* fxLinkedGroupFirst(SceneState& state, TFx* fx) {
+  const auto ring = automationFxRingInSheetOrder(rootSheet(state), fx);
+  return ring.empty() ? nullptr : ring.front();
+}
+
 TFx* liveGraphFx(SceneState& state, const QJsonObject& params,
                  const char* field) {
   return memberFx(state, params, field);

@@ -305,8 +305,9 @@ struct LimitWrite final {
   const char* domain;
   const char* method;
   std::function<QJsonObject(const QJsonObject& inspected, int round)> fields;
-  // False for a write timed for the record only.
-  bool representative = true;
+  // True for a write that takes the scene under a limit (a removal): timed
+  // after the refusals past the limits are proven.
+  bool leavesLimits = false;
 };
 
 // One blank row before the first hold: every later cell of the column
@@ -381,7 +382,7 @@ std::vector<LimitWrite> limitWrites() {
                             {"children_policy", "reattach_to_parent"},
                             {"report_frames", QJsonArray{0}}};
        },
-       false}};
+       true}};
 }
 
 // 15 percent under the 20 ms commit rule (R-C1).
@@ -408,12 +409,12 @@ QJsonObject timedWrite(Session& session, const LimitWrite& write, int round,
 }
 
 // Times one write of every domain three times, each from a fresh read, with
-// every declared limit reached at once; returns the slowest. The writes
-// timed for the record only are a separate pass: they leave the limits.
-double timeDomainWrites(Session& session, bool representative) {
+// every declared limit reached at once; returns the slowest. The writes that
+// leave the limits are a separate pass.
+double timeDomainWrites(Session& session, bool leavingLimits) {
   double slowest = 0;
   for (const LimitWrite& write : limitWrites()) {
-    if (write.representative != representative) continue;
+    if (write.leavesLimits != leavingLimits) continue;
     double fastest = 1e9, worst = 0;
     for (int round = 0; round < 3; ++round) {
       double elapsed            = 0;
@@ -457,9 +458,9 @@ void inspectAtDeclaredLimits() {
       "live limits: inspect %.2f ms, fingerprint %.2f ms, inspection %d bytes",
       inspectMs, digestMs,
       int(QJsonDocument(inspected).toJson(QJsonDocument::Compact).size()));
-  const double slowestWrite = timeDomainWrites(session, true);
+  double slowestWrite = timeDomainWrites(session, false);
   requireRefusalsPastLimits(session);
-  timeDomainWrites(session, false);
+  slowestWrite = std::max(slowestWrite, timeDomainWrites(session, true));
   // What each part of the scene costs the fingerprint, to say which limit
   // to lower if the edit is too slow.
   for (int column = 0; column < Live::MaxRootColumns; ++column)

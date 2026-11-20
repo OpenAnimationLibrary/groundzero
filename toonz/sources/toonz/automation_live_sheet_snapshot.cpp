@@ -120,12 +120,6 @@ QJsonObject outputBlock(TOutputProperties& output) {
           {"frame_rate", finite(output.getFrameRate())}};
 }
 
-QJsonValue objectOrNull(SceneState& state, TStageObjectTree& tree,
-                        const TStageObjectId& id) {
-  TStageObject* object = tree.getStageObject(id, false);
-  return object ? QJsonValue(objectHandle(state, object)) : QJsonValue();
-}
-
 }  // namespace
 
 bool readableKey(const TDoubleKeyframe& key) {
@@ -190,14 +184,6 @@ QJsonObject sheetSceneProperties(SceneState& state) {
            scope.isColumnColorFilterOnRenderEnabled()},
           {"sync_color_settings",
            scope.getPreviewProperties()->isColorSettingsSynced()}};
-}
-
-QJsonObject sheetCameraRoles(SceneState& state) {
-  TStageObjectTree& tree = *rootSheet(state)->getStageObjectTree();
-  return {{"output_camera_id",
-           objectOrNull(state, tree, tree.getCurrentCameraId())},
-          {"preview_camera_id",
-           objectOrNull(state, tree, tree.getCurrentPreviewCameraId())}};
 }
 
 }  // namespace Live

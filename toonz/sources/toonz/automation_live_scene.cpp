@@ -343,12 +343,15 @@ public:
   std::map<QString, DigestedSection> digested;
   // The snapshot a write's freshness check read, for the scope check of the
   // same call, and the one its scope check read after the edit, for the
-  // call's after-fingerprint while no handle retired and no native
-  // membership moved since (`verifiedAt`).
+  // call's after-fingerprint while the scene binding and every native
+  // membership are as they were then (`verifiedAt`). Handles that retired
+  // since (`retirements`) leave its sections as read: they digest members
+  // by identity; only the digests over the sections are made again.
   std::shared_ptr<Snapshot> admitted;
   std::shared_ptr<Snapshot> verified;
   QString verifiedAt;
-  quint64 retirements = 0;
+  quint64 verifiedRetirements = 0;
+  quint64 retirements         = 0;
 
   explicit SceneState(QString id)
       : instance(std::move(id)), owned(std::make_shared<OwnedEntries>()) {}
@@ -362,7 +365,6 @@ public:
     columns.clear();
     observed.clear();
     admitted.reset();
-    verified.reset();
     ++retirements;
     // R-S4: the budget bounds the handles that exist, not those retired.
     issued = 0;
@@ -412,9 +414,9 @@ QString generations(SceneState& state) {
   return parts.join(':');
 }
 
-// Moves when a handle retires or a native membership generation moves.
+// Moves when the scene binding or a native membership generation moves.
 QString scopeStamp(SceneState& state) {
-  return QString::number(state.retirements) + "/" + generations(state);
+  return QString::number(state.epoch) + "/" + generations(state);
 }
 
 // A stage object belongs to the document unless it is the object of a column
@@ -932,8 +934,13 @@ void writeFx(SceneState& state, SnapshotWriter& writer, TFx* fx,
     if (supported) writeFxParameters(writer, native, budget);
     // Linked group and dynamic port groups of the FX domain (R-S3).
     const QJsonObject fields = fxSnapshotFields(state, fx);
-    for (auto it = fields.begin(); it != fields.end(); ++it)
-      writer.json(it.key().toUtf8().constData(), it.value());
+    writer.json("port_groups", fields.value("port_groups"));
+    // The group's handle names its first member: digested by identity.
+    if (TFx* first = fxLinkedGroupFirst(state, fx))
+      writer.handle("linked_group_id", first,
+                    fields.value("linked_group_id").toString());
+    else
+      writer.json("linked_group_id", QJsonValue());
   });
 }
 
@@ -1009,6 +1016,9 @@ const std::vector<const char*>& sectionNames() {
 // qualification (instance, epoch, membership, reasons, parameter
 // identities), then the metadata digest over content and history generation.
 void digestSnapshot(SceneState& state, Snapshot& result) {
+  result.parts   = {};
+  result.owners  = {};
+  result.reasons = {};
   for (const char* name : sectionNames()) {
     const SectionRecord& section = result.sections.at(name);
     result.parts.insert(QLatin1String(name), section.digest);
@@ -1036,6 +1046,24 @@ void digestSnapshot(SceneState& state, Snapshot& result) {
       {{"content", result.contentDigest}, {"history_generation", history}});
 }
 
+// The sheet domain's camera_roles section: the output and the preview
+// camera, null when the tree has none.
+void writeCameraRoles(SceneState& state, SnapshotWriter& writer) {
+  auto* tree = state.sheet->getStageObjectTree();
+  const std::pair<const char*, TStageObjectId> roles[] = {
+      {"output_camera_id", tree->getCurrentCameraId()},
+      {"preview_camera_id", tree->getCurrentPreviewCameraId()}};
+  writer.object("camera_roles", [&]() {
+    for (const auto& role : roles) {
+      TStageObject* object = tree->getStageObject(role.second, false);
+      if (object)
+        writer.handle(role.first, object, state.objectId(object));
+      else
+        writer.json(role.first, QJsonValue());
+    }
+  });
+}
+
 void writeSection(SceneState& state, const QString& name,
                   SnapshotWriter& writer, ReadBudget& budget) {
   if (name == "scene") return writeScene(state, writer);
@@ -1044,8 +1072,7 @@ void writeSection(SceneState& state, const QString& name,
   if (name == "stage_objects") return writeStages(state, writer, budget);
   if (name == "scene_properties")
     return writer.json("scene_properties", sheetSceneProperties(state));
-  if (name == "camera_roles")
-    return writer.json("camera_roles", sheetCameraRoles(state));
+  if (name == "camera_roles") return writeCameraRoles(state, writer);
   writeEffects(state, writer, budget);
 }
 
@@ -1336,6 +1363,8 @@ QString documentFingerprint(SceneState& state) {
   if (!verified || state.verifiedAt != scopeStamp(state))
     verified = std::make_shared<Snapshot>(
         snapshot(state, SnapshotWriter::Mode::Digest));
+  else if (state.verifiedRetirements != state.retirements)
+    digestSnapshot(state, *verified);
   observe(state, *verified);
   return issue(state, *verified);
 }
@@ -1396,8 +1425,9 @@ void ScopeCheck::verify(
     const QJsonObject right = outside ? outside(now) : now;
     if (left != right) outsideScope(firstDifference(left, right, ""));
   }
-  state.verified   = std::move(after);
-  state.verifiedAt = scopeStamp(state);
+  state.verified            = std::move(after);
+  state.verifiedAt          = scopeStamp(state);
+  state.verifiedRetirements = state.retirements;
 }
 
 void requireDocumentFresh(SceneState& state, const QJsonObject& params) {

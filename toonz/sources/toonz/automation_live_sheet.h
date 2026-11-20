@@ -56,10 +56,10 @@ void writeSheetColumnFields(SceneState& state, SnapshotWriter& writer,
 // stage_objects[] fields: group_stack, cycle and, on a camera, the rest of
 // its TCamera (x_prevalence, interest_rect).
 QJsonObject sheetStageFields(TStageObject& object);
-// Root sections: scene_properties (output and preview blocks, background,
-// filters, color sync) and camera_roles (output and preview camera ids).
+// The root section scene_properties: output and preview blocks, background,
+// filters, color sync. (camera_roles, the output and preview camera ids, is
+// written by the core, which digests handles by identity.)
 QJsonObject sheetSceneProperties(SceneState& state);
-QJsonObject sheetCameraRoles(SceneState& state);
 // AM-LS-2: a key of a kind the detached tools read (constant, linear,
 // ease_in_out, speed_in_out with any step); anything else, or a cycle, keeps
 // the scene outside the qualified profile.

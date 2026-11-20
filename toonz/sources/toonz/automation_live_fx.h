@@ -31,6 +31,9 @@ QJsonObject runFxTool(SceneState& state, const QString& method,
 // port groups.
 bool fxTypeAdmitted(TFx* native);
 QJsonObject fxSnapshotFields(SceneState& state, TFx* fx);
+// The first member of the FX's linked group in sheet order, which names the
+// group (`linked_group_id`); null when the FX is not linked.
+TFx* fxLinkedGroupFirst(SceneState& state, TFx* fx);
 
 // The pieces of the live FX tools that the live key tools reuse on an effect
 // channel (W4 live sheet S7b, D-LS-22), so both refuse and report alike.
