@@ -790,6 +790,15 @@ void admitLane(Context& context) {
                 {{"limit", "lane_storage_bytes"},
                  {"reserved_bytes",
                   double(registry.reservedBytes(JobLane::Conversion))}});
+#ifdef _WIN32
+  // A helper polls its parent and ends with it; Windows has no such poll,
+  // so there only the worker's owned job object ends helpers with it.
+  if (!context.helpersContained())
+    throw Error("unsupported_containment",
+                "On Windows conversion helpers need the supported MCP "
+                "adapter's contained worker launch, which ends them with the "
+                "worker.");
+#endif
 }
 
 QJsonObject settingsOf(const QJsonObject& params, const QString& kind) {
