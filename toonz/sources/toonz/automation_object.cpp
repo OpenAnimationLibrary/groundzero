@@ -87,10 +87,11 @@ void appendPoseEntries(ToonzScene& scene, const TStageObjectId& id,
 // handles they hold on it, the motion paths evaluated in its space and the
 // pose entries that name it. Published controls, IK pins, Plastic handles and
 // deformer chains are outside the admitted profile, so none can exist.
-QJsonArray objectDependents(Document& document, TStageObject& target) {
+QJsonArray objectDependents(ToonzScene& scene, AutomationNames& names,
+                            TStageObject& target) {
   QJsonArray list;
   for (TStageObject* child : automationChildren(target)) {
-    const QString id = document.idForObject(child);
+    const QString id = names.object(child);
     appendDependent(list, "child_object", id, describe(*child));
     if (const int hook = automationHookNumber(child->getParentHandle()))
       appendDependent(list, "child_parent_handle_hook_user", id,
@@ -99,7 +100,7 @@ QJsonArray objectDependents(Document& document, TStageObject& target) {
       appendDependent(list, "path_consumer", id,
                       "follows a motion path in this object's space");
   }
-  appendPoseEntries(*document.scene, target.getId(), list);
+  appendPoseEntries(scene, target.getId(), list);
   return list;
 }
 
@@ -129,9 +130,12 @@ QJsonArray hookDependents(Document& document, const QJsonObject& target) {
 
 QJsonArray targetDependents(Document& document, const QJsonObject& target) {
   const QString kind = target.value("kind").toString();
-  if (kind == "object")
+  if (kind == "object") {
+    DocumentNames names(document);
     return objectDependents(
-        document, *document.object(requiredString(target, "object_id")));
+        *document.scene, names,
+        *document.object(requiredString(target, "object_id")));
+  }
   if (kind == "hook") return hookDependents(document, target);
   if (kind == "layer") {
     // Weight controls are the only layer consumers, and published channels
@@ -157,12 +161,8 @@ QJsonValue inspectDependents(Context& context, const QJsonObject& params) {
 QJsonValue renameObject(Context& context, const QJsonObject& params) {
   auto& document       = automationRigDocument(context, params);
   TStageObject* object = document.object(requiredString(params, "object_id"));
-  const TStageObjectId id = object->getId();
-  if (!id.isPegbar() && !id.isColumn())
-    throw Error("unsupported_target", "Only pegbars and columns are renamed.");
-  const QString name = params.value("name").toString();
-  requireAutomationName(name);
-  requireAutomationUnlocked(*document.scene, *object);
+  const QString name   = params.value("name").toString();
+  automationRequireRenamable(*document.scene, *object, name);
   if (QString::fromStdString(object->getName()) != name) {
     context.markMutationStarted();
     object->setName(name.toStdString());
@@ -372,20 +372,21 @@ bool blocksDeletion(const QJsonValue& dependent) {
 }
 
 // Whether a child keeps its parent handle under the parent it moves to.
-bool keepsParentHandle(Document& document, TStageObject& child,
-                       TStageObject* parent) {
+bool keepsParentHandle(ToonzScene& scene, AutomationNames& names,
+                       TStageObject& child, TStageObject* parent) {
   if (!automationHookNumber(child.getParentHandle())) return true;
   if (!parent) return false;
   try {
-    automationParentHandle(document, child, *parent, QJsonValue());
+    automationParentHandle(scene, names, child, *parent, QJsonValue());
   } catch (const Error&) {
     return false;
   }
   return true;
 }
 
-void requireDeletable(Document& document, TStageObject& object, bool reattach) {
-  const QJsonArray dependents = objectDependents(document, object);
+void requireDeletable(ToonzScene& scene, AutomationNames& names,
+                      TStageObject& object, bool reattach) {
+  const QJsonArray dependents = objectDependents(scene, names, object);
   const bool blocked =
       std::any_of(dependents.begin(), dependents.end(), blocksDeletion);
   if (!blocked && !reattach && !dependents.isEmpty())
@@ -393,31 +394,67 @@ void requireDeletable(Document& document, TStageObject& object, bool reattach) {
                 "The object has children; choose "
                 "children_policy reattach_to_parent.",
                 {{"dependents", dependents}});
-  automationRequireRemovable(document, object);
+  automationRequireRemovable(scene, names, object);
 }
 
 }  // namespace
 
 void automationRequireRemovable(Document& document, TStageObject& object) {
-  const QJsonArray dependents = objectDependents(document, object);
+  DocumentNames names(document);
+  automationRequireRemovable(*document.scene, names, object);
+}
+
+void automationRequireRemovable(ToonzScene& scene, AutomationNames& names,
+                                TStageObject& object) {
+  const QJsonArray dependents = objectDependents(scene, names, object);
   if (std::any_of(dependents.begin(), dependents.end(), blocksDeletion))
     throw Error("has_dependents", "Pose entries name this object.",
                 {{"reason", "pose_entries"}, {"dependents", dependents}});
-  auto& stage          = stageOf(*document.scene);
+  auto& stage          = stageOf(scene);
   TStageObject* parent = stage.getStageObject(object.getParent(), false);
   for (TStageObject* child : automationChildren(object)) {
-    requireAutomationUnlocked(*document.scene, *child);
+    requireAutomationUnlocked(scene, *child);
     if (parent && parent->getId().isColumn() && child->getId().isPegbar())
       throw Error("has_dependents",
                   "A pegbar child cannot move under a column parent.",
                   {{"dependents", dependents}});
-    if (!keepsParentHandle(document, *child, parent))
+    if (!keepsParentHandle(scene, names, *child, parent))
       throw Error("has_dependents",
                   "A child uses a hook its new parent does not have.",
                   {{"reason", "hook_handle"},
-                   {"object_id", document.idForObject(child)},
+                   {"object_id", names.object(child)},
                    {"dependents", dependents}});
   }
+}
+
+void automationRequireDeletable(ToonzScene& scene, AutomationNames& names,
+                                TStageObject& object,
+                                const QJsonObject& params) {
+  if (!object.getId().isPegbar())
+    throw Error("unsupported_kind",
+                "object.delete removes pegbars; columns use column.delete "
+                "and cameras camera.remove.");
+  requireAutomationUnlocked(scene, object);
+  const bool reattach = params.value("children_policy") == "reattach_to_parent";
+  requireDeletable(scene, names, object, reattach);
+}
+
+void automationRequireRenamable(ToonzScene& scene, TStageObject& object,
+                                const QString& name) {
+  const TStageObjectId id = object.getId();
+  if (!id.isPegbar() && !id.isColumn())
+    throw Error("unsupported_target", "Only pegbars and columns are renamed.");
+  requireAutomationName(name);
+  requireAutomationUnlocked(scene, object);
+}
+
+TStageObject* automationCreatePegbar(ToonzScene& scene, const QString& name) {
+  auto& stage = stageOf(scene);
+  int index   = 0;
+  while (stage.getStageObject(TStageObjectId::PegbarId(index), false)) ++index;
+  TStageObject* object = stage.getStageObject(TStageObjectId::PegbarId(index));
+  object->setName(name.toStdString());
+  return object;
 }
 
 namespace {
@@ -426,13 +463,8 @@ QJsonValue deleteObject(Context& context, const QJsonObject& params) {
   auto& document       = automationRigDocument(context, params);
   auto& scene          = *document.scene;
   TStageObject* object = document.object(requiredString(params, "object_id"));
-  if (!object->getId().isPegbar())
-    throw Error("unsupported_kind",
-                "object.delete removes pegbars; columns use column.delete "
-                "and cameras camera.remove.");
-  requireAutomationUnlocked(scene, *object);
-  const bool reattach = params.value("children_policy") == "reattach_to_parent";
-  requireDeletable(document, *object, reattach);
+  DocumentNames names(document);
+  automationRequireDeletable(scene, names, *object, params);
   const auto frames   = automationReportFrames(params);
   const auto children = automationChildren(*object);
   std::vector<std::vector<TAffine>> before;
@@ -477,12 +509,15 @@ std::vector<TStageObject*> groupMembers(ToonzScene& scene, int group) {
   return members;
 }
 
-std::vector<TStageObject*> groupedObjects(Document& document,
-                                          const QJsonArray& ids) {
+}  // namespace
+
+std::vector<TStageObject*> automationGroupedObjects(
+    const QJsonArray& ids,
+    const std::function<TStageObject*(const QString&)>& resolve) {
   std::vector<TStageObject*> objects;
   QSet<TStageObject*> seen;
   for (const auto& value : ids) {
-    TStageObject* object = document.object(value.toString());
+    TStageObject* object = resolve(value.toString());
     if (seen.contains(object))
       throw Error("invalid_params", "object_ids must be unique.");
     if (object->getId().isTable())
@@ -495,16 +530,16 @@ std::vector<TStageObject*> groupedObjects(Document& document,
 
 // The stage schematic groups whole nodes: an object already shown inside a
 // group can only be grouped together with every other member of that group.
-void requireWholeGroups(Document& document,
-                        const std::vector<TStageObject*>& objects) {
+void automationRequireWholeGroups(ToonzScene& scene, AutomationNames& names,
+                                  const std::vector<TStageObject*>& objects) {
   const QSet<TStageObject*> chosen(objects.begin(), objects.end());
   for (TStageObject* object : objects) {
     const int group = object->getGroupId();
     if (group <= 0) continue;
     QJsonArray missing;
-    for (TStageObject* member : groupMembers(*document.scene, group))
+    for (TStageObject* member : groupMembers(scene, group))
       if (member->getGroupId() == group && !chosen.contains(member))
-        missing.append(document.idForObject(member));
+        missing.append(names.object(member));
     if (!missing.isEmpty())
       throw Error("invalid_params",
                   "Group whole schematic groups: include every member of "
@@ -514,12 +549,13 @@ void requireWholeGroups(Document& document,
   }
 }
 
-QJsonObject groupRecord(Document& document, int group) {
+QJsonObject automationGroupRecord(ToonzScene& scene, AutomationNames& names,
+                                  int group) {
   QJsonArray members;
   QString name;
   QJsonValue parent;
-  for (TStageObject* member : groupMembers(*document.scene, group)) {
-    members.append(document.idForObject(member));
+  for (TStageObject* member : groupMembers(scene, group)) {
+    members.append(names.object(member));
     const auto ids     = member->getGroupIdStack();
     const auto names   = member->getGroupNameStack();
     const int position = ids.indexOf(group);
@@ -533,13 +569,22 @@ QJsonObject groupRecord(Document& document, int group) {
           {"parent_group_number", parent}};
 }
 
+namespace {
+
+QJsonObject groupRecord(Document& document, int group) {
+  DocumentNames names(document);
+  return automationGroupRecord(*document.scene, names, group);
+}
+
 QJsonValue createGroup(Context& context, const QJsonObject& params) {
   auto& document = automationRigDocument(context, params);
-  const auto objects =
-      groupedObjects(document, params.value("object_ids").toArray());
+  const auto objects = automationGroupedObjects(
+      params.value("object_ids").toArray(),
+      [&](const QString& id) { return document.object(id); });
   const QString name = params.value("name").toString();
   requireAutomationName(name);
-  requireWholeGroups(document, objects);
+  DocumentNames names(document);
+  automationRequireWholeGroups(*document.scene, names, objects);
   auto& stage = stageOf(*document.scene);
   context.markMutationStarted();
   // TStageObjectCmd::group with the caller's name instead of "Group <n>".
