@@ -1,3 +1,4 @@
+#include "automation_columns.h"
 #include "automation_object.h"
 #include "automation_path.h"
 #include "automation_scene_shared.h"
@@ -98,37 +99,11 @@ QJsonValue createColumn(Context& context, const QJsonObject& params) {
     throw Error("resource_limit", "The document already has 4096 columns.");
   const int index = readPosition(params, "position", count, count);
   context.markMutationStarted();
-  // Later column objects are renumbered with their pointers, so their
-  // handles follow (TStageObjectTree::insertColumn).
-  sheet->insertColumn(index, new TXshLevelColumn());
-  TXshColumn* column = sheet->getColumn(index);
-  column->setPreviewVisible(true);
-  column->setCamstandVisible(true);
-  sheet->getStageObject(TStageObjectId::ColumnId(index))
-      ->setName(name.toStdString());
-  return describeColumn(document, column);
+  insertAutomationColumn(*sheet, index, name.toStdString());
+  return describeColumn(document, sheet->getColumn(index));
 }
 
 // --------------------------------------------------------------- update
-
-struct ColumnState {
-  std::string name;
-  bool preview, camstand, locked;
-  UCHAR alpha;
-  int filter;
-};
-
-ColumnState currentState(TXshColumn* column, TStageObject* object) {
-  return {object->getName(),           column->isPreviewVisible(),
-          column->isCamstandVisible(), column->isLocked(),
-          column->getOpacity(),        column->getColorFilterId()};
-}
-
-bool sameState(const ColumnState& left, const ColumnState& right) {
-  return left.name == right.name && left.preview == right.preview &&
-         left.camstand == right.camstand && left.locked == right.locked &&
-         left.alpha == right.alpha && left.filter == right.filter;
-}
 
 void readVisibility(const QJsonObject& params, ColumnState& state) {
   const bool split =
@@ -146,11 +121,9 @@ void readVisibility(const QJsonObject& params, ColumnState& state) {
   state.camstand = boolParam(params, "camstand_visible", state.camstand);
 }
 
-void readFilter(Document& document, const QJsonObject& params,
-                ColumnState& state) {
+void readFilter(int count, const QJsonObject& params, ColumnState& state) {
   if (!params.contains("color_filter_id")) return;
   const int filter = params.value("color_filter_id").toInt();
-  const int count  = document.scene->getProperties()->getColorFilters().size();
   if (filter >= count)
     throw Error("invalid_params", "The scene has no color filter with that id.",
                 {{"reason", "color_filter_id"}, {"filter_count", count}});
@@ -166,6 +139,47 @@ void refuseSoundFields(TXshColumn* column, const QJsonObject& params) {
                   {{"reason", "sound_column"}});
 }
 
+}  // namespace
+}  // namespace SceneShared
+
+void insertAutomationColumn(TXsheet& sheet, int index,
+                            const std::string& name) {
+  // Later column objects are renumbered with their pointers, so their
+  // handles follow (TStageObjectTree::insertColumn).
+  sheet.insertColumn(index, new TXshLevelColumn());
+  TXshColumn* column = sheet.getColumn(index);
+  column->setPreviewVisible(true);
+  column->setCamstandVisible(true);
+  sheet.getStageObject(TStageObjectId::ColumnId(index))->setName(name);
+}
+
+bool ColumnState::operator==(const ColumnState& other) const {
+  return name == other.name && preview == other.preview &&
+         camstand == other.camstand && locked == other.locked &&
+         alpha == other.alpha && filter == other.filter;
+}
+
+ColumnState columnState(TXshColumn* column, TStageObject* object) {
+  return {object->getName(),           column->isPreviewVisible(),
+          column->isCamstandVisible(), column->isLocked(),
+          column->getOpacity(),        column->getColorFilterId()};
+}
+
+ColumnState plannedColumnState(TXshColumn* column, const ColumnState& current,
+                               const QJsonObject& params, int filters) {
+  SceneShared::refuseSoundFields(column, params);
+  ColumnState next = current;
+  if (params.contains("name"))
+    next.name = SceneShared::nameParam(params).toStdString();
+  SceneShared::readVisibility(params, next);
+  SceneShared::readFilter(filters, params, next);
+  next.locked = SceneShared::boolParam(params, "locked", current.locked);
+  next.alpha  = static_cast<UCHAR>(std::lround(
+      SceneShared::numberParam(params, "opacity", 0, 1, current.alpha / 255.0) *
+      255));
+  return next;
+}
+
 bool changesColumnContent(const QJsonObject& params) {
   for (const char* key : {"name", "visible", "preview_visible",
                           "camstand_visible", "opacity", "color_filter_id"})
@@ -173,28 +187,60 @@ bool changesColumnContent(const QJsonObject& params) {
   return false;
 }
 
+void writeColumnState(TXshColumn* column, TStageObject* object,
+                      const ColumnState& state) {
+  object->setName(state.name);
+  column->setPreviewVisible(state.preview);
+  column->setCamstandVisible(state.camstand);
+  column->setOpacity(state.alpha);
+  column->setColorFilterId(state.filter);
+  column->lock(state.locked);
+}
+
+std::vector<TXshColumn*> plannedColumnOrder(
+    const std::vector<TXshColumn*>& before, const std::set<TXshColumn*>& moving,
+    int target) {
+  std::vector<TXshColumn*> block, rest;
+  int insertAt = 0;
+  for (int index = 0; index < int(before.size()); ++index) {
+    const bool moved = moving.count(before[index]) > 0;
+    (moved ? block : rest).push_back(before[index]);
+    if (!moved && index < target) ++insertAt;
+  }
+  std::vector<TXshColumn*> after = rest;
+  after.insert(after.begin() + insertAt, block.begin(), block.end());
+  return after;
+}
+
+void applyColumnOrder(TXsheet& sheet, const std::vector<TXshColumn*>& after) {
+  for (int index = 0; index < int(after.size()); ++index) {
+    int from = index;
+    while (from < sheet.getColumnCount() &&
+           sheet.getColumn(from) != after[index])
+      ++from;
+    if (from != index) sheet.moveColumn(from, index);
+  }
+  for (int index = 0; index < int(after.size()); ++index)
+    if (sheet.getColumn(index) != after[index])
+      throw Error("native_error",
+                  "The native column order differs from the requested order.");
+}
+
+namespace SceneShared {
+namespace {
+
 QJsonValue updateColumn(Context& context, const QJsonObject& params) {
   Document& document   = getDocument(context, params);
   TXshColumn* column   = document.column(requiredString(params, "column_id"));
   TStageObject* object = columnObject(document, columnIndex(document, column));
-  refuseSoundFields(column, params);
-  const ColumnState current = currentState(column, object);
-  ColumnState next          = current;
-  if (params.contains("name")) next.name = nameParam(params).toStdString();
-  readVisibility(params, next);
-  readFilter(document, params, next);
-  next.locked = boolParam(params, "locked", current.locked);
-  next.alpha  = static_cast<UCHAR>(std::lround(
-      numberParam(params, "opacity", 0, 1, current.alpha / 255.0) * 255));
+  const ColumnState current = columnState(column, object);
+  const ColumnState next    = plannedColumnState(
+      column, current, params,
+      document.scene->getProperties()->getColorFilters().size());
   if (changesColumnContent(params)) requireEditable(document, object);
-  if (sameState(current, next)) return describeColumn(document, column);
+  if (current == next) return describeColumn(document, column);
   context.markMutationStarted();
-  object->setName(next.name);
-  column->setPreviewVisible(next.preview);
-  column->setCamstandVisible(next.camstand);
-  column->setOpacity(next.alpha);
-  column->setColorFilterId(next.filter);
-  column->lock(next.locked);
+  writeColumnState(column, object, next);
   return describeColumn(document, column);
 }
 
@@ -434,15 +480,8 @@ QJsonValue moveColumns(Context& context, const QJsonObject& params) {
                   {{"reason", "duplicate_column"}});
     moving.insert(column);
   }
-  std::vector<TXshColumn*> block, rest;
-  int insertAt = 0;
-  for (int index = 0; index < int(before.size()); ++index) {
-    const bool moved = moving.count(before[index]) > 0;
-    (moved ? block : rest).push_back(before[index]);
-    if (!moved && index < target) ++insertAt;
-  }
-  std::vector<TXshColumn*> after = rest;
-  after.insert(after.begin() + insertAt, block.begin(), block.end());
+  const std::vector<TXshColumn*> after =
+      plannedColumnOrder(before, moving, target);
   QJsonArray moved;
   for (int index = 0; index < int(after.size()); ++index) {
     const int from = int(std::find(before.begin(), before.end(), after[index]) -
@@ -455,14 +494,7 @@ QJsonValue moveColumns(Context& context, const QJsonObject& params) {
   }
   if (!moved.isEmpty()) {
     context.markMutationStarted();
-    for (int index = 0; index < int(after.size()); ++index) {
-      const int from = columnIndex(document, after[index]);
-      if (from != index) sheetOf(document)->moveColumn(from, index);
-    }
-    if (columnOrder(document) != after)
-      throw Error("native_error",
-                  "The native column order differs from the "
-                  "requested order.");
+    applyColumnOrder(*sheetOf(document), after);
   }
   return QJsonObject{
       {"moved", moved},
