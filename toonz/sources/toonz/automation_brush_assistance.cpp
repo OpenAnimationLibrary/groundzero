@@ -1,14 +1,13 @@
 #include "automation_brush_common.h"
 #include "automation_drawing_common.h"
+#include "automation_meta_model.h"
 
 #include "tmetaimage.h"
-#include "tproperty.h"
-#include "tools/assistant.h"
 #include "tools/replicator.h"
 
 #include <QMap>
 
-#include <cmath>
+#include <algorithm>
 
 namespace GroundzeroAutomation {
 namespace BrushTool {
@@ -53,129 +52,58 @@ QJsonObject objectSchema(const QStringList& types) {
                       {"type", "points", "fields"});
 }
 
-[[noreturn]] void refuseObject(const QString& code, const QString& message,
-                               const QString& reason, int index,
-                               const QString& name = QString()) {
-  QJsonObject details{{"reason", reason}, {"object", index}};
-  if (!name.isEmpty()) details.insert("name", name);
-  throw Error(code, message, details);
-}
+// A field the request sets for every object, never one object's field.
+const QString kMagnetism = "magnetism";
 
-// Each requested point in the caller's order: a point can carry others
-// along, so every point must end where it was asked to be.
-void placePoints(TAssistantBase& handler, const QJsonArray& points, int index) {
-  std::vector<std::pair<TStringId, TPointD>> placed;
-  for (const QJsonValue& value : points) {
-    const QJsonObject point = value.toObject();
-    const QString name      = point.value("name").toString();
-    const TStringId id(name.toStdString());
-    if (!handler.findPoint(id))
-      refuseObject("invalid_params", "The type has no point " + name,
-                   "unknown_point", index, name);
-    const TPointD position(point.value("x").toDouble(),
-                           point.value("y").toDouble());
-    for (const auto& other : placed)
-      if (other.first == id || other.second == position)
-        refuseObject("unsupported_geometry",
-                     "Points of one object must be named once and apart",
-                     "degenerate_controls", index, name);
-    handler.movePoint(id, position);
-    placed.emplace_back(id, position);
-  }
-  for (const auto& point : placed)
-    if (handler.findPoint(point.first)->position != point.second)
-      refuseObject("unsupported_geometry",
-                   "The type's constraints moved a requested point",
-                   "constrained_point", index,
-                   QString::fromStdString(point.first.str()));
-}
-
-void setNumber(TMetaObject& object, TProperty* property, const QString& name,
-               double value, int index) {
-  if (auto* integer = dynamic_cast<TIntProperty*>(property)) {
-    const auto range = integer->getRange();
-    if (value != std::floor(value) || value < range.first ||
-        (integer->isMaxRangeLimited() && value > range.second))
-      refuseObject("invalid_params", "The field is outside its native range",
-                   "out_of_range", index, name);
-  } else if (auto* real = dynamic_cast<TDoubleProperty*>(property)) {
-    const auto range = real->getRange();
-    if (value < range.first ||
-        (real->isMaxRangeLimited() && value > range.second))
-      refuseObject("invalid_params", "The field is outside its native range",
-                   "out_of_range", index, name);
-  } else {
-    refuseObject("invalid_params", "The field is not a number", "wrong_type",
-                 index, name);
-  }
-  object.data()[TStringId(name.toStdString())].setDouble(value);
-}
-
-void setFields(TMetaObject& object, TAssistantBase& handler,
-               const QJsonArray& fields, int index) {
-  // Set by the request itself, never by a field.
-  static const QStringList reserved{"enabled", "magnetism"};
-  for (const QJsonValue& value : fields) {
-    const QJsonObject field = value.toObject();
-    const QString name      = field.value("name").toString();
-    TProperty* property =
-        handler.getProperties().getProperty(name.toStdString());
-    if (!property || reserved.contains(name))
-      refuseObject("invalid_params", "The type has no settable field " + name,
-                   "unknown_property", index, name);
-    const QJsonValue setting = field.value("value");
-    if (setting.isBool() != bool(dynamic_cast<TBoolProperty*>(property)))
-      refuseObject("invalid_params", "The field has another type", "wrong_type",
-                   index, name);
-    if (setting.isBool())
-      object.data()[TStringId(name.toStdString())].setBool(setting.toBool());
-    else
-      setNumber(object, property, name, setting.toDouble(), index);
-  }
-}
-
+// One inline object through the meta model's builder (the one
+// assistants.edit uses): the contract's type name becomes the native one,
+// `fields` its properties, and the request's magnetism goes to every
+// assistant. A refusal names the object's index.
 TMetaObjectP makeObject(const QJsonObject& spec, int index, double magnetism) {
-  const QString type = spec.value("type").toString();
-  if (type == "jitter")
-    refuseObject("unsupported_kind",
-                 "The jitter replicator depends on a process-wide counter "
-                 "and is refused (D-DT-12)",
-                 "jitter", index);
-  TMetaObjectP object(new TMetaObject(nativeTypes().value(type).toStdString()));
-  TAssistantBase* handler = object->getHandler<TAssistantBase>();
-  if (!handler)
-    refuseObject("unsupported_kind", "The type is not available natively",
-                 "absent_type", index, type);
-  handler->setDefaults();
-  placePoints(*handler, spec.value("points").toArray(), index);
-  setFields(*object, *handler, spec.value("fields").toArray(), index);
-  const TStringId magnetismId("magnetism");
-  if (handler->getProperties().getProperty(magnetismId.str()))
-    object->data()[magnetismId].setDouble(magnetism);
-  for (const char* key : {"skip_first", "skip_last"})
-    if (spec.contains(key))
-      object
-          ->data()[TStringId(QString(key) == "skip_first" ? "skipFirst"
-                                                          : "skipLast")]
-          .setDouble(spec.value(key).toInt());
-  handler->fixData();
-  return object;
+  const QString type = nativeTypes().value(spec.value("type").toString());
+  QJsonArray properties;
+  for (const QJsonValue& value : spec.value("fields").toArray()) {
+    const QString name = value.toObject().value("name").toString();
+    if (name == kMagnetism)
+      throw Error(
+          "invalid_params",
+          "magnetism is set by the assistance, not by an object",
+          {{"reason", "unknown_property"}, {"name", name}, {"object", index}});
+    properties.append(value);
+  }
+  const Meta::TypeSpec* typeSpec = Meta::findTypeSpec(type);
+  if (typeSpec &&
+      std::any_of(typeSpec->properties.begin(), typeSpec->properties.end(),
+                  [](const Meta::PropertySpec& property) {
+                    return property.name == kMagnetism;
+                  }))
+    properties.append(QJsonObject{{"name", kMagnetism}, {"value", magnetism}});
+  try {
+    return Meta::buildObject(QJsonObject{{"type", type},
+                                         {"points", spec.value("points")},
+                                         {"properties", properties}});
+  } catch (Error& error) {
+    error.details.insert("object", index);
+    throw;
+  }
 }
 
+// The copies the replicators emit together, counted as assistants.inspect
+// counts them; past the brush engine's multiplier nothing is drawn.
 int chainMultiplier(const std::vector<TMetaObjectP>& replicators) {
-  long long multiplier = 1;
-  for (const TMetaObjectP& object : replicators) {
-    const int factor =
-        std::max(1, object->getHandler<TReplicator>()->getMultipler());
-    multiplier *= factor;
-    if (multiplier > BrushEngine::kMaxMultiplier)
-      throw Error("resource_limit",
-                  "The replicator chain passes the multiplier 32; nothing "
-                  "was drawn",
-                  {{"bound", "replication_multiplier"},
-                   {"limit", BrushEngine::kMaxMultiplier}});
+  int multiplier = Meta::MultiplierLimit + 1;
+  try {
+    multiplier = Meta::chainMultiplier(replicators, true);
+  } catch (const Error& error) {
+    if (error.code != "resource_limit") throw;
   }
-  return int(multiplier);
+  if (multiplier > BrushEngine::kMaxMultiplier)
+    throw Error("resource_limit",
+                "The replicator chain passes the multiplier 32; nothing "
+                "was drawn",
+                {{"bound", "replication_multiplier"},
+                 {"limit", BrushEngine::kMaxMultiplier}});
+  return multiplier;
 }
 
 }  // namespace

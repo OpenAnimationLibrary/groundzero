@@ -1172,10 +1172,11 @@ samples' coordinate space. `objects` holds up to 8 replicators (`mirror`, `grid`
 `affine`, `star`) and 16 assistants (`line`, `ellipse`, `vanishing_point`,
 `perspective`, `fisheye`), each naming its points and fields with the native names
 (`a`, `b`, `center`, `restrictA`, `count`, `skipFirst`, ...); `magnetism` applies to
-every assistant. A point the type's
-constraints would move, coincident points, an unknown point or field, a value outside
-its native range, the `jitter` replicator (`unsupported_kind`) and a chain of more
-than 32 copies (`resource_limit`, never silently shortened) are refused. The result's
+every assistant. Each object is built as `assistants.edit` builds one, with the type's
+own normalization; coincident defining points or a flat cell, an unknown point or
+field, a value outside its native range, the `jitter` replicator (`unsupported_kind`)
+and a chain emitting more than 32 copies (`resource_limit`, never silently shortened)
+are refused, naming the object by its index. The result's
 `assistance` reports the mode, the multiplier and a `fingerprint` of the inline set.
 
 `brush.stroke.range` draws a vector Frame Range stroke: its `range` object takes the
