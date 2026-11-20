@@ -227,27 +227,36 @@ void addObjectSignal(SceneState& state) {
 // when `groups`, every column's group stack) the snapshot is as it was.
 void requireScope(SceneState& state, const QJsonObject& before,
                   const QSet<QString>& objects, bool groups = false) {
-  requireOutsideUnchanged(
-      before, snapshotValue(state), [&](QJsonObject snapshot) {
-        QJsonObject scene = snapshot.value("scene").toObject();
-        scene.remove("dirty");
-        snapshot["scene"] = scene;
-        QJsonArray kept;
-        for (const QJsonValue& value :
-             snapshot.value("stage_objects").toArray())
-          if (!objects.contains(value["object_id"].toString()))
-            kept.append(value);
-        snapshot["stage_objects"] = kept;
-        if (!groups) return snapshot;
-        QJsonArray columns;
-        for (const QJsonValue& value : snapshot.value("columns").toArray()) {
-          QJsonObject column = value.toObject();
-          column.remove("group_stack");
-          columns.append(column);
-        }
-        snapshot["columns"] = columns;
-        return snapshot;
-      });
+  const auto outside = [&](QJsonObject snapshot) {
+    QJsonObject scene = snapshot.value("scene").toObject();
+    scene.remove("dirty");
+    snapshot["scene"] = scene;
+    QJsonArray kept;
+    for (const QJsonValue& value : snapshot.value("stage_objects").toArray())
+      if (!objects.contains(value["object_id"].toString())) kept.append(value);
+    snapshot["stage_objects"] = kept;
+    if (!groups) return snapshot;
+    QJsonArray columns;
+    for (const QJsonValue& value : snapshot.value("columns").toArray()) {
+      QJsonObject column = value.toObject();
+      column.remove("group_stack");
+      columns.append(column);
+    }
+    snapshot["columns"] = columns;
+    return snapshot;
+  };
+  const QJsonObject was = outside(before);
+  const QJsonObject now = outside(snapshotValue(state));
+  QStringList sections;
+  for (const QString& key : was.keys() + now.keys())
+    if (was.value(key) != now.value(key) && !sections.contains(key))
+      sections.append(key);
+  if (!sections.isEmpty())
+    throw Error(
+        "native_error",
+        "The live edit changed scene data outside its declared scope: " +
+            sections.join(", ") + ".",
+        {{"sections", QJsonArray::fromStringList(sections)}});
 }
 
 // The detached describeObject with live handles.
@@ -293,8 +302,8 @@ SheetOutcome applyCreate(SceneState& state, const QJsonObject& params) {
             "objects", "Create pegbar", &scene, rootSheet(state), ObjectSignals,
             created));
       });
-  notifyObjects(state, ObjectSignals);
   requireScope(state, before, {objectHandle(state, created)});
+  notifyObjects(state, ObjectSignals);
   TStageObjectP kept(created);
   return {history, [kept](SceneState& after) {
             return describeObject(after, kept.getPointer());
@@ -323,8 +332,8 @@ SheetOutcome applyRename(SceneState& state, const QJsonObject& params) {
           throw Error("native_error", "The native object kept another name.");
         addObjectSignal(state);
       });
-  notifyObjects(state, ObjectSignals);
   requireScope(state, before, {objectHandle(state, object)});
+  notifyObjects(state, ObjectSignals);
   return {history, describe};
 }
 
@@ -370,8 +379,8 @@ SheetOutcome applyParent(SceneState& state, const QJsonObject& params) {
     const QJsonObject before = snapshotValue(state);
     history = commitBlock(state, label(params, "Reparent object"),
                           [&]() { reparent(state, sheet, plan, world); });
-    notifyObjects(state, ObjectSignals);
     requireScope(state, before, {objectHandle(state, object)});
+    notifyObjects(state, ObjectSignals);
   }
   TStageObjectP kept(object);
   return {history, [kept, plan, world](SceneState& after) {
@@ -467,11 +476,11 @@ SheetOutcome applyDelete(SceneState& state, const QJsonObject& params) {
         addObjectSignal(state);
       });
   // deleteSelection notifies the xsheet itself.
-  notifyObjects(state, SceneDirty);
   QSet<QString> scope{objectId};
   for (const Reattached& entry : children)
     scope.insert(objectHandle(state, entry.child.getPointer()));
   requireScope(state, before, scope);
+  notifyObjects(state, SceneDirty);
   return {history, [objectId, children, frames, reset](SceneState& after) {
             return describeDelete(after, objectId, children, frames, reset);
           }};
@@ -506,8 +515,8 @@ SheetOutcome applyGroup(SceneState& state, const QJsonObject& params) {
                                      sheet);
         addObjectSignal(state);
       });
-  notifyObjects(state, ObjectSignals);
   requireScope(state, before, scope, true);
+  notifyObjects(state, ObjectSignals);
   return {history, [group](SceneState& after) {
             LiveNames names(after);
             return QJsonObject{{"group", automationGroupRecord(*sceneOf(after),
@@ -539,8 +548,8 @@ SheetOutcome applyPivot(SceneState& state, const QJsonObject& params) {
     undo->captureAfter();
     return std::unique_ptr<LiveUndo>(std::move(undo));
   });
-  notifyObjects(state, ObjectSignals);
   requireScope(state, before, {objectHandle(state, object)});
+  notifyObjects(state, ObjectSignals);
   return {history, describe};
 }
 
@@ -569,8 +578,8 @@ SheetOutcome applyHandles(SceneState& state, const QJsonObject& params) {
           TStageObjectCmd::setParentHandle({id}, plan.parent, sheet);
         addObjectSignal(state);
       });
-  notifyObjects(state, ObjectSignals);
   requireScope(state, before, {objectHandle(state, object)});
+  notifyObjects(state, ObjectSignals);
   return {history, describe};
 }
 
