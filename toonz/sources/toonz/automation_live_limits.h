@@ -18,7 +18,7 @@ constexpr int MaxExposures = 4096;
 constexpr int MaxCurveKeys = 4096;
 // Parameters of the root graph's FX; stage curves are bounded by the stage
 // objects (MaxStageObjects * MaxStageChannels).
-constexpr int MaxFxParameters = 1024;
+constexpr int MaxFxParameters = 32 * MaxFxNodes;
 constexpr int MaxGraphMembers = MaxFxNodes + MaxRootColumns + 1 + MaxOutputFx;
 // One handle per member of a snapshot at the limits: each column, stage
 // object and level, and each graph member twice (its FX and native FX).

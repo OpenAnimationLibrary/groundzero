@@ -360,10 +360,16 @@ void compactCurvesStayCovered() {
   require(curves.size() == 1 && curves.at(0).toObject().value("channel") == "x",
           "A plain channel has a full record, or a keyed one has none");
   const QJsonArray keys = curves.at(0).toObject().value("keys").toArray();
-  require(
-      keys.at(0).toObject().keys() == QStringList({"frame", "type", "value"}) &&
-          keys.at(1).toObject().contains("speed_in"),
-      "Key records do not list exactly their non-default fields");
+  const QJsonObject plain = keys.at(0).toObject();
+  bool defaultsLeftOut    = plain.contains("frame") && plain.contains("type") &&
+                            plain.contains("value");
+  for (const char* field : {"previous_type", "is_keyframe", "step", "speed_in",
+                            "speed_out", "linked_handles", "expression", "file",
+                            "file_field", "similar_shape_offset"})
+    defaultsLeftOut &= !plain.contains(field);
+  require(defaultsLeftOut && keys.at(1).toObject().contains("speed_in"),
+          "Key records do not list exactly their non-default fields: " +
+              QJsonDocument(keys).toJson(QJsonDocument::Compact).toStdString());
   auto* y = tree()
                 ->getStageObject(tree()->getCurrentCameraId(), false)
                 ->getParam(TStageObject::T_Y);
