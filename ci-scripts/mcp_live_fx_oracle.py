@@ -65,15 +65,92 @@ def canonical_scene(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+LINK = re.compile(r"<paramsLinkedTo> <\w+ id='(\d+)'/> </paramsLinkedTo>")
+
+
+def block_id(block: str) -> str:
+    """The stream object id an effect block defines."""
+    found = re.search(r"<\w+ id='(\d+)'>", block)
+    return found.group(1) if found else ""
+
+
+def ring_roots(blocks: list[str]) -> dict[str, str]:
+    """Each linked effect's id mapped to the id of the block that wrote the shared params."""
+    targets = {block_id(block): LINK.search(block) for block in blocks}
+    roots: dict[str, str] = {}
+    for identity in targets:
+        root, seen = identity, set()
+        while (link := targets.get(root)) and root not in seen:
+            seen.add(root)
+            root = link.group(1)
+        roots[identity] = root
+    return roots
+
+
+def linked_form(blocks: list[str]) -> list[str]:
+    """Write every member of a linked group alike: the shared params plus the group's fxIds.
+
+    The native writer gives the params to the member it writes first (address order) and a
+    paramsLinkedTo reference to the others.
+    """
+    by_id = {block_id(block): block for block in blocks}
+    roots = ring_roots(blocks)
+    members: dict[str, list[str]] = {}
+    for identity, root in roots.items():
+        fx_id = re.findall(r"<fxId> (\S+) </fxId>", by_id[identity])[-1:]
+        members.setdefault(root, []).extend(fx_id)
+    result = []
+    for block in blocks:
+        root = roots[block_id(block)]
+        if len(members[root]) < 2:
+            result.append(block)
+            continue
+        params = re.search(r"<params>.*?</params>", by_id[root])
+        shared = params.group(0) if params else ""
+        ring = f" <ring> {' '.join(sorted(members[root]))} </ring>"
+        result.append(LINK.sub(lambda _: shared, block).replace("</fxnode>", ring + " </fxnode>"))
+    return result
+
+
+def sorted_internal(text: str) -> str:
+    """Return canonical text with the internal effects in fxId order and object ids renumbered.
+
+    The native writer saves internal effects in heap-address order (`TFxSet::saveData` walks a
+    std::set<TFx*>), so two equal graphs can be written in different orders, with their
+    stream object ids numbered in that order and a linked group's params written by whichever
+    member comes first. Linked members are written alike, the blocks are sorted by fxId and
+    every `id='N'` is renumbered by first appearance, a bijection that keeps references; the
+    terminal links are then sorted too.
+    """
+    match = re.search(r"<internal>(.*?)</internal>", text)
+    if match:
+        blocks = linked_form(re.findall(r"<fxnode>.*?</fxnode>", match.group(1)))
+        blocks.sort(key=lambda block: re.findall(r"<fxId> (\S+) </fxId>", block)[-1:])
+        text = text[: match.start(1)] + " ".join(blocks) + text[match.end(1) :]
+    numbers: dict[str, str] = {}
+    text = re.sub(
+        r"id='(\d+)'",
+        lambda found: f"id='{numbers.setdefault(found.group(1), str(len(numbers)))}'",
+        text,
+    )
+    # Terminal links are written in the same address order (BUGS E27).
+    match = re.search(r"<terminal>(.*?)</terminal>", text)
+    if match:
+        blocks = sorted(re.findall(r"<fxnode>.*?</fxnode>", match.group(1)))
+        text = text[: match.start(1)] + " ".join(blocks) + text[match.end(1) :]
+    return text
+
+
 def scene_digest(path: Path) -> str:
-    """The SHA-256 of a scene file's canonical text."""
-    return hashlib.sha256(canonical_scene(path.read_text(encoding="utf-8")).encode()).hexdigest()
+    """The SHA-256 of a scene file's canonical text, internal effects in a stable order."""
+    canonical = sorted_internal(canonical_scene(path.read_text(encoding="utf-8")))
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def first_difference(left: Path, right: Path, context: int = 160) -> str:
     """Where two scenes' canonical texts first differ, for the failure message."""
-    a = canonical_scene(left.read_text(encoding="utf-8"))
-    b = canonical_scene(right.read_text(encoding="utf-8"))
+    a = sorted_internal(canonical_scene(left.read_text(encoding="utf-8")))
+    b = sorted_internal(canonical_scene(right.read_text(encoding="utf-8")))
     pairs = enumerate(zip(a, b, strict=False))
     index = next((i for i, (x, y) in pairs if x != y), min(len(a), len(b)))
     start, end = max(0, index - context // 2), index + context
@@ -107,7 +184,10 @@ def wait(worker: Worker, job: str) -> dict[str, Any]:
 def import_editable(worker: Worker, scene: Path) -> str:
     """Open a scene read-only, import it with every planned loss accepted, adopt it."""
     listing = call(worker, "project.list", {"limit": 64})
-    project = next(row["project_id"] for row in listing["projects"] if row["name"] == PROJECT)
+    folder = scene.parent.parent.resolve()
+    project = next(
+        row["project_id"] for row in listing["projects"] if Path(row["folder"]).resolve() == folder
+    )
     params = {"path": str(scene), "project_id": project, "operation_id": operation(worker)}
     source = call(worker, "scene.open_read_only", params)["document_id"]
     plan = call(worker, "scene.import_plan", {"document_id": source})
@@ -156,7 +236,7 @@ def make_project(case: Path) -> None:
 def detached_scene(executable: Path, case: Path, record: dict[str, Any], work: Path) -> Path:
     """Apply the case's input with the detached tool and return the saved scene file."""
     make_project(case)
-    workspace = work / "workspace"
+    workspace = (work / "workspace").resolve()
     workspace.mkdir(parents=True)
     worker = Worker(executable, workspace, case, work / "worker.log")
     try:
@@ -170,7 +250,7 @@ def detached_scene(executable: Path, case: Path, record: dict[str, Any], work: P
         }
         call(worker, record["tool"], params)
         revision = call(worker, "scene.summary", {"document_id": document})["revision"]
-        target = work / "saved"
+        target = workspace / "saved"
         call(
             worker,
             "scene.save_copy",
@@ -183,9 +263,11 @@ def detached_scene(executable: Path, case: Path, record: dict[str, Any], work: P
         )
     finally:
         worker.close()
-    scenes = sorted(target.rglob("*.tnz"))
+    # An imported document's package also carries its source scene.
+    scenes = sorted(path for path in target.rglob("*.tnz") if "provenance" not in path.parts)
     if len(scenes) != 1:
-        raise OracleMismatch(f"The detached save wrote {len(scenes)} scene files")
+        names = [str(path.relative_to(target)) for path in scenes]
+        raise OracleMismatch(f"The detached save wrote {len(scenes)} scene files: {names}")
     return scenes[0]
 
 

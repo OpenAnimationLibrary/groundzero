@@ -1803,5 +1803,32 @@
    }
   ],
   "native": true
+ },
+ {
+  "id": "live-fx-root-sheet-handle",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "  TXsheetHandle* sheet() { return m_handles->sheet(); }",
+  "replace": "  TXsheetHandle* sheet() { return TApp::instance()->getCurrentXsheet(); }",
+  "why": "TFxCommand undos read the sheet through the handle at undo time; a root-bound handle keeps an agent entry on the root sheet while the person is in a sub-xsheet (D-LF-6, P-LF-2).",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-oracle-address-order",
+  "file": "ci-scripts/mcp_live_fx_oracle.py",
+  "find": "        blocks.sort(key=lambda block: re.findall(r\"<fxId> (\\S+) </fxId>\", block)[-1:])",
+  "replace": "        blocks = list(blocks)",
+  "why": "The oracle compares FX graphs independent of the native writer's heap-address order of internal effects (BUGS E28).",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_live_fx_oracle.py"
+   }
+  ]
  }
 ]
