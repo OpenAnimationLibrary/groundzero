@@ -11,6 +11,7 @@
 #include "tools/gradienthandles.h"
 #include "tools/styleanimationcopy.h"
 
+#include "tlevel_io.h"
 #include "tpalette.h"
 #include "tregion.h"
 #include "tstream.h"
@@ -124,31 +125,38 @@ double checkedParam(const QJsonObject& value, const Param& param) {
   return number;
 }
 
-// The style a palette file gives back for `style`.
+// The style a saved vector level gives back for `style`. Gradients live in
+// vector palettes, which the PLI writer stores inside the level file with
+// each parameter in 16.16 fixed point (pli_io.cpp writeFloatData), so the
+// round trip runs through the level writer and reader a package uses.
 TColorStyleP roundTrip(const Context& context, const TColorStyle& style) {
   QTemporaryDir directory(
       QDir(context.scratchDirectory()).filePath("gradient-XXXXXX"));
   if (!directory.isValid())
     throw Error("native_error",
                 "No scratch folder for the gradient round trip.");
-  const TFilePath path(directory.filePath("gradient.tpl").toStdWString());
+  const TFilePath path(directory.filePath("gradient.pli").toStdWString());
   TPaletteP palette(new TPalette());
   const int id = palette->addStyle(style.clone());
   palette->getPage(0)->addStyle(id);
   {
-    TOStream output(path);
-    palette->saveData(output);
+    TLevelWriterP writer(path);
+    if (!writer) throw Error("native_error", "No vector level writer.");
+    writer->setPalette(palette.getPointer());
+    TVectorImageP image(new TVectorImage());
+    image->setPalette(palette.getPointer());
+    writer->getFrameWriter(TFrameId(1))->save(TImageP(image.getPointer()));
+    writer->finalize();
   }
-  TPaletteP reopened(new TPalette());
-  {
-    TIStream input(path);
-    reopened->loadData(input);
-  }
-  TColorStyle* read =
-      id < reopened->getStyleCount() ? reopened->getStyle(id) : nullptr;
+  TLevelReaderP reader(path);
+  const TLevelP info = reader ? reader->loadInfo() : TLevelP();
+  TPalette* reopened = info ? info->getPalette() : nullptr;
+  TColorStyle* read  = reopened && id < reopened->getStyleCount()
+                           ? reopened->getStyle(id)
+                           : nullptr;
   if (!read || read->getTagId() != style.getTagId())
     throw Error("native_error",
-                "The palette serializer did not give the gradient back.",
+                "The vector level did not give the gradient back.",
                 {{"reason", "canonical_round_trip"}});
   TColorStyleP result(read->clone());
   result->assignNames(&style);

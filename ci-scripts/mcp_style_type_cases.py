@@ -26,8 +26,6 @@ REFUSALS = {
     "blend_raster": "not_offered_by_editor",
     "cleanup_color": "cleanup_palette_only",
     "cleanup_black": "cleanup_palette_only",
-    "linear_gradient": "not_in_profile",
-    "radial_gradient": "not_in_profile",
 }
 PARAM_TYPES = {"bool", "int", "enum", "double", "file_path"}
 
