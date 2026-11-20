@@ -3044,5 +3044,138 @@
     ]
    }
   ]
+ },
+ {
+  "id": "vector-set-width-colour-art",
+  "file": "toonz/sources/toonz/automation_vector_edit.cpp",
+  "find": "  if (colourArt)\n",
+  "replace": "  if (false && colourArt)\n",
+  "why": "A width write never gives Colour Art a width (D-VW-21, DRW-08 F2).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "reset_width_never_makes_colour_art",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-set-width-line-art-floor",
+  "file": "toonz/sources/toonz/automation_vector_edit.cpp",
+  "find": "number(width, \"uniform_radius\", kMinLineArtRadius, kMaxThickness)",
+  "replace": "number(width, \"uniform_radius\", 0.0, kMaxThickness)",
+  "why": "A width write never takes Line Art below a radius of 0.05.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-set-width-closed-ends",
+  "file": "toonz/sources/toonz/automation_vector_edit.cpp",
+  "find": "  if (source.isSelfLoop() && radii.front() != radii.back())",
+  "replace": "  if (false)",
+  "why": "A closed stroke keeps the same radius at its joined ends.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "profiles_survive_split_join_reverse_capped_closed",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-shape-role-radius",
+  "file": "toonz/sources/toonz/automation_vector_geometry.cpp",
+  "find": "  if (colour ? radius != 0.0 : radius < kMinLineArtRadius)",
+  "replace": "  if (false)",
+  "why": "Colour Art shapes take radius 0 and Line Art at least 0.05.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-shape-dry-run-publishes-nothing",
+  "file": "toonz/sources/toonz/automation_vector_geometry.cpp",
+  "find": "  if (target.request.dryRun) return result;\n",
+  "replace": "",
+  "why": "A dry run of a geometry write returns the plan and changes nothing.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "shapes_are_editable_native_strokes",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-join-cross-group",
+  "file": "toonz/sources/toonz/automation_vector_geometry.cpp",
+  "find": "  if (grouped && !image.sameGroup(first.index, second.index))",
+  "replace": "  if (false)",
+  "why": "Strokes of different groups are never joined (native asserts it).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-split-keeps-source-id",
+  "file": "toonz/sources/toonz/automation_vector_geometry.cpp",
+  "find": "  image.getStroke(index)->setId(change.sourceIds.front());\n",
+  "replace": "",
+  "why": "The first split piece keeps its source's id so the plan recognises the regions it still bounds.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "split_join_reverse_keep_fill_group_width_opacity",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-shape-auto-fill-regions",
+  "file": "toonz/sources/toonz/automation_vector_geometry.cpp",
+  "find": "      image->findRegions();\n      image->enterGroup(index);",
+  "replace": "      image->enterGroup(index);",
+  "why": "Auto fill needs the regions of a drawing that never had them.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "shapes_are_editable_native_strokes",
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

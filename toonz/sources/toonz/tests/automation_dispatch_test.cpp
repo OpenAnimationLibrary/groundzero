@@ -338,6 +338,11 @@ QString domainToolset(const QString& name) {
       "level.rename",     "level.duplicate",  "level.remove"};
   if (name.startsWith("cells.") || sheet.contains(name)) return "sheet";
   if (name.startsWith("intake.")) return "intake";
+  // The new tools of w5-vector (D-VW-1); extended vector tools stay in core.
+  static const QSet<QString> vector{
+      "vector.regions",     "vector.gap_tolerance.set", "vector.shape.add",
+      "vector.stroke.edit", "vector.role.set",          "vector.strokes.copy"};
+  if (vector.contains(name)) return "vector";
   return "core";
 }
 
