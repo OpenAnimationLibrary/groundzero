@@ -412,3 +412,76 @@ DVAPI TStroke *makeEllipticStroke(double thick, TPointD center, double radiusX,
   stroke->setSelfLoop();
   return stroke;
 }
+
+//============================================================================
+
+DVAPI TStroke* makeRectangularStroke(double thick, const TRectD& rect) {
+  std::vector<TThickPoint> points(17);
+
+  points[0] = TThickPoint(rect.x1, rect.y1, thick);
+  points[1] = TThickPoint(rect.x1, rect.y1, thick) + TPointD(-0.01, 0);
+
+  points[3] = TThickPoint(rect.x0, rect.y1, thick) + TPointD(0.01, 0);
+  points[4] = TThickPoint(rect.x0, rect.y1, thick);
+  points[5] = TThickPoint(rect.x0, rect.y1, thick) + TPointD(0, -0.01);
+
+  points[7] = TThickPoint(rect.x0, rect.y0, thick) + TPointD(0, 0.01);
+  points[8] = TThickPoint(rect.x0, rect.y0, thick);
+  points[9] = TThickPoint(rect.x0, rect.y0, thick) + TPointD(0.01, 0);
+
+  points[11] = TThickPoint(rect.x1, rect.y0, thick) + TPointD(-0.01, 0);
+  points[12] = TThickPoint(rect.x1, rect.y0, thick);
+  points[13] = TThickPoint(rect.x1, rect.y0, thick) + TPointD(0, 0.01);
+
+  points[15] = points[0] + TPointD(0, -0.01);
+  points[16] = points[0];
+
+  points[2]  = 0.5 * (points[1] + points[3]);
+  points[6]  = 0.5 * (points[5] + points[7]);
+  points[10] = 0.5 * (points[9] + points[11]);
+  points[14] = 0.5 * (points[13] + points[15]);
+
+  TStroke* stroke = new TStroke(points);
+  stroke->setSelfLoop();
+  return stroke;
+}
+
+//============================================================================
+
+namespace {
+TPointD polygonEdgeSpeed(TPointD p0, TPointD p1) {
+  TPointD d = p1 - p0;
+  return (d == TPointD()) ? TPointD() : d * (0.01 / norm(d));
+}
+}  // namespace
+
+DVAPI TStroke* makePolygonalStroke(double thick, TPointD center, double radius,
+                                   int edgeCount) {
+  double angleDiff = M_2PI / (double)edgeCount;
+  double angle     = (3 * M_PI + angleDiff) * 0.5;
+
+  std::vector<TThickPoint> points(4 * edgeCount + 1);
+  int i;
+  // Position the corners
+  for (i = 0; i < (int)points.size(); i += 4) {
+    points[i] = TThickPoint(
+        center + TPointD(cos(angle) * radius, sin(angle) * radius), thick);
+    angle += angleDiff;
+  }
+  // Position the middle points and the points that keep each edge straight
+  for (i = 0; i < (int)points.size() - 1; i += 4) {
+    TPointD vertex           = convert(points[i]);
+    TPointD nextVertex       = convert(points[i + 4]);
+    TPointD speed            = polygonEdgeSpeed(vertex, nextVertex);
+    TPointD speedOutPoint    = vertex + speed;
+    TPointD speedInNextPoint = nextVertex - speed;
+    TPointD middlePoint      = 0.5 * (speedOutPoint + speedInNextPoint);
+    points[i + 1]            = TThickPoint(speedOutPoint, thick);
+    points[i + 2]            = TThickPoint(middlePoint, thick);
+    points[i + 3]            = TThickPoint(speedInNextPoint, thick);
+  }
+
+  TStroke* stroke = new TStroke(points);
+  stroke->setSelfLoop();
+  return stroke;
+}
