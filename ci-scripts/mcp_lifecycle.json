@@ -39,14 +39,17 @@
       "scene.create",
       "scene.open",
       "scene.open_read_only",
-      "scene.import_editable"
+      "scene.import_editable",
+      "live.document.open"
      ]
     },
     "modify": {
      "tools": [
       "scene.settings",
       "scene.output.set",
-      "scene.guides.set"
+      "scene.guides.set",
+      "live.scene.output.set",
+      "live.scene.settings"
      ]
     },
     "duplicate": {
@@ -185,13 +188,15 @@
      "tools": [
       "level.create",
       "level.import",
-      "intake.import"
+      "intake.import",
+      "live.intake.import"
      ]
     },
     "modify": {
      "tools": [
       "level.settings.set",
-      "level.rename"
+      "level.rename",
+      "live.level.settings.set"
      ]
     },
     "duplicate": {
@@ -342,27 +347,32 @@
     },
     "create": {
      "tools": [
-      "column.create"
+      "column.create",
+      "live.column.create"
      ]
     },
     "modify": {
      "tools": [
-      "column.update"
+      "column.update",
+      "live.column.update"
      ]
     },
     "duplicate": {
      "tools": [
-      "column.duplicate"
+      "column.duplicate",
+      "live.column.duplicate"
      ]
     },
     "reorder": {
      "tools": [
-      "column.move"
+      "column.move",
+      "live.column.move"
      ]
     },
     "remove": {
      "tools": [
-      "column.delete"
+      "column.delete",
+      "live.column.delete"
      ]
     },
     "persist": {
@@ -392,7 +402,8 @@
      "tools": [
       "column.expose",
       "lipsync.apply",
-      "cells.set"
+      "cells.set",
+      "live.cells.set"
      ]
     },
     "modify": {
@@ -400,7 +411,8 @@
       "column.expose",
       "drawing.renumber",
       "cells.set",
-      "cells.replace"
+      "cells.replace",
+      "live.cells.replace"
      ]
     },
     "duplicate": {
@@ -411,13 +423,16 @@
     "reorder": {
      "tools": [
       "cells.insert",
-      "cells.retime"
+      "cells.retime",
+      "live.cells.insert",
+      "live.cells.retime"
      ]
     },
     "remove": {
      "tools": [
       "cells.clear",
-      "cells.remove"
+      "cells.remove",
+      "live.cells.remove"
      ]
     },
     "persist": {
@@ -450,7 +465,8 @@
     },
     "create": {
      "tools": [
-      "object.create"
+      "object.create",
+      "live.object.create"
      ]
     },
     "modify": {
@@ -461,7 +477,12 @@
       "object.rename",
       "object.group",
       "object.group.rename",
-      "object.ungroup"
+      "object.ungroup",
+      "live.object.group",
+      "live.object.handles.set",
+      "live.object.parent",
+      "live.object.pivot.set",
+      "live.object.rename"
      ]
     },
     "duplicate": {
@@ -475,7 +496,8 @@
     },
     "remove": {
      "tools": [
-      "object.delete"
+      "object.delete",
+      "live.object.delete"
      ]
     },
     "persist": {
@@ -505,19 +527,23 @@
     },
     "create": {
      "tools": [
-      "camera.create"
+      "camera.create",
+      "live.camera.create"
      ]
     },
     "modify": {
      "tools": [
       "camera.update",
       "scene.settings",
-      "camera.select"
+      "camera.select",
+      "live.camera.select",
+      "live.camera.update"
      ]
     },
     "duplicate": {
      "tools": [
-      "camera.duplicate"
+      "camera.duplicate",
+      "live.camera.duplicate"
      ]
     },
     "reorder": {
@@ -526,7 +552,8 @@
     },
     "remove": {
      "tools": [
-      "camera.remove"
+      "camera.remove",
+      "live.camera.remove"
      ]
     },
     "persist": {
@@ -557,7 +584,9 @@
     "create": {
      "tools": [
       "animation.set_keys",
-      "animation.insert_breakdown"
+      "animation.insert_breakdown",
+      "live.animation.insert_breakdown",
+      "live.animation.set_keys"
      ]
     },
     "modify": {
@@ -566,13 +595,16 @@
       "animation.retime_curve",
       "live.stage.set_key_value",
       "animation.move_keys",
-      "animation.set_cycle"
+      "animation.set_cycle",
+      "live.animation.move_keys",
+      "live.animation.set_cycle"
      ]
     },
     "duplicate": {
      "tools": [
       "animation.copy_curve",
-      "animation.duplicate_keys"
+      "animation.duplicate_keys",
+      "live.animation.duplicate_keys"
      ]
     },
     "reorder": {
@@ -581,7 +613,8 @@
     },
     "remove": {
      "tools": [
-      "animation.delete_keys"
+      "animation.delete_keys",
+      "live.animation.delete_keys"
      ]
     },
     "persist": {
@@ -1444,11 +1477,9 @@
  "outside": {
   "toolsets.enable": "session configuration; it changes which tools are advertised, not a scene resource",
   "toolsets.disable": "session configuration; it changes which tools are advertised, not a scene resource",
-  "live.document.save": "live editor session tool of the unfinished W4 core; it gets its lifecycle cell when W4's families are settled",
-  "live.history.redo": "live editor session tool of the unfinished W4 core; it gets its lifecycle cell when W4's families are settled",
-  "live.history.undo": "live editor session tool of the unfinished W4 core; it gets its lifecycle cell when W4's families are settled",
-  "live.session.set": "live editor session tool of the unfinished W4 core; it gets its lifecycle cell when W4's families are settled",
-  "live.level.settings.set": "live editor tool of the W4 intake domain; it gets its lifecycle cell when W4's families are settled",
-  "live.intake.import": "live editor tool of the W4 intake domain; it gets its lifecycle cell when W4's families are settled"
+  "live.history.redo": "steps the editor's own undo history forward over a step the live service added; it acts on that history, not on one resource family (proven by tests/mcp_live_history_test.cpp and the live journey)",
+  "live.history.undo": "steps the editor's own undo history back over a step the live service added; it acts on that history, not on one resource family (proven by tests/mcp_live_history_test.cpp and the live journey)",
+  "live.session.set": "changes the editor's view state (frame, selection, current objects), which no scene resource holds and no fingerprint covers",
+  "live.document.save": "saves the editor's open scene inside a granted folder, not a draft's package; proven in the editor by tests/mcp_live_document_test.cpp, which no case file in ci-scripts can name"
  }
 }

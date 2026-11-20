@@ -70,6 +70,8 @@ PROFILE_ROW = re.compile(r'^ {6}\{"([A-Za-z0-9_]+)",\s*\d+,', re.MULTILINE)
 NEGATIVE_CALL = re.compile(
     r"fail|reject|refus|error|invalid|denied|violation|bad|conflict", re.IGNORECASE
 )
+# A refusal the live SDK journeys expect: failure(client, "live.tool", arguments, code).
+JOURNEY_REFUSAL = re.compile(r'failure\(\s*\w+,\s*"(live\.[a-z_.]+)"')
 FALLBACK_NOTE = "added to the grid; no run has covered it yet"
 
 
@@ -134,9 +136,18 @@ def _negative_names(path: Path, tools: set[str]) -> set[str]:
     return found
 
 
-def tools_with_negative_tests(tools: set[str], scripts: Path = SCRIPTS) -> set[str]:
-    """Tools some acceptance case calls expecting a refusal, or that the revision table rejects."""
+def _journey_negative_names(fixtures: Path, tools: set[str]) -> set[str]:
+    """Live tools a live SDK journey calls by literal name through its `failure` helper."""
     found: set[str] = set()
+    for path in sorted(fixtures.glob("live-*.mjs")):
+        found |= set(JOURNEY_REFUSAL.findall(path.read_text(encoding="utf-8")))
+    return found & tools
+
+
+def tools_with_negative_tests(tools: set[str], scripts: Path = SCRIPTS) -> set[str]:
+    """Tools some acceptance case or live journey calls expecting a refusal, or that the
+    revision table rejects."""
+    found = _journey_negative_names(scripts.parent / "tools" / "mcp" / "fixtures", tools)
     for path in sorted(scripts.glob("mcp_*.py")):
         found |= _negative_names(path, tools)
     revision = json.loads((scripts / "mcp_revision_matrix.json").read_text(encoding="utf-8"))

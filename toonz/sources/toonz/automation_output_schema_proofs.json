@@ -413,10 +413,20 @@
     "read": [
       "cell_range_after",
       "cell_range_before",
+      "cells_changed",
       "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
       "first_frame",
+      "instance_columns",
       "last_frame",
-      "rows_delta"
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path"
     ]
   },
   "cells.copy": {
@@ -424,10 +434,20 @@
     "read": [
       "cell_range_after",
       "cell_range_before",
+      "cells_changed",
       "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
       "first_frame",
+      "instance_columns",
       "last_frame",
-      "rows_delta"
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path"
     ]
   },
   "cells.insert": {
@@ -435,10 +455,20 @@
     "read": [
       "cell_range_after",
       "cell_range_before",
+      "cells_changed",
       "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
       "first_frame",
+      "instance_columns",
       "last_frame",
-      "rows_delta"
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path"
     ]
   },
   "cells.remove": {
@@ -446,10 +476,20 @@
     "read": [
       "cell_range_after",
       "cell_range_before",
+      "cells_changed",
       "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
       "first_frame",
+      "instance_columns",
       "last_frame",
-      "rows_delta"
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path"
     ]
   },
   "cells.replace": {
@@ -457,10 +497,20 @@
     "read": [
       "cell_range_after",
       "cell_range_before",
+      "cells_changed",
       "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
       "first_frame",
+      "instance_columns",
       "last_frame",
-      "rows_delta"
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path"
     ]
   },
   "cells.retime": {
@@ -468,10 +518,20 @@
     "read": [
       "cell_range_after",
       "cell_range_before",
+      "cells_changed",
       "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
       "first_frame",
+      "instance_columns",
       "last_frame",
-      "rows_delta"
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path"
     ]
   },
   "cells.set": {
@@ -479,10 +539,20 @@
     "read": [
       "cell_range_after",
       "cell_range_before",
+      "cells_changed",
       "changed",
+      "column_id",
+      "columns",
+      "curves_moved",
+      "definition_level_id",
       "first_frame",
+      "instance_columns",
       "last_frame",
-      "rows_delta"
+      "level_id",
+      "rows_delta",
+      "scope",
+      "shared",
+      "sheet_path"
     ]
   },
   "column.cells": {
