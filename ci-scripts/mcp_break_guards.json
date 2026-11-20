@@ -1575,8 +1575,8 @@
  {
   "id": "fx-key-linked-members-reported",
   "file": "toonz/sources/toonz/automation_scene.cpp",
-  "find": "  if (isFx(target)) automationAddFxAffected(document, target.fx.fx, result);",
-  "replace": "  if (false && isFx(target)) automationAddFxAffected(document, target.fx.fx, result);",
+  "find": "  automationAddFxAffected(document, effect.fx.fx, result);\n  addAnimationToolFields(plan, result);",
+  "replace": "  addAnimationToolFields(plan, result);",
   "native": true,
   "why": "A key write to one linked effect changes every member, and its result must say so.",
   "tests": [
@@ -1755,7 +1755,7 @@
  {
   "id": "live-retire-on-member-change",
   "file": "toonz/sources/toonz/automation_live_scene.cpp",
-  "find": "  if (members == state.membership) return;",
+  "find": "  if (lazyOnly && members == state.membership) return;",
   "replace": "  if (false) return;",
   "why": "Handles retire only when the covered members change, not on any generation move.",
   "tests": [
@@ -1900,8 +1900,8 @@
  {
   "id": "live-stage-cycle-policy",
   "file": "toonz/sources/toonz/automation_live_scene.cpp",
-  "find": "  if (!simpleKeys || (curve->isCycleEnabled() && cycles != CyclePolicy::Allow))",
-  "replace": "  if (!simpleKeys || curve->isCycleEnabled())",
+  "find": "  if (!readableKeys ||\n      (curve->isCycleEnabled() && cycles != CyclePolicy::Allow))",
+  "replace": "  if (!readableKeys || curve->isCycleEnabled())",
   "why": "A cycle on a stage base channel keeps the scene inside the live profile, as the detached tools admit it.",
   "tests": [
    {
@@ -2161,22 +2161,6 @@
     "kind": "live",
     "names": [
      "oneEntryAndThreeWays"
-    ]
-   }
-  ],
-  "native": true
- },
- {
-  "id": "live-objects-delete-waits-on-core",
-  "file": "toonz/sources/toonz/automation_live_objects.cpp",
-  "find": "constexpr bool CurrentObjectFallback = GZ_LIVE_CORE_CONTEXT_HELPERS;",
-  "replace": "constexpr bool CurrentObjectFallback = true;",
-  "why": "live.object.delete is refused until the core's current-object fallback (R-X5) is used.",
-  "tests": [
-   {
-    "kind": "live",
-    "names": [
-     "deleteRefusedUntilCoreHelper"
     ]
    }
   ],
@@ -2462,7 +2446,7 @@
  {
   "id": "live-level-properties-in-snapshot",
   "file": "toonz/sources/toonz/automation_live_scene.cpp",
-  "find": "      record.insert(\"properties\", liveLevelProperties(*simple));\n",
+  "find": "          writer.json(\"properties\", liveLevelProperties(*simple));\n",
   "replace": "",
   "why": "The document fingerprint covers the level settings the live tool reads and writes (R-S3).",
   "tests": [
@@ -2623,7 +2607,7 @@
  {
   "id": "animation-keys-cycle-policy",
   "file": "toonz/sources/toonz/automation_animation_keys.cpp",
-  "find": "             ? CyclePolicy::Allow\n             : CyclePolicy::Refuse;",
+  "find": "             ? stageChannelCyclePolicy(target.channel.native)\n             : CyclePolicy::Refuse;",
   "replace": "             ? CyclePolicy::Refuse\n             : CyclePolicy::Refuse;",
   "why": "Stage base channels admit cyclic curves in the split key service, as before the split.",
   "tests": [
