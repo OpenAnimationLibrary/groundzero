@@ -66,6 +66,8 @@
 #include <cstring>
 #include <fcntl.h>
 #include <functional>
+#include <string>
+#include <utility>
 #include <iostream>
 #include <thread>
 #include <vector>
@@ -782,61 +784,106 @@ void injectChildFault(const QString& fault) {
 
 namespace {
 
-int domainTestResult(Context& context) {
+// Why one domain test failed, as the worker prints it.
+std::string domainFailure() {
   try {
-    // First: the registry holds only the application's own types.
-    runAutomationFxAdmissionTests();
-    runAutomationFxTests(context);
-    runAutomationFxAuthoringTests(context);
-    runAutomationColorCompositeTests(context);
-    runAutomationFxFinishingTests(context);
-    runAutomationFxPreflightTests(context);
-    runAutomationGroupTests(context);
-    runAutomationPngAlphaTests(context);
-    runAutomationVectorOpacityTests(context);
-    runAutomationDrawingDigestTests(context);
-    runAutomationVectorRegionsTests(context);
-    runAutomationAnimationTests();
-    runAutomationPathTests(context);
-    runAutomationAudioTests(context);
-    runAutomationRigTests(context);
-    runAutomationSharedTests(context);
-    runAutomationFilesTests(context);
-    runAutomationStoryboardTests(context);
-    runAutomationLipsyncTests(context);
-    runAutomationProductionTests(context);
-    runAutomationAssistanceTests();
-    runAutomationMacroTests(context);
-    runAutomationTextTests(context);
-    runAutomationMediaProcessTests(context);
-    runAutomationSceneHostTests(context);
-    runAutomationImportTests(context);
-    runAutomationRuntimeTests(context);
-    runAutomationRenderProfileTests();
-    runAutomationCompareTests();
-    runAutomationJobsTests(context);
-    runAutomationJournalTests(context);
-    runAutomationSceneCheckTests(context);
-    runAutomationSheetRecordTests(context);
-    runAutomationCellsTests(context);
-    runAutomationLevelLifecycleTests(context);
-    runAutomationIntakeTests(context);
-    // Last: its retention case fills the analysis lane of this shared worker.
-    runAutomationDrawingAnalysisTests(context);
-    return 0;
+    throw;
   } catch (const Error& error) {
-    std::cerr << "automation-worker: domain tests: "
-              << error.code.toStdString() << ": "
-              << error.message.toStdString() << '\n';
+    return (error.code + ": " + error.message).toStdString();
   } catch (const TException& error) {
-    std::cerr << "automation-worker: domain tests: "
-              << QString::fromStdWString(error.getMessage()).toStdString()
-              << '\n';
+    return QString::fromStdWString(error.getMessage()).toStdString();
   } catch (const std::exception& error) {
-    std::cerr << "automation-worker: domain tests: " << error.what() << '\n';
+    return error.what();
   } catch (...) {
-    std::cerr << "automation-worker: domain tests: unknown native exception\n";
+    return "unknown native exception";
   }
+}
+
+// Runs every domain test, in order, whatever an earlier one did, and names
+// each failure; a failure can leave state that makes a later test fail too.
+int domainTestResult(Context& context) {
+  const std::vector<std::pair<const char*, std::function<void()>>> tests{
+      // First: the registry holds only the application's own types.
+      {"AutomationFxAdmissionTests", [] { runAutomationFxAdmissionTests(); }},
+      {"AutomationFxTests", [&context] { runAutomationFxTests(context); }},
+      {"AutomationFxAuthoringTests",
+       [&context] { runAutomationFxAuthoringTests(context); }},
+      {"AutomationColorCompositeTests",
+       [&context] { runAutomationColorCompositeTests(context); }},
+      {"AutomationFxFinishingTests",
+       [&context] { runAutomationFxFinishingTests(context); }},
+      {"AutomationFxPreflightTests",
+       [&context] { runAutomationFxPreflightTests(context); }},
+      {"AutomationGroupTests",
+       [&context] { runAutomationGroupTests(context); }},
+      {"AutomationPngAlphaTests",
+       [&context] { runAutomationPngAlphaTests(context); }},
+      {"AutomationVectorOpacityTests",
+       [&context] { runAutomationVectorOpacityTests(context); }},
+      {"AutomationDrawingDigestTests",
+       [&context] { runAutomationDrawingDigestTests(context); }},
+      {"AutomationVectorRegionsTests",
+       [&context] { runAutomationVectorRegionsTests(context); }},
+      {"AutomationAnimationTests", [] { runAutomationAnimationTests(); }},
+      {"AutomationPathTests", [&context] { runAutomationPathTests(context); }},
+      {"AutomationAudioTests",
+       [&context] { runAutomationAudioTests(context); }},
+      {"AutomationRigTests", [&context] { runAutomationRigTests(context); }},
+      {"AutomationSharedTests",
+       [&context] { runAutomationSharedTests(context); }},
+      {"AutomationFilesTests",
+       [&context] { runAutomationFilesTests(context); }},
+      {"AutomationStoryboardTests",
+       [&context] { runAutomationStoryboardTests(context); }},
+      {"AutomationLipsyncTests",
+       [&context] { runAutomationLipsyncTests(context); }},
+      {"AutomationProductionTests",
+       [&context] { runAutomationProductionTests(context); }},
+      {"AutomationAssistanceTests", [] { runAutomationAssistanceTests(); }},
+      {"AutomationMacroTests",
+       [&context] { runAutomationMacroTests(context); }},
+      {"AutomationTextTests", [&context] { runAutomationTextTests(context); }},
+      {"AutomationMediaProcessTests",
+       [&context] { runAutomationMediaProcessTests(context); }},
+      {"AutomationSceneHostTests",
+       [&context] { runAutomationSceneHostTests(context); }},
+      {"AutomationImportTests",
+       [&context] { runAutomationImportTests(context); }},
+      {"AutomationRuntimeTests",
+       [&context] { runAutomationRuntimeTests(context); }},
+      {"AutomationRenderProfileTests",
+       [] { runAutomationRenderProfileTests(); }},
+      {"AutomationCompareTests", [] { runAutomationCompareTests(); }},
+      {"AutomationJobsTests", [&context] { runAutomationJobsTests(context); }},
+      {"AutomationJournalTests",
+       [&context] { runAutomationJournalTests(context); }},
+      {"AutomationSceneCheckTests",
+       [&context] { runAutomationSceneCheckTests(context); }},
+      {"AutomationSheetRecordTests",
+       [&context] { runAutomationSheetRecordTests(context); }},
+      {"AutomationCellsTests",
+       [&context] { runAutomationCellsTests(context); }},
+      {"AutomationLevelLifecycleTests",
+       [&context] { runAutomationLevelLifecycleTests(context); }},
+      {"AutomationIntakeTests",
+       [&context] { runAutomationIntakeTests(context); }},
+      // Last: its retention case fills the analysis lane of this shared worker.
+      {"AutomationDrawingAnalysisTests",
+       [&context] { runAutomationDrawingAnalysisTests(context); }},
+  };
+  int failed = 0;
+  for (const auto& [name, run] : tests) {
+    try {
+      run();
+    } catch (...) {
+      ++failed;
+      std::cerr << "automation-worker: domain tests: " << name << ": "
+                << domainFailure() << '\n';
+    }
+  }
+  if (failed == 0) return 0;
+  std::cerr << "automation-worker: domain tests: " << failed << " of "
+            << tests.size() << " failed\n";
   return 2;
 }
 
