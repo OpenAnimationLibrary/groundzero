@@ -31,6 +31,7 @@ async function oneEntry(io, client, tool, fields) {
   assert.equal(result.history.entries_added, 1, tool);
   assert.equal(result.history.index_after, result.history.index_before + 1, tool);
   assert.match(result.history.entry_id, /^[0-9a-f-]{36}$/);
+  await io.roundTrip(client, tool, snapshot, result);
   return result;
 }
 
@@ -53,6 +54,7 @@ async function retry(io, first, second) {
   const replayed = await io.success(second, "live.cells.set", request);
   assert.deepEqual(replayed.history, written.history);
   await io.failure(second, "live.cells.set", { ...request, overwrite: true }, "operation_conflict");
+  await io.roundTrip(first, "live.cells.set", snapshot, written);
 }
 
 async function staleAndModal(io, client) {

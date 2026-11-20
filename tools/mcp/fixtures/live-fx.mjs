@@ -36,6 +36,7 @@ async function editThenUndo(io, client, tool, fields) {
   const before = (await io.phase("snapshot")).native;
   const result = await io.success(client, tool, write(snapshot, fields(snapshot)));
   oneEntry(result);
+  await io.roundTrip(client, tool, snapshot, result);
   const after = (await io.phase("snapshot")).native;
   // The person's earlier Undo left a redo step, which a new entry replaces: the index moves.
   assert.equal(after.history_index, before.history_index + 1);
@@ -56,6 +57,7 @@ export async function blurParameters(io, client) {
     const target = effect(snapshot, name).fx_id;
     const result = await io.success(client, tool, write(snapshot, { fx_id: target, ...fields }));
     oneEntry(result);
+    await io.roundTrip(client, tool, snapshot, result);
     assert.deepEqual(result.affected_fx_ids, [target]);
     assert.equal(result.linked_group_id, null);
     const after = (await io.phase("snapshot")).native;

@@ -31,6 +31,7 @@ async function oneEntry(io, client, tool, fields) {
   assert.equal(result.history.entries_added, 1, tool);
   assert.equal(result.history.index_after, result.history.index_before + 1, tool);
   assert.match(result.history.entry_id, /^[0-9a-f-]{36}$/);
+  await io.roundTrip(client, tool, snapshot, result);
   return result;
 }
 
@@ -56,6 +57,7 @@ async function retry(io, first, second) {
     { ...request, width_px: 320 },
     "operation_conflict",
   );
+  await io.roundTrip(first, "live.camera.create", snapshot, written);
 }
 
 async function staleAndModal(io, client) {

@@ -48,6 +48,7 @@ async function oneEntry(io, client, tool, fields) {
   assert.match(result.history.entry_id, /^[0-9a-f-]{36}$/);
   assert.equal(result.channel, "y");
   assert(JSON.stringify(result).length <= 4096, `${tool} receipt exceeds 4096 bytes`);
+  await io.roundTrip(client, tool, snapshot, result);
   return { snapshot, result };
 }
 
@@ -65,6 +66,7 @@ async function retry(io, first, second) {
     { ...request, keys: [linear(0, 2)] },
     "operation_conflict",
   );
+  await io.roundTrip(first, "live.animation.set_keys", snapshot, written);
 }
 
 async function staleAndModal(io, client) {
@@ -83,12 +85,14 @@ async function cycleAndUndo(io, client) {
     enabled: true,
   });
   assert.equal(result.cycle, true);
+  // The round trip in oneEntry moved the history: undo from a fresh token.
+  const current = await io.inspect(client);
   const undone = await io.success(client, "live.history.undo", {
     instance_id: snapshot.instance_id,
     scene_epoch: snapshot.scene_epoch,
     operation_id: randomUUID(),
     entry_id: result.history.entry_id,
-    history_token: result.history.token,
+    history_token: current.history.token,
   });
   assert.equal(undone.entry_id, result.history.entry_id);
   assert.equal(undone.history.index_after, undone.history.index_before - 1);

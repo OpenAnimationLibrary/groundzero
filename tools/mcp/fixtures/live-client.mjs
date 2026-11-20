@@ -409,11 +409,68 @@ async function destructiveSceneReplacement(client, report) {
   );
 }
 
+// The document a snapshot describes, with every handle replaced by its order of first appearance:
+// an undone removal gives the member a new handle (R-O4), and view state is not content.
+const CONTENT = [
+  "scene",
+  "levels",
+  "columns",
+  "stage_objects",
+  "fx",
+  "scene_properties",
+  "camera_roles",
+];
+const HANDLE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function content(snapshot) {
+  const order = new Map();
+  return JSON.stringify(
+    CONTENT.map((section) => snapshot[section]),
+    (key, value) => {
+      if (key === "dirty") return undefined;
+      if (typeof value !== "string" || !HANDLE.test(value)) return value;
+      if (!order.has(value)) order.set(value, `#${order.size}`);
+      return order.get(value);
+    },
+  );
+}
+
+// Equal texts, or a failure that shows both around their first difference.
+function same(actual, expected, message) {
+  if (actual === expected) return;
+  let at = 0;
+  while (actual[at] === expected[at]) at += 1;
+  const around = (text) => text.slice(Math.max(0, at - 160), at + 160);
+  assert.fail(`${message}\n  now:    ${around(actual)}\n  wanted: ${around(expected)}`);
+}
+
+// The W4 exit proof for one advertised edit: after it was applied (`before` was read just before
+// it), the agent undoes it and the document is what it was, then redoes it and the document is
+// what the edit made it.
+async function roundTrip(slot, tool, before, result, report) {
+  const step = (snapshot) => ({
+    instance_id: snapshot.instance_id,
+    scene_epoch: snapshot.scene_epoch,
+    operation_id: randomUUID(),
+    entry_id: result.history.entry_id,
+    history_token: snapshot.history.token,
+  });
+  const after = await inspect(slot, report);
+  await success(slot, "live.history.undo", step(after), report);
+  const undone = await inspect(slot, report);
+  same(content(undone), content(before), `${tool}: agent undo did not restore the scene`);
+  await success(slot, "live.history.redo", step(undone), report);
+  const redone = await inspect(slot, report);
+  same(content(redone), content(after), `${tool}: agent redo did not reapply the edit`);
+  report.round_trips.push(tool);
+}
+
 function journeyHelpers(report) {
   return {
     phase,
     stage,
     edit,
+    roundTrip: (slot, tool, before, result) => roundTrip(slot, tool, before, result, report),
     inspect: (slot) => inspect(slot, report),
     success: (slot, name, args) => success(slot, name, args, report),
     failure: (slot, name, args, code) => failure(slot, name, args, code, report),
@@ -537,7 +594,7 @@ async function activeShutdown(context, report, slots, stoppedEdit) {
 
 async function main() {
   const context = options();
-  const report = { status: "failed", clients: 0, clients_closed: 0, calls: [] };
+  const report = { status: "failed", clients: 0, clients_closed: 0, calls: [], round_trips: [] };
   const slots = [];
   try {
     await journey(context, report, slots);

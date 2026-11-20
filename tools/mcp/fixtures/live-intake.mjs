@@ -49,6 +49,7 @@ export async function levelSettingsJourney(io, first, second) {
   assert.equal(repeat.changed, false);
   assert.equal(repeat.history.entries_added, 0);
   await io.failure(second, "live.level.settings.set", request(stale, settings), "stale_target");
+  await io.roundTrip(first, "live.level.settings.set", before, result);
   const current = await io.inspect(first);
   await io.success(first, "live.history.undo", {
     instance_id: current.instance_id,

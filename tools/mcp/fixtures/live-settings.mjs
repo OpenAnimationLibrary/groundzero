@@ -48,6 +48,7 @@ async function oneEntry(io, client, tool, fields) {
   assert.equal(result.history.index_after, result.history.index_before + 1, tool);
   assert.match(result.history.entry_id, /^[0-9a-f-]{36}$/);
   assert.notEqual(result.after_fingerprint, result.before_fingerprint, tool);
+  await io.roundTrip(client, tool, snapshot, result);
   await agentUndo(io, client, result);
   return result;
 }
