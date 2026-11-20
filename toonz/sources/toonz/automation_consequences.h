@@ -28,7 +28,8 @@ struct Plan final {
 };
 
 /// The protocol's input fields: `dry_run`, `plan_digest` and `accept_losses`
-/// (1 to `kinds.size()` distinct kinds), for a tool's input schema.
+/// (1 to `kinds.size()` distinct kinds, named in its description rather than
+/// an enum, so the brief tool listing stays small), for a tool's input schema.
 QJsonObject consequenceInputProperties(const QStringList& kinds);
 
 /// Read the protocol's inputs. Unknown kinds and repeated kinds are

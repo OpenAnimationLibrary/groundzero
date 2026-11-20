@@ -73,5 +73,6 @@ function liveToolsets(names: string[]): ToolsetDescriptor[] {
  *   The session's toolsets; an unknown name throws UNKNOWN_TOOLSET.
  */
 export function liveToolsetState(tools: Tool[], requested: string[]): ToolsetState {
-  return new ToolsetState(liveToolsets(tools.map((tool) => tool.name)), tools, requested);
+  const toolsets = liveToolsets(tools.map((tool) => tool.name));
+  return new ToolsetState(toolsets, tools, requested, ["all"], false);
 }
