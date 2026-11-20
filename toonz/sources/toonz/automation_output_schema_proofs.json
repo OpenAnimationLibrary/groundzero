@@ -2504,6 +2504,8 @@
     "read": [
       "file_kind",
       "item_id",
+      "kind",
+      "level_id",
       "occurrences",
       "palette_id",
       "path",
