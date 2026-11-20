@@ -1,6 +1,7 @@
 #include "automation_import.h"
 
 #include "automation_build_identity.h"
+#include "automation_drawing_digest.h"
 #include "automation_files.h"
 #include "automation_fx_profile.h"
 #include "automation_jobs.h"
@@ -82,7 +83,9 @@ void clearCellsWhere(TXsheet* sheet,
   }
 }
 
-// 16-bit and float drawings become 8-bit RGBA with the same DPI.
+// 16-bit and float drawings become 8-bit RGBA with the same DPI, in the
+// form the package PNG stores: a float colour above its alpha (light added
+// over transparency) is limited to the alpha, part of the reduction.
 void reduceDepth(TXshSimpleLevel* level) {
   for (const TFrameId& frame : level->getFids()) {
     const TRasterImageP image = level->getFrame(frame, false);
@@ -90,6 +93,7 @@ void reduceDepth(TXshSimpleLevel* level) {
     const TRasterP source = image->getRaster();
     TRaster32P converted(source->getLx(), source->getLy());
     TRop::convert(converted, source);
+    limitColoursToAlpha(converted);
     TRasterImageP result(new TRasterImage(converted));
     double x = 0, y = 0;
     image->getDpi(x, y);

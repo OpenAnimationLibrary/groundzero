@@ -537,6 +537,18 @@ back and its path count checked against the drawing. The result's `verified_subs
 lists the losses: coordinates rounded to 0.1 units, zero-thickness strokes omitted,
 and averaged thickness in centerline mode.
 
+Every vector write publishes the drawing exactly as its saved PLI file reopens: the
+result passes through the native PLI writer and reader until a round trip changes
+nothing, so coordinates and radii are those the file keeps (positions in steps of
+1/16384, radii in 255 steps of each stroke's largest radius). `drawing.inspect`
+returns `content_digest`, the canonical drawing digest (strokes, outline options,
+opacity, groups and regions of vector drawings; size, savebox and pixels of raster
+drawings, and the DPI of Toonz raster drawings, whose file keeps it per drawing), and
+for vector drawings `gap_tolerance_centi`. Raster drawings are saved and reopened with
+exactly the pixels the document holds, semi-transparent ones included. A saved package
+records each drawing's digest and `scene.open` refuses a package whose drawing reads
+back differently (`invalid_package`, `details.section: drawings`).
+
 `vector.structure` reports stroke order and native group spans, including nested
 groups, with at most 4096 strokes/groups, depth 16, and 1 MiB of metadata. Spans
 expire when the document revision changes; native stroke IDs are not persistent

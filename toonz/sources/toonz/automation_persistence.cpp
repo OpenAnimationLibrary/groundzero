@@ -2,13 +2,13 @@
 #include "automation_intake.h"
 #include "automation_path.h"
 #include "automation_rig.h"
-#include "automation_vector_opacity.h"
 #include "automation.h"
 #include "automation_files.h"
 #include "automation_jobs.h"
 #include "automation_journal.h"
 #include "automation_audio.h"
 #include "automation_drawing.h"
+#include "automation_drawing_digest.h"
 #include "automation_fx.h"
 #include "automation_macro.h"
 #include "automation_sheet_record.h"
@@ -165,11 +165,19 @@ void verifyFiles(const QString& directory, const Package& package) {
     throw Error("invalid_package", "The package is missing a recorded file.");
 }
 
+// Each drawing's identity and canonical content digest (C0); reopen
+// recomputes the digest from the decoded drawing.
 QJsonArray frameManifest(TXshSimpleLevel& level) {
   QJsonArray result;
-  for (const TFrameId& frame : level.getFids())
+  for (const TFrameId& frame : level.getFids()) {
+    const TImageP image = level.getFrame(frame, false);
+    if (!image)
+      throw Error("missing_drawing", "A drawing cannot be read while saving.",
+                  {{"drawing", QString::fromStdString(frame.expand())}});
     result.append(QJsonObject{{"number", frame.getNumber()},
-                              {"suffix", frame.getLetter()}});
+                              {"suffix", frame.getLetter()},
+                              {"content_digest", drawingContentDigest(image)}});
+  }
   return result;
 }
 
@@ -309,10 +317,6 @@ QJsonArray writeLevels(const Context& context, ToonzScene& scene,
         QJsonObject{{"name", QString::fromStdWString(level->getName())},
                     {"type", level->getType()},
                     {"path", relative},
-                    {"stroke_opacity_sha256",
-                     level->getType() == PLI_XSHLEVEL
-                         ? QJsonValue(vectorLevelOpacityDigest(*level))
-                         : QJsonValue()},
                     {"palette", paletteManifest(*level)},
                     {"raster", rasterManifest(*level)},
                     {"hooks_sha256", hooks},
@@ -592,11 +596,7 @@ void reopenLevel(ToonzScene& scene, const QJsonObject& entry) {
                 "The reopened drawing IDs differ from their source.");
   readAutomationHooks(scene, *level, entry.value("hooks_sha256"));
   validateDrawingProfile(level);
-  if (level->getType() == PLI_XSHLEVEL &&
-      vectorLevelOpacityDigest(*level) !=
-          entry.value("stroke_opacity_sha256").toString())
-    throw Error("invalid_package",
-                "Reopened stroke opacity differs from the source level.");
+  requireReopenedDrawings(*level, entry);
   if (paletteManifest(*level) != entry.value("palette"))
     throw Error("invalid_package",
                 "The reopened palette differs from the source palette.");

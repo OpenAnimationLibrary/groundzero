@@ -156,10 +156,18 @@ def _assert_geometry(
             case.assertEqual(transformed[key], original[key], key)
         if native_ids:
             case.assertEqual(transformed["native_id"], original["native_id"])
+        # Every vector write publishes what its PLI file keeps: coordinate deltas at
+        # 1/16384 and each stroke's radii in 255 steps of its largest radius.
+        coordinate_error = len(original["points"]) / 16384
+        largest = max(point["thickness"] for point in original["points"]) * scale
+        radius_error = math.ceil(largest) / 255
         for source, point in zip(original["points"], transformed["points"], strict=True):
             expected = _point(matrix, source["x"], source["y"])
-            case.assertEqual((point["x"], point["y"]), expected)
-            case.assertEqual(point["thickness"], source["thickness"] * scale)
+            case.assertAlmostEqual(point["x"], expected[0], delta=coordinate_error)
+            case.assertAlmostEqual(point["y"], expected[1], delta=coordinate_error)
+            case.assertAlmostEqual(
+                point["thickness"], source["thickness"] * scale, delta=radius_error
+            )
 
 
 def _transform(

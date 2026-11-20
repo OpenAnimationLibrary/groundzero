@@ -2,6 +2,7 @@
 #include "automation_drawing.h"
 #include "automation_drawing_analysis.h"
 #include "automation_drawing_common.h"
+#include "automation_drawing_digest.h"
 #include "automation_hook.h"
 #include "automation_level_lifecycle.h"
 #include "automation_vector_opacity.h"
@@ -192,9 +193,12 @@ void drawingCatalog(QJsonArray& tools) {
       "toonzRaster take numbers up to 999999 and require width, height and "
       "dpi.",
       properties, {"document_id", "level_id", "drawing_id", "format"}, true));
-  tools.append(operation("drawing.inspect",
-                         "Load and describe one native drawing", target(),
-                         {"document_id", "level_id", "drawing_id"}));
+  tools.append(operation(
+      "drawing.inspect",
+      "Load and describe one native drawing, with its content_digest (the "
+      "canonical drawing digest v1 a saved package records and its reopen "
+      "compares) and, for vector drawings, the gap tolerance in hundredths",
+      target(), {"document_id", "level_id", "drawing_id"}));
   properties = target();
   properties.insert("destination_drawing_id", drawingIdentity());
   tools.append(operation(
@@ -216,7 +220,14 @@ void drawingCatalog(QJsonArray& tools) {
 
 QJsonObject inspectDrawing(Context&, Document& document,
                            const QJsonObject& params) {
-  return imageSummary(simpleLevel(document, params), frameId(params));
+  auto* level      = simpleLevel(document, params);
+  const auto frame = frameId(params);
+  auto result      = imageSummary(level, frame);
+  const auto image = imageFor(level, frame);
+  result.insert("content_digest", drawingContentDigest(image));
+  if (const TVectorImageP vector = image)
+    result.insert("gap_tolerance_centi", gapToleranceCenti(*vector));
+  return result;
 }
 
 }  // namespace

@@ -101,7 +101,9 @@ def vector_opacity_round_trip(case: NativeAcceptance) -> None:
         "scene.save_copy", document, directory=str(case.workspace / "opacity-package")
     )
     manifest = json.loads((case.workspace / "opacity-package" / "manifest.json").read_text())
-    case.assertRegex(manifest["levels"][0]["stroke_opacity_sha256"], "^[0-9a-f]{64}$")
+    case.assertRegex(
+        manifest["levels"][0]["drawings"][0]["content_digest"], "^sha256:[0-9a-f]{64}$"
+    )
     case.mutate("scene.discard", document)
     opened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
     summary = case.success("scene.summary", {"document_id": opened})

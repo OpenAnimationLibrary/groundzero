@@ -212,9 +212,11 @@ set(HEADERS
     automation_lipsync.h
     automation_drawing_analysis.h
     automation_drawing_common.h
+    automation_drawing_digest.h
     automation_drawing_inspection.h
     automation_vector_groups.h
     automation_vector_opacity.h
+    automation_vector_regions.h
     automation_dispatch.h
     automation_effects.h
     automation_grants.h
@@ -339,6 +341,7 @@ set(SOURCES
     automation_lipsync.cpp
     automation_drawing_analysis.cpp
     automation_drawing_common.cpp
+    automation_drawing_digest.cpp
     automation_drawing_inspection.cpp
     automation_drawing_renumber.cpp
     automation_palette.cpp
@@ -347,6 +350,7 @@ set(SOURCES
     automation_vector_fill.cpp
     automation_vector_groups.cpp
     automation_vector_opacity.cpp
+    automation_vector_regions.cpp
     automation_vector_selection.cpp
     automation_vector_transform.cpp
     automation_scene.cpp
@@ -1400,6 +1404,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_lipsync_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_vector_opacity_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_png_alpha_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_drawing_digest_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_assistance_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_macro_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_text_test.cpp)

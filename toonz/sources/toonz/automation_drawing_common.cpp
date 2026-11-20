@@ -172,11 +172,13 @@ QJsonObject imageSummary(TXshSimpleLevel* level, const TFrameId& frame) {
   return result;
 }
 
+namespace {
+
 // A native call that returns nothing can still refuse: the drawing is checked
 // to be in the level afterwards, and a refusal that changed nothing is not
 // reported as a partial change.
-void publish(Context& context, TXshSimpleLevel* level, const TFrameId& frame,
-             const TImageP& image) {
+void setDrawing(Context& context, TXshSimpleLevel* level, const TFrameId& frame,
+                const TImageP& image) {
   const bool changed = context.mutationStarted();
   context.markMutationStarted();
   if (!writeFaultFires(context, "native:set-frame"))
@@ -189,6 +191,24 @@ void publish(Context& context, TXshSimpleLevel* level, const TFrameId& frame,
                  {"drawing", QString::fromStdString(frame.expand())}});
   }
   level->touchFrame(frame);
+}
+
+}  // namespace
+
+void publish(Context& context, TXshSimpleLevel* level, const TFrameId& frame,
+             const TImageP& image) {
+  if (const TVectorImageP vector = image) {
+    publish(
+        context, level, frame,
+        VectorBase::canonicalVector(context, vector, paletteFor(level), frame));
+    return;
+  }
+  setDrawing(context, level, frame, image);
+}
+
+void publish(Context& context, TXshSimpleLevel* level, const TFrameId& frame,
+             const VectorBase::CanonicalVector& canonical) {
+  setDrawing(context, level, frame, TImageP(canonical.image.getPointer()));
 }
 
 void rasterDimensions(int width, int height) {

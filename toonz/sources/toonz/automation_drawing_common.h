@@ -2,6 +2,7 @@
 
 #include "automation.h"
 #include "automation_drawing.h"
+#include "automation_vector_regions.h"
 #include "tfilepath.h"
 #include "tpixel.h"
 #include "tvectorimage.h"
@@ -64,8 +65,15 @@ int styleId(const QJsonObject& params, TPalette* palette,
             const QString& key = "style_id");
 QString imageFormat(const TImageP& image);
 QJsonObject imageSummary(TXshSimpleLevel* level, const TFrameId& frame);
+/// Put a drawing into its level as the document's new content. A vector
+/// drawing is first made canonical (VectorBase::canonicalVector), so the
+/// document always equals what its saved file reopens to; a refusal there
+/// changes nothing. A raster drawing is stored exactly as it is (AM-VW-1-7).
 void publish(Context& context, TXshSimpleLevel* level, const TFrameId& frame,
              const TImageP& image);
+/// Put a drawing the caller already made canonical into its level.
+void publish(Context& context, TXshSimpleLevel* level, const TFrameId& frame,
+             const VectorBase::CanonicalVector& canonical);
 void rasterDimensions(int width, int height);
 void compatibleRaster(TXshSimpleLevel* level, const TDimension& size,
                       double dpi);

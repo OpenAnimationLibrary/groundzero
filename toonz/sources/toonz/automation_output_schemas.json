@@ -8806,6 +8806,12 @@
         "minLength": 0,
         "type": "string"
       },
+      "content_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
       "coordinate_space": {
         "maxLength": 65536,
         "minLength": 0,
@@ -8846,6 +8852,11 @@
         "minLength": 0,
         "type": "string"
       },
+      "gap_tolerance_centi": {
+        "maximum": 25600,
+        "minimum": 0,
+        "type": "integer"
+      },
       "height": {
         "maximum": 1.7976931348623157e+308,
         "minimum": -1.7976931348623157e+308,
@@ -8873,6 +8884,7 @@
       }
     },
     "required": [
+      "content_digest",
       "coordinate_space",
       "drawing_id",
       "format",
@@ -35802,6 +35814,12 @@
               "items": {
                 "additionalProperties": false,
                 "properties": {
+                  "content_digest": {
+                    "maxLength": 71,
+                    "minLength": 71,
+                    "pattern": "^sha256:[0-9a-f]{64}$",
+                    "type": "string"
+                  },
                   "number": {
                     "maximum": 1.7976931348623157e+308,
                     "minimum": -1.7976931348623157e+308,
@@ -36042,18 +36060,6 @@
               },
               "required": [],
               "type": "object"
-            },
-            "stroke_opacity_sha256": {
-              "oneOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "maxLength": 65536,
-                  "minLength": 0,
-                  "type": "string"
-                }
-              ]
             },
             "type": {
               "maximum": 1.7976931348623157e+308,

@@ -945,5 +945,55 @@
         ]
       }
     ]
+  },
+  {
+    "id": "vector-publication-is-canonical",
+    "file": "toonz/sources/toonz/automation_drawing_common.cpp",
+    "find": "  if (const TVectorImageP vector = image) {\n    publish(",
+    "replace": "  if (const TVectorImageP vector = TImageP()) {\n    publish(",
+    "why": "Every vector drawing is published as its native file reopens it (D-VW-4).",
+    "native": true,
+    "tests": [
+      {
+        "kind": "acceptance",
+        "names": [
+          "drawing_digest_is_recorded_and_read_back_by_every_loader",
+          "vector_drawing_reopens_exactly_and_renders_as_the_batch_renderer",
+          "native_domain_regressions"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "reopen-compares-drawing-digests",
+    "file": "toonz/sources/toonz/automation_drawing_digest.cpp",
+    "find": "    if (image && drawingContentDigest(image) == recorded.toString()) continue;",
+    "replace": "    continue;",
+    "why": "A reopened drawing must have the digest recorded at save (C0).",
+    "native": true,
+    "tests": [
+      {
+        "kind": "acceptance",
+        "names": [
+          "native_domain_regressions"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "older-packages-check-opacity",
+    "file": "toonz/sources/toonz/automation_drawing_digest.cpp",
+    "find": "  if (opacity.isString() &&\n",
+    "replace": "  if (false && opacity.isString() &&\n",
+    "why": "A package saved before C0 is still checked by its stroke opacity record.",
+    "native": true,
+    "tests": [
+      {
+        "kind": "acceptance",
+        "names": [
+          "native_domain_regressions"
+        ]
+      }
+    ]
   }
 ]

@@ -1,5 +1,6 @@
 #include "automation_text.h"
 #include "automation_drawing.h"
+#include "automation_drawing_common.h"
 #include "typetoolvector.h"
 
 #include "tpalette.h"
@@ -572,11 +573,13 @@ QJsonObject createText(Context& context, const QJsonObject& params) {
   inspectStrokes(image);
   inspectRegions(image);
   requireAssetGrowth(*document.scene, automationImageBytes(image), 1);
-  const auto result =
-      boundedResult(resultFor(document, params, image, inspection.runs));
-  context.markMutationStarted();
-  level->setFrame(frame, image);
-  level->touchFrame(frame);
+  const auto canonical =
+      VectorBase::canonicalVector(context, image, level->getPalette(), frame);
+  inspectStrokes(canonical.image);
+  inspectRegions(canonical.image);
+  const auto result = boundedResult(
+      resultFor(document, params, canonical.image, inspection.runs));
+  DrawingCommon::publish(context, level, frame, canonical);
   return result;
 }
 
