@@ -1,4 +1,5 @@
 #include "automation_drawing_common.h"
+#include "automation_drawing_digest.h"
 #include "automation_drawing_inspection.h"
 
 #include "tpalette.h"
@@ -199,6 +200,28 @@ qint64 vectorEditGrowth(const std::vector<StrokeEdit>& edits,
   return bytes;
 }
 
+// What a batch asks for: added, removed and changed strokes by native id.
+// The roles of the strokes it adds are requested; a role an update changes
+// is not (D-VW-3).
+VectorBase::PlanRequest editPlanRequest(const std::vector<StrokeEdit>& edits,
+                                        const TVectorImageP& vector) {
+  VectorBase::PlanRequest request;
+  for (const auto& edit : edits) {
+    if (edit.action == "add") {
+      ++request.strokesAdded;
+      request.touchedIds.insert(edit.stroke->getId());
+      request.roleRequestedIds.insert(edit.stroke->getId());
+      continue;
+    }
+    if (edit.action == "delete")
+      ++request.strokesRemoved;
+    else
+      ++request.strokesChanged;
+    request.touchedIds.insert(vector->getStroke(edit.index)->getId());
+  }
+  return request;
+}
+
 void applyVectorEdits(const TVectorImageP& vector,
                       std::vector<StrokeEdit>& edits) {
   std::vector<int> removed;
@@ -219,6 +242,23 @@ void applyVectorEdits(const TVectorImageP& vector,
   vector->findRegions();
 }
 
+QJsonObject editResult(const TVectorImageP& image, bool changed,
+                       const VectorBase::VectorPlan& plan, bool dryRun) {
+  return {
+      {"stroke_count", static_cast<int>(image->getStrokeCount())},
+      {"geometry_indices_invalidated", changed},
+      {"sharing", "all_exposures"},
+      {"changed", changed},
+      {"dry_run", dryRun},
+      {"content_digest", drawingContentDigest(TImageP(image.getPointer()))},
+      {"topology_digest", changed ? plan.topologyAfter : plan.topologyBefore},
+      {"plan", plan.plan.reported},
+      {"plan_digest", plan.plan.digest}};
+}
+
+// The candidate pipeline of w5-vector V0: the batch is applied to a clone,
+// made canonical and compared with the document's drawing; a dry run
+// returns the plan, a write with unrequested consequences needs it accepted.
 QJsonObject editVector(Context& context, Document& document,
                        const QJsonObject& params) {
   sharing(params);
@@ -226,22 +266,28 @@ QJsonObject editVector(Context& context, Document& document,
     invalid(
         "Vector geometry uses drawing_native coordinates and native radius "
         "thickness");
+  const auto request =
+      consequenceRequest(params, VectorBase::vectorLossKinds());
   auto* level         = simpleLevel(document, params);
   const auto frame    = frameId(params);
   const auto original = vectorFor(level, frame);
   auto edits          = prepareEdits(params, original, paletteFor(level));
-  if (!vectorChanged(edits, original))
-    return {{"stroke_count", static_cast<int>(original->getStrokeCount())},
-            {"geometry_indices_invalidated", false},
-            {"sharing", "all_exposures"},
-            {"changed", false}};
+  if (!vectorChanged(edits, original)) {
+    const auto plan = VectorBase::vectorPlan(*original, *original, {});
+    return editResult(original, false, plan, request.dryRun);
+  }
   requireAssetGrowth(*document.scene, vectorEditGrowth(edits, original));
+  const auto planRequest = editPlanRequest(edits, original);
   TVectorImageP vector(original->cloneImage());
   applyVectorEdits(vector, edits);
-  publish(context, level, frame, vector);
-  return {{"stroke_count", static_cast<int>(vector->getStrokeCount())},
-          {"geometry_indices_invalidated", true},
-          {"sharing", "all_exposures"}};
+  const auto canonical =
+      VectorBase::canonicalVector(context, vector, paletteFor(level), frame);
+  const auto plan =
+      VectorBase::vectorPlan(*original, *canonical.image, planRequest);
+  if (request.dryRun) return editResult(original, false, plan, true);
+  requireAcceptedPlan(plan.plan, request);
+  publish(context, level, frame, canonical);
+  return editResult(canonical.image, true, plan, false);
 }
 
 QJsonObject editSchema() {
@@ -327,10 +373,21 @@ void vectorEditCatalog(QJsonArray& tools) {
   properties.insert("coordinate_space", choice({"drawing_native"}));
   properties.insert("sharing", choice({"all_exposures"}));
   properties.insert("edits", boundedArray(editSchema(), 1, 128));
+  const auto consequences =
+      consequenceInputProperties(VectorBase::vectorLossKinds());
+  for (auto it = consequences.begin(); it != consequences.end(); ++it)
+    properties.insert(it.key(), it.value());
   tools.append(operation(
       "vector.edit",
-      "Atomically add, reshape or delete original stroke indices; "
-      "native thickness is radius, and geometry indices expire after mutation",
+      "Atomically add, reshape or delete original stroke indices; native "
+      "thickness is radius, and geometry indices expire after mutation. "
+      "Every call returns its plan: regions restyled, lost and created, "
+      "derived role changes and strokes hidden, revealed or newly covered. "
+      "dry_run returns the plan and changes nothing. Deleting a boundary of a "
+      "painted region, changing an existing stroke's derived role and the "
+      "other kinds in plan.unrequested are refused (losses_not_accepted) "
+      "unless the call quotes plan_digest and lists each kind in "
+      "accept_losses",
       properties,
       {"document_id", "level_id", "drawing_id", "coordinate_space", "sharing",
        "edits"},

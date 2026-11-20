@@ -61,6 +61,7 @@ const EFFECT_FIELDS = [
   "after_change_failure",
   "rollback",
   "retry",
+  "dry_run",
   "grants",
 ];
 
@@ -103,6 +104,7 @@ export const EFFECTS_SCHEMA = {
     after_change_failure: choice(["partially_applied", "not_applicable"]),
     rollback: { type: "string", const: "never_claimed" },
     retry: choice(["receipt_replay", "repeat_safe"]),
+    dry_run: choice(["plan_only", "none"]),
     grants: list(choice(["inspect", "draft", "file", "job", "live_inspect", "live_edit"]), 1, 4),
   },
 };
@@ -129,6 +131,7 @@ export function sessionEffects(kind: "read" | "session"): Record<string, unknown
     after_change_failure: "not_applicable",
     rollback: "never_claimed",
     retry: "repeat_safe",
+    dry_run: "none",
     grants: ["inspect"],
   };
 }

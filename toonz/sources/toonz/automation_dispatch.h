@@ -59,6 +59,11 @@ private:
   QJsonValue execute(const QString& method, const QJsonObject& params);
   QJsonValue invoke(const Entry& entry, const QString& method,
                     const QJsonObject& params);
+  // A write's dry run (effects.dry_run plan_only and dry_run true): checked
+  // like the write, never admitted to the journal, never recorded as a
+  // receipt, and the revision stays.
+  QJsonObject executeDryRun(const Entry& entry, const QString& method,
+                            const QJsonObject& params);
   QJsonObject executeWrite(const Entry& entry, const QString& method,
                            const QJsonObject& params);
   QJsonObject applyWrite(const Entry& entry, const QString& method,

@@ -137,6 +137,15 @@ def _group(first: int, count: int, index: int = 0) -> dict[str, Any]:
     return {"index": index, "parent_index": None, "first_index": first, "count": count, "depth": 1}
 
 
+def _spans(case: NativeAcceptance, groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The spans without their content digests, which every span must carry."""
+    spans = []
+    for group in groups:
+        case.assertRegex(group["content_digest"], r"^sha256:[0-9a-f]{64}$")
+        spans.append({key: value for key, value in group.items() if key != "content_digest"})
+    return spans
+
+
 def _mutate(
     case: NativeAcceptance,
     document: str,
@@ -215,7 +224,9 @@ def _compound(
         mapping=[{"drawing_id": target["drawing_id"], "destination_drawing_id": renamed}],
     )
     target = {**target, "drawing_id": renamed}
-    case.assertEqual(_structure(case, document, target)["groups"], groups)
+    # The move changes the strokes, so their spans keep only their place.
+    moved = _structure(case, document, target)["groups"]
+    case.assertEqual(_spans(case, moved), _spans(case, groups))
     case.assertEqual(_sample(_preview(case, document), -14), color)
     return _reopen(case, document, target, "grouped-compound")
 
@@ -236,7 +247,7 @@ def vector_groups_preserve_paint_and_roundtrip(case: NativeAcceptance) -> None:
     for x, color in zip((-16, 0, 16), COLORS, strict=True):
         case.assertEqual(_sample(pixels, x), color)
     result = _mutate(case, document, target, "vector.group.create", {"first_index": 0, "count": 2})
-    case.assertEqual(result["groups"], [_group(0, 2)])
+    case.assertEqual(_spans(case, result["groups"]), [_group(0, 2)])
     result = _mutate(
         case,
         document,
@@ -244,7 +255,7 @@ def vector_groups_preserve_paint_and_roundtrip(case: NativeAcceptance) -> None:
         "vector.order.move",
         {"first_index": 0, "count": 2, "before_index": 3},
     )
-    case.assertEqual(result["groups"], [_group(1, 2)])
+    case.assertEqual(_spans(case, result["groups"]), [_group(1, 2)])
     case.assertEqual([entry["index"] for entry in result["order_mapping"]], [1, 2, 0])
     case.assertEqual(_geometry(case, document, clone), clone_geometry)
     case.assertEqual(_structure(case, document, clone)["groups"], [])
@@ -308,7 +319,7 @@ def vector_groups_reject_partial_boundaries(case: NativeAcceptance) -> None:
     )
     case.assertEqual(_preview(case, document), pixels)
     result = _mutate(case, document, target, "vector.group.create", {"first_index": 0, "count": 4})
-    case.assertEqual(result["groups"], [_group(0, 4)])
+    case.assertEqual(_spans(case, result["groups"]), [_group(0, 4)])
     case.assertEqual(_preview(case, document), pixels)
     _reopen(case, document, target, "whole-boundary")
 
@@ -334,7 +345,7 @@ def vector_order_preserves_groups_and_stacking(case: NativeAcceptance) -> None:
         "vector.order.move",
         {"first_index": 0, "count": 1, "before_index": 2},
     )
-    case.assertEqual(result["groups"], [_group(0, 1), _group(1, 1, 1)])
+    case.assertEqual(_spans(case, result["groups"]), [_group(0, 1), _group(1, 1, 1)])
     after = _preview(case, document)
     case.assertNotEqual(after, before)
     case.assertEqual(_sample(after, 0), COLORS[0])

@@ -55,6 +55,18 @@ QJsonObject inspect(Context& context, const QJsonObject& target) {
   return executeDrawing(context, "vector.structure", target).toObject();
 }
 
+// The spans without their content digests, which each span must carry.
+QJsonArray spans(const QJsonObject& structure) {
+  QJsonArray result;
+  for (const QJsonValue& value : structure.value("groups").toArray()) {
+    QJsonObject span = value.toObject();
+    require(span.take("content_digest").toString().startsWith("sha256:"),
+            "A group span has no content digest");
+    result.append(span);
+  }
+  return result;
+}
+
 void rejects(Context& context, const QString& code,
              const std::function<void()>& operation) {
   context.resetMutationStarted();
@@ -106,7 +118,7 @@ void testNestedInspection(Context& context) {
                                         {"first_index", 3},
                                         {"count", 2},
                                         {"depth", 2}}};
-  require(result.value("groups").toArray() == expected,
+  require(spans(result) == expected,
           "Nested inspection must report exact native parent spans after "
           "native rearrangement");
   require(!result.value("write_admission").toBool(),
@@ -120,7 +132,7 @@ void testNestedInspection(Context& context) {
   const auto enteredResult = inspect(context, target);
   require(enteredResult.value("inside_group_depth").toInt() == entered,
           "Structure inspection lost the current native group context");
-  require(enteredResult.value("groups").toArray() == expected,
+  require(spans(enteredResult) == expected,
           "Entered context must not change reported absolute group spans");
   rejectEveryWrite(context, target);
   require(image->isInsideGroup() == entered,

@@ -995,5 +995,71 @@
         ]
       }
     ]
+  },
+  {
+    "id": "plan-requires-every-unrequested-kind",
+    "file": "toonz/sources/toonz/automation_consequences.cpp",
+    "find": "  if (missing.isEmpty()) return;",
+    "replace": "  return;",
+    "why": "A write with unrequested consequences runs only with the plan accepted (D-VW-2, D-VW-3).",
+    "native": true,
+    "tests": [
+      {
+        "kind": "acceptance",
+        "names": [
+          "vector_edit_plans_dry_runs_and_accepted_losses",
+          "native_domain_regressions"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "region-handle-dies-with-boundary",
+    "file": "toonz/sources/toonz/automation_vector_regions.cpp",
+    "find": "    if (record.topologyDigest != topologyDigest)\n      refuseStaleHandle(id, \"boundary_changed\");",
+    "replace": "",
+    "why": "A region handle is stale once its drawing's boundaries change (D-VW-6).",
+    "native": true,
+    "tests": [
+      {
+        "kind": "acceptance",
+        "names": [
+          "native_domain_regressions"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "topology-digest-covers-boundary-geometry",
+    "file": "toonz/sources/toonz/automation_vector_regions.cpp",
+    "find": "(keys.join('\\n') + \"\\n\\n\" + boundaryGeometry(set))",
+    "replace": "(keys.join('\\n'))",
+    "why": "Reshaping a boundary changes the topology digest (AM-VW-1-9).",
+    "native": true,
+    "tests": [
+      {
+        "kind": "acceptance",
+        "names": [
+          "native_domain_regressions"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "vector-edit-dry-run-publishes-nothing",
+    "file": "toonz/sources/toonz/automation_vector_edit.cpp",
+    "find": "  if (request.dryRun) return editResult(original, false, plan, true);",
+    "replace": "",
+    "why": "A dry run returns the plan and changes nothing.",
+    "native": true,
+    "tests": [
+      {
+        "kind": "acceptance",
+        "names": [
+          "vector_edit_plans_dry_runs_and_accepted_losses",
+          "native_domain_regressions"
+        ]
+      }
+    ]
   }
 ]

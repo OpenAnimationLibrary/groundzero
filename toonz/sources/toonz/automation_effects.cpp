@@ -27,6 +27,8 @@ const ToolEffects kParseShared{"read", "none",           {"reads_shared_roots"},
                                "none", {"parse_helper"}, false};
 const ToolEffects kEdit{"document_write", "writes", {}, "none", {}, true};
 const ToolEffects kAdd{"document_write", "writes", {}, "none", {}, false};
+const ToolEffects kEditPlanned{
+    "document_write", "writes", {}, "none", {}, true, true};
 const ToolEffects kEditFromFile{"document_write", "writes", {"reads_roots"},
                                 "none",           {},       true};
 const ToolEffects kImport{
@@ -513,7 +515,9 @@ const QHash<QString, Declaration>& declarations() {
         {"io_error", "not_found", "path_denied", "root_unavailable"}}},
       {"text.fonts", {kInspectWorker, {}}},
       {"tool.describe", {kInspectWorker, {"unknown_tool"}}},
-      {"vector.edit", {kEdit, {}}},
+      {"vector.edit",
+       {kEditPlanned,
+        {"losses_not_accepted", "plan_changed", "unsupported_geometry"}}},
       {"vector.export_svg",
        {kExport,
         {"already_exists", "asset_unavailable", "invalid_argument", "io_error",
@@ -600,6 +604,7 @@ QJsonObject effectsObject(const ToolEffects& effects) {
       {"after_change_failure", writes ? "partially_applied" : "not_applicable"},
       {"rollback", "never_claimed"},
       {"retry", writes ? "receipt_replay" : "repeat_safe"},
+      {"dry_run", effects.dryRun ? "plan_only" : "none"},
       {"grants", grants(effects)}};
 }
 
@@ -834,6 +839,7 @@ QJsonObject effectsSchema() {
        {"rollback",
         QJsonObject{{"type", "string"}, {"const", "never_claimed"}}},
        {"retry", enumSchema({"receipt_replay", "repeat_safe"})},
+       {"dry_run", enumSchema({"plan_only", "none"})},
        {"grants", arraySchema(enumSchema(grants), 1, 4)}});
 }
 

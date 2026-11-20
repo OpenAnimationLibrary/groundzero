@@ -75,6 +75,10 @@ def _check_effects(case: NativeAcceptance, tool: dict[str, Any]) -> None:
     case.assertEqual(effects["grants"], derived_grants(effects))
     case.assertEqual(effects["rollback"], "never_claimed")
     case.assertEqual(effects["retry"], "receipt_replay" if writes else "repeat_safe")
+    # Only a document write can preview its plan without changing anything.
+    if effects["dry_run"] == "plan_only":
+        case.assertEqual(effects["class"], "document_write")
+        case.assertIn("dry_run", tool["inputSchema"]["properties"])
     case.assertEqual(
         effects["after_change_failure"], "partially_applied" if writes else "not_applicable"
     )

@@ -79,6 +79,7 @@
 #include "automation_lipsync.h"
 #include "automation_text.h"
 #include "automation_vector_opacity.h"
+#include "automation_vector_regions.h"
 #include "automation_drawing_digest.h"
 #include "tests/automation_animation_test.h"
 #include "tests/automation_png_alpha_test.h"
@@ -760,6 +761,7 @@ int domainTestResult(Context& context) {
     runAutomationPngAlphaTests(context);
     runAutomationVectorOpacityTests(context);
     runAutomationDrawingDigestTests(context);
+    runAutomationVectorRegionsTests(context);
     runAutomationAnimationTests();
     runAutomationPathTests(context);
     runAutomationAudioTests(context);

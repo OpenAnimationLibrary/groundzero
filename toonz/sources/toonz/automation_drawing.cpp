@@ -249,6 +249,14 @@ QJsonArray drawingOperations() {
   return tools;
 }
 
+// Each w5-vector lane appends its catalog here (VF: vector.regions,
+// vector.gap_tolerance.set; VG: vector.shape.add, vector.stroke.edit; VR:
+// vector.role.set, vector.strokes.copy) and its handlers in executeDrawing.
+QJsonArray vectorToolsetOperations() {
+  QJsonArray tools;
+  return tools;
+}
+
 QJsonValue executeDrawing(Context& context, const QString& method,
                           const QJsonObject& params) {
   auto& document = context.document(requiredString(params, "document_id"));

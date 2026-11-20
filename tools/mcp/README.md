@@ -351,7 +351,10 @@ tools included) returns each tool's full declaration; `automation.capabilities` 
   changed or removed (`overwrites`), and the grants needed. Writes keep no undo
   history, never claim a rollback, replay their receipt on retry, keep the
   revision on an exact no-op, and report `partially_applied` when they fail after
-  a change began.
+  a change began. `dry_run: plan_only` marks a write that accepts `dry_run: true`:
+  it returns the plan of what the write would change, changes nothing, keeps the
+  revision and records no receipt, so the same `operation_id` can commit the write
+  afterwards.
 - `errors`: every error code the tool can return, the adapter's own included. An
   unknown name returns `unknown_tool`, which lists the unknown names in its details.
 - `outputSchema`: the structured content (the result without its image) or the
@@ -549,8 +552,23 @@ exactly the pixels the document holds, semi-transparent ones included. A saved p
 records each drawing's digest and `scene.open` refuses a package whose drawing reads
 back differently (`invalid_package`, `details.section: drawings`).
 
+`vector.edit` returns its plan with every call: regions restyled, lost and created,
+derived art-role changes, strokes hidden or revealed in renders, strokes newly covered
+by a painted region drawn above them, and the plan's `unrequested` list, the kinds of
+consequence the edit did not ask for (`painted_region_lost`,
+`painted_region_restyled`, `stroke_hidden`, `stroke_revealed`, `role_shift`,
+`other_group_regions_changed`, `newly_covered`). Deleting a boundary of a painted
+region or changing an existing stroke's role is refused with `losses_not_accepted`
+(its details carry `missing`, `plan` and `plan_digest`) until the call quotes
+`plan_digest` and lists each kind in `accept_losses`; a different plan is
+`plan_changed`. `dry_run: true` returns the plan without changing anything. Results
+also carry the drawing's `content_digest` and `topology_digest` (region boundaries
+and the shape of the strokes that bound them; fills, opacity and palette edits keep it).
+
 `vector.structure` reports stroke order and native group spans, including nested
-groups, with at most 4096 strokes/groups, depth 16, and 1 MiB of metadata. Spans
+groups, with at most 4096 strokes/groups, depth 16, and 1 MiB of metadata. Each span
+carries the `content_digest` of its strokes, unchanged wherever the span moves (the
+group writes below return the same spans). Spans
 expire when the document revision changes; native stroke IDs are not persistent
 across reopening PLI files. `vector.group.create`, `vector.group.remove`, and
 `vector.order.move` edit flat groups at the root context. They require explicit

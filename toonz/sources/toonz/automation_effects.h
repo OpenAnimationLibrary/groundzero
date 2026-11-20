@@ -17,6 +17,9 @@ struct ToolEffects {
   QString job;
   QStringList processes;
   bool overwrites = false;
+  // A write that offers dry_run: it returns its plan and changes nothing,
+  // records no receipt and keeps the revision (w5-vector D-VW-2).
+  bool dryRun = false;
 };
 
 // The descriptor with its effects, errors and derived annotations. Errors are

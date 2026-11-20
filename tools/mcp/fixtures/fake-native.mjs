@@ -21,6 +21,7 @@ const effects = {
   after_change_failure: "not_applicable",
   rollback: "never_claimed",
   retry: "repeat_safe",
+  dry_run: "none",
   grants: ["inspect"],
 };
 const tools = [

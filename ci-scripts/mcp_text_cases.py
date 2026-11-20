@@ -128,14 +128,22 @@ def text_outline_round_trip_and_edit(case: NativeAcceptance) -> None:
             case.assertEqual(prior[key], current[key])
         case.assertEqual(len(prior["points"]), len(current["points"]))
     case.assertEqual(_pixels(case, opened), pixels)
+    remove = {
+        "level_id": level,
+        "drawing_id": DRAWING,
+        "coordinate_space": "drawing_native",
+        "sharing": "all_exposures",
+        "edits": [{"action": "delete", "index": 0}],
+    }
+    refused = case.failure("vector.edit", case.write_params(opened, remove))
+    case.assertEqual(refused["code"], "losses_not_accepted")
+    case.assertIn("painted_region_lost", refused["details"]["missing"])
     case.mutate(
         "vector.edit",
         opened,
-        level_id=level,
-        drawing_id=DRAWING,
-        coordinate_space="drawing_native",
-        sharing="all_exposures",
-        edits=[{"action": "delete", "index": 0}],
+        **remove,
+        plan_digest=refused["details"]["plan_digest"],
+        accept_losses=refused["details"]["plan"]["unrequested"],
     )
     case.assertEqual(_geometry(case, opened, level)["total"], before["total"] - 1)
     case.assertNotEqual(_pixels(case, opened), pixels)

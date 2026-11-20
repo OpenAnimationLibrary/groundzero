@@ -1,4 +1,5 @@
 #include "automation_vector_groups.h"
+#include "automation_drawing_digest.h"
 
 #include "tgeometry.h"
 #include "tpalette.h"
@@ -66,15 +67,24 @@ QJsonValue nullableIndex(int index) {
   return index < 0 ? QJsonValue(QJsonValue::Null) : QJsonValue(index);
 }
 
-QJsonArray groupSpans(const GroupStructure& structure) {
+// The group spans of a drawing; with `image`, each span also carries the
+// content digest of its strokes, so a caller can prove an owned group
+// unchanged wherever it stands.
+QJsonArray groupSpans(const GroupStructure& structure,
+                      const TVectorImage* image = nullptr) {
   QJsonArray result;
   for (size_t index = 0; index < structure.groups.size(); ++index) {
     const auto& group = structure.groups[index];
-    result.append(QJsonObject{{"index", static_cast<int>(index)},
-                              {"parent_index", nullableIndex(group.parent)},
-                              {"first_index", group.first},
-                              {"count", group.count},
-                              {"depth", group.depth}});
+    QJsonObject span{{"index", static_cast<int>(index)},
+                     {"parent_index", nullableIndex(group.parent)},
+                     {"first_index", group.first},
+                     {"count", group.count},
+                     {"depth", group.depth}};
+    if (image)
+      span.insert("content_digest",
+                  vectorStrokesDigest(*image, group.first, group.count,
+                                      group.depth - 1));
+    result.append(span);
   }
   return result;
 }
@@ -117,7 +127,7 @@ QJsonObject inspectVectorStructure(Context&, Document& document,
        {"inside_group_depth", structure.entered},
        {"stroke_count", static_cast<int>(image->getStrokeCount())},
        {"strokes", strokes},
-       {"groups", groupSpans(structure)},
+       {"groups", groupSpans(structure, image.getPointer())},
        {"write_admission", reasons.isEmpty()},
        {"unsupported_reasons", reasons}});
 }
@@ -311,7 +321,8 @@ QJsonObject groupEditResult(const TVectorImageP& original,
        {"geometry_indices_invalidated", edit.changed},
        {"undo_available", false},
        {"stroke_count", static_cast<int>(candidate->getStrokeCount())},
-       {"groups", groupSpans(groupStructure(candidate))},
+       {"groups",
+        groupSpans(groupStructure(candidate), candidate.getPointer())},
        {"order_mapping", mapping}});
 }
 
@@ -338,8 +349,10 @@ QJsonObject editVectorGroups(Context& context, Document& document,
         "unsupported_grouping",
         "Grouping would change painted boundaries; "
         "select complete boundaries or keep the current group structure");
-  const auto result = groupEditResult(original, candidate, edit, params);
-  publish(context, level, frame, candidate);
+  const auto canonical =
+      VectorBase::canonicalVector(context, candidate, paletteFor(level), frame);
+  const auto result = groupEditResult(original, canonical.image, edit, params);
+  publish(context, level, frame, canonical);
   return result;
 }
 
@@ -386,8 +399,8 @@ void vectorGroupCatalog(QJsonArray& tools) {
   tools.append(groupOperation(
       "vector.structure",
       "Inspect revision-bound native stroke order and group spans, including "
-      "nested "
-      "groups; at most 4096 strokes/groups, depth 16 and 1 MiB of metadata",
+      "nested groups, each with the content_digest of its strokes; at most "
+      "4096 strokes/groups, depth 16 and 1 MiB of metadata",
       properties, required, false));
   properties.insert("sharing", choice({"all_exposures"}));
   properties.insert("first_index", range(0, kMaxStrokes - 1));

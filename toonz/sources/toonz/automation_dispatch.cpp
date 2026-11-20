@@ -307,7 +307,10 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "retime and replace exposures."},
       {"intake",
        "Image intake: preflight of PNG files and sequences, import with an "
-       "explicit copy or link choice, and import provenance."}};
+       "explicit copy or link choice, and import provenance."},
+      {"vector",
+       "Vector artwork: regions and fills, gap tolerance, shapes, stroke "
+       "split and join, art roles and stroke copy between drawings."}};
   return descriptions;
 }
 
@@ -441,6 +444,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(fxOperations(), executeFx, "core");
   add(fxRecipeOperations(), executeFx, "fx-finishing");
   add(drawingOperations(), executeDrawing, "core");
+  add(vectorToolsetOperations(), executeDrawing, "vector");
   add(svgExportOperations(), executeSvgExport, "core");
   add(intakeOperations(), executeIntake, "intake");
   add(renderOperations(), executeRender, "core");
@@ -678,6 +682,12 @@ QJsonObject Dispatcher::executeWrite(const Entry& entry, const QString& method,
     journal->refresh();
     if (const JournalOperation* recorded = journal->find(operationId))
       return replayJournal(*journal, *recorded, key);
+  }
+  if (params.value("dry_run").toBool(false) &&
+      entry.descriptor.value("effects").toObject().value("dry_run") ==
+          "plan_only")
+    return executeDryRun(entry, method, params);
+  if (journal) {
     if (!journal->available())
       throw Error("journal_unavailable",
                   "The workspace journal cannot be written, so no write is "
@@ -720,6 +730,31 @@ QJsonObject Dispatcher::executeWrite(const Entry& entry, const QString& method,
     if (journal) journal->release(operationId);
     throw;
   }
+}
+
+QJsonObject Dispatcher::executeDryRun(const Entry& entry, const QString& method,
+                                      const QJsonObject& params) {
+  validate(params, entry.descriptor.value("inputSchema").toObject(), "params",
+           0);
+  const quint64 revision = checkRevision(params);
+  m_context.resetMutationStarted();
+  QScopedValueRollback<QString> writing(m_context.writeClass,
+                                        effectClass(entry.descriptor));
+  QJsonObject result = asObject(invoke(entry, method, params));
+  if (m_context.mutationStarted())
+    throw Error("internal_error",
+                "A dry run of " + method +
+                    " changed the document; its handler must return the plan "
+                    "before publishing.");
+  if (params.contains("document_id")) {
+    result.insert("document_id", params.value("document_id"));
+    result.insert("revision", QString::number(revision));
+  }
+  result.insert("operation_id", params.value("operation_id"));
+#ifdef BUILD_UI_PORT_TESTS
+  checkResult(entry.descriptor, result);
+#endif
+  return result;
 }
 
 void Dispatcher::recordJobStart(Journal* journal, const QString& operationId,

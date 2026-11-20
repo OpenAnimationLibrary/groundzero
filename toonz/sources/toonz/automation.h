@@ -32,6 +32,7 @@ class Journal;
 struct SceneHostRegistry;
 struct RuntimeState;
 struct SelectionRegistry;
+struct RegionHandleRegistry;
 
 // The levels of a cast, each once, in cast order. The native level set can list
 // one level twice: it keys levels by name, and a scene whose levels repeat a
@@ -115,6 +116,8 @@ struct Document final {
   QString sourceScene;
   // Selection handles issued for this document's drawings.
   std::shared_ptr<SelectionRegistry> selections;
+  // Region handles issued for this document's vector drawings.
+  std::shared_ptr<RegionHandleRegistry> regionHandles;
 
   QString revisionText() const;
   QString idForLevel(TXshLevel* level);
@@ -268,6 +271,9 @@ QJsonArray fxOperations();
 // The fx-finishing toolset: read-only FX recipes.
 QJsonArray fxRecipeOperations();
 QJsonArray drawingOperations();
+// The tools of the vector toolset (w5-vector D-VW-1); executeDrawing runs
+// them.
+QJsonArray vectorToolsetOperations();
 QJsonArray renderOperations();
 QJsonArray persistenceOperations();
 QJsonValue executeScene(Context& context, const QString& method,

@@ -301,6 +301,18 @@ void saveReopenAndEdit(Context& context, Document& document) {
   edit.insert("edits",
               QJsonArray{QJsonObject{{"action", "delete"}, {"index", 0}}});
   const auto count = reopened->getStrokeCount();
+  auto preview     = edit;
+  preview.insert("dry_run", true);
+  const auto plan = executeDrawing(context, "vector.edit", preview).toObject();
+  require(plan.value("plan")
+              .toObject()
+              .value("unrequested")
+              .toArray()
+              .contains("painted_region_lost"),
+          "Deleting a filled glyph contour did not report its paint loss");
+  edit.insert("plan_digest", plan.value("plan_digest"));
+  edit.insert("accept_losses",
+              plan.value("plan").toObject().value("unrequested"));
   executeDrawing(context, "vector.edit", edit);
   TVectorImageP edited = level->getFrame(TFrameId(1), false);
   require(edited->getStrokeCount() == count - 1,
