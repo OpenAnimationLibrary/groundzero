@@ -6,6 +6,8 @@
 #include <QWidget>
 
 class QComboBox;
+class QGroupBox;
+class QJsonObject;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -46,6 +48,7 @@ private:
   void showClients(const QJsonObject& state);
   void showSteps(const QJsonObject& state);
   void showCatalog(const QString& mode);
+  void showQuestion(const QJsonObject& question);
   void revoke(const QString& clientId);
   void addRoot();
   void copyLine(int index);
@@ -63,6 +66,8 @@ private:
   QTreeWidget* m_clients      = nullptr;
   QTreeWidget* m_steps        = nullptr;
   QListWidget* m_catalog      = nullptr;
+  QGroupBox* m_question       = nullptr;
+  QLabel* m_questionText      = nullptr;
   QLineEdit* m_lines[3]       = {nullptr, nullptr, nullptr};
   QTimer m_timer;
   QString m_catalogMode;

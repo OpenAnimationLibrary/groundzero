@@ -507,6 +507,11 @@ void requireEpoch(SceneState& state, const QJsonObject& params) {
 
 void requireWritable(SceneState& state, const QJsonObject& params) {
   requireEpoch(state, params);
+  if (questionPending(state))
+    throw Error("gui_busy",
+                "A question to the person is open in the Live Automation "
+                "panel; live writes wait for their answer.",
+                {{"reasons", QJsonArray{"awaiting_person"}}});
   if (TApp::instance()->getCurrentXsheet()->getXsheet() != state.sheet)
     throw Error("gui_busy",
                 "The person is inside a sub-xsheet; live writes wait for the "

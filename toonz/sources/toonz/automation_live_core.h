@@ -37,6 +37,9 @@ class OwnedEntries;
 // R-O1: the request's instance and scene epoch are current and no native
 // history callback or block is open. Used by reads and writes.
 void requireEpoch(SceneState& state, const QJsonObject& params);
+// D-LC-11: a live.document.open question waits for the person's answer;
+// every live write is gui_busy (awaiting_person) meanwhile.
+bool questionPending(const SceneState& state);
 // R-O1 and R-O8: requireEpoch() plus the person is on the scene's root sheet.
 // Every live write and agent undo or redo calls it before anything else.
 void requireWritable(SceneState& state, const QJsonObject& params);

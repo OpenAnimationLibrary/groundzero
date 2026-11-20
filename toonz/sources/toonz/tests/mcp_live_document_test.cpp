@@ -9,7 +9,9 @@
 #include <QJsonArray>
 #include <QTimer>
 #include <QWidget>
+#include <functional>
 #include <stdexcept>
+#include <string>
 
 #include "automation_live.h"
 #include "automation_live_core.h"
@@ -148,6 +150,8 @@ public:
     }
   };
 
+  Live::SceneState& state() { return *m_state; }
+
   Before now() {
     auto* history = TUndoManager::manager();
     return {scene(), TApp::instance()->getCurrentScene()->getDirtyFlag(),
@@ -225,8 +229,9 @@ void saveOutsideRootRefused(const QString& root, const QString& file) {
           "A refused live save wrote the scene file");
 }
 
-// P-LC-5: with Refuse the editor's save opens no dialog; the question it
-// would ask (removed unused levels) is skipped.
+// P-LC-5, R-O6: with Refuse the editor's save opens no dialog and only
+// saves: the automatic removal of unused levels (an edit with an undo entry
+// and a message) is left to the person's own saves.
 void noPromptUnderExplicitChoices(const QString& root) {
   auto* preferences   = Preferences::instance();
   const bool expose   = preferences->getBoolValue(autoExposeEnabled);
@@ -340,6 +345,53 @@ void openAndRevertAdvanceEpoch(const QString& root, const QString& clean,
   require(watch.prompts() == 0, "A live open opened a dialog");
 }
 
+// D-LC-11, SCN-03 #2: ask_person replies pending and changes nothing; every
+// live write waits; the person's answer runs the transition (Discard, Save
+// Scene) or cancels it (Cancel, expiry, a scene change meanwhile).
+void askPersonQuestion(const QString& root, const QString& clean) {
+  Session session({root});
+  touchScene();
+  const Session::Before before = session.now();
+  const QJsonObject asked = session.open(pathOpen(root, clean, "ask_person"));
+  require(
+      asked.value("outcome") == "awaiting_person" &&
+          asked.value("state") == "pending" && session.now() == before &&
+          Live::pendingQuestion(session.state()).value("target") == "clean.tnz",
+      "ask_person did not wait for the person and keep everything");
+  require(session.refused("scene_only") == "gui_busy",
+          "A live write ran while the person's question was open");
+  const auto answer = [&](const QString& choice) {
+    return Live::answerQuestion(session.state(), choice)
+        .value("result")
+        .toObject();
+  };
+  const QJsonObject cancel = answer("cancel");
+  require(cancel.value("outcome") == "cancelled" &&
+              cancel.value("reason") == "person_cancelled" &&
+              session.now() == before,
+          "The person's Cancel changed the editor");
+  session.open(pathOpen(root, clean, "ask_person"));
+  TUndoManager::manager()->reset();
+  require(answer("discard").value("reason") == "scene_changed",
+          "A question outlived a change of the person's scene");
+  touchScene();
+  session.open(pathOpen(root, clean, "ask_person"));
+  require(answer("expire").value("reason") == "question_expired",
+          "An expired question did not cancel");
+  session.open(pathOpen(root, clean, "ask_person"));
+  const QJsonObject saved = answer("save_scene");
+  require(saved.value("outcome") == "opened" &&
+              saved.value("saved").toObject().value("written") == 1,
+          "Save Scene did not save the work and open the scene");
+  touchScene();
+  session.open(pathOpen(root, clean, "ask_person"));
+  const QJsonObject discarded = answer("discard");
+  require(discarded.value("outcome") == "opened" &&
+              !TApp::instance()->getCurrentScene()->getDirtyFlag() &&
+              !Live::questionPending(session.state()),
+          "Discard did not open the scene without saving");
+}
+
 }  // namespace
 
 void runNativeLiveDocumentTests(const QString& folder) {
@@ -357,10 +409,25 @@ void runNativeLiveDocumentTests(const QString& folder) {
   }
   require(!scene()->isUntitled(), "The fixture scene stayed untitled");
   TUndoManager::manager()->reset();
-  saveModesManifests(canonical, file);
-  saveOutsideRootRefused(canonical, file);
-  noPromptUnderExplicitChoices(canonical);
+  const auto named = [](const char* name, const std::function<void()>& test) {
+    try {
+      test();
+    } catch (const Error& error) {
+      throw std::runtime_error(std::string(name) + ": " +
+                               error.message.toStdString());
+    } catch (const std::exception& error) {
+      throw std::runtime_error(std::string(name) + ": " + error.what());
+    }
+  };
+  named("saveModesManifests", [&] { saveModesManifests(canonical, file); });
+  named("saveOutsideRootRefused",
+        [&] { saveOutsideRootRefused(canonical, file); });
+  named("noPromptUnderExplicitChoices",
+        [&] { noPromptUnderExplicitChoices(canonical); });
   const QString clean = cleanScene(canonical);
-  openRefusalsKeepEverything(canonical, clean, file);
-  openAndRevertAdvanceEpoch(canonical, clean, file);
+  named("openRefusalsKeepEverything",
+        [&] { openRefusalsKeepEverything(canonical, clean, file); });
+  named("openAndRevertAdvanceEpoch",
+        [&] { openAndRevertAdvanceEpoch(canonical, clean, file); });
+  named("askPersonQuestion", [&] { askPersonQuestion(canonical, clean); });
 }

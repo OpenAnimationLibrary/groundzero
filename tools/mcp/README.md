@@ -1615,7 +1615,13 @@ with `root`, `path` and the file's `expected_sha256`) or reverts the current one
 (`source: revert`, nothing else). It never discards the person's unsaved work:
 `unsaved_policy` `cancel_if_dirty` returns `outcome: cancelled`, `reason:
 unsaved_changes`; `save_scene` and `save_all` save first under the same folder rule
-(a failed save cancels with `save_failed`); a revert takes only `cancel_if_dirty`.
+(a failed save cancels with `save_failed`); `ask_person` asks the person in the Live
+Automation panel (Save All, Save Scene, Discard, Cancel) and replies `state: pending`,
+`outcome: awaiting_person`. Every live write is then `gui_busy` (`awaiting_person`)
+until they answer; `live.receipt` with the open's `operation_id` gives the final
+result: the transition they chose, or `cancelled` with `person_cancelled`,
+`question_expired` (10 minutes, Disconnect or Stop) or `scene_changed`. A revert takes
+`cancel_if_dirty` or `ask_person`.
 Before anything changes, the scene is read privately and every file it uses must exist
 inside a granted folder and not be a draft's private file, else `handoff_unqualified`
 with counts and up to 8 paths; a wrong digest is `handoff_unqualified` too. A scene of

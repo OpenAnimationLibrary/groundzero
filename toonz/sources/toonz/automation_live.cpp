@@ -102,6 +102,14 @@ public:
       return;
     }
     m_stopped = true;
+    if (m_scene && questionPending(*m_scene)) {
+      try {
+        answerQuestion("stop");
+      } catch (const std::exception& error) {
+        qWarning("Live automation could not end its open question: %s",
+                 error.what());
+      }
+    }
     m_running = false;
     if (m_statusTimer) m_statusTimer->stop();
     if (m_state) m_state->revoke();
@@ -151,6 +159,7 @@ public:
                       : QJsonValue(QJsonObject{{"tool", m_applyingTool},
                                                {"client", m_applyingClient}}));
     result.insert("steps", ownedEntries(*m_scene)->recent(50));
+    result.insert("question", pendingQuestion(*m_scene));
     return result;
   }
 
@@ -173,6 +182,40 @@ public:
 
   void allowNewClients() {
     if (m_state) m_state->setAdmissionOpen(true);
+  }
+
+  QJsonObject answerFailed(const Error& error) {
+    if (!mutationStarted(*m_scene)) return errorOutcome(error);
+    m_state->disableWrites();
+    return errorOutcome(
+        Error("partially_applied", error.message,
+              {{"cause_code", error.code.left(128)}, {"outcome", "unknown"}}));
+  }
+
+  // D-LC-11: the person's answer completes the open's receipt.
+  void answerQuestion(const QString& answer) {
+    requireGuiThread();
+    if (!m_scene || m_active)
+      throw Error("gui_busy", "A live commit is running; answer again.");
+    const QString operation =
+        pendingQuestion(*m_scene).value("operation_id").toString();
+    if (operation.isEmpty()) return;
+    QScopedValueRollback<bool> active(m_active, true);
+    resetMutationStarted(*m_scene);
+    QJsonObject outcome;
+    try {
+      outcome = {
+          {"result", Live::answerQuestion(*m_scene, answer).value("result")}};
+    } catch (const Error& error) {
+      outcome = answerFailed(error);
+    } catch (const std::exception& error) {
+      outcome = answerFailed(Error("native_error", error.what()));
+    } catch (...) {
+      outcome = answerFailed(
+          Error("native_error", "The answered transition raised an error."));
+    }
+    m_state->complete(operation, outcome);
+    refreshStatus();
   }
 
   void setApplyingListener(ApplyingListener listener) {
@@ -245,6 +288,7 @@ private:
 
   void refreshStatus() {
     if (!m_running) return;
+    if (!m_active && questionExpired(*m_scene)) answerQuestion("expire");
     try {
       const QStringList busy = busyReasons();
       if (busy.isEmpty()) m_cachedDomain = refreshScene(*m_scene);
@@ -277,7 +321,8 @@ private:
     result.insert("instance_id", m_security->instanceId());
     result.insert("scene_epoch", params.value("scene_epoch"));
     result.insert("operation_id", params.value("operation_id"));
-    result.insert("state", "completed");
+    // An open waiting for the person stays pending (D-LC-11).
+    if (!result.contains("state")) result.insert("state", "completed");
     return result;
   }
 
@@ -420,6 +465,10 @@ void Service::revokeClient(const QString& clientId) {
 }
 
 void Service::allowNewClients() { m_impl->allowNewClients(); }
+
+void Service::answerQuestion(const QString& answer) {
+  m_impl->answerQuestion(answer);
+}
 
 void Service::setApplyingListener(ApplyingListener listener) {
   m_impl->setApplyingListener(std::move(listener));

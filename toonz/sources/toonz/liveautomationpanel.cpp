@@ -225,6 +225,38 @@ void LiveAutomationPanel::build() {
   m_steps->setRootIsDecorated(false);
   layout->addWidget(m_steps);
 
+  // D-LC-11: the agent's open asks the person what to do with unsaved work.
+  m_question = new QGroupBox(tr("The agent asks"), this);
+  m_question->setObjectName("liveQuestion");
+  auto* question = new QVBoxLayout(m_question);
+  m_questionText = new QLabel(m_question);
+  m_questionText->setWordWrap(true);
+  question->addWidget(m_questionText);
+  auto* answers             = new QHBoxLayout;
+  const char* answerNames[] = {"liveAnswerSaveAll", "liveAnswerSaveScene",
+                               "liveAnswerDiscard", "liveAnswerCancel"};
+  const char* answerKeys[]  = {"save_all", "save_scene", "discard", "cancel"};
+  const QString answerLabels[] = {tr("Save All"), tr("Save Scene"),
+                                  tr("Discard"), tr("Cancel")};
+  for (int index = 0; index < 4; ++index) {
+    auto* button = new QPushButton(answerLabels[index], m_question);
+    button->setObjectName(answerNames[index]);
+    const QString key = answerKeys[index];
+    QObject::connect(button, &QPushButton::clicked, this, [this, key]() {
+      try {
+        if (liveUi() && liveUi()->service())
+          liveUi()->service()->answerQuestion(key);
+        refresh();
+      } catch (const Error& error) {
+        m_questionText->setText(error.message);
+      }
+    });
+    answers->addWidget(button);
+  }
+  question->addLayout(answers);
+  m_question->hide();
+  layout->addWidget(m_question);
+
   layout->addWidget(new QLabel(tr("What the agent may do"), this));
   m_catalog = new QListWidget(this);
   m_catalog->setObjectName("liveCatalog");
@@ -426,6 +458,19 @@ void LiveAutomationPanel::showCatalog(const QString& mode) {
   }
 }
 
+void LiveAutomationPanel::showQuestion(const QJsonObject& question) {
+  m_question->setVisible(!question.isEmpty());
+  if (question.isEmpty()) return;
+  m_questionText->setText(
+      (question.value("revert").toBool()
+           ? tr("The agent wants to revert to %1.")
+           : tr("The agent wants to open %1."))
+          .arg(question.value("target").toString()) +
+      " " +
+      tr("The current scene has unsaved changes. Save them first, discard "
+         "them, or cancel."));
+}
+
 void LiveAutomationPanel::refresh() {
   showStatus();
   const bool running = liveUi() && liveUi()->running();
@@ -433,6 +478,7 @@ void LiveAutomationPanel::refresh() {
       running ? liveUi()->service()->panelState() : QJsonObject();
   showClients(state);
   if (running) showSteps(state);
+  showQuestion(state.value("question").toObject());
   showCatalog(running ? state.value("mode").toString()
                       : m_mode->currentData().toString());
 }

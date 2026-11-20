@@ -32,6 +32,7 @@
 #include <QJsonDocument>
 
 #include <algorithm>
+#include <map>
 
 namespace GroundzeroAutomation {
 namespace Live {
@@ -398,19 +399,20 @@ OpenRequest openRequest(SceneState& state, const QList<LiveRoot>& roots,
   if (project != "refuse" && project != "switch")
     throw Error("invalid_params", "project_policy must be refuse or switch.");
   if (policy != "save_scene" && policy != "save_all" &&
-      policy != "cancel_if_dirty")
+      policy != "cancel_if_dirty" && policy != "ask_person")
     throw Error("invalid_params",
-                "unsaved_policy must be save_scene, save_all or "
-                "cancel_if_dirty.");
+                "unsaved_policy must be save_scene, save_all, cancel_if_dirty "
+                "or ask_person.");
   const bool located = params.contains("root") || params.contains("path") ||
                        params.contains("expected_sha256");
   if (source == "revert") {
     if (located)
       throw Error("invalid_params",
                   "A revert takes no root, path or expected_sha256.");
-    if (policy != "cancel_if_dirty")
+    if (policy != "cancel_if_dirty" && policy != "ask_person")
       throw Error("invalid_params",
-                  "A revert discards nothing on its own: use cancel_if_dirty.");
+                  "A revert discards nothing on its own: use cancel_if_dirty "
+                  "or ask_person.");
     ToonzScene* scene = sceneOf(state);
     if (!scene || scene->isUntitled())
       throw Error("unsupported_target",
@@ -450,6 +452,82 @@ QJsonObject savedCounts(const QJsonObject& save) {
 }
 
 const QJsonObject nothingSaved{{"written", 0}, {"unchanged", 0}, {"failed", 0}};
+
+// D-LC-11: the open waiting for the person's answer, one per live service.
+struct Question final {
+  QString operationId;
+  OpenRequest request;
+  Resources resources;
+  QList<LiveRoot> roots;
+  quint64 epoch;
+  qint64 expires;  // ms since epoch
+};
+
+constexpr qint64 questionLifetime = 10 * 60 * 1000;
+
+std::map<const SceneState*, Question>& questions() {
+  static std::map<const SceneState*, Question> pending;
+  return pending;
+}
+
+// Load the scene after the unsaved work was settled; the load asks nothing.
+QJsonObject transition(SceneState& state, const OpenRequest& request,
+                       const Resources& resources, const QList<LiveRoot>& roots,
+                       const QJsonObject& saved) {
+  const quint64 previous = epochOf(state);
+  IoCmd::TransitionChoices choices;
+  choices.warnings  = IoCmd::TransitionChoices::Refuse;
+  choices.overwrite = IoCmd::TransitionChoices::Refuse;
+  choices.project   = request.switchProject ? IoCmd::TransitionChoices::Accept
+                                            : IoCmd::TransitionChoices::Refuse;
+  IoCmd::ScopedTransitionChoices scope(choices);
+  markMutationStarted(state);
+  const bool loaded =
+      IoCmd::loadScene(TFilePath(request.file.toStdWString()), false, false);
+  if (!loaded) {
+    if (scope.stopReason() == "other_project")
+      return cancelled(state, "other_project", saved);
+    throw Error(
+        "partially_applied",
+        "The editor did not load the scene; inspect the editor.",
+        {{"reason", scope.stopReason().isEmpty() ? QString("load_failed")
+                                                 : scope.stopReason()}});
+  }
+  const QJsonObject refreshed = refreshScene(state);
+  return {{"outcome", request.revert ? "reverted" : "opened"},
+          {"scene_epoch", refreshed.value("scene_epoch")},
+          {"previous_epoch", QString::number(previous)},
+          {"history_reset", true},
+          {"saved", saved},
+          {"document", documentJson(roots, sceneOf(state))},
+          {"resources", resourcesJson(resources)},
+          {"history", historyStatus(state)}};
+}
+
+// The person's answer, or why the question ended without one.
+QJsonObject settle(SceneState& state, const Question& question,
+                   const QString& answer) {
+  refreshScene(state);
+  if (epochOf(state) != question.epoch)
+    return cancelled(state, "scene_changed", nothingSaved);
+  if (answer == "cancel")
+    return cancelled(state, "person_cancelled", nothingSaved);
+  if (answer != "save_all" && answer != "save_scene" && answer != "discard")
+    return cancelled(state, "question_expired", nothingSaved);
+  QJsonObject saved = nothingSaved;
+  if (answer != "discard" &&
+      TApp::instance()->getCurrentScene()->getDirtyFlag()) {
+    const QJsonObject save =
+        saveInPlace(state, question.roots, savableScene(state),
+                    answer == "save_all" ? "save_all" : "scene_only");
+    saved = savedCounts(save);
+    if (save.value("outcome") != "saved")
+      return cancelled(state, "save_failed", saved);
+  }
+  // Discard is the person's own choice, as the editor's Revert asks it.
+  return transition(state, question.request, question.resources, question.roots,
+                    saved);
+}
 
 }  // namespace
 
@@ -507,6 +585,20 @@ QJsonObject documentOpen(SceneState& state, const QJsonObject& params) {
   if (TApp::instance()->getCurrentScene()->getDirtyFlag()) {
     if (request.policy == "cancel_if_dirty")
       return cancelled(state, "unsaved_changes", saved);
+    if (request.policy == "ask_person") {
+      questions()[&state] = {
+          requiredString(params, "operation_id"),
+          request,
+          resources,
+          roots,
+          epochOf(state),
+          QDateTime::currentMSecsSinceEpoch() + questionLifetime};
+      QJsonObject result = cancelled(state, "", saved);
+      result.remove("reason");
+      result.insert("outcome", "awaiting_person");
+      result.insert("state", "pending");
+      return result;
+    }
     const QJsonObject save =
         saveInPlace(state, roots, savableScene(state),
                     request.policy == "save_all" ? "save_all" : "scene_only");
@@ -514,34 +606,46 @@ QJsonObject documentOpen(SceneState& state, const QJsonObject& params) {
     if (save.value("outcome") != "saved")
       return cancelled(state, "save_failed", saved);
   }
-  const quint64 previous = epochOf(state);
-  IoCmd::TransitionChoices choices;
-  choices.warnings  = IoCmd::TransitionChoices::Refuse;
-  choices.overwrite = IoCmd::TransitionChoices::Refuse;
-  choices.project   = request.switchProject ? IoCmd::TransitionChoices::Accept
-                                            : IoCmd::TransitionChoices::Refuse;
-  IoCmd::ScopedTransitionChoices scope(choices);
-  markMutationStarted(state);
-  const bool loaded =
-      IoCmd::loadScene(TFilePath(request.file.toStdWString()), false, false);
-  if (!loaded) {
-    if (scope.stopReason() == "other_project")
-      return cancelled(state, "other_project", saved);
-    throw Error(
-        "partially_applied",
-        "The editor did not load the scene; inspect the editor.",
-        {{"reason", scope.stopReason().isEmpty() ? QString("load_failed")
-                                                 : scope.stopReason()}});
-  }
-  const QJsonObject refreshed = refreshScene(state);
-  return {{"outcome", request.revert ? "reverted" : "opened"},
-          {"scene_epoch", refreshed.value("scene_epoch")},
-          {"previous_epoch", QString::number(previous)},
-          {"history_reset", true},
-          {"saved", saved},
-          {"document", documentJson(roots, sceneOf(state))},
-          {"resources", resourcesJson(resources)},
-          {"history", historyStatus(state)}};
+  return transition(state, request, resources, roots, saved);
+}
+
+bool questionPending(const SceneState& state) {
+  return questions().count(&state) > 0;
+}
+
+/// The open waiting for the person's answer, for the Live Automation panel.
+/// Returns:
+///   {operation_id, target, revert, expires} or an empty object.
+QJsonObject pendingQuestion(SceneState& state) {
+  const auto found = questions().find(&state);
+  if (found == questions().end()) return {};
+  const Question& question = found->second;
+  return {{"operation_id", question.operationId},
+          {"target", QFileInfo(question.request.file).fileName()},
+          {"revert", question.request.revert},
+          {"expires", double(question.expires)}};
+}
+
+/// End the open question with the person's answer (save_all, save_scene,
+/// discard, cancel) or a reason (expire, stop); a changed scene cancels it.
+/// Returns:
+///   {operation_id, result}: the open's terminal result for its receipt, or
+///   an empty object when no question is open.
+QJsonObject answerQuestion(SceneState& state, const QString& answer) {
+  const auto found = questions().find(&state);
+  if (found == questions().end()) return {};
+  const Question question = found->second;
+  questions().erase(found);
+  QJsonObject result = settle(state, question, answer);
+  result.insert("state", "completed");
+  return {{"operation_id", question.operationId}, {"result", result}};
+}
+
+/// Whether the open question outlived its 10 minutes.
+bool questionExpired(SceneState& state) {
+  const auto found = questions().find(&state);
+  return found != questions().end() &&
+         QDateTime::currentMSecsSinceEpoch() >= found->second.expires;
 }
 
 }  // namespace Live
