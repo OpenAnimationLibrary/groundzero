@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "automation_vector_groups.h"
 
 #include "tools/artlayer.h"
 
@@ -828,6 +829,75 @@ void testEnteredContextRestoredByMember(Context& context) {
           "Wrapping the entered group keeps it, one level deeper");
   context.removeDocument(document.id);
 }
+
+// G {square 0, H {squares 1, 2}}, every square filled: regions form within
+// one group, so square 0 paints alone and H's squares paint a ring and a
+// centre.
+QJsonObject paintedNest(Context& context, Document& document) {
+  const auto target = makeDrawing(context, document);
+  const auto image  = nativeImage(document, target);
+  for (int index = 0; index < 3; ++index) {
+    const double half = 12 - 4 * index;
+    image->addStroke(squareStroke(-half, -half, 2 * half, 0.5));
+  }
+  image->group(1, 2);
+  image->group(0, 3);
+  image->findRegions();
+  for (double x : {10.0, 6.0, 0.0}) image->fill(TPointD(x, 0), 1);
+  return target;
+}
+
+// Where each pre-edit stroke went; native ids differ between documents.
+QJsonArray placesOf(const QJsonObject& result) {
+  QJsonArray places;
+  for (const QJsonValue& row : result.value("order_mapping").toArray())
+    places.append(row.toObject().value("index"));
+  return places;
+}
+
+QString drawingDigest(Context& context, const QJsonObject& target) {
+  return drawingCall(context, "drawing.inspect", target)
+      .value("content_digest")
+      .toString();
+}
+
+// The stepwise redo (AM-NG-1-8) is reached through the test hook and
+// publishes exactly the drawing the regions-once path publishes: the same
+// tree, order and canonical digest, which a saved package records and its
+// reopen compares.
+void testStepwiseRedoMatchesRegionsOnce(Context& context) {
+  auto& once        = context.addDocument(std::make_unique<ToonzScene>());
+  auto& stepwise    = context.addDocument(std::make_unique<ToonzScene>());
+  const auto first  = paintedNest(context, once);
+  const auto second = paintedNest(context, stepwise);
+  require(drawingDigest(context, first) == drawingDigest(context, second),
+          "The two fixtures differ");
+  const int before = DrawingCommon::stepwiseGroupWrites();
+  const auto quick =
+      drawingCall(context, "vector.group.create", groupWrite(first, 0, 1, 1));
+  require(DrawingCommon::stepwiseGroupWrites() == before,
+          "A write that keeps its paint must not need the stepwise redo");
+  DrawingCommon::forceStepwiseGroupWrites(true);
+  QJsonObject slow;
+  try {
+    slow = drawingCall(context, "vector.group.create",
+                       groupWrite(second, 0, 1, 1));
+  } catch (...) {
+    DrawingCommon::forceStepwiseGroupWrites(false);
+    throw;
+  }
+  DrawingCommon::forceStepwiseGroupWrites(false);
+  require(DrawingCommon::stepwiseGroupWrites() == before + 1,
+          "The forced write did not take the stepwise redo");
+  require(spans(slow) == spans(quick) && placesOf(slow) == placesOf(quick),
+          "The stepwise redo built another tree or order");
+  require(drawingDigest(context, first) == drawingDigest(context, second),
+          "The stepwise redo published another drawing");
+  require(regionStyle(nativeImage(stepwise, second), TPointD(10, 0)) == 1,
+          "The stepwise redo lost the outer square's paint");
+  context.removeDocument(once.id);
+  context.removeDocument(stepwise.id);
+}
 }  // namespace
 
 void runAutomationGroupTests(Context& context) {
@@ -849,6 +919,7 @@ void runAutomationGroupTests(Context& context) {
   testWriteDepthLimit(context);
   testNestedPaintedBoundary(context);
   testEnteredContextRestoredByMember(context);
+  testStepwiseRedoMatchesRegionsOnce(context);
 }
 
 }  // namespace GroundzeroAutomation

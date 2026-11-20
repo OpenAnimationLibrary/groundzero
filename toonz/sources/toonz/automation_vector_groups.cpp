@@ -696,6 +696,18 @@ TVectorImageP composedStepwise(const TVectorImageP& reference,
   return candidate;
 }
 
+// Test hook (see forceStepwiseGroupWrites): every write takes the stepwise
+// path, and the writes that did are counted.
+bool stepwiseForced = false;
+int stepwiseWrites  = 0;
+
+TVectorImageP stepwiseRedo(const TVectorImageP& reference,
+                           const GroupEdit& edit,
+                           const GroupStructure& structure) {
+  ++stepwiseWrites;
+  return composedStepwise(reference, edit, structure);
+}
+
 // The same native calls with region upkeep suspended (D-NG-7 option b,
 // AM-NG-1-8): no call recomputes regions, which are then computed once and
 // given each stroke's paint back from the pre-state, stroke by stroke. Every
@@ -742,8 +754,8 @@ QJsonObject editVectorGroups(Context& context, Document& document,
   reference->findRegions();
   const auto topology = paintedTopology(reference);
   auto candidate      = composedOnce(reference, edit, structure);
-  if (paintedTopology(candidate) != topology)
-    candidate = composedStepwise(reference, edit, structure);
+  if (paintedTopology(candidate) != topology || stepwiseForced)
+    candidate = stepwiseRedo(reference, edit, structure);
   verifyGroupEdit(original, candidate, edit);
   if (paintedTopology(candidate) != topology)
     refuseGroupWrite("painted_boundary",
@@ -797,6 +809,12 @@ QJsonObject groupOperation(const QString& name, const QString& description,
   result.insert("inputSchema", schema);
   return result;
 }
+
+#ifdef BUILD_UI_PORT_TESTS
+void forceStepwiseGroupWrites(bool force) { stepwiseForced = force; }
+
+int stepwiseGroupWrites() { return stepwiseWrites; }
+#endif
 
 void vectorGroupCatalog(QJsonArray& tools) {
   auto properties = target();

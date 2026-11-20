@@ -68,6 +68,14 @@ QJsonObject boundedGroupResult(const QJsonObject& result);
 }  // namespace DrawingCommon
 
 #ifdef BUILD_UI_PORT_TESTS
+namespace DrawingCommon {
+/// Test hook: with `force`, every group write is redone with the native
+/// region upkeep of every call, as when the regions computed once lose
+/// paint; stepwiseGroupWrites() counts the writes that took that path.
+void forceStepwiseGroupWrites(bool force);
+int stepwiseGroupWrites();
+}  // namespace DrawingCommon
+
 void runAutomationNestedGroupProbeTests(Context& context);
 #endif
 
