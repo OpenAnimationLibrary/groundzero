@@ -1,4 +1,5 @@
 #include "tests/mcp_live_scene_test.h"
+#include "automation_live_domains.h"
 #include "automation_live_drawing.h"
 #include "tests/mcp_live_drawing_test.h"
 
@@ -92,14 +93,19 @@ public:
     return *m_state;
   }
 
-  // One domain write from a fresh read `inspected`.
-  QJsonObject write(const QString& method, const QJsonObject& inspected,
-                    QJsonObject fields) {
+  // The write envelope of `fields` from a fresh read `inspected`.
+  QJsonObject request(const QJsonObject& inspected, QJsonObject fields) {
     fields["instance_id"]          = instance;
     fields["scene_epoch"]          = epoch();
     fields["operation_id"]         = operation(++m_operations);
     fields["expected_fingerprint"] = inspected.value("document_fingerprint");
-    return Live::runDomainTool(*m_state, method, fields);
+    return fields;
+  }
+
+  // One domain write from a fresh read `inspected`.
+  QJsonObject write(const QString& method, const QJsonObject& inspected,
+                    QJsonObject fields) {
+    return Live::runDomainTool(*m_state, method, request(inspected, fields));
   }
 
   // live.animation.set_keys on the camera x key at frame 10.
@@ -435,7 +441,8 @@ std::vector<LimitWrite> limitWrites() {
          QJsonArray pixels;
          const QJsonObject pixel{
              {"r", 10 + round}, {"g", 0}, {"b", 0}, {"a", 255}};
-         for (int index = 0; index < 64 * 64; ++index) pixels.append(pixel);
+         for (int index = 0; index < Live::MaxLivePatchPixels; ++index)
+           pixels.append(pixel);
          return QJsonObject{
              {"level_id", limitArt(inspected, "raster")},
              {"drawing_id", QJsonObject{{"number", 1}, {"suffix", ""}}},
@@ -443,8 +450,8 @@ std::vector<LimitWrite> limitWrites() {
              {"coordinate_space", "raster_pixels_lower_left"},
              {"x", 0},
              {"y", 0},
-             {"width", 64},
-             {"height", 64},
+             {"width", 128},
+             {"height", Live::MaxLivePatchPixels / 128},
              {"pixels", pixels}};
        }},
       {"drawing (brush)", "live.brush.stroke",
@@ -479,6 +486,30 @@ std::vector<LimitWrite> limitWrites() {
 // 15 percent under the 20 ms commit rule (R-C1).
 constexpr double WriteBudgetMs = 17;
 
+// A three-step write (AM-LD-1-6): the rule holds for each GUI-thread step,
+// begin and finish; compute runs on a worker thread in the service and is
+// reported only.
+QJsonObject steppedWrite(Session& session, const LimitWrite& write,
+                         const QJsonObject& inspected,
+                         const QJsonObject& fields, double& elapsed) {
+  const QJsonObject params = session.request(inspected, fields);
+  QElapsedTimer timer;
+  timer.start();
+  const std::shared_ptr<Live::DomainJob> job =
+      Live::beginDomainJob(session.state(), write.method, params);
+  const double begin = elapsedMs(timer);
+  timer.restart();
+  job->compute();
+  const double compute = elapsedMs(timer);
+  timer.restart();
+  const QJsonObject written = job->finish(session.state());
+  const double finish       = elapsedMs(timer);
+  qInfo("live limits steps: %s begin %.2f compute %.2f finish %.2f ms",
+        write.method, begin, compute, finish);
+  elapsed = std::max(begin, finish);
+  return written;
+}
+
 QJsonObject timedWrite(Session& session, const LimitWrite& write, int round,
                        double& elapsed) {
   const QJsonObject inspected = session.inspect();
@@ -486,6 +517,8 @@ QJsonObject timedWrite(Session& session, const LimitWrite& write, int round,
   QElapsedTimer timer;
   timer.start();
   try {
+    if (Live::isDeferredDomainTool(write.method))
+      return steppedWrite(session, write, inspected, fields, elapsed);
     const QJsonObject written = session.write(write.method, inspected, fields);
     elapsed                   = elapsedMs(timer);
     return written;

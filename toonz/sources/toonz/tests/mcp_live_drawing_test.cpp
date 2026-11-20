@@ -309,6 +309,16 @@ public:
         ("A live drawing write was not refused: " + method).toStdString());
   }
 
+  // Step 1 of a three-step write (AM-LD-1-6), validated as the service does.
+  std::shared_ptr<Live::DomainJob> begin(const QString& method,
+                                         const QJsonObject& fields) {
+    const QJsonObject params = request(inspect(), fields);
+    Live::validateParams(method, params);
+    return Live::beginDomainJob(*m_state, method, params);
+  }
+
+  Live::SceneState& state() { return *m_state; }
+
   QJsonObject undo(const QJsonObject& written) {
     const QJsonObject read = inspect();
     return Live::historyStep(
@@ -579,6 +589,30 @@ void concurrentEdits(Session& session) {
           "An agent undo reached past the person's step");
   require(history()->undo() && history()->undo(),
           "The fixture could not be restored after the concurrent case");
+  // AM-LD-1-6: the person edits while the write computes off the GUI thread;
+  // its finish is stale and changes nothing, never a merge.
+  for (const QString& method :
+       {QString("live.vector.fill"), QString("live.raster.patch")}) {
+    const std::shared_ptr<Live::DomainJob> job = session.begin(
+        method, method == "live.vector.fill" ? fillInput(2) : patchInput(66));
+    editorGroupCommand({1, 2, 3}, "ungroup");
+    job->compute();
+    const int index     = history()->getCurrentHistoryIndex();
+    const QString art   = digestOf(level(artName));
+    const QString paint = digestOf(level(paintName));
+    QString code        = "accepted";
+    try {
+      job->finish(session.state());
+    } catch (const Error& error) {
+      code = error.code;
+    }
+    require(code == "stale_target" &&
+                history()->getCurrentHistoryIndex() == index &&
+                digestOf(level(artName)) == art &&
+                digestOf(level(paintName)) == paint,
+            method + " merged a person's edit made while it computed: " + code);
+    require(history()->undo(), "Undo of the person's ungroup failed");
+  }
 }
 
 // DRW-09 #4: a locked palette and a linked style are refused; an animated
@@ -778,11 +812,15 @@ void addLiveDrawingLimitLevels() {
                             ? Live::MaxLiveVectorPoints - points
                             : Live::MaxLiveVectorPoints / 2 - points;
     const int corners = std::max(2, (budget / added + 1) / 2);
+    // A grid of zigzags 40 units apart, far beyond the gap closure, so they
+    // bound no region.
     while (int(image->getStrokeCount()) < strokes) {
-      const double x = -400 + 3.0 * image->getStrokeCount();
+      const int cell = int(image->getStrokeCount());
+      const double x = -1280 + 40.0 * (cell % 64);
+      const double y = 100 + 40.0 * (cell / 64);
       std::vector<TPointD> line;
       for (int corner = 0; corner < corners; ++corner)
-        line.emplace_back(x + corner % 2, 100.0 + 4 * corner);
+        line.emplace_back(x + corner % 2, y + 4 * corner);
       image->addStroke(polyline(line, false, 1));
     }
     image->findRegions();

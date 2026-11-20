@@ -10,6 +10,7 @@
 #include "automation_drawing_common.h"
 #include "automation_live.h"
 #include "automation_live_core.h"
+#include "automation_live_domains.h"
 #include "automation_live_history.h"
 #include "automation_live_protocol.h"
 #include "automation_vector_groups.h"
@@ -42,6 +43,8 @@
 #include <QWidget>
 
 #include <algorithm>
+#include <atomic>
+#include <exception>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -68,17 +71,16 @@ const std::vector<DrawingTool>& tools() {
   static const std::vector<DrawingTool> result{
       {"live.brush.stroke", "brush.stroke", Kind::Vector, true, "Brush stroke",
        "Paint one vector brush gesture in the open editor as one undo step, "
-       "with brush.stroke's input and rules on a live level handle: at most "
-       "32 samples on a drawing of at most 16 strokes, no assistance, no "
-       "paint_selection. Edit mode only."},
+       "with brush.stroke's input and rules on a live level handle: no "
+       "assistance, no paint_selection. Edit mode only."},
       {"live.vector.fill", "vector.fill", Kind::Vector, false, "Fill",
        "Fill vector regions in the open editor as one undo step, with "
        "vector.fill's input and rules on a live level handle: points and "
-       "areas, at most 8 targets, no region handles. Edit mode only."},
+       "areas, no region handles. Edit mode only."},
       {"live.raster.patch", "raster.patch", Kind::Raster, false, "Raster patch",
        "Write a rectangle of raster pixels in the open editor as one undo "
-       "step, with raster.patch's input and rules on a live level handle: at "
-       "most 4096 pixels; the undo keeps the changed tile. Edit mode only."},
+       "step, with raster.patch's input and rules on a live level handle; the "
+       "undo keeps the changed tile. Edit mode only."},
       {"live.palette.update_style", "palette.update_style", Kind::Palette,
        false, "Style colour",
        "Edit a solid palette style in the open editor as one undo step, with "
@@ -219,9 +221,22 @@ Context& scratchContext() {
   return context;
 }
 
+// The private copy of the target drawing, on the GUI thread. A vector
+// drawing is copied with its fill data but without computing its regions
+// (AM-LD-1-6: computing them is most of a clone's cost); compute() finds them
+// on the worker thread from that data, as a full clone would. The person's
+// entered group is entered again toward the same stroke.
 TImageP cloneDrawing(const TImageP& image, TPalette* palette) {
   if (const TVectorImageP vector = image) {
-    TVectorImageP copy = vector->cloneWithGroupContext();
+    TVectorImageP copy = vector->cloneWithoutRegions();
+    const int depth    = vector->isInsideGroup();
+    for (UINT index = 0; depth > 0 && index < vector->getStrokeCount();
+         ++index) {
+      if (!vector->isEnteredGroupStroke(int(index))) continue;
+      while (copy->isInsideGroup() < depth && copy->enterGroup(int(index))) {
+      }
+      break;
+    }
     copy->setPalette(palette);
     return TImageP(copy.getPointer());
   }
@@ -258,7 +273,7 @@ public:
     m_document->scene->getLevelSet()->insertLevel(level);
     m_level   = level;
     m_levelId = m_document->idForLevel(level);
-    if (frame) m_original = level->getFrame(*frame, false).getPointer();
+    if (frame) m_original = level->getFrame(*frame, false);
   }
   ~PrivateCopy() { m_context.removeDocument(m_document->id); }
   PrivateCopy(const PrivateCopy&)            = delete;
@@ -266,9 +281,9 @@ public:
 
   TXshSimpleLevel* level() const { return m_level; }
   const QString& levelId() const { return m_levelId; }
-  // The drawing object the copy started with; a detached tool that changes
-  // the drawing publishes another one.
-  const TImage* original() const { return m_original; }
+  // The drawing object the copy started with, held so it outlives a detached
+  // tool's publication; a tool that changes the drawing publishes another.
+  const TImageP& original() const { return m_original; }
 
   // The detached handler, on the private document with the caller's input.
   QJsonObject run(const DrawingTool& tool, QJsonObject params) {
@@ -289,7 +304,7 @@ private:
   Document* m_document     = nullptr;
   TXshSimpleLevel* m_level = nullptr;
   QString m_levelId;
-  const TImage* m_original = nullptr;
+  TImageP m_original;
 };
 
 // The private level handle in a detached result or error, put back as the
@@ -453,23 +468,27 @@ public:
       , m_level(level)
       , m_frame(frame) {}
 
-  // `before` is the drawing the live level leaves and `after` the private
-  // result; neither is in a level any more, and put() puts clones only.
-  void setVector(const TVectorImageP& before, const TVectorImageP& after) {
+  // `before` is the drawing the live level leaves and `after` a snapshot of
+  // the result, both out of every level; the first put(true) puts `first`,
+  // the result itself, so the commit clones nothing (AM-LD-1-6); every
+  // later undo and redo puts a clone.
+  void setVector(const TVectorImageP& before, const TVectorImageP& after,
+                 const TVectorImageP& first) {
     m_kind         = Kind::Vector;
     m_vectorBefore = before;
     m_vectorAfter  = after;
+    m_first        = first;
   }
-  void setRaster(const TRect& rect, const TImageP& before,
-                 const TImageP& after) {
+  // The changed rectangle's pixels before and after, and both saveboxes.
+  void setRaster(const TRect& rect, const TRasterP& before,
+                 const TRasterP& after, const TRect& saveboxBefore,
+                 const TRect& saveboxAfter) {
     m_kind          = Kind::Raster;
     m_rect          = rect;
-    TRect area      = rect;
-    m_rasterBefore  = before->raster()->extract(area)->clone();
-    area            = rect;
-    m_rasterAfter   = after->raster()->extract(area)->clone();
-    m_saveboxBefore = savebox(before);
-    m_saveboxAfter  = savebox(after);
+    m_rasterBefore  = before;
+    m_rasterAfter   = after;
+    m_saveboxBefore = saveboxBefore;
+    m_saveboxAfter  = saveboxAfter;
   }
   void setStyle(int id, StyleState before, StyleState after) {
     m_kind        = Kind::Palette;
@@ -498,8 +517,11 @@ public:
   void put(bool after) const {
     switch (m_kind) {
     case Kind::Vector: {
-      TVectorImageP image =
-          (after ? m_vectorAfter : m_vectorBefore)->cloneWithGroupContext();
+      TVectorImageP image = after && m_first
+                                ? m_first
+                                : (after ? m_vectorAfter : m_vectorBefore)
+                                      ->cloneWithGroupContext();
+      m_first             = TVectorImageP();
       image->setPalette(m_level->getPalette());
       m_level->setFrame(m_frame, TImageP(image.getPointer()));
       break;
@@ -529,7 +551,6 @@ public:
                          m_kind == Kind::Palette);
   }
 
-private:
   static TRect savebox(const TImageP& image) {
     if (const TToonzImageP toonz = image) return toonz->getSavebox();
     if (const TRasterImageP raster = image) return raster->getSavebox();
@@ -540,11 +561,13 @@ private:
     if (const TRasterImageP raster = image) raster->setSavebox(box);
   }
 
+private:
   const ToonzScene* m_scene;
   TXshSimpleLevelP m_level;
   TFrameId m_frame;
   Kind m_kind = Kind::Vector;
   TVectorImageP m_vectorBefore, m_vectorAfter;
+  mutable TVectorImageP m_first;
   TRect m_rect;
   TRasterP m_rasterBefore, m_rasterAfter;
   TRect m_saveboxBefore, m_saveboxAfter;
@@ -591,8 +614,8 @@ int compactSize(const QJsonObject& value) {
 
 // R-T3: a receipt holds deltas. The largest arrays of the detached result
 // give way, largest first, to {omitted, count, sha256} until it fits.
-void fitReceipt(QJsonObject& result) {
-  while (compactSize(result) > ReceiptBudget) {
+void fitReceipt(QJsonObject& result, int budget = ReceiptBudget) {
+  while (compactSize(result) > budget) {
     QString largest;
     int size = 0;
     for (auto it = result.constBegin(); it != result.constEnd(); ++it) {
@@ -680,17 +703,6 @@ QJsonObject runDetached(PrivateCopy& copy, const DrawingTool& tool,
   }
 }
 
-struct Outcome final {
-  bool changed = false;
-  std::unique_ptr<DrawingUndo> undo;
-  QJsonObject expectedStyle;
-  // What the live drawing must hold after the commit: the result's stroke
-  // ids in order, or the changed tile's pixels.
-  std::vector<int> expectedStrokes;
-  TRect rect;
-  TRasterP expectedTile;
-};
-
 std::vector<int> strokeIds(const TVectorImage& image) {
   std::vector<int> ids;
   ids.reserve(image.getStrokeCount());
@@ -714,78 +726,208 @@ bool sameTile(const TRasterP& raster, TRect rect, const TRasterP& tile) {
   return same;
 }
 
-// What the detached result makes of the live drawing: no change, or the
-// undo that applies it.
-Outcome outcomeOf(SceneState& state, const DrawingTool& tool,
-                  const Target& target, PrivateCopy& copy,
-                  const QJsonObject& params, const QJsonObject& result,
-                  const CommitLabel& label) {
-  Outcome outcome;
-  auto undo =
-      std::make_unique<DrawingUndo>(label.label, sceneLease(state),
-                                    sceneOf(state), target.level, target.frame);
-  if (tool.kind == Kind::Palette) {
-    const int id          = params.value("style_id").toInt();
-    outcome.expectedStyle = styleRecord(*copy.level()->getPalette(), id);
-    outcome.changed =
-        outcome.expectedStyle != styleRecord(*target.level->getPalette(), id);
-    undo->setStyle(id, styleState(*target.level->getPalette(), id),
-                   styleState(*copy.level()->getPalette(), id));
-  } else {
-    // The detached tools publish a new drawing object when, and only when,
-    // they change the drawing; no drawing is digested here (P-LD-6).
-    const TImageP after = copy.level()->getFrame(target.frame, false);
-    outcome.changed     = after.getPointer() != copy.original();
-    if (tool.kind == Kind::Vector && outcome.changed) {
-      TVectorImageP result = after;
-      requireVectorLimits(*result);
-      const TVectorImageP before = target.image;
-      DrawingCommon::restoreEnteredContext(
-          result, DrawingCommon::enteredContext(
-                      before, DrawingCommon::groupStructure(before)));
-      undo->setVector(before, result);
-      outcome.expectedStrokes = strokeIds(*result);
-    } else if (outcome.changed) {
-      outcome.rect    = changedRect(target.image->raster(), after->raster());
-      outcome.changed = !outcome.rect.isEmpty();
-      if (outcome.changed) {
-        undo->setRaster(outcome.rect, target.image, after);
-        TRect area           = outcome.rect;
-        outcome.expectedTile = after->raster()->extract(area);
-      }
-    }
-  }
-  // A detached no-change result stays one, even where the private copy's
-  // canonical round trip would differ from a drawing never saved (R-U4).
-  if (params.value("dry_run").toBool(false) ||
-      !result.value("changed").toBool(true))
-    outcome.changed = false;
-  if (outcome.changed) outcome.undo = std::move(undo);
-  return outcome;
+TRasterP tileOf(const TRasterP& raster, TRect rect) {
+  return raster->extract(rect)->clone();
 }
 
-// R-C3: the live drawing (or style) is now the detached result.
-void verifyCommitted(const DrawingTool& tool, const Target& target,
-                     const Outcome& outcome, const QJsonObject& params) {
-  const TImageP now = tool.kind == Kind::Palette
-                          ? TImageP()
-                          : target.level->getFrame(target.frame, false);
-  bool same         = false;
-  if (tool.kind == Kind::Palette)
-    same =
-        styleRecord(*target.level->getPalette(),
-                    params.value("style_id").toInt()) == outcome.expectedStyle;
-  else if (tool.kind == Kind::Vector)
-    same = TVectorImageP(now) &&
-           strokeIds(*TVectorImageP(now)) == outcome.expectedStrokes;
-  else
-    same = now && sameTile(now->raster(), outcome.rect, outcome.expectedTile);
-  if (!same)
-    throw Error("native_error",
-                "The live drawing differs from the detached tool's result "
-                "after the commit.",
-                {{"reason", "result_mismatch"}});
-}
+// One private copy at a time: the scratch context and its document serve one
+// write, from its admission to its end, whatever thread ends it.
+std::atomic<bool> scratchInUse{false};
+
+class ScratchClaim final {
+public:
+  ScratchClaim() {
+    bool expected = false;
+    if (!scratchInUse.compare_exchange_strong(expected, true))
+      throw Error("gui_busy",
+                  "Another live drawing write is still computing; retry when "
+                  "it has ended.",
+                  {{"reasons", QJsonArray{"drawing_compute"}}});
+  }
+  ~ScratchClaim() { scratchInUse = false; }
+  ScratchClaim(const ScratchClaim&)            = delete;
+  ScratchClaim& operator=(const ScratchClaim&) = delete;
+};
+
+// AM-LD-1-6: a live drawing write in three steps. begin (GUI thread):
+// admission, freshness and the private copy. compute (a worker thread): the
+// detached handler on the copy, and everything that reads only the copy.
+// finish (GUI thread): the freshness check again (a person's edit meanwhile
+// is stale_target, nothing changes), then the one DrawingUndo.
+class DrawingJob final : public DomainJob {
+public:
+  DrawingJob(SceneState& state, const DrawingTool& tool,
+             const QJsonObject& params)
+      : m_tool(tool), m_params(params) {
+    m_target = admit(state, tool, params);
+    m_held   = m_target.level;
+    requireDocumentFresh(state, params);
+    m_copy = std::make_unique<PrivateCopy>(
+        *sceneOf(state), *m_target.level,
+        m_target.hasFrame ? &m_target.frame : nullptr);
+  }
+
+  void compute() noexcept override {
+    try {
+      if (const TVectorImageP vector = m_copy->original())
+        vector->findRegions();
+      m_result = runDetached(*m_copy, m_tool, m_target, m_params);
+      // The detached result's long lists (a group tree, an order mapping of
+      // every stroke) are cut here, off the GUI thread, leaving room for the
+      // fields finish() adds.
+      fitReceipt(m_result, ReceiptBudget - 1024);
+      if (m_tool.kind != Kind::Palette) settle();
+    } catch (...) {
+      m_failure = std::current_exception();
+    }
+  }
+
+  QJsonObject finish(SceneState& state) override {
+    requireWritable(state, m_params);
+    const QStringList busy = drawingBusyReasons();
+    if (!busy.isEmpty())
+      throw Error("gui_busy",
+                  "The person holds the mouse in an editor widget; the live "
+                  "drawing write changed nothing.",
+                  {{"reasons", QJsonArray::fromStringList(busy)}});
+    requireDocumentFresh(state, m_params);
+    if (m_failure) std::rethrow_exception(m_failure);
+    const CommitLabel label{
+        "drawing", m_params.value("operation_id").toString(), m_tool.label};
+    std::unique_ptr<DrawingUndo> undo = makeUndo(state, label);
+    QJsonObject result                = m_result;
+    const std::vector<int> selected =
+        m_tool.kind == Kind::Vector
+            ? selectedStrokeIds(TVectorImageP(m_target.image).getPointer())
+            : std::vector<int>();
+    QJsonValue followed;
+    if (!undo) {
+      result.insert("history", unchangedHistory(state));
+    } else {
+      DrawingUndo* entry = undo.get();
+      result.insert("history", commitUndo(state, label, [&]() {
+                      entry->put(true);
+                      if (m_tool.kind == Kind::Vector)
+                        followed = followStrokeSelection(m_after.getPointer(),
+                                                         selected);
+                      return std::unique_ptr<LiveUndo>(undo.release());
+                    }));
+      verifyCommitted();
+      // D-LD-10: a drawing write changes no section of the snapshot.
+      ScopeCheck::verifyAfter(state, EditScope{});
+    }
+    if (m_tool.kind == Kind::Vector)
+      result.insert("selection_followed", followed);
+    result.insert("level_id", m_target.levelId);
+    result.insert("changed", m_changed);
+    result.insert("undo_entry_added", m_changed);
+    result.insert("before_fingerprint", m_params.value("expected_fingerprint"));
+    result.insert("after_fingerprint", documentFingerprint(state));
+    result.insert("observation_serial",
+                  refreshScene(state).value("observation_serial"));
+    fitReceipt(result);
+    return result;
+  }
+
+private:
+  // Worker thread, the copy only. The detached tools publish a new drawing
+  // object when, and only when, they change the drawing.
+  void settle() {
+    const TImageP after = m_copy->level()->getFrame(m_target.frame, false);
+    m_published         = after.getPointer() != m_copy->original().getPointer();
+    if (!m_published) return;
+    const TImageP& original = m_copy->original();
+    if (m_tool.kind == Kind::Vector) {
+      m_after = after;
+      requireVectorLimits(*m_after);
+      // The drawing the editor shows next has its regions already: no
+      // viewer computes them on the GUI thread after the commit.
+      m_after->findRegions();
+      const TVectorImageP source = original;
+      DrawingCommon::restoreEnteredContext(
+          m_after, DrawingCommon::enteredContext(
+                       source, DrawingCommon::groupStructure(source)));
+      m_snapshot = m_after->cloneWithGroupContext();
+      m_strokes  = strokeIds(*m_after);
+      return;
+    }
+    m_rect = changedRect(original->raster(), after->raster());
+    if (m_rect.isEmpty()) return;
+    m_tileBefore    = tileOf(original->raster(), m_rect);
+    m_tileAfter     = tileOf(after->raster(), m_rect);
+    m_saveboxBefore = DrawingUndo::savebox(original);
+    m_saveboxAfter  = DrawingUndo::savebox(after);
+  }
+
+  // GUI thread: the undo that applies the result, or null for no change.
+  std::unique_ptr<DrawingUndo> makeUndo(SceneState& state,
+                                        const CommitLabel& label) {
+    auto undo = std::make_unique<DrawingUndo>(label.label, sceneLease(state),
+                                              sceneOf(state), m_target.level,
+                                              m_target.frame);
+    if (m_tool.kind == Kind::Palette) {
+      const int id = m_params.value("style_id").toInt();
+      m_style      = styleRecord(*m_copy->level()->getPalette(), id);
+      m_changed    = m_style != styleRecord(*m_target.level->getPalette(), id);
+      undo->setStyle(id, styleState(*m_target.level->getPalette(), id),
+                     styleState(*m_copy->level()->getPalette(), id));
+    } else if (m_tool.kind == Kind::Vector) {
+      m_changed = m_published;
+      if (m_changed) undo->setVector(m_target.image, m_snapshot, m_after);
+    } else {
+      m_changed = m_published && !m_rect.isEmpty();
+      if (m_changed)
+        undo->setRaster(m_rect, m_tileBefore, m_tileAfter, m_saveboxBefore,
+                        m_saveboxAfter);
+    }
+    // A detached no-change result stays one, even where the private copy's
+    // canonical round trip would differ from a drawing never saved (R-U4).
+    if (m_params.value("dry_run").toBool(false) ||
+        !m_result.value("changed").toBool(true))
+      m_changed = false;
+    return m_changed ? std::move(undo) : nullptr;
+  }
+
+  // R-C3: the live drawing (or style) is now the detached result.
+  void verifyCommitted() const {
+    bool same = false;
+    if (m_tool.kind == Kind::Palette) {
+      same = styleRecord(*m_target.level->getPalette(),
+                         m_params.value("style_id").toInt()) == m_style;
+    } else {
+      const TImageP now = m_target.level->getFrame(m_target.frame, false);
+      if (m_tool.kind == Kind::Vector)
+        same =
+            TVectorImageP(now) && strokeIds(*TVectorImageP(now)) == m_strokes;
+      else
+        same = now && sameTile(now->raster(), m_rect, m_tileAfter);
+    }
+    if (!same)
+      throw Error("native_error",
+                  "The live drawing differs from the detached tool's result "
+                  "after the commit.",
+                  {{"reason", "result_mismatch"}});
+  }
+
+  const DrawingTool& m_tool;
+  QJsonObject m_params;
+  ScratchClaim m_claim;
+  Target m_target;
+  TXshSimpleLevelP m_held;
+  std::unique_ptr<PrivateCopy> m_copy;
+  // compute()'s results.
+  QJsonObject m_result;
+  std::exception_ptr m_failure;
+  bool m_published = false;
+  TVectorImageP m_after, m_snapshot;
+  std::vector<int> m_strokes;
+  TRect m_rect;
+  TRasterP m_tileBefore, m_tileAfter;
+  TRect m_saveboxBefore, m_saveboxAfter;
+  // finish()'s.
+  bool m_changed = false;
+  QJsonObject m_style;
+};
 
 }  // namespace
 
@@ -806,7 +948,16 @@ QStringList drawingBusyReasons() {
   return reasons;
 }
 
-/// Run one live drawing write in the open editor as one undo step.
+std::shared_ptr<DomainJob> beginDrawingTool(SceneState& state,
+                                            const QString& method,
+                                            const QJsonObject& params) {
+  const DrawingTool* tool = findTool(method);
+  if (!tool) throw Error("method_not_found", "Unknown live drawing tool.");
+  return std::make_shared<DrawingJob>(state, *tool, params);
+}
+
+/// Run one live drawing write in the open editor as one undo step, its three
+/// steps on the calling thread (the service runs compute on a worker).
 /// Args:
 ///   state: The service's GUI-thread registry.
 ///   method: A live drawing tool name.
@@ -817,50 +968,10 @@ QStringList drawingBusyReasons() {
 ///   receipt fields and `history`.
 QJsonObject runDrawingTool(SceneState& state, const QString& method,
                            const QJsonObject& params) {
-  const DrawingTool* tool = findTool(method);
-  if (!tool) throw Error("method_not_found", "Unknown live drawing tool.");
-  const Target target = admit(state, *tool, params);
-  PrivateCopy copy(*sceneOf(state), *target.level,
-                   target.hasFrame ? &target.frame : nullptr);
-  QJsonObject result = runDetached(copy, *tool, target, params);
-  const CommitLabel label{"drawing", params.value("operation_id").toString(),
-                          tool->label};
-  Outcome outcome =
-      outcomeOf(state, *tool, target, copy, params, result, label);
-  requireDocumentFresh(state, params);
-  const std::vector<int> selected =
-      tool->kind == Kind::Vector
-          ? selectedStrokeIds(TVectorImageP(target.image).getPointer())
-          : std::vector<int>();
-  QJsonValue followed;
-  if (!outcome.changed) {
-    result.insert("history", unchangedHistory(state));
-  } else {
-    DrawingUndo* undo = outcome.undo.get();
-    result.insert(
-        "history", commitUndo(state, label, [&]() {
-          undo->put(true);
-          if (tool->kind == Kind::Vector)
-            followed = followStrokeSelection(
-                TVectorImageP(target.level->getFrame(target.frame, false))
-                    .getPointer(),
-                selected);
-          return std::unique_ptr<LiveUndo>(outcome.undo.release());
-        }));
-    verifyCommitted(*tool, target, outcome, params);
-    // D-LD-10: a drawing write changes no section of the snapshot.
-    ScopeCheck::verifyAfter(state, EditScope{});
-  }
-  if (tool->kind == Kind::Vector) result.insert("selection_followed", followed);
-  result.insert("level_id", target.levelId);
-  result.insert("changed", outcome.changed);
-  result.insert("undo_entry_added", outcome.changed);
-  result.insert("before_fingerprint", params.value("expected_fingerprint"));
-  result.insert("after_fingerprint", documentFingerprint(state));
-  result.insert("observation_serial",
-                refreshScene(state).value("observation_serial"));
-  fitReceipt(result);
-  return result;
+  const std::shared_ptr<DomainJob> job =
+      beginDrawingTool(state, method, params);
+  job->compute();
+  return job->finish(state);
 }
 
 }  // namespace Live

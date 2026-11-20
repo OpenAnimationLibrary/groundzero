@@ -42,6 +42,18 @@ bool isDomainTool(const QString& method) {
   return false;
 }
 
+bool isDeferredDomainTool(const QString& method) {
+  return !detachedDrawingTool(method).isEmpty();
+}
+
+std::shared_ptr<DomainJob> beginDomainJob(SceneState& state,
+                                          const QString& method,
+                                          const QJsonObject& params) {
+  if (!isDeferredDomainTool(method))
+    throw Error("invalid_params", "The live write runs in one step.");
+  return beginDrawingTool(state, method, params);
+}
+
 QJsonObject runDomainTool(SceneState& state, const QString& method,
                           const QJsonObject& params) {
   if (method.startsWith("live.fx."))
