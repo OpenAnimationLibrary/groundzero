@@ -1,4 +1,5 @@
 #include "automation_drawing_common.h"
+#include "automation_files.h"
 #include "automation_palette_links.h"
 #include "automation_shared.h"
 #include "automation_shared_parse.h"
@@ -7,7 +8,6 @@
 #include "tcolorstyles.h"
 #include "tpalette.h"
 #include "tsimplecolorstyles.h"
-#include "tsystem.h"
 #include "toonz/txshsimplelevel.h"
 
 #include <QCryptographicHash>
@@ -18,15 +18,10 @@
 #include <QJsonDocument>
 #include <QSet>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 
 #include <algorithm>
 #include <typeinfo>
-
-#ifdef _WIN32
-#include <qt_windows.h>
-#else
-#include <unistd.h>
-#endif
 
 namespace GroundzeroAutomation {
 using namespace DrawingCommon;
@@ -502,16 +497,6 @@ QString makeRecoveryParent(const Plan& plan, const QString& relative) {
   return absolute;
 }
 
-bool hardLink(const QString& from, const QString& to) {
-#ifdef _WIN32
-  return CreateHardLinkW(reinterpret_cast<LPCWSTR>(to.utf16()),
-                         reinterpret_cast<LPCWSTR>(from.utf16()), nullptr);
-#else
-  return ::link(QFile::encodeName(from).constData(),
-                QFile::encodeName(to).constData()) == 0;
-#endif
-}
-
 void requireCurrent(const Plan& plan) {
   const QString now = hashSharedFile(plan.absolute, PaletteBytes).revision;
   if (now != plan.expected)
@@ -537,6 +522,37 @@ QJsonObject effects(const QJsonArray& files, const QJsonArray& recovered) {
           {"native_undo", "none"}};
 }
 
+// The pinned replace of automation_files (N-F1): the target must still hash
+// to the plan's revision; its bytes are kept at `kept` before the swap.
+void replaceKeepingRecovery(Context& context, const Plan& plan,
+                            const QString& staged, const QString& kept) {
+  const ReplaceResult result =
+      replaceApproved(staged, plan.absolute, kept, plan.expected);
+  if (result != ReplaceResult::Replaced && !QFileInfo::exists(kept))
+    QDir().rmpath(QFileInfo(kept).absolutePath());
+  switch (result) {
+  case ReplaceResult::Replaced:
+    context.markMutationStarted();
+    return;
+  case ReplaceResult::Missing:
+    throw Error("not_found", "The studio palette no longer exists.",
+                {{"path", plan.path}});
+  case ReplaceResult::TargetChanged:
+    throw Error("revision_conflict",
+                "The studio palette changed or is locked by another program.",
+                {{"scope", "shared_file"}});
+  case ReplaceResult::Unsupported:
+    throw Error("io_error",
+                "This platform has no pinned replace; nothing was written.",
+                {{"stage", "publish"}, {"reason", "replace_unavailable"}});
+  case ReplaceResult::Failed:
+    context.markMutationStarted();
+    throw Error("io_error", "Cannot replace the studio palette.",
+                {{"stage", "publish"},
+                 {"recovery_path", QDir(plan.root).relativeFilePath(kept)}});
+  }
+}
+
 // Replace the file with the planned bytes, keeping the previous bytes as a
 // recovery entry, then verify both (contract section 4, steps 3-8).
 QJsonObject commitReplace(Context& context, const Plan& plan) {
@@ -544,10 +560,11 @@ QJsonObject commitReplace(Context& context, const Plan& plan) {
   if (!plan.changes)
     return {{"file_revision", plan.expected}, {"effects", effects({}, {})}};
   const QString directory = QFileInfo(plan.absolute).absolutePath();
-  QTemporaryDir stage(QDir(directory).filePath(".gz-stage-XXXXXX"));
-  QFile staged(stage.filePath("palette.tpl"));
-  if (!stage.isValid() || !staged.open(QIODevice::WriteOnly) ||
-      staged.write(plan.planned) != plan.planned.size() || !staged.flush())
+  // replaceApproved swaps within one folder, so the staged file sits beside
+  // the target under a hidden name that palette listings skip.
+  QTemporaryFile staged(QDir(directory).filePath(".gz-stage-XXXXXX.tpl"));
+  if (!staged.open() || staged.write(plan.planned) != plan.planned.size() ||
+      !staged.flush())
     throw Error("io_error", "Cannot stage the planned palette.");
   staged.close();
   const QJsonObject reloaded = parseSharedFile(
@@ -556,30 +573,9 @@ QJsonObject commitReplace(Context& context, const Plan& plan) {
     throw Error("io_error", "The staged palette did not reload as planned.",
                 {{"stage", "verify"}});
   SharedRootLock lock(context, plan.root, plan.role);
-  requireCurrent(plan);
   const QString relative = recoveryPath(context, plan);
   const QString kept     = makeRecoveryParent(plan, relative);
-  context.markMutationStarted();
-  if (!hardLink(plan.absolute, kept) && !QFile::copy(plan.absolute, kept))
-    throw Error("io_error", "Cannot keep the previous bytes; nothing replaced.",
-                {{"stage", "recovery"}});
-  try {
-    TSystem::replaceFile(TFilePath(plan.absolute.toStdWString()),
-                         TFilePath(staged.fileName().toStdWString()));
-  } catch (...) {
-    throw Error("io_error", "Cannot replace the studio palette.",
-                {{"stage", "publish"}, {"recovery_path", relative}});
-  }
-  flushDirectory(directory);
-  const QString keptRevision = hashSharedFile(kept, PaletteBytes).revision;
-  if (keptRevision != plan.expected) {
-    TSystem::replaceFile(TFilePath(plan.absolute.toStdWString()),
-                         TFilePath(kept.toStdWString()));
-    throw Error("revision_conflict",
-                "Another program replaced the palette during the commit; its "
-                "bytes were put back.",
-                {{"outcome", "restored"}, {"stage", "verify"}});
-  }
+  replaceKeepingRecovery(context, plan, staged.fileName(), kept);
   if (hashSharedFile(plan.absolute, PaletteBytes).revision != planned)
     throw Error("io_error", "The replaced palette does not hold the plan.",
                 {{"stage", "verify"}, {"recovery_path", relative}});
