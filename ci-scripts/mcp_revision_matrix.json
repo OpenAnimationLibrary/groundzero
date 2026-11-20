@@ -8559,6 +8559,135 @@
    ],
    "success": null,
    "unexercised": "the success path needs a worker started with a granted output root, which the matrix worker is not; mcp_delivery_cases.py publishes"
+  },
+  "vector.role.set": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "fixture": "vec",
+   "changes": "art roles (radius and stacking) of strokes",
+   "reads": [
+    {
+     "tool": "vector.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "action": "to_colour_art",
+     "stroke_indices": [
+      0
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "action": "move_to_overlay",
+      "stroke_indices": [
+       0
+      ]
+     },
+     "code": "unsupported_target"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "The contract says to_colour_art on Colour Art is an exact no-op; the README says exact no-ops preserve the revision."
+   }
+  },
+  "vector.strokes.copy": {
+   "group": "drawing",
+   "kind": "document",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "bumps": "document revision",
+   "fixture": "vec",
+   "changes": "strokes added to a drawing",
+   "reads": [
+    {
+     "tool": "vector.structure",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "sharing": "all_exposures",
+     "source": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "first_index": 0,
+      "count": 1
+     },
+     "destination": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "position": "top"
+     },
+     "offset": {
+      "x": 20,
+      "y": 0
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "sharing": "all_exposures",
+      "source": {
+       "level_id": "$vlevel",
+       "drawing_id": {
+        "number": 1,
+        "suffix": ""
+       },
+       "first_index": 0,
+       "count": 2
+      },
+      "destination": {
+       "level_id": "$vlevel",
+       "drawing_id": {
+        "number": 1,
+        "suffix": ""
+       },
+       "position": "top"
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "Every accepted copy adds strokes; a copy of nothing is refused by the schema (count >= 1)."
   }
  },
  "known_violations": []

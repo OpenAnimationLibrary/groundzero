@@ -6,6 +6,7 @@
 #include "automation_hook.h"
 #include "automation_level_lifecycle.h"
 #include "automation_vector_opacity.h"
+#include "automation_vector_roles.h"
 
 #include "trasterimage.h"
 #include "ttoonzimage.h"
@@ -254,6 +255,7 @@ QJsonArray drawingOperations() {
 // vector.role.set, vector.strokes.copy) and its handlers in executeDrawing.
 QJsonArray vectorToolsetOperations() {
   QJsonArray tools;
+  vectorRolesCatalog(tools);
   return tools;
 }
 
@@ -272,6 +274,7 @@ QJsonValue executeDrawing(Context& context, const QString& method,
     addVectorTransformHandlers(result);
     addVectorSelectionHandlers(result);
     addVectorGroupHandlers(result);
+    addVectorRolesHandlers(result);
     addPaletteHandlers(result);
     addRasterHandlers(result);
     return result;

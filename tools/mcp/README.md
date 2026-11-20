@@ -734,6 +734,29 @@ inside another group, and edits that would change painted boundaries. A move's
 Exact no-ops preserve the revision. These detached tools do not change editor
 selection or create native undo entries.
 
+The `vector` toolset adds `vector.role.set` and `vector.strokes.copy`. Art roles are
+derived, never stored: Colour Art is a stroke with radius 0 everywhere (renders skip
+it, fills keep its regions), and Line Art below the first or above the last Colour Art
+stroke is Underlay or Overlay once Line Art lies between two Colour Art strokes.
+`vector.role.set` makes `stroke_indices` or a `selection_id` Colour Art, makes Colour
+Art Line Art with a `width` (`uniform_radius`, or `profile` radii by normalized arc
+position, never below 0.05), moves complete flat groups or ungrouped Line Art below
+the first or above the last Colour Art stroke, or adds the editor's Colour Art copies
+of every Line Art stroke below everything. Its plan follows the rules of `vector.edit`:
+the targets' own role and visibility are requested; other strokes' shifted roles,
+region changes and new coverage need the plan accepted. The native copies remove the
+regions their originals bound, so copying painted art needs `painted_region_lost`
+accepted. Viewer-only role hiding is editor view state; no tool offers it.
+`vector.strokes.copy` copies complete flat groups or ungrouped strokes, with their
+groups, outline, width, opacity and paint, to the top, the bottom or a root boundary
+of the same or another vector drawing, optionally offset; from another level every
+used style must map to an existing destination style (`style_map` or the same id),
+and the palette never changes. `vector.transform` also takes a `pivot`, `space:
+stage` with a `stage_reference` (the matrix acts on the stage around that exposure's
+placement, `other_exposure_placements_differ` counts exposures placed elsewhere), a
+stroke subset (whose region changes need the plan accepted), and `sharing:
+duplicate_for_cells`, which transforms a new drawing that the listed cells then show.
+
 `text.fonts` lists installed font families and styles on the worker host.
 `vector.text.create` creates one new drawing of editable native vector outlines,
 using the application's plain-text layout and converter. Supply an exact installed
@@ -2086,6 +2109,8 @@ the adapter and the live editor bridge add the rest.
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`
+- `vector` toolset (2):
+  `vector.role.set`, `vector.strokes.copy`
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:

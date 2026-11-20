@@ -222,6 +222,7 @@ set(HEADERS
     automation_drawing_digest.h
     automation_drawing_inspection.h
     automation_vector_groups.h
+    automation_vector_roles.h
     automation_vector_opacity.h
     automation_vector_regions.h
     automation_dispatch.h
@@ -359,6 +360,7 @@ set(SOURCES
     automation_vector_edit.cpp
     automation_vector_fill.cpp
     automation_vector_groups.cpp
+    automation_vector_roles.cpp
     automation_vector_opacity.cpp
     automation_vector_regions.cpp
     automation_vector_selection.cpp

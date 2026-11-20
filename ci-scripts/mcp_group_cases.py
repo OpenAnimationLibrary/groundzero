@@ -6,6 +6,7 @@ import base64
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
+import mcp_vector_roles_cases as roles
 from mcp_case import acceptance_case
 from mcp_png import Pixel, decode_png
 
@@ -443,4 +444,219 @@ def _raster_rejection(case: NativeAcceptance, document: str, target: dict[str, A
         "vector.group.create",
         {**raster, "first_index": 0, "count": 1},
         code="unsupported_type",
+    )
+
+
+# ---- Flat group copy and transform options (w5-vector slice VR) -------------
+
+
+def _copy_source(case: NativeAcceptance) -> tuple[str, dict[str, Any], dict[str, Any], int]:
+    """A painted square grouped with a segment below it, beside an ungrouped segment."""
+    document = case.create("Group copy")
+    source = roles.target_of(roles.drawing(case, document, "Art"))
+    ink = roles.style(case, document, source["level_id"], roles.INK)
+    paint = roles.style(case, document, source["level_id"], roles.FILL)
+    roles.add(
+        case,
+        document,
+        source,
+        [
+            roles.square(2.5, 0.5, ink, (-4, 3)),
+            roles.segment((-6, -2), (-2, -2), ink),
+            roles.segment((3, 6), (6, 6), ink),
+        ],
+    )
+    roles.fill(case, document, source, (-4, 3), paint)
+    case.mutate(
+        "vector.group.create", document, **source, sharing="all_exposures", first_index=0, count=2
+    )
+    return document, source, {"ink": ink, "paint": paint}, paint
+
+
+def _copy(source: dict, first: int, count: int, destination: dict, **extra: Any) -> dict[str, Any]:
+    return {
+        "sharing": "all_exposures",
+        "source": {**source, "first_index": first, "count": count},
+        "destination": destination,
+        **extra,
+    }
+
+
+def _refuse_copy(
+    case: NativeAcceptance, document: str, params: dict, code: str, reason: str
+) -> dict[str, Any]:
+    destination = {key: params["destination"][key] for key in ("level_id", "drawing_id")}
+    before = roles.digest(case, document, destination)
+    error = case.failure("vector.strokes.copy", case.write_params(document, params))
+    case.assertEqual((error["code"], error["details"].get("reason")), (code, reason), error)
+    case.assertEqual(roles.digest(case, document, destination), before)
+    return error
+
+
+@acceptance_case
+def flat_group_copy_keeps_membership_and_paint(case: NativeAcceptance) -> None:
+    """Copy a painted flat group within a level and to another level (DRW-06 #1, flat part).
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document, source, styles, paint = _copy_source(case)
+    other = roles.target_of(roles.drawing(case, document, "Other"))
+    top = {**other, "position": "top"}
+    _refuse_copy(case, document, _copy(source, 0, 1, top), "unsupported_grouping", "partial_group")
+    # The new level's palette has no styles of these ids yet.
+    error = _refuse_copy(
+        case, document, _copy(source, 0, 2, top), "unsupported_style", "missing_in_destination"
+    )
+    case.assertEqual(
+        sorted(error["details"]["missing_in_destination"]), sorted({styles["ink"], paint})
+    )
+    other_ink = roles.style(case, document, other["level_id"], roles.INK)
+    other_paint = roles.style(
+        case, document, other["level_id"], {"r": 40, "g": 190, "b": 80, "a": 255}
+    )
+    mapping = [{"from": styles["ink"], "to": other_ink}, {"from": paint, "to": other_paint}]
+    params = _copy(source, 0, 2, top, offset={"x": 8, "y": -6}, style_map=mapping)
+    copied = roles.planned(case, "vector.strokes.copy", document, params, [])
+    case.assertEqual((copied["copied_first_index"], copied["copied_count"]), (0, 2))
+    case.assertEqual(copied["groups"], [{"first_index": 0, "count": 2}])
+    case.assertEqual(copied["regions_copied"], 1)
+    case.assertEqual(copied["styles_used"], sorted(mapping, key=lambda row: row["from"]))
+    structure = _structure(case, document, other)
+    case.assertEqual(_spans(case, structure["groups"]), [_group(0, 2)])
+    # Within the level: a second drawing with an ungrouped stroke takes the group at the bottom.
+    second = {**source, "drawing_id": {"number": 2, "suffix": ""}}
+    case.mutate("drawing.create", document, **second, format="vector")
+    roles.add(case, document, second, [roles.segment((-6, -6), (6, -6), styles["ink"])])
+    same = _copy(source, 0, 2, {**second, "position": "before_index", "before_index": 0})
+    _refuse_copy(case, document, {**same, "style_map": mapping[:1]}, "invalid_params", "style_map")
+    within = roles.planned(case, "vector.strokes.copy", document, same, [])
+    case.assertEqual(within["groups"], [{"first_index": 0, "count": 2}])
+    inside = _copy(source, 2, 1, {**second, "position": "before_index", "before_index": 1})
+    _refuse_copy(case, document, inside, "unsupported_grouping", "split_destination")
+    case.assertEqual(
+        case.success("vector.structure", {"document_id": document, **source})["stroke_count"], 3
+    )
+    roles.verify_saved(
+        case,
+        document,
+        [source, second, other],
+        "group-copy",
+        {(7, 9): tuple(roles.FILL.values()), (25, 22): (40, 190, 80, 255)},
+    )
+
+
+def _peg_column(case: NativeAcceptance, document: str, column_object: str) -> None:
+    """Parent a column to a pegbar turned 90 degrees."""
+    peg = case.mutate("object.create", document, name="Turn", kind="pegbar")["object_id"]
+    case.mutate(
+        "object.parent",
+        document,
+        object_id=column_object,
+        parent_id=peg,
+        placement_policy="preserve_local",
+    )
+    keys = [{"frame": 0, "value": 90, "interpolation": "linear"}]
+    case.mutate(
+        "animation.set_keys", document, object_id=peg, channel="rotation", unit="degree", keys=keys
+    )
+
+
+def _transform(target: dict, matrix: dict[str, float], **extra: Any) -> dict[str, Any]:
+    identity = {"a11": 1, "a12": 0, "a13": 0, "a21": 0, "a22": 1, "a23": 0}
+    return {
+        **target,
+        "coordinate_space": "drawing_native",
+        "sharing": "all_exposures",
+        "thickness_mode": "preserve",
+        "matrix": {**identity, **matrix},
+        **extra,
+    }
+
+
+def _first_point(case: NativeAcceptance, document: str, target: dict, index: int) -> dict:
+    return _geometry(case, document, target)[index]["points"][0]
+
+
+def _sides(ink: int) -> list[dict[str, Any]]:
+    corners = ((-2, -2), (2, -2), (2, 2), (-2, 2), (-2, -2))
+    return [roles.segment(start, end, ink, 0.5) for start, end in pairwise(corners)]
+
+
+@acceptance_case
+def transform_options(case: NativeAcceptance) -> None:
+    """Pivot, subset with plan, stage space under a pegbar and duplicate_for_cells (DRW-06 #2).
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document = case.create("Transform options")
+    drawn = roles.drawing(case, document, "Moved")
+    target = roles.target_of(drawn)
+    ink = roles.style(case, document, target["level_id"], roles.INK)
+    paint = roles.style(case, document, target["level_id"], roles.FILL)
+    roles.add(case, document, target, _sides(ink))
+    roles.fill(case, document, target, (0, 0), paint)
+    turned = case.mutate(
+        "vector.transform",
+        document,
+        **_transform(target, {"a11": -1, "a22": -1}, pivot={"x": 1, "y": 0}),
+    )
+    case.assertEqual(turned["image_matrix"]["a13"], 2)
+    case.assertEqual(_first_point(case, document, target, 0)["x"], 4)
+    # Moving one side away opens the painted square: the subset's plan names the loss.
+    side = _transform(target, {"a23": 3}, stroke_indices=[0])
+    moved = roles.planned(case, "vector.transform", document, side, ["painted_region_lost"])
+    case.assertEqual(moved["plan"]["regions"]["painted_lost"], 1)
+    back = _transform(target, {"a23": -3}, stroke_indices=[0])
+    roles.planned(case, "vector.transform", document, back, [])
+    roles.fill(case, document, target, (2, 0), paint)
+    _peg_column(case, document, drawn["object_id"])
+    plain = case.mutate("column.create", document, name="Unturned")
+    case.mutate(
+        "column.expose", document, **target, column_id=plain["column_id"], start_frame=1, length=1
+    )
+    staged = case.mutate(
+        "vector.transform",
+        document,
+        **_transform(
+            target,
+            {"a13": 1},
+            space="stage",
+            stage_reference={"column_id": drawn["column_id"], "frame": 0},
+        ),
+    )
+    case.assertAlmostEqual(staged["image_matrix"]["a23"], -1, places=9)
+    case.assertAlmostEqual(staged["image_matrix"]["a13"], 0, places=9)
+    case.assertEqual(staged["other_exposure_placements_differ"], 1)
+    cells = [{"column_id": plain["column_id"], "start_frame": 1, "length": 1}]
+    duplicate = _transform(target, {"a13": -1}, sharing="duplicate_for_cells", cells=cells)
+    duplicate["destination_drawing_id"] = {"number": 2, "suffix": ""}
+    wrong = {**duplicate, "cells": [{**cells[0], "start_frame": 0}]}
+    error = case.failure("vector.transform", case.write_params(document, wrong))
+    case.assertEqual(
+        (error["code"], error["details"]["reason"]), ("invalid_params", "cells_not_source")
+    )
+    copied = case.mutate("vector.transform", document, **duplicate)
+    case.assertEqual(
+        (copied["cells_replaced"], copied["duplicated_drawing_id"]),
+        (1, duplicate["destination_drawing_id"]),
+    )
+    shown = case.success(
+        "column.cells",
+        {"document_id": document, "column_id": plain["column_id"], "start_frame": 1, "length": 1},
+    )["cells"][0]
+    case.assertEqual(shown["drawing_id"], duplicate["destination_drawing_id"])
+    second = {**target, "drawing_id": duplicate["destination_drawing_id"]}
+    case.assertEqual(
+        _first_point(case, document, second, 0)["x"],
+        _first_point(case, document, target, 0)["x"] - 1,
+    )
+    # Frame 0 shows the turned column: drawing (2, -1) moves to stage (1, 2), pixel (18, 11).
+    roles.verify_saved(
+        case,
+        document,
+        [target, second],
+        "transform-options",
+        {(18, 11): tuple(roles.FILL.values())},
     )

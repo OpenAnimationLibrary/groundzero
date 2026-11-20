@@ -1201,16 +1201,19 @@
       "vector.transform",
       "vector.fill",
       "vector.opacity.set",
-      "vector.opacity.profile.set"
+      "vector.opacity.profile.set",
+      "vector.role.set"
      ]
     },
     "duplicate": {
-     "disposition": "unsupported",
-     "reason": "no tool copies strokes between drawings"
+     "tools": [
+      "vector.strokes.copy"
+     ]
     },
     "reorder": {
      "tools": [
-      "vector.order.move"
+      "vector.order.move",
+      "vector.role.set"
      ]
     },
     "remove": {
@@ -1251,8 +1254,9 @@
      "reason": "a group is ungrouped and grouped again"
     },
     "duplicate": {
-     "disposition": "unsupported",
-     "reason": "no tool copies a group"
+     "tools": [
+      "vector.strokes.copy"
+     ]
     },
     "reorder": {
      "tools": [
