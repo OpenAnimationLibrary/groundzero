@@ -3943,9 +3943,9 @@
  {
   "id": "studio-lifecycle-keeps-recovery",
   "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
-  "find": "  if (!hardLink(plan.absolute, kept) && !QFile::copy(plan.absolute, kept))",
-  "replace": "  if (false)",
-  "why": "A replace keeps the previous bytes in recovery.",
+  "find": "      replaceApproved(staged, plan.absolute, kept, plan.expected);",
+  "replace": "      replaceApproved(staged, plan.absolute, kept, \"sha256:\" + QString(64, '0'));",
+  "why": "A replace commits only over the planned revision of the target (N-F1).",
   "native": true,
   "tests": [
    {
