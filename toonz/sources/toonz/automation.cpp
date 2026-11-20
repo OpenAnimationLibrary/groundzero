@@ -86,6 +86,7 @@
 #include "automation_text.h"
 #include "automation_vector_opacity.h"
 #include "automation_vector_regions.h"
+#include "automation_vector_geometry.h"
 #include "automation_drawing_digest.h"
 #include "tests/automation_animation_test.h"
 #include "tests/automation_png_alpha_test.h"
@@ -840,6 +841,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationDrawingDigestTests(context); }},
       {"AutomationVectorRegionsTests",
        [&context] { runAutomationVectorRegionsTests(context); }},
+      {"AutomationVectorGeometryTests",
+       [&context] { runAutomationVectorGeometryTests(context); }},
       {"AutomationAnimationTests", [] { runAutomationAnimationTests(); }},
       {"AutomationPathTests", [&context] { runAutomationPathTests(context); }},
       {"AutomationAudioTests",
