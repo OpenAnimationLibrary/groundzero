@@ -409,6 +409,21 @@
    "toolset": "brushes",
    "writes": true
   },
+  "brush.preset.create": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": true
+  },
+  "brush.preset.delete": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": true
+  },
+  "brush.preset.import": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": true
+  },
   "brush.preset.inspect": {
    "origin": "worker",
    "toolset": "brush-presets",
@@ -418,6 +433,11 @@
    "origin": "worker",
    "toolset": "brush-presets",
    "writes": false
+  },
+  "brush.preset.update": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": true
   },
   "brush.resource.inspect": {
    "origin": "worker",
@@ -3002,9 +3022,25 @@
    "requires": "a granted brush_presets shared root"
   },
   {
+   "id": "brush.preset_writes",
+   "domain": "Vector drawing",
+   "outcome": "Create, update, delete and import brush presets in a writable brush_presets root, written by the editor's own serializer with revision pins and recovery copies.",
+   "classification": "optional",
+   "tools": [
+    "brush.preset.create",
+    "brush.preset.delete",
+    "brush.preset.import",
+    "brush.preset.update"
+   ],
+   "requires": "a brush_presets shared root granted with --shared-write",
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "brush.presets_and_resources",
    "domain": "Vector drawing",
-   "outcome": "Create, update, delete, import and apply brush presets and import brush resources in a granted shared root.",
+   "outcome": "Apply brush presets to palette styles and import brush resources and ABR tips into a granted shared root.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {

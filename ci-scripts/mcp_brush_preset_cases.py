@@ -8,11 +8,13 @@ Nothing in the root changes.
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_studio_palette_cases import call, refuse, shared_worker, tree_digest
+from mcp_worker import Worker
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -206,3 +208,103 @@ def brush_resources_list_and_inspect_with_their_presets(case: NativeAcceptance) 
         "invalid_path",
     )
     case.assertEqual(tree_digest(library), before)
+
+
+def _write(
+    case: NativeAcceptance, worker: Worker, method: str, params: dict[str, Any]
+) -> dict[str, Any]:
+    case.operations += 1
+    return call(case, worker, method, {**params, "operation_id": f"preset-{case.operations}"})
+
+
+def _refused(
+    case: NativeAcceptance, worker: Worker, method: str, params: dict[str, Any], code: str
+) -> dict[str, Any]:
+    case.operations += 1
+    return refuse(
+        case, worker, method, {**params, "operation_id": f"preset-{case.operations}"}, code
+    )
+
+
+def _digest(worker_result: dict[str, Any], name: str) -> str:
+    return next(row["record_digest"] for row in worker_result["presets"] if row["name"] == name)
+
+
+@acceptance_case
+def brush_preset_writes_pin_revisions_and_keep_recovery(case: NativeAcceptance) -> None:
+    """Create, update, delete and import presets with revision pins and recovery copies.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    root = preset_root(case, ("brush_vector.txt",))
+    worker = shared_worker(case, {"brush_presets": root}, ("brush_presets",))
+    listed = call(case, worker, "brush.preset.list", {"root": "brush_presets", "engine": "vector"})
+    revision = listed["files"][0]["file_revision"]
+    base = {"root": "brush_presets", "engine": "vector", "normalize": True}
+    parameters = {"size": {"min": 1, "max": 4}, "accuracy": 50}
+    created = _write(
+        case,
+        worker,
+        "brush.preset.create",
+        {**base, "expected_file_revision": revision, "name": "Agent pen", "parameters": parameters},
+    )
+    case.assertEqual(created["file_revision_before"], revision)
+    recovery = root / created["recovery_path"]
+    case.assertEqual("sha256:" + hashlib.sha256(recovery.read_bytes()).hexdigest(), revision)
+    current = "sha256:" + hashlib.sha256((root / "brush_vector.txt").read_bytes()).hexdigest()
+    case.assertEqual(created["file_revision"], current)
+    inspected = call(
+        case,
+        worker,
+        "brush.preset.inspect",
+        {"root": "brush_presets", "engine": "vector", "name": "Agent pen"},
+    )
+    case.assertEqual(inspected["parameters"]["size"], {"min": 1, "max": 4})
+    again = {**base, "expected_file_revision": current, "name": "Agent pen"}
+    _refused(case, worker, "brush.preset.create", again, "name_conflict")
+    stale = {**base, "expected_file_revision": revision, "name": "Other pen"}
+    _refused(case, worker, "brush.preset.create", stale, "revision_conflict")
+    digest = _digest(created, "Agent pen")
+    wrong = {**base, "expected_file_revision": current, "name": "Agent pen"}
+    _refused(
+        case,
+        worker,
+        "brush.preset.update",
+        {**wrong, "record_digest": "sha256:" + "0" * 64},
+        "stale_target",
+    )
+    renamed = _write(
+        case,
+        worker,
+        "brush.preset.update",
+        {**wrong, "record_digest": digest, "rename": "Agent pen 2"},
+    )
+    case.assertIn("Agent pen 2", [row["name"] for row in renamed["presets"]])
+    deleted = _write(
+        case,
+        worker,
+        "brush.preset.delete",
+        {
+            **base,
+            "expected_file_revision": renamed["file_revision"],
+            "name": "Agent pen 2",
+            "record_digest": _digest(renamed, "Agent pen 2"),
+        },
+    )
+    case.assertNotIn("Agent pen 2", [row["name"] for row in deleted["presets"]])
+    source = case.inputs / "imported_presets.txt"
+    source.write_text(FILES["brush_vector.txt"].replace("Editor plain", "Imported plain"))
+    imported = _write(
+        case,
+        worker,
+        "brush.preset.import",
+        {**base, "expected_file_revision": deleted["file_revision"], "path": str(source)},
+    )
+    case.assertIn("Imported plain", [row["name"] for row in imported["presets"]])
+    raster = {"root": "brush_presets", "engine": "toonz_raster", "expected_file_revision": "absent"}
+    fresh = _write(case, worker, "brush.preset.create", {**raster, "name": "New raster"})
+    case.assertIsNone(fresh["recovery_path"])
+    case.assertTrue((root / "brush_toonzraster.txt").is_file())
+    reader = shared_worker(case, {"brush_presets": root})
+    _refused(case, reader, "brush.preset.create", {**raster, "name": "Blocked"}, "root_unavailable")

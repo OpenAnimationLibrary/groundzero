@@ -9217,6 +9217,119 @@
    ],
    "success": null,
    "unexercised": "the success path needs a worker started with a granted output root, which the matrix worker is not; mcp_delivery_cases.py publishes"
+  },
+  "brush.preset.create": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "shared file",
+   "changes": "a preset file in the brush_presets shared root",
+   "bumps": "none; a preset file is shared, not document content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "root": "brush_presets",
+      "engine": "vector",
+      "expected_file_revision": "absent",
+      "name": "Matrix pen"
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "unexercised": "the success path needs a writable brush_presets shared root, which mcp_brush_preset_cases.py grants and drives"
+  },
+  "brush.preset.update": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "shared file",
+   "changes": "a preset file in the brush_presets shared root",
+   "bumps": "none; a preset file is shared, not document content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "root": "brush_presets",
+      "engine": "vector",
+      "expected_file_revision": "absent",
+      "name": "Matrix pen",
+      "record_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "unexercised": "the success path needs a writable brush_presets shared root, which mcp_brush_preset_cases.py grants and drives"
+  },
+  "brush.preset.delete": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "shared file",
+   "changes": "a preset file in the brush_presets shared root",
+   "bumps": "none; a preset file is shared, not document content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "root": "brush_presets",
+      "engine": "vector",
+      "expected_file_revision": "absent",
+      "name": "Matrix pen",
+      "record_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "unexercised": "the success path needs a writable brush_presets shared root, which mcp_brush_preset_cases.py grants and drives"
+  },
+  "brush.preset.import": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "shared file",
+   "changes": "a preset file in the brush_presets shared root",
+   "bumps": "none; a preset file is shared, not document content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "root": "brush_presets",
+      "engine": "vector",
+      "expected_file_revision": "absent",
+      "path": "${inputs}/presets.txt"
+     },
+     "code": [
+      "root_unavailable",
+      "asset_unavailable"
+     ]
+    }
+   ],
+   "unexercised": "the success path needs a writable brush_presets shared root, which mcp_brush_preset_cases.py grants and drives"
   }
  },
  "known_violations": []

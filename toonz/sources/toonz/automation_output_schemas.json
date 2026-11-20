@@ -9311,6 +9311,327 @@
     ],
     "type": "object"
   },
+  "brush.preset.create": {
+    "additionalProperties": false,
+    "properties": {
+      "engine": {
+        "enum": [
+          "vector",
+          "toonz_raster",
+          "fullcolor"
+        ],
+        "type": "string"
+      },
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "file_revision_before": {
+        "oneOf": [
+          {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "normalized": {
+        "type": "boolean"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+      },
+      "presets": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 1024,
+              "minLength": 0,
+              "type": "string"
+            },
+            "record_digest": {
+              "maxLength": 71,
+              "minLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "record_digest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "recovery_path": {
+        "oneOf": [
+          {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "root": {
+        "enum": [
+          "brush_presets"
+        ],
+        "type": "string"
+      },
+      "warning": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "normalized",
+      "operation_id",
+      "path",
+      "presets",
+      "recovery_path",
+      "root",
+      "warning"
+    ],
+    "type": "object"
+  },
+  "brush.preset.delete": {
+    "additionalProperties": false,
+    "properties": {
+      "engine": {
+        "enum": [
+          "vector",
+          "toonz_raster",
+          "fullcolor"
+        ],
+        "type": "string"
+      },
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "file_revision_before": {
+        "oneOf": [
+          {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "normalized": {
+        "type": "boolean"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+      },
+      "presets": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 1024,
+              "minLength": 0,
+              "type": "string"
+            },
+            "record_digest": {
+              "maxLength": 71,
+              "minLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "record_digest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "recovery_path": {
+        "oneOf": [
+          {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "root": {
+        "enum": [
+          "brush_presets"
+        ],
+        "type": "string"
+      },
+      "warning": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "normalized",
+      "operation_id",
+      "path",
+      "presets",
+      "recovery_path",
+      "root",
+      "warning"
+    ],
+    "type": "object"
+  },
+  "brush.preset.import": {
+    "additionalProperties": false,
+    "properties": {
+      "engine": {
+        "enum": [
+          "vector",
+          "toonz_raster",
+          "fullcolor"
+        ],
+        "type": "string"
+      },
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "file_revision_before": {
+        "oneOf": [
+          {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "normalized": {
+        "type": "boolean"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+      },
+      "presets": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 1024,
+              "minLength": 0,
+              "type": "string"
+            },
+            "record_digest": {
+              "maxLength": 71,
+              "minLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "record_digest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "recovery_path": {
+        "oneOf": [
+          {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "root": {
+        "enum": [
+          "brush_presets"
+        ],
+        "type": "string"
+      },
+      "warning": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "normalized",
+      "operation_id",
+      "path",
+      "presets",
+      "recovery_path",
+      "root",
+      "warning"
+    ],
+    "type": "object"
+  },
   "brush.preset.inspect": {
     "additionalProperties": false,
     "properties": {
@@ -9602,6 +9923,113 @@
       "next_offset",
       "presets",
       "root"
+    ],
+    "type": "object"
+  },
+  "brush.preset.update": {
+    "additionalProperties": false,
+    "properties": {
+      "engine": {
+        "enum": [
+          "vector",
+          "toonz_raster",
+          "fullcolor"
+        ],
+        "type": "string"
+      },
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "file_revision_before": {
+        "oneOf": [
+          {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "normalized": {
+        "type": "boolean"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+      },
+      "presets": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 1024,
+              "minLength": 0,
+              "type": "string"
+            },
+            "record_digest": {
+              "maxLength": 71,
+              "minLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "record_digest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "recovery_path": {
+        "oneOf": [
+          {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "root": {
+        "enum": [
+          "brush_presets"
+        ],
+        "type": "string"
+      },
+      "warning": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "normalized",
+      "operation_id",
+      "path",
+      "presets",
+      "recovery_path",
+      "root",
+      "warning"
     ],
     "type": "object"
   },

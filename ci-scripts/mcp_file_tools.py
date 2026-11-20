@@ -6,6 +6,7 @@ an entry in PATH_TOOLS, and every entry must name a tool that still exists.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 from collections.abc import Callable
@@ -14,10 +15,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_audio_model import tone, wav_file
+from mcp_brush_preset_cases import FILES as PRESET_FILES
 from mcp_library_cases import _package_scene
 from mcp_lipsync_cases import Cue, tsv_file
 from mcp_png import write_fixture
 from mcp_scene_access_cases import project_xml
+from mcp_studio_palette_cases import shared_worker
 from mcp_vector_opacity_cases import _fixture as _vector_fixture
 
 if TYPE_CHECKING:
@@ -63,6 +66,36 @@ def invoke(
     if document is not None and isinstance(result, dict) and "revision" in result:
         case.revisions[document] = result["revision"]
     return response
+
+
+def _preset_root(case: NativeAcceptance) -> State:
+    """A writable brush_presets root and a worker that may write it."""
+    root = case.directory / f"file-presets-{case.operations}"
+    root.mkdir()
+    worker = shared_worker(case, {"brush_presets": root}, ("brush_presets",))
+    return {"worker": worker, "root": root}
+
+
+def _preset_import(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+    root: Path = state["root"]
+    target = root / "brush_vector.txt"
+    revision = "absent"
+    if target.exists():
+        revision = "sha256:" + hashlib.sha256(target.read_bytes()).hexdigest()
+    case.operations += 1
+    params = {
+        "operation_id": f"file-preset-{case.operations}",
+        "root": "brush_presets",
+        "engine": "vector",
+        "expected_file_revision": revision,
+        "path": path,
+    }
+    return state["worker"].call("brush.preset.import", params)
+
+
+def _preset_file(case: NativeAcceptance, _state: State, path: Path) -> None:
+    name = f"Placed {case.operations + 1} {path.stem}"
+    path.write_text(PRESET_FILES["brush_vector.txt"].replace("Editor plain", name))
 
 
 def _name(case: NativeAcceptance, prefix: str) -> str:
@@ -345,6 +378,16 @@ PATH_TOOLS: dict[str, PathTool] = {
             _vector,
             _svg_export,
             _file,
+        ),
+        PathTool(
+            "brush.preset.import",
+            ("path",),
+            "read",
+            ".txt",
+            INPUT_MISSING,
+            _preset_root,
+            _preset_import,
+            _preset_file,
         ),
         PathTool(
             "lipsync.import",

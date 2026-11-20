@@ -966,6 +966,20 @@ resource's `file_revision`, a summary of a MyPaint brush parsed in the helper, a
 presets that name it (`used_by`, with `used_by_complete` false when the presets root is
 missing or a preset file could not be read). Nothing in either root is written.
 
+With `--shared-write brush_presets`, `brush.preset.create` (from `parameters`, or
+`duplicate_of` a preset), `brush.preset.update` (`rename`, `parameters`),
+`brush.preset.delete` and `brush.preset.import` (from a preset file in an input root,
+every preset or the `names` given) change a preset file. Each is pinned by
+`expected_file_revision` (`absent` for a file that does not exist yet;
+`revision_conflict` otherwise), an update or delete also by the preset's
+`record_digest` (`stale_target`), and a name the file already holds is
+`name_conflict`. The edit is made by the editor's own preset manager in the parse
+helper, so the file is what the editor itself would write: a file it would not write
+back unchanged needs `normalize`. The result is read back before it replaces the file
+under the root's `.groundzero.lock`, and the replaced bytes stay in
+`.groundzero-recovery` (`recovery_path`). A running editor writes the file from its own
+memory when it next saves presets.
+
 `text.fonts` lists installed font families and styles on the worker host.
 `vector.text.create` creates one new drawing of editable native vector outlines,
 using the application's plain-text layout and converter. Supply an exact installed
@@ -2292,8 +2306,9 @@ the adapter and the live editor bridge add the rest.
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
-- `brush-presets` toolset (4):
-  `brush.preset.inspect`, `brush.preset.list`, `brush.resource.inspect`, `brush.resource.list`
+- `brush-presets` toolset (8):
+  `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`, `brush.preset.inspect`,
+  `brush.preset.list`, `brush.preset.update`, `brush.resource.inspect`, `brush.resource.list`
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`

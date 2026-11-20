@@ -21,6 +21,11 @@ QJsonValue executeBrushPreset(Context& context, const QString& method,
 /// damaged record and whether the editor writes the file back byte for byte.
 QJsonObject brushPresetSummary(Context& context, const QString& engine);
 
+/// The parse helper's side of a preset file edit (create, update, delete,
+/// import): the edit and the file's bytes in <workspace>/input.txt; the
+/// edited file as the editor's manager writes it.
+QJsonObject brushPresetEdit(Context& context, const QString& engine);
+
 /// brush.resource.list and brush.resource.inspect, in the same toolset.
 QJsonArray brushResourceOperations();
 QJsonValue executeBrushResource(Context& context, const QString& method,

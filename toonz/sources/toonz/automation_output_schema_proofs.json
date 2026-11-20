@@ -425,6 +425,54 @@
       "y"
     ]
   },
+  "brush.preset.create": {
+    "handler": "createPreset",
+    "read": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "name",
+      "normalized",
+      "path",
+      "presets",
+      "record_digest",
+      "recovery_path",
+      "root",
+      "warning"
+    ]
+  },
+  "brush.preset.delete": {
+    "handler": "deletePreset",
+    "read": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "name",
+      "normalized",
+      "path",
+      "presets",
+      "record_digest",
+      "recovery_path",
+      "root",
+      "warning"
+    ]
+  },
+  "brush.preset.import": {
+    "handler": "importPresets",
+    "read": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "name",
+      "normalized",
+      "path",
+      "presets",
+      "record_digest",
+      "recovery_path",
+      "root",
+      "warning"
+    ]
+  },
   "brush.preset.inspect": {
     "handler": "inspectPreset",
     "read": [
@@ -464,6 +512,22 @@
       "presets",
       "record_digest",
       "root"
+    ]
+  },
+  "brush.preset.update": {
+    "handler": "updatePreset",
+    "read": [
+      "engine",
+      "file_revision",
+      "file_revision_before",
+      "name",
+      "normalized",
+      "path",
+      "presets",
+      "record_digest",
+      "recovery_path",
+      "root",
+      "warning"
     ]
   },
   "brush.resource.inspect": {

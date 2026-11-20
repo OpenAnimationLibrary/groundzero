@@ -1,5 +1,6 @@
 #include "automation_brush_preset.h"
 #include "automation_drawing_common.h"
+#include "automation_files.h"
 #include "automation_shared.h"
 #include "automation_shared_parse.h"
 
@@ -11,6 +12,7 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
+#include <QUuid>
 
 #include <map>
 
@@ -313,8 +315,468 @@ QJsonObject inspectPreset(Context& context, const QJsonObject& params) {
   return record;
 }
 
+//-----------------------------------------------------------------------------
+// Preset file writes (P2): revision pin, lossless rule, an edit made by the
+// editor's own serializer in the helper, a re-parse, then an in-place
+// replace with a recovery copy under the root's lock.
+
+void requireWritable(const Context& context) {
+  const auto grant = context.sharedRoots.constFind("brush_presets");
+  if (grant == context.sharedRoots.constEnd() || !grant->writable)
+    refuse("root_unavailable",
+           "Preset writes need --shared-write brush_presets.",
+           {{"reason", "not_writable"}});
+}
+
+void requireFileRevision(const QJsonObject& params, const PresetFile& file) {
+  const QString expected = requiredString(params, "expected_file_revision");
+  const QString current  = file.revision.isEmpty() ? "absent" : file.revision;
+  if (expected != current)
+    refuse("revision_conflict", "The preset file changed; list it again.",
+           {{"file_revision", current}});
+}
+
+void requireLossless(const QJsonObject& params, const PresetFile& file) {
+  if (file.parse == "failed")
+    refuse("unsupported_preset", "The preset file cannot be read.",
+           {{"cause", file.cause}});
+  if (file.parse == "normalizable" && !params.value("normalize").toBool())
+    refuse("unsupported_preset",
+           "The editor would not write this file back as it is; pass "
+           "normalize to let it.",
+           {{"cause", "not_lossless"}});
+}
+
+// The record an update or delete names, pinned by its digest.
+void requireRecord(const QJsonObject& params, const PresetFile& file) {
+  const QString name   = requiredString(params, "name");
+  const int occurrence = integerParam(params, "occurrence", 1, kMaxPresets, 1);
+  int seen             = 0;
+  for (const QJsonValue& value : file.records) {
+    const QJsonObject record = value.toObject();
+    if (record.value("name").toString() != name || ++seen != occurrence)
+      continue;
+    if (record.value("record_digest") != params.value("record_digest"))
+      refuse("stale_target", "The preset changed; inspect it again.",
+             {{"record_digest", record.value("record_digest")}});
+    return;
+  }
+  refuse("not_found", "No preset has this name and occurrence.");
+}
+
+bool holdsName(const PresetFile& file, const QString& name) {
+  for (const QJsonValue& value : file.records)
+    if (value.toObject().value("name").toString() == name) return true;
+  return false;
+}
+
+QByteArray editedBytes(Context& context, const PresetFile& file,
+                       const QByteArray& current, QJsonObject op,
+                       const QByteArray& source = QByteArray()) {
+  op.insert("current_bytes", current.size());
+  const QByteArray input   = QJsonDocument(op).toJson(QJsonDocument::Compact) +
+                             "\n" + current + source;
+  const QJsonObject edited = parseSharedFile(
+      context, "brush_preset_edit:" + file.engine, input, "unsupported_preset");
+  return QByteArray::fromBase64(edited.value("bytes").toString().toLatin1());
+}
+
+// The root-relative recovery name of a replaced file.
+QString recoveryName(const PresetFile& file) {
+  return ".groundzero-recovery/" + QFileInfo(file.name).completeBaseName() +
+         "-" + file.revision.mid(7, 16) + ".txt";
+}
+
+QString commitPreset(Context& context, const QString& root,
+                     const PresetFile& file, const QByteArray& bytes) {
+  QDir directory(root);
+  QFile lock(directory.filePath(".groundzero.lock"));
+  if (!lock.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+    refuse("revision_conflict", "Another writer holds the presets root.",
+           {{"reason", "locked"}});
+  const QString staged =
+      directory.filePath(".groundzero-stage-" +
+                         QUuid::createUuid().toString(QUuid::WithoutBraces));
+  QString recovery;
+  QFile stage(staged);
+  const bool written = stage.open(QIODevice::WriteOnly | QIODevice::NewOnly) &&
+                       stage.write(bytes) == bytes.size() && stage.flush();
+  stage.close();
+  context.markMutationStarted();
+  bool done = false;
+  if (written && file.revision.isEmpty()) {
+    done = publishApproved(staged, directory.filePath(file.name)) ==
+           PublishResult::Published;
+  } else if (written) {
+    directory.mkpath(".groundzero-recovery");
+    recovery = recoveryName(file);
+    done     = replaceApproved(staged, directory.filePath(file.name),
+                               directory.filePath(recovery),
+                               file.revision) == ReplaceResult::Replaced;
+  }
+  QFile::remove(staged);
+  lock.close();
+  lock.remove();
+  if (!done)
+    refuse("io_error", "The preset file could not be replaced.",
+           {{"stage", "publish"}});
+  return recovery;
+}
+
+QJsonObject writePresets(Context& context, const QJsonObject& params,
+                         const QJsonObject& op, const QByteArray& source) {
+  requireWritable(context);
+  const QString root    = sharedRootPath(context, "brush_presets");
+  const QString engine  = requiredEngine(params);
+  const PresetFile file = readPresetFile(context, root, engine);
+  requireFileRevision(params, file);
+  if (!file.revision.isEmpty()) requireLossless(params, file);
+  const QString action = op.value("action").toString();
+  if (action == "update" || action == "delete") requireRecord(params, file);
+  const QString created = action == "create" ? op.value("name").toString()
+                                             : op.value("rename").toString();
+  QJsonArray added      = op.value("names").toArray();
+  if (!created.isEmpty()) added.append(created);
+  for (const QJsonValue& name : added)
+    if (holdsName(file, name.toString()))
+      refuse("name_conflict", "A preset of this name exists.",
+             {{"name", name}});
+  const QByteArray current =
+      file.revision.isEmpty()
+          ? QByteArray()
+          : readSharedFile(resolveSharedPath(root, {file.name}),
+                           kMaxPresetFileBytes)
+                .bytes;
+  const QByteArray bytes = editedBytes(context, file, current, op, source);
+  if (bytes.size() > kMaxPresetFileBytes)
+    refuse("resource_limit", "The preset file would pass 4 MiB.");
+  // The written file must read back as the editor wrote it.
+  const QJsonObject reread = parseSharedFile(context, "brush_preset:" + engine,
+                                             bytes, "unsupported_preset");
+  if (!reread.value("lossless").toBool())
+    refuse("native_error", "The edited preset file does not read back.");
+  const QString recovery = commitPreset(context, root, file, bytes);
+  QJsonArray presets;
+  for (const QJsonValue& value : reread.value("records").toArray())
+    presets.append(QJsonObject{
+        {"name", value.toObject().value("name")},
+        {"record_digest", value.toObject().value("record_digest")}});
+  return {{"root", "brush_presets"},
+          {"engine", engine},
+          {"path", file.name},
+          {"file_revision_before",
+           file.revision.isEmpty() ? QJsonValue() : QJsonValue(file.revision)},
+          {"file_revision", sha256Revision(bytes)},
+          {"recovery_path",
+           recovery.isEmpty() ? QJsonValue() : QJsonValue(recovery)},
+          {"normalized", file.parse == "normalizable"},
+          {"presets", presets},
+          {"warning",
+           "A running editor writes this file from its own memory when it next "
+           "saves presets; reopen its preset list first."}};
+}
+
+QJsonObject createPreset(Context& context, const QJsonObject& params) {
+  QJsonObject op{{"action", "create"},
+                 {"name", requiredString(params, "name")},
+                 {"parameters", params.value("parameters").toObject()}};
+  if (params.contains("duplicate_of"))
+    op.insert("duplicate_of", params.value("duplicate_of"));
+  return writePresets(context, params, op, {});
+}
+
+QJsonObject updatePreset(Context& context, const QJsonObject& params) {
+  QJsonObject op{{"action", "update"},
+                 {"name", requiredString(params, "name")},
+                 {"occurrence", params.value("occurrence").toInt(1)},
+                 {"parameters", params.value("parameters").toObject()}};
+  if (params.contains("rename")) op.insert("rename", params.value("rename"));
+  return writePresets(context, params, op, {});
+}
+
+QJsonObject deletePreset(Context& context, const QJsonObject& params) {
+  return writePresets(context, params,
+                      {{"action", "delete"},
+                       {"name", requiredString(params, "name")},
+                       {"occurrence", params.value("occurrence").toInt(1)}},
+                      {});
+}
+
+QJsonObject importPresets(Context& context, const QJsonObject& params) {
+  QFile source;
+  const QString path =
+      context.resolvePath(requiredString(params, "path"), false);
+  if (openApprovedFile(source, path) != OpenResult::Opened)
+    refuse("asset_unavailable", "The import source cannot be read.");
+  if (source.size() > kMaxPresetFileBytes)
+    refuse("resource_limit", "The import source passes 4 MiB.");
+  const QByteArray bytes = source.readAll();
+  const QJsonObject parsed =
+      parseSharedFile(context, "brush_preset:" + requiredEngine(params), bytes,
+                      "unsupported_preset");
+  if (parsed.value("damaged").toBool())
+    refuse("unsupported_preset", "The import source has a damaged record.",
+           {{"cause", "damaged"}});
+  const QJsonArray wanted = params.value("names").toArray();
+  QJsonArray names;
+  for (const QJsonValue& value : parsed.value("records").toArray()) {
+    const QJsonValue name = value.toObject().value("name");
+    if ((wanted.isEmpty() || wanted.contains(name)) && !names.contains(name))
+      names.append(name);
+  }
+  for (const QJsonValue& name : wanted)
+    if (!names.contains(name))
+      refuse("not_found", "The import source has no preset of this name.",
+             {{"name", name}});
+  return writePresets(context, params, {{"action", "import"}, {"names", names}},
+                      bytes);
+}
+
 QJsonObject engineSchema() {
   return choice({"vector", "toonz_raster", "fullcolor"});
+}
+
+QJsonObject strictPair() {
+  const QJsonObject number{{"type", "number"}};
+  return {{"type", "object"},
+          {"additionalProperties", false},
+          {"properties", QJsonObject{{"min", number}, {"max", number}}},
+          {"required", QJsonArray{"min", "max"}}};
+}
+
+//-----------------------------------------------------------------------------
+// The helper's side of a preset file edit (P2): fresh records, the editor's
+// own manager, its own save.
+
+void setParameters(VectorBrushData& data, const QJsonObject& parameters) {
+  const QJsonObject size = parameters.value("size").toObject();
+  if (!size.isEmpty())
+    data.m_min = size.value("min").toDouble(),
+    data.m_max = size.value("max").toDouble();
+  auto number = [&parameters](const char* key, double& field) {
+    if (parameters.contains(key)) field = parameters.value(key).toDouble();
+  };
+  auto integer = [&parameters](const char* key, int& field) {
+    if (parameters.contains(key)) field = parameters.value(key).toInt();
+  };
+  auto flag = [&parameters](const char* key, bool& field) {
+    if (parameters.contains(key)) field = parameters.value(key).toBool();
+  };
+  number("accuracy", data.m_acc);
+  number("smooth", data.m_smooth);
+  integer("draw_order", data.m_drawOrder);
+  flag("break_sharp_angles", data.m_breakAngles);
+  flag("pressure_sensitivity", data.m_pressure);
+  integer("cap", data.m_cap);
+  integer("join", data.m_join);
+  integer("miter_limit", data.m_miter);
+  integer("fluid_width", data.m_fluidWidth);
+  integer("paint_mode", data.m_paintMode);
+}
+
+void setParameters(BrushData& data, const QJsonObject& parameters) {
+  const QJsonObject size = parameters.value("size").toObject();
+  if (!size.isEmpty())
+    data.m_min = size.value("min").toDouble(),
+    data.m_max = size.value("max").toDouble();
+  const QJsonObject opacity = parameters.value("opacity").toObject();
+  if (!opacity.isEmpty())
+    data.m_opacityMin = opacity.value("min").toDouble(),
+    data.m_opacityMax = opacity.value("max").toDouble();
+  auto number = [&parameters](const char* key, double& field) {
+    if (parameters.contains(key)) field = parameters.value(key).toDouble();
+  };
+  auto flag = [&parameters](const char* key, bool& field) {
+    if (parameters.contains(key)) field = parameters.value(key).toBool();
+  };
+  number("smooth", data.m_smooth);
+  number("hardness", data.m_hardness);
+  flag("pencil", data.m_pencil);
+  flag("pressure_sensitivity", data.m_pressure);
+  if (parameters.contains("draw_order"))
+    data.m_drawOrder = parameters.value("draw_order").toInt();
+}
+
+template <class Data>
+int findRecord(const std::vector<Data>& records, const QString& name,
+               int occurrence) {
+  int seen = 0;
+  for (size_t i = 0; i < records.size(); ++i)
+    if (text(records[i].m_name) == name && ++seen == occurrence) return int(i);
+  throw Error("rejected", "The preset to edit is not in the file.");
+}
+
+// Applies one edit to the records and writes them with the editor's manager
+// (a set by name, sorted, one record per name).
+template <class Data, class Manager>
+QJsonObject editFile(const QString& folder, const QJsonObject& op,
+                     const QByteArray& current, const QByteArray& source,
+                     PresetRecords<Data> (*read)(const TFilePath&)) {
+  std::vector<Data> records;
+  const QString currentPath = folder + "/current.txt";
+  if (!current.isEmpty()) {
+    QFile file(currentPath);
+    if (!file.open(QIODevice::WriteOnly) ||
+        file.write(current) != current.size())
+      throw Error("rejected", "Cannot stage the preset file.");
+    file.close();
+    records = read(TFilePath(currentPath.toStdWString())).records;
+  }
+  const QString action = op.value("action").toString();
+  const QString name   = op.value("name").toString();
+  if (action == "create") {
+    Data data(name.toStdWString());
+    if (op.contains("duplicate_of")) {
+      const QJsonObject from = op.value("duplicate_of").toObject();
+      data        = records[findRecord(records, from.value("name").toString(),
+                                       from.value("occurrence").toInt(1))];
+      data.m_name = name.toStdWString();
+    }
+    setParameters(data, op.value("parameters").toObject());
+    records.push_back(data);
+  } else if (action == "update" || action == "delete") {
+    const int index =
+        findRecord(records, name, op.value("occurrence").toInt(1));
+    if (action == "delete")
+      records.erase(records.begin() + index);
+    else {
+      if (op.contains("rename"))
+        records[index].m_name = op.value("rename").toString().toStdWString();
+      setParameters(records[index], op.value("parameters").toObject());
+    }
+  } else if (action == "import") {
+    const QString sourcePath = folder + "/source.txt";
+    QFile file(sourcePath);
+    if (!file.open(QIODevice::WriteOnly) || file.write(source) != source.size())
+      throw Error("rejected", "Cannot stage the import source.");
+    file.close();
+    const QJsonArray names = op.value("names").toArray();
+    for (const Data& data : read(TFilePath(sourcePath.toStdWString())).records)
+      if (names.isEmpty() || names.contains(text(data.m_name)))
+        records.push_back(data);
+  } else {
+    throw Error("rejected", "Unknown preset edit.");
+  }
+  const QString out = folder + "/edited.txt";
+  QFile::remove(out);
+  Manager manager;
+  manager.load(TFilePath(out.toStdWString()));
+  for (const Data& data : records) manager.addPreset(data);
+  manager.save();
+  QFile written(out);
+  if (!written.open(QIODevice::ReadOnly))
+    throw Error("rejected", "The edited preset file was not written.");
+  const QByteArray bytes = written.readAll();
+  QJsonArray names;
+  for (const Data& data : manager.presets()) names.append(text(data.m_name));
+  return {{"bytes", QString::fromLatin1(bytes.toBase64())}, {"presets", names}};
+}
+
+}  // namespace
+
+namespace {
+
+QJsonObject writeProperties() {
+  return {{"root", choice({"brush_presets"})},
+          {"engine", engineSchema()},
+          {"expected_file_revision",
+           QJsonObject{{"type", "string"},
+                       {"minLength", 6},
+                       {"maxLength", 71},
+                       {"pattern", "^(absent|sha256:[0-9a-f]{64})$"}}},
+          {"normalize", typed("boolean")}};
+}
+
+QJsonObject nameSchema() {
+  return QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 256}};
+}
+
+QJsonObject parametersSchema() {
+  const QJsonObject number{{"type", "number"}};
+  const QJsonObject integer{{"type", "integer"}};
+  const QJsonObject flag{{"type", "boolean"}};
+  const QJsonObject pair = strictPair();
+  return {{"type", "object"},
+          {"additionalProperties", false},
+          {"properties", QJsonObject{{"size", pair},
+                                     {"opacity", pair},
+                                     {"accuracy", number},
+                                     {"smooth", number},
+                                     {"hardness", number},
+                                     {"draw_order", integer},
+                                     {"break_sharp_angles", flag},
+                                     {"pressure_sensitivity", flag},
+                                     {"pencil", flag},
+                                     {"cap", integer},
+                                     {"join", integer},
+                                     {"miter_limit", integer},
+                                     {"fluid_width", integer},
+                                     {"paint_mode", integer}}}};
+}
+
+void writeCatalog(QJsonArray& tools) {
+  const QStringList common{"root", "engine", "expected_file_revision",
+                           "operation_id"};
+  QJsonObject create = writeProperties();
+  create.insert("name", nameSchema());
+  create.insert("parameters", parametersSchema());
+  create.insert(
+      "duplicate_of",
+      QJsonObject{
+          {"type", "object"},
+          {"additionalProperties", false},
+          {"properties", QJsonObject{{"name", nameSchema()},
+                                     {"occurrence", range(1, kMaxPresets)}}},
+          {"required", QJsonArray{"name"}}});
+  tools.append(operation(
+      "brush.preset.create",
+      "Add a brush preset to a preset file of the writable brush_presets "
+      "root, from explicit parameters or a duplicate of a preset, written "
+      "by the editor's own serializer. The file is pinned by "
+      "expected_file_revision (absent for a new file); a file the editor "
+      "would not write back as it is needs normalize; an existing name is "
+      "name_conflict. The replaced file is kept in .groundzero-recovery.",
+      create, QJsonArray::fromStringList(common + QStringList{"name"}), true));
+  QJsonObject update = writeProperties();
+  update.insert("name", nameSchema());
+  update.insert("occurrence", range(1, kMaxPresets));
+  update.insert(
+      "record_digest",
+      QJsonObject{{"type", "string"}, {"minLength", 71}, {"maxLength", 71}});
+  QJsonObject remove = update;
+  update.insert("rename", nameSchema());
+  update.insert("parameters", parametersSchema());
+  tools.append(operation(
+      "brush.preset.update",
+      "Rename a brush preset or change its parameters, pinned by its "
+      "record_digest and the file's expected_file_revision; written by the "
+      "editor's serializer with a recovery copy of the replaced file.",
+      update,
+      QJsonArray::fromStringList(common + QStringList{"name", "record_digest"}),
+      true));
+  tools.append(operation(
+      "brush.preset.delete",
+      "Delete a brush preset, pinned by its record_digest and the file's "
+      "expected_file_revision; the replaced file is kept in "
+      ".groundzero-recovery.",
+      remove,
+      QJsonArray::fromStringList(common + QStringList{"name", "record_digest"}),
+      true));
+  QJsonObject import = writeProperties();
+  import.insert(
+      "path",
+      QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 4096}});
+  import.insert("names", QJsonObject{{"type", "array"},
+                                     {"items", nameSchema()},
+                                     {"minItems", 0},
+                                     {"maxItems", 256}});
+  tools.append(operation(
+      "brush.preset.import",
+      "Copy brush presets from a preset file in an input root into the "
+      "writable brush_presets root: every preset, or those named. A name the "
+      "root already holds is name_conflict; the replaced file is kept in "
+      ".groundzero-recovery.",
+      import, QJsonArray::fromStringList(common + QStringList{"path"}), true));
 }
 
 }  // namespace
@@ -360,6 +822,7 @@ QJsonArray brushPresetOperations() {
       "(found, missing, outside_root, non_ascii_lossy, unreadable). A name "
       "held by several presets needs occurrence.",
       inspect, {"root", "engine", "name"}));
+  writeCatalog(tools);
   return tools;
 }
 
@@ -367,7 +830,29 @@ QJsonValue executeBrushPreset(Context& context, const QString& method,
                               const QJsonObject& params) {
   if (method == "brush.preset.list") return listPresets(context, params);
   if (method == "brush.preset.inspect") return inspectPreset(context, params);
+  if (method == "brush.preset.create") return createPreset(context, params);
+  if (method == "brush.preset.update") return updatePreset(context, params);
+  if (method == "brush.preset.delete") return deletePreset(context, params);
+  if (method == "brush.preset.import") return importPresets(context, params);
   throw Error("method_not_found", "Unknown brush preset operation: " + method);
+}
+
+QJsonObject brushPresetEdit(Context& context, const QString& engine) {
+  QFile input(QDir(context.workspace()).filePath("input.txt"));
+  if (!input.open(QIODevice::ReadOnly))
+    throw Error("rejected", "The preset edit cannot be read.");
+  const QByteArray all     = input.readAll();
+  const int line           = all.indexOf('\n');
+  const QJsonObject op     = QJsonDocument::fromJson(all.left(line)).object();
+  const int currentSize    = op.value("current_bytes").toInt();
+  const QByteArray current = all.mid(line + 1, currentSize);
+  const QByteArray source  = all.mid(line + 1 + currentSize);
+  const QString folder     = context.workspace();
+  if (engine == "vector")
+    return editFile<VectorBrushData, VectorBrushPresetManager>(
+        folder, op, current, source, &readVectorBrushPresets);
+  return editFile<BrushData, BrushPresetManager>(folder, op, current, source,
+                                                 &readBrushPresets);
 }
 
 }  // namespace GroundzeroAutomation

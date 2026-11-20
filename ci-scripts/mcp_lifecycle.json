@@ -799,6 +799,53 @@
    }
   },
   {
+   "id": "brush_preset",
+   "name": "Brush preset",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "brush.preset.list",
+      "brush.preset.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "brush.preset.create",
+      "brush.preset.import"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "brush.preset.update"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "brush.preset.create"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "the editor keeps presets sorted by name"
+    },
+    "remove": {
+     "tools": [
+      "brush.preset.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "brush.preset.create"
+     ],
+     "evidence": "mcp_brush_preset_cases.py"
+    },
+    "recover": {
+     "disposition": "restricted",
+     "reason": "each write keeps the replaced file in .groundzero-recovery; no tool restores it"
+    }
+   }
+  },
+  {
    "id": "palette_style",
    "name": "Palette style",
    "cells": {
