@@ -2,7 +2,6 @@
 #include "automation_drawing.h"
 #include "automation_drawing_common.h"
 #include "automation_drawing_digest.h"
-#include "automation_schema_check.h"
 #include "automation_vector_regions.h"
 
 #include "tpalette.h"
@@ -181,7 +180,6 @@ QJsonObject brushStrokeRange(Context& context, Document& document,
                              const QJsonObject& params) {
   const BrushEngine::Deadline deadline;
   sharing(params);
-  validate(params.value("range"), rangeSchema(), "params.range", 0);
   RangeRun run = prepareRange(document, params, deadline);
   drawRange(run, deadline);
   std::map<TFrameId, VectorBase::CanonicalVector> canonical;
@@ -216,16 +214,7 @@ QJsonObject brushStrokeRange(Context& context, Document& document,
 void rangeCatalog(QJsonArray& tools) {
   QJsonObject properties = target(false);
   properties.insert("sharing", choice({"all_exposures"}));
-  properties.insert(
-      "range",
-      describedObject(
-          "{brush, first, last, curve, include_first, include_last, "
-          "pressure_input}, all required. brush: the vector engine's fields "
-          "as brush.stroke takes them, without paint_selection. first and "
-          "last: {drawing_id, samples}, two distinct vector drawings of the "
-          "level. curve linear|slow_start|slow_end|slow_both. Every drawing "
-          "between them in level order (at most 256) gets the stroke "
-          "interpolated for it."));
+  properties.insert("range", rangeSchema());
   properties.insert(
       "expected_revision",
       QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 80}});

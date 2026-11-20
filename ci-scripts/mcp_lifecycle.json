@@ -258,6 +258,8 @@
       "brush.stroke",
       "brush.erase",
       "brush.stroke.range",
+      "brush.stroke.raster",
+      "brush.erase.raster",
       "raster.patch",
       "drawing.renumber",
       "vector.gap_tolerance.set",

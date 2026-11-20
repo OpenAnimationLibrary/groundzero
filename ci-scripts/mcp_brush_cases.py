@@ -45,7 +45,6 @@ def vector_brush(**overrides: Any) -> dict[str, Any]:
     """Every option of the vector engine, explicit."""
     brush = {
         "engine": "vector",
-        "coordinate_space": "drawing_native",
         "style_id": 1,
         "size": {"min": 2, "max": 8},
         "accuracy": 20,
@@ -63,7 +62,6 @@ def vector_brush(**overrides: Any) -> dict[str, Any]:
         "auto_group": False,
         "art_layer": "off",
         "fitting": {"pixel_size": 1},
-        "geometry_policy": "native_pli_roundtrip",
     }
     brush.update(overrides)
     return brush
@@ -76,26 +74,29 @@ def vector_level(case: NativeAcceptance, document: str, name: str = "Brush") -> 
 
 
 def stroke_args(level: str, **overrides: Any) -> dict[str, Any]:
-    """brush.stroke arguments; overrides replace fields of the stroke object."""
-    stroke = {
+    args = {
+        "level_id": level,
+        "drawing_id": DRAWING,
+        "sharing": "all_exposures",
         "brush": vector_brush(),
         "samples": curve(),
         "pressure_input": "samples",
         "assistance": {"mode": "off"},
     }
-    stroke.update(overrides)
-    return {
-        "level_id": level,
-        "drawing_id": DRAWING,
-        "sharing": "all_exposures",
-        "stroke": stroke,
-    }
+    args.update(overrides)
+    return args
+
+
+def stroke_tool(args: dict[str, Any]) -> str:
+    """brush.stroke paints vector drawings, brush.stroke.raster the others."""
+    return "brush.stroke" if args["brush"]["engine"] == "vector" else "brush.stroke.raster"
 
 
 def preview(case: NativeAcceptance, document: str, args: dict[str, Any]) -> dict[str, Any]:
     """brush.stroke with dry_run: what the write would give; the revision stays."""
     before = case.revisions[document]
-    planned = case.success("brush.stroke", case.write_params(document, {**args, "dry_run": True}))
+    params = case.write_params(document, {**args, "dry_run": True})
+    planned = case.success(stroke_tool(args), params)
     case.assertIs(planned["dry_run"], True)
     case.assertEqual(planned["revision"], before)
     return planned
@@ -198,7 +199,7 @@ def _fresh_output(
         "expected_revision": made["revision"],
         "operation_id": "fresh-stroke",
     }
-    return _fresh_call(fresh, "brush.stroke", params)["output_digest"]
+    return _fresh_call(fresh, stroke_tool(args), params)["output_digest"]
 
 
 @acceptance_case
@@ -335,10 +336,9 @@ def brush_stroke_refusals_change_nothing(case: NativeAcceptance) -> None:
         case.write_params(document, stroke_args(raster["level_id"])),
         "unsupported_type",
     )
-    case.handler_failure(
+    case.schema_failure(
         "brush.stroke",
         case.write_params(document, stroke_args(level, brush=vector_brush(tip="round"))),
-        "invalid_params",
     )
     case.assertEqual(inspect(case, document, level)["stroke_count"], 0)
 
@@ -366,7 +366,6 @@ def raster_line(y: float = 16.5) -> list[dict[str, Any]]:
 def toonz_brush(style: int, **overrides: Any) -> dict[str, Any]:
     brush = {
         "engine": "toonz_raster",
-        "coordinate_space": "raster_pixels_lower_left",
         "style_id": style,
         "size": {"min": 3, "max": 3},
         "hardness": 100,
@@ -383,14 +382,12 @@ def toonz_brush(style: int, **overrides: Any) -> dict[str, Any]:
 def fullcolor_brush(**overrides: Any) -> dict[str, Any]:
     brush = {
         "engine": "fullcolor",
-        "coordinate_space": "raster_pixels_lower_left",
         "color": {"r": 20, "g": 90, "b": 200, "a": 255},
         "size": {"min": 3, "max": 5},
         "hardness": 80,
         "opacity": {"min": 100, "max": 100},
         "pressure_sensitivity": False,
         "lock_alpha": False,
-        "tip": {"kind": "round"},
     }
     brush.update(overrides)
     return brush
@@ -401,7 +398,7 @@ def _raster_stroke(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     args = stroke_args(level, brush=brush, samples=raster_line(), pressure_input="none")
     planned = preview(case, document, args)
-    result = case.mutate("brush.stroke", document, **args)
+    result = case.mutate(stroke_tool(args), document, **args)
     case.assertEqual(result["output_digest"], planned["output_digest"])
     case.assertIsNone(planned["vector"])
     case.assertIsNone(result["vector"])
@@ -455,8 +452,9 @@ def brush_raster_engines_paint_reopen_and_repeat(case: NativeAcceptance) -> None
 def _erase(
     case: NativeAcceptance, document: str, level: str, eraser: dict[str, Any]
 ) -> dict[str, Any]:
+    tool = "brush.erase" if eraser["engine"] == "vector" else "brush.erase.raster"
     return case.mutate(
-        "brush.erase",
+        tool,
         document,
         level_id=level,
         drawing_id=DRAWING,
@@ -487,7 +485,6 @@ def brush_erase_engines_and_modes(case: NativeAcceptance) -> None:
     hard = {
         "engine": "toonz_raster",
         "mode": "normal",
-        "coordinate_space": "raster_pixels_lower_left",
         "size": 5,
         "hardness": 100,
         "pencil": False,
@@ -501,7 +498,6 @@ def brush_erase_engines_and_modes(case: NativeAcceptance) -> None:
     area = {
         "engine": "toonz_raster",
         "mode": "area",
-        "coordinate_space": "raster_pixels_lower_left",
         "polygon": _square(0, 0, 2, 2),
         "invert": True,
         "pencil": True,
@@ -517,7 +513,6 @@ def brush_erase_engines_and_modes(case: NativeAcceptance) -> None:
     soft = {
         "engine": "fullcolor",
         "mode": "normal",
-        "coordinate_space": "raster_pixels_lower_left",
         "size": 6,
         "hardness": 50,
         "opacity": 100,
@@ -527,7 +522,6 @@ def brush_erase_engines_and_modes(case: NativeAcceptance) -> None:
     region = {
         "engine": "fullcolor",
         "mode": "area",
-        "coordinate_space": "raster_pixels_lower_left",
         "polygon": _square(20, 0, 32, 32),
         "invert": False,
     }
@@ -537,12 +531,10 @@ def brush_erase_engines_and_modes(case: NativeAcceptance) -> None:
     cut = {
         "engine": "vector",
         "mode": "normal",
-        "coordinate_space": "drawing_native",
         "size": 10,
         "selective_style_id": None,
         "samples": [{"x": 0, "y": -2 + index, "t_ms": 3 * index} for index in range(8)],
         "fitting": {"pixel_size": 0.25},
-        "geometry_policy": "native_pli_roundtrip",
     }
     pieces = _erase(case, document, vector, cut)["vector"]
     case.assertEqual(pieces["strokes_removed"], 1)
@@ -550,11 +542,9 @@ def brush_erase_engines_and_modes(case: NativeAcceptance) -> None:
     whole = {
         "engine": "vector",
         "mode": "area",
-        "coordinate_space": "drawing_native",
         "polygon": _square(-10, -5, 10, 10),
         "invert": False,
         "selective_style_id": None,
-        "geometry_policy": "native_pli_roundtrip",
     }
     case.assertEqual(_erase(case, document, vector, whole)["vector"]["stroke_count_after"], 0)
     flat = {**whole, "polygon": [{"x": 1, "y": 1}, {"x": 1, "y": 1}, {"x": 2, "y": 2}]}
@@ -564,23 +554,17 @@ def brush_erase_engines_and_modes(case: NativeAcceptance) -> None:
     )
     case.handler_failure("brush.erase", params, "unsupported_geometry")
     wrong = {**params, "eraser": {**hard, "selective_style_id": None}}
-    case.handler_failure("brush.erase", wrong, "unsupported_type")
+    case.handler_failure("brush.erase.raster", wrong, "unsupported_type")
 
 
 def _point(name: str, x: float, y: float) -> dict[str, Any]:
     return {"name": name, "x": x, "y": y}
 
 
-def _inline(
-    replicators: list[dict[str, Any]],
-    assistants: list[dict[str, Any]],
-    space: str = "drawing_native",
-) -> dict[str, Any]:
+def _inline(replicators: list[dict[str, Any]], assistants: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "mode": "inline",
-        "space": space,
-        "replicators": replicators,
-        "assistants": assistants,
+        "objects": [*replicators, *assistants],
         "magnetism": 1,
         "guide_screen_scale": 1,
     }
@@ -616,9 +600,9 @@ def brush_stroke_inline_assistance(case: NativeAcceptance) -> None:
     case.assertEqual(case.mutate("brush.stroke", document, **guided)["assistance"]["multiplier"], 1)
     toonz = raster_level(case, document, "toonzRaster")
     style = _style(case, document, toonz)
-    raster_mirror = _inline([_mirror(16)], [], "raster_pixels_lower_left")
+    raster_mirror = _inline([_mirror(16)], [])
     painted = case.mutate(
-        "brush.stroke",
+        "brush.stroke.raster",
         document,
         **stroke_args(
             toonz,
@@ -635,7 +619,6 @@ def brush_stroke_inline_assistance(case: NativeAcceptance) -> None:
         (_inline([jitter], []), "unsupported_kind"),
         (_inline([_mirror(index) for index in range(6)], []), "resource_limit"),
         (_inline([], [{**line, "points": [_point("zz", 0, 0)]}]), "invalid_params"),
-        (_inline([], [line], "raster_pixels_lower_left"), "invalid_params"),
     ]
     for assistance, code in refusals:
         args = stroke_args(level, assistance=assistance)

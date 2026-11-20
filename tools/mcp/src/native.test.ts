@@ -717,7 +717,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   core: 94_380,
   assistants: 103_800,
   audio: 105_400,
-  brushes: 101_700,
+  brushes: 115_000,
   delivery: 101_800,
   "fx-finishing": 100_800,
   "fx-graph": 104_600,

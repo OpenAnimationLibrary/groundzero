@@ -5,7 +5,6 @@
 #include "automation_drawing_common.h"
 #include "automation_drawing_digest.h"
 #include "automation_drawing_inspection.h"
-#include "automation_schema_check.h"
 #include "automation_vector_regions.h"
 
 #include "tcolorstyles.h"
@@ -44,7 +43,6 @@ using BrushEngine::Gesture;
 QJsonObject BrushTool::vectorBrushSchema(bool selection) {
   QJsonObject properties{
       {"engine", choice({"vector"})},
-      {"coordinate_space", choice({"drawing_native"})},
       {"style_id", range(1, kMaxStyles - 1)},
       {"size", minMax(0, 1000)},
       {"accuracy", numberRange(1, 100)},
@@ -65,8 +63,7 @@ QJsonObject BrushTool::vectorBrushSchema(bool selection) {
       {"auto_fill", typed("boolean")},
       {"auto_group", typed("boolean")},
       {"art_layer", choice({"off", "line_art", "colour_art"})},
-      {"fitting", fittingSchema()},
-      {"geometry_policy", choice({"native_pli_roundtrip"})}};
+      {"fitting", fittingSchema()}};
   QStringList required = properties.keys();
   // paint_selection names its mask: a vector.select handle of this drawing.
   if (selection)
@@ -81,7 +78,6 @@ namespace {
 QJsonObject toonzRasterBrushSchema() {
   QJsonObject properties{
       {"engine", choice({"toonz_raster"})},
-      {"coordinate_space", choice({"raster_pixels_lower_left"})},
       {"style_id", range(1, kMaxStyles - 1)},
       {"size", minMax(1, 1000)},
       {"hardness", range(0, 100)},
@@ -94,70 +90,29 @@ QJsonObject toonzRasterBrushSchema() {
 }
 
 QJsonObject fullColorBrushSchema() {
-  QJsonObject properties{
-      {"engine", choice({"fullcolor"})},
-      {"coordinate_space", choice({"raster_pixels_lower_left"})},
-      {"color", rgbaSchema()},
-      {"size", minMax(1, 1000, true)},
-      {"hardness", range(0, 100)},
-      {"opacity", minMax(0, 100)},
-      {"pressure_sensitivity", typed("boolean")},
-      {"lock_alpha", typed("boolean")},
-      {"tip", strictObject({{"kind", choice({"round"})}}, {"kind"})}};
+  QJsonObject properties{{"engine", choice({"fullcolor"})},
+                         {"color", rgbaSchema()},
+                         {"size", minMax(1, 1000, true)},
+                         {"hardness", range(0, 100)},
+                         {"opacity", minMax(0, 100)},
+                         {"pressure_sensitivity", typed("boolean")},
+                         {"lock_alpha", typed("boolean")}};
   return strictObject(properties, properties.keys());
 }
 
-// The engine settings, checked against brushSchema() by the handler.
-QJsonObject brushSchema() {
-  return {
-      {"oneOf", QJsonArray{vectorBrushSchema(true), toonzRasterBrushSchema(),
-                           fullColorBrushSchema()}}};
-}
-
-// The gesture and its settings, checked by the handler; the listing names
-// only the object (the catalog's byte budget).
-QJsonObject strokeSchema() {
-  return strictObject(
-      {{"brush", brushSchema()},
-       {"samples", samplesSchema(true)},
-       {"pressure_input", choice({"none", "samples"})},
-       {"assistance",
-        assistanceSchema({"drawing_native", "raster_pixels_lower_left"})}},
-      {"brush", "samples", "pressure_input", "assistance"});
-}
-
-QJsonObject strokeProperties() {
+// What brush.stroke (vector) and brush.stroke.raster (Toonz raster and
+// full colour) take; the dispatcher checks every field.
+QJsonObject strokeProperties(bool raster) {
   QJsonObject properties = target();
   properties.insert("sharing", choice({"all_exposures"}));
   properties.insert(
-      "stroke",
-      describedObject(
-          "{brush, samples, pressure_input, assistance}, all required. "
-          "samples: 1-8192 of {x, y, t_ms, pressure?}, x and y within 32768, "
-          "t_ms 0-600000 never decreasing, pressure 0-1 on every sample with "
-          "pressure_input samples and on none with none. brush: one engine, "
-          "every field required. vector (coordinate_space drawing_native): "
-          "style_id, size {min, max} camera pixels 0-1000, accuracy 1-100, "
-          "smooth 0-50, pressure_sensitivity, break_sharp_angles, fluid_width "
-          "0-100, cap butt|round|projecting, join miter|round|bevel, "
-          "miter_limit 0-100, paint_mode normal|paint_fills|paint_behind|"
-          "paint_inside|paint_selection (with selection_id, a vector.select "
-          "handle), draw_order over_all|under_all|palette_order, auto_close, "
-          "auto_fill, auto_group, art_layer off|line_art|colour_art, fitting "
-          "{pixel_size 0.05-64}, geometry_policy native_pli_roundtrip. "
-          "toonz_raster (raster_pixels_lower_left): style_id, size {min, max} "
-          "1-1000, hardness 0-100, smooth 0-50, pencil, pressure_sensitivity, "
-          "draw_order, lock_alpha. fullcolor (raster_pixels_lower_left): color "
-          "{r, g, b, a}, size {min, max} whole pixels 1-1000, hardness 0-100, "
-          "opacity {min, max} 0-100, pressure_sensitivity, lock_alpha, tip "
-          "{kind: round}. Each engine also takes engine and coordinate_space. "
-          "assistance: {mode: off}, or frozen inline assistance {mode: inline, "
-          "space (the samples' coordinate space), replicators (0-8 of mirror|"
-          "grid|affine|star; jitter is refused), assistants (0-16 of line|"
-          "ellipse|vanishing_point|perspective|fisheye), magnetism 0-1, "
-          "guide_screen_scale 0.01-100}; each object is {type, points [{name, "
-          "x, y}], fields [{name, value}]} with the native names, replicators "
-          "also skip_first and skip_last."));
+      "brush", raster
+                   ? QJsonObject{{"oneOf", QJsonArray{toonzRasterBrushSchema(),
+                                                      fullColorBrushSchema()}}}
+                   : vectorBrushSchema(true));
+  properties.insert("samples", samplesSchema(true));
+  properties.insert("pressure_input", choice({"none", "samples"}));
+  properties.insert("assistance", assistanceSchema());
   properties.insert("dry_run", typed("boolean"));
   properties.insert(
       "expected_revision",
@@ -239,8 +194,7 @@ namespace {
 // names, as the Selection tool hands it to the Brush.
 QPainterPath selectionArea(Document& document, const QJsonObject& params,
                            const TVectorImageP& image) {
-  const QJsonObject brush =
-      params.value("stroke").toObject().value("brush").toObject();
+  const QJsonObject brush = params.value("brush").toObject();
   const bool selection =
       brush.value("paint_mode").toString() == "paint_selection";
   if (brush.contains("selection_id") != selection)
@@ -481,8 +435,7 @@ StrokeRun runStroke(Context& context, Document& document,
                     const QJsonObject& params) {
   const BrushEngine::Deadline deadline;
   sharing(params);
-  validate(params.value("stroke"), strokeSchema(), "params.stroke", 0);
-  const QJsonObject stroke = params.value("stroke").toObject();
+  const QJsonObject& stroke = params;
   StrokeRun run;
   run.level               = simpleLevel(document, params);
   run.frame               = frameId(params);
@@ -496,9 +449,8 @@ StrokeRun runStroke(Context& context, Document& document,
   const bool vector = run.engine == "vector";
   const TAffine toTrack =
       vector ? TAffine() : TTranslation(-run.source->raster()->getCenterD());
-  InlineAssistance help = parseAssistance(
-      stroke.value("assistance").toObject(),
-      vector ? "drawing_native" : "raster_pixels_lower_left", toTrack);
+  InlineAssistance help =
+      parseAssistance(stroke.value("assistance").toObject(), toTrack);
   run.help         = help.engine;
   run.helpReported = help.reported;
   run.inputs       = inputsDigest(params);
@@ -589,22 +541,31 @@ QJsonObject brushStroke(Context& context, Document& document,
 // Catalog
 
 void strokeCatalog(QJsonArray& tools) {
+  const QJsonArray required{
+      "document_id",    "expected_revision", "operation_id", "level_id",
+      "drawing_id",     "sharing",           "brush",        "samples",
+      "pressure_input", "assistance"};
   tools.append(operation(
       "brush.stroke",
-      "Paint a gesture with a brush engine. "
-      "Nothing is read from a viewer, a preference or the current tool: "
-      "samples {x, y, t_ms, pressure?} have nondecreasing times, and every "
-      "engine option is explicit. vector paints a vector drawing in "
-      "drawing_native units, published after a native PLI round trip; "
-      "toonz_raster and fullcolor paint Toonz raster and RGBA8 drawings in "
-      "raster pixels from the lower-left corner. One request is one gesture "
-      "and one revision. dry_run returns what the write would give, "
-      "output_digest included, and changes nothing. Determinism is claimed "
-      "for the same build and platform only.",
-      strokeProperties(),
-      {"document_id", "expected_revision", "operation_id", "level_id",
-       "drawing_id", "sharing", "stroke"},
-      true));
+      "Paint a gesture with the vector brush engine. Nothing is read from a "
+      "viewer, a preference or the current tool: samples {x, y, t_ms, "
+      "pressure?} in drawing_native units have nondecreasing times, every "
+      "brush option is explicit (size in camera pixels; fitting.pixel_size "
+      "stands in for the viewer's pixel size), and the result is published "
+      "after a native PLI round trip. One request is one gesture and one "
+      "revision; dry_run returns what the write would give, output_digest "
+      "included, and changes nothing. Determinism is claimed for the same "
+      "build and platform only.",
+      strokeProperties(false), required, true));
+  tools.append(operation(
+      "brush.stroke.raster",
+      "Paint a gesture with a raster brush engine. toonz_raster paints a "
+      "Toonz raster drawing with a palette style, fullcolor an RGBA8 drawing "
+      "with a colour; samples {x, y, t_ms, pressure?} are raster pixels from "
+      "the lower-left corner with nondecreasing times, and every option is "
+      "explicit. One request is one gesture and one revision; dry_run "
+      "returns what the write would give and changes nothing.",
+      strokeProperties(true), required, true));
 }
 
 }  // namespace
@@ -622,7 +583,9 @@ QJsonValue executeBrush(Context& context, const QString& method,
   auto& document = context.document(requiredString(params, "document_id"));
   static const std::map<QString, Handler> handlers{
       {"brush.stroke", brushStroke},
+      {"brush.stroke.raster", brushStroke},
       {"brush.erase", brushErase},
+      {"brush.erase.raster", brushErase},
       {"brush.stroke.range", brushStrokeRange}};
   const auto handler = handlers.find(method);
   if (handler == handlers.end())
