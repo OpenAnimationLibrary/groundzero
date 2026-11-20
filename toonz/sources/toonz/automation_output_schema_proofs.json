@@ -2628,7 +2628,14 @@
   },
   "vector.inspect": {
     "handler": "inspectVector",
-    "read": []
+    "read": [
+      "cap",
+      "join",
+      "miter_lower",
+      "miter_upper",
+      "position",
+      "radius"
+    ]
   },
   "vector.opacity.inspect": {
     "handler": "inspectVectorOpacity",
@@ -2649,6 +2656,79 @@
   "vector.select": {
     "handler": "selectVector",
     "read": []
+  },
+  "vector.shape.add": {
+    "handler": "addShape",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "unrequested",
+      "x0",
+      "x1",
+      "y0",
+      "y1"
+    ]
+  },
+  "vector.stroke.edit": {
+    "handler": "editStroke",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "previous_index",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "style_id",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
   },
   "vector.structure": {
     "handler": "inspectVectorStructure",
