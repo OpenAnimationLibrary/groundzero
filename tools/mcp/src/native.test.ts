@@ -228,7 +228,7 @@ async function movie(client: Client, documentId: unknown, revision: unknown, wor
     document_id: documentId,
     expected_revision: revision,
     operation_id: "movie",
-    format: "mp4",
+    profile: "opaque8-mp4",
     start_frame: 0,
     end_frame: 2,
     width: previewSize,
