@@ -740,9 +740,11 @@ void writeCatalog(QJsonArray& tools) {
   QJsonObject update = writeProperties();
   update.insert("name", nameSchema());
   update.insert("occurrence", range(1, kMaxPresets));
-  update.insert(
-      "record_digest",
-      QJsonObject{{"type", "string"}, {"minLength", 71}, {"maxLength", 71}});
+  update.insert("record_digest",
+                QJsonObject{{"type", "string"},
+                            {"minLength", 71},
+                            {"maxLength", 71},
+                            {"pattern", "^sha256:[0-9a-f]{64}$"}});
   QJsonObject remove = update;
   update.insert("rename", nameSchema());
   update.insert("parameters", parametersSchema());

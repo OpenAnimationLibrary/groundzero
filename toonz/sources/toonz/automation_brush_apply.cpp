@@ -216,9 +216,11 @@ QJsonArray brushApplyOperations() {
       "name",
       QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 256}});
   properties.insert("occurrence", range(1, 4096));
-  properties.insert(
-      "record_digest",
-      QJsonObject{{"type", "string"}, {"minLength", 71}, {"maxLength", 71}});
+  properties.insert("record_digest",
+                    QJsonObject{{"type", "string"},
+                                {"minLength", 71},
+                                {"maxLength", 71},
+                                {"pattern", "^sha256:[0-9a-f]{64}$"}});
   properties.insert("target", targetSchema());
   properties.insert(
       "expected_revision",
