@@ -761,6 +761,31 @@
    "toolset": "live",
    "writes": false
   },
+  "live.cells.insert": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.cells.remove": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.cells.replace": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.cells.retime": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.cells.set": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
   "live.fx.set_scalar_value": {
    "origin": "live_bridge",
    "toolset": "live",
@@ -2031,7 +2056,12 @@
     "cells.retime",
     "cells.replace",
     "column.move",
-    "column.duplicate"
+    "column.duplicate",
+    "live.cells.set",
+    "live.cells.insert",
+    "live.cells.remove",
+    "live.cells.replace",
+    "live.cells.retime"
    ],
    "disposition": {
     "kind": "implemented"

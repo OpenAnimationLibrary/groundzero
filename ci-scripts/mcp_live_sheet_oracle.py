@@ -34,7 +34,13 @@ from mcp_worker import Worker
 
 # The live sheet tools the SDK journey must exercise, one tuple per domain slice; each slice adds
 # its names to its own tuple only.
-CELLS_TOOLS: tuple[str, ...] = ()
+CELLS_TOOLS: tuple[str, ...] = (
+    "live.cells.set",
+    "live.cells.insert",
+    "live.cells.remove",
+    "live.cells.replace",
+    "live.cells.retime",
+)
 
 COLUMNS_TOOLS: tuple[str, ...] = ()
 

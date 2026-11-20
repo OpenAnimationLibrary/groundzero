@@ -1586,6 +1586,21 @@ session ends. A route that processes events during a commit is refused (`gui_bus
 reason `event_loop_during_commit`). While the person is inside a sub-xsheet every live
 write is `gui_busy` (`sub_xsheet_open`).
 
+Live cell tools (`sheet`): `live.cells.set`, `live.cells.insert`, `live.cells.remove`,
+`live.cells.replace` and `live.cells.retime` take the input of the detached `cells.*` tool
+of the same name, without `document_id`, `expected_revision` and `sheet_path`, with live
+`column_id`/`level_id` handles from `live.inspect` and the `document_fingerprint` as
+`expected_fingerprint`; they plan and check with the detached tool's rules and errors, on
+the root sheet only, and return its result (`columns`, `cells_changed`, `scope`,
+`curves_moved`, plus `operation` or `placement`) with the live fields. Each call names at
+most 16 columns, changes at most 16,384 cells and leaves at most 4,096 rows in a column;
+`cells.replace` takes at most 256 drawing pairs and `cells.retime` at most 4,096 rows. An
+open cell rename field or a drag in the Xsheet or Timeline makes them `gui_busy`
+(`cell_editor_open`, `xsheet_drag`). `live.inspect` lists each column's exposures as runs
+(`start`, `length`, `level_id`, `drawing_id`; at most 1,024 runs in the scene) with its name,
+visibility, opacity, color filter, lock and group stacks, and adds `scene_properties` and
+`camera_roles`.
+
 `live.session.get` reads the frame, frame type, selection (by live handle; members that
 left the scene are counted as `gone`), current column, object, FX and level, onion skin
 and open panels, with a `session_token`. `live.session.set` sets the frame or a `none`,
@@ -1673,9 +1688,10 @@ the adapter and the live editor bridge add the rest.
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
-  `live.attach`, `live.capabilities`, `live.fx.set_scalar_value`, `live.history.redo`,
-  `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`, `live.session.set`,
-  `live.stage.set_key_value`, `live.status`
+  `live.attach`, `live.capabilities`, `live.cells.insert`, `live.cells.remove`,
+  `live.cells.replace`, `live.cells.retime`, `live.cells.set`, `live.fx.set_scalar_value`,
+  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`,
+  `live.session.set`, `live.stage.set_key_value`, `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks

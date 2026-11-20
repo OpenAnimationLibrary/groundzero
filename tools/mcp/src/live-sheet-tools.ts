@@ -1,7 +1,13 @@
 // Live sheet tools the editor may advertise, one list per domain slice of the W4 live sheet
 // contract; each slice adds its tool names to its own list only.
 
-export const LIVE_CELLS_TOOLS: readonly string[] = [];
+export const LIVE_CELLS_TOOLS: readonly string[] = [
+  "live.cells.set",
+  "live.cells.insert",
+  "live.cells.remove",
+  "live.cells.replace",
+  "live.cells.retime",
+];
 
 export const LIVE_COLUMNS_TOOLS: readonly string[] = [];
 
