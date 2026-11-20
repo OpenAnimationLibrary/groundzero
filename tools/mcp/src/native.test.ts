@@ -306,6 +306,8 @@ test.each(["legacy", "2026-07-28"])(
             executable,
             "--workspace",
             workspace,
+            "--toolsets",
+            "core",
           ],
           env: environment(),
           stderr: "inherit",
@@ -374,6 +376,8 @@ test("delivers an MP4 file and verified metadata through actual MCP stdio", asyn
           workspace,
           "--media-tools",
           media,
+          "--toolsets",
+          "core",
         ],
         env: environment(),
         stderr: "inherit",
@@ -492,6 +496,8 @@ test("keeps production reads revision-bound through actual MCP stdio", async () 
           executable,
           "--workspace",
           workspace,
+          "--toolsets",
+          "core",
         ],
         env: environment(),
         stderr: "inherit",
@@ -532,6 +538,8 @@ test("preserves Unicode operation ID boundaries and retry receipts", async () =>
           executable,
           "--workspace",
           workspace,
+          "--toolsets",
+          "core",
         ],
         env: environment(),
         stderr: "inherit",
@@ -667,7 +675,7 @@ test("drives a rig journey in the rigging toolset through actual MCP stdio", asy
     const parent = catalog.tools.find((tool) => tool.name === "object.parent");
     expect(parent?.inputSchema).toMatchObject({
       required: expect.arrayContaining(["placement_policy"]),
-      properties: { placement_policy: { const: "preserve_local" } },
+      properties: { placement_policy: { enum: ["preserve_local", "preserve_world"] } },
     });
     await rigJourney(client);
   } finally {
