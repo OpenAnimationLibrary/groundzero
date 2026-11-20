@@ -166,7 +166,7 @@ QJsonObject settingsResult(SceneState& state, const QString& id,
                            TXshSimpleLevel* level, const LevelUsage& usage,
                            const LevelSettingsPlan& plan) {
   return {{"level_id", id},
-          {"settings_before", levelSettingsReport(level, usage, false)},
+          {"settings_before", levelSettingsRecord(level, usage, false)},
           {"stage_size_in_before", levelStageSize(*level)},
           {"changed_settings", QJsonArray::fromStringList(plan.changed)},
           {"coupled_cleared", plan.cleared.isEmpty()
@@ -474,7 +474,7 @@ QJsonObject levelSettingsSet(SceneState& state, const QJsonObject& params) {
                             "from level.settings.set's.");
             }));
   requireScope(state, parts, {"levels", "history_generation"});
-  result.insert("settings", levelSettingsReport(level, usage, false));
+  result.insert("settings", levelSettingsRecord(level, usage, false));
   result.insert("stage_size_in_after", levelStageSize(*level));
   result.insert("pixels_resampled", false);
   result.insert("camera_changed", false);

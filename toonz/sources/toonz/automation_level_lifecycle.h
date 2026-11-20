@@ -89,7 +89,7 @@ QJsonObject levelSettingsReport(Document& document, TXshSimpleLevel* level,
                                 const LevelUsage& usage);
 /// The same record without a Document; `readOnlyDocument` marks every field
 /// unwritable as a read-only document does.
-QJsonObject levelSettingsReport(TXshSimpleLevel* level, const LevelUsage& usage,
+QJsonObject levelSettingsRecord(TXshSimpleLevel* level, const LevelUsage& usage,
                                 bool readOnlyDocument);
 
 /// What a level.settings.set request changes, decided by the tool's rules

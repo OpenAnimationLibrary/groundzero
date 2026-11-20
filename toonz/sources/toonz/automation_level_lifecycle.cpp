@@ -308,10 +308,10 @@ void requireEditableUsage(Document& document, const LevelUsage& usage) {
 
 QJsonObject levelSettingsReport(Document& document, TXshSimpleLevel* level,
                                 const LevelUsage& usage) {
-  return levelSettingsReport(level, usage, bool(document.readOnly));
+  return levelSettingsRecord(level, usage, bool(document.readOnly));
 }
 
-QJsonObject levelSettingsReport(TXshSimpleLevel* level, const LevelUsage& usage,
+QJsonObject levelSettingsRecord(TXshSimpleLevel* level, const LevelUsage& usage,
                                 bool readOnlyDocument) {
   const LevelProperties& properties = *level->getProperties();
   const bool raster                 = level->getType() != PLI_XSHLEVEL;
