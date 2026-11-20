@@ -27,7 +27,9 @@
   "animation.insert_breakdown": {
     "handler": "insertBreakdown",
     "read": [
-      "frame"
+      "frame",
+      "inserted_frame",
+      "inserted_value"
     ]
   },
   "animation.keys": {
@@ -57,7 +59,9 @@
   },
   "animation.set_keys": {
     "handler": "setKeys",
-    "read": []
+    "read": [
+      "frame"
+    ]
   },
   "artifact.read": {
     "handler": "artifactRead",
