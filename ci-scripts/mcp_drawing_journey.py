@@ -931,7 +931,7 @@ def compose(session: Session, journey: Journey) -> tuple[str, dict[str, Any]]:
         step["proved"] += [
             "five shape outlines and one vector brush stroke; a sketch drawing for the editor",
             "ring painted around an unpainted hole inside it (vector.regions)",
-            f"text {text.get('stroke_count', '?')} strokes in {art['font']['family']}",
+            f"text 'GZ': {len(text['stroke_indices'])} outline strokes in {art['font']['family']}",
         ]
     journey.independent("use a gradient on the ring", lambda: use_gradient(session, document, art))
     with journey.step("fill the face, nest the head's groups") as step:
