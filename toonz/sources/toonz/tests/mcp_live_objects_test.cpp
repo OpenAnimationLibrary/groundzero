@@ -133,11 +133,25 @@ struct Case final {
   QJsonObject detached;
   std::function<void()> editor;
   bool waitsOnCore = false;
-  // The editor's route runs on a fresh fixture, and the oracle alone compares
-  // it with the live route: a native counter the undo does not rewind (the
-  // tree's next group id) would give the editor another number.
-  bool editorOnFreshScene = false;
+  // When set, the live and editor routes are compared by this text instead
+  // of the saved digest, and the editor route is not an oracle route: a
+  // native counter that no undo rewinds (the tree's next group id) gives the
+  // editor's route, run after the live one, the next number.
+  std::function<QString()> sameAs;
 };
+
+// Group stacks of the grouped pegbars with each id relative to the first.
+QString groupStacks() {
+  QStringList text;
+  const int first = peg(0)->getGroupIdStack().value(0);
+  for (TStageObject* object : {peg(0), peg(2)}) {
+    for (int id : object->getGroupIdStack())
+      text.append(QString::number(id - first));
+    for (const std::wstring& name : object->getGroupNameStack())
+      text.append(QString::fromStdWString(name));
+  }
+  return text.join(' ');
+}
 
 // Runs `route` as one history entry, as one gesture of the person would.
 std::function<void()> oneStep(std::function<void()> route) {
@@ -239,7 +253,7 @@ std::vector<Case> rigCases(const QMap<QString, QString>& live) {
          TStageObjectCmd::renameGroup({peg(0), peg(2)}, L"Rig", false,
                                       xsheet());
        }),
-       false, true},
+       false, groupStacks},
       {"objects-pivot", "object.pivot.set", pivot(live["Child peg"], atFrame),
        pivot(ref("Child peg"), atFrame),
        []() {
@@ -355,7 +369,8 @@ void oneEntryAndThreeWays(int index) {
               LiveSheetTest::history().count == at.count + 1,
           "A live object edit was not exactly one owned history entry");
   require(signals_.take() == 1, "A live object edit did not notify once");
-  const QString after = LiveSheetTest::savedDigest();
+  const QString after    = LiveSheetTest::savedDigest();
+  const QString liveText = edit.sameAs ? edit.sameAs() : after;
   require(after != before, "A live object edit changed nothing");
   oracle.saveRoute("live");
   const QJsonObject live =
@@ -373,23 +388,17 @@ void oneEntryAndThreeWays(int index) {
   QJsonObject record{{"live", live}};
   if (edit.editor) {
     // The live entry is undone; the editor's command replaces its redo.
-    QString editorBefore = before;
-    int count            = at.count;
-    if (edit.editorOnFreshScene) {
-      fresh();
-      editorBefore = LiveSheetTest::savedDigest();
-      count        = LiveSheetTest::history().count;
-    }
     edit.editor();
-    require(LiveSheetTest::history().count == count + 1,
+    require(LiveSheetTest::history().count == at.count + 1,
             "The editor's command was not one history entry");
     const QString editor = LiveSheetTest::savedDigest();
-    oracle.saveRoute("editor");
+    if (!edit.sameAs) oracle.saveRoute("editor");
+    const QString editorText = edit.sameAs ? edit.sameAs() : editor;
     signals_.take();
     const QJsonObject native =
-        undoProbe(edit.name, "editor", editorBefore, editor, signals_);
+        undoProbe(edit.name, "editor", before, editor, signals_);
     record["editor"] = native;
-    require(editor == after || edit.editorOnFreshScene,
+    require(editorText == liveText,
             "The editor's command and the live tool saved different scenes");
     // Shape (b) reuses the editor's undo classes, so they notify alike.
     require(live["undo_xsheet_changed"] == native["undo_xsheet_changed"] ||
