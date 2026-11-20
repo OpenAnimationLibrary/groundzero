@@ -128,8 +128,8 @@ QJsonObject without(QJsonObject object, const QStringList& keys) {
 }
 
 // R-C3: scene.settings changes only the output camera (size, resolution and
-// the interest rect a new resolution clears), the frame rates and the
-// background.
+// the interest rect a new resolution clears; the curves' display units
+// follow its dpi), the frame rates and the background.
 QJsonObject outsideSettings(QJsonObject snapshot, const QString& camera) {
   snapshot["scene"] =
       without(snapshot.value("scene").toObject(), {"dirty", "fps", "camera"});
@@ -138,6 +138,11 @@ QJsonObject outsideSettings(QJsonObject snapshot, const QString& camera) {
     QJsonObject object = value.toObject();
     if (object.value("object_id").toString() == camera)
       object = without(object, {"camera", "interest_rect"});
+    // A length curve's display unit follows the output camera's dpi.
+    QJsonArray curves;
+    for (const QJsonValue& curve : object.value("curves").toArray())
+      curves.append(without(curve.toObject(), {"display_unit"}));
+    object["curves"] = curves;
     objects.append(object);
   }
   snapshot["stage_objects"] = objects;
@@ -199,16 +204,56 @@ unsigned settingsFieldsWritten(const SettingsChange& change) {
   return fields;
 }
 
+// The paths, at most `depth` levels deep, where two snapshot values differ,
+// so a failed scope check says where (at most 16).
+void changedPaths(const QJsonValue& left, const QJsonValue& right,
+                  const QString& path, int depth, QJsonArray& paths) {
+  if (left == right || paths.size() >= 16) return;
+  if (depth > 0 && left.isObject() && right.isObject()) {
+    const QJsonObject a = left.toObject(), b = right.toObject();
+    QStringList keys = a.keys() + b.keys();
+    keys.removeDuplicates();
+    for (const QString& key : keys)
+      changedPaths(a.value(key), b.value(key),
+                   path.isEmpty() ? key : path + "." + key, depth - 1, paths);
+    return;
+  }
+  if (depth > 0 && left.isArray() && right.isArray() &&
+      left.toArray().size() == right.toArray().size()) {
+    const QJsonArray a = left.toArray(), b = right.toArray();
+    for (int index = 0; index < a.size(); ++index)
+      changedPaths(a.at(index), b.at(index),
+                   path + "[" + QString::number(index) + "]", depth - 1, paths);
+    return;
+  }
+  if (left.isArray() && right.isArray())
+    paths.append(QString("%1 (%2 -> %3 items)")
+                     .arg(path)
+                     .arg(left.toArray().size())
+                     .arg(right.toArray().size()));
+  else
+    paths.append(path);
+}
+
 // Notify (R-C4), then verify (R-C3): the planner now finds nothing to change,
 // and nothing outside the declared scope moved.
 void finish(SceneState& state, const QJsonObject& before,
             const std::function<bool()>& reachedPlan,
             const std::function<QJsonObject(QJsonObject)>& outside) {
-  notifySheet(sceneOf(state), rootSheet(state), SettingsSignals);
+  // The settings windows' order: the scene first, then the sheet.
+  notifySheet(sceneOf(state), rootSheet(state), SceneChanged | SceneDirty);
+  notifySheet(sceneOf(state), rootSheet(state), FrameCount | XsheetChanged);
   if (!reachedPlan())
     throw Error("native_error",
                 "The live settings edit did not reach the planned state.");
-  requireOutsideUnchanged(before, snapshotValue(state), outside);
+  const QJsonObject left  = outside(before);
+  const QJsonObject right = outside(snapshotValue(state));
+  if (left == right) return;
+  QJsonArray sections;
+  changedPaths(left, right, QString(), 5, sections);
+  throw Error("native_error",
+              "The live edit changed scene data outside its declared scope.",
+              {{"sections", sections}});
 }
 
 SheetOutcome applySettings(SceneState& state, const QJsonObject& params) {
