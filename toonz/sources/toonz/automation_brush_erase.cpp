@@ -2,7 +2,6 @@
 #include "automation_drawing.h"
 #include "automation_drawing_common.h"
 #include "automation_drawing_digest.h"
-#include "automation_schema_check.h"
 #include "automation_vector_regions.h"
 
 #include "tpalette.h"
@@ -22,9 +21,6 @@ QJsonObject eraserShape(const QString& engine, const QString& mode,
                         QJsonObject properties) {
   properties.insert("engine", choice({engine}));
   properties.insert("mode", choice({mode}));
-  properties.insert("coordinate_space",
-                    choice({engine == "vector" ? "drawing_native"
-                                               : "raster_pixels_lower_left"}));
   return strictObject(properties, properties.keys());
 }
 
@@ -33,18 +29,15 @@ QJsonArray eraserShapes() {
   const QJsonObject hardness = range(0, 100);
   const QJsonObject flag     = typed("boolean");
   const QJsonObject target   = choice({"lines", "areas", "lines_and_areas"});
-  const QJsonObject policy   = choice({"native_pli_roundtrip"});
   return {eraserShape("vector", "normal",
                       {{"size", size},
                        {"selective_style_id", selectiveStyleSchema()},
                        {"samples", samplesSchema(false)},
-                       {"fitting", fittingSchema()},
-                       {"geometry_policy", policy}}),
+                       {"fitting", fittingSchema()}}),
           eraserShape("vector", "area",
                       {{"polygon", polygonSchema()},
                        {"invert", flag},
-                       {"selective_style_id", selectiveStyleSchema()},
-                       {"geometry_policy", policy}}),
+                       {"selective_style_id", selectiveStyleSchema()}}),
           eraserShape("toonz_raster", "normal",
                       {{"size", size},
                        {"hardness", hardness},
@@ -169,8 +162,6 @@ EraseRun runErase(Context& context, Document& document,
                   const QJsonObject& params) {
   const BrushEngine::Deadline deadline;
   sharing(params);
-  validate(params.value("eraser"), QJsonObject{{"oneOf", eraserShapes()}},
-           "params.eraser", 0);
   const QJsonObject eraser = params.value("eraser").toObject();
   EraseRun run;
   run.level  = simpleLevel(document, params);
@@ -237,42 +228,42 @@ QJsonObject brushErase(Context& context, Document& document,
 }
 
 void eraseCatalog(QJsonArray& tools) {
-  QJsonObject properties = target();
-  properties.insert("sharing", choice({"all_exposures"}));
-  properties.insert(
-      "eraser",
-      describedObject(
-          "One engine and mode, every field required. vector normal "
-          "(drawing_native): size 1-1000, selective_style_id (null or a "
-          "style), samples [{x, y, t_ms}], fitting {pixel_size 0.05-64}, "
-          "geometry_policy native_pli_roundtrip. vector area: polygon "
-          "[{x, y}] 3-1024 points, invert, selective_style_id, "
-          "geometry_policy. toonz_raster normal (raster_pixels_lower_left): "
-          "size, hardness 0-100, pencil, target lines|areas|lines_and_areas, "
-          "selective_style_id, samples. toonz_raster area: polygon, invert, "
-          "pencil, target, selective_style_id. fullcolor normal: size, "
-          "hardness, opacity 0-100, samples. fullcolor area: polygon, invert. "
-          "Each also takes engine, mode and coordinate_space."));
-  properties.insert(
-      "expected_revision",
-      QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 80}});
+  const QJsonArray shapes = eraserShapes();
+  const QJsonArray required{"document_id", "expected_revision", "operation_id",
+                            "level_id",    "drawing_id",        "sharing",
+                            "eraser"};
+  auto properties = [&shapes](int first, int count) {
+    QJsonObject result = target();
+    result.insert("sharing", choice({"all_exposures"}));
+    QJsonArray alternatives;
+    for (int i = first; i < first + count; ++i) alternatives.append(shapes[i]);
+    result.insert("eraser", QJsonObject{{"oneOf", alternatives}});
+    result.insert(
+        "expected_revision",
+        QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 80}});
+    return result;
+  };
   tools.append(operation(
       "brush.erase",
-      "Run a native eraser. The eraser's engine, "
-      "vector, toonz_raster or fullcolor, must match the drawing; mode normal "
-      "drags "
-      "a round eraser of size (the tool's Size option) along samples {x, y, "
-      "t_ms}, erasing at every sample but the release as the tools do "
-      "(vector: throttled by fitting.pixel_size; Toonz raster: hardness, "
-      "pencil, target lines/areas/lines_and_areas; full colour: hardness, "
-      "opacity); mode area erases inside a closed polygon of 3 to 1024 "
-      "points, or outside it with invert. selective_style_id limits vector "
-      "and Toonz raster erasing to one style. A call that erases nothing "
+      "Erase with the vector eraser engine. mode normal drags a round eraser "
+      "of size (the tool's Size option) along samples {x, y, t_ms}, erasing "
+      "at every sample but the release and throttled by fitting.pixel_size "
+      "as the tool is by the viewer; mode area erases the strokes inside a "
+      "closed polygon of 3 to 1024 points, or outside it with invert. "
+      "selective_style_id limits erasing to one style. The result is "
+      "published after a native PLI round trip; a call that erases nothing "
       "keeps the revision.",
-      properties,
-      {"document_id", "expected_revision", "operation_id", "level_id",
-       "drawing_id", "sharing", "eraser"},
-      true));
+      properties(0, 2), required, true));
+  tools.append(operation(
+      "brush.erase.raster",
+      "Erase with a raster eraser engine. toonz_raster erases a Toonz "
+      "raster drawing (hardness, pencil, target lines, areas or "
+      "lines_and_areas, selective_style_id), fullcolor an RGBA8 drawing "
+      "(hardness, opacity); mode normal drags a round eraser of size along "
+      "samples {x, y, t_ms} in raster pixels from the lower-left corner, "
+      "mode area erases inside a closed polygon, or outside it with invert. "
+      "A call that erases nothing keeps the revision.",
+      properties(2, 4), required, true));
 }
 
 }  // namespace BrushTool

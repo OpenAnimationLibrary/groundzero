@@ -34,10 +34,6 @@ QJsonObject minMax(double minimum, double maximum, bool integers = false);
 QJsonObject fittingSchema();
 /// Gesture samples {x, y, t_ms}, with optional pressure.
 QJsonObject samplesSchema(bool pressure);
-/// What a tool lists for an object it checks against a schema of its own:
-/// the listing keeps tools small (the catalog's byte budget), the handler
-/// keeps every check.
-QJsonObject describedObject(const QString& description);
 /// A closed polygon of 3 to 1024 points {x, y}.
 QJsonObject polygonSchema();
 QJsonObject selectiveStyleSchema();
@@ -100,22 +96,23 @@ BrushEngine::VectorSettings vectorSettings(const QJsonObject& brush,
                                            TPalette* palette, double cameraDpi);
 
 /// The assistance of a stroke: off, or inline replicators and assistants
-/// (slice B4) in one of `spaces`.
-QJsonObject assistanceSchema(const QStringList& spaces);
+/// (slice B4) in the samples' coordinate space.
+QJsonObject assistanceSchema();
 struct InlineAssistance final {
   BrushEngine::Assistance engine;
   QJsonObject reported;  //!< {mode, multiplier, fingerprint}
 };
-/// Build the frozen assistance of a stroke whose samples are in `space`;
-/// `imageToTrack` maps that space to the engine's track coordinates.
+/// Build the frozen assistance of a stroke; `imageToTrack` maps the samples'
+/// coordinate space to the engine's track coordinates.
 ///
 /// Throws:
 ///   Error: unsupported_kind for the jitter replicator or an absent type;
 ///   invalid_params for an unknown point or field, a wrong type, a value out
-///   of its native range or another space; unsupported_geometry for
+///   of its native range; unsupported_geometry for
 ///   coincident points or a point the type's constraints move;
-///   resource_limit past the replication multiplier 32.
-InlineAssistance parseAssistance(const QJsonObject& spec, const QString& space,
+///   resource_limit past the replication multiplier 32, 8 replicators or
+///   16 assistants.
+InlineAssistance parseAssistance(const QJsonObject& spec,
                                  const TAffine& imageToTrack);
 
 void eraseCatalog(QJsonArray& tools);

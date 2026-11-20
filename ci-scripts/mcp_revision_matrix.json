@@ -2156,7 +2156,6 @@
      "eraser": {
       "engine": "vector",
       "mode": "area",
-      "coordinate_space": "drawing_native",
       "polygon": [
        {
         "x": -10,
@@ -2176,8 +2175,7 @@
        }
       ],
       "invert": false,
-      "selective_style_id": null,
-      "geometry_policy": "native_pli_roundtrip"
+      "selective_style_id": null
      }
     }
    },
@@ -2193,7 +2191,6 @@
       "eraser": {
        "engine": "vector",
        "mode": "area",
-       "coordinate_space": "drawing_native",
        "polygon": [
         {
          "x": 1,
@@ -2209,8 +2206,7 @@
         }
        ],
        "invert": false,
-       "selective_style_id": null,
-       "geometry_policy": "native_pli_roundtrip"
+       "selective_style_id": null
       }
      },
      "code": "unsupported_geometry"
@@ -2228,7 +2224,6 @@
      "eraser": {
       "engine": "vector",
       "mode": "area",
-      "coordinate_space": "drawing_native",
       "polygon": [
        {
         "x": 100,
@@ -2244,12 +2239,94 @@
        }
       ],
       "invert": false,
-      "selective_style_id": null,
-      "geometry_policy": "native_pli_roundtrip"
+      "selective_style_id": null
      }
     },
     "documented": "A call that erases nothing keeps the revision (brush.erase description)."
    }
+  },
+  "brush.erase.raster": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "pixels of a raster drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "eraser": {
+      "engine": "fullcolor",
+      "mode": "area",
+      "polygon": [
+       {
+        "x": 0,
+        "y": 0
+       },
+       {
+        "x": 2,
+        "y": 0
+       },
+       {
+        "x": 2,
+        "y": 2
+       }
+      ],
+      "invert": true
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "eraser": {
+       "engine": "fullcolor",
+       "mode": "area",
+       "polygon": [
+        {
+         "x": 1,
+         "y": 1
+        },
+        {
+         "x": 1,
+         "y": 1
+        },
+        {
+         "x": 2,
+         "y": 2
+        }
+       ],
+       "invert": true
+      }
+     },
+     "code": "unsupported_geometry"
+    }
+   ],
+   "no_noop": "An erase of the same area again erases nothing and keeps the revision, which the brush.erase entry covers; the rule applies: a rejected call changes nothing."
   },
   "brush.stroke": {
    "group": "drawing",
@@ -2279,10 +2356,65 @@
       "suffix": ""
      },
      "sharing": "all_exposures",
-     "stroke": {
+     "brush": {
+      "engine": "vector",
+      "style_id": 1,
+      "size": {
+       "min": 2,
+       "max": 8
+      },
+      "accuracy": 20,
+      "smooth": 0,
+      "pressure_sensitivity": false,
+      "break_sharp_angles": false,
+      "fluid_width": 0,
+      "cap": "round",
+      "join": "round",
+      "miter_limit": 4,
+      "paint_mode": "normal",
+      "draw_order": "over_all",
+      "auto_close": false,
+      "auto_fill": false,
+      "auto_group": false,
+      "art_layer": "off",
+      "fitting": {
+       "pixel_size": 1
+      }
+     },
+     "samples": [
+      {
+       "x": -20,
+       "y": 0,
+       "t_ms": 0
+      },
+      {
+       "x": 0,
+       "y": 10,
+       "t_ms": 10
+      },
+      {
+       "x": 20,
+       "y": 0,
+       "t_ms": 20
+      }
+     ],
+     "pressure_input": "none",
+     "assistance": {
+      "mode": "off"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
       "brush": {
        "engine": "vector",
-       "coordinate_space": "drawing_native",
        "style_id": 1,
        "size": {
         "min": 2,
@@ -2304,8 +2436,7 @@
        "art_layer": "off",
        "fitting": {
         "pixel_size": 1
-       },
-       "geometry_policy": "native_pli_roundtrip"
+       }
       },
       "samples": [
        {
@@ -2321,74 +2452,12 @@
        {
         "x": 20,
         "y": 0,
-        "t_ms": 20
+        "t_ms": 5
        }
       ],
       "pressure_input": "none",
       "assistance": {
        "mode": "off"
-      }
-     }
-    }
-   },
-   "reject": [
-    {
-     "args": {
-      "level_id": "$vlevel",
-      "drawing_id": {
-       "number": 1,
-       "suffix": ""
-      },
-      "sharing": "all_exposures",
-      "stroke": {
-       "brush": {
-        "engine": "vector",
-        "coordinate_space": "drawing_native",
-        "style_id": 1,
-        "size": {
-         "min": 2,
-         "max": 8
-        },
-        "accuracy": 20,
-        "smooth": 0,
-        "pressure_sensitivity": false,
-        "break_sharp_angles": false,
-        "fluid_width": 0,
-        "cap": "round",
-        "join": "round",
-        "miter_limit": 4,
-        "paint_mode": "normal",
-        "draw_order": "over_all",
-        "auto_close": false,
-        "auto_fill": false,
-        "auto_group": false,
-        "art_layer": "off",
-        "fitting": {
-         "pixel_size": 1
-        },
-        "geometry_policy": "native_pli_roundtrip"
-       },
-       "samples": [
-        {
-         "x": -20,
-         "y": 0,
-         "t_ms": 0
-        },
-        {
-         "x": 0,
-         "y": 10,
-         "t_ms": 10
-        },
-        {
-         "x": 20,
-         "y": 0,
-         "t_ms": 5
-        }
-       ],
-       "pressure_input": "none",
-       "assistance": {
-        "mode": "off"
-       }
       }
      },
      "code": "invalid_params"
@@ -2423,7 +2492,6 @@
      "range": {
       "brush": {
        "engine": "vector",
-       "coordinate_space": "drawing_native",
        "style_id": 1,
        "size": {
         "min": 2,
@@ -2445,8 +2513,7 @@
        "art_layer": "off",
        "fitting": {
         "pixel_size": 1
-       },
-       "geometry_policy": "native_pli_roundtrip"
+       }
       },
       "first": {
        "drawing_id": {
@@ -2509,7 +2576,6 @@
       "range": {
        "brush": {
         "engine": "vector",
-        "coordinate_space": "drawing_native",
         "style_id": 1,
         "size": {
          "min": 2,
@@ -2531,8 +2597,7 @@
         "art_layer": "off",
         "fitting": {
          "pixel_size": 1
-        },
-        "geometry_policy": "native_pli_roundtrip"
+        }
        },
        "first": {
         "drawing_id": {
@@ -2590,6 +2655,133 @@
     }
    ],
    "no_noop": "Every accepted range adds a stroke to each drawing it plans; the rule applies: a rejected call changes nothing."
+  },
+  "brush.stroke.raster": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "pixels of a raster drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "brush": {
+      "engine": "fullcolor",
+      "color": {
+       "r": 200,
+       "g": 10,
+       "b": 10,
+       "a": 255
+      },
+      "size": {
+       "min": 2,
+       "max": 3
+      },
+      "hardness": 100,
+      "opacity": {
+       "min": 100,
+       "max": 100
+      },
+      "pressure_sensitivity": false,
+      "lock_alpha": false
+     },
+     "samples": [
+      {
+       "x": 0,
+       "y": 0,
+       "t_ms": 0
+      },
+      {
+       "x": 1,
+       "y": 0.5,
+       "t_ms": 10
+      },
+      {
+       "x": 2,
+       "y": 0,
+       "t_ms": 20
+      }
+     ],
+     "pressure_input": "none",
+     "assistance": {
+      "mode": "off"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "brush": {
+       "engine": "fullcolor",
+       "color": {
+        "r": 200,
+        "g": 10,
+        "b": 10,
+        "a": 255
+       },
+       "size": {
+        "min": 2,
+        "max": 3
+       },
+       "hardness": 100,
+       "opacity": {
+        "min": 100,
+        "max": 100
+       },
+       "pressure_sensitivity": false,
+       "lock_alpha": false
+      },
+      "samples": [
+       {
+        "x": 0,
+        "y": 0,
+        "t_ms": 0
+       },
+       {
+        "x": 1,
+        "y": 0.5,
+        "t_ms": 10
+       },
+       {
+        "x": 2,
+        "y": 0,
+        "t_ms": 5
+       }
+      ],
+      "pressure_input": "none",
+      "assistance": {
+       "mode": "off"
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "Every accepted gesture paints pixels on a drawing it reaches; the rule applies: a rejected call changes nothing."
   },
   "camera.create": {
    "group": "scene",

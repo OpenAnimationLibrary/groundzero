@@ -32,7 +32,7 @@ const QMap<QString, QString>& nativeTypes() {
   return types;
 }
 
-QJsonObject objectSchema(const QStringList& types, bool replicator) {
+QJsonObject objectSchema(const QStringList& types) {
   const QJsonObject coordinate = numberRange(-kMaxCoordinate, kMaxCoordinate);
   const QJsonObject point      = strictObject(
       {{"name",
@@ -47,14 +47,10 @@ QJsonObject objectSchema(const QStringList& types, bool replicator) {
         QJsonObject{{"oneOf", QJsonArray{typed("boolean"),
                                          numberRange(-1000000, 1000000)}}}}},
       {"name", "value"});
-  QJsonObject properties{{"type", choice(types)},
-                         {"points", boundedArray(point, 1, 16)},
-                         {"fields", boundedArray(field, 0, 16)}};
-  if (replicator) {
-    properties.insert("skip_first", range(0, 8192));
-    properties.insert("skip_last", range(0, 8192));
-  }
-  return strictObject(properties, {"type", "points", "fields"});
+  return strictObject({{"type", choice(types)},
+                       {"points", boundedArray(point, 1, 16)},
+                       {"fields", boundedArray(field, 0, 16)}},
+                      {"type", "points", "fields"});
 }
 
 [[noreturn]] void refuseObject(const QString& code, const QString& message,
@@ -118,8 +114,7 @@ void setNumber(TMetaObject& object, TProperty* property, const QString& name,
 void setFields(TMetaObject& object, TAssistantBase& handler,
                const QJsonArray& fields, int index) {
   // Set by the request itself, never by a field.
-  static const QStringList reserved{"enabled", "magnetism", "skipFirst",
-                                    "skipLast"};
+  static const QStringList reserved{"enabled", "magnetism"};
   for (const QJsonValue& value : fields) {
     const QJsonObject field = value.toObject();
     const QString name      = field.value("name").toString();
@@ -185,28 +180,21 @@ int chainMultiplier(const std::vector<TMetaObjectP>& replicators) {
 
 }  // namespace
 
-QJsonObject assistanceSchema(const QStringList& spaces) {
+QJsonObject assistanceSchema() {
   const QJsonObject off = strictObject({{"mode", choice({"off"})}}, {"mode"});
-  const QJsonObject inline_ = strictObject(
-      {{"mode", choice({"inline"})},
-       {"space", choice(spaces)},
-       {"replicators",
-        boundedArray(
-            objectSchema({"mirror", "grid", "affine", "star", "jitter"}, true),
-            0, 8)},
-       {"assistants",
-        boundedArray(objectSchema({"line", "ellipse", "vanishing_point",
-                                   "perspective", "fisheye"},
-                                  false),
-                     0, 16)},
-       {"magnetism", numberRange(0, 1)},
-       {"guide_screen_scale", numberRange(0.01, 100)}},
-      {"mode", "space", "replicators", "assistants", "magnetism",
-       "guide_screen_scale"});
+  QStringList types;
+  for (auto it = nativeTypes().begin(); it != nativeTypes().end(); ++it)
+    types.append(it.key());
+  const QJsonObject inline_ =
+      strictObject({{"mode", choice({"inline"})},
+                    {"objects", boundedArray(objectSchema(types), 0, 24)},
+                    {"magnetism", numberRange(0, 1)},
+                    {"guide_screen_scale", numberRange(0.01, 100)}},
+                   {"mode", "objects", "magnetism", "guide_screen_scale"});
   return {{"oneOf", QJsonArray{off, inline_}}};
 }
 
-InlineAssistance parseAssistance(const QJsonObject& spec, const QString& space,
+InlineAssistance parseAssistance(const QJsonObject& spec,
                                  const TAffine& imageToTrack) {
   InlineAssistance result;
   if (spec.value("mode").toString() == "off") {
@@ -214,17 +202,21 @@ InlineAssistance parseAssistance(const QJsonObject& spec, const QString& space,
         {"mode", "off"}, {"multiplier", 1}, {"fingerprint", QJsonValue()}};
     return result;
   }
-  if (spec.value("space").toString() != space)
-    throw Error("invalid_params",
-                "The assistance space must be the samples' coordinate space",
-                {{"reason", "space"}, {"space", space}});
   const double magnetism = spec.value("magnetism").toDouble();
   std::vector<TMetaObjectP> replicators, objects;
   int index = 0;
-  for (const QJsonValue& value : spec.value("replicators").toArray())
-    replicators.push_back(makeObject(value.toObject(), index++, magnetism));
-  for (const QJsonValue& value : spec.value("assistants").toArray())
-    objects.push_back(makeObject(value.toObject(), index++, magnetism));
+  for (const QJsonValue& value : spec.value("objects").toArray()) {
+    TMetaObjectP object = makeObject(value.toObject(), index++, magnetism);
+    if (object->getHandler<TReplicator>())
+      replicators.push_back(object);
+    else
+      objects.push_back(object);
+  }
+  if (replicators.size() > 8 || objects.size() > 16)
+    throw Error("resource_limit",
+                "Inline assistance takes at most 8 replicators and 16 "
+                "assistants",
+                {{"bound", "assistance_objects"}});
   result.engine.multiplier = chainMultiplier(replicators);
   auto* drawing            = new TMetaImage;
   {

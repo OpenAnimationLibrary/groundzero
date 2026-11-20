@@ -51,10 +51,6 @@ QJsonObject samplesSchema(bool pressure) {
                       BrushEngine::kMaxSamples);
 }
 
-QJsonObject describedObject(const QString& description) {
-  return {{"type", "object"}, {"description", description}};
-}
-
 QJsonObject polygonSchema() {
   const QJsonObject point =
       strictObject({{"x", numberRange(-kMaxCoordinate, kMaxCoordinate)},

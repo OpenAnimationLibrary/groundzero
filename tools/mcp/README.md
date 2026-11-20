@@ -882,27 +882,29 @@ Exact no-ops preserve the revision. These detached tools do not change editor
 selection or create native undo entries.
 
 The `brushes` toolset (`--toolsets brushes`) replays a gesture through the editor's
-own brush and eraser engines. `brush.stroke` takes one gesture, `samples` of `{x, y,
-t_ms, pressure?}` (1 to 8192, times in milliseconds that never decrease;
+own brush and eraser engines. `brush.stroke` (vector drawings) and
+`brush.stroke.raster` (Toonz raster and RGBA8 drawings) take one gesture, `samples` of
+`{x, y, t_ms, pressure?}` (1 to 8192, times in milliseconds that never decrease;
 `pressure_input` says whether every sample carries pressure or none does), and every
 option explicitly; nothing comes from a viewer, a preference or the current tool.
 The brush's `engine` must match the drawing:
 
-- `vector` works in `drawing_native` units: `size` in camera pixels (scaled by the
+- `vector` (`brush.stroke`) works in `drawing_native` units: `size` in camera pixels (scaled by the
   scene camera's DPI, as the Brush does), `accuracy`, `smooth`, `fluid_width`, `cap`,
-  `join`, `miter_limit`, `paint_mode` (`normal`, `paint_fills`, `paint_behind`),
+  `join`, `miter_limit`, `paint_mode` (`normal`, `paint_fills`, `paint_behind`,
+  `paint_inside`, `paint_selection` with a `selection_id` from `vector.select`),
   `draw_order`, `auto_close`, `auto_fill`, `auto_group`, `art_layer`, and
   the `pixel_size` of `fitting`, which stands in for the viewer's pixel size
   (segmentation step and fit error). The result is published after the PLI round trip.
-- `toonz_raster` (a palette `style_id`, `size`, `hardness`, `smooth`, `pencil`,
+- `toonz_raster` (`brush.stroke.raster`, a palette `style_id`, `size`, `hardness`, `smooth`, `pencil`,
   `draw_order`, `lock_alpha`) and `fullcolor` (`color`, whole-pixel `size`, `hardness`,
-  `opacity`, `lock_alpha`, the round tip) work in raster pixels from the lower-left
+  `opacity`, `lock_alpha`, a round tip) work in raster pixels from the lower-left
   corner, the pointer position the editor would have had; the Toonz raster engine
   centres it on a pixel as the tool does. A Toonz raster drawing's savebox becomes
   the bounding box of what it holds, as the editor's default preference leaves it.
 
-`brush.erase` takes the eraser's `engine` (`vector`, `toonz_raster`, `fullcolor`) and
-`mode`: `normal` drags a round eraser of the tool's `size` along `samples`, erasing at
+`brush.erase` (vector) and `brush.erase.raster` (`toonz_raster`, `fullcolor`) take the
+eraser's `engine` and `mode`: `normal` drags a round eraser of the tool's `size` along `samples`, erasing at
 every sample but the release as the tools do (vector: throttled by the
 `pixel_size` of `fitting`; Toonz raster: `hardness`, `pencil`, `target` `lines`, `areas` or
 `lines_and_areas`; full colour: `hardness`, `opacity`); `area` erases inside a polygon
@@ -912,12 +914,12 @@ pressure. A vector result counts `strokes_removed` (strokes the eraser took out,
 or cut) and `strokes_split` (the pieces of cut strokes it left).
 
 `assistance` is `{mode: off}` or a frozen inline set given with the stroke, never
-read from the scene: `{mode: inline, space, replicators, assistants, magnetism,
-guide_screen_scale}`, `space` being the samples' coordinate space. Up to 8 replicators
-(`mirror`, `grid`, `affine`, `star`) and 16 assistants (`line`, `ellipse`,
-`vanishing_point`, `perspective`, `fisheye`) each name their points and fields with
-the native names (`a`, `b`, `center`, `restrictA`, `count`, ...); `magnetism` applies
-to every assistant and `skip_first`/`skip_last` to a replicator. A point the type's
+read from the scene: `{mode: inline, objects, magnetism, guide_screen_scale}` in the
+samples' coordinate space. `objects` holds up to 8 replicators (`mirror`, `grid`,
+`affine`, `star`) and 16 assistants (`line`, `ellipse`, `vanishing_point`,
+`perspective`, `fisheye`), each naming its points and fields with the native names
+(`a`, `b`, `center`, `restrictA`, `count`, `skipFirst`, ...); `magnetism` applies to
+every assistant. A point the type's
 constraints would move, coincident points, an unknown point or field, a value outside
 its native range, the `jitter` replicator (`unsupported_kind`) and a chain of more
 than 32 copies (`resource_limit`, never silently shortened) are refused. The result's
@@ -941,11 +943,9 @@ nothing was drawn or erased. Results carry `content_digest`, `inputs_digest` (th
 request without document, revision, operation and `dry_run`) and `output_digest`
 (what the engine made: the added strokes, or the changed rectangle and its pixels);
 raster results add `changed_rect`, `changed_pixels` and `engine_version` (the engine
-and the build). `brush.stroke` with `dry_run: true` returns what the write would give,
-the same `output_digest` included, keeps the revision and records no receipt. The
-listed schemas give `brush`, `eraser`, `assistance` and the samples as objects; their
-fields are in each property's description (`tool.describe`) and the worker checks
-every one (`invalid_params` with the path). The same request gives the same output on the same build and
+and the build). `brush.stroke` and `brush.stroke.raster` with `dry_run: true` return what the write
+would give, the same `output_digest` included, keep the revision and record no
+receipt. The same request gives the same output on the same build and
 platform (`determinism` `same_build_and_platform`); no claim is made across platforms.
 
 `text.fonts` lists installed font families and styles on the worker host.
@@ -2274,8 +2274,9 @@ the adapter and the live editor bridge add the rest.
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
-- `brushes` toolset (3):
-  `brush.erase`, `brush.stroke`, `brush.stroke.range`
+- `brushes` toolset (5):
+  `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
+  `brush.stroke.raster`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
 - `fx-finishing` toolset (1):

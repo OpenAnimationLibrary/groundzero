@@ -397,6 +397,34 @@
       "y"
     ]
   },
+  "brush.erase.raster": {
+    "handler": "brushErase",
+    "read": [
+      "changed_pixels",
+      "changed_rect",
+      "content_digest",
+      "drawing_id",
+      "engine",
+      "engine_version",
+      "height",
+      "inputs_digest",
+      "level_id",
+      "mode",
+      "number",
+      "output_digest",
+      "raster",
+      "sharing",
+      "stroke_count_after",
+      "strokes_removed",
+      "strokes_split",
+      "suffix",
+      "vector",
+      "warnings",
+      "width",
+      "x",
+      "y"
+    ]
+  },
   "brush.stroke": {
     "handler": "brushStroke",
     "read": [
@@ -458,6 +486,53 @@
       "suffix",
       "t",
       "warnings"
+    ]
+  },
+  "brush.stroke.raster": {
+    "handler": "brushStroke",
+    "read": [
+      "assistance",
+      "bbox",
+      "camera_dpi",
+      "changed_pixels",
+      "changed_rect",
+      "closed",
+      "content_digest",
+      "control_point_count",
+      "determinism",
+      "drawing_id",
+      "dry_run",
+      "engine",
+      "engine_version",
+      "fingerprint",
+      "fit_error",
+      "generated_point_count",
+      "height",
+      "index",
+      "inputs_digest",
+      "kind",
+      "level_id",
+      "max_quantization_error",
+      "mode",
+      "multiplier",
+      "number",
+      "output_digest",
+      "pixel_size",
+      "raster",
+      "regions_filled",
+      "sharing",
+      "stroke_count_after",
+      "strokes_added",
+      "suffix",
+      "vector",
+      "warnings",
+      "width",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
     ]
   },
   "camera.create": {

@@ -77,40 +77,39 @@ QJsonArray curve(bool pressure) {
 }
 
 QJsonObject vectorBrush() {
-  return {{"engine", "vector"},
-          {"coordinate_space", "drawing_native"},
-          {"style_id", 1},
-          {"size", QJsonObject{{"min", 2}, {"max", 8}}},
-          {"accuracy", 20},
-          {"smooth", 0},
-          {"pressure_sensitivity", true},
-          {"break_sharp_angles", false},
-          {"fluid_width", 0},
-          {"cap", "round"},
-          {"join", "round"},
-          {"miter_limit", 4},
-          {"paint_mode", "normal"},
-          {"draw_order", "over_all"},
-          {"auto_close", false},
-          {"auto_fill", false},
-          {"auto_group", false},
-          {"art_layer", "off"},
-          {"fitting", QJsonObject{{"pixel_size", 1}}},
-          {"geometry_policy", "native_pli_roundtrip"}};
+  return {
+      {"engine", "vector"},
+      {"style_id", 1},
+      {"size", QJsonObject{{"min", 2}, {"max", 8}}},
+      {"accuracy", 20},
+      {"smooth", 0},
+      {"pressure_sensitivity", true},
+      {"break_sharp_angles", false},
+      {"fluid_width", 0},
+      {"cap", "round"},
+      {"join", "round"},
+      {"miter_limit", 4},
+      {"paint_mode", "normal"},
+      {"draw_order", "over_all"},
+      {"auto_close", false},
+      {"auto_fill", false},
+      {"auto_group", false},
+      {"art_layer", "off"},
+      {"fitting", QJsonObject{{"pixel_size", 1}}},
+  };
 }
 
 QJsonObject strokeParams(const Fixture& f, int drawing) {
-  return {
-      {"document_id", f.document.id},
-      {"expected_revision", f.document.revisionText()},
-      {"operation_id", "brush-test"},
-      {"level_id", f.levelId},
-      {"drawing_id", drawingId(drawing)},
-      {"sharing", "all_exposures"},
-      {"stroke", QJsonObject{{"brush", vectorBrush()},
-                             {"samples", curve(true)},
-                             {"pressure_input", "samples"},
-                             {"assistance", QJsonObject{{"mode", "off"}}}}}};
+  return {{"document_id", f.document.id},
+          {"expected_revision", f.document.revisionText()},
+          {"operation_id", "brush-test"},
+          {"level_id", f.levelId},
+          {"drawing_id", drawingId(drawing)},
+          {"sharing", "all_exposures"},
+          {"brush", vectorBrush()},
+          {"samples", curve(true)},
+          {"pressure_input", "samples"},
+          {"assistance", QJsonObject{{"mode", "off"}}}};
 }
 
 QJsonObject call(Context& context, const QString& method,
@@ -140,21 +139,11 @@ void rejects(const Fixture& f, const QString& method, const QJsonObject& params,
   throw std::runtime_error("brush: " + what + " was not refused");
 }
 
-// Sets one field of the request's stroke object.
-void setStroke(QJsonObject& params, const QString& key,
-               const QJsonValue& value) {
-  QJsonObject stroke = params.value("stroke").toObject();
-  stroke.insert(key, value);
-  params.insert("stroke", stroke);
-}
-
 QJsonObject withBrush(QJsonObject params, const QString& key,
                       const QJsonValue& value) {
-  QJsonObject stroke = params.value("stroke").toObject();
-  QJsonObject brush  = stroke.value("brush").toObject();
+  QJsonObject brush = params.value("brush").toObject();
   brush.insert(key, value);
-  stroke.insert("brush", brush);
-  params.insert("stroke", stroke);
+  params.insert("brush", brush);
   return params;
 }
 
@@ -275,13 +264,13 @@ void refusals(const Fixture& f) {
   late.insert("t_ms", 1.0);
   samples.replace(3, late);
   QJsonObject p = params;
-  setStroke(p, "samples", samples);
+  p.insert("samples", samples);
   rejects(f, "brush.stroke", p, "invalid_params", "decreasing time");
   p = params;
-  setStroke(p, "pressure_input", "none");
+  p.insert("pressure_input", "none");
   rejects(f, "brush.stroke", p, "invalid_params", "unexpected pressure");
   p = params;
-  setStroke(p, "samples", curve(false));
+  p.insert("samples", curve(false));
   rejects(f, "brush.stroke", p, "invalid_params", "missing pressure");
   rejects(f, "brush.stroke", withBrush(params, "style_id", 4000),
           "unsupported_style", "absent style");
@@ -301,10 +290,8 @@ void budgetRefusal(const Fixture& f) {
   for (int i = 0; i < 4; ++i)
     far.append(QJsonObject{
         {"x", i % 2 ? 30000 : -30000}, {"y", 0}, {"t_ms", i}, {"pressure", 1}});
-  setStroke(params, "samples", far);
+  params.insert("samples", far);
   rejects(f, "brush.stroke", params, "resource_limit", "point budget");
-  setStroke(params, "brush", QJsonObject{{"engine", "vector"}});
-  rejects(f, "brush.stroke", params, "invalid_params", "incomplete brush");
 }
 
 QJsonObject eraseParams(const Fixture& f, int drawing,
@@ -335,14 +322,14 @@ int addStyle(const Fixture& f, int red);
 
 void vectorErasers(const Fixture& f) {
   const int other = addStyle(f, 120);
-  const QJsonObject normal{{"engine", "vector"},
-                           {"mode", "normal"},
-                           {"coordinate_space", "drawing_native"},
-                           {"size", 20},
-                           {"selective_style_id", other},
-                           {"samples", verticalLine(0, -10, 50)},
-                           {"fitting", QJsonObject{{"pixel_size", 1}}},
-                           {"geometry_policy", "native_pli_roundtrip"}};
+  const QJsonObject normal{
+      {"engine", "vector"},
+      {"mode", "normal"},
+      {"size", 20},
+      {"selective_style_id", other},
+      {"samples", verticalLine(0, -10, 50)},
+      {"fitting", QJsonObject{{"pixel_size", 1}}},
+  };
   auto result = call(f.context, "brush.erase", eraseParams(f, 1, normal));
   require(!f.context.mutationStarted() &&
               result.value("vector").toObject().value("strokes_removed") == 0,
@@ -357,13 +344,13 @@ void vectorErasers(const Fixture& f) {
           "the eraser did not cut the stroke");
   require(digestOf(f, 1) == result.value("content_digest").toString(),
           "the erased drawing was not published");
-  const QJsonObject area{{"engine", "vector"},
-                         {"mode", "area"},
-                         {"coordinate_space", "drawing_native"},
-                         {"polygon", box(-80, -20, 80, 50)},
-                         {"invert", false},
-                         {"selective_style_id", QJsonValue()},
-                         {"geometry_policy", "native_pli_roundtrip"}};
+  const QJsonObject area{
+      {"engine", "vector"},
+      {"mode", "area"},
+      {"polygon", box(-80, -20, 80, 50)},
+      {"invert", false},
+      {"selective_style_id", QJsonValue()},
+  };
   result = call(f.context, "brush.erase", eraseParams(f, 2, area));
   require(result.value("vector").toObject().value("stroke_count_after") == 0,
           "the area eraser left the stroke inside it");
@@ -382,14 +369,13 @@ void vectorErasers(const Fixture& f) {
 void toonzRasterErasers(const Fixture& f, int style, int another) {
   QJsonObject hard{{"engine", "toonz_raster"},
                    {"mode", "normal"},
-                   {"coordinate_space", "raster_pixels_lower_left"},
                    {"size", 9},
                    {"hardness", 100},
                    {"pencil", false},
                    {"target", "lines"},
                    {"selective_style_id", another},
                    {"samples", verticalLine(30, 10, 50)}};
-  auto result = call(f.context, "brush.erase", eraseParams(f, 2, hard));
+  auto result = call(f.context, "brush.erase.raster", eraseParams(f, 2, hard));
   require(result.value("raster").toObject().value("changed_pixels").toInt() > 0,
           "the hard eraser erased nothing of its style");
   QJsonObject soft = hard;
@@ -397,20 +383,19 @@ void toonzRasterErasers(const Fixture& f, int style, int another) {
   soft.insert("selective_style_id", style);
   soft.insert("target", "lines_and_areas");
   soft.insert("samples", verticalLine(20, 5, 40));
-  result = call(f.context, "brush.erase", eraseParams(f, 2, soft));
+  result = call(f.context, "brush.erase.raster", eraseParams(f, 2, soft));
   require(result.value("raster").toObject().value("changed_pixels").toInt() > 0,
           "the soft eraser erased nothing");
   const QJsonObject area{{"engine", "toonz_raster"},
                          {"mode", "area"},
-                         {"coordinate_space", "raster_pixels_lower_left"},
                          {"polygon", box(1, 1, 3, 3)},
                          {"invert", true},
                          {"pencil", true},
                          {"target", "lines_and_areas"},
                          {"selective_style_id", QJsonValue()}};
-  result = call(f.context, "brush.erase", eraseParams(f, 2, area));
+  result = call(f.context, "brush.erase.raster", eraseParams(f, 2, area));
   require(f.context.mutationStarted(), "the inverted area erased nothing");
-  result = call(f.context, "brush.erase", eraseParams(f, 2, area));
+  result = call(f.context, "brush.erase.raster", eraseParams(f, 2, area));
   require(!f.context.mutationStarted() &&
               result.value("raster").toObject().value("changed_pixels") == 0,
           "erasing an empty drawing again changed it");
@@ -419,20 +404,19 @@ void toonzRasterErasers(const Fixture& f, int style, int another) {
 void fullColorErasers(const Fixture& f) {
   const QJsonObject normal{{"engine", "fullcolor"},
                            {"mode", "normal"},
-                           {"coordinate_space", "raster_pixels_lower_left"},
                            {"size", 8},
                            {"hardness", 100},
                            {"opacity", 100},
                            {"samples", verticalLine(30, 10, 50)}};
-  auto result = call(f.context, "brush.erase", eraseParams(f, 1, normal));
+  auto result =
+      call(f.context, "brush.erase.raster", eraseParams(f, 1, normal));
   require(result.value("raster").toObject().value("changed_pixels").toInt() > 0,
           "the raster eraser erased nothing");
   const QJsonObject area{{"engine", "fullcolor"},
                          {"mode", "area"},
-                         {"coordinate_space", "raster_pixels_lower_left"},
                          {"polygon", box(0, 0, 20, 64)},
                          {"invert", false}};
-  result = call(f.context, "brush.erase", eraseParams(f, 2, area));
+  result = call(f.context, "brush.erase.raster", eraseParams(f, 2, area));
   require(result.value("raster").toObject().value("changed_pixels").toInt() > 0,
           "the raster area eraser erased nothing");
 }
@@ -485,15 +469,14 @@ QJsonArray rasterLine(double y, double x0, double x1) {
 QJsonObject rasterParams(const Fixture& f, int drawing,
                          const QJsonObject& brush, const QJsonArray& samples) {
   QJsonObject params = strokeParams(f, drawing);
-  setStroke(params, "brush", brush);
-  setStroke(params, "samples", samples);
-  setStroke(params, "pressure_input", "none");
+  params.insert("brush", brush);
+  params.insert("samples", samples);
+  params.insert("pressure_input", "none");
   return params;
 }
 
 QJsonObject toonzBrush(int style, int hardness, bool pencil) {
   return {{"engine", "toonz_raster"},
-          {"coordinate_space", "raster_pixels_lower_left"},
           {"style_id", style},
           {"size", QJsonObject{{"min", 3}, {"max", 5}}},
           {"hardness", hardness},
@@ -506,14 +489,12 @@ QJsonObject toonzBrush(int style, int hardness, bool pencil) {
 
 QJsonObject fullColorBrush() {
   return {{"engine", "fullcolor"},
-          {"coordinate_space", "raster_pixels_lower_left"},
           {"color", QJsonObject{{"r", 20}, {"g", 90}, {"b", 200}, {"a", 255}}},
           {"size", QJsonObject{{"min", 3}, {"max", 7}}},
           {"hardness", 80},
           {"opacity", QJsonObject{{"min", 100}, {"max", 100}}},
           {"pressure_sensitivity", false},
-          {"lock_alpha", false},
-          {"tip", QJsonObject{{"kind", "round"}}}};
+          {"lock_alpha", false}};
 }
 
 // The Toonz raster builder called directly with the tool's cursor centring
@@ -583,7 +564,7 @@ void toonzRasterStrokes(Context& context, Document& document) {
   const QJsonArray line = rasterLine(20.5, 8, 56);
   const QString direct  = toonzDirectDigest(f, style, line);
   const auto pencil =
-      call(context, "brush.stroke",
+      call(context, "brush.stroke.raster",
            rasterParams(f, 2, toonzBrush(style, 100, true), line));
   require(pencil.value("content_digest").toString() == direct,
           "the Toonz raster stroke differs from the builder's");
@@ -596,7 +577,7 @@ void toonzRasterStrokes(Context& context, Document& document) {
   QJsonObject soft = toonzBrush(another, 40, false);
   soft.insert("smooth", 6);
   soft.insert("draw_order", "palette_order");
-  const auto blurred = call(context, "brush.stroke",
+  const auto blurred = call(context, "brush.stroke.raster",
                             rasterParams(f, 2, soft, rasterLine(30, 8, 56)));
   require(
       blurred.value("raster").toObject().value("changed_pixels").toInt() > 0,
@@ -604,7 +585,7 @@ void toonzRasterStrokes(Context& context, Document& document) {
   require(digestOf(f, 2) == blurred.value("content_digest").toString(),
           "the soft stroke was not published");
   QJsonObject mypaintless = toonzBrush(4000, 100, true);
-  rejects(f, "brush.stroke", rasterParams(f, 1, mypaintless, line),
+  rejects(f, "brush.stroke.raster", rasterParams(f, 1, mypaintless, line),
           "unsupported_style", "absent raster style");
   toonzRasterErasers(f, style, another);
 }
@@ -612,10 +593,10 @@ void toonzRasterStrokes(Context& context, Document& document) {
 void fullColorStrokes(Context& context, Document& document) {
   const Fixture f       = rasterFixture(context, document, "rgba8");
   const QJsonArray line = rasterLine(32, 6, 58);
-  const auto first =
-      call(context, "brush.stroke", rasterParams(f, 1, fullColorBrush(), line));
-  const auto second =
-      call(context, "brush.stroke", rasterParams(f, 2, fullColorBrush(), line));
+  const auto first      = call(context, "brush.stroke.raster",
+                               rasterParams(f, 1, fullColorBrush(), line));
+  const auto second     = call(context, "brush.stroke.raster",
+                               rasterParams(f, 2, fullColorBrush(), line));
   require(first.value("raster").toObject().value("changed_pixels").toInt() > 0,
           "the raster brush painted nothing");
   require(first.value("output_digest") == second.value("output_digest") &&
@@ -631,12 +612,11 @@ QJsonObject inlinePoint(const char* name, double x, double y) {
 }
 
 QJsonObject inlineAssistance(const QJsonArray& replicators,
-                             const QJsonArray& assistants,
-                             const char* space = "drawing_native") {
+                             const QJsonArray& assistants) {
+  QJsonArray objects = replicators;
+  for (const QJsonValue& assistant : assistants) objects.append(assistant);
   return {{"mode", "inline"},
-          {"space", space},
-          {"replicators", replicators},
-          {"assistants", assistants},
+          {"objects", objects},
           {"magnetism", 1},
           {"guide_screen_scale", 1}};
 }
@@ -708,7 +688,7 @@ QString assistedDirectDigest(const Fixture& f, int drawing,
 void assistedStrokes(Context& context, Document& document) {
   const Fixture f    = vectorFixture(context, document);
   QJsonObject params = strokeParams(f, 1);
-  setStroke(params, "assistance", inlineAssistance({}, {lineSpec()}));
+  params.insert("assistance", inlineAssistance({}, {lineSpec()}));
   const QString line = assistedDirectDigest(
       f, 1, nativeObject("assistantLine", TPointD(-40, -10), TPointD(40, 10)));
   auto result = call(context, "brush.stroke", params);
@@ -720,7 +700,7 @@ void assistedStrokes(Context& context, Document& document) {
               reported.value("fingerprint").toString().startsWith("sha256:"),
           "the assistance is not reported");
   params = strokeParams(f, 2);
-  setStroke(params, "assistance", inlineAssistance({mirrorSpec(3)}, {}));
+  params.insert("assistance", inlineAssistance({mirrorSpec(3)}, {}));
   const QString mirror = assistedDirectDigest(
       f, 2, nativeObject("replicatorMirror", TPointD(3, 0), TPointD(3, -50)));
   result = call(context, "brush.stroke", params);
@@ -832,7 +812,7 @@ void assistanceRefusals(const Fixture& f) {
   const QJsonObject base = strokeParams(f, 1);
   auto with              = [&](const QJsonObject& assistance) {
     QJsonObject params = base;
-    setStroke(params, "assistance", assistance);
+    params.insert("assistance", assistance);
     return params;
   };
   QJsonObject jitter = mirrorSpec(3);
@@ -854,9 +834,6 @@ void assistanceRefusals(const Fixture& f) {
                QJsonArray{QJsonObject{{"name", "magnetism"}, {"value", 0.5}}});
   rejects(f, "brush.stroke", with(inlineAssistance({}, {field})),
           "invalid_params", "reserved field");
-  rejects(f, "brush.stroke",
-          with(inlineAssistance({}, {lineSpec()}, "raster_pixels_lower_left")),
-          "invalid_params", "assistance in another space");
   // Six mirrors: 64 copies, past the multiplier 32.
   QJsonArray mirrors;
   for (int i = 0; i < 6; ++i) mirrors.append(mirrorSpec(3 + i));

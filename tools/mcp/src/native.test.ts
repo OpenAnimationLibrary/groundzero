@@ -716,7 +716,7 @@ test("drives a rig journey in the rigging toolset through actual MCP stdio", asy
 const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   core: 94_380,
   audio: 105_400,
-  brushes: 101_700,
+  brushes: 115_000,
   delivery: 101_800,
   "fx-finishing": 100_800,
   "fx-graph": 104_600,

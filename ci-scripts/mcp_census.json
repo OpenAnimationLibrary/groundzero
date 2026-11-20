@@ -401,12 +401,22 @@
    "toolset": "brushes",
    "writes": true
   },
+  "brush.erase.raster": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": true
+  },
   "brush.stroke": {
    "origin": "worker",
    "toolset": "brushes",
    "writes": true
   },
   "brush.stroke.range": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": true
+  },
+  "brush.stroke.raster": {
    "origin": "worker",
    "toolset": "brushes",
    "writes": true
@@ -2943,8 +2953,10 @@
    "classification": "exposed",
    "tools": [
     "brush.erase",
+    "brush.erase.raster",
     "brush.stroke",
-    "brush.stroke.range"
+    "brush.stroke.range",
+    "brush.stroke.raster"
    ],
    "disposition": {
     "kind": "implemented"
