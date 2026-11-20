@@ -2775,6 +2775,9 @@ the adapter and the live editor bridge add the rest.
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`
+- `styles` toolset (5):
+  `palette.style.remap`, `palette.style.replace_type`, `palette.style.set_params`,
+  `palette.style_types`, `palette.texture_style.create`
 - `vector` toolset (15):
   `vector.edit`, `vector.fill`, `vector.gap_tolerance.set`, `vector.group.create`,
   `vector.group.remove`, `vector.opacity.profile.set`, `vector.opacity.set`,

@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-import uuid
 import shutil
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -600,6 +600,25 @@ SHARED_TOOLS = {
     "brush.preset.apply": (),
     "brush.resource.import": ("root", "path"),
     "brush.tip.import_abr": ("root", "path"),
+    "shared.consumers": (),
+    "studio_palette.publish": ("root",),
+    "studio_palette.import": ("root", "source_path"),
+    "studio_palette.folder.create": ("root",),
+    "studio_palette.preview": ("request.root",),
+    "studio_palette.update": ("root",),
+    "studio_palette.reference_colors.apply": ("root",),
+    "studio_palette.move": ("root",),
+    "studio_palette.delete": ("root",),
+    "studio_palette.folder.delete": ("root",),
+    "palette.links": (),
+    "palette.studio.load": ("source.root",),
+    "palette.link.set": (),
+    "palette.link.update": ("sources.[].root",),
+    "palette.reference_colors.apply": (),
+    "palette.color_model.inspect": (),
+    "palette.color_model.set": ("image_path",),
+    "palette.color_model.repick": (),
+    "palette.color_model.remove": (),
 }
 HANDLE_TOOLS = {"artifact.read": ("artifact_id",)}
 PROJECT_TOOLS = {
