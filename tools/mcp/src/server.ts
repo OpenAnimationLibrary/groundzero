@@ -17,6 +17,7 @@ import { WorkerError, errorResult, isObject } from "#mcp/errors";
 import { boundedResult, toolResult } from "#mcp/results";
 import { JobLedger } from "#mcp/jobs-ledger";
 import type { WorkerLoss } from "#mcp/jobs-ledger";
+import { briefListing } from "#mcp/listing";
 import { validLiveCatalog } from "#mcp/live-protocol";
 import type { LiveHello } from "#mcp/live-protocol";
 import { liveToolsetState } from "#mcp/live-toolsets";
@@ -83,7 +84,7 @@ async function discover(
     throw new WorkerError("INCOMPATIBLE_WORKER", "Expected native automation protocol version 5");
   }
   const entries = await catalogPages(worker, first);
-  const tools = await catalog(entries, true);
+  const tools = (await catalog(entries, true)).map(describing);
   return new ToolsetState(parseToolsets(first["toolsets"], tools), tools, requested, domains);
 }
 
@@ -438,32 +439,40 @@ function listed(tool: Tool): Tool {
   return entry;
 }
 
-const LENGTH_LIMITS = new Set(["minLength", "maxLength"]);
-/** Keywords whose values are data or names, never schemas. */
-const SCHEMA_DATA = new Set(["enum", "const", "default", "required"]);
-
-function withoutLengthLimits(schema: unknown): unknown {
-  if (Array.isArray(schema)) return schema.map(withoutLengthLimits);
-  if (!isObject(schema)) return schema;
-  const result: Record<string, unknown> = {};
-  for (const [keyword, value] of Object.entries(schema)) {
-    if (LENGTH_LIMITS.has(keyword)) continue;
-    if (SCHEMA_DATA.has(keyword)) result[keyword] = value;
-    else if (keyword === "properties" && isObject(value)) {
-      const properties = Object.entries(value).map(
-        ([name, property]) => [name, withoutLengthLimits(property)] as const,
-      );
-      result[keyword] = Object.fromEntries(properties);
-    } else result[keyword] = withoutLengthLimits(value);
-  }
-  return result;
+/** tool.describe as a detached session answers it: every declaration also carries the
+ * description, which the tool list may shorten. */
+function describing(tool: Tool): Tool {
+  if (tool.name !== "tool.describe" || tool.outputSchema === undefined) return tool;
+  const outputSchema = structuredClone(tool.outputSchema);
+  const declaration = successDeclaration(outputSchema);
+  if (declaration === undefined) return tool;
+  declaration["description"] = { type: "string", maxLength: 8192 };
+  return { ...tool, outputSchema };
 }
 
-/** A tool as a detached session lists it: the input schema without the length limits of its
- * strings. tool.describe returns the whole schema, and calls are still checked against it. */
-function listedBrief(tool: Tool): Tool {
-  const entry = listed(tool);
-  return { ...entry, inputSchema: withoutLengthLimits(entry.inputSchema) as Tool["inputSchema"] };
+/** The properties of one declaration in the success shape of tool.describe. */
+function successDeclaration(outputSchema: unknown): Record<string, unknown> | undefined {
+  const branches = isObject(outputSchema) ? outputSchema["oneOf"] : undefined;
+  let node: unknown = Array.isArray(branches) ? branches[0] : undefined;
+  for (const key of ["properties", "tools", "items", "properties"]) {
+    node = isObject(node) ? node[key] : undefined;
+  }
+  return isObject(node) ? node : undefined;
+}
+
+/** A worker's declaration with the adapter's own error codes and, from the catalog, the
+ * whole description and the output schema this session checks results against. */
+function declaration(tool: Record<string, unknown>, known: Tool | undefined): unknown {
+  const errors = tool["errors"] as unknown[];
+  const added = ADAPTER_ERRORS.filter((code) => !errors.includes(code));
+  const { name, ...declared } = tool;
+  return {
+    name,
+    description: known?.description,
+    ...declared,
+    outputSchema: known?.outputSchema ?? tool["outputSchema"],
+    errors: [...errors, ...added],
+  };
 }
 
 async function describedTools(
@@ -474,12 +483,11 @@ async function describedTools(
   const native = names.filter((name) => !state.isToolsetTool(name));
   const reply = native.length > 0 ? await worker.request("tool.describe", { names: native }) : {};
   const remote = isObject(reply) && Array.isArray(reply["tools"]) ? reply["tools"] : [];
+  const catalog = new Map(state.all().map((tool) => [tool.name, tool]));
   const described = new Map<unknown, unknown>();
   for (const tool of remote) {
     if (!isObject(tool) || !Array.isArray(tool["errors"])) continue;
-    const errors = tool["errors"] as unknown[];
-    const added = ADAPTER_ERRORS.filter((code) => !errors.includes(code));
-    described.set(tool["name"], { ...tool, errors: [...errors, ...added] });
+    described.set(tool["name"], declaration(tool, catalog.get(String(tool["name"]))));
   }
   return {
     tools: names.map((name) =>
@@ -499,7 +507,7 @@ function serverWithTools(worker: NativeApi, load: () => Promise<Catalog>, mode: 
   server.setRequestHandler("tools/list", async () => {
     const { toolsets, state } = await listedCatalog(load);
     if (state === undefined) return { tools: toolsets.enabledTools().map(listed) };
-    return { tools: state.visible().map(listedBrief) };
+    return { tools: state.visible().map((tool) => briefListing(listed(tool))) };
   });
   server.setRequestHandler("tools/call", async (request, context) => {
     let result: CallToolResult;
