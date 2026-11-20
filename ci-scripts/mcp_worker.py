@@ -292,7 +292,11 @@ class Worker:
                 check_revision_effect(tool, params, response["result"])
         return response
 
-    def _descendants(self) -> list[int]:
+    def knows(self, method: str) -> bool:
+        """Whether the executable publishes a tool of this name."""
+        return method in self._catalog()
+
+    def descendants(self) -> list[int]:
         """The started process and every process under it, parents first."""
         listing = subprocess.run(
             ["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=False
@@ -352,7 +356,7 @@ class Worker:
         sampler = shutil.which("sample")
         if sampler is None:
             return
-        for pid in self._descendants():
+        for pid in self.descendants():
             suffix = "" if pid == self.process.pid else f".{pid}"
             report = self.log_path.with_suffix(f".stalled-exit{suffix}.txt")
             subprocess.run(

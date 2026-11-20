@@ -159,7 +159,7 @@ def _reject_unserializable_geometry(
         )
 
 
-@acceptance_case(name="vector_drawing_data_survives_native_roundtrip")
+@acceptance_case(shared_worker=True, name="vector_drawing_data_survives_native_roundtrip")
 def check_vector_roundtrip(test: NativeAcceptance) -> None:
     """Check native geometry, region paint, and animated palette persistence.
 
@@ -325,7 +325,7 @@ def _raster_roundtrip(test: NativeAcceptance, image_format: str) -> None:
         _png_roundtrip(test, other, restored)
 
 
-@acceptance_case(name="rgba_drawing_data_survives_native_roundtrip")
+@acceptance_case(shared_worker=True, name="rgba_drawing_data_survives_native_roundtrip")
 def check_rgba_roundtrip(test: NativeAcceptance) -> None:
     """Check premultiplied RGBA8 pixels and authored DPI across PNG persistence.
 
@@ -335,7 +335,7 @@ def check_rgba_roundtrip(test: NativeAcceptance) -> None:
     _raster_roundtrip(test, "rgba8")
 
 
-@acceptance_case(name="toonz_raster_data_survives_native_roundtrip")
+@acceptance_case(shared_worker=True, name="toonz_raster_data_survives_native_roundtrip")
 def check_toonz_raster_roundtrip(test: NativeAcceptance) -> None:
     """Check exact native ink, paint, tone, palette, and DPI after TLV persistence.
 
@@ -476,7 +476,7 @@ def _drawing_number_roundtrip(test: NativeAcceptance, image_format: str, maximum
             )
 
 
-@acceptance_case(name="drawings_respect_native_format_number_limits")
+@acceptance_case(shared_worker=True, name="drawings_respect_native_format_number_limits")
 def check_drawing_number_limits(test: NativeAcceptance) -> None:
     """Persist native frame-number boundaries and reject overflowing PLI IDs.
 
@@ -555,7 +555,7 @@ def _palette_serialization_roundtrip(test: NativeAcceptance, image_format: str) 
     test.assertEqual(_palette(test, other, restored["level_id"]), palette)
 
 
-@acceptance_case(name="palettes_respect_native_serialization_limits")
+@acceptance_case(shared_worker=True, name="palettes_respect_native_serialization_limits")
 def check_palette_serialization_limits(test: NativeAcceptance) -> None:
     """Keep names and palette keyframes within their native serialized ranges.
 

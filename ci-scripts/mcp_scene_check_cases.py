@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_failure_cases import _descendants
-from mcp_scene_access_cases import base_package, corpus, open_scene
+from mcp_scene_access_cases import corpus, kept_base_package, open_scene
 from mcp_studio_palette_cases import call
 from mcp_worker import Worker
 
@@ -313,7 +313,7 @@ def compatibility_check_codes_and_certainty(case: NativeAcceptance) -> None:
 def compatibility_check_marks_unknown_support(case: NativeAcceptance) -> None:
     """An effect only a Groundzero build has is reported as unknown support at info severity,
     never as a confirmed loss or a refusal risk, and the check changes nothing."""
-    base = base_package(case)
+    base = kept_base_package(case)
     effect = (
         "<fxnode> <STD_lut3DBakeFx id='4000000'> <name> Bake </name> </STD_lut3DBakeFx> </fxnode>"
     )
