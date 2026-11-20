@@ -427,7 +427,7 @@ VectorBase::PlanRequest transformPlanRequest(const TVectorImage& image,
                                              const TransformRequest& request) {
   VectorBase::PlanRequest plan;
   for (UINT index = 0; index < image.getStrokeCount(); ++index)
-    if (transformsStroke(request, int(index))) {
+    if (transformsStroke(request, static_cast<int>(index))) {
       ++plan.strokesChanged;
       plan.touchedIds.insert(image.getStroke(index)->getId());
     }

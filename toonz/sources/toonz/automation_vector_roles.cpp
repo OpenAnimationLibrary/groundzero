@@ -524,7 +524,7 @@ struct CopyEnd final {
   TVectorImageP image;
 };
 
-CopyEnd copyEnd(Document& document, const QJsonObject& end) {
+CopyEnd copyEndpoint(Document& document, const QJsonObject& end) {
   CopyEnd result{requiredString(end, "level_id")};
   result.level = simpleLevel(document, end);
   result.frame = frameId(end);
@@ -824,8 +824,8 @@ QJsonObject copyVectorStrokes(Context& context, Document& document,
   const QJsonObject destination = params.value("destination").toObject();
   keys(source, {"level_id", "drawing_id", "first_index", "count"});
   keys(destination, {"level_id", "drawing_id", "position", "before_index"});
-  const CopyEnd from = copyEnd(document, source);
-  const CopyEnd to   = copyEnd(document, destination);
+  const CopyEnd from = copyEndpoint(document, source);
+  const CopyEnd to   = copyEndpoint(document, destination);
   requireWritableDrawing(to.level, to.frame, to.levelId);
   CopyPlan plan;
   readSourceRange(plan, source, from);
@@ -844,8 +844,7 @@ QJsonObject copyVectorStrokes(Context& context, Document& document,
   requireAssetGrowth(*document.scene, qint64(plan.count) * 1024);
   const TVectorImageP candidate = pasteCopy(to, split, plan);
   verifyCopy(*to.image, *candidate, *split, plan);
-  const auto copied =
-      ownRegions(*painted, plan.first, plan.count, plan.styles);
+  const auto copied = ownRegions(*painted, plan.first, plan.count, plan.styles);
   if (ownRegions(*candidate, plan.before, plan.count, {}) != copied)
     throw Error("native_error",
                 "The copied strokes do not form the regions they formed in "
@@ -874,7 +873,7 @@ QJsonObject copyVectorStrokes(Context& context, Document& document,
 
 namespace {
 
-QJsonObject identifier() {
+QJsonObject handleSchema() {
   return {{"type", "string"},
           {"minLength", 1},
           {"maxLength", 128},
@@ -882,7 +881,7 @@ QJsonObject identifier() {
 }
 
 QJsonObject drawingEnd(const QStringList& extra) {
-  QJsonObject properties{{"level_id", identifier()},
+  QJsonObject properties{{"level_id", handleSchema()},
                          {"drawing_id", drawingIdentity(kMaxVectorFrame)}};
   QJsonArray required{"level_id", "drawing_id"};
   for (const QString& name : extra) required.append(name);
@@ -892,7 +891,7 @@ QJsonObject drawingEnd(const QStringList& extra) {
           {"required", required}};
 }
 
-QJsonObject numberIn(double minimum, double maximum) {
+QJsonObject numberSchema(double minimum, double maximum) {
   return {{"type", "number"}, {"minimum", minimum}, {"maximum", maximum}};
 }
 
@@ -900,15 +899,15 @@ QJsonObject widthSchema() {
   const QJsonObject knot{
       {"type", "object"},
       {"additionalProperties", false},
-      {"properties", QJsonObject{{"position", numberIn(0, 1)},
-                                 {"radius", numberIn(WidthProfile::MinThickness,
+      {"properties", QJsonObject{{"position", numberSchema(0, 1)},
+                                 {"radius", numberSchema(WidthProfile::MinThickness,
                                                      kMaxThickness)}}},
       {"required", QJsonArray{"position", "radius"}}};
   return {{"type", "object"},
           {"additionalProperties", false},
           {"properties",
            QJsonObject{{"uniform_radius",
-                        numberIn(WidthProfile::MinThickness, kMaxThickness)},
+                        numberSchema(WidthProfile::MinThickness, kMaxThickness)},
                        {"profile", boundedArray(knot, 2, 256)}}}};
 }
 
@@ -978,8 +977,8 @@ QJsonObject strokesCopyOperation() {
            {"type", "object"},
            {"additionalProperties", false},
            {"properties",
-            QJsonObject{{"x", numberIn(-kMaxCoordinate, kMaxCoordinate)},
-                        {"y", numberIn(-kMaxCoordinate, kMaxCoordinate)}}},
+            QJsonObject{{"x", numberSchema(-kMaxCoordinate, kMaxCoordinate)},
+                        {"y", numberSchema(-kMaxCoordinate, kMaxCoordinate)}}},
            {"required", QJsonArray{"x", "y"}}}},
       {"style_map", boundedArray(mapping, 0, 256)}};
   addConsequenceInputs(properties);
