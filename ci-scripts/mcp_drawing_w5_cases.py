@@ -91,7 +91,7 @@ def _refused(
 
 @acceptance_case(shared_worker=True)
 def coincident_points_and_a_duplicate_retry_add_one_stroke(case: NativeAcceptance) -> None:
-    """A stroke whose points coincide is admitted or refused whole, and a retry adds no second one.
+    """A stroke whose points coincide is stored once, and a retry adds no second one.
 
     Args:
         case: A fresh native-worker acceptance fixture.

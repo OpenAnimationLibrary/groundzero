@@ -145,7 +145,7 @@ The tools whose proof is still missing, by proof.
 | `test_brush_stroke_refusals_change_nothing` | mcp_brush_cases | Every refusal keeps the revision and the drawing, the engine settings' included. | 1 |
 | `test_brush_stroke_replays_publishes_and_reopens` | mcp_brush_cases | A vector gesture: dry run equals write, retry replays, reopen and a fresh worker agree. | 1 |
 | `test_canvas_resize_allocation_and_commit_fault` | mcp_raster_cases | A preparation failure changes nothing; a commit failure names what changed. | 1 |
-| `test_coincident_points_and_a_duplicate_retry_add_one_stroke` | mcp_drawing_w5_cases | A stroke whose points coincide is admitted or refused whole, and a retry adds no second one. | 1 |
+| `test_coincident_points_and_a_duplicate_retry_add_one_stroke` | mcp_drawing_w5_cases | A stroke whose points coincide is stored once, and a retry adds no second one. | 1 |
 | `test_color_model_refusals_change_nothing` | mcp_color_model_cases | A missing or non-PNG image is asset_unavailable before any change. | 1 |
 | `test_color_model_survives_package_save_and_reopen` | mcp_color_model_cases | A package carries the image as an asset; the reopened palette names the same bytes. | 2 |
 | `test_compound_artwork_edits_preserve_native_roundtrip` | mcp_artwork_cases | Render independently edited animated paint after renumber, transform, and PLI reopen. | 7 |
