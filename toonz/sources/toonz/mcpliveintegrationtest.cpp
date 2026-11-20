@@ -31,6 +31,7 @@
 #include "tdoubleparam.h"
 #include "tests/mcp_live_generation_test.h"
 #include "tests/mcp_live_history_test.h"
+#include "tests/mcp_live_intake_test.h"
 #include "tests/mcp_live_lifecycle_test.h"
 #include "tests/mcp_live_panel_test.h"
 #include "tests/mcp_live_scene_test.h"
@@ -210,6 +211,7 @@ public:
       QString error;
       require(resetNativeUiIntegrationScene(&error), error.toUtf8().constData());
       runNativeGenerationTests();
+      runNativeLiveIntakeTests(fixturePath(""));
       require(resetNativeUiIntegrationScene(&error), error.toUtf8().constData());
       runNativeLiveSheetTests();
       require(resetNativeUiIntegrationScene(&error),

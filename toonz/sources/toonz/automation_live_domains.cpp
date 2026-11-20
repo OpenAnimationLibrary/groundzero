@@ -1,6 +1,7 @@
 #include "automation_live_domains.h"
 
 #include "automation_live_fx.h"
+#include "automation_live_intake.h"
 #include "automation_live_protocol.h"
 #include "automation_live_sheet.h"
 
@@ -11,7 +12,7 @@ namespace {
 // The protocol, the connector and the editor share one catalog; the provider
 // is set before main() so every mode of this binary sees it.
 [[maybe_unused]] const bool catalogRegistered =
-    (setDomainCatalog(&domainCatalog), true);
+    (setDomainCatalog(&domainCatalog, &domainFileCatalog), true);
 
 }  // namespace
 
@@ -21,14 +22,21 @@ const QJsonArray& domainCatalog() {
     for (const SheetTool& tool : sheetTools())
       result.append(sheetDescriptor(tool));
     for (const QJsonValue& tool : fxOperations()) result.append(tool);
+    for (const QJsonValue& tool : intakeOperations()) result.append(tool);
     return result;
   }();
   return catalog;
 }
 
+const QJsonArray& domainFileCatalog() {
+  static const QJsonArray catalog = intakeFileOperations();
+  return catalog;
+}
+
 bool isDomainTool(const QString& method) {
-  for (const QJsonValue& entry : domainCatalog())
-    if (entry.toObject().value("name") == method) return true;
+  for (const QJsonArray& catalog : {domainCatalog(), domainFileCatalog()})
+    for (const QJsonValue& entry : catalog)
+      if (entry.toObject().value("name") == method) return true;
   return false;
 }
 
@@ -36,6 +44,9 @@ QJsonObject runDomainTool(SceneState& state, const QString& method,
                           const QJsonObject& params) {
   if (method.startsWith("live.fx."))
     return runFxTool(state, method, params);
+  if (method == "live.level.settings.set")
+    return levelSettingsSet(state, params);
+  if (method == "live.intake.import") return intakeImport(state, params);
   return runSheetTool(state, method, params);
 }
 

@@ -18,22 +18,36 @@ namespace {
 
 const QString liveAdvice = " Inspect the live capabilities and retry.";
 
-DomainCatalog domainCatalog = nullptr;
+DomainCatalog domainCatalog     = nullptr;
+DomainCatalog domainFileCatalog = nullptr;
 
 const QJsonArray& domainOperations() {
   static const QJsonArray none;
   return domainCatalog ? domainCatalog() : none;
 }
 
+// The domain tools listed only when a folder is granted (R-F1).
+const QJsonArray& domainFileOperations() {
+  static const QJsonArray none;
+  return domainFileCatalog ? domainFileCatalog() : none;
+}
+
+bool named(const QJsonArray& tools, const QString& method) {
+  for (const QJsonValue& item : tools)
+    if (item.toObject().value("name") == method) return true;
+  return false;
+}
+
 bool isDomainWrite(const QString& method) {
-  for (const QJsonValue& item : domainOperations()) {
-    const QJsonObject entry = item.toObject();
-    if (entry.value("name") == method)
-      return !entry.value("annotations")
-                  .toObject()
-                  .value("readOnlyHint")
-                  .toBool(true);
-  }
+  for (const QJsonArray& tools : {domainOperations(), domainFileOperations()})
+    for (const QJsonValue& item : tools) {
+      const QJsonObject entry = item.toObject();
+      if (entry.value("name") == method)
+        return !entry.value("annotations")
+                    .toObject()
+                    .value("readOnlyHint")
+                    .toBool(true);
+    }
   return false;
 }
 
@@ -517,7 +531,10 @@ QJsonObject documentOpenOperation() {
       true);
 }
 
-void setDomainCatalog(DomainCatalog catalog) { domainCatalog = catalog; }
+void setDomainCatalog(DomainCatalog catalog, DomainCatalog fileCatalog) {
+  domainCatalog     = catalog;
+  domainFileCatalog = fileCatalog;
+}
 
 QJsonObject liveWriteProperties() { return commonWrite(); }
 
@@ -539,10 +556,13 @@ QStringList coreToolNames(bool fileTools) {
   return names;
 }
 
-QStringList domainToolNames() {
+QStringList domainToolNames(bool fileTools) {
   QStringList names;
   for (const QJsonValue& item : domainOperations())
     names.append(item.toObject().value("name").toString());
+  if (fileTools)
+    for (const QJsonValue& item : domainFileOperations())
+      names.append(item.toObject().value("name").toString());
   return names;
 }
 
@@ -562,6 +582,79 @@ QJsonObject documentHashOperation() {
       {"files"});
 }
 
+// live.level.settings.set (contract w4-live-fx, LI1): level.settings.set's
+// input without document_id, plus the common live write fields.
+QJsonObject levelSettingsOperation() {
+  const QJsonObject common = commonWrite();
+  const QJsonObject flag{{"type", "boolean"}};
+  return descriptor(
+      "live.level.settings.set",
+      "Change a level's interpretation settings in the open editor as one "
+      "undo step, with level.settings.set's fields and rules: premultiply "
+      "and white_transparent cannot both be on, and turning one on while the "
+      "other is on needs coupling clear_other; subsampling and gamma are "
+      "refused on a level with unsaved drawings. Edit mode only.",
+      {{"level_id", common.value("instance_id")},
+       {"settings",
+        objectOf({{"dpi", numberSchema(1, 2400)},
+                  {"premultiply", flag},
+                  {"white_transparent", flag},
+                  {"antialias_softness", numberSchema(0, 100, true)},
+                  {"subsampling", numberSchema(1, 100, true)},
+                  {"color_space_gamma", numberSchema(0.1, 10)}},
+                 {})},
+       {"coupling", choices({"none", "clear_other"})},
+       {"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_fingerprint", common.value("expected_fingerprint")}},
+      {"level_id", "settings", "instance_id", "scene_epoch", "operation_id",
+       "expected_fingerprint"},
+      true);
+}
+
+// live.intake.import (contract w4-live-fx, LI2, amendment-w4-live-intake-1):
+// intake.import's input narrowed to what the editor's own Load does with
+// the same pixels, with the granted folder named by its label (R-F1).
+QJsonObject intakeImportOperation() {
+  const QJsonObject common = commonWrite();
+  QJsonObject names{{"type", "array"},
+                    {"items", stringSchema(255)},
+                    {"minItems", 1},
+                    {"maxItems", 1}};
+  return descriptor(
+      "live.intake.import",
+      "Import a contiguous 8-bit PNG sequence (1 to 32 frames) or one PNG "
+      "file from a granted folder into the open scene as one undo step, "
+      "through the editor's own Load with every question answered. Give "
+      "file_names or sequence_prefix with sequence_extension; storage copy "
+      "publishes hashed copies into the scene's import folder (which must be "
+      "granted too), link keeps the sequence where it is; start_frame is "
+      "required with exposure new_column. A level of that name or file is "
+      "name_conflict. Edit mode only.",
+      {{"root", stringSchema(64)},
+       {"source_directory", stringSchema(4096)},
+       {"file_names", names},
+       {"sequence_prefix", stringSchema(128)},
+       {"sequence_extension", patterned("^[Pp][Nn][Gg]$")},
+       {"name", stringSchema(128)},
+       {"storage", choices({"copy", "link"})},
+       {"on_existing", choices({"refuse"})},
+       {"dpi_policy", choices({"source", "value"})},
+       {"dpi", numberSchema(1, 2400)},
+       {"on_gap", choices({"refuse"})},
+       {"exposure", choices({"none", "new_column"})},
+       {"start_frame", numberSchema(0, 999999, true)},
+       {"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_fingerprint", common.value("expected_fingerprint")}},
+      {"root", "source_directory", "name", "storage", "on_existing",
+       "dpi_policy", "exposure", "instance_id", "scene_epoch", "operation_id",
+       "expected_fingerprint"},
+      true);
+}
+
 QJsonArray operations(bool fileTools) {
   QJsonArray result = baseOperations();
   if (fileTools) {
@@ -570,8 +663,14 @@ QJsonArray operations(bool fileTools) {
     result.append(documentHashOperation());
   }
   for (const QJsonValue& item : domainOperations()) result.append(item);
+  if (fileTools)
+    for (const QJsonValue& item : domainFileOperations()) result.append(item);
   return result;
 }
+
+QJsonArray intakeOperations() { return {levelSettingsOperation()}; }
+
+QJsonArray intakeFileOperations() { return {intakeImportOperation()}; }
 
 QJsonArray baseOperations() {
   return {
@@ -612,7 +711,8 @@ bool isWrite(const QString& method) {
 
 bool isFileTool(const QString& method) {
   return method == "live.document.save" || method == "live.document.open" ||
-         method == "live.document.hash";
+         method == "live.document.hash" ||
+         named(domainFileOperations(), method);
 }
 
 void validateRequest(const QJsonObject& request) {

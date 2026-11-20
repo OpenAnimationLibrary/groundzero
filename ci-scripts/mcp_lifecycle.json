@@ -1447,6 +1447,8 @@
   "live.document.save": "live editor session tool of the unfinished W4 core; it gets its lifecycle cell when W4's families are settled",
   "live.history.redo": "live editor session tool of the unfinished W4 core; it gets its lifecycle cell when W4's families are settled",
   "live.history.undo": "live editor session tool of the unfinished W4 core; it gets its lifecycle cell when W4's families are settled",
-  "live.session.set": "live editor session tool of the unfinished W4 core; it gets its lifecycle cell when W4's families are settled"
+  "live.session.set": "live editor session tool of the unfinished W4 core; it gets its lifecycle cell when W4's families are settled",
+  "live.level.settings.set": "live editor tool of the W4 intake domain; it gets its lifecycle cell when W4's families are settled",
+  "live.intake.import": "live editor tool of the W4 intake domain; it gets its lifecycle cell when W4's families are settled"
  }
 }

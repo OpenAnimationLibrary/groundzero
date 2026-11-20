@@ -18,6 +18,8 @@ class SceneState;
 
 // Every domain tool descriptor, in a fixed order. Needs no GUI.
 const QJsonArray& domainCatalog();
+// The domain tools listed only when the person granted a folder (R-F1).
+const QJsonArray& domainFileCatalog();
 bool isDomainTool(const QString& method);
 // GUI thread, inside the service's commit interval: admit and run one domain
 // write. Throws Error like every live write.

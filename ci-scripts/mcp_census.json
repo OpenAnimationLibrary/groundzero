@@ -976,6 +976,16 @@
    "toolset": "live",
    "writes": false
   },
+  "live.intake.import": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
+  "live.level.settings.set": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
   "live.object.create": {
    "origin": "live_bridge",
    "toolset": "core",
@@ -3753,6 +3763,32 @@
    "disposition": {
     "kind": "implemented"
    }
+  },
+  {
+   "id": "session.live_level_settings",
+   "domain": "Session and capability discovery",
+   "outcome": "Change a level's interpretation settings in the running editor as one undo step, with level.settings.set's coupling and dirty-level rules.",
+   "classification": "optional",
+   "tools": [
+    "live.level.settings.set"
+   ],
+   "requires": "an editor launched with live automation in edit mode",
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "level.live_png_import",
+   "domain": "Levels, cast and drawings",
+   "outcome": "Import an 8-bit PNG sequence or file into the running editor's scene as one undo step, through the editor's own Load with every choice explicit, with intake.import's checks and a copy manifest.",
+   "classification": "optional",
+   "tools": [
+    "live.intake.import"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   },
+   "requires": "an editor connected to live automation in edit mode with a granted folder"
   }
  ]
 }

@@ -2408,5 +2408,135 @@
    }
   ],
   "native": true
+ },
+ {
+  "id": "live-level-settings-fresh",
+  "file": "toonz/sources/toonz/automation_live_intake.cpp",
+  "find": "  if (!plan.changed.isEmpty()) requireEditable(state, usage);\n  requireDocumentFresh(state, params);\n",
+  "replace": "  if (!plan.changed.isEmpty()) requireEditable(state, usage);\n",
+  "why": "A live level settings edit with an old document fingerprint is refused before any change (R-S2).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "mcp_live_intake_test.cpp::levelSettingsUndoRedo",
+     "live-intake.mjs::levelSettingsJourney"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-level-settings-no-block",
+  "file": "toonz/sources/toonz/automation_live_intake.cpp",
+  "find": "      fields.isEmpty()\n          ? unchangedHistory(state)\n",
+  "replace": "      false\n          ? unchangedHistory(state)\n",
+  "why": "A no-change live edit opens no block, so the person's redo branch survives (R-U4).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "mcp_live_intake_test.cpp::levelSettingsUndoRedo"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-level-settings-coupled-first",
+  "file": "toonz/sources/toonz/automation_live_intake.cpp",
+  "find": "                writeField(level, name, plan.target.value(name));\n",
+  "replace": "                if (!plan.cleared.contains(name))\n                  writeField(level, name, plan.target.value(name));\n",
+  "why": "Clear other turns the coupled field off inside the same step, and undo restores both.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "mcp_live_intake_test.cpp::levelSettingsUndoRedo",
+     "mcp_live_intake_test.cpp::levelSettingsThreeRoutes"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-level-properties-in-snapshot",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "      record.insert(\"properties\", liveLevelProperties(*simple));\n",
+  "replace": "",
+  "why": "The document fingerprint covers the level settings the live tool reads and writes (R-S3).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "live-intake.mjs::levelSettingsJourney"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-intake-name-conflict",
+  "file": "toonz/sources/toonz/automation_live_intake.cpp",
+  "find": "  requireNewLevel(state, request.name, path);\n",
+  "replace": "",
+  "why": "A level of the same name, dirty or clean, refuses the live import before any change, so the editor never renames or removes a level (PRD-06 F5).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "mcp_live_intake_test.cpp::importRefusals"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-intake-fresh",
+  "file": "toonz/sources/toonz/automation_live_intake.cpp",
+  "find": "                    {{\"name\", file.name}});\n  requireDocumentFresh(state, params);\n",
+  "replace": "                    {{\"name\", file.name}});\n",
+  "why": "A live import with an old document fingerprint is refused before any file is published or loaded (R-S2).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "mcp_live_intake_test.cpp::importRefusals"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-intake-live-format",
+  "file": "toonz/sources/toonz/automation_live_intake.cpp",
+  "find": "{MaxLiveFrames, true, \"live_format\"}",
+  "replace": "{MaxLiveFrames, false, \"live_format\"}",
+  "why": "Only 8-bit PNG decoded in process reaches the editor's Load; other formats are refused before decoding (D-LI-5).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "mcp_live_intake_test.cpp::importRefusals"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-intake-root",
+  "file": "toonz/sources/toonz/automation_live_intake.cpp",
+  "find": "    if (path == root.path || path.startsWith(root.path + \"/\"))\n",
+  "replace": "    if (!path.isEmpty())\n",
+  "why": "The source folder must resolve inside the granted root, with no escape (R-F1).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "mcp_live_intake_test.cpp::importRefusals"
+    ]
+   }
+  ],
+  "native": true
  }
 ]

@@ -24,19 +24,24 @@ bool isWrite(const QString& method);
 // The live domains' descriptors (the domain seam): set once before the
 // catalog is built; their names join the catalog after the core's tools.
 using DomainCatalog = const QJsonArray& (*)();
-void setDomainCatalog(DomainCatalog catalog);
+// `fileCatalog` holds the domain tools listed only when a folder is granted.
+void setDomainCatalog(DomainCatalog catalog, DomainCatalog fileCatalog);
 // R-T2: the live identity, epoch, operation and fingerprint properties every
 // live write adds to its projected detached input.
 QJsonObject liveWriteProperties();
 // The tools the core itself lists (with fileTools: when a folder is granted)
 // and the registered domain tools: together exactly the advertised catalog.
 QStringList coreToolNames(bool fileTools);
-QStringList domainToolNames();
+QStringList domainToolNames(bool fileTools = false);
 // Tools that read or write files inside granted roots (R-F1).
 bool isFileTool(const QString& method);
 // The live FX domain's descriptors (run by automation_live_fx.cpp), which
 // automation_live_domains.cpp registers with the other domains'.
 QJsonArray fxOperations();
+// The live intake domain's descriptors (run by automation_live_intake.cpp):
+// the level settings tool, and the import listed only with a granted folder.
+QJsonArray intakeOperations();
+QJsonArray intakeFileOperations();
 QJsonObject capabilities(const QString& mode, bool fileTools = false);
 QJsonObject liveError(const Error& error);
 // The bridge label and build identity this process presents to its peer.

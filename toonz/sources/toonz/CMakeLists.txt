@@ -68,6 +68,7 @@ set(MOC_HEADERS
     layerheaderpanel.h
     levelcreatepopup.h
     levelsettingspopup.h
+    levelsettingsundo.h
     linesfadepopup.h
     lipsyncpopup.h
     autolipsyncpopup.h
@@ -420,6 +421,7 @@ set(SOURCES
     automation_live_objects.cpp
     automation_live_camera.cpp
     automation_live_fx.cpp
+    automation_live_intake.cpp
     automation_schema_check.cpp
     automation_live_security.cpp
     automation_live_security_posix.cpp
@@ -533,6 +535,7 @@ set(SOURCES
     layerheaderpanel.cpp
     levelcreatepopup.cpp
     levelsettingspopup.cpp
+    levelsettingsundo.cpp
     lipsyncpopup.cpp
     autolipsyncpopup.cpp
     magpiefileimportpopup.cpp
@@ -1450,6 +1453,7 @@ if(BUILD_UI_PORT_TESTS)
         tests/mcp_live_session_test.cpp tests/mcp_live_session_test.h
         tests/mcp_live_panel_test.cpp tests/mcp_live_panel_test.h
         tests/mcp_live_document_test.cpp tests/mcp_live_document_test.h
+        tests/mcp_live_intake_test.cpp tests/mcp_live_intake_test.h
         tests/mcp_live_lifecycle_test.cpp tests/mcp_live_lifecycle_test.h
         tests/mcp_live_disabled_test.cpp tests/mcp_live_disabled_test.h
         tests/mcp_live_fx_test.cpp tests/mcp_live_fx_test.h)

@@ -3,6 +3,7 @@
 #include "automation_live_core.h"
 #include "automation_live_domains.h"
 #include "automation_live_history.h"
+#include "automation_live_intake.h"
 #include "automation_live_protocol.h"
 #include "automation_live_security.h"
 #include "automation_live_state.h"

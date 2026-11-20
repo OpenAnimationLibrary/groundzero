@@ -8,10 +8,12 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 #include <set>
 #include <vector>
 
+class ToonzScene;
 class TXsheet;
 class TXshCellColumn;
 class TXshChildLevel;
@@ -53,6 +55,10 @@ struct LevelUsage final {
 ///   The exposures per column with locks and the scan's completeness.
 LevelUsage scanLevelUsage(Document& document, TXshLevel* level,
                           const std::set<TFrameId>* frames = nullptr);
+/// The same scan from a scene's current sheet, for callers without a
+/// Document (the live service, on the root sheet).
+LevelUsage scanLevelUsage(ToonzScene& scene, TXshLevel* level,
+                          const std::set<TFrameId>* frames = nullptr);
 
 /// The usage report of the contract: complete, cells, columns, sheets and at
 /// most 256 rows; top-sheet rows carry the column handle.
@@ -81,6 +87,40 @@ qint64 rewriteLevelUsage(const LevelUsage& usage, TXshLevel* replacement,
 /// The `settings` record of level.inspect for a simple level.
 QJsonObject levelSettingsReport(Document& document, TXshSimpleLevel* level,
                                 const LevelUsage& usage);
+/// The same record without a Document; `readOnlyDocument` marks every field
+/// unwritable as a read-only document does.
+QJsonObject levelSettingsRecord(TXshSimpleLevel* level, const LevelUsage& usage,
+                                bool readOnlyDocument);
+
+/// What a level.settings.set request changes, decided by the tool's rules
+/// before anything changes.
+struct LevelSettingsPlan final {
+  /// Every requested field plus a coupled clear, with its value.
+  QJsonObject target;
+  /// The fields whose value differs from the level's, in `target` order.
+  QStringList changed;
+  /// The coupled field turned off (premultiply or white_transparent), or none.
+  QStringList cleared;
+};
+
+/// Plan the `settings` and `coupling` of a level.settings.set request.
+///
+/// Throws:
+///   Error: invalid_params (nothing to change, both premultiply and white
+///     transparency on, coupling required); locked (read-only level);
+///     unsupported_target (a field inapplicable to the format, or subsampling
+///     and gamma on a level with unsaved drawings).
+LevelSettingsPlan planLevelSettings(const TXshSimpleLevel& level,
+                                    const QJsonObject& params);
+/// Write one planned field to the level's properties as level.settings.set
+/// does.
+void applyLevelSetting(TXshSimpleLevel& level, const QString& name,
+                       const QJsonValue& value);
+/// The level's size on the stage in inches, or null for vector levels and
+/// levels without a DPI.
+QJsonValue levelStageSize(const TXshSimpleLevel& level);
+/// The hooks of a level, which a DPI change moves in inches.
+int levelHookCount(const TXshSimpleLevel& level);
 
 /// Descriptors of level.settings.set, level.rename, level.duplicate and
 /// level.remove (toolset sheet).

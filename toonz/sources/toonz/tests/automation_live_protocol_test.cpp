@@ -3,7 +3,10 @@
 #include "automation_live_state.h"
 
 #include <QCoreApplication>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QList>
+#include <QPair>
 
 #include <chrono>
 #include <functional>
@@ -268,6 +271,83 @@ void documentToolNeedsRoot() {
   SharedState rooted(instance, "edit", true);
   require(rooted.admit("client-a", request, true).ticket != nullptr,
           "live.document.save was not admitted with a granted folder");
+}
+
+// LI1: live.level.settings.set takes level.settings.set's settings object,
+// a coupling choice and nothing else; it is a write in every catalog.
+void levelSettingsSchemas() {
+  QJsonObject params{{"instance_id", instance},
+                     {"scene_epoch", "1"},
+                     {"operation_id", "00000000-0000-4000-8000-000000000041"},
+                     {"expected_fingerprint", QString(64, 'a')},
+                     {"level_id", "00000000-0000-4000-8000-0000000000aa"},
+                     {"settings", QJsonObject{{"premultiply", true}}},
+                     {"coupling", "clear_other"}};
+  validateParams("live.level.settings.set", params);
+  for (const QJsonObject& settings :
+       {QJsonObject{{"premultiply", 1}}, QJsonObject{{"dpi", 0}},
+        QJsonObject{{"subsampling", 1.5}}, QJsonObject{{"name", "x"}}}) {
+    QJsonObject wrong = params;
+    wrong.insert("settings", settings);
+    expectError([&]() { validateParams("live.level.settings.set", wrong); },
+                "invalid_params");
+  }
+  QJsonObject coupling = params;
+  coupling.insert("coupling", "both");
+  expectError([&]() { validateParams("live.level.settings.set", coupling); },
+              "invalid_params");
+  require(isWrite("live.level.settings.set") &&
+              !isFileTool("live.level.settings.set"),
+          "live.level.settings.set is not a write outside the file tools");
+}
+
+// LI2: live.intake.import is a file tool (only with a granted folder) whose
+// input narrows intake.import: PNG, one file name, refuse-only choices.
+void intakeImportSchemas() {
+  const auto names = [](const QJsonObject& catalog) {
+    QStringList result;
+    for (const QJsonValue& tool : catalog.value("tools").toArray())
+      result.append(tool.toObject().value("name").toString());
+    return result;
+  };
+  require(
+      names(capabilities("edit", true)).contains("live.intake.import") &&
+          !names(capabilities("edit", false)).contains("live.intake.import"),
+      "live.intake.import is not gated on a granted folder");
+  require(isFileTool("live.intake.import") && isWrite("live.intake.import"),
+          "live.intake.import is not a writing file tool");
+  const QJsonObject valid{
+      {"instance_id", instance},
+      {"scene_epoch", "1"},
+      {"operation_id", "00000000-0000-4000-8000-000000000051"},
+      {"expected_fingerprint", QString(64, 'a')},
+      {"root", "art"},
+      {"source_directory", "src"},
+      {"sequence_prefix", "seq"},
+      {"sequence_extension", "png"},
+      {"name", "seq"},
+      {"storage", "copy"},
+      {"on_existing", "refuse"},
+      {"dpi_policy", "source"},
+      {"exposure", "new_column"},
+      {"start_frame", 0}};
+  validateParams("live.intake.import", valid);
+  const QList<QPair<QString, QJsonValue>> wrong{
+      {"sequence_extension", "tif"},
+      {"on_existing", "reuse_identical"},
+      {"on_gap", "hold"},
+      {"file_names", QJsonArray{"a.png", "b.png"}},
+      {"start_frame", -1}};
+  for (const auto& field : wrong) {
+    QJsonObject params = valid;
+    params.insert(field.first, field.second);
+    expectError([&]() { validateParams("live.intake.import", params); },
+                "invalid_params");
+  }
+  QJsonObject rootless = valid;
+  rootless.remove("root");
+  expectError([&]() { validateParams("live.intake.import", rootless); },
+              "invalid_params");
 }
 
 // The live FX writes take the detached input without document_id and
@@ -559,6 +639,8 @@ void runAutomationLiveProtocolTests() {
       {"stage schemas", schemas},
       {"FX schemas", fxSchemas},
       {"Session schemas", sessionSchemas},
+      {"Level settings schemas", levelSettingsSchemas},
+      {"Intake import schemas", intakeImportSchemas},
       {"Document tool needs a root", documentToolNeedsRoot},
       {"plain schema roots", plainSchemaRoots},
       {"shared replay", sharedReplay},

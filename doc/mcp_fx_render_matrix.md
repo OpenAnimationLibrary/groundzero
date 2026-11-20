@@ -207,6 +207,8 @@ A tool listed here has no acceptance case that calls it expecting a refusal. The
 | `live.history.redo` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |
 | `live.history.undo` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |
 | `live.inspect` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |
+| `live.intake.import` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in the editor by tests/mcp_live_intake_test.cpp (run by ci-scripts/mcp_live.py) |
+| `live.level.settings.set` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in the editor by tests/mcp_live_intake_test.cpp (run by ci-scripts/mcp_live.py) |
 | `live.receipt` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested by the ctest mcp_live_protocol and mcp_live_race suites |
 | `live.session.get` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |
 | `live.session.set` | The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check) |

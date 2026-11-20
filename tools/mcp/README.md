@@ -661,7 +661,8 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   SHA-256, and `name_conflict` listing the differences otherwise), `dpi_policy` (`source`,
   which needs one density in every file, or `value` with `dpi`), `on_gap` (`refuse` by
   default, `hold` or `blank` for missing frames) and `exposure` (`none`, or `new_column`
-  from `start_frame`). Each drawing row names its `decoder` and its `conversion` steps:
+  from `start_frame`; the new column keeps the editor's default name, as after the
+  editor's own Load). Each drawing row names its `decoder` and its `conversion` steps:
   `depth_16_to_8_rounded`, `expanded_to_rgba8`, `opaque_alpha_added`, `lossy_source`,
   `fourth_byte_ignored` (32-bit BMP), `straight_alpha_premultiplied` (TGA and 16-bit TIFF,
   whose native readers return straight alpha). Passing the preflight's `plan_digest`
@@ -1895,6 +1896,33 @@ the digests of the files they read; `live.document.hash` (with a granted folder)
 them for up to 16 named files (`root` and `path` each) off the editor's thread within one
 second, reporting `hash_state` `computed`, `cached`, `too_large` (over 64 MiB), `deadline`,
 `unreadable`, `denied` or `invalid`.
+`live.level.settings.set` changes a level's `dpi`, `premultiply`, `white_transparent`,
+`antialias_softness`, `subsampling` or `color_space_gamma` (handle from `live.inspect`,
+whose levels list these settings as `properties`) with `level.settings.set`'s rules:
+turning premultiply or white transparency on while the other is on needs `coupling`
+`clear_other`, and subsampling and gamma are refused (`unsupported_target`, reason
+`unsaved_level`) on a level with unsaved drawings, where the Level Settings popup skips
+them silently. The change is one history step made of the popup's own undo entries; the
+same settings again change nothing. The result gives `settings_before`, `settings`,
+`changed_settings`, `coupled_cleared`, the stage size before and after, `exposures` and
+up to 16 exposing root `columns`.
+
+With a granted folder the catalog also adds `live.intake.import`: a contiguous 8-bit PNG
+sequence of 1 to 32 frames (`sequence_prefix`, `sequence_extension` `png`) or one PNG file
+(`file_names`, copy only) from `source_directory` inside the granted folder named by
+`root` (its label), as one new level and one undo step. It runs `intake.import`'s own
+source checks, then the editor's own Load with every question answered (load in place,
+never rename or convert), so no dialog opens. `storage` `copy` publishes the hashed bytes
+into the scene's import folder, which must also be granted, never replacing a file
+(`already_exists`); `link` keeps the sequence where it is. `exposure` `new_column` needs
+`start_frame` and appends one column; `none` adds the level to the cast only. A level of
+that name (dirty or not) or of that file is `name_conflict` (details `level_id`,
+`dirty`); other formats are `unsupported_format` (reason `live_format`: use
+`intake.import`). The result gives `level_id`, `exposure` (`column_id`, `start_frame`,
+`length`), for a copy `copied_files` (`root`, `directory` relative to it, `entries` of
+`number` and `sha256`), `drawings`, `conversion` and `files_kept_on_undo` (Undo removes the
+level and its column; copied files stay). The editor's own History and recent-files
+lists record the import as they do for the person's.
 
 `live.session.get` reads the frame, frame type, selection (by live handle; members that
 left the scene are counted as `gone`), current column, object, FX and level, onion skin
@@ -1997,10 +2025,11 @@ the adapter and the live editor bridge add the rest.
   `live.fx.connect`, `live.fx.create`, `live.fx.delete`, `live.fx.disconnect`,
   `live.fx.link.remove`, `live.fx.output.select`, `live.fx.parameter.set`,
   `live.fx.parameter.set_key`, `live.fx.terminal.set`, `live.history.redo`, `live.history.undo`,
-  `live.inspect`, `live.object.create`, `live.object.delete`, `live.object.group`,
-  `live.object.handles.set`, `live.object.parent`, `live.object.pivot.set`,
-  `live.object.rename`, `live.receipt`, `live.scene.output.set`, `live.scene.settings`,
-  `live.session.get`, `live.session.set`, `live.stage.set_key_value`, `live.status`
+  `live.inspect`, `live.intake.import`, `live.level.settings.set`, `live.object.create`,
+  `live.object.delete`, `live.object.group`, `live.object.handles.set`, `live.object.parent`,
+  `live.object.pivot.set`, `live.object.rename`, `live.receipt`, `live.scene.output.set`,
+  `live.scene.settings`, `live.session.get`, `live.session.set`, `live.stage.set_key_value`,
+  `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks

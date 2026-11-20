@@ -3,16 +3,19 @@
 The live GUI fixture (`tests/mcp_live_sheet_oracle_test.cpp`) writes one folder per case under
 `<fixture>/sheet-oracle/<case>/`, laid out as a project the worker can open:
 
-    case.json          {"tool": detached tool or null, "input": {...}, "routes": [...]}
+    case.json          {"tool": detached tool or null, "input": {...}, "routes": [...],
+                        "expect": "equal" (the default) or "report" (a probe)}
     scenes/before.tnz  the root scene before the edit
     scenes/<route>.tnz the scene after the edit by each GUI route ("live", "editor")
     drawings/...       the level files the scenes name as +drawings/...
+    src/...            files a case's input names (an import's source), when it has any
 
 This module applies the same input with the detached tool through a real worker (open the
 before scene read-only, import it as an editable document, run the tool, save a copy) and
-requires every route's canonical scene digest to equal the detached one. Handles in the input
-are references the worker's document resolves: {"$column": index}, {"$level": name},
-{"$object": name}.
+requires every route's canonical scene digest to equal the detached one (a "report" case records
+the first difference instead). Handles in the input are references the worker's document
+resolves: {"$column": index}, {"$level": name}, {"$object": name}; {"$path": relative} is a path
+inside the case's project.
 
 Usage: python3 ci-scripts/mcp_live_sheet_oracle.py --executable APP --fixture DIR --work DIR
 """
@@ -86,11 +89,20 @@ class OracleMismatch(AssertionError):
 
 # FX sets the writer saves in pointer order (TFxSet), so their order is not scene content.
 UNORDERED_SETS = ("terminal", "internal")
+# A cast folder's level references: the writer lists them in heap-address order
+# (TLevelSet's folder table is keyed by level pointer, BUGS E31), so two processes differ.
+FOLDER_LEVELS = re.compile(r"<levels>((?:\s*<level id='\d+'/>)+)\s*</levels>")
+FOLDER_ENTRY = re.compile(r"<level id='(\d+)'/>")
 
 
 def _sorted_set(match: re.Match[str]) -> str:
     nodes = sorted(re.findall(r"<fxnode>.*?</fxnode>", match.group(2), flags=re.S))
     return f"<{match.group(1)}>{''.join(nodes)}</{match.group(1)}>"
+
+
+def _sorted_folder(match: re.Match[str]) -> str:
+    ids = sorted(int(entry) for entry in FOLDER_ENTRY.findall(match.group(1)))
+    return "<levels>" + "".join(f"<level id='{entry}'/>" for entry in ids) + "</levels>"
 
 
 def canonical_scene(text: str) -> str:
@@ -103,6 +115,7 @@ def canonical_scene(text: str) -> str:
         text = re.sub(rf"<{element}\b[^>]*>.*?</{element}>", f"<{element}/>", text, flags=re.S)
     for attribute in DROPPED_ATTRIBUTES:
         text = re.sub(rf'\s{attribute}="[^"]*"', "", text)
+    text = FOLDER_LEVELS.sub(_sorted_folder, text)
     text = re.sub(r"\s+", " ", text).strip()
     for element in UNORDERED_SETS:
         text = re.sub(rf"<({element})>(.*?)</{element}>", _sorted_set, text, flags=re.S)
@@ -129,6 +142,8 @@ def make_project(case: Path, inputs: Path) -> Path:
     project = inputs / PROJECT
     shutil.copytree(case / "scenes", project / "scenes")
     shutil.copytree(case / "drawings", project / "drawings")
+    if (case / "src").is_dir():
+        shutil.copytree(case / "src", project / "src")
     folders = {"drawings": "drawings", "scenes": "scenes", "extras": "extras", "outputs": "outputs"}
     (project / f"{PROJECT}_otprj.xml").write_text(project_xml(folders), encoding="utf-8")
     (project / "scenes" / "scenes.xml").write_text(scenes_xml(), encoding="utf-8")
@@ -193,15 +208,17 @@ def handles(summary: dict[str, Any]) -> dict[str, dict[Any, str]]:
     }
 
 
-def resolve(value: Any, table: dict[str, dict[Any, str]]) -> Any:
-    """Replace every handle reference in an input with the detached document's handle."""
+def resolve(value: Any, table: dict[str, dict[Any, str]], project: Path) -> Any:
+    """Replace every reference in an input with the detached handle or the project's path."""
     if isinstance(value, dict):
+        if set(value) == {"$path"}:
+            return str(project / value["$path"])
         if len(value) == 1 and next(iter(value)) in table:
             kind, key = next(iter(value.items()))
             return table[kind][key]
-        return {name: resolve(item, table) for name, item in value.items()}
+        return {name: resolve(item, table, project) for name, item in value.items()}
     if isinstance(value, list):
-        return [resolve(item, table) for item in value]
+        return [resolve(item, table, project) for item in value]
     return value
 
 
@@ -217,13 +234,15 @@ def detached_scene(executable: Path, case: Path, record: dict[str, Any], work: P
         summary = call(worker, "scene.summary", {"document_id": document})
         revision = summary["revision"]
         if record["tool"]:
-            params = resolve(record["input"], handles(summary))
+            params = resolve(record["input"], handles(summary), project)
             params |= {
                 "document_id": document,
                 "expected_revision": revision,
                 "operation_id": operation(worker),
             }
-            call(worker, record["tool"], params)
+            result = call(worker, record["tool"], params)
+            if "job_id" in result and wait(worker, result["job_id"])["status"] != "completed":
+                raise OracleMismatch(f"The detached {record['tool']} job did not complete")
             revision = call(worker, "scene.summary", {"document_id": document})["revision"]
         target = workspace / "saved"
         call(
@@ -251,16 +270,23 @@ def verify_case(executable: Path, case: Path, work: Path) -> dict[str, Any]:
     detached = detached_scene(executable, case, record, work)
     expected = scene_digest(detached)
     digests = {"detached": expected}
+    differences = {}
     for route in record["routes"]:
         saved = case / "scenes" / f"{route}.tnz"
         digests[route] = scene_digest(saved)
-        if digests[route] != expected:
+        if digests[route] == expected:
+            continue
+        differences[route] = first_difference(detached, saved)
+        if record.get("expect", "equal") == "equal":
             raise OracleMismatch(
                 f"{case.name}: the {route} route differs from the detached tool\n"
-                + first_difference(detached, saved)
+                + differences[route]
             )
     shutil.copy2(detached, case / "scenes" / "detached.tnz")
-    return {"case": case.name, "tool": record["tool"], "digests": digests}
+    result = {"case": case.name, "tool": record["tool"], "digests": digests}
+    if differences:
+        result["differences"] = differences
+    return result
 
 
 def verify_fixture(executable: Path, fixture: Path, work: Path) -> list[dict[str, Any]]:

@@ -184,6 +184,7 @@ def validate_clients(sdk: dict[str, Any]) -> None:
         "live.session.get",
         "live.session.set",
         *SHEET_TOOLS,
+        "live.level.settings.set",
     }
     if tools - {"live.attach"} != expected:
         raise AssertionError("The SDK journey must exercise the exact live catalog")

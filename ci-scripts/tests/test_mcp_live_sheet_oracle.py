@@ -57,12 +57,21 @@ class SceneDigest(unittest.TestCase):
     def test_references_resolve_to_detached_handles(self) -> None:
         table = {"$column": {2: "column_9"}, "$level": {"Art": "level_3"}, "$object": {}}
         value = {
-            "columns": [{"column_id": {"$column": 2}, "runs": [{"level_id": {"$level": "Art"}}]}]
+            "columns": [{"column_id": {"$column": 2}, "runs": [{"level_id": {"$level": "Art"}}]}],
+            "source_directory": {"$path": "src"},
         }
         self.assertEqual(
-            oracle.resolve(value, table),
-            {"columns": [{"column_id": "column_9", "runs": [{"level_id": "level_3"}]}]},
+            oracle.resolve(value, table, Path("/project")),
+            {
+                "columns": [{"column_id": "column_9", "runs": [{"level_id": "level_3"}]}],
+                "source_directory": "/project/src",
+            },
         )
+
+    def test_folder_level_order_is_not_scene_content(self) -> None:
+        first = "<levels> <level id='7'/> <level id='2'/> </levels>"
+        second = "<levels> <level id='2'/> <level id='7'/> </levels>"
+        self.assertEqual(oracle.canonical_scene(first), oracle.canonical_scene(second))
 
 
 if __name__ == "__main__":

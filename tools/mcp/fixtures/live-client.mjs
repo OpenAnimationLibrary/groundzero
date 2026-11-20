@@ -9,6 +9,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { blurParameters, fxDependencies, fxGraph, fxRefusals } from "#fixtures/live-fx";
 import { verifyLiveSecurity } from "#fixtures/live-security";
+import { levelSettingsJourney } from "#fixtures/live-intake";
 import { sessionJourney } from "#fixtures/live-session";
 import { sheetJourney } from "#fixtures/live-sheet";
 import { liveEditorCatalog } from "#mcp/live-protocol";
@@ -451,6 +452,7 @@ async function journey(context, report, slots) {
   slots.push(partner);
   report.clients = slots.length;
   await sheetJourney(journeyHelpers(report), partner, second);
+  await levelSettingsJourney(journeyHelpers(report), partner, second);
   await close(partner, report);
   await sceneRetirement(second, report);
   const before = (await phase("snapshot")).native;

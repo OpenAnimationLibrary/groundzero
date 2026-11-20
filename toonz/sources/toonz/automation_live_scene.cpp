@@ -6,6 +6,7 @@
 #include "automation_live_snapshot.h"
 #include "automation_animation.h"
 #include "automation_live_sheet.h"
+#include "automation_live_intake.h"
 
 #include "tapp.h"
 #include "tdoubleparam.h"
@@ -618,6 +619,9 @@ void writeLevels(SceneState& state, SnapshotWriter& writer,
         writer.integer("native_type", type);
         writer.integer("drawing_count", level->getFrameCount());
         writer.boolean("supported", supported);
+        // The intake domain's level settings (R-S3, AM-LI-2).
+        if (TXshSimpleLevel* simple = level->getSimpleLevel())
+          writer.json("properties", liveLevelProperties(*simple));
       });
     }
   });
