@@ -603,6 +603,8 @@ void effectDeclarations(Context& context) {
       described.value("tools").toArray().first().toObject();
   require(
       summary.value("name") == "scene.summary" &&
+          summary.value("inputSchema") ==
+              catalogEntry(capabilities, "scene.summary").value("inputSchema") &&
           summary.value("outputSchema") ==
               catalogEntry(capabilities, "scene.summary").value("outputSchema"),
       "tool.describe did not return the catalog's declaration");

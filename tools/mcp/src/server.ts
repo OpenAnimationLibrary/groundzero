@@ -438,6 +438,34 @@ function listed(tool: Tool): Tool {
   return entry;
 }
 
+const LENGTH_LIMITS = new Set(["minLength", "maxLength"]);
+/** Keywords whose values are data or names, never schemas. */
+const SCHEMA_DATA = new Set(["enum", "const", "default", "required"]);
+
+function withoutLengthLimits(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(withoutLengthLimits);
+  if (!isObject(schema)) return schema;
+  const result: Record<string, unknown> = {};
+  for (const [keyword, value] of Object.entries(schema)) {
+    if (LENGTH_LIMITS.has(keyword)) continue;
+    if (SCHEMA_DATA.has(keyword)) result[keyword] = value;
+    else if (keyword === "properties" && isObject(value)) {
+      const properties = Object.entries(value).map(
+        ([name, property]) => [name, withoutLengthLimits(property)] as const,
+      );
+      result[keyword] = Object.fromEntries(properties);
+    } else result[keyword] = withoutLengthLimits(value);
+  }
+  return result;
+}
+
+/** A tool as a detached session lists it: the input schema without the length limits of its
+ * strings. tool.describe returns the whole schema, and calls are still checked against it. */
+function listedBrief(tool: Tool): Tool {
+  const entry = listed(tool);
+  return { ...entry, inputSchema: withoutLengthLimits(entry.inputSchema) as Tool["inputSchema"] };
+}
+
 async function describedTools(
   state: ToolsetState,
   worker: NativeApi,
@@ -470,7 +498,8 @@ function serverWithTools(worker: NativeApi, load: () => Promise<Catalog>, mode: 
   const ledger = new JobLedger();
   server.setRequestHandler("tools/list", async () => {
     const { toolsets, state } = await listedCatalog(load);
-    return { tools: (state ? state.visible() : toolsets.enabledTools()).map(listed) };
+    if (state === undefined) return { tools: toolsets.enabledTools().map(listed) };
+    return { tools: state.visible().map(listedBrief) };
   });
   server.setRequestHandler("tools/call", async (request, context) => {
     let result: CallToolResult;

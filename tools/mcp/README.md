@@ -531,13 +531,18 @@ refused with `path_denied`, `details.reason` `reserved`.
   nothing.
 
 The tool list stays small: each tool carries its name, description, input schema
-and annotations. The annotations follow from the tool's effects: `readOnlyHint`
+and annotations. In a detached session a listed input schema leaves out the length limits of its strings
+(`minLength`, `maxLength`); every other rule is listed, a call is still checked
+against the whole schema, and a string outside its limit is refused as
+`INVALID_ARGUMENTS`. The annotations follow from the tool's effects: `readOnlyHint`
 for reads, `destructiveHint` for writes that can overwrite, `idempotentHint`
 always, and `openWorldHint: false` because no tool reaches a network or an outside
 service. `tool.describe` with `{"names": [...]}` (1 to 16 tool names, the toolset
 tools included) returns each tool's full declaration; `automation.capabilities` with
 `declarations: true` returns them a page at a time. A declaration gives:
 
+- `inputSchema`: the whole input schema, with the length limits the tool list
+  leaves out.
 - `effects`: the class (`read`, `document_write`, `document_lifecycle`,
   `job_start`, `job_control` or `session`), the effect on documents, the files read
   or written, the jobs and helper processes started, whether existing state can be

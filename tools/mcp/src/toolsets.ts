@@ -113,9 +113,13 @@ interface ToolsetToolSpec {
 const DECLARATIONS = new Map<string, Record<string, unknown>>();
 
 function toolsetTool({ name, description, changes, errors }: ToolsetToolSpec): Tool {
+  const inputSchema = changes
+    ? namesSchema
+    : { type: "object" as const, additionalProperties: false, properties: {} };
   DECLARATIONS.set(name, {
     name,
     toolset: "adapter",
+    inputSchema,
     effects: sessionEffects(changes ? "session" : "read"),
     errors: [...LOAD_ERRORS, ...errors],
     outputSchema: listingSchema(changes),
@@ -123,9 +127,7 @@ function toolsetTool({ name, description, changes, errors }: ToolsetToolSpec): T
   return {
     name,
     description,
-    inputSchema: changes
-      ? namesSchema
-      : { type: "object", additionalProperties: false, properties: {} },
+    inputSchema,
     outputSchema: listingSchema(changes),
     annotations: {
       readOnlyHint: !changes,

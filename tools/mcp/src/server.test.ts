@@ -96,7 +96,8 @@ async function session(strict = false) {
       };
     }
     if (method === "tool.describe") {
-      return { tools: [{ name: tool.name, toolset: "core", ...declared }] };
+      const { inputSchema } = tool;
+      return { tools: [{ name: tool.name, toolset: "core", inputSchema, ...declared }] };
     }
     return { name: params["name"], revision: "next" };
   });
@@ -119,10 +120,40 @@ test("advertises only tools implemented by the current native worker", async () 
   ]);
 });
 
-test("lists only name, description, input schema and annotations", async () => {
-  const { client } = await session();
+test("lists name, description, annotations and the input schema without length limits", async () => {
+  const { client, request } = await session();
   const [listed] = (await client.listTools()).tools;
-  expect(listed).toEqual(tool);
+  const properties = { ...tool.inputSchema.properties, name: { type: "string" } };
+  expect(listed).toEqual({ ...tool, inputSchema: { ...tool.inputSchema, properties } });
+  const long = { name: "x".repeat(81), operation_id: "rename", expected_revision: "r1" };
+  const refused = await client.callTool({ name: tool.name, arguments: long });
+  expect(refused.structuredContent).toMatchObject({ error: { code: "INVALID_ARGUMENTS" } });
+  expect(request).not.toHaveBeenCalledWith(tool.name, expect.anything());
+});
+
+test("a property named like a length limit stays listed", async () => {
+  const schema = {
+    type: "object",
+    properties: {
+      maxLength: { type: "string", maxLength: 4, enum: ["a"], default: "a" },
+      rows: { type: "array", items: { type: "string", minLength: 1 }, maxItems: 2 },
+    },
+  };
+  const request = vi.fn(async () => ({
+    protocol_version: 5,
+    tools: [{ ...tool, inputSchema: schema, ...declared, toolset: "core" }],
+    next_offset: null,
+    toolsets: [{ name: "core", description: "Core tools", tools: [tool.name] }],
+  }));
+  const client = await connected(createServer({ request, close: vi.fn() }, ["core"], () => {}));
+  const [listed] = (await client.listTools()).tools;
+  expect(listed?.inputSchema).toEqual({
+    type: "object",
+    properties: {
+      maxLength: { type: "string", enum: ["a"], default: "a" },
+      rows: { type: "array", items: { type: "string" }, maxItems: 2 },
+    },
+  });
 });
 
 test("describes native and toolset tools with the adapter's own error codes", async () => {
@@ -134,6 +165,12 @@ test("describes native and toolset tools with the adapter's own error codes", as
   expect(tools.map((entry) => entry["name"])).toEqual(names);
   expect(tools[0]?.["errors"]).toEqual([...declared.errors, ...ADAPTER_ERRORS]);
   expect(tools[0]?.["outputSchema"]).toEqual(declared.outputSchema);
+  expect(tools[0]?.["inputSchema"]).toEqual(tool.inputSchema);
+  expect(tools[1]?.["inputSchema"]).toEqual({
+    type: "object",
+    additionalProperties: false,
+    properties: {},
+  });
   expect(tools[1]?.["effects"]).toMatchObject({ class: "read", document: "none" });
 });
 
