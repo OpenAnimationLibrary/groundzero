@@ -10305,10 +10305,10 @@
      },
      "hook_policy": "follow_artwork",
      "dry_run": false,
-     "width": 32,
-     "height": 32
+     "width": 40,
+     "height": 40
     },
-    "documented": "Stated: the same size at the centre without offset changes nothing and keeps the revision."
+    "documented": "Stated: the level's current size at the centre without offset changes nothing and keeps the revision; the no-op runs after the success call made the level 40 by 40."
    }
   },
   "raster.area.clear": {
