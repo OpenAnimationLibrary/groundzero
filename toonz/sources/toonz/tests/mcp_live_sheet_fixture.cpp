@@ -1,11 +1,14 @@
 #include "tests/mcp_live_sheet_fixture.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSaveFile>
+#include <utility>
 #include <stdexcept>
 
 #include "automation_live.h"
@@ -22,6 +25,7 @@
 #include "toonz/txshcell.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshleveltypes.h"
+#include "toonz/txsheethandle.h"
 #include "toonz/txshsimplelevel.h"
 
 namespace LiveSheetTest {
@@ -59,6 +63,22 @@ void writeJson(const QString& path, const QJsonObject& value) {
           "Cannot write the sheet oracle case");
 }
 
+// Counts TXsheetHandle::xsheetChanged while it lives.
+class XsheetSignals final {
+public:
+  XsheetSignals() {
+    m_connection = QObject::connect(TApp::instance()->getCurrentXsheet(),
+                                    &TXsheetHandle::xsheetChanged,
+                                    [this]() { ++m_count; });
+  }
+  ~XsheetSignals() { QObject::disconnect(m_connection); }
+  int take() { return std::exchange(m_count, 0); }
+
+private:
+  QMetaObject::Connection m_connection;
+  int m_count = 0;
+};
+
 }  // namespace
 
 void require(bool condition, const char* message) {
@@ -91,7 +111,13 @@ TXshSimpleLevel* buildSheetScene() {
   tree->getStageObject(TStageObjectId::PegbarId(0), true)->setName("Sheet peg");
   tree->getStageObject(TStageObjectId::CameraId(1), true)
       ->setName("Sheet camera 2");
+  // Every column gets its stage object now; otherwise the editor creates it
+  // lazily on the first xsheetChanged, inside whichever test sends that.
+  for (int column = 0; column < sheet->getColumnCount(); ++column)
+    sheet->getStageObject(TStageObjectId::ColumnId(column));
   sheet->updateFrameCount();
+  TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
+  QCoreApplication::processEvents();
   TUndoManager::manager()->reset();
   TApp::instance()->getCurrentScene()->setDirtyFlag(false);
   return level;
@@ -102,10 +128,20 @@ History history() {
   return {manager->getCurrentHistoryIndex(), manager->getHistoryCount()};
 }
 
+// The saved scene without its <history> element, save metadata that records
+// when the scene changed (ci-scripts/mcp_live_sheet_oracle.py drops it too).
 QString savedDigest() {
+  QString text = QString::fromUtf8(savedScene());
+  text.remove(QRegularExpression("<history>.*</history>",
+                                 QRegularExpression::DotMatchesEverythingOption));
   return QString::fromLatin1(
-      QCryptographicHash::hash(savedScene(), QCryptographicHash::Sha256)
+      QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256)
           .toHex());
+}
+
+void keepScene(const QString& name) {
+  scene()->saveCopy(
+      TFilePath(fixtureFolder(name + ".tnz").toStdWString()));
 }
 
 Session::Session() : m_state(Live::createSceneState(instance)) {
@@ -186,6 +222,55 @@ void OracleCase::finish(const QString& detachedTool, const QJsonObject& input) {
               detachedTool.isEmpty() ? QJsonValue() : QJsonValue(detachedTool)},
              {"input", input},
              {"routes", m_routes}});
+}
+
+void oneEntryThreeWays(Session& session, const ThreeWayCase& edit) {
+  OracleCase oracle(edit.tool);
+  oracle.saveBefore();
+  const QString before = savedDigest();
+  const History at     = history();
+  XsheetSignals signals_;
+  const QJsonObject result = session.write("live." + edit.tool, edit.live);
+  const QJsonObject added  = result.value("history").toObject();
+  if (!(result.value("changed").toBool() &&
+        result.value("undo_entry_added").toBool() &&
+        added.value("entries_added").toInt() == 1 &&
+        !added.value("entry_id").isNull() && history().count == at.count + 1))
+    throw std::runtime_error(
+        (edit.tool + ": a live sheet edit was not exactly one owned history "
+                     "entry: count " +
+         QString::number(at.count) + " -> " + QString::number(history().count) +
+         ", history " +
+         QString::fromUtf8(QJsonDocument(added).toJson(QJsonDocument::Compact)))
+            .toStdString());
+  require(signals_.take() == 1, "A live sheet edit did not notify once");
+  require(
+      result.value("before_fingerprint") != result.value("after_fingerprint"),
+      "A live sheet edit kept its fingerprint");
+  const QString after = savedDigest();
+  require(after != before, "A live sheet edit changed nothing");
+  oracle.saveRoute("live");
+  TUndoManager::manager()->undo();
+  require(savedDigest() == before && signals_.take() == 1,
+          "Undo of a live sheet edit was not exact or did not notify once");
+  TUndoManager::manager()->redo();
+  require(savedDigest() == after && signals_.take() == 1,
+          "Redo of a live sheet edit was not exact or did not notify once");
+  TUndoManager::manager()->undo();
+  edit.editor();
+  // The editor's route may take one command per run (typing), or none.
+  const int steps = history().index - at.index;
+  require(steps >= 1 || edit.restore,
+          "The editor's route added no history entry and cannot restore");
+  const QString editor = savedDigest();
+  oracle.saveRoute("editor");
+  for (int step = 0; step < steps; ++step) TUndoManager::manager()->undo();
+  if (steps == 0) edit.restore();
+  require(savedDigest() == before,
+          "The editor's route did not return to the fixture");
+  require(editor == after,
+          "The editor's route and the live tool saved different scenes");
+  oracle.finish(edit.tool, edit.detached);
 }
 
 }  // namespace LiveSheetTest

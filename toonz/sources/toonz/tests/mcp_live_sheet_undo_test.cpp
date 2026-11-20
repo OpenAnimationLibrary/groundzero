@@ -3,6 +3,7 @@
 #include <QElapsedTimer>
 #include <QJsonObject>
 #include <functional>
+#include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -64,11 +65,14 @@ private:
 // Commits `edit` as one owned entry, then requires native undo and redo to
 // restore the exact saved scenes and send one xsheetChanged each.
 void exactRoundTrip(
+    const char* name,
     const std::function<std::unique_ptr<Live::LiveUndo>()>& edit,
     const std::function<void(bool undone)>& check) {
+  std::cerr << "mcp-live-sheet: undo round trip " << name << std::endl;
   LiveSheetTest::Session session;
   session.epoch();
   const QString before            = LiveSheetTest::savedDigest();
+  LiveSheetTest::keepScene(QString("undo-%1-before").arg(name));
   const LiveSheetTest::History at = LiveSheetTest::history();
   const QJsonObject history       = Live::commitUndo(
       session.state(), {"sheet", LiveSheetTest::operation(1), "Sheet test"},
@@ -82,12 +86,15 @@ void exactRoundTrip(
   require(after != before, "The sheet edit changed nothing");
   XsheetSignals signals_;
   TUndoManager::manager()->undo();
-  require(LiveSheetTest::savedDigest() == before && signals_.take() == 1,
-          "Undo did not restore the exact scene with one notification");
+  require(signals_.take() == 1, "Undo did not notify the xsheet once");
+  LiveSheetTest::keepScene(QString("undo-%1-undone").arg(name));
+  require(LiveSheetTest::savedDigest() == before,
+          "Undo did not restore the exact saved scene");
   check(true);
   TUndoManager::manager()->redo();
-  require(LiveSheetTest::savedDigest() == after && signals_.take() == 1,
-          "Redo did not restore the exact edit with one notification");
+  require(signals_.take() == 1, "Redo did not notify the xsheet once");
+  require(LiveSheetTest::savedDigest() == after,
+          "Redo did not restore the exact saved scene");
   check(false);
 }
 
@@ -97,6 +104,7 @@ void curveImages() {
   TDoubleParam* curve = peg()->getParam(TStageObject::T_X);
   curve->setValue(0, 1);
   exactRoundTrip(
+      "curve",
       [curve]() {
         auto undo = std::make_unique<Live::LiveCurveUndo>(
             "sheet", "Sheet curve", LiveSheetTest::scene(),
@@ -128,6 +136,7 @@ void curveImages() {
 void insertedObject() {
   const TStageObjectId id = TStageObjectId::PegbarId(1);
   exactRoundTrip(
+      "insert",
       [id]() {
         TStageObject* created = tree()->getStageObject(id, true);
         created->setName("Inserted peg");
@@ -150,6 +159,7 @@ void groupStacks() {
   TStageObject* camera =
       tree()->getStageObject(TStageObjectId::CameraId(1), false);
   exactRoundTrip(
+      "groups",
       [camera]() {
         auto undo = std::make_unique<Live::LiveGroupStackUndo>(
             "sheet", "Sheet group", LiveSheetTest::scene(),

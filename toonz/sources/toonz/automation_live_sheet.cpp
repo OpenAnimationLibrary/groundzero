@@ -7,6 +7,7 @@
 
 #include <QSet>
 
+#include <algorithm>
 #include <cmath>
 
 namespace GroundzeroAutomation {
@@ -170,12 +171,41 @@ QJsonObject runSheetTool(SceneState& state, const QString& method,
   return result;
 }
 
+namespace {
+
+// The path of the first difference between two JSON values, for the error.
+QString firstDifference(const QJsonValue& left, const QJsonValue& right,
+                        const QString& path) {
+  if (left.isObject() && right.isObject()) {
+    const QJsonObject a = left.toObject(), b = right.toObject();
+    QStringList keys = a.keys() + b.keys();
+    keys.removeDuplicates();
+    for (const QString& key : keys)
+      if (a.value(key) != b.value(key))
+        return firstDifference(a.value(key), b.value(key), path + "." + key);
+  }
+  if (left.isArray() && right.isArray()) {
+    const QJsonArray a = left.toArray(), b = right.toArray();
+    for (int index = 0; index < std::min(a.size(), b.size()); ++index)
+      if (a.at(index) != b.at(index))
+        return firstDifference(a.at(index), b.at(index),
+                               path + "[" + QString::number(index) + "]");
+  }
+  return path;
+}
+
+}  // namespace
+
 void requireOutsideUnchanged(
     const QJsonObject& before, const QJsonObject& after,
     const std::function<QJsonObject(QJsonObject)>& outside) {
-  if (outside(before) != outside(after))
-    throw Error("native_error",
-                "The live edit changed scene data outside its declared scope.");
+  const QJsonObject left = outside(before), right = outside(after);
+  if (left == right) return;
+  const QString path = firstDifference(left, right, "");
+  throw Error("native_error",
+              "The live edit changed scene data outside its declared scope: " +
+                  path + ".",
+              {{"path", path}});
 }
 
 }  // namespace Live

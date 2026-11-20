@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <functional>
 #include <memory>
 
 class TXsheet;
@@ -45,6 +46,8 @@ History history();
 // SHA-256 of the root scene as ToonzScene::saveCopy writes it; equal digests
 // mean the saved scenes are byte-equal.
 QString savedDigest();
+// Saves the root scene as <fixture>/<name>.tnz for the evidence.
+void keepScene(const QString& name);
 
 // One live client of the sheet domain on the editor's current scene.
 class Session final {
@@ -81,5 +84,23 @@ private:
   QString m_folder;
   QJsonArray m_routes;
 };
+
+// One edit made three ways: the live input (live handles), the detached
+// input (oracle references) and the editor's route. A route made of setters
+// with no undo (D-LS-9) gives `restore`, which puts the fixture back.
+struct ThreeWayCase final {
+  QString tool;
+  QJsonObject live;
+  QJsonObject detached;
+  std::function<void()> editor;
+  std::function<void()> restore = nullptr;
+};
+
+// one_entry, notifications_once and same_edit_three_ways of R-O7: the live
+// edit is one owned history entry that notifies the xsheet once; native undo
+// and redo restore the saved scene exactly and notify once each; the
+// editor's route saves the same scene; the case is written for
+// ci-scripts/mcp_live_sheet_oracle.py, which adds the detached route.
+void oneEntryThreeWays(Session& session, const ThreeWayCase& edit);
 
 }  // namespace LiveSheetTest
