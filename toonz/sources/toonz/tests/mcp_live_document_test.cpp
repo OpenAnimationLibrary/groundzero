@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QCryptographicHash>
 #include <QDialog>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -345,6 +346,51 @@ void openAndRevertAdvanceEpoch(const QString& root, const QString& clean,
   require(watch.prompts() == 0, "A live open opened a dialog");
 }
 
+// D3, SCN-04 #5 (linked copy): save_as writes a new scene file inside a root
+// that becomes the editor's document, in the same epoch; it never replaces a
+// file; outside a root it is refused.
+void saveAsLinkedCopy(const QString& root) {
+  Session session({root});
+  touchScene();
+  const QString epoch = session.now().epoch;
+  const auto saveAs   = [&](const QString& path) {
+    const QJsonObject read = session.inspect();
+    return Live::documentSave(
+        session.state(),
+        {{"instance_id", instance},
+         {"scene_epoch", read.value("scene_epoch")},
+         {"operation_id", operation(900 + path.size())},
+         {"expected_fingerprint", read.value("document_fingerprint")},
+         {"mode", "save_as"},
+         {"root", QFileInfo(root).fileName()},
+         {"path", path}});
+  };
+  const QString copy = root + "/linked-copy.tnz";
+  QFile::remove(copy);
+  const QJsonObject saved = saveAs("linked-copy.tnz");
+  require(saved.value("outcome") == "saved" && QFileInfo(copy).isFile() &&
+              saved.value("document").toObject().value("path") ==
+                  "linked-copy.tnz" &&
+              session.now().epoch == epoch,
+          "save_as did not make the new file the document in the same epoch");
+  const QDateTime written = QFileInfo(copy).lastModified();
+  bool refused            = false;
+  try {
+    saveAs("linked-copy.tnz");
+  } catch (const Error& error) {
+    refused = error.code == "already_exists";
+  }
+  require(refused && QFileInfo(copy).lastModified() == written,
+          "save_as replaced an existing file");
+  refused = false;
+  try {
+    saveAs("../outside.tnz");
+  } catch (const Error& error) {
+    refused = error.code == "permission_denied";
+  }
+  require(refused, "save_as outside the granted folder was not refused");
+}
+
 // D-LC-11, SCN-03 #2: ask_person replies pending and changes nothing; every
 // live write waits; the person's answer runs the transition (Discard, Save
 // Scene) or cancels it (Cancel, expiry, a scene change meanwhile).
@@ -430,4 +476,5 @@ void runNativeLiveDocumentTests(const QString& folder) {
   named("openAndRevertAdvanceEpoch",
         [&] { openAndRevertAdvanceEpoch(canonical, clean, file); });
   named("askPersonQuestion", [&] { askPersonQuestion(canonical, clean); });
+  named("saveAsLinkedCopy", [&] { saveAsLinkedCopy(canonical); });
 }

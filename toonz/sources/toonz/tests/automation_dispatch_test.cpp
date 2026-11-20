@@ -49,7 +49,12 @@ QJsonObject call(Dispatcher& dispatcher, const QString& method,
 QJsonObject result(Dispatcher& dispatcher, const QString& method,
                    const QJsonObject& params) {
   const QJsonObject response = call(dispatcher, method, params);
-  require(response.contains("result"), "Receipt fixture operation failed");
+  if (!response.contains("result"))
+    throw std::runtime_error(("Receipt fixture operation failed: " + method +
+                              " " +
+                              QJsonDocument(response.value("error").toObject())
+                                  .toJson(QJsonDocument::Compact))
+                                 .toStdString());
   return response.value("result").toObject();
 }
 
