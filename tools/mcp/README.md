@@ -771,6 +771,48 @@ or studio palette links. Style names cannot contain NUL or start with `|`. Palet
 use frames 0–65535 for vector levels and 0–999999 for Toonz raster levels. Consult
 the running catalog for the remaining operation-specific bounds.
 
+The `styles` toolset animates palette styles. `palette.style.sample` evaluates up to 64 styles
+at up to 256 zero-based palette frames (4096 pairs) without changing the palette: each sample
+has the value, whether the frame is a key, and the segment in use between two keys (null on a
+key and outside the keys). Keys name their timing by effect, `linear`, `hold`, `slow_start`
+(t²), `slow_end` (t(2−t)) or `slow_both` (t²(3−2t)), and their color space, `palette_rgb` or
+`linear_light`; `palette.inspect` reports them the same way, with each key's `value` and each
+style's `animated` and `static_value` (null while it has keys). `palette.keys.set` adds or
+changes up to 256 keys of one solid or gradient style: a new key needs `value` (a color, or
+`sample_at_frame` of the animation before the edit), `timing` and `color_space`, an existing
+key keeps what the request omits, and identical keys keep the revision. `palette.keys.delete`
+removes keys; removing the last one requires `when_last_key_removed`, the value of one deleted
+key or an explicit value, because the native command would keep whatever the palette's current
+frame evaluated. `palette.keys.retime` moves keys at once (swaps allowed; a destination held by
+a key that stays is `already_exists`). `palette.keys.copy` copies keys between styles of one
+kind in the document with a `frame_offset` and a mode (`merge_reject_conflicts`,
+`merge_replace_conflicts`, `replace_all`); copies keep the target's name. Linked studio palette
+styles and styles other than solid and gradient are `unsupported_style`; a frame that is no key is
+`missing_key`. `palette.style.sample` also runs on read-only documents in their scene host.
+
+Linear and radial gradient styles are values with both colors (`main_color`, `point_color`)
+and four named native parameters: linear `angle_deg` (−180..180), `x_percent`, `y_percent`
+(−100..100, percent of half the region box) and `size` (1..500 drawing units); radial
+`x_percent`, `y_percent`, `radius_percent` (percent of half the longer box side) and
+`smooth_percent` (0.01..100). Key values, samples and `palette.inspect` use the same form, and
+gradient values in `palette.keys.set` and `palette.keys.delete` need `param_policy:
+"native_roundtrip"` and `max_param_error`. `palette.gradient.set` edits a gradient for every
+user of the style (`style_scope: "all_users_of_style"`), either as native parameters
+(`space: native_linear`/`native_radial`) or as handle positions, `center` then `head` or `tail`
+(linear) or `outer` and `inner` (radial), in the box of the region a `vector.regions` handle
+names (`region_handles_linear`/`region_handles_radial`); an animated style needs a `key`
+target. Out-of-range results are `invalid_params` with the parameter and its range, never
+clamped, and a box without extent along a needed axis is `unsupported_geometry` with
+`cause: degenerate_region_bounds`. Values are stored as the palette file stores them (six
+significant digits), and a larger change than `max_param_error` is refused. The result has the
+stored value, the region box with the resulting handles, the regions of that drawing using the
+style, and `level_usage`: `not_computed`, or the totals of the `usage_job_id` style_usage
+analysis, which must be complete, of this level and of the expected revision (`stale_target`
+otherwise). `vector.region.isolate_style` (a vector drawing write, so in the `vector` toolset)
+gives the region a `vector.regions` handle names its own copy of its style with an explicit
+`name`, `page_index` and `animation` (`copy` the keys or `appearance_only`); it returns both
+style ids, the region counts before and after, and the vector plan (`dry_run`, `plan_digest`, `accept_losses` as for `vector.edit`).
+
 The `intake` toolset brings images in with every choice stated. Sources come from one
 directory in a granted root (`source_directory`): either `file_names` (1 to 4096 plain
 names, drawings 1, 2, 3 … in that order) or a numbered sequence `<prefix>.<digits>.<ext>`
@@ -1822,7 +1864,7 @@ A read-only document's revision is always `"0"`. `scene.summary` (with optional
 `include_drawings: false` and paging, see below), `camera.inspect`, `level.inspect`, `cast.list`,
 `cast.usage`, `scene.dependencies`, `scene.validate`, `fx.graph`, `scene.inventory`,
 `scene.source_status`, `column.cells`, `drawing.inspect`, `palette.inspect`,
-`palette.pages`, `fx.parameter.get`, `animation.channels`, `animation.keys`,
+`palette.pages`, `palette.style.sample`, `fx.parameter.get`, `animation.channels`, `animation.keys`,
 `animation.sample`, `vector.inspect`, `vector.structure`, `vector.opacity.inspect`,
 `raster.read_pixels`, `render.preview`, `render.submit` and `drawing.analysis.submit`
 run in its host; the job and

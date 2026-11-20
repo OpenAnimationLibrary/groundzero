@@ -296,7 +296,8 @@ const QSet<QString>& vectorWriteTools() {
                                    "vector.group.create",
                                    "vector.group.remove",
                                    "vector.order.move",
-                                   "vector.text.create"};
+                                   "vector.text.create",
+                                   "vector.region.isolate_style"};
   return names;
 }
 

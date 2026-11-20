@@ -2638,7 +2638,20 @@
   },
   "palette.clone_style": {
     "handler": "cloneStyle",
-    "read": []
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "x_percent",
+      "y_percent"
+    ]
   },
   "palette.color_model.inspect": {
     "handler": "inspect",
@@ -2658,7 +2671,46 @@
   },
   "palette.create_style": {
     "handler": "createStyle",
-    "read": []
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.gradient.set": {
+    "handler": "setGradient",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "center",
+      "color_space",
+      "g",
+      "handles",
+      "head",
+      "inner",
+      "outer",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "suffix",
+      "tail",
+      "value",
+      "x",
+      "x_percent",
+      "y",
+      "y_percent"
+    ]
   },
   "palette.inspect": {
     "handler": "inspectPalette",
@@ -2688,7 +2740,91 @@
       "texture",
       "type",
       "value",
-      "width"
+      "width",
+      "angle_deg",
+      "main_color",
+      "point_color",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.keys.copy": {
+    "handler": "copyKeys",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.keys.delete": {
+    "handler": "deleteKeys",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.keys.retime": {
+    "handler": "retimeKeys",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
+  },
+  "palette.keys.set": {
+    "handler": "setKeys",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "value",
+      "x_percent",
+      "y_percent"
     ]
   },
   "palette.link.set": {
@@ -2769,7 +2905,20 @@
   },
   "palette.rename_style": {
     "handler": "renameStyle",
-    "read": []
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "x_percent",
+      "y_percent"
+    ]
   },
   "palette.studio.load": {
     "handler": "loadStudioPalette",
@@ -2815,6 +2964,31 @@
       "r"
     ]
   },
+  "palette.style.sample": {
+    "handler": "sampleStyles",
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "color_space",
+      "frame",
+      "from_frame",
+      "g",
+      "keyed",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "segment",
+      "size",
+      "smooth_percent",
+      "timing",
+      "to_frame",
+      "value",
+      "x_percent",
+      "y_percent"
+    ]
+  },
   "palette.style.set_params": {
     "handler": "setParams",
     "read": [
@@ -2847,7 +3021,20 @@
   },
   "palette.update_style": {
     "handler": "updateStyle",
-    "read": []
+    "read": [
+      "a",
+      "angle_deg",
+      "b",
+      "g",
+      "main_color",
+      "point_color",
+      "r",
+      "radius_percent",
+      "size",
+      "smooth_percent",
+      "x_percent",
+      "y_percent"
+    ]
   },
   "project.create": {
     "handler": "createProject",
@@ -3459,6 +3646,57 @@
       "after_depth",
       "before_depth",
       "restored"
+    ]
+  },
+  "vector.region.isolate_style": {
+    "handler": "isolateStyle",
+    "read": [
+      "a",
+      "after",
+      "angle_deg",
+      "b",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "color_space",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "g",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "r",
+      "radius_percent",
+      "region",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "size",
+      "smooth_percent",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "suffix",
+      "timing",
+      "unrequested",
+      "value",
+      "x",
+      "x0",
+      "x1",
+      "x_percent",
+      "y",
+      "y0",
+      "y1",
+      "y_percent"
     ]
   },
   "vector.regions": {

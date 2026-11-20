@@ -90,6 +90,8 @@
 #include "automation_vector_fill.h"
 #include "automation_vector_groups.h"
 #include "automation_vector_regions.h"
+#include "automation_style_keys.h"
+#include "automation_gradient.h"
 #include "automation_vector_geometry.h"
 #include "automation_drawing_digest.h"
 #include "tests/automation_animation_test.h"
@@ -834,6 +836,10 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationDrawingDigestTests(context); }},
       {"AutomationVectorRegionsTests",
        [&context] { runAutomationVectorRegionsTests(context); }},
+      {"AutomationStyleKeyTests",
+       [&context] { runAutomationStyleKeyTests(context); }},
+      {"AutomationGradientTests",
+       [&context] { runAutomationGradientTests(context); }},
       {"AutomationVectorGeometryTests",
        [&context] { runAutomationVectorGeometryTests(context); }},
       {"AutomationVectorFillTests",

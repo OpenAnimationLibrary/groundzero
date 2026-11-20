@@ -7,6 +7,8 @@
 #include "automation_schema_check.h"
 #include "automation_assistance.h"
 #include "automation_text.h"
+#include "automation_style_keys.h"
+#include "automation_gradient.h"
 #include "automation_path.h"
 #include "automation_audio.h"
 #include "automation_brush.h"
@@ -47,7 +49,8 @@ namespace GroundzeroAutomation {
 namespace {
 
 // The tools of a catalog that are (or are not) vector drawing writes, which
-// the vector toolset lists instead of core (vectorWriteTools).
+// the vector toolset lists instead of their domain's toolset
+// (vectorWriteTools).
 QJsonArray selectVectorWrites(const QJsonArray& tools, bool wanted) {
   QJsonArray result;
   for (const QJsonValue& tool : tools)
@@ -359,6 +362,9 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(vectorWritesOf(drawingOperations()), executeDrawing, "vector");
   add(paletteTypeOperations(), executePaletteTypes, "styles");
   add(vectorToolsetOperations(), executeDrawing, "vector");
+  add(styleKeyOperations(), executeStyleKeys, "styles");
+  add(withoutVectorWrites(gradientOperations()), executeGradient, "styles");
+  add(vectorWritesOf(gradientOperations()), executeGradient, "vector");
   add(brushOperations(), executeBrush, "brushes");
   add(rasterToolsetOperations(), executeDrawing, "raster");
   add(brushPresetOperations(), executeBrushPreset, "brush-presets");

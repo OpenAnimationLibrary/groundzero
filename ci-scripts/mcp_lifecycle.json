@@ -825,7 +825,8 @@
       "palette.create_style",
       "palette.texture_style.create",
       "palette.clone_style",
-      "brush.preset.apply"
+      "brush.preset.apply",
+      "vector.region.isolate_style"
      ]
     },
     "modify": {
@@ -840,12 +841,14 @@
       "palette.color_model.repick",
       "palette.color_model.remove",
       "palette.style.set_params",
-      "palette.style.replace_type"
+      "palette.style.replace_type",
+      "palette.gradient.set"
      ]
     },
     "duplicate": {
      "tools": [
-      "palette.clone_style"
+      "palette.clone_style",
+      "vector.region.isolate_style"
      ]
     },
     "reorder": {
@@ -1657,6 +1660,56 @@
     "recover": {
      "disposition": "unsupported",
      "reason": "an import never replaces, so nothing is recovered"
+    }
+   }
+  },
+  {
+   "id": "palette_style_key",
+   "name": "Palette style key",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "palette.inspect",
+      "palette.style.sample"
+     ]
+    },
+    "create": {
+     "tools": [
+      "palette.keys.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "palette.keys.set",
+      "palette.keys.retime"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "palette.keys.copy"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "palette.keys.retime"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "palette.keys.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_style_key_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_style_key_cases.py"
     }
    }
   }

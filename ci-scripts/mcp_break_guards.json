@@ -4539,5 +4539,171 @@
     ]
    }
   ]
+ },
+ {
+  "id": "style-keys-last-key-current-value",
+  "file": "toonz/sources/toonz/automation_style_keys.cpp",
+  "find": "      policy ? lastKeyValue(palette, id, rule, before, frames)\n             : TColorStyleP(palette->getStyle(id)->clone());",
+  "replace": "      TColorStyleP(palette->getStyle(id)->clone());",
+  "why": "Deleting the last key installs the value the caller chose, never the palette's current-frame value (D-DT-7).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "last_key_needs_explicit_value",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-keys-identical-key-is-noop",
+  "file": "toonz/sources/toonz/automation_style_keys.cpp",
+  "find": "    if (existing != before.end() && sameKey(existing->second, key)) continue;\n",
+  "replace": "",
+  "why": "Identical canonical keys are a no-op that keeps the revision.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "key_lifecycle_preserves_interpolation",
+     "revision_matrix_drawing",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-keys-retime-occupied-destination",
+  "file": "toonz/sources/toonz/automation_style_keys.cpp",
+  "find": "    if (before.count(to[index]) && !moving.count(to[index]))",
+  "replace": "    if (false)",
+  "why": "A retime onto a key that does not move is already_exists, never an overwrite.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "key_writes_refuse_and_replay",
+     "revision_matrix_drawing",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-keys-copy-keeps-target-identity",
+  "file": "toonz/sources/toonz/automation_style_keys.cpp",
+  "find": "  style->assignNames(&identity);\n",
+  "replace": "",
+  "why": "Copied key snapshots take the target style's name and identity.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-keys-slow-start-name",
+  "file": "toonz/sources/toonz/automation_style_keys.cpp",
+  "find": "  case Timing::EaseIn:\n    return \"slow_start\";",
+  "replace": "  case Timing::EaseIn:\n    return \"slow_end\";",
+  "why": "Native EaseIn is t squared, named slow_start (D-DT-3).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "key_lifecycle_preserves_interpolation",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-params-not-clamped",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (!std::isfinite(number) || number < param.minimum ||\n      number > param.maximum)",
+  "replace": "  if (!std::isfinite(number))",
+  "why": "A gradient value outside its native range is refused, never stored (D-DT-9).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-param-error-limit",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (result.error > maxError)",
+  "replace": "  if (false)",
+  "why": "A serializer change past max_param_error is refused.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-region-style-checked",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (region.row().style != id)",
+  "replace": "  if (false)",
+  "why": "Handles name a region painted with the edited style.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-isolate-dry-run",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (request.dryRun)\n    return isolationResult(region, staged, plan, region.image, false, true);\n",
+  "replace": "",
+  "why": "An isolation dry run changes nothing.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-usage-revision",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (record.value(\"source_revision\") != params.value(\"expected_revision\"))",
+  "replace": "  if (false)",
+  "why": "A usage job of another revision is stale_target (D-DT-10).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "shared_edit_and_isolate"
+    ]
+   }
+  ]
  }
 ]
