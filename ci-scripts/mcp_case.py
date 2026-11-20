@@ -19,11 +19,18 @@ def acceptance_case(function: Case, /) -> Case: ...
 
 
 @overload
-def acceptance_case(*, name: str = "", worker_only: str = "") -> Callable[[Case], Case]: ...
+def acceptance_case(
+    *, name: str = "", worker_only: str = "", shared_worker: bool = False
+) -> Callable[[Case], Case]: ...
 
 
 def acceptance_case(
-    function: FunctionType | None = None, /, *, name: str = "", worker_only: str = ""
+    function: FunctionType | None = None,
+    /,
+    *,
+    name: str = "",
+    worker_only: str = "",
+    shared_worker: bool = False,
 ) -> Any:
     """Mark a function taking the acceptance fixture as a case of the suite.
 
@@ -32,10 +39,15 @@ def acceptance_case(
         name: The test name after `test_`, when it differs from the function's name.
         worker_only: Why no MCP client can express the case; through the SDK client it is
             then skipped with this reason.
+        shared_worker: Opt in to the worker that eligible cases of one test process take in
+            turn instead of starting their own (see `mcp_shared_worker.py`). Only for a case
+            that works on documents it opens itself and touches no worker-wide state: not
+            startup, shutdown, grants, limits, retention, journals, faults or crashes.
     """
 
     def mark(case: FunctionType) -> FunctionType:
-        setattr(case, MARK, {"name": name or case.__name__, "worker_only": worker_only})
+        details = {"name": name or case.__name__, "worker_only": worker_only}
+        setattr(case, MARK, details | {"shared_worker": shared_worker})
         return case
 
     return mark if function is None else mark(function)

@@ -6,12 +6,15 @@ import { dirname, join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "vitest";
+import { locateApplication } from "#mcp/locate";
+import { STARTER_TOOLS } from "#mcp/toolsets";
 
 interface DocumentedClient {
   command: string;
   args: string[];
   text: string;
   addCommand: string;
+  startupTimeoutSec?: number;
   toolTimeoutSec?: number;
 }
 
@@ -111,38 +114,68 @@ posix.each(["claude", "codex"] as const)(
 test("the two README configurations launch the same server", () => {
   expect(documented.codex.command).toBe(documented.claude.command);
   expect(documented.codex.args).toEqual(documented.claude.args);
+  expect(documented.codex.startupTimeoutSec).toBe(30);
   expect(documented.codex.toolTimeoutSec).toBe(120);
 });
 
 test.each(["claude", "codex"] as const)("the %s add command matches its configuration", (name) => {
   const client = documented[name];
   const tokens = client.addCommand.replaceAll("\\\n", " ").trim().split(/\s+/u);
-  expect(tokens.slice(0, 4)).toEqual([name, "mcp", "add", "groundzero"]);
-  expect(tokens[4]).toBe("--");
-  expect(tokens.slice(5)).toEqual([client.command, ...client.args]);
+  const scope = name === "claude" ? ["--scope", "user"] : [];
+  const prefix = [name, "mcp", "add", ...scope, "groundzero", "--"];
+  expect(tokens.slice(0, prefix.length)).toEqual(prefix);
+  expect(tokens.slice(prefix.length)).toEqual([client.command, ...client.args]);
 });
 
-const documentedFailures: [string[], string][] = [
+// Each launch is refused before anything is created; HOME is a file, so a default workspace
+// could not be made even if a launch reached it.
+const failureEnvironment = { PATH: process.env["PATH"] ?? "", HOME: "/dev/null" };
+const documentedFailures: [string[], Record<string, string>, string][] = [
   [
-    ["--workspace /work/animation"],
-    '"--workspace /work/animation" is one argument, but --workspace and its value must be ' +
+    ["--folder /work/animation"],
+    {},
+    '"--folder /work/animation" is one argument, but --folder and its value must be ' +
       "separate array elements",
   ],
-  [["--executable", "/bin/sh"], "Usage: groundzero-mcp --executable ABSOLUTE_FILE"],
   [
-    ["--executable", "/bin/sh", "--workspace", "relative"],
-    "Invalid --workspace directory: Directory must be absolute",
+    [],
+    { GROUNDZERO_EXECUTABLE: "/nonexistent/GroundZero.app" },
+    "GROUNDZERO_EXECUTABLE names no usable application",
   ],
+  [
+    ["--executable", "/bin/sh", "--folder", "relative"],
+    {},
+    "Invalid --folder directory: Directory must be absolute",
+  ],
+  [
+    ["--executable", "/bin/sh", "--folder", "/"],
+    {},
+    "is a drive root, your home folder or a folder that contains it",
+  ],
+  [["--executable", "/bin/sh"], {}, "Cannot use the default workspace"],
 ];
 
 posix.each(documentedFailures)(
-  "the README message for %j is what the server prints",
-  (args, message) => {
-    const run = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", input: "" });
+  "the README message for %j %j is what the server prints",
+  (args, env, message) => {
+    const run = spawnSync(process.execPath, [cli, ...args], {
+      encoding: "utf8",
+      input: "",
+      env: { ...failureEnvironment, ...env },
+    });
+    expect(run.status).toBe(1);
     expect(run.stderr).toContain(message);
     expect(readmeText).toContain(message);
   },
 );
+
+test("the README names the message for an application that is not found", async () => {
+  const machine = { env: {}, platform: "linux" as const, home: "/home/ann", adapterFile: cli };
+  const error = await locateApplication(undefined, machine).catch((caught: unknown) => caught);
+  const first = (error as Error).message.split("\n")[0] ?? "";
+  expect(first).toBe("GroundZero application not found. Looked in:");
+  expect(readmeText).toContain(first);
+});
 
 test("the README names error codes the adapter still reports", async () => {
   const sources = await Promise.all(
@@ -154,4 +187,10 @@ test("the README names error codes the adapter still reports", async () => {
     expect(readmeText).toContain(code);
     expect(sources.join("")).toContain(code);
   }
+});
+
+test("the README lists exactly the starter tools", () => {
+  const block = /<!-- starter-tools -->\n([\s\S]*?)\n\n/u.exec(readmeText)?.[1] ?? "";
+  const listed = [...block.matchAll(/`([^`]+)`/gu)].map((match) => match[1]);
+  expect(listed).toEqual([...STARTER_TOOLS]);
 });

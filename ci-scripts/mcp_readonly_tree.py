@@ -5,6 +5,7 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import os
+import re
 import stat
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -57,14 +58,14 @@ class Cache:
 Tree = dict[str, Entry]
 
 
-def _entry(path: Path) -> Entry:
-    info = path.lstat()
+def _entry(path: str | Path) -> Entry:
+    info = os.lstat(path)
     mode = stat.S_IMODE(info.st_mode)
     if stat.S_ISLNK(info.st_mode):
         return Entry("link", 0, mode, info.st_mtime_ns, os.readlink(path))
     if stat.S_ISDIR(info.st_mode):
         return Entry("dir", 0, mode, info.st_mtime_ns, "")
-    with path.open("rb") as handle:
+    with open(path, "rb") as handle:
         digest = hashlib.file_digest(handle, "sha256").hexdigest()
     return Entry("file", info.st_size, mode, info.st_mtime_ns, digest)
 
@@ -80,11 +81,12 @@ def snapshot(roots: Mapping[str, Path]) -> Tree:
     tree: Tree = {}
     for label, root in roots.items():
         tree[f"{label}/"] = _entry(root)
+        start = len(os.fspath(root)) + 1
         for directory, names, files in os.walk(root):
             names.sort()
             for name in [*names, *files]:
-                path = Path(directory) / name
-                tree[f"{label}/{path.relative_to(root).as_posix()}"] = _entry(path)
+                path = os.path.join(directory, name)
+                tree[f"{label}/{path[start:]}"] = _entry(path)
     return tree
 
 
@@ -136,16 +138,20 @@ def snapshot_named(directories: Mapping[str, Path], patterns: Sequence[str]) -> 
         Entries keyed by `<label>/<relative path>`; a missing directory has none.
     """
     tree: Tree = {}
+    matchers = [re.compile(fnmatch.translate(pattern.lower())).match for pattern in patterns]
     for label, directory in directories.items():
         if not directory.is_dir():
             continue
-        for child in sorted(directory.iterdir()):
-            if not any(
-                fnmatch.fnmatch(child.name.lower(), pattern.lower()) for pattern in patterns
-            ):
-                continue
+        with os.scandir(directory) as children:
+            names = [
+                child.name
+                for child in children
+                if any(match(child.name.lower()) for match in matchers)
+            ]
+        for name in sorted(names):
+            child = directory / name
             if child.is_dir() and not child.is_symlink():
-                tree.update(snapshot({f"{label}/{child.name}": child}))
+                tree.update(snapshot({f"{label}/{name}": child}))
             else:
-                tree[f"{label}/{child.name}"] = _entry(child)
+                tree[f"{label}/{name}"] = _entry(child)
     return tree

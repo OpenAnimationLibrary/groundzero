@@ -148,7 +148,7 @@ def read_only_cast_rows_show_recorded_tags_and_origins_only(case: NativeAcceptan
     """A scene file's cast tags and recorded Library origins come back exactly as stored, and
     a level that records none shows no tags and no origin."""
     package = case.inputs / "recorded"
-    shutil.copytree(access.base_package(case), package)
+    shutil.copytree(access.kept_base_package(case), package)
     text = (package / "scene.tnz").read_text(encoding="utf-8")
     tags = 'castTags="[\\"hero\\",\\"caf\u00e9\\"]"'
     text = _recorded("Ink", f"{tags} {_origin('Rig', 2)}", text)

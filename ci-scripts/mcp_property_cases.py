@@ -762,7 +762,7 @@ def package_paths_round_trip_through_save_and_open(case: NativeAcceptance) -> No
             case.mutate("scene.discard", document)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def drawing_numbers_reach_the_limit_of_their_format_and_no_further(case: NativeAcceptance) -> None:
     """Vector drawings stop at 65535, raster drawings at 999999; both limits save and reopen."""
     document = case.create()
@@ -800,7 +800,7 @@ NAME_TOOLS = {
 }
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def names_beyond_the_length_limit_are_refused_by_the_schema(case: NativeAcceptance) -> None:
     """Name a level, column and peg with 128 characters, then with 129 and with NUL."""
     document = case.create()
@@ -858,7 +858,7 @@ def _name_properties(schema: Any, path: str = "") -> list[tuple[str, dict[str, A
     return found
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def every_name_in_every_tool_schema_states_its_limit_and_refuses_nul(
     case: NativeAcceptance,
 ) -> None:
@@ -906,7 +906,7 @@ def _refused_name(
         case.assertIn(path, text, (tool["name"], error))
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def camera_size_in_inches_keeps_its_value_through_save_and_reopen(case: NativeAcceptance) -> None:
     """Create a camera 32 pixels across at 120 pixels per inch; the reopened scene reads it back."""
     exact = 32 / 120
@@ -947,7 +947,7 @@ def _held_scene(case: NativeAcceptance, document: str) -> str:
     return _reopened(case, document, "held")
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def the_frame_count_follows_a_deleted_column(case: NativeAcceptance) -> None:
     """Delete the only column that holds cells; the scene is then empty."""
     document = case.create()
@@ -995,7 +995,7 @@ def an_exposure_at_the_last_row_can_be_saved_with_one_at_the_first(case: NativeA
     case.assertEqual(observed, "saved")
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def trailing_empty_columns_are_not_saved_and_inner_ones_are(case: NativeAcceptance) -> None:
     """A save drops a column without cells at the end of the sheet and keeps one before a cell."""
     document = case.create()

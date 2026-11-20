@@ -213,6 +213,7 @@ QJsonObject describeTools(const QJsonArray& catalog,
     }
     tools.append(QJsonObject{{"name", name},
                              {"toolset", tool.value("toolset")},
+                             {"inputSchema", tool.value("inputSchema")},
                              {"effects", tool.value("effects")},
                              {"errors", tool.value("errors")},
                              {"outputSchema", tool.value("outputSchema")}});
@@ -294,8 +295,9 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   addWorkerOperation(withOutputSchema(
       operation(
           "tool.describe",
-          "Return the full declaration of up to 16 tools: effects, every "
-          "error code, and the output schema of the structured result.",
+          "Return the full declaration of up to 16 tools: the input schema "
+          "with every limit, effects, every error code, and the output "
+          "schema of the structured result.",
           {{"names", QJsonObject{{"type", "array"},
                                  {"minItems", 1},
                                  {"maxItems", maximumDescribedTools},
