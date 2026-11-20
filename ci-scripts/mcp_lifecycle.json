@@ -816,12 +816,14 @@
       "palette.pages",
       "studio_palette.inspect",
       "palette.links",
-      "palette.color_model.inspect"
+      "palette.color_model.inspect",
+      "palette.style_types"
      ]
     },
     "create": {
      "tools": [
       "palette.create_style",
+      "palette.texture_style.create",
       "palette.clone_style"
      ]
     },
@@ -835,7 +837,9 @@
       "palette.reference_colors.apply",
       "palette.color_model.set",
       "palette.color_model.repick",
-      "palette.color_model.remove"
+      "palette.color_model.remove",
+      "palette.style.set_params",
+      "palette.style.replace_type"
      ]
     },
     "duplicate": {
@@ -849,8 +853,9 @@
      ]
     },
     "remove": {
-     "disposition": "planned",
-     "outcome": "palette.other_style_types"
+     "tools": [
+      "palette.style.remap"
+     ]
     },
     "persist": {
      "tools": [

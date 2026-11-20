@@ -16,6 +16,7 @@
 #include "automation_color_model.h"
 #include "automation_package.h"
 #include "automation_palette_links.h"
+#include "automation_palette_types.h"
 #include "automation_projects.h"
 #include "automation_root_publish.h"
 #include "automation_scene_host.h"
@@ -193,40 +194,27 @@ QJsonArray frameManifest(TXshSimpleLevel& level) {
   return result;
 }
 
-QJsonObject styleManifest(const TColorStyle& style) {
-  const TPixel32 color = style.getMainColor();
-  return withStyleLinkManifest(
-      style, {{"name", QString::fromStdWString(style.getName())},
-              {"color", QJsonArray{color.r, color.g, color.b, color.m}}});
-}
-
+// The styles lane's palette record with each style's palette-link fields
+// (keys included) and the level's colour model.
 QJsonValue paletteManifest(TXshSimpleLevel& level) {
   TPalette* palette = level.getPalette();
   if (level.getType() == OVL_XSHLEVEL || !palette) return QJsonValue();
-  QJsonArray styles;
-  for (int index = 0; index < palette->getStyleCount(); ++index) {
-    QJsonObject style = styleManifest(*palette->getStyle(index));
-    QJsonArray keys;
-    for (const auto& key : palette->getStyleAnimation(index)) {
-      QJsonObject value = styleManifest(*key.second.style);
-      value.insert("frame", key.first);
-      value.insert("timing", int(key.second.interpolation.timing));
-      value.insert("space", int(key.second.interpolation.space));
-      keys.append(value);
+  QJsonObject manifest = PaletteTypes::paletteRecord(palette);
+  QJsonArray styles    = manifest.value("styles").toArray();
+  for (int index = 0; index < styles.size(); ++index) {
+    QJsonObject style =
+        withStyleLinkManifest(*palette->getStyle(index), styles[index].toObject());
+    QJsonArray keys = style.value("keys").toArray();
+    int key         = 0;
+    for (const auto& frame : palette->getStyleAnimation(index)) {
+      keys[key] =
+          withStyleLinkManifest(*frame.second.style, keys[key].toObject());
+      ++key;
     }
     style.insert("keys", keys);
-    styles.append(style);
+    styles[index] = style;
   }
-  QJsonArray pages;
-  for (int index = 0; index < palette->getPageCount(); ++index) {
-    const TPalette::Page* page = palette->getPage(index);
-    QJsonArray ids;
-    for (int position = 0; position < page->getStyleCount(); ++position)
-      ids.append(page->getStyleId(position));
-    pages.append(QJsonObject{{"name", QString::fromStdWString(page->getName())},
-                             {"styles", ids}});
-  }
-  QJsonObject manifest{{"styles", styles}, {"pages", pages}};
+  manifest.insert("styles", styles);
   const QJsonValue model = colorModelManifest(level);
   if (!model.isNull()) manifest.insert("color_model", model);
   return manifest;
@@ -324,6 +312,7 @@ QJsonArray writeLevels(const Context& context, ToonzScene& scene,
     const QString relative = packageLevelPath(index, level->getType());
     const QString file     = QDir(directory).absoluteFilePath(relative);
     step                   = {"level", relative};
+    PaletteTypes::requireTombstonesUnused(*level);
     {
       ColorModelPackageCopy model(*level, directory, index);
       writeLevel(*level, file, frameRate, drawn);
@@ -459,6 +448,8 @@ Package writePackage(const Context& context, ToonzScene& scene,
   const QJsonObject record = automationSheetRecord(scene);
   const QJsonArray levels =
       writeLevels(context, scene, directory, step, extras);
+  step = {"textures", "assets/textures"};
+  PaletteTypes::writeTextureFiles(scene, directory);
   step                     = {"sounds", QString()};
   const QJsonObject sounds = writeAutomationSounds(scene, directory);
   packageFault(context, "package:sounds", step);
@@ -618,6 +609,7 @@ void reopenLevel(ToonzScene& scene, const QJsonObject& entry) {
                 "The reopened drawing IDs differ from their source.");
   readAutomationHooks(scene, *level, entry.value("hooks_sha256"));
   validateLevelProfile(level);
+  PaletteTypes::requireTombstonesUnused(*level);
   requireReopenedDrawings(*level, entry);
   if (paletteManifest(*level) != entry.value("palette"))
     throw Error("invalid_package",
@@ -644,6 +636,7 @@ std::unique_ptr<ToonzScene> reopenPackage(
   scene->setProject(context.project());
   scene->loadTnzFile(
       TFilePath(QDir(directory).absoluteFilePath("scene.tnz").toStdWString()));
+  const PaletteTypes::SceneScope textures(scene.get());
   const QJsonArray entries = package.manifest.value("levels").toArray();
   const int sounds         = package.manifest.value("sounds").toArray().size();
   if (scene->hasUnrecognizedSceneData() ||
@@ -656,6 +649,7 @@ std::unique_ptr<ToonzScene> reopenPackage(
     verified += entry.toObject().value("drawings").toArray().size();
     if (progress) progress(verified);
   }
+  PaletteTypes::requireTextureFiles(*scene);
   reopenAutomationSounds(*scene, package.manifest);
   if (automationTagsDigest(*scene) !=
       package.manifest.value("tags_sha256").toString())

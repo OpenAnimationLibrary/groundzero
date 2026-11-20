@@ -589,8 +589,8 @@ capacity, capped at 16 KiB per result. Status queries remain available, and reus
 operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
-peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and solid
-palette styles. Its FX catalog, profile `builtin-2d-v2`, admits 31 builtins: color
+peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 31 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -766,8 +766,8 @@ order.
 PNG inputs support up to 8 bits per channel, 8192 pixels per axis, and 16,777,216
 pixels per image. Vector drawings are limited to 4096 strokes and 32768 control
 points, with coordinates within ±32768 and radii up to 255 native units. Palettes
-support up to 4096 unlinked solid styles, without reference images or studio
-palette links. Style names cannot contain NUL or start with `|`. Palette keyframes
+support up to 4096 unlinked styles of the `styles-v1` profile, without reference images
+or studio palette links. Style names cannot contain NUL or start with `|`. Palette keyframes
 use frames 0–65535 for vector levels and 0–999999 for Toonz raster levels. Consult
 the running catalog for the remaining operation-specific bounds.
 
@@ -851,6 +851,14 @@ back and its path count checked against the drawing. The result's `verified_subs
 lists the losses: coordinates rounded to 0.1 units, zero-thickness strokes omitted,
 and averaged thickness in centerline mode.
 
+The `vector` toolset (`--toolsets vector`) holds every vector drawing write:
+`vector.edit`, `vector.transform`, `vector.fill`, `vector.text.create`,
+`vector.opacity.set`, `vector.opacity.profile.set`, the group and order writes
+(`vector.group.create`, `vector.group.remove`, `vector.order.move`) and the W5
+additions below. `core` holds no drawing writes; it keeps the vector reads
+(`vector.inspect`, `vector.structure`, `vector.select`, `vector.opacity.inspect`) and
+`vector.export_svg`.
+
 Every vector write publishes the drawing exactly as its saved PLI file reopens: the
 result passes through the native PLI writer and reader until a round trip changes
 nothing, so coordinates and radii are those the file keeps (positions in steps of
@@ -892,8 +900,8 @@ the editor, never part of a document). When `vector.export_svg` refuses an opaci
 envelope, `details.owner_tool` names the conversion tool planned to write rasterized SVG
 with a loss report (conversion.svg_export).
 
-The `vector` toolset adds two writes with the same plan, `dry_run`, `plan_digest` and
-`accept_losses` rules. `vector.shape.add` appends a rectangle (`width`, `height`),
+`vector.shape.add` and `vector.stroke.edit` follow the same plan, `dry_run`,
+`plan_digest` and `accept_losses` rules. `vector.shape.add` appends a rectangle (`width`, `height`),
 ellipse (`radius_x`, `radius_y`) or regular polygon (`radius`, `sides` 3 to 64) as one
 closed native stroke built by the Geometric tool's own builders, rotated by
 `rotation_degrees` about its `center`, with an explicit `winding`, `outline`, stroke
@@ -971,7 +979,7 @@ member strokes: the same group, else its nearest surviving ancestor, else the ro
 as `entered_context` reports. These detached tools do not change editor selection or
 create native undo entries.
 
-The `vector` toolset adds `vector.role.set` and `vector.strokes.copy`. Art roles are
+`vector.role.set` and `vector.strokes.copy` work on art roles. Art roles are
 derived, never stored: Colour Art is a stroke with radius 0 everywhere (renders skip
 it, fills keep its regions), and Line Art below the first or above the last Colour Art
 stroke is Underlay or Overlay once Line Art lies between two Colour Art strokes.
@@ -1142,8 +1150,70 @@ empty. A palette admits up to 128 pages; page zero and transparent style zero
 stay first. Style moves preserve numeric IDs and artwork references. Style
 renames and copies preserve all animation keys; a copy receives a new ID.
 Page names use 1–128 characters without NUL; vector page zero cannot begin with
-`refimage`, which the native PLI reader reserves. Physical style deletion and
-unpaged styles are not supported.
+`refimage`, which the native PLI reader reserves. `palette.style.remap` is the only way
+to delete a style (below).
+
+The `styles` toolset holds `palette.style_types`, `palette.style.set_params`,
+`palette.style.replace_type`, `palette.style.remap` and `palette.texture_style.create`;
+`palette.create_style` and `palette.inspect` stay in `core` and take and report the new
+fields.
+
+`palette.style_types` lists every color style class the build registers (no document
+needed): native tag, kind name, the palettes it suits, whether it refers to a file,
+typed parameters (index, untranslated native name, type, range, enum items, default,
+whether it is writable) and color parameters, and the profile `styles-v1` decision:
+`admitted`, or `refused` with a named `refusal` (`library_resource`,
+`reserved_brush_resources`, `not_offered_by_editor`, `cleanup_palette_only`,
+`not_in_profile`, `probe_failed`). A registered class the table does not know is
+counted in `unregistered_tags_seen`, never omitted silently. `palette.inspect` adds the
+same view to each style: `kind`, `type {tag, admission}`, current `params` and `colors`,
+`paged`, `removed` (an unpaged slot) and `texture`.
+
+`palette.create_style` takes `kind` (solid by default, or a procedural kind), `params`
+and `colors` for a procedural kind, and an optional `page_index`; `color` is the style's
+first color. `palette.style.set_params` sets typed parameters and colors of one
+procedural style, statically or at an existing key. Every entry names its native index
+and untranslated `native_name`; a wrong name, type, index, duplicate or a value outside
+the native range refuses the whole call with the first 64 offending entries in the
+error's `entries` detail, and nothing is clamped. The stored value is what the native palette
+file keeps, so the result may differ from the request in its last digits (a double is
+kept in steps of 1/65536). `palette.style.replace_type` changes a style's class and keeps
+its id, name, page and main color; it is not a recolor. Animation keys cannot move to
+another class: the plan lists them as `discarded_keys`, which a commit must accept
+(`dry_run`, `plan_digest`, `accept_losses`). Linked styles, solid styles
+(`palette.update_style`), gradients and classes outside `styles-v1` are refused by name.
+Saved packages record each style's class, parameters and colors, and `scene.open` refuses
+a package whose reopened palette differs.
+
+`palette.texture_style.create` copies one PNG (at most 8 bits per channel, 4096 pixels per
+axis, 64 MiB) from an input root into the document and appends a texture style that refers
+to the copy by `$scenefolder/assets/textures/<sha256>.png`; a draft keeps the copy in the
+`assets/textures` folder of the workspace. `color` is the pattern color and `params` set
+the texture's own parameters; the file parameter (index 7) is never set by a caller.
+BMP, JPEG, TIFF and GIF files are refused by name (`unsupported_format`), not converted,
+and library textures are never referenced. Texture styles are admitted in vector palettes
+only: a Toonz raster paints them as flat color. `scene.save_copy` collects each texture
+file into the package and `scene.open` refuses a package whose texture file is missing or
+differs from its name (`invalid_package`, `details.section: textures`).
+
+`palette.style.remap` moves every stroke, region and Toonz raster pixel that uses up to 64
+source styles to one target style, then optionally removes the sources; deleting an unused
+style, merging two and remapping are the same call. It needs `usage_job_id`, a finished
+`drawing.analysis.submit` job of check `style_usage` on this level at the document's
+current revision, covering every drawing and every source style; otherwise the call is
+refused as `stale_analysis` with a reason (`revision`, `incomplete`, `drawings`, `styles`,
+`level`, `check`, `recount_differs`). The plan recounts on clones, lists the affected
+drawings (`affected`, at most 256 rows, each with the drawing's `content_digest` after the
+change) and states `scope: whole_level`, `usage_complete: true` and
+`external_consumers: none_document_owned_copy`. A null target is admitted only for unused
+sources (`in_use` otherwise). Styles 0 and 1, linked styles, removed styles and a target
+that cannot draw a use of a source (a stroke-only target for a region) are refused by name.
+`remove_sources` plans the loss `removed_style`, and `discarded_keys` for an animated
+source; the commit quotes `plan_digest` and lists each kind in `accept_losses`. A removed
+style keeps its id as an unpaged solid placeholder of the native deleted color (255, 0, 0,
+255), which `palette.inspect` reports as `removed: true`; ids are never renumbered or
+reused, the placeholder survives save and reopen, and a drawing that still refers to one
+refuses the save.
 
 The `rigging` toolset holds the hook, handle, pivot, offset-layer and rig tools below;
 the `object.parent`, `animation.*` and `drawing.*` behavior they rely on is in `core`.
@@ -1739,8 +1809,8 @@ links bridged from its first input), `fx_value_out_of_range` (values clamped int
 authoring ranges), `level_not_admitted` (removed and its cells cleared; `detail`
 starts with the reason: `format`, `drawing_limit`, `raster_size` or
 `palette_limit`), `level_load_failed`, `empty_level`, `raster_depth_reduced` (16-bit
-and float rasters become 8-bit RGBA), `style_not_admitted` (non-solid or linked
-styles become solid styles of their main colour), `column_not_admitted` (palette,
+and float rasters become 8-bit RGBA), `style_not_admitted` (linked styles and
+classes outside `styles-v1` become solid styles of their main colour), `column_not_admitted` (palette,
 mesh and sound-text columns), `exposure_not_admitted` (cells naming a drawing the
 level lacks) and `library_origin` (Linked Library and studio palette links).
 `palette_mappings` states per kept vector or Toonz raster level what the import does

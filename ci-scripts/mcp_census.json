@@ -1377,6 +1377,31 @@
    "toolset": "core",
    "writes": true
   },
+  "palette.style.remap": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.style.replace_type": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.style.set_params": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
+  "palette.style_types": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": false
+  },
+  "palette.texture_style.create": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
   "palette.update_style": {
    "origin": "worker",
    "toolset": "core",
@@ -3252,11 +3277,12 @@
   {
    "id": "palette.read",
    "domain": "Raster artwork and palettes",
-   "outcome": "Read a level palette's styles, animation keys, pages and membership.",
+   "outcome": "Read a level palette's styles, animation keys, pages and membership, and the style classes a palette can hold.",
    "classification": "exposed",
    "tools": [
     "palette.inspect",
-    "palette.pages"
+    "palette.pages",
+    "palette.style_types"
    ],
    "disposition": {
     "kind": "implemented"
@@ -3265,14 +3291,18 @@
   {
    "id": "palette.edit_styles",
    "domain": "Raster artwork and palettes",
-   "outcome": "Create, edit, rename, copy and move solid styles with stable identifiers.",
+   "outcome": "Create, edit, rename, copy and move styles with stable identifiers, set the parameters of procedural styles, replace a style's class, make texture styles from a PNG and merge, delete or remap styles with usage evidence.",
    "classification": "exposed",
    "tools": [
     "palette.create_style",
     "palette.update_style",
     "palette.rename_style",
     "palette.clone_style",
-    "palette.style.move"
+    "palette.style.move",
+    "palette.style.set_params",
+    "palette.style.replace_type",
+    "palette.texture_style.create",
+    "palette.style.remap"
    ],
    "disposition": {
     "kind": "implemented"

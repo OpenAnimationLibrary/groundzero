@@ -2495,7 +2495,34 @@
   },
   "palette.inspect": {
     "handler": "inspectPalette",
-    "read": []
+    "read": [
+      "a",
+      "admission",
+      "animation",
+      "b",
+      "color",
+      "colors",
+      "editable",
+      "file_sha256",
+      "g",
+      "height",
+      "index",
+      "keyframes",
+      "kind",
+      "name",
+      "native_name",
+      "native_tag",
+      "paged",
+      "params",
+      "r",
+      "removed",
+      "style_id",
+      "tag",
+      "texture",
+      "type",
+      "value",
+      "width"
+    ]
   },
   "palette.link.set": {
     "handler": "setLinks",
@@ -2587,6 +2614,69 @@
   "palette.style.move": {
     "handler": "moveStyle",
     "read": []
+  },
+  "palette.style.remap": {
+    "handler": "remapStyles",
+    "read": [
+      "affected",
+      "affected_total",
+      "changed",
+      "content_digest",
+      "drawing_id",
+      "dry_run",
+      "external_consumers",
+      "ink_pixels",
+      "losses",
+      "number",
+      "paint_pixels",
+      "palette_digest",
+      "plan_digest",
+      "regions",
+      "removed_style_ids",
+      "scope",
+      "strokes",
+      "suffix",
+      "usage_complete"
+    ]
+  },
+  "palette.style.replace_type": {
+    "handler": "replaceType",
+    "read": [
+      "a",
+      "b",
+      "g",
+      "r"
+    ]
+  },
+  "palette.style.set_params": {
+    "handler": "setParams",
+    "read": [
+      "a",
+      "b",
+      "g",
+      "r"
+    ]
+  },
+  "palette.style_types": {
+    "handler": "styleTypes",
+    "read": [
+      "next_offset",
+      "profile",
+      "total",
+      "types",
+      "unregistered_tags_seen"
+    ]
+  },
+  "palette.texture_style.create": {
+    "handler": "createTextureStyle",
+    "read": [
+      "a",
+      "b",
+      "g",
+      "native_name",
+      "r",
+      "value"
+    ]
   },
   "palette.update_style": {
     "handler": "updateStyle",

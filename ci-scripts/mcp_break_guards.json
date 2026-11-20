@@ -4291,5 +4291,72 @@
     ]
    }
   ]
+ },
+ {
+  "id": "style-param-range-is-refused-not-clamped",
+  "file": "toonz/sources/toonz/automation_palette_styles.cpp",
+  "find": "  if (value.toDouble() < low || value.toDouble() > high)\n    problems.add(\"param\", index, \"out_of_range\");\n",
+  "replace": "",
+  "why": "A double outside its native range refuses the whole batch; setParamValue does not clamp, so nothing else would.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "wrong_param_type_whole_batch",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-type-replacement-needs-accepted-plan",
+  "file": "toonz/sources/toonz/automation_palette_styles.cpp",
+  "find": "  requireAcceptedPlan(plan, request);\n  requireAssetGrowth(*document.scene, 0);\n  const TPaletteP palette(original->clone());\n  palette->setStyle(id, fresh->clone());",
+  "replace": "  requireAssetGrowth(*document.scene, 0);\n  const TPaletteP palette(original->clone());\n  palette->setStyle(id, fresh->clone());",
+  "why": "Replacing the class of an animated style drops its keys, which the call must accept (DRW-09 F1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "recolor_is_not_type_replacement",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "style-remap-needs-usage-of-this-revision",
+  "file": "toonz/sources/toonz/automation_palette_remap.cpp",
+  "find": "  if (record.value(\"source_revision\").toString() != document.revisionText())\n    stale(\"revision\", \"The document changed after the usage job ran\", job);\n",
+  "replace": "",
+  "why": "A remap quotes a usage job of the document's current revision (D-SR-8).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "stale_usage_refused",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "texture-file-hash-checked-at-reopen",
+  "file": "toonz/sources/toonz/automation_palette_textures.cpp",
+  "find": "    if (bytes.isEmpty() || QString::fromLatin1(sha256(bytes)) != hash)\n      throw Error(\"invalid_package\",",
+  "replace": "    if (bytes.isEmpty())\n      throw Error(\"invalid_package\",",
+  "why": "A reopened package refuses a texture file that differs from the hash in its name.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

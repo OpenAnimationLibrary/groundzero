@@ -27,6 +27,7 @@
 #include "automation_storyboard.h"
 #include "automation_lipsync.h"
 #include "automation_meta.h"
+#include "automation_palette_types.h"
 #include "automation_runtime.h"
 
 #include "texception.h"
@@ -199,6 +200,10 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"raster",
        "Raster artwork: fill from a point or of a mask, and clearing of "
        "masked pixels, on rgba8 and Toonz raster drawings."},
+      {"styles",
+       "Palette styles beyond solid colors: the style class catalog, "
+       "procedural and texture styles, class replacement and remap, and "
+       "style animation keys."},
       {"fx-graph",
        "FX schematic structure: groups, group names and node placement."},
       {"brushes",
@@ -348,6 +353,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(fxGraphOperations(), executeFx, "fx-graph");
   add(withoutVectorWrites(drawingOperations()), executeDrawing, "core");
   add(vectorWritesOf(drawingOperations()), executeDrawing, "vector");
+  add(paletteTypeOperations(), executePaletteTypes, "styles");
   add(vectorToolsetOperations(), executeDrawing, "vector");
   add(brushOperations(), executeBrush, "brushes");
   add(rasterToolsetOperations(), executeDrawing, "raster");

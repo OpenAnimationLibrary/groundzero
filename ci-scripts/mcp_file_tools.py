@@ -151,6 +151,26 @@ def _png_import(case: NativeAcceptance, state: State, path: str) -> dict[str, An
     )
 
 
+def _vector_level(case: NativeAcceptance) -> State:
+    document = case.create("Boundary")
+    level = case.mutate("level.create", document, name="Ink", format="vector")
+    return {"document": document, "level": level["level_id"]}
+
+
+def _texture_create(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+    return invoke(
+        case,
+        "palette.texture_style.create",
+        state["document"],
+        level_id=state["level"],
+        name=_name(case, "Texture"),
+        page_index=0,
+        path=path,
+        color={"r": 255, "g": 255, "b": 255, "a": 255},
+        params=[],
+    )
+
+
 def _png_export(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
     drawing = {"number": 1, "suffix": ""}
     return invoke(
@@ -309,6 +329,16 @@ PATH_TOOLS: dict[str, PathTool] = {
             INPUT_MISSING,
             _populated,
             _png_import,
+            _png,
+        ),
+        PathTool(
+            "palette.texture_style.create",
+            ("path",),
+            "read",
+            ".png",
+            INPUT_MISSING,
+            _vector_level,
+            _texture_create,
             _png,
         ),
         PathTool(
