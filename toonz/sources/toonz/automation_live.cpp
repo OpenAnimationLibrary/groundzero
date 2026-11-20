@@ -446,10 +446,16 @@ private:
       return;
     }
     m_computing = true;
-    m_compute   = std::async(std::launch::async, [this, job, ticket]() {
+    // The worker hands the job on and keeps no reference: the job, and with
+    // it the private copy and the scratch context's claim, ends on the GUI
+    // thread, after finishDeferred() (or with this service).
+    m_compute = std::async(std::launch::async, [this, job, ticket]() mutable {
       job->compute();
       QMetaObject::invokeMethod(
-          this, [this, job, ticket]() { finishDeferred(ticket, job); },
+          this,
+          [this, job = std::move(job), ticket = std::move(ticket)]() {
+            finishDeferred(ticket, job);
+          },
           Qt::QueuedConnection);
     });
   }
