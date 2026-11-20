@@ -1754,8 +1754,9 @@ void GeometricTool::addStroke() {
 
       vi->addStroke(stroke);
 
+      // Inside an entered group the stroke is not the drawing's last one
       TUndoManager::manager()->add(new UndoPencil(
-          vi->getStroke(vi->getStrokeCount() - 1), fillInformation, sl, id,
+          stroke, fillInformation, sl, id,
           m_isFrameCreated, m_isLevelCreated, m_param.m_autogroup.getValue(),
           m_param.m_autofill.getValue()));
 
