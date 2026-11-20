@@ -10,17 +10,23 @@ the MCP SDK client and the adapter, each on its own fresh workspace:
 - a studio palette linked into the character's palette (a linked style refuses keys), one style
   animated with keys, and the body ring repainted with a linear gradient set from its region's
   handles (`palette.create_style` kind `linear_gradient`, `palette.gradient.set`);
+- one pencil scan vectorized as a conversion job and published as a vector level;
 - the scene saved, reopened in a new worker process and compared with what it was: editable
   structure (levels, drawings, groups, strokes, palette, links, keys), native pixels of the
   raster drawing, and the renders of `render.preview` and `render.submit` (`profile`), with
   each part checked at its pixel (the hole shows the grass, the eye changes colour);
-- an unsupported font, format, style and brush, each refused or reported by name.
+- an unsupported font, format, style and brush, each refused or reported by name;
+- a conversion job and a cleanup job cancelled on the reopened scene (their helpers carry the
+  test fault `convert-hang`, so each is still running when it is cancelled), with the document,
+  the saved package and the scans unchanged;
+- in the `live` mode, the packaged editor draws one fill and one stroke on the saved scene
+  (`mcp_drawing_journey_live.py`), each undone, redone and compared with the detached tools.
 
-A step the later steps do not need (the gradient, each unsupported kind) fails on its own and the
-journey goes on; the report lists every failure. Through the SDK client every session starts
-with `core` and enables only the toolsets a step's calls need
+A step the later steps do not need (the gradient, each unsupported kind, the cancellations) fails
+on its own and the journey goes on; the report lists every failure. Through the SDK client every
+session starts with `core` and enables only the toolsets a step's calls need
 (`tools/mcp/fixtures/native-client.mjs`); the report records them per step and the journey fails
-if a session enabled every toolset.
+if a session enabled every toolset. The live session lists `core,brushes,vector` only.
 
 Usage: python3 ci-scripts/mcp_drawing_journey.py --executable APP --node NODE
     --adapter TOOLS_MCP_DIR --output DIR
@@ -42,8 +48,12 @@ from pathlib import Path
 from typing import Any
 
 from mcp_brush_preset_cases import TOONZ_FIELDS, preset_file
+from mcp_conversion_cases import CENTERLINE
 from mcp_drawing_journey_live import live_edits, live_journey
 from mcp_png import Pixel, decode_png
+from mcp_scan_cleanup_cases import SETTINGS as CLEANUP_SETTINGS
+from mcp_scan_cleanup_cases import scan as cleanup_page
+from mcp_shot import Canvas, write_art
 from mcp_worker import SDK_CLIENT, Worker
 from run_harness_tests import annotation
 
@@ -73,6 +83,9 @@ GRADIENT_POINT = {"r": 120, "g": 20, "b": 160, "a": 255}
 MISSING_FONT = "Journey Missing Sans"
 MYPAINT_PRESET, MYPAINT_BRUSH = "Wet ink", "journey-wet.myb"
 HORIZON_PRESET = "Horizon pen"
+SCAN, CLEANUP_SCAN = "scans/head.png", "scans/page.png"
+PAPER: Pixel = (250, 248, 240, 255)
+PENCIL: Pixel = (40, 40, 48, 255)
 FONT_FAMILIES = ("Arial", "DejaVu Sans", "Liberation Sans")
 # Points of the character in drawing units: body ring around a hole, head, two eyes.
 BODY, BELLY, HEAD = (0.0, -12.0), (0.0, -12.0), (0.0, 10.0)
@@ -158,6 +171,8 @@ class Session:
         """Require a structured refusal with `code` that leaves the revision as it was."""
         before = self.revisions.get(document) if document else None
         response = self.call(method, self.params(document, params))
+        if "error" not in response and document is not None:
+            self.revisions[document] = response["result"].get("revision", before)
         require("error" in response, f"{method} succeeded where {code} was required")
         error = response["error"]
         require(error.get("code") == code, f"{method}: expected {code}, got {error}")
@@ -317,6 +332,9 @@ def write_inputs(journey: Journey) -> None:
     presets = journey.shared_roots["brush_presets"]
     (presets / "brush_toonzraster.txt").write_text(preset_file("1 19", horizon_preset()))
     (presets / "brush_raster.txt").write_text(mypaint_preset())
+    (journey.inputs / "scans").mkdir()
+    write_art(journey.inputs / SCAN, scan_art())
+    (journey.inputs / CLEANUP_SCAN).write_bytes(cleanup_page())
     formats = journey.inputs / "formats"
     formats.mkdir()
     (formats / "layers.png").write_bytes(b"8BPS\x00\x01\x00\x00")
@@ -925,6 +943,12 @@ def compose(session: Session, journey: Journey) -> tuple[str, dict[str, Any]]:
     with journey.step("paint the raster background with a patch and a brush preset") as step:
         background = paint_background(session, document)
         step["proved"].append(f"horizon painted with preset {background['preset']!r}")
+    with journey.step("vectorize one scan") as step:
+        vectorized = vectorize_scan(session, journey, document)
+        step["proved"].append(
+            f"conversion.vectorize job published as level 'Scan ink': {vectorized['strokes']} "
+            "editable strokes"
+        )
     with journey.step("animate the eye style") as step:
         animate_eye(session, document, art)
         expose(
@@ -1048,21 +1072,22 @@ def unsupported_format(session: Session, journey: Journey, document: str) -> str
     return "format: intake.preflight names layers.png as psd, unsupported_format"
 
 
-def unsupported_style(session: Session, document: str, level: str, art: dict) -> str:
+def unsupported_style(session: Session, document: str, backdrop: str) -> str:
+    """A vector-only style kind asked of the Toonz raster palette is refused by its name."""
     error = session.refuse(
-        "palette.style.replace_type",
+        "palette.create_style",
         document,
         "unsupported_style",
-        level_id=level,
-        style_id=art["coat"],
-        kind="radial_gradient",
-        params=[],
+        level_id=backdrop,
+        name="Fur",
+        kind="fur",
+        color=HORIZON,
         colors=[],
-        dry_run=False,
+        params=[],
     )
     details = error["details"]
-    require(details.get("kind") == "radial_gradient", f"the style kind is not named: {error}")
-    return f"style: replace_type to radial_gradient refused, reason {details.get('reason')}"
+    require(details.get("kind") == "fur", f"the style kind is not named: {error}")
+    return f"style: kind fur on a Toonz raster palette refused, reason {details.get('reason')}"
 
 
 def unsupported_brush(session: Session, document: str, backdrop: str) -> str:
@@ -1103,11 +1128,115 @@ def unsupported(journey: Journey, session: Session) -> None:
     checks = {
         "font": lambda: unsupported_font(session, document, level, art),
         "format": lambda: unsupported_format(session, journey, document),
-        "style": lambda: unsupported_style(session, document, level, art),
+        "style": lambda: unsupported_style(session, document, backdrop),
         "brush": lambda: unsupported_brush(session, document, backdrop),
     }
     for kind, check in checks.items():
         journey.independent(f"report an unsupported {kind} by name", check)
+
+
+def files_source(path: Path) -> dict[str, Any]:
+    return {"kind": "files", "files": [{"path": str(path), "drawing": DRAWING}]}
+
+
+def scan_art() -> Canvas:
+    """A pencil scan of the character's head: a dark ring and two eyes on white paper."""
+    art = Canvas(SIZE, SIZE)
+    art.rectangle((0, 0, SIZE, SIZE), PAPER)
+    art.ellipse((34, 24, 94, 84), PENCIL)
+    art.ellipse((40, 30, 88, 78), PAPER)
+    for x in (52, 72):
+        art.ellipse((x - 4, 46, x + 4, 54), PENCIL)
+    return art
+
+
+def vectorize_scan(session: Session, journey: Journey, document: str) -> dict[str, Any]:
+    """Vectorize the scan as a job and publish it as a new vector level."""
+    source = {**files_source(journey.inputs / SCAN), "source_dpi": DPI}
+    job = session.write(
+        "conversion.vectorize",
+        document,
+        source=source,
+        settings=CENTERLINE,
+        on_drawing_failure="fail_job",
+    )
+    status = session.wait(job["job_id"])
+    require(status["status"] == "completed", f"vectorize: {status}")
+    level = session.write(
+        "conversion.publish",
+        document,
+        job_id=job["job_id"],
+        name="Scan ink",
+        exposures="none",
+        failed_drawings="refuse",
+    )["level"]
+    target = {"document_id": document, "level_id": level["level_id"], "drawing_id": DRAWING}
+    drawing = session.read("drawing.inspect", target)
+    strokes = paged(session, "vector.inspect", target, "strokes")
+    require(
+        level["format"] == "vector" and len(strokes) > 0, f"no strokes from the scan: {drawing}"
+    )
+    return {"strokes": len(strokes), "job": job["job_id"]}
+
+
+def tree_digest(folder: Path) -> dict[str, str]:
+    return {
+        str(path.relative_to(folder)): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(folder.rglob("*"))
+        if path.is_file()
+    }
+
+
+def cancel_jobs(journey: Journey) -> list[str]:
+    """Cancel a vectorize and a cleanup job on the reopened package; nothing changes.
+
+    The conversion helpers of this worker carry the test fault `convert-hang`, so each job is
+    still running when it is cancelled; the adapter passes the environment to its worker.
+    """
+    package = Path(journey.facts["package"])
+    scan = journey.inputs / SCAN
+    files_before = tree_digest(package)
+    scans_before = tree_digest(journey.inputs / "scans")
+    os.environ["GROUNDZERO_TEST_CHILD_FAULT"] = "convert-hang"
+    try:
+        session = Session(journey, "cancel")
+    finally:
+        del os.environ["GROUNDZERO_TEST_CHILD_FAULT"]
+    document = session.write("scene.open", None, path=str(package))["document_id"]
+    before = snapshot(session, document)
+    requests = {
+        "conversion.vectorize": {
+            "source": {**files_source(scan), "source_dpi": DPI},
+            "settings": CENTERLINE,
+            "on_drawing_failure": "fail_job",
+        },
+        "cleanup.submit": {
+            "source": files_source(journey.inputs / CLEANUP_SCAN),
+            "settings": CLEANUP_SETTINGS,
+            "on_drawing_failure": "continue",
+        },
+    }
+    proved = []
+    for tool, request in requests.items():
+        job = session.write(tool, document, **request)
+        session.read("job.cancel", session.params(None, {"job_id": job["job_id"]}))
+        status = session.wait(job["job_id"])
+        require(status["status"] == "canceled", f"{tool} ended {status['status']}")
+        session.refuse(
+            "conversion.publish",
+            document,
+            "result_unavailable",
+            job_id=job["job_id"],
+            name="Never",
+            exposures="none",
+            failed_drawings="refuse",
+        )
+        proved.append(f"{tool}: canceled; publish refused result_unavailable")
+    require(snapshot(session, document) == before, "a cancelled job changed the document")
+    session.close()
+    require(tree_digest(package) == files_before, "a cancelled job changed the saved package")
+    require(tree_digest(journey.inputs / "scans") == scans_before, "a job changed the scans")
+    return [*proved, "document, saved package and scans unchanged"]
 
 
 def run_mode(arguments: argparse.Namespace, mode: str) -> dict[str, Any]:
@@ -1119,6 +1248,10 @@ def run_mode(arguments: argparse.Namespace, mode: str) -> dict[str, Any]:
         document, _art = compose(session, journey)
         session = save_reopen_render(journey, session, document)
         unsupported(journey, session)
+        session.close()
+        journey.independent(
+            "cancel a conversion and a cleanup job", lambda: "; ".join(cancel_jobs(journey))
+        )
     except Exception as error:
         message = f"{type(error).__name__}: {error}"
         if journey.recording is not None:
