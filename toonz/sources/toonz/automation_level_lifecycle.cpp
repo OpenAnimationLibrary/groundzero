@@ -4,16 +4,19 @@
 #include "automation_drawing.h"
 #include "automation_drawing_common.h"
 #include "automation_drawing_digest.h"
+#include "automation_files.h"
 #include "automation_hook.h"
 #include "automation_scene_shared.h"
 #include "automation_vector_regions.h"
 
 #include "tgeometry.h"
 #include "tcolorstyles.h"
+#include "tstream.h"
 #include "timage.h"
 #include "tpalette.h"
 #include "trasterimage.h"
 #include "trop.h"
+#include "ttoonzimage.h"
 #include "tstroke.h"
 #include "tvectorimage.h"
 #include "toonz/hook.h"
@@ -31,9 +34,12 @@
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
 
+#include <QElapsedTimer>
 #include <QHash>
+#include <QTemporaryDir>
 
 #include <deque>
+#include <new>
 #include <utility>
 
 namespace GroundzeroAutomation {
@@ -1216,6 +1222,419 @@ QJsonObject mergeProperties() {
   return properties;
 }
 
+// ------------------------------------------------------ level.canvas.resize
+
+constexpr qint64 CanvasDeadlineMs = 10000;
+constexpr int MaxCanvasRows       = 256;
+
+const QStringList& canvasLossKinds() {
+  static const QStringList kinds{"cropped_pixels", "clipped_pixels",
+                                 "discarded_keys", "removed_style",
+                                 "hooks_left_behind"};
+  return kinds;
+}
+
+struct CanvasRequest final {
+  TXshSimpleLevel* level = nullptr;
+  QString format;
+  TDimension before, after;
+  TPointD dpi;
+  // Where the old raster's lower left pixel lands in the new one.
+  TPoint placement;
+  // How far the artwork moves on the stage, in pixels of the level.
+  TPointD shift;
+  bool followHooks = false;
+};
+
+TDimension canvasSize(const QJsonObject& params) {
+  const int width  = params.value("width").toInt();
+  const int height = params.value("height").toInt();
+  if (width < 1 || height < 1 || width > 8192 || height > 8192 ||
+      qint64(width) * height > DrawingCommon::kMaxPixels)
+    invalidParams(
+        "The canvas must be at most 8192 pixels per axis and 16777216 pixels.",
+        "canvas_size");
+  return TDimension(width, height);
+}
+
+// The anchor's position of the old raster inside the new one, per axis:
+// 0 at the low edge, the halved difference at the centre, the difference at
+// the high edge, as the editor's Canvas Size places it.
+int anchorAxis(const QString& anchor, const QString& low, const QString& high,
+               int difference) {
+  if (anchor.contains(low)) return 0;
+  if (anchor.contains(high)) return difference;
+  return difference / 2;
+}
+
+TPoint canvasPlacement(const QJsonObject& params, const TDimension& before,
+                       const TDimension& after) {
+  static const QStringList anchors{"bottom_left", "bottom", "bottom_right",
+                                   "left",        "center", "right",
+                                   "top_left",    "top",    "top_right"};
+  const QString anchor = params.value("anchor").toString();
+  if (!anchors.contains(anchor)) invalidParams("Unknown anchor.", "anchor");
+  const QJsonObject offset = params.value("offset").toObject();
+  const int dx = offset.value("x").toInt(), dy = offset.value("y").toInt();
+  if (std::abs(dx) > 8192 || std::abs(dy) > 8192)
+    invalidParams("offset is at most 8192 pixels per axis.", "offset");
+  return TPoint(anchorAxis(anchor, "left", "right", after.lx - before.lx) + dx,
+                anchorAxis(anchor, "bottom", "top", after.ly - before.ly) + dy);
+}
+
+// Every drawing has the level's size and DPI, so one placement fits all.
+void requireUniformLevel(TXshSimpleLevel* level, const TDimension& size) {
+  for (const TFrameId& frame : level->getFids()) {
+    const TImageP image   = DrawingCommon::imageFor(level, frame);
+    const TRasterP raster = image->raster();
+    if (TRaster64P(raster) || TRasterFP(raster))
+      throw Error("unsupported_precision",
+                  "16-bit and float levels are not resized.",
+                  {{"format", TRaster64P(raster) ? "rgba16" : "rgba_float"},
+                   {"bit_depth", TRaster64P(raster) ? 16 : 32}});
+    if (!raster || raster->getSize() != size)
+      throw Error("unsupported_level",
+                  "Every drawing must have the level's image size.",
+                  {{"reason", "mixed_size"}, {"drawing_id", drawingId(frame)}});
+  }
+}
+
+CanvasRequest canvasRequest(Document& document, const QJsonObject& params) {
+  CanvasRequest request;
+  request.level = lifecycleLevel(document, params.value("level_id").toString());
+  if (request.level->getType() == PLI_XSHLEVEL)
+    throw Error("unsupported_level",
+                "Canvas Size changes rgba8 and Toonz raster levels only.",
+                {{"reason", "vector_level"}});
+  if (request.level->isEmpty())
+    invalidParams("The level has no drawing to resize.", "empty_level");
+  request.format                    = formatName(*request.level);
+  const LevelProperties& properties = *request.level->getProperties();
+  request.before                    = properties.getImageRes();
+  request.dpi = properties.getDpiPolicy() == LevelProperties::DP_CustomDpi
+                    ? properties.getDpi()
+                    : properties.getImageDpi();
+  requireUniformLevel(request.level, request.before);
+  request.after     = canvasSize(params);
+  request.placement = canvasPlacement(params, request.before, request.after);
+  request.shift     = TPointD(
+      request.placement.x - (request.after.lx - request.before.lx) / 2.0,
+      request.placement.y - (request.after.ly - request.before.ly) / 2.0);
+  const QString policy = params.value("hook_policy").toString();
+  if (policy != "follow_artwork" && policy != "keep_coordinates")
+    invalidParams("hook_policy is follow_artwork or keep_coordinates.",
+                  "hook_policy");
+  request.followHooks = policy == "follow_artwork";
+  if (request.level->isReadOnly())
+    throw Error("locked", "The level is read-only.");
+  requireEditableUsage(document, scanLevelUsage(document, request.level));
+  return request;
+}
+
+template <class Pixel>
+qint64 croppedPixels(const TRasterPT<Pixel>& raster, const TRect& kept,
+                     const Pixel& empty) {
+  qint64 cropped = 0;
+  for (int y = 0; y < raster->getLy(); ++y)
+    for (int x = 0; x < raster->getLx(); ++x)
+      if (!kept.contains(TPoint(x, y)) && !(raster->pixels(y)[x] == empty))
+        ++cropped;
+  return cropped;
+}
+
+struct ResizedDrawing final {
+  TFrameId frame;
+  TImageP image;
+  qint64 cropped = 0;
+  TRect savebox;
+  QString digest;
+};
+
+// Keeps a raster locked in the image cache while it is read.
+class ScopedRasterLock final {
+public:
+  explicit ScopedRasterLock(const TRasterP& raster) : m_raster(raster) {
+    m_raster->lock();
+  }
+  ~ScopedRasterLock() { m_raster->unlock(); }
+  ScopedRasterLock(const ScopedRasterLock&)            = delete;
+  ScopedRasterLock& operator=(const ScopedRasterLock&) = delete;
+
+private:
+  TRasterP m_raster;
+};
+
+// The drawing on the new canvas: a new raster of the empty pixel with the
+// old one copied in at the placement, never resampled; DPI kept.
+ResizedDrawing resizedDrawing(const CanvasRequest& request,
+                              const TFrameId& frame) {
+  const TImageP image = DrawingCommon::imageFor(request.level, frame);
+  const TRasterP old  = image->raster();
+  const TRect kept    = TRect(request.after) - request.placement;
+  ResizedDrawing result{frame, {}, 0, TRect(), {}};
+  double dx = 0, dy = 0;
+  ScopedRasterLock lock(old);
+  if (const TToonzImageP toonz = image) {
+    toonz->getDpi(dx, dy);
+    TRasterCM32P raster(request.after);
+    raster->fill(TPixelCM32());
+    raster->copy(old, request.placement);
+    result.cropped = croppedPixels<TPixelCM32>(old, kept, TPixelCM32());
+    TRop::computeBBox(raster, result.savebox);
+    if (result.savebox.isEmpty()) result.savebox = TRect(0, 0, 0, 0);
+    TToonzImageP resized(raster, result.savebox);
+    resized->setDpi(dx, dy);
+    resized->setSubsampling(toonz->getSubsampling());
+    resized->setPalette(toonz->getPalette());
+    result.image = resized;
+    return result;
+  }
+  const TRasterImageP rgba = image;
+  rgba->getDpi(dx, dy);
+  TRaster32P raster(request.after);
+  raster->clear();
+  raster->copy(old, request.placement);
+  result.cropped = croppedPixels<TPixel32>(old, kept, TPixel32::Transparent);
+  TRasterImageP resized(raster);
+  resized->setDpi(dx, dy);
+  resized->setSavebox(raster->getBounds());
+  result.savebox = raster->getBounds();
+  result.image   = resized;
+  return result;
+}
+
+struct HookMove final {
+  int index;
+  Hook* hook;
+  TFrameId frame;
+  TPointD a, b;
+};
+
+// The moved keys as the native hooks sidecar writes and reads them (twice,
+// to a fixed point), so a saved package reopens to the keys the level holds.
+void canonicalHookMoves(Context& context, const HookSet& level,
+                        std::vector<HookMove>& moves) {
+  QTemporaryDir directory(context.scratchDirectory() + "/canvas-hooks-XXXXXX");
+  if (!directory.isValid())
+    throw Error("io_error", "Cannot create private hook preparation storage.");
+  for (int pass = 0; pass < 2; ++pass) {
+    HookSet moved(level);
+    for (const HookMove& move : moves) {
+      moved.getHook(move.index)->setAPos(move.frame, move.a);
+      moved.getHook(move.index)->setBPos(move.frame, move.b);
+    }
+    const TFilePath path(
+        directory.filePath(QString("pass%1.xml").arg(pass)).toStdWString());
+    {
+      TOStream output(path);
+      output.openChild("hooks");
+      moved.saveData(output);
+      output.closeChild();
+    }
+    HookSet loaded;
+    TIStream input(path);
+    std::string tag;
+    if (!input || !input.matchTag(tag) || tag != "hooks")
+      throw Error("native_error", "The native hooks writer failed.");
+    loaded.loadData(input);
+    for (HookMove& move : moves) {
+      move.a = loaded.getHook(move.index)->getAPos(move.frame);
+      move.b = loaded.getHook(move.index)->getBPos(move.frame);
+    }
+  }
+}
+
+std::vector<HookMove> hookMoves(Context& context,
+                                const CanvasRequest& request) {
+  std::vector<HookMove> moves;
+  HookSet& hooks = *request.level->getHookSet();
+  for (int index = 0; index < hooks.getHookCount(); ++index) {
+    Hook* hook = hooks.getHook(index);
+    if (!hook) continue;
+    for (const TFrameId& frame : request.level->getFids())
+      if (hook->isKeyframe(frame))
+        moves.push_back({index, hook, frame,
+                         hook->getAPos(frame) + request.shift,
+                         hook->getBPos(frame) + request.shift});
+  }
+  if (request.followHooks && request.shift != TPointD() && !moves.empty())
+    canonicalHookMoves(context, hooks, moves);
+  return moves;
+}
+
+struct CanvasPlan final {
+  std::vector<ResizedDrawing> drawings;
+  std::vector<HookMove> hooks;
+  Plan plan;
+};
+
+QJsonObject canvasReport(const CanvasRequest& request,
+                         const std::vector<ResizedDrawing>& drawings,
+                         const std::vector<HookMove>& hooks, int rows) {
+  QJsonArray drawingRows, hookRows;
+  qint64 cropped = 0;
+  for (const ResizedDrawing& drawing : drawings) {
+    cropped += drawing.cropped;
+    if (drawingRows.size() == rows) continue;
+    drawingRows.append(QJsonObject{
+        {"drawing_id", drawingId(drawing.frame)},
+        {"cropped_pixels", double(drawing.cropped)},
+        {"savebox", QJsonObject{{"x", drawing.savebox.x0},
+                                {"y", drawing.savebox.y0},
+                                {"width", drawing.savebox.getLx()},
+                                {"height", drawing.savebox.getLy()}}},
+        {"content_digest", drawing.digest}});
+  }
+  const bool moved = request.shift != TPointD();
+  for (const HookMove& move : hooks)
+    if (hookRows.size() < rows)
+      hookRows.append(QJsonObject{{"drawing_id", drawingId(move.frame)},
+                                  {"hook_id", move.hook->getId()},
+                                  {"moved", moved && request.followHooks}});
+  QJsonArray losses;
+  if (cropped > 0) losses.append("cropped_pixels");
+  if (moved && !request.followHooks && !hooks.empty())
+    losses.append("hooks_left_behind");
+  return {{"losses", losses},
+          {"drawings", drawingRows},
+          {"drawings_total", int(drawings.size())},
+          {"cropped_pixels_total", double(cropped)},
+          {"hooks", hookRows},
+          {"placement", QJsonObject{{"x", request.placement.x},
+                                    {"y", request.placement.y}}}};
+}
+
+// Every replacement and hook position is built before the first change; an
+// allocation failure or the deadline changes nothing (DRW-12 #7, #8, F4).
+CanvasPlan prepareCanvas(Context& context, const CanvasRequest& request,
+                         const QElapsedTimer& timer) {
+  CanvasPlan prepared;
+  try {
+    if (writeFaultFires(context, "native:canvas-prepare"))
+      throw std::bad_alloc();
+    for (const TFrameId& frame : request.level->getFids()) {
+      prepared.drawings.push_back(resizedDrawing(request, frame));
+      prepared.drawings.back().digest =
+          drawingContentDigest(prepared.drawings.back().image);
+    }
+  } catch (const std::bad_alloc&) {
+    throw Error("resource_limit",
+                "The resized drawings could not be allocated; nothing changed.",
+                {{"bound", "prepared_bytes"}});
+  }
+  prepared.hooks = hookMoves(context, request);
+  if (timer.elapsed() > CanvasDeadlineMs)
+    throw Error("deadline_exceeded",
+                "Preparing the resize took longer than 10 s; nothing changed.",
+                {{"deadline_ms", CanvasDeadlineMs}});
+  const QJsonObject full =
+      canvasReport(request, prepared.drawings, prepared.hooks, 1 << 30);
+  QStringList unrequested;
+  for (const QJsonValue& loss : full.value("losses").toArray())
+    unrequested.append(loss.toString());
+  prepared.plan = {
+      canvasReport(request, prepared.drawings, prepared.hooks, MaxCanvasRows),
+      planDigest(full), unrequested};
+  return prepared;
+}
+
+// Replace each drawing in level order, then the hooks and the level's image
+// resolution. A failure after the first replacement names what changed.
+int commitCanvas(Context& context, const CanvasRequest& request,
+                 const CanvasPlan& prepared) {
+  int committed = 0;
+  try {
+    for (const ResizedDrawing& drawing : prepared.drawings) {
+      if (committed > 0 && writeFaultFires(context, "native:canvas-commit"))
+        throw Error("native_error", "A drawing replacement failed.");
+      DrawingCommon::publish(context, request.level, drawing.frame,
+                             drawing.image);
+      ++committed;
+    }
+    if (writeFaultFires(context, "native:canvas-res"))
+      throw Error("native_error", "The level resolution was not set.");
+    if (request.followHooks)
+      for (const HookMove& move : prepared.hooks) {
+        move.hook->setAPos(move.frame, move.a);
+        move.hook->setBPos(move.frame, move.b);
+      }
+    request.level->getProperties()->setImageRes(request.after);
+    request.level->setDirtyFlag(true);
+  } catch (const Error& error) {
+    QJsonObject details = error.details;
+    details.insert("committed_drawings", committed);
+    throw Error(error.code, error.message, details);
+  }
+  return committed;
+}
+
+QJsonValue resizeCanvas(Context& context, const QJsonObject& params) {
+  QElapsedTimer timer;
+  timer.start();
+  Document& document          = getDocument(context, params);
+  const auto consequences     = consequenceRequest(params, canvasLossKinds());
+  const CanvasRequest request = canvasRequest(document, params);
+  const qint64 growth = qint64(request.level->getFrameCount()) *
+                        (qint64(request.after.lx) * request.after.ly -
+                         qint64(request.before.lx) * request.before.ly) *
+                        4;
+  requireAssetGrowth(*document.scene, growth);
+  const bool noChange =
+      request.after == request.before && request.placement == TPoint();
+  const CanvasPlan prepared = prepareCanvas(context, request, timer);
+  QJsonObject result        = prepared.plan.reported;
+  const bool commit         = !noChange && !consequences.dryRun;
+  if (commit) requireAcceptedPlan(prepared.plan, consequences);
+  const int committed = commit ? commitCanvas(context, request, prepared) : 0;
+  const auto size     = [](const TDimension& dimension) {
+    return QJsonObject{{"width", dimension.lx}, {"height", dimension.ly}};
+  };
+  result.insert("dry_run", consequences.dryRun);
+  result.insert("plan_digest", prepared.plan.digest);
+  result.insert("changed", commit);
+  result.insert("format", request.format);
+  result.insert("size_before", size(request.before));
+  result.insert("size_after", size(request.after));
+  result.insert("dpi", QJsonObject{{"x", request.dpi.x}, {"y", request.dpi.y}});
+  result.insert("artwork_offset_in",
+                QJsonObject{{"x", request.shift.x / request.dpi.x},
+                            {"y", request.shift.y / request.dpi.y}});
+  result.insert("pixels_resampled", false);
+  result.insert("dpi_changed", false);
+  result.insert("camera_changed", false);
+  result.insert("exposures_changed", false);
+  result.insert("camera_fit",
+                QJsonObject{{"width_in", request.after.lx / request.dpi.x},
+                            {"height_in", request.after.ly / request.dpi.y},
+                            {"xres", request.after.lx},
+                            {"yres", request.after.ly}});
+  result.insert("committed_drawings", committed);
+  return result;
+}
+
+QJsonObject canvasProperties() {
+  QJsonObject properties{
+      {"document_id", textSchema()},
+      {"level_id", handleSchema()},
+      {"width", integerSchema(1, 8192)},
+      {"height", integerSchema(1, 8192)},
+      {"anchor",
+       enumSchema({"bottom_left", "bottom", "bottom_right", "left", "center",
+                   "right", "top_left", "top", "top_right"})},
+      {"offset", QJsonObject{{"type", "object"},
+                             {"additionalProperties", false},
+                             {"properties",
+                              QJsonObject{{"x", integerSchema(-8192, 8192)},
+                                          {"y", integerSchema(-8192, 8192)}}},
+                             {"required", QJsonArray{"x", "y"}}}},
+      {"hook_policy", enumSchema({"follow_artwork", "keep_coordinates"})}};
+  const QJsonObject consequences =
+      consequenceInputProperties(canvasLossKinds());
+  for (auto it = consequences.begin(); it != consequences.end(); ++it)
+    properties.insert(it.key(), it.value());
+  return properties;
+}
+
 }  // namespace
 
 QJsonArray levelLifecycleOperations() {
@@ -1277,6 +1696,23 @@ QJsonArray levelLifecycleOperations() {
       mergeProperties(),
       {"document_id", "level_id", "drawing_id", "sharing", "sources", "mode"},
       true));
+  catalog.append(operation(
+      "level.canvas.resize",
+      "Change the canvas size of every drawing of an rgba8 or Toonz raster "
+      "level, copying pixels into a new raster at a 9-point anchor plus a "
+      "pixel offset: never resampling, never changing DPI, exposures or the "
+      "camera (camera_fit gives what the editor's Set Camera would write). "
+      "hook_policy follow_artwork moves the hooks with the artwork; "
+      "keep_coordinates leaves them, the loss hooks_left_behind when the "
+      "artwork moves. Pixels outside the new canvas are the loss "
+      "cropped_pixels. Every replacement is prepared before the first "
+      "change; dry_run returns the plan, and a plan with losses runs only "
+      "with its plan_digest and accept_losses. artwork_offset_in is how far "
+      "the artwork moves on the stage.",
+      canvasProperties(),
+      {"document_id", "level_id", "width", "height", "anchor", "offset",
+       "hook_policy", "dry_run"},
+      true));
   return catalog;
 }
 
@@ -1287,7 +1723,8 @@ QJsonValue executeLevelLifecycle(Context& context, const QString& method,
       {"level.rename", renameLevel},
       {"level.duplicate", duplicateLevel},
       {"level.remove", removeLevel},
-      {"drawing.merge", mergeDrawings}};
+      {"drawing.merge", mergeDrawings},
+      {"level.canvas.resize", resizeCanvas}};
   const auto handler = handlers.find(method);
   if (handler == handlers.end())
     throw Error("unknown_method", "Unknown level operation: " + method);

@@ -4772,6 +4772,80 @@
    ],
    "tool": "level.import"
   },
+  "level.canvas.resize": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "level",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "canvas size of every drawing of a raster level",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "level.inspect",
+     "args": {
+      "level_id": "$level"
+     }
+    },
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "anchor": "center",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "hook_policy": "follow_artwork",
+     "dry_run": false,
+     "width": 40,
+     "height": 40
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "anchor": "center",
+      "offset": {
+       "x": 0,
+       "y": 0
+      },
+      "hook_policy": "follow_artwork",
+      "dry_run": false,
+      "width": 1,
+      "height": 1
+     },
+     "code": "losses_not_accepted"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$level",
+     "anchor": "center",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "hook_policy": "follow_artwork",
+     "dry_run": false,
+     "width": 32,
+     "height": 32
+    },
+    "documented": "Stated: the same size at the centre without offset changes nothing and keeps the revision."
+   }
+  },
   "level.remove": {
    "group": "scene",
    "kind": "document",

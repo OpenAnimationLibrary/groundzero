@@ -1073,6 +1073,23 @@ loss `clipped_pixels`, previewed with `dry_run` and accepted with `plan_digest` 
 `accept_losses`. The result reports `selected_pixels`, `clipped_pixels`, `target_rect`,
 `styles_used` and the changed drawing's digest and savebox.
 
+`level.canvas.resize` (toolset `sheet`) changes the canvas of every drawing of an rgba8 or
+Toonz raster level to `width` by `height`: each drawing gets a new raster of the empty pixel
+with the old one copied in at the `anchor` (nine points, as the editor's Canvas Size)
+plus a pixel `offset`, never resampled. DPI, drawing ids, exposures, the palette and the
+camera stay; `camera_fit` is what the editor's Set Camera would write, for
+`camera.update`, and `artwork_offset_in` is how far the artwork moves on the stage, for
+the object tools. `hook_policy` is required: `follow_artwork` moves every hook key with the
+artwork, `keep_coordinates` leaves them (the loss `hooks_left_behind` when the artwork
+moves). Non-empty pixels outside the new canvas are the loss `cropped_pixels`, counted
+per drawing. Every replacement is prepared before the first change, so an allocation
+failure or the 10 s deadline changes nothing; `dry_run` returns the plan, whose digest
+also covers each resized drawing's digest, so a drawing edited since the preview is
+`plan_changed`. A failure after the first replacement is `partially_applied` with
+`committed_drawings`. Vector levels are `unsupported_level`, 16-bit and float levels
+`unsupported_precision`, drawings of another size `unsupported_level` (reason
+`mixed_size`).
+
 `scene.save_copy` writes a new package directory containing `scene.tnz`, its
 artwork, and a hash manifest. It checks every saved drawing through the native
 reader and compares palette styles, pages, and keys before publishing. Existing
@@ -2143,12 +2160,12 @@ the adapter and the live editor bridge add the rest.
 - `shared-library` toolset (7):
   `library.inspect`, `library.list`, `library.thumbnail`, `shared.roots`, `studio_palette.find`,
   `studio_palette.inspect`, `studio_palette.list`
-- `sheet` toolset (23):
+- `sheet` toolset (24):
   `camera.create`, `camera.duplicate`, `camera.list`, `camera.remove`, `camera.select`,
   `cells.clear`, `cells.copy`, `cells.insert`, `cells.remove`, `cells.replace`, `cells.retime`,
   `cells.set`, `column.duplicate`, `column.kinds`, `column.move`, `drawing.merge`,
-  `level.duplicate`, `level.remove`, `level.rename`, `level.settings.set`, `scene.guides.set`,
-  `scene.output.set`, `scene.properties.inspect`
+  `level.canvas.resize`, `level.duplicate`, `level.remove`, `level.rename`,
+  `level.settings.set`, `scene.guides.set`, `scene.output.set`, `scene.properties.inspect`
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`

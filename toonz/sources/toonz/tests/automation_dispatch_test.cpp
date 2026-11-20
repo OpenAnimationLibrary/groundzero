@@ -331,12 +331,12 @@ QString domainToolset(const QString& name) {
       name == "fx.layout.set" || name == "fx.port_group.set")
     return "fx-graph";
   static const QSet<QString> sheet{
-      "column.move",      "column.duplicate", "column.kinds",
-      "camera.list",      "camera.create",    "camera.duplicate",
-      "camera.select",    "camera.remove",    "scene.properties.inspect",
-      "scene.output.set", "scene.guides.set", "level.settings.set",
-      "level.rename",     "level.duplicate",  "level.remove",
-      "drawing.merge"};
+      "column.move",      "column.duplicate",   "column.kinds",
+      "camera.list",      "camera.create",      "camera.duplicate",
+      "camera.select",    "camera.remove",      "scene.properties.inspect",
+      "scene.output.set", "scene.guides.set",   "level.settings.set",
+      "level.rename",     "level.duplicate",    "level.remove",
+      "drawing.merge",    "level.canvas.resize"};
   if (name.startsWith("cells.") || sheet.contains(name)) return "sheet";
   if (name.startsWith("intake.")) return "intake";
   if (name == "raster.fill" || name.startsWith("raster.area.")) return "raster";

@@ -412,3 +412,207 @@ def copy_resampling_bounds_mapping(case: NativeAcceptance) -> None:
     _clipped(case, document, rgba)
     _between_levels(case, document, source, style)
     verify_package(case, document, "RasterCopy")
+
+
+SECOND = {"number": 2, "suffix": ""}
+
+
+def _resizable(case: NativeAcceptance, document: str) -> tuple[str, int]:
+    """A Toonz raster level of two 8 by 8 drawings (a painted ring, and the ring alone),
+    the first held for two frames, with one hook on the first drawing."""
+    target, style = _toonz(case, document)
+    level = target["level_id"]
+    case.mutate(
+        "raster.fill", document, **target, **SPACE, mode=_point(3, 3), **_toonz_options(style)
+    )
+    second = {"level_id": level, "drawing_id": SECOND}
+    case.mutate(
+        "drawing.create", document, **second, format="toonzRaster", width=SIZE, height=SIZE, dpi=120
+    )
+    case.mutate(
+        "raster.patch", document, **second, **_whole(), width=SIZE, height=SIZE,
+        sharing="all_exposures", pixels=_flat(_ring()),
+    )  # fmt: skip
+    column = case.success("scene.summary", {"document_id": document})["columns"][0]["column_id"]
+    case.mutate(
+        "column.expose",
+        document,
+        column_id=column,
+        **target,
+        start_frame=0,
+        length=2,
+        overwrite=True,
+    )
+    case.mutate("column.expose", document, column_id=column, **second, start_frame=2, length=1)
+    case.mutate(
+        "hook.set",
+        document,
+        level_id=level,
+        hook_number=1,
+        unit="inch",
+        positions=[{"drawing_id": DRAWING, "a": {"x": 0.01, "y": 0.02}}],
+        coordinate_policy="native_roundtrip",
+        max_coordinate_error_inch=1e-4,
+    )
+    return level, style
+
+
+def _resize(level: str, width: int, height: int, anchor: str, **extra: Any) -> dict:
+    return {
+        "level_id": level,
+        "width": width,
+        "height": height,
+        "anchor": anchor,
+        "offset": {"x": 0, "y": 0},
+        "hook_policy": "follow_artwork",
+        "dry_run": False,
+        **extra,
+    }
+
+
+def _hook(case: NativeAcceptance, document: str, level: str) -> tuple[float, float]:
+    params = {"document_id": document, "expected_revision": case.revisions[document]}
+    hooks = case.success("hook.inspect", {**params, "level_id": level})["hooks"]
+    point = hooks[0]["keys"][0]["a"]
+    return round(point["x"], 5), round(point["y"], 5)
+
+
+def _cells(case: NativeAcceptance, document: str) -> list[Any]:
+    column = case.success("scene.summary", {"document_id": document})["columns"][0]["column_id"]
+    params = {"document_id": document, "column_id": column, "start_frame": 0, "length": 3}
+    return [cell["drawing_id"] for cell in case.success("column.cells", params)["cells"]]
+
+
+def _expand(case: NativeAcceptance, document: str, level: str) -> None:
+    """A centred expansion copies every pixel two right and one up, and moves nothing."""
+    target = {"level_id": level, "drawing_id": DRAWING}
+    before, hook, cells = (
+        _read(case, document, target),
+        _hook(case, document, level),
+        _cells(case, document),
+    )
+    grown = case.mutate("level.canvas.resize", document, **_resize(level, 12, 10, "center"))
+    case.assertEqual(
+        (grown["changed"], grown["losses"], grown["placement"]), (True, [], {"x": 2, "y": 1})
+    )
+    case.assertEqual(grown["artwork_offset_in"], {"x": 0, "y": 0})
+    case.assertEqual(
+        grown["camera_fit"], {"width_in": 0.1, "height_in": 10 / 120, "xres": 12, "yres": 10}
+    )
+    case.assertEqual((grown["committed_drawings"], grown["drawings_total"]), (2, 2))
+    params = {"document_id": document, **target, "coordinate_space": "raster_pixels_lower_left"}
+    after = case.success("raster.read_pixels", {**params, "x": 2, "y": 1, "width": 8, "height": 8})
+    case.assertEqual(after["pixels"], before, "pixels are copied, never resampled")
+    case.assertEqual((_hook(case, document, level), _cells(case, document)), (hook, cells))
+    inspected = case.success("drawing.inspect", {"document_id": document, **target})
+    case.assertEqual(
+        (inspected["width"], inspected["height"], inspected["dpi"]), (12, 10, [120, 120])
+    )
+
+
+def _crop(case: NativeAcceptance, document: str, level: str) -> None:
+    """A crop from the lower left is a loss; keep_coordinates also leaves the hook behind."""
+    hook = _hook(case, document, level)
+    params = _resize(level, 6, 6, "bottom_left", hook_policy="keep_coordinates")
+    refused = case.failure("level.canvas.resize", case.write_params(document, params))
+    case.assertEqual(refused["code"], "losses_not_accepted")
+    case.assertEqual(sorted(refused["details"]["missing"]), ["cropped_pixels", "hooks_left_behind"])
+    dry = case.success(
+        "level.canvas.resize", case.write_params(document, {**params, "dry_run": True})
+    )
+    case.assertEqual(dry["changed"], False)
+    case.assertGreater(dry["cropped_pixels_total"], 0)
+    case.assertEqual(dry["artwork_offset_in"], {"x": 3 / 120, "y": 2 / 120})
+    stale = {**params, "plan_digest": dry["plan_digest"], "accept_losses": dry["losses"]}
+    first = {"level_id": level, "drawing_id": DRAWING}
+    case.mutate(
+        "raster.patch", document, **first, **_whole(), width=1, height=1,
+        sharing="all_exposures", pixels=[{"ink": 1, "paint": 0, "tone": 0}],
+    )  # fmt: skip
+    changed = case.failure("level.canvas.resize", case.write_params(document, stale))
+    case.assertEqual(changed["code"], "plan_changed", "the person changed a drawing since")
+    dry = case.success(
+        "level.canvas.resize", case.write_params(document, {**params, "dry_run": True})
+    )
+    accepted = {**params, "plan_digest": dry["plan_digest"], "accept_losses": dry["losses"]}
+    done = case.mutate("level.canvas.resize", document, **accepted)
+    case.assertEqual(done["size_after"], {"width": 6, "height": 6})
+    case.assertEqual(_hook(case, document, level), hook, "keep_coordinates keeps the hook")
+
+
+def _follow(case: NativeAcceptance, document: str, level: str) -> None:
+    """follow_artwork moves the hook with the artwork's stage displacement."""
+    hook = _hook(case, document, level)
+    moved = case.mutate(
+        "level.canvas.resize", document, **_resize(level, 10, 6, "left", offset={"x": 1, "y": 0})
+    )
+    shift = moved["artwork_offset_in"]
+    case.assertEqual(shift, {"x": -1 / 120, "y": 0})
+    case.assertEqual(_hook(case, document, level), (round(hook[0] + shift["x"], 5), hook[1]))
+    case.assertTrue(all(row["moved"] for row in moved["hooks"]))
+
+
+@acceptance_case
+def resize_keeps_pixels_hooks_and_exposures_by_policy(case: NativeAcceptance) -> None:
+    """Expand, crop and shift a Toonz raster level's canvas; reopen and render it.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document = case.create("Canvas")
+    level, _style = _resizable(case, document)
+    _expand(case, document, level)
+    _crop(case, document, level)
+    _follow(case, document, level)
+    verify_package(case, document, "Canvas")
+    vector = case.mutate("level.create", document, name="Ink", format="vector")["level_id"]
+    case.mutate("drawing.create", document, level_id=vector, drawing_id=DRAWING, format="vector")
+    error = case.handler_failure(
+        "level.canvas.resize", case.write_params(document, _resize(vector, 4, 4, "center")),
+        "unsupported_level",
+    )  # fmt: skip
+    case.assertEqual(error["details"]["reason"], "vector_level")
+    revision = case.revisions[document]
+    same = case.mutate("level.canvas.resize", document, **_resize(level, 10, 6, "center"))
+    case.assertEqual((same["changed"], case.revisions[document]), (False, revision))
+
+
+@acceptance_case(worker_only="needs --test-write-fault, which the adapter never passes")
+def canvas_resize_allocation_and_commit_fault(case: NativeAcceptance) -> None:
+    """A preparation failure changes nothing; a commit failure names what changed.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    from mcp_failure_cases import _fault_worker
+
+    _fault_worker(case, "canvas-prepare", "--test-write-fault", "native:canvas-prepare")
+    document = case.create("Canvas fault")
+    level, _style = _resizable(case, document)
+    revision = case.revisions[document]
+    error = case.failure(
+        "level.canvas.resize", case.write_params(document, _resize(level, 12, 12, "center"))
+    )
+    case.assertEqual(
+        (error["code"], error["details"]["bound"]), ("resource_limit", "prepared_bytes")
+    )
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
+    _fault_worker(case, "canvas-commit", "--test-write-fault", "native:canvas-commit")
+    case.revisions.clear()
+    document = case.create("Canvas commit")
+    level, _style = _resizable(case, document)
+    error = case.failure(
+        "level.canvas.resize", case.write_params(document, _resize(level, 12, 12, "center"))
+    )
+    case.assertEqual(error["code"], "partially_applied")
+    case.assertEqual(
+        (error["details"]["cause_code"], error["details"]["committed_drawings"]),
+        ("native_error", 1),
+    )
+    sizes = [
+        case.success(
+            "drawing.inspect", {"document_id": document, "level_id": level, "drawing_id": drawing}
+        )["width"]
+        for drawing in (DRAWING, SECOND)
+    ]
+    case.assertEqual(sizes, [12, 8], "the first drawing was replaced, the second was not")

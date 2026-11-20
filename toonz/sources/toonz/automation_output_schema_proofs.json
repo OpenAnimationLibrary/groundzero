@@ -1980,6 +1980,29 @@
       "worker_instance_id"
     ]
   },
+  "level.canvas.resize": {
+    "handler": "resizeCanvas",
+    "read": [
+      "content_digest",
+      "cropped_pixels",
+      "cropped_pixels_total",
+      "drawing_id",
+      "drawings",
+      "drawings_total",
+      "height",
+      "hook_id",
+      "hooks",
+      "losses",
+      "moved",
+      "number",
+      "placement",
+      "savebox",
+      "suffix",
+      "width",
+      "x",
+      "y"
+    ]
+  },
   "level.create": {
     "handler": "createLevel",
     "read": []

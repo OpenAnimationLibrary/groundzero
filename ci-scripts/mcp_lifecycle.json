@@ -196,7 +196,8 @@
      "tools": [
       "level.settings.set",
       "level.rename",
-      "live.level.settings.set"
+      "live.level.settings.set",
+      "level.canvas.resize"
      ]
     },
     "duplicate": {

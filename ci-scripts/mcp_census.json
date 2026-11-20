@@ -770,6 +770,11 @@
    "toolset": "core",
    "writes": false
   },
+  "level.canvas.resize": {
+   "origin": "worker",
+   "toolset": "sheet",
+   "writes": true
+  },
   "level.create": {
    "origin": "worker",
    "toolset": "core",
@@ -2257,11 +2262,12 @@
    "id": "level.canvas_resize",
    "domain": "Levels, cast and drawings",
    "outcome": "Change a level's canvas size or resolution, a pixel transformation distinct from its interpretation settings.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "level.canvas.resize"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
+    "kind": "implemented"
    }
   },
   {

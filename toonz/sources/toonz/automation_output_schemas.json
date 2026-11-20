@@ -43997,6 +43997,391 @@
     ],
     "type": "object"
   },
+  "level.canvas.resize": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "artwork_offset_in": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          },
+          "y": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ]
+      },
+      "camera_changed": {
+        "enum": [
+          false
+        ],
+        "type": "boolean"
+      },
+      "camera_fit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "height_in": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000.0
+          },
+          "width_in": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000.0
+          },
+          "xres": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "yres": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          }
+        },
+        "required": [
+          "height_in",
+          "width_in",
+          "xres",
+          "yres"
+        ]
+      },
+      "changed": {
+        "type": "boolean"
+      },
+      "committed_drawings": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4096
+      },
+      "cropped_pixels_total": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "dpi": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2400
+          },
+          "y": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2400
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ]
+      },
+      "dpi_changed": {
+        "enum": [
+          false
+        ],
+        "type": "boolean"
+      },
+      "drawings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "content_digest": {
+              "type": "string",
+              "minLength": 71,
+              "maxLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "cropped_pixels": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "drawing_id": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 999999
+                },
+                "suffix": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 8,
+                  "pattern": "^[a-z]{0,8}$"
+                }
+              },
+              "required": [
+                "number",
+                "suffix"
+              ]
+            },
+            "savebox": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "height": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8192
+                    },
+                    "width": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8192
+                    },
+                    "x": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 8191
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 8191
+                    }
+                  },
+                  "required": [
+                    "height",
+                    "width",
+                    "x",
+                    "y"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "content_digest",
+            "cropped_pixels",
+            "drawing_id",
+            "savebox"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 256
+      },
+      "drawings_total": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4096
+      },
+      "dry_run": {
+        "type": "boolean"
+      },
+      "exposures_changed": {
+        "enum": [
+          false
+        ],
+        "type": "boolean"
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "rgba8",
+          "toonzRaster"
+        ]
+      },
+      "hooks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "drawing_id": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 999999
+                },
+                "suffix": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 8,
+                  "pattern": "^[a-z]{0,8}$"
+                }
+              },
+              "required": [
+                "number",
+                "suffix"
+              ]
+            },
+            "hook_id": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99
+            },
+            "moved": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "drawing_id",
+            "hook_id",
+            "moved"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 256
+      },
+      "losses": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "cropped_pixels",
+            "clipped_pixels",
+            "discarded_keys",
+            "removed_style",
+            "hooks_left_behind"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 5
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "pixels_resampled": {
+        "enum": [
+          false
+        ],
+        "type": "boolean"
+      },
+      "placement": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "type": "integer",
+            "minimum": -16384,
+            "maximum": 16384
+          },
+          "y": {
+            "type": "integer",
+            "minimum": -16384,
+            "maximum": 16384
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ]
+      },
+      "plan_digest": {
+        "type": "string",
+        "minLength": 71,
+        "maxLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "size_after": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          }
+        },
+        "required": [
+          "height",
+          "width"
+        ]
+      },
+      "size_before": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          }
+        },
+        "required": [
+          "height",
+          "width"
+        ]
+      }
+    },
+    "required": [
+      "artwork_offset_in",
+      "camera_changed",
+      "camera_fit",
+      "changed",
+      "committed_drawings",
+      "cropped_pixels_total",
+      "document_id",
+      "dpi",
+      "dpi_changed",
+      "drawings",
+      "drawings_total",
+      "dry_run",
+      "exposures_changed",
+      "format",
+      "hooks",
+      "losses",
+      "operation_id",
+      "pixels_resampled",
+      "placement",
+      "plan_digest",
+      "revision",
+      "size_after",
+      "size_before"
+    ]
+  },
   "level.create": {
     "additionalProperties": false,
     "properties": {

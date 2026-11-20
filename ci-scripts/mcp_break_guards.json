@@ -3252,5 +3252,53 @@
     ]
    }
   ]
+ },
+ {
+  "id": "canvas-crop-loss",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "find": "  if (cropped > 0) losses.append(\"cropped_pixels\");",
+  "replace": "  if (false) losses.append(\"cropped_pixels\");",
+  "why": "Pixels a resize crops are a loss to accept.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "resize_keeps_pixels_hooks_and_exposures_by_policy"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "canvas-hooks-follow",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "find": "    if (request.followHooks)\n      for (const HookMove& move : prepared.hooks) {",
+  "replace": "    if (false)\n      for (const HookMove& move : prepared.hooks) {",
+  "why": "follow_artwork moves hooks with the artwork.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "resize_keeps_pixels_hooks_and_exposures_by_policy"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "canvas-prepare-before-commit",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "find": "    if (writeFaultFires(context, \"native:canvas-prepare\"))",
+  "replace": "",
+  "why": "An allocation failure during preparation changes nothing.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "canvas_resize_allocation_and_commit_fault"
+    ]
+   }
+  ]
  }
 ]
