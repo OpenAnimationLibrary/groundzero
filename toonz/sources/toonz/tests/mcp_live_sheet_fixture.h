@@ -87,13 +87,15 @@ private:
 
 // One edit made three ways: the live input (live handles), the detached
 // input (oracle references) and the editor's route. A route made of setters
-// with no undo (D-LS-9) gives `restore`, which puts the fixture back.
+// with no undo (D-LS-9) gives `restore`, which puts the fixture back. The
+// oracle case is named `name`, or the tool when it is empty.
 struct ThreeWayCase final {
   QString tool;
   QJsonObject live;
   QJsonObject detached;
   std::function<void()> editor;
   std::function<void()> restore = nullptr;
+  QString name                  = {};
 };
 
 // one_entry, notifications_once and same_edit_three_ways of R-O7: the live

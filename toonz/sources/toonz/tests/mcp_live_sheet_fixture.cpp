@@ -252,7 +252,7 @@ void OracleCase::finish(const QString& detachedTool, const QJsonObject& input) {
 }
 
 void oneEntryThreeWays(Session& session, const ThreeWayCase& edit) {
-  OracleCase oracle(edit.tool);
+  OracleCase oracle(edit.name.isEmpty() ? edit.tool : edit.name);
   oracle.saveBefore();
   const QString before = savedDigest();
   const History at     = history();

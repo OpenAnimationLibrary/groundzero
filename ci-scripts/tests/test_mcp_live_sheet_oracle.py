@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -72,6 +73,40 @@ class SceneDigest(unittest.TestCase):
         first = "<levels> <level id='7'/> <level id='2'/> </levels>"
         second = "<levels> <level id='2'/> <level id='7'/> </levels>"
         self.assertEqual(oracle.canonical_scene(first), oracle.canonical_scene(second))
+
+    def test_effect_references_select_the_fx_canonical_form(self) -> None:
+        self.assertTrue(oracle.names_effects({"fx_id": {"$fx": "Glow"}, "keys": [1]}))
+        self.assertTrue(oracle.names_effects([{"nested": [{"$fx": "Glow"}]}]))
+        self.assertFalse(oracle.names_effects({"object_id": {"$object": "Peg"}, "fx": "Glow"}))
+        self.assertFalse(oracle.names_effects({"$fx": "Glow", "extra": 1}))
+        table = {"$fx": {"Glow": "fx_4"}}
+        self.assertEqual(
+            oracle.resolve({"fx_id": {"$fx": "Glow"}}, table, Path("/p")), {"fx_id": "fx_4"}
+        )
+
+    def test_effect_cases_ignore_the_linked_writer_order(self) -> None:
+        first = (
+            "<internal><fxnode> <glow id='3'> <params> <v> 7 </v> </params> <fxId> Glow1 </fxId>"
+            " </glow> </fxnode> <fxnode> <glow id='4'> <paramsLinkedTo> <glow id='3'/>"
+            " </paramsLinkedTo> <fxId> Glow2 </fxId> </glow> </fxnode></internal>"
+        )
+        second = (
+            "<internal><fxnode> <glow id='3'> <params> <v> 7 </v> </params> <fxId> Glow2 </fxId>"
+            " </glow> </fxnode> <fxnode> <glow id='4'> <paramsLinkedTo> <glow id='3'/>"
+            " </paramsLinkedTo> <fxId> Glow1 </fxId> </glow> </fxnode></internal>"
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            left, right = Path(folder, "left.tnz"), Path(folder, "right.tnz")
+            left.write_text(first, encoding="utf-8")
+            right.write_text(second, encoding="utf-8")
+            self.assertNotEqual(oracle.scene_digest(left), oracle.scene_digest(right))
+            self.assertEqual(
+                oracle.scene_digest(left, effects=True), oracle.scene_digest(right, effects=True)
+            )
+            right.write_text(second.replace("7", "8"), encoding="utf-8")
+            self.assertNotEqual(
+                oracle.scene_digest(left, effects=True), oracle.scene_digest(right, effects=True)
+            )
 
 
 if __name__ == "__main__":

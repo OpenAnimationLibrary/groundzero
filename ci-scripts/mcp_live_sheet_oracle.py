@@ -14,8 +14,10 @@ This module applies the same input with the detached tool through a real worker 
 before scene read-only, import it as an editable document, run the tool, save a copy) and
 requires every route's canonical scene digest to equal the detached one (a "report" case records
 the first difference instead). Handles in the input are references the worker's document
-resolves: {"$column": index}, {"$level": name}, {"$object": name}; {"$path": relative} is a path
-inside the case's project.
+resolves: {"$column": index}, {"$level": name}, {"$object": name}, {"$fx": name}; {"$path":
+relative} is a path inside the case's project. A case whose input names an effect compares the
+FX oracles' canonical form (`mcp_live_fx_canonical.py`), which ignores the writer's address order
+of effects and linked parameters.
 
 Usage: python3 ci-scripts/mcp_live_sheet_oracle.py --executable APP --fixture DIR --work DIR
 """
@@ -32,6 +34,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from mcp_live_fx_canonical import sorted_internal
 from mcp_scene_access_cases import project_xml, scenes_xml
 from mcp_worker import Worker
 
@@ -133,15 +136,21 @@ def canonical_scene(text: str) -> str:
     return text
 
 
-def scene_digest(path: Path) -> str:
+def scene_text(path: Path, effects: bool = False) -> str:
+    """A scene file's canonical text; with `effects`, also independent of the FX address order."""
+    text = canonical_scene(path.read_text(encoding="utf-8"))
+    return sorted_internal(text) if effects else text
+
+
+def scene_digest(path: Path, effects: bool = False) -> str:
     """The SHA-256 of a scene file's canonical text."""
-    return hashlib.sha256(canonical_scene(path.read_text(encoding="utf-8")).encode()).hexdigest()
+    return hashlib.sha256(scene_text(path, effects).encode()).hexdigest()
 
 
-def first_difference(left: Path, right: Path, context: int = 160) -> str:
+def first_difference(left: Path, right: Path, effects: bool = False, context: int = 160) -> str:
     """Where two scenes' canonical texts first differ, for the failure message."""
-    a = canonical_scene(left.read_text(encoding="utf-8"))
-    b = canonical_scene(right.read_text(encoding="utf-8"))
+    a = scene_text(left, effects)
+    b = scene_text(right, effects)
     pairs = enumerate(zip(a, b, strict=False))
     index = next((i for i, (x, y) in pairs if x != y), min(len(a), len(b)))
     start, end = max(0, index - context // 2), index + context
@@ -219,6 +228,21 @@ def handles(summary: dict[str, Any]) -> dict[str, dict[Any, str]]:
     }
 
 
+def names_effects(value: Any) -> bool:
+    """Whether an input holds an {"$fx": name} reference."""
+    if isinstance(value, dict):
+        return set(value) == {"$fx"} or any(names_effects(item) for item in value.values())
+    if isinstance(value, list):
+        return any(names_effects(item) for item in value)
+    return False
+
+
+def effect_handles(worker: Worker, document: str) -> dict[Any, str]:
+    """Detached effect handles by effect name."""
+    graph = call(worker, "fx.graph", {"document_id": document, "limit": 512})
+    return {row["name"]: row["fx_id"] for row in graph["effects"]}
+
+
 def resolve(value: Any, table: dict[str, dict[Any, str]], project: Path) -> Any:
     """Replace every reference in an input with the detached handle or the project's path."""
     if isinstance(value, dict):
@@ -245,7 +269,10 @@ def detached_scene(executable: Path, case: Path, record: dict[str, Any], work: P
         summary = call(worker, "scene.summary", {"document_id": document})
         revision = summary["revision"]
         if record["tool"]:
-            params = resolve(record["input"], handles(summary), project)
+            table = handles(summary)
+            if names_effects(record["input"]):
+                table["$fx"] = effect_handles(worker, document)
+            params = resolve(record["input"], table, project)
             params |= {
                 "document_id": document,
                 "expected_revision": revision,
@@ -279,15 +306,16 @@ def verify_case(executable: Path, case: Path, work: Path) -> dict[str, Any]:
     """Compare every GUI route of one case with the detached tool; return the digests."""
     record = json.loads((case / "case.json").read_text(encoding="utf-8"))
     detached = detached_scene(executable, case, record, work)
-    expected = scene_digest(detached)
+    effects = names_effects(record["input"])
+    expected = scene_digest(detached, effects)
     digests = {"detached": expected}
     differences = {}
     for route in record["routes"]:
         saved = case / "scenes" / f"{route}.tnz"
-        digests[route] = scene_digest(saved)
+        digests[route] = scene_digest(saved, effects)
         if digests[route] == expected:
             continue
-        differences[route] = first_difference(detached, saved)
+        differences[route] = first_difference(detached, saved, effects)
         if record.get("expect", "equal") == "equal":
             raise OracleMismatch(
                 f"{case.name}: the {route} route differs from the detached tool\n"
