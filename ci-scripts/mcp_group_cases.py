@@ -359,7 +359,8 @@ def vector_order_preserves_groups_and_stacking(case: NativeAcceptance) -> None:
 def _bad_ranges(case: NativeAcceptance, document: str, target: dict[str, Any]) -> None:
     cases = (
         ("vector.group.create", {"first_index": 0, "count": 1}, "unsupported_grouping"),
-        ("vector.group.create", {"first_index": 0, "count": 3}, "unsupported_grouping"),
+        # A root range of a whole group and a stroke now nests (D-NG-9); half of one does not.
+        ("vector.group.create", {"first_index": 1, "count": 2}, "unsupported_grouping"),
         ("vector.group.remove", {"first_index": 1}, "invalid_params"),
         ("vector.group.remove", {"first_index": 2}, "not_found"),
         (
@@ -660,3 +661,33 @@ def transform_options(case: NativeAcceptance) -> None:
         "transform-options",
         {(18, 11): tuple(roles.FILL.values())},
     )
+
+
+@acceptance_case
+def vector_structure_reports_split_and_interleaved(case: NativeAcceptance) -> None:
+    """Nested drawings built by the tools are canonical: admitted up to depth 8 (NG-1).
+
+    A split group or a group interleaving its own strokes only arises from editor moves in
+    memory (the loader repairs both), so the domain test testInterleavedRefusedWithoutReorder
+    covers their reporting and refusal; here the published drawings report none of them.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document, target, _ = _fixture(case)
+    for first, count in ((0, 1), (1, 2), (0, 3)):
+        case.mutate(
+            "vector.group.create",
+            document,
+            **target,
+            sharing="all_exposures",
+            first_index=first,
+            count=count,
+        )
+    structure = _structure(case, document, target)
+    case.assertEqual(max(group["depth"] for group in structure["groups"]), 2)
+    case.assertEqual((structure["write_admission"], structure["unsupported_reasons"]), (True, []))
+    case.assertEqual(structure["write_depth_limit"], 8)
+    tools = case.capabilities()["tools"]
+    listed = next(tool for tool in tools if tool["name"] == "vector.group.create")
+    case.assertEqual(listed["inputSchema"]["properties"]["parent_depth"]["maximum"], 7)

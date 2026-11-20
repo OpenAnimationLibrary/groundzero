@@ -727,12 +727,26 @@ carries the `content_digest` of its strokes, unchanged wherever the span moves (
 group writes below return the same spans). Spans
 expire when the document revision changes; native stroke IDs are not persistent
 across reopening PLI files. `vector.group.create`, `vector.group.remove`, and
-`vector.order.move` edit flat groups at the root context. They require explicit
-`all_exposures` ownership and reject nested drawings, partial groups, destinations
-inside another group, and edits that would change painted boundaries. A move's
-`before_index` refers to the original order; the stroke count means the front/end.
-Exact no-ops preserve the revision. These detached tools do not change editor
-selection or create native undo entries.
+`vector.order.move` edit the children of one container: `parent_depth` 0 (the
+default) is the drawing root, and `k` names the group at depth `k` that holds
+`first_index`. A child is a whole child group or one of the container's own strokes;
+a root group over whole groups nests them. Writes inside a group are built from the
+editor's own root calls (ungroup the ancestors, act, regroup them), checked against
+the expected tree and order, and leave groups at most 8 deep (`write_depth_limit`).
+They require explicit `all_exposures` ownership and refuse, with
+`unsupported_grouping` and `details.reason`, a range that is not whole children
+(`partial_group`, with `container_depth` to send), a group of every child of its
+container (`single_child_group`), a result whose container's own strokes are not one
+run (`interleaved_strokes`), a destination outside the container (`cross_group_move`)
+or inside another group (`split_destination`), and a change of painted boundaries
+(`painted_boundary`); deeper results are `resource_limit` with `depth_limit`. A
+drawing an editor move left with a split group or interleaved strokes reports them
+in `unsupported_reasons` and refuses writes. A move's `before_index` refers to the
+original order; the stroke count means the front/end. Exact no-ops preserve the
+revision. An entered group (`inside_group_depth`) comes back after a write by its
+member strokes: the same group, else its nearest surviving ancestor, else the root,
+as `entered_context` reports. These detached tools do not change editor selection or
+create native undo entries.
 
 The `vector` toolset adds `vector.role.set` and `vector.strokes.copy`. Art roles are
 derived, never stored: Colour Art is a stroke with radius 0 everywhere (renders skip

@@ -2907,7 +2907,7 @@
   {
    "id": "vector.groups_and_order",
    "domain": "Vector drawing",
-   "outcome": "Group adjacent strokes, ungroup them and reorder strokes or groups, and copy flat groups with their paint into the same or another drawing.",
+   "outcome": "Group strokes and whole groups, ungroup and reorder them at any depth up to 8 inside nested groups, and copy flat groups with their paint into the same or another drawing.",
    "classification": "exposed",
    "tools": [
     "vector.group.create",

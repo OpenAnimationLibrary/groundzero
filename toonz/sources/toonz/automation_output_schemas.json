@@ -66728,6 +66728,35 @@
         ],
         "type": "object"
       },
+      "entered_context": {
+        "additionalProperties": false,
+        "properties": {
+          "after_depth": {
+            "maximum": 16,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "before_depth": {
+            "maximum": 16,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "restored": {
+            "enum": [
+              "same",
+              "ancestor",
+              "root"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "before_depth",
+          "after_depth",
+          "restored"
+        ],
+        "type": "object"
+      },
       "geometry_indices_invalidated": {
         "type": "boolean"
       },
@@ -66852,6 +66881,7 @@
       "changed",
       "document_id",
       "drawing_id",
+      "entered_context",
       "geometry_indices_invalidated",
       "groups",
       "level_id",
@@ -66893,6 +66923,35 @@
         "required": [
           "number",
           "suffix"
+        ],
+        "type": "object"
+      },
+      "entered_context": {
+        "additionalProperties": false,
+        "properties": {
+          "after_depth": {
+            "maximum": 16,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "before_depth": {
+            "maximum": 16,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "restored": {
+            "enum": [
+              "same",
+              "ancestor",
+              "root"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "before_depth",
+          "after_depth",
+          "restored"
         ],
         "type": "object"
       },
@@ -66973,6 +67032,7 @@
       "changed",
       "document_id",
       "drawing_id",
+      "entered_context",
       "geometry_indices_invalidated",
       "groups",
       "level_id",
@@ -67493,6 +67553,35 @@
         ],
         "type": "object"
       },
+      "entered_context": {
+        "additionalProperties": false,
+        "properties": {
+          "after_depth": {
+            "maximum": 16,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "before_depth": {
+            "maximum": 16,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "restored": {
+            "enum": [
+              "same",
+              "ancestor",
+              "root"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "before_depth",
+          "after_depth",
+          "restored"
+        ],
+        "type": "object"
+      },
       "geometry_indices_invalidated": {
         "type": "boolean"
       },
@@ -67617,6 +67706,7 @@
       "changed",
       "document_id",
       "drawing_id",
+      "entered_context",
       "geometry_indices_invalidated",
       "groups",
       "level_id",
@@ -69592,12 +69682,24 @@
         "type": "array"
       },
       "unsupported_reasons": {
-        "maxItems": 1048576,
+        "items": {
+          "enum": [
+            "split_group",
+            "interleaved_strokes",
+            "depth_limit"
+          ],
+          "type": "string"
+        },
+        "maxItems": 3,
         "minItems": 0,
         "type": "array"
       },
       "write_admission": {
         "type": "boolean"
+      },
+      "write_depth_limit": {
+        "const": 8,
+        "type": "integer"
       }
     },
     "required": [
@@ -69612,7 +69714,8 @@
       "stroke_count",
       "strokes",
       "unsupported_reasons",
-      "write_admission"
+      "write_admission",
+      "write_depth_limit"
     ],
     "type": "object"
   },

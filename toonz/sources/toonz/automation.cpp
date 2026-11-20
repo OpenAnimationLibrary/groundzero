@@ -84,6 +84,7 @@
 #include "automation_lipsync.h"
 #include "automation_text.h"
 #include "automation_vector_opacity.h"
+#include "automation_vector_groups.h"
 #include "automation_vector_regions.h"
 #include "automation_drawing_digest.h"
 #include "tests/automation_animation_test.h"
@@ -816,6 +817,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationFxPreflightTests(context); }},
       {"AutomationGroupTests",
        [&context] { runAutomationGroupTests(context); }},
+      {"AutomationNestedGroupProbeTests",
+       [&context] { runAutomationNestedGroupProbeTests(context); }},
       {"AutomationPngAlphaTests",
        [&context] { runAutomationPngAlphaTests(context); }},
       {"AutomationVectorOpacityTests",

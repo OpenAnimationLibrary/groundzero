@@ -2534,11 +2534,19 @@
   },
   "vector.group.create": {
     "handler": "createVectorGroup",
-    "read": []
+    "read": [
+      "after_depth",
+      "before_depth",
+      "restored"
+    ]
   },
   "vector.group.remove": {
     "handler": "removeVectorGroup",
-    "read": []
+    "read": [
+      "after_depth",
+      "before_depth",
+      "restored"
+    ]
   },
   "vector.inspect": {
     "handler": "inspectVector",
@@ -2558,7 +2566,11 @@
   },
   "vector.order.move": {
     "handler": "moveVectorOrder",
-    "read": []
+    "read": [
+      "after_depth",
+      "before_depth",
+      "restored"
+    ]
   },
   "vector.role.set": {
     "handler": "setVectorRole",

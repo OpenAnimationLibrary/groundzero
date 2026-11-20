@@ -18,6 +18,7 @@
 
 #include <QJsonDocument>
 
+#include <array>
 #include <cmath>
 #include <functional>
 #include <iostream>
@@ -136,12 +137,10 @@ void testNestedInspection(Context& context) {
   require(spans(result) == expected,
           "Nested inspection must report exact native parent spans after "
           "native rearrangement");
-  require(!result.value("write_admission").toBool(),
-          "Nested drawing incorrectly admits writes");
-  require(result.value("unsupported_reasons").toArray() ==
-              QJsonArray{"nested_groups"},
-          "Nested drawing must report the concrete unsupported reason");
-  rejectEveryWrite(context, target);
+  require(result.value("write_admission").toBool() &&
+              result.value("unsupported_reasons").toArray().isEmpty() &&
+              result.value("write_depth_limit").toInt() == 8,
+          "A canonical nested drawing admits writes up to depth 8");
   require(image->enterGroup(0), "Could not enter the native fixture group");
   const int entered        = image->isInsideGroup();
   const auto enteredResult = inspect(context, target);
@@ -149,9 +148,6 @@ void testNestedInspection(Context& context) {
           "Structure inspection lost the current native group context");
   require(spans(enteredResult) == expected,
           "Entered context must not change reported absolute group spans");
-  rejectEveryWrite(context, target);
-  require(image->isInsideGroup() == entered,
-          "Rejected writes changed entered group context");
   context.removeDocument(document.id);
 }
 
@@ -243,24 +239,24 @@ void testDuplicateNativeIds(Context& context) {
 
 // ---- Roles, transforms and flat group copy (w5-vector slice VR) ----------
 
-QJsonObject call(Context& context, const QString& method,
+QJsonObject drawingCall(Context& context, const QString& method,
                  const QJsonObject& params) {
   return executeDrawing(context, method, params).toObject();
 }
 
-QJsonObject write(QJsonObject params) {
+QJsonObject sharedWrite(QJsonObject params) {
   params.insert("sharing", "all_exposures");
   return params;
 }
 
-TStroke* line(double y, double thickness, int style = 1) {
+TStroke* lineStroke(double y, double thickness, int style = 1) {
   auto* stroke = new TStroke(std::vector<TThickPoint>{
       {-20, y, thickness}, {0, y, thickness}, {20, y, thickness}});
   stroke->setStyle(style);
   return stroke;
 }
 
-TStroke* square(double x, double y, double size, double thickness) {
+TStroke* squareStroke(double x, double y, double size, double thickness) {
   auto* stroke =
       new TStroke(std::vector<TThickPoint>{{x, y, thickness},
                                            {x + size / 2, y, thickness},
@@ -282,31 +278,31 @@ int regionStyle(const TVectorImageP& image, const TPointD& point) {
   return region ? region->getStyle() : -1;
 }
 
-QStringList roles(Context& context, const QJsonObject& target) {
+QStringList strokeRoles(Context& context, const QJsonObject& target) {
   QJsonObject read = target;
   read.insert("limit", 128);
   QStringList result;
   for (const auto& stroke :
-       call(context, "vector.inspect", read).value("strokes").toArray())
+       drawingCall(context, "vector.inspect", read).value("strokes").toArray())
     result.append(stroke.toObject().value("role").toString());
   return result;
 }
 
-QJsonArray kinds(const QJsonObject& plan) {
+QJsonArray unrequestedKinds(const QJsonObject& plan) {
   return plan.value("unrequested").toArray();
 }
 
 // A write through its dry run: the plan's unrequested kinds are reported on
 // stderr for the probe and accepted.
-QJsonObject accepted(Context& context, const QString& method,
+QJsonObject acceptedWrite(Context& context, const QString& method,
                      QJsonObject params, const char* probe) {
   auto preview = params;
   preview.insert("dry_run", true);
-  const auto dry  = call(context, method, preview);
+  const auto dry  = drawingCall(context, method, preview);
   const auto plan = dry.value("plan").toObject();
   if (qEnvironmentVariableIsSet("GROUNDZERO_VECTOR_PROBES"))
     std::cerr << "probe " << probe << ": unrequested "
-              << QJsonDocument(kinds(plan))
+              << QJsonDocument(unrequestedKinds(plan))
                      .toJson(QJsonDocument::Compact)
                      .toStdString()
               << " regions "
@@ -314,11 +310,11 @@ QJsonObject accepted(Context& context, const QString& method,
                      .toJson(QJsonDocument::Compact)
                      .toStdString()
               << '\n';
-  if (!kinds(plan).isEmpty()) {
+  if (!unrequestedKinds(plan).isEmpty()) {
     params.insert("plan_digest", dry.value("plan_digest"));
-    params.insert("accept_losses", kinds(plan));
+    params.insert("accept_losses", unrequestedKinds(plan));
   }
-  return call(context, method, params);
+  return drawingCall(context, method, params);
 }
 
 // A role change that makes Line Art Underlay and Overlay is refused until
@@ -328,48 +324,48 @@ void testRoleShiftNeedsPlan(Context& context) {
   auto& document    = context.addDocument(std::make_unique<ToonzScene>());
   const auto target = makeDrawing(context, document);
   const auto image  = nativeImage(document, target);
-  for (double y : {-10.0, 0.0, 10.0, 20.0}) image->addStroke(line(y, 1));
-  auto params = write(target);
+  for (double y : {-10.0, 0.0, 10.0, 20.0}) image->addStroke(lineStroke(y, 1));
+  auto params = sharedWrite(target);
   params.insert("action", "to_colour_art");
   params.insert("stroke_indices", QJsonArray{1});
-  require(call(context, "vector.role.set", params).value("changed").toBool(),
+  require(drawingCall(context, "vector.role.set", params).value("changed").toBool(),
           "One Colour Art stroke shifts no role");
   params.insert("stroke_indices", QJsonArray{3});
   rejects(context, "losses_not_accepted",
-          [&] { call(context, "vector.role.set", params); });
-  require(roles(context, target) ==
+          [&] { drawingCall(context, "vector.role.set", params); });
+  require(strokeRoles(context, target) ==
               QStringList({"line_art", "colour_art", "line_art", "line_art"}),
           "A refused role change changed roles");
   auto preview = params;
   preview.insert("dry_run", true);
   context.resetMutationStarted();
-  const auto dry = call(context, "vector.role.set", preview);
+  const auto dry = drawingCall(context, "vector.role.set", preview);
   require(!context.mutationStarted() && !dry.value("changed").toBool(),
           "A role dry run published");
   const auto plan = dry.value("plan").toObject();
-  require(kinds(plan) == QJsonArray{"role_shift"},
+  require(unrequestedKinds(plan) == QJsonArray{"role_shift"},
           "The role plan must name the shifted roles only");
   require(plan.value("render_visibility").toArray().size() == 1,
           "The target's own hiding is reported, as requested");
   params.insert("plan_digest", dry.value("plan_digest"));
-  params.insert("accept_losses", kinds(plan));
-  const auto done = call(context, "vector.role.set", params);
+  params.insert("accept_losses", unrequestedKinds(plan));
+  const auto done = drawingCall(context, "vector.role.set", params);
   require(done.value("changed").toBool(), "The accepted role change failed");
-  require(roles(context, target) ==
+  require(strokeRoles(context, target) ==
               QStringList({"underlay", "colour_art", "line_art", "colour_art"}),
           "Roles after the accepted change are wrong");
-  auto again = write(target);
+  auto again = sharedWrite(target);
   again.insert("action", "to_colour_art");
   again.insert("stroke_indices", QJsonArray{1, 3});
-  require(!call(context, "vector.role.set", again).value("changed").toBool(),
+  require(!drawingCall(context, "vector.role.set", again).value("changed").toBool(),
           "to_colour_art on Colour Art must be a no-op");
   again.insert("action", "to_line_art");
   rejects(context, "invalid_params",
-          [&] { call(context, "vector.role.set", again); });
+          [&] { drawingCall(context, "vector.role.set", again); });
   again.insert("width", QJsonObject{{"uniform_radius", 2.5}});
   again.insert("stroke_indices", QJsonArray{0});
   rejects(context, "unsupported_target",
-          [&] { call(context, "vector.role.set", again); });
+          [&] { drawingCall(context, "vector.role.set", again); });
   context.removeDocument(document.id);
 }
 
@@ -378,8 +374,8 @@ void testRoleShiftNeedsPlan(Context& context) {
 void testLineArtProfile(Context& context) {
   auto& document    = context.addDocument(std::make_unique<ToonzScene>());
   const auto target = makeDrawing(context, document);
-  nativeImage(document, target)->addStroke(line(0, 0));
-  auto params = write(target);
+  nativeImage(document, target)->addStroke(lineStroke(0, 0));
+  auto params = sharedWrite(target);
   params.insert("action", "to_line_art");
   params.insert("stroke_indices", QJsonArray{0});
   params.insert(
@@ -387,7 +383,7 @@ void testLineArtProfile(Context& context) {
       QJsonObject{{"profile",
                    QJsonArray{QJsonObject{{"position", 0}, {"radius", 0.05}},
                               QJsonObject{{"position", 1}, {"radius", 4}}}}});
-  call(context, "vector.role.set", params);
+  drawingCall(context, "vector.role.set", params);
   const TStroke& stroke = *nativeImage(document, target)->getStroke(0);
   // PLI keeps a stroke's radii in 255 steps of its widest radius.
   require(stroke.getControlPoint(0).thick > 0 &&
@@ -408,20 +404,20 @@ void testColourArtCopies(Context& context) {
   auto& document    = context.addDocument(std::make_unique<ToonzScene>());
   const auto target = makeDrawing(context, document);
   const auto image  = nativeImage(document, target);
-  image->addStroke(square(-5, -5, 10, 1));
-  image->addStroke(line(20, 1));
-  image->addStroke(line(30, 1));
+  image->addStroke(squareStroke(-5, -5, 10, 1));
+  image->addStroke(lineStroke(20, 1));
+  image->addStroke(lineStroke(30, 1));
   image->group(1, 2);
   require(regionStyle(image, TPointD(0, 0)) >= 0, "Fixture has no region");
   image->fill(TPointD(0, 0), 1);
-  auto params = write(target);
+  auto params = sharedWrite(target);
   params.insert("action", "create_colour_art_copies");
   rejects(context, "losses_not_accepted",
-          [&] { call(context, "vector.role.set", params); });
+          [&] { drawingCall(context, "vector.role.set", params); });
   const auto result =
-      accepted(context, "vector.role.set", params, "P-VW-10 painted copies");
+      acceptedWrite(context, "vector.role.set", params, "P-VW-10 painted copies");
   require(
-      kinds(result.value("plan").toObject()) ==
+      unrequestedKinds(result.value("plan").toObject()) ==
           QJsonArray({"painted_region_lost", "other_group_regions_changed"}),
       "The copies' plan must name the lost paint");
   require(result.value("added").toInt() == 3 &&
@@ -434,16 +430,16 @@ void testColourArtCopies(Context& context) {
             "A copy is not ungrouped Colour Art");
   require(after->getGroupDepth(4) == 1 && after->getGroupDepth(5) == 1,
           "The copies changed the existing group");
-  require(!call(context, "vector.role.set", params).value("changed").toBool(),
+  require(!drawingCall(context, "vector.role.set", params).value("changed").toBool(),
           "Copies of drawings with copies must be a no-op");
   auto& open       = context.addDocument(std::make_unique<ToonzScene>());
   const auto lines = makeDrawing(context, open);
-  for (double y : {0.0, 10.0}) nativeImage(open, lines)->addStroke(line(y, 1));
-  auto plain = write(lines);
+  for (double y : {0.0, 10.0}) nativeImage(open, lines)->addStroke(lineStroke(y, 1));
+  auto plain = sharedWrite(lines);
   plain.insert("action", "create_colour_art_copies");
-  const auto copied = call(context, "vector.role.set", plain);
+  const auto copied = drawingCall(context, "vector.role.set", plain);
   require(copied.value("added").toInt() == 2 &&
-              kinds(copied.value("plan").toObject()).isEmpty(),
+              unrequestedKinds(copied.value("plan").toObject()).isEmpty(),
           "Copies of open strokes have no unrequested consequence");
   context.removeDocument(document.id);
   context.removeDocument(open.id);
@@ -455,26 +451,26 @@ void testStackMoves(Context& context) {
   auto& document    = context.addDocument(std::make_unique<ToonzScene>());
   const auto target = makeDrawing(context, document);
   const auto image  = nativeImage(document, target);
-  image->addStroke(line(-10, 1));
-  image->addStroke(line(-5, 1));
-  image->addStroke(line(0, 0));
+  image->addStroke(lineStroke(-10, 1));
+  image->addStroke(lineStroke(-5, 1));
+  image->addStroke(lineStroke(0, 0));
   image->group(0, 2);
-  auto params = write(target);
+  auto params = sharedWrite(target);
   params.insert("action", "move_to_overlay");
   params.insert("stroke_indices", QJsonArray{0});
   rejects(context, "unsupported_grouping",
-          [&] { call(context, "vector.role.set", params); });
+          [&] { drawingCall(context, "vector.role.set", params); });
   params.insert("stroke_indices", QJsonArray{0, 1});
   const auto moved =
-      accepted(context, "vector.role.set", params, "VR overlay move");
+      acceptedWrite(context, "vector.role.set", params, "VR overlay move");
   require(moved.value("targets").toArray() == QJsonArray({1, 2}),
           "The group must move above the Colour Art");
-  require(roles(context, target) ==
+  require(strokeRoles(context, target) ==
               QStringList({"colour_art", "line_art", "line_art"}),
           "A move above all Colour Art is plain Line Art");
   require(nativeImage(document, target)->getGroupDepth(1) == 1,
           "The moved group lost its membership");
-  auto none = write(target);
+  auto none = sharedWrite(target);
   none.insert("action", "move_to_underlay");
   none.insert("stroke_indices", QJsonArray{1, 2});
   auto* drawing = nativeImage(document, target).getPointer();
@@ -484,11 +480,11 @@ void testStackMoves(Context& context) {
     drawing->getStroke(0)->setControlPoint(point, control);
   }
   rejects(context, "unsupported_target",
-          [&] { call(context, "vector.role.set", none); });
+          [&] { drawingCall(context, "vector.role.set", none); });
   context.removeDocument(document.id);
 }
 
-QJsonObject copyEnd(const QJsonObject& target) {
+QJsonObject copyEndOf(const QJsonObject& target) {
   return {{"level_id", target.value("level_id")},
           {"drawing_id", target.value("drawing_id")}};
 }
@@ -500,8 +496,8 @@ void testStrokesCopy(Context& context) {
   const auto source = makeDrawing(context, document, "Copy source");
   const auto target = makeDrawing(context, document, "Copy destination");
   const auto image  = nativeImage(document, source);
-  image->addStroke(square(-5, -5, 10, 1));
-  image->addStroke(line(20, 1));
+  image->addStroke(squareStroke(-5, -5, 10, 1));
+  image->addStroke(lineStroke(20, 1));
   image->group(0, 2);
   image->findRegions();
   image->fill(TPointD(0, 0), 1);
@@ -509,23 +505,23 @@ void testStrokesCopy(Context& context) {
                          ->getSimpleLevel()
                          ->getPalette();
   const int styles = palette->getStyleCount();
-  QJsonObject from = copyEnd(source);
+  QJsonObject from = copyEndOf(source);
   from.insert("first_index", 0);
   from.insert("count", 1);
-  QJsonObject to = copyEnd(target);
+  QJsonObject to = copyEndOf(target);
   to.insert("position", "top");
   QJsonObject params{{"document_id", document.id},
                      {"sharing", "all_exposures"},
                      {"source", from},
                      {"destination", to}};
   rejects(context, "unsupported_grouping",
-          [&] { call(context, "vector.strokes.copy", params); });
+          [&] { drawingCall(context, "vector.strokes.copy", params); });
   from.insert("count", 2);
   params.insert("source", from);
   params.insert("offset", QJsonObject{{"x", 30}, {"y", 0}});
   params.insert("style_map", QJsonArray{QJsonObject{{"from", 1}, {"to", 1}}});
   const auto result =
-      accepted(context, "vector.strokes.copy", params, "P-VW-11 copy");
+      acceptedWrite(context, "vector.strokes.copy", params, "P-VW-11 copy");
   require(result.value("groups").toArray() ==
               QJsonArray{QJsonObject{{"first_index", 0}, {"count", 2}}},
           "The copied group must keep its membership");
@@ -544,7 +540,7 @@ void testStrokesCopy(Context& context) {
                           {"before_index", 1}});
   same.remove("style_map");
   rejects(context, "unsupported_grouping",
-          [&] { call(context, "vector.strokes.copy", same); });
+          [&] { drawingCall(context, "vector.strokes.copy", same); });
   context.removeDocument(document.id);
 }
 
@@ -554,7 +550,7 @@ void testStageSpace(Context& context) {
   auto& document    = context.addDocument(std::make_unique<ToonzScene>());
   const auto target = makeDrawing(context, document);
   const auto image  = nativeImage(document, target);
-  image->addStroke(line(0, 1));
+  image->addStroke(lineStroke(0, 1));
   auto* level =
       document.level(target.value("level_id").toString())->getSimpleLevel();
   TXsheet* xsheet = document.scene->getXsheet();
@@ -565,7 +561,7 @@ void testStageSpace(Context& context) {
   peg->getParam(TStageObject::T_X)->setDefaultValue(1);
   xsheet->setStageObjectParent(TStageObjectId::ColumnId(0),
                                TStageObjectId::PegbarId(0));
-  auto params = write(target);
+  auto params = sharedWrite(target);
   params.insert("coordinate_space", "drawing_native");
   params.insert("thickness_mode", "preserve");
   params.insert("matrix", QJsonObject{{"a11", 1},
@@ -579,7 +575,7 @@ void testStageSpace(Context& context) {
       "stage_reference",
       QJsonObject{{"column_id", document.idForColumn(xsheet->getColumn(0))},
                   {"frame", 0}});
-  const auto result = call(context, "vector.transform", params);
+  const auto result = drawingCall(context, "vector.transform", params);
   const auto matrix = result.value("image_matrix").toObject();
   const TAffine placement =
       xsheet->getPlacement(TStageObjectId::ColumnId(0), 0);
@@ -599,6 +595,239 @@ void testStageSpace(Context& context) {
   context.removeDocument(document.id);
 }
 
+// ---- Nested-group writes (w5-nested-groups NG-1 to NG-3) -----------------
+
+QJsonObject groupWrite(const QJsonObject& target, int first, int depth,
+                       int count = -1, int before = -1) {
+  auto params = sharedWrite(target);
+  params.insert("first_index", first);
+  if (depth >= 0) params.insert("parent_depth", depth);
+  if (count >= 0) params.insert("count", count);
+  if (before >= 0) params.insert("before_index", before);
+  return params;
+}
+
+QJsonArray spanList(std::initializer_list<std::array<int, 4>> rows) {
+  QJsonArray result;
+  int index = 0;
+  for (const auto& row : rows)
+    result.append(QJsonObject{
+        {"index", index++},
+        {"parent_index", row[0] < 0 ? QJsonValue() : QJsonValue(row[0])},
+        {"first_index", row[1]},
+        {"count", row[2]},
+        {"depth", row[3]}});
+  return result;
+}
+
+QString refusalReason(Context& context, const QString& method,
+                      const QJsonObject& params, const QString& code) {
+  QString reason;
+  rejects(context, code, [&] {
+    try {
+      drawingCall(context, method, params);
+    } catch (const Error& error) {
+      reason = error.details.value("reason").toString();
+      throw;
+    }
+  });
+  return reason;
+}
+
+// NG-1 (DRW-06 F1, nested half): a group an editor move split (the move
+// canMoveStrokes admits) is reported and refuses every write without
+// reordering anything. An interleaved group cannot be built natively (see
+// P-NG-6); its rule is checked by the model's property case.
+void testInterleavedRefusedWithoutReorder(Context& context) {
+  auto& document   = context.addDocument(std::make_unique<ToonzScene>());
+  const auto split = makeDrawing(context, document);
+  const auto moved = nativeImage(document, split);
+  addNativeStrokes(moved, 5);
+  moved->group(1, 2);
+  moved->group(0, 3);
+  require(moved->canMoveStrokes(1, 2, 4), "The editor's move is refused");
+  moved->moveStrokes(1, 2, 4);
+  const auto result = inspect(context, split);
+  require(result.value("unsupported_reasons").toArray() ==
+                  QJsonArray{"split_group"} &&
+              !result.value("write_admission").toBool(),
+          "A split group must be reported");
+  rejectEveryWrite(context, split);
+  context.removeDocument(document.id);
+}
+
+// NG-2: root writes on nested drawings; a root group over whole groups
+// nests them (D-NG-9).
+void testNestedRootWrites(Context& context) {
+  auto& document    = context.addDocument(std::make_unique<ToonzScene>());
+  const auto target = makeDrawing(context, document);
+  addNativeStrokes(nativeImage(document, target), 6);
+  drawingCall(context, "vector.group.create", groupWrite(target, 0, -1, 2));
+  drawingCall(context, "vector.group.create", groupWrite(target, 2, -1, 2));
+  auto result =
+      drawingCall(context, "vector.group.create", groupWrite(target, 0, 0, 4));
+  require(
+      spans(result) == spanList({{-1, 0, 4, 1}, {0, 0, 2, 2}, {0, 2, 2, 2}}),
+      "A root group over two groups must nest them");
+  require(refusalReason(context, "vector.group.create",
+                        groupWrite(target, 0, -1, 1),
+                        "unsupported_grouping") == "partial_group",
+          "A range inside a group needs its parent_depth");
+  result = drawingCall(context, "vector.order.move", groupWrite(target, 0, -1, 4, 6));
+  require(
+      spans(result) == spanList({{-1, 2, 4, 1}, {0, 2, 2, 2}, {0, 4, 2, 2}}),
+      "A nested root group moves whole");
+  result = drawingCall(context, "vector.group.remove", groupWrite(target, 2, -1));
+  require(spans(result) == spanList({{-1, 2, 2, 1}, {-1, 4, 2, 1}}),
+          "Removing a root group lifts its children");
+  context.removeDocument(document.id);
+}
+
+// N {A {0, 1}, B {2, 3}, own 4 5 6}, then an ungrouped stroke 7.
+QJsonObject nestedFixture(Context& context, Document& document) {
+  const auto target = makeDrawing(context, document);
+  const auto image  = nativeImage(document, target);
+  addNativeStrokes(image, 8);
+  image->group(0, 2);
+  image->group(2, 2);
+  image->group(0, 7);
+  return target;
+}
+
+// NG-3: create, remove and move inside a group, and every refusal leaves
+// the drawing as it was.
+void testParentDepthWrites(Context& context) {
+  auto& document    = context.addDocument(std::make_unique<ToonzScene>());
+  const auto target = nestedFixture(context, document);
+  const QJsonArray start =
+      spanList({{-1, 0, 7, 1}, {0, 0, 2, 2}, {0, 2, 2, 2}});
+  require(spans(inspect(context, target)) == start, "Unexpected fixture");
+  auto result =
+      drawingCall(context, "vector.group.create", groupWrite(target, 0, 1, 4));
+  require(
+      spans(result) ==
+          spanList({{-1, 0, 7, 1}, {0, 0, 4, 2}, {1, 0, 2, 3}, {1, 2, 2, 3}}),
+      "A group inside a group nests its children");
+  result = drawingCall(context, "vector.group.remove", groupWrite(target, 0, 1));
+  require(spans(result) == start, "Removing it restores the tree");
+  result = drawingCall(context, "vector.order.move", groupWrite(target, 2, 1, 2, 0));
+  require(
+      spans(result) == spanList({{-1, 0, 7, 1}, {0, 0, 2, 2}, {0, 2, 2, 2}}) &&
+          result.value("order_mapping")
+                  .toArray()[2]
+                  .toObject()
+                  .value("index") == 0,
+      "A subgroup moves among its siblings");
+  const auto before = inspect(context, target);
+  const std::vector<std::pair<QJsonObject, QString>> refused{
+      {groupWrite(target, 0, 1, 7), "single_child_group"},
+      {groupWrite(target, 5, 1, 1), "interleaved_strokes"},
+      {groupWrite(target, 1, 1, 2), "partial_group"}};
+  for (const auto& [params, reason] : refused)
+    require(refusalReason(context, "vector.group.create", params,
+                          "unsupported_grouping") == reason,
+            "A nested create was refused for another reason");
+  require(refusalReason(context, "vector.order.move",
+                        groupWrite(target, 0, 1, 2, 8),
+                        "unsupported_grouping") == "cross_group_move",
+          "A move out of the container must be refused");
+  require(refusalReason(context, "vector.order.move",
+                        groupWrite(target, 4, 1, 1, 1),
+                        "unsupported_grouping") == "split_destination",
+          "A move into a sibling group must be refused");
+  require(refusalReason(context, "vector.order.move",
+                        groupWrite(target, 0, 1, 2, 5),
+                        "unsupported_grouping") == "interleaved_strokes",
+          "A move between own strokes must be refused");
+  require(inspect(context, target) == before, "A refusal changed the tree");
+  context.removeDocument(document.id);
+}
+
+// Depth 8 is the deepest a write leaves (D-NG-3).
+void testWriteDepthLimit(Context& context) {
+  auto& document    = context.addDocument(std::make_unique<ToonzScene>());
+  const auto target = makeDrawing(context, document);
+  const auto image  = nativeImage(document, target);
+  addNativeStrokes(image, 2);
+  for (int depth = 0; depth < 7; ++depth) image->group(0, 1);
+  drawingCall(context, "vector.group.create", groupWrite(target, 0, 0, 2));
+  require(nativeImage(document, target)->getGroupDepth(0) == 8,
+          "A write to depth 8 must succeed");
+  auto& deeper      = context.addDocument(std::make_unique<ToonzScene>());
+  const auto other  = makeDrawing(context, deeper);
+  const auto native = nativeImage(deeper, other);
+  addNativeStrokes(native, 2);
+  for (int depth = 0; depth < 8; ++depth) native->group(0, 1);
+  require(
+      refusalReason(context, "vector.group.create", groupWrite(other, 0, 0, 2),
+                    "resource_limit") == "depth_limit",
+      "A write past depth 8 must be refused");
+  context.removeDocument(document.id);
+  context.removeDocument(deeper.id);
+}
+
+// P-NG-8: a subgroup of some of a group's own strokes that bound a painted
+// region together is refused; the whole run keeps the paint.
+void testNestedPaintedBoundary(Context& context) {
+  auto& document    = context.addDocument(std::make_unique<ToonzScene>());
+  const auto target = makeDrawing(context, document);
+  const auto image  = nativeImage(document, target);
+  const std::vector<TPointD> corners{{-5, -5}, {5, -5}, {5, 5}, {-5, 5}};
+  for (int side = 0; side < 4; ++side) {
+    const TPointD a = corners[side], b = corners[(side + 1) % 4];
+    auto* stroke = new TStroke(std::vector<TThickPoint>{
+        {a.x, a.y, 1}, {(a.x + b.x) / 2, (a.y + b.y) / 2, 1}, {b.x, b.y, 1}});
+    stroke->setStyle(1);
+    image->addStroke(stroke);
+  }
+  image->addStroke(lineStroke(20, 1));
+  image->group(4, 1);
+  image->group(0, 5);
+  require(regionStyle(image, TPointD(0, 0)) >= 0, "Fixture has no region");
+  image->fill(TPointD(0, 0), 1);
+  require(
+      refusalReason(context, "vector.group.create", groupWrite(target, 0, 1, 2),
+                    "unsupported_grouping") == "painted_boundary",
+      "Splitting a painted boundary must be refused");
+  drawingCall(context, "vector.group.create", groupWrite(target, 0, 1, 4));
+  require(regionStyle(nativeImage(document, target), TPointD(0, 0)) == 1,
+          "The whole boundary run keeps its paint");
+  context.removeDocument(document.id);
+}
+
+QJsonObject enteredContextOf(const QJsonObject& result) {
+  return result.value("entered_context").toObject();
+}
+
+// P-NG-7 (DRW-06 F3, detached half): an entered group comes back by its
+// member strokes: the same group, else its nearest surviving ancestor.
+void testEnteredContextRestoredByMember(Context& context) {
+  auto& document    = context.addDocument(std::make_unique<ToonzScene>());
+  const auto target = nestedFixture(context, document);
+  auto image        = nativeImage(document, target);
+  require(image->enterGroup(0) && image->enterGroup(0) &&
+              image->isInsideGroup() == 2,
+          "Could not enter the fixture's subgroup");
+  auto result =
+      drawingCall(context, "vector.group.create", groupWrite(target, 2, 1, 5));
+  require(enteredContextOf(result) == QJsonObject{{"before_depth", 2},
+                                           {"after_depth", 2},
+                                           {"restored", "same"}} &&
+              nativeImage(document, target)->isInsideGroup() == 2,
+          "A write beside the entered group keeps it");
+  result = drawingCall(context, "vector.group.remove", groupWrite(target, 0, 1));
+  require(enteredContextOf(result) == QJsonObject{{"before_depth", 2},
+                                           {"after_depth", 1},
+                                           {"restored", "ancestor"}} &&
+              nativeImage(document, target)->isInsideGroup() == 1,
+          "Removing the entered group enters its parent");
+  result = drawingCall(context, "vector.group.create", groupWrite(target, 0, 0, 8));
+  require(enteredContextOf(result) == QJsonObject{{"before_depth", 1},
+                                           {"after_depth", 2},
+                                           {"restored", "same"}},
+          "Wrapping the entered group keeps it, one level deeper");
+  context.removeDocument(document.id);
+}
 }  // namespace
 
 void runAutomationGroupTests(Context& context) {
@@ -614,6 +843,12 @@ void runAutomationGroupTests(Context& context) {
   testStackMoves(context);
   testStrokesCopy(context);
   testStageSpace(context);
+  testInterleavedRefusedWithoutReorder(context);
+  testNestedRootWrites(context);
+  testParentDepthWrites(context);
+  testWriteDepthLimit(context);
+  testNestedPaintedBoundary(context);
+  testEnteredContextRestoredByMember(context);
 }
 
 }  // namespace GroundzeroAutomation
