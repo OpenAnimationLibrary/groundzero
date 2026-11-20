@@ -39,8 +39,9 @@ using BrushEngine::Gesture;
 //-----------------------------------------------------------------------------
 // Schemas
 
-// The vector engine's fields; brush.stroke.range takes the same object.
-QJsonObject vectorBrushSchema() {
+}  // namespace
+
+QJsonObject BrushTool::vectorBrushSchema(bool selection) {
   QJsonObject properties{
       {"engine", choice({"vector"})},
       {"coordinate_space", choice({"drawing_native"})},
@@ -54,8 +55,11 @@ QJsonObject vectorBrushSchema() {
       {"cap", choice({"butt", "round", "projecting"})},
       {"join", choice({"miter", "round", "bevel"})},
       {"miter_limit", range(0, 100)},
-      {"paint_mode", choice({"normal", "paint_fills", "paint_behind",
-                             "paint_inside", "paint_selection"})},
+      {"paint_mode",
+       choice(selection ? QStringList{"normal", "paint_fills", "paint_behind",
+                                      "paint_inside", "paint_selection"}
+                        : QStringList{"normal", "paint_fills", "paint_behind",
+                                      "paint_inside"})},
       {"draw_order", choice({"over_all", "under_all", "palette_order"})},
       {"auto_close", typed("boolean")},
       {"auto_fill", typed("boolean")},
@@ -65,11 +69,14 @@ QJsonObject vectorBrushSchema() {
       {"geometry_policy", choice({"native_pli_roundtrip"})}};
   QStringList required = properties.keys();
   // paint_selection names its mask: a vector.select handle of this drawing.
-  properties.insert(
-      "selection_id",
-      QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 128}});
+  if (selection)
+    properties.insert(
+        "selection_id",
+        QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 128}});
   return strictObject(properties, required);
 }
+
+namespace {
 
 QJsonObject toonzRasterBrushSchema() {
   QJsonObject properties{
@@ -102,8 +109,9 @@ QJsonObject fullColorBrushSchema() {
 
 // The engine settings, checked against brushSchema() by the handler.
 QJsonObject brushSchema() {
-  return {{"oneOf", QJsonArray{vectorBrushSchema(), toonzRasterBrushSchema(),
-                               fullColorBrushSchema()}}};
+  return {
+      {"oneOf", QJsonArray{vectorBrushSchema(true), toonzRasterBrushSchema(),
+                           fullColorBrushSchema()}}};
 }
 
 // The gesture and its settings, checked by the handler; the listing names
@@ -180,9 +188,11 @@ void requireVectorStyle(TPalette* palette, int styleId, int paintMode) {
                 {{"style_id", styleId}, {"tag", style->getTagId()}});
 }
 
-BrushEngine::VectorSettings vectorSettings(const QJsonObject& brush,
-                                           TPalette* palette,
-                                           double cameraDpi) {
+}  // namespace
+
+BrushEngine::VectorSettings BrushTool::vectorSettings(const QJsonObject& brush,
+                                                      TPalette* palette,
+                                                      double cameraDpi) {
   BrushEngine::VectorSettings settings;
   const QJsonObject size = brush.value("size").toObject();
   settings.minSize       = size.value("min").toDouble();
@@ -222,6 +232,8 @@ BrushEngine::VectorSettings vectorSettings(const QJsonObject& brush,
                 {{"reason", "paint_mode_needs_width"}});
   return settings;
 }
+
+namespace {
 
 // Paint Selection's mask: the area of the strokes a vector.select handle
 // names, as the Selection tool hands it to the Brush.
@@ -601,6 +613,7 @@ QJsonArray brushOperations() {
   QJsonArray tools;
   strokeCatalog(tools);
   eraseCatalog(tools);
+  rangeCatalog(tools);
   return tools;
 }
 
@@ -608,7 +621,9 @@ QJsonValue executeBrush(Context& context, const QString& method,
                         const QJsonObject& params) {
   auto& document = context.document(requiredString(params, "document_id"));
   static const std::map<QString, Handler> handlers{
-      {"brush.stroke", brushStroke}, {"brush.erase", brushErase}};
+      {"brush.stroke", brushStroke},
+      {"brush.erase", brushErase},
+      {"brush.stroke.range", brushStrokeRange}};
   const auto handler = handlers.find(method);
   if (handler == handlers.end())
     throw Error("method_not_found", "Unknown brush operation: " + method);

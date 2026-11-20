@@ -406,6 +406,11 @@
    "toolset": "brushes",
    "writes": true
   },
+  "brush.stroke.range": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": true
+  },
   "camera.create": {
    "origin": "worker",
    "toolset": "sheet",
@@ -2938,7 +2943,8 @@
    "classification": "exposed",
    "tools": [
     "brush.erase",
-    "brush.stroke"
+    "brush.stroke",
+    "brush.stroke.range"
    ],
    "disposition": {
     "kind": "implemented"

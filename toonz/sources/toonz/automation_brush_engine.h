@@ -117,6 +117,27 @@ struct VectorOutcome final {
   int generatedPoints = 0;
 };
 
+/// The strokes the vector Brush fits to one gesture, before any insertion.
+struct FittedStrokes final {
+  std::vector<std::unique_ptr<TStroke>> strokes;
+  double fitError     = 0.0;
+  int generatedPoints = 0;
+};
+/// Fit one gesture as the vector Brush does; `loopWhenSnapped` is the tool's
+/// (false for a Frame Range stroke without Auto Close).
+FittedStrokes fitVector(const Gesture& gesture, const VectorSettings& settings,
+                        const Assistance& assistance, bool loopWhenSnapped,
+                        const Deadline& deadline);
+/// Insert one fitted stroke as the vector Brush does, limited to
+/// `constraint` for Paint Inside and Paint Selection (null: Paint Inside
+/// takes the region under the stroke's start). Returns the ids it added.
+///
+/// Throws:
+///   Error: unsupported_geometry when the paint mode cannot paint.
+std::vector<int> insertVector(const TVectorImageP& image, TStroke& stroke,
+                              const VectorSettings& settings,
+                              const QPainterPath* constraint);
+
 /// Paint one gesture into `image` with the vector Brush builder.
 ///
 /// Throws:

@@ -9436,6 +9436,117 @@
     ],
     "type": "object"
   },
+  "brush.stroke.range": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "drawings": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "content_digest": {
+              "maxLength": 71,
+              "minLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "drawing_id": {
+              "additionalProperties": false,
+              "properties": {
+                "number": {
+                  "maximum": 65535,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "suffix": {
+                  "maxLength": 8,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "number",
+                "suffix"
+              ],
+              "type": "object"
+            },
+            "strokes_added": {
+              "maximum": 256,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "t": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "content_digest",
+            "drawing_id",
+            "strokes_added",
+            "t"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "inputs_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "sharing": {
+        "enum": [
+          "all_exposures"
+        ],
+        "type": "string"
+      },
+      "warnings": {
+        "items": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 32,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "document_id",
+      "drawings",
+      "inputs_digest",
+      "level_id",
+      "operation_id",
+      "revision",
+      "sharing",
+      "warnings"
+    ],
+    "type": "object"
+  },
   "camera.create": {
     "additionalProperties": false,
     "properties": {

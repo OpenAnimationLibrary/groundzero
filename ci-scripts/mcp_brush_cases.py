@@ -732,3 +732,67 @@ def brush_stroke_paint_inside_and_selection(case: NativeAcceptance) -> None:
         pressure_input="none",
     )
     case.handler_failure("brush.stroke", case.write_params(document, missing), "invalid_params")
+
+
+def range_args(level: str, first: int, last: int, **overrides: Any) -> dict[str, Any]:
+    """brush.stroke.range arguments: the arc on the first drawing, raised on the last."""
+    raised = [{**sample, "y": sample["y"] + 1.5} for sample in curve(scale=0.1)]
+    spec: dict[str, Any] = {
+        "brush": vector_brush(),
+        "first": {"drawing_id": {"number": first, "suffix": ""}, "samples": curve(scale=0.1)},
+        "last": {"drawing_id": {"number": last, "suffix": ""}, "samples": raised},
+        "curve": "linear",
+        "include_first": True,
+        "include_last": True,
+        "pressure_input": "samples",
+    }
+    spec.update(overrides)
+    return {"level_id": level, "sharing": "all_exposures", "range": spec}
+
+
+@acceptance_case
+def brush_stroke_range_draws_every_drawing_between(case: NativeAcceptance) -> None:
+    """A Frame Range stroke: one revision, interpolated drawings, reopen keeps them.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document = case.create("Range")
+    level = vector_level(case, document)
+    for number in (2, 3, 4):
+        drawing = {"number": number, "suffix": ""}
+        case.mutate("drawing.create", document, level_id=level, drawing_id=drawing, format="vector")
+    before = case.revisions[document]
+    result = case.mutate("brush.stroke.range", document, **range_args(level, 1, 4))
+    case.assertEqual(int(result["revision"]), int(before) + 1)
+    drawings = result["drawings"]
+    case.assertEqual([item["drawing_id"]["number"] for item in drawings], [1, 2, 3, 4])
+    case.assertEqual([round(item["t"], 6) for item in drawings], [0, 0.333333, 0.666667, 1])
+    case.assertEqual({item["strokes_added"] for item in drawings}, {1})
+    digests = [item["content_digest"] for item in drawings]
+    case.assertEqual(len(set(digests)), 4, "the drawings are not interpolated")
+    for item in drawings:
+        target = case.success(
+            "drawing.inspect",
+            {"document_id": document, "level_id": level, "drawing_id": item["drawing_id"]},
+        )
+        case.assertEqual(target["content_digest"], item["content_digest"])
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "range"))
+    opened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    reopened = case.success("scene.summary", {"document_id": opened})["levels"][0]["level_id"]
+    for item in drawings:
+        target = case.success(
+            "drawing.inspect",
+            {"document_id": opened, "level_id": reopened, "drawing_id": item["drawing_id"]},
+        )
+        case.assertEqual(target["content_digest"], item["content_digest"])
+    refusals = [
+        (range_args(level, 2, 2), "invalid_params"),
+        (range_args(level, 1, 9), "not_found"),
+        (
+            range_args(level, 1, 4, brush=vector_brush(paint_mode="paint_inside")),
+            "unsupported_geometry",
+        ),
+    ]
+    for args, code in refusals:
+        case.handler_failure("brush.stroke.range", case.write_params(document, args), code)

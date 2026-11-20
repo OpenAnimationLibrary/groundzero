@@ -736,6 +736,72 @@ void assistedStrokes(Context& context, Document& document) {
   assistanceRefusals(f);
 }
 
+QJsonObject rangeParams(const Fixture& f, int first, int last) {
+  QJsonArray moved;
+  for (const QJsonValue& value : curve(true)) {
+    QJsonObject sample = value.toObject();
+    sample.insert("y", sample.value("y").toDouble() + 12);
+    moved.append(sample);
+  }
+  return {{"document_id", f.document.id},
+          {"expected_revision", f.document.revisionText()},
+          {"operation_id", "range-test"},
+          {"level_id", f.levelId},
+          {"sharing", "all_exposures"},
+          {"range",
+           QJsonObject{{"brush", vectorBrush()},
+                       {"first", QJsonObject{{"drawing_id", drawingId(first)},
+                                             {"samples", curve(true)}}},
+                       {"last", QJsonObject{{"drawing_id", drawingId(last)},
+                                            {"samples", moved}}},
+                       {"curve", "linear"},
+                       {"include_first", true},
+                       {"include_last", true},
+                       {"pressure_input", "samples"}}}};
+}
+
+void rangeStrokes(Context& context, Document& document) {
+  const Fixture f = vectorFixture(context, document);
+  for (int number : {3, 4}) {
+    context.resetMutationStarted();
+    executeDrawing(context, "drawing.create",
+                   {{"document_id", document.id},
+                    {"level_id", f.levelId},
+                    {"drawing_id", drawingId(number)},
+                    {"format", "vector"}});
+  }
+  // Drawing 4 gets the first gesture alone: what the range's first drawing
+  // must hold.
+  const auto single = call(context, "brush.stroke", strokeParams(f, 4));
+  const auto range  = call(context, "brush.stroke.range", rangeParams(f, 1, 3));
+  require(context.mutationStarted(), "the range published nothing");
+  const QJsonArray drawings = range.value("drawings").toArray();
+  require(drawings.size() == 3, "the range did not draw on three drawings");
+  for (int i = 0; i < 3; ++i) {
+    const QJsonObject drawing = drawings.at(i).toObject();
+    require(
+        drawing.value("strokes_added").toInt() == 1 &&
+            drawing.value("t").toDouble() == i * 0.5 &&
+            drawing.value("content_digest").toString() == digestOf(f, i + 1),
+        "a range drawing is not as reported");
+  }
+  require(digestOf(f, 1) == single.value("content_digest").toString(),
+          "the range's first drawing differs from the same gesture alone");
+  require(digestOf(f, 2) != digestOf(f, 1) && digestOf(f, 2) != digestOf(f, 3),
+          "the middle drawing is not interpolated");
+  rejects(f, "brush.stroke.range", rangeParams(f, 2, 2), "invalid_params",
+          "a range of one drawing");
+  QJsonObject inside = rangeParams(f, 1, 3);
+  QJsonObject spec   = inside.value("range").toObject();
+  QJsonObject brush  = spec.value("brush").toObject();
+  brush.insert("paint_mode", "paint_inside");
+  spec.insert("brush", brush);
+  inside.insert("range", spec);
+  // No filled region under the strokes: Paint Inside refuses the range.
+  rejects(f, "brush.stroke.range", inside, "unsupported_geometry",
+          "paint inside outside any region");
+}
+
 }  // namespace
 
 void runAutomationBrushTests(Context& context) {
@@ -752,6 +818,9 @@ void runAutomationBrushTests(Context& context) {
   auto& assisted = context.addDocument(std::make_unique<ToonzScene>());
   assistedStrokes(context, assisted);
   context.removeDocument(assisted.id);
+  auto& ranged = context.addDocument(std::make_unique<ToonzScene>());
+  rangeStrokes(context, ranged);
+  context.removeDocument(ranged.id);
 }
 
 }  // namespace GroundzeroAutomation

@@ -3162,5 +3162,22 @@
     ]
    }
   ]
+ },
+ {
+  "id": "brush-range-plans-before-drawing",
+  "file": "toonz/sources/toonz/automation_brush_range.cpp",
+  "find": "      if (pass == 0) continue;",
+  "replace": "",
+  "why": "A range plans every pair before any destination changes.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_stroke_range_draws_every_drawing_between",
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

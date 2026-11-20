@@ -87,6 +87,18 @@ void requireVectorBounds(const TVectorImage& image, const std::vector<int>& ids,
                          TPalette* palette);
 double cameraDpi(Document& document);
 
+/// The vector engine's settings object; without `selection`, as
+/// brush.stroke.range takes it, no paint_selection and no selection_id.
+QJsonObject vectorBrushSchema(bool selection);
+/// The vector engine's settings of a checked settings object.
+///
+/// Throws:
+///   Error: unsupported_style for an absent style or one that cannot draw
+///   or fill as the paint mode needs; invalid_params for size.min above
+///   size.max or a paint mode without width.
+BrushEngine::VectorSettings vectorSettings(const QJsonObject& brush,
+                                           TPalette* palette, double cameraDpi);
+
 /// The assistance of a stroke: off, or inline replicators and assistants
 /// (slice B4) in one of `spaces`.
 QJsonObject assistanceSchema(const QStringList& spaces);
@@ -107,6 +119,9 @@ InlineAssistance parseAssistance(const QJsonObject& spec, const QString& space,
                                  const TAffine& imageToTrack);
 
 void eraseCatalog(QJsonArray& tools);
+void rangeCatalog(QJsonArray& tools);
+QJsonObject brushStrokeRange(Context& context, Document& document,
+                             const QJsonObject& params);
 QJsonObject brushErase(Context& context, Document& document,
                        const QJsonObject& params);
 

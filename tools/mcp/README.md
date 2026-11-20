@@ -923,6 +923,16 @@ its native range, the `jitter` replicator (`unsupported_kind`) and a chain of mo
 than 32 copies (`resource_limit`, never silently shortened) are refused. The result's
 `assistance` reports the mode, the multiplier and a `fingerprint` of the inline set.
 
+`brush.stroke.range` draws a vector Frame Range stroke: its `range` object takes the
+vector `brush` (no `paint_selection`), `first` and `last` (`{drawing_id, samples}` on
+two distinct drawings), `curve` (`linear`, `slow_start`, `slow_end`, `slow_both`),
+`include_first`, `include_last` and `pressure_input`. Every drawing between the two in
+level order (at most 256) gets the stroke interpolated for it, as the Brush's Frame
+Range does; every destination is planned before any changes, so one refusal (a stroke
+Paint Inside cannot start in a filled region, an interpolation that fails) changes
+nothing. The result lists each drawing with its `t`, strokes added and
+`content_digest`, published as one revision.
+
 One request is one gesture and one revision: the engine runs on a copy, and nothing
 changes on a refusal (decreasing times, missing or unexpected pressure, a style that
 cannot draw or fill, an engine that does not match the drawing, a polygon without
@@ -2264,8 +2274,8 @@ the adapter and the live editor bridge add the rest.
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
-- `brushes` toolset (2):
-  `brush.erase`, `brush.stroke`
+- `brushes` toolset (3):
+  `brush.erase`, `brush.stroke`, `brush.stroke.range`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
 - `fx-finishing` toolset (1):
