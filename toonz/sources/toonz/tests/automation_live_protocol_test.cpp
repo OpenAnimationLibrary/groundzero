@@ -628,9 +628,28 @@ void authenticationVersionChecks() {
   }
 }
 
+// The standalone test program links no domain registry
+// (automation_live_domains.cpp needs the worker's catalogs): the descriptors
+// this file's schema tests name are the protocol's own, registered here.
+const QJsonArray& standaloneCatalog() {
+  static const QJsonArray catalog = []() {
+    QJsonArray tools = fxOperations();
+    for (const QJsonValue& tool : intakeOperations()) tools.append(tool);
+    return tools;
+  }();
+  return catalog;
+}
+
+const QJsonArray& standaloneFileCatalog() {
+  static const QJsonArray catalog = intakeFileOperations();
+  return catalog;
+}
+
 }  // namespace
 
 void runAutomationLiveProtocolTests() {
+  if (domainToolNames().isEmpty())
+    setDomainCatalog(&standaloneCatalog, &standaloneFileCatalog);
   const std::pair<const char*, void (*)()> cases[]{
       {"parser failures", parserFailures},
       {"worker duplicate keys", workerDuplicateKeys},
