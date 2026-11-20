@@ -13,20 +13,12 @@
 #include <toonz/strokegenerator.h>
 #include "toonz/preferences.h"
 #include <tools/tool.h>
+#include <tools/brushpresetdata.h>
 #include <tools/cursors.h>
 
 #include <tools/inputmanager.h>
-#include <tools/fluidwidth.h>
 #include <tools/brushpaintmode.h>
-#include <tools/modifiers/modifierline.h>
-#include <tools/modifiers/modifiertangents.h>
-#include <tools/modifiers/modifierassistants.h>
-#include <tools/modifiers/modifiersegmentation.h>
-#include <tools/modifiers/modifiersimplify.h>
-#include <tools/modifiers/modifiersmooth.h>
-#ifndef NDEBUG
-#include <tools/modifiers/modifiertest.h>
-#endif
+#include <tools/vectorbrushbuilder.h>
 
 #include <QCoreApplication>
 #include <QRadialGradient>
@@ -45,92 +37,11 @@ class BluredBrush;
 //--------------------------------------------------------------
 
 //************************************************************************
-//    Brush Data declaration
-//************************************************************************
-
-struct VectorBrushData final : public TPersist {
-  PERSIST_DECLARATION(VectorBrushData)
-  // frameRange, snapSensitivity and snap are not included
-  // Those options are not really a part of the brush settings,
-  // just the overall tool.
-
-  std::wstring m_name;
-  double m_min, m_max, m_acc, m_smooth;
-  int m_drawOrder;
-  bool m_breakAngles, m_pressure;
-  int m_cap, m_join, m_miter;
-  // Fluid Width (speed sensitive width), 0 = off. Only saved when not 0, so
-  // presets that do not use it are written exactly as before.
-  int m_fluidWidth;
-  // Paint mode (BrushPaintMode::Mode), 0 = Normal. Only saved when not Normal,
-  // so presets that do not use it are written exactly as before.
-  int m_paintMode;
-
-  // Style snapshot information (for strict preset restoration)
-  int m_styleInfoVersion;       // 0 = old, 1 = full snapshot
-  
-  // Vector style info: Generated, Trail, or VectorBrush
-  bool m_hasVectorStyle;        // true if non-solid style was active
-  int m_vectorStyleTagId;       // TagId of the style (e.g., 3000 for VectorBrush)
-  std::string m_vectorStyleName; // brush/pattern name for VectorBrush/Trail styles
-  
-  // Texture style info (kept for backward compatibility)
-  bool m_hasTexture;            // true if Texture style was active
-  std::string m_texturePath;    // path to texture image
-  double m_textureScale;
-  double m_textureRotation;
-  double m_textureDispX;
-  double m_textureDispY;
-  double m_textureContrast;
-  int m_textureType;            // 0=FIXED, 1=AUTOMATIC, 2=RANDOM
-  bool m_textureIsPattern;
-  
-  // Generic style snapshot (version >= 2)
-  // Replaces individual vector/texture fields for new presets.
-  // Captures ALL parameters of ANY TColorStyle generically.
-  bool m_hasStyleSnapshot;             // true if generic snapshot present
-  int m_snapshotStyleTagId;            // TColorStyle::getTagId() for recreation
-  std::string m_snapshotBrushIdName;   // TColorStyle::getBrushIdName()
-  std::string m_snapshotFilePath;      // Primary file (texture image, VectorBrush)
-  std::vector<std::pair<int, double>> m_snapshotParams; // (paramIndex, numericValue)
-
-  VectorBrushData();
-  VectorBrushData(const std::wstring &name);
-
-  bool operator<(const VectorBrushData &other) const {
-    return m_name < other.m_name;
-  }
-
-  void saveData(TOStream &os) override;
-  void loadData(TIStream &is) override;
-};
-
-//************************************************************************
-//    Brush Preset Manager declaration
-//************************************************************************
-
-class VectorBrushPresetManager {
-  TFilePath m_fp;                       //!< Presets file path
-  std::set<VectorBrushData> m_presets;  //!< Current presets container
-
-public:
-  VectorBrushPresetManager() {}
-
-  void load(const TFilePath &fp);
-  void save();
-
-  const TFilePath &path() { return m_fp; };
-  const std::set<VectorBrushData> &presets() const { return m_presets; }
-
-  void addPreset(const VectorBrushData &data);
-  void removePreset(const std::wstring &name);
-};
-
-//************************************************************************
 //    Brush Tool declaration
 //************************************************************************
 
-class ToonzVectorBrushTool final : public TTool, public TInputHandler {
+class ToonzVectorBrushTool final : public TTool,
+                                   public VectorBrush::GestureOwner {
   Q_DECLARE_TR_FUNCTIONS(ToonzVectorBrushTool)
 
 public:
@@ -154,14 +65,11 @@ public:
   void mouseMove(const TPointD &pos, const TMouseEvent &e) override;
   bool keyDown(QKeyEvent *event) override;
 
-  void inputMouseMove(const TPointD &position,
-                      const TInputState &state) override;
-  void inputSetBusy(bool busy) override;
-  void inputPaintTracks(const TTrackList &tracks) override;
-  void inputInvalidateRect(const TRectD &bounds) override {
-    invalidate(bounds);
-  }
-  TTool *inputGetTool() override { return this; };
+  VectorBrush::PointSettings gestureSettings() const override;
+  void gestureBusy(bool busy) override;
+  void gesturePainted(const TRectD& changed, const TPointD& position) override;
+  void gestureHover(const TPointD& position, const TInputState& state) override;
+  void gestureInvalidate(const TRectD& bounds) override { invalidate(bounds); }
 
   void draw() override;
 
@@ -256,27 +164,9 @@ protected:
     return m_autoClose.getValue() && !m_bypassAutoClose;
   }
 
-  // Fluid Width: speed sensitive thickness. m_fluidActive is decided when a
-  // stroke is about to start (see updateModifiers); the filters keep the speed
-  // history of each track of the stroke being drawn, in step with m_tracks.
-  FluidWidth::Params m_fluidParams;
-  bool m_fluidActive = false;
-  std::vector<FluidWidth::Filter> m_fluidFilters;
+  // The gesture being drawn: input modifiers, stroke generators and fit.
+  VectorBrush::Gesture m_gesture;
 
-  TInputManager m_inputmanager;
-  TSmartPointerT<TModifierLine> m_modifierLine;
-  TSmartPointerT<TModifierTangents> m_modifierTangents;
-  TSmartPointerT<TModifierAssistants> m_modifierAssistants;
-  TSmartPointerT<TModifierSegmentation> m_modifierSegmentation;
-  TSmartPointerT<TModifierSegmentation> m_modifierSmoothSegmentation;
-  TSmartPointerT<TModifierSmooth> m_modifierSmooth[3];
-  TSmartPointerT<TModifierSimplify> m_modifierSimplify;
-#ifndef NDEBUG
-  TSmartPointerT<TModifierTest> m_modifierTest;
-#endif
-  TInputModifier::List m_modifierReplicate;
-
-  TrackList m_tracks;
   TrackList m_rangeTracks;
   StrokeList m_firstStrokes;
   TFrameId m_firstFrameId, m_veryFirstFrameId;

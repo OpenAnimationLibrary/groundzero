@@ -905,7 +905,15 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   editor's own Load). Each drawing row names its `decoder` and its `conversion` steps:
   `depth_16_to_8_rounded`, `expanded_to_rgba8`, `opaque_alpha_added`, `lossy_source`,
   `fourth_byte_ignored` (32-bit BMP), `straight_alpha_premultiplied` (TGA and 16-bit TIFF,
-  whose native readers return straight alpha). Passing the preflight's `plan_digest`
+  whose native readers return straight alpha), and reports what the source was:
+  `source_format` (`container`, `pixel_format`, `bit_depth`), `frames_in_source` and
+  `frame_selected` (always 1 and 0: multi-page files are refused with reason
+  `multi_page`), and `palette_mapping`, null or `{kind: "expanded_to_rgba8", entries,
+  transparent_entries}` for an indexed PNG, BMP, TIFF or TGA (records saved by older
+  builds lack these four fields). PLI, TLV, TPL, TZP and TZL files are refused with
+  `unsupported_format`, reason `palette_bearing_source` and `owner_tool:
+  "scene.import_editable"`, which imports a scene holding them with its palettes.
+  Passing the preflight's `plan_digest`
   refuses the import with `source_changed` when a file changed since. Nothing is ever
   overwritten.
 - Up to 64 8-bit PNG files and 64 megapixels import in the call. Anything longer, and
@@ -994,18 +1002,195 @@ groups are not edited (`nested_content`). The result gives the resulting indices
 `concatenated`, `reversed`, `folded_into_profile`), `width` and outline travelled, and
 for `close` how far the end points moved. Fills follow the native colour transfer.
 
+`vector.regions` reads a vector drawing's native regions on a detached clone as
+`region_id` handles: nesting (`parent_region_id`, `depth`), group, style, bounds,
+an internal point, boundary stroke indices and whether a gap closure forms the region.
+`query` is `all`, `unfilled`, `style` (`style_id`), `area` (a `rect` or a simple
+`polygon`, with `include_nested`) or `point`; a point query also resolves the point:
+the regions that hold it innermost first, the strokes whose outline holds it, the groups
+whose regions overlap there and an `outcome` of `region`, `on_boundary`,
+`overlapping_groups`, `outside_all_regions` or `open_contour` (with
+`required_gap_tolerance_centi`, the least tolerance that would enclose the point, found
+on clones and never applied). A handle is bound to the drawing's `topology_digest` and
+dies with its boundaries (`stale_handle`, `details.reason` `boundary_changed`,
+`other_drawing` or `evicted`; `invalid_handle` for an id the worker never issued); fills,
+palette edits and edits of other drawings keep it. At most 1024 handles stay valid per
+document.
+
+`vector.fill` keeps its `x`, `y` form (the native topmost region) and adds `targets`
+(up to 128 of `{point}`, `{region_id}` or `{area}`) with `kind` (`areas`, `lines` or
+`lines_and_areas`), `empty_only`, `include_nested` (needed with an area), `on_overlap`
+(`refuse` or `topmost`), `on_boundary` (`refuse` or `region`) and the drawing's stored
+`gap_tolerance_centi`. Every target is resolved on one clone before anything changes, so
+a stale handle, an ambiguous point (`unsupported_target`, `details.reason` `on_boundary`
+or `overlapping_groups`, with the point's resolution), a point in no region (`not_found`;
+`details.required_gap_tolerance_centi` for an open contour), a style of the wrong kind
+(`unsupported_style`) or a locked drawing refuses the whole batch and names the failing
+`target_index`. A fill never changes the gap tolerance: another value than the stored one
+is `stale_target` (`details.reason` `gap_tolerance`). Style 0 removes paint from regions
+and never touches strokes. The result lists what each target filled (`filled`) and
+returns the plan; `dry_run` and `accept_losses` work as for `vector.edit` (strokes of
+another group that the new paint covers are listed in `covered_by_fill`). `vector.gap_tolerance.set` changes the
+tolerance in hundredths with the editor's Maximum Gap sequence and returns the regions it
+created and lost; losing a painted region needs the plan accepted.
+
 `vector.structure` reports stroke order and native group spans, including nested
 groups, with at most 4096 strokes/groups, depth 16, and 1 MiB of metadata. Each span
 carries the `content_digest` of its strokes, unchanged wherever the span moves (the
 group writes below return the same spans). Spans
 expire when the document revision changes; native stroke IDs are not persistent
 across reopening PLI files. `vector.group.create`, `vector.group.remove`, and
-`vector.order.move` edit flat groups at the root context. They require explicit
-`all_exposures` ownership and reject nested drawings, partial groups, destinations
-inside another group, and edits that would change painted boundaries. A move's
-`before_index` refers to the original order; the stroke count means the front/end.
-Exact no-ops preserve the revision. These detached tools do not change editor
-selection or create native undo entries.
+`vector.order.move` edit the children of one container: `parent_depth` 0 (the
+default) is the drawing root, and `k` names the group at depth `k` that holds
+`first_index`. A child is a whole child group or one of the container's own strokes;
+a root group over whole groups nests them. Writes inside a group are built from the
+editor's own root calls (ungroup the ancestors, act, regroup them), checked against
+the expected tree and order, and leave groups at most 8 deep (`write_depth_limit`).
+They require explicit `all_exposures` ownership and refuse, with
+`unsupported_grouping` and `details.reason`, a range that is not whole children
+(`partial_group`, with `container_depth` to send), a group of every child of its
+container (`single_child_group`), a result whose container's own strokes are not one
+run (`interleaved_strokes`), a destination outside the container (`cross_group_move`)
+or inside another group (`split_destination`), and a change of painted boundaries
+(`painted_boundary`); deeper results are `resource_limit` with `depth_limit`. A
+drawing an editor move left with a split group or interleaved strokes reports them
+in `unsupported_reasons` and refuses writes. A move's `before_index` refers to the
+original order; the stroke count means the front/end. Exact no-ops preserve the
+revision. An entered group (`inside_group_depth`) comes back after a write by its
+member strokes: the same group, else its nearest surviving ancestor, else the root,
+as `entered_context` reports. These detached tools do not change editor selection or
+create native undo entries.
+
+The `vector` toolset adds `vector.role.set` and `vector.strokes.copy`. Art roles are
+derived, never stored: Colour Art is a stroke with radius 0 everywhere (renders skip
+it, fills keep its regions), and Line Art below the first or above the last Colour Art
+stroke is Underlay or Overlay once Line Art lies between two Colour Art strokes.
+`vector.role.set` makes `stroke_indices` or a `selection_id` Colour Art, makes Colour
+Art Line Art with a `width` (`uniform_radius`, or `profile` radii by normalized arc
+position, never below 0.05), moves complete flat groups or ungrouped Line Art below
+the first or above the last Colour Art stroke, or adds the editor's Colour Art copies
+of every Line Art stroke below everything. Its plan follows the rules of `vector.edit`:
+the targets' own role and visibility are requested; other strokes' shifted roles,
+region changes and new coverage need the plan accepted. The native copies remove the
+regions their originals bound, so copying painted art needs `painted_region_lost`
+accepted. Viewer-only role hiding is editor view state; no tool offers it.
+`vector.strokes.copy` copies complete flat groups or ungrouped strokes, with their
+groups, outline, width, opacity and paint, to the top, the bottom or a root boundary
+of the same or another vector drawing, optionally offset; from another level every
+used style must map to an existing destination style (`style_map` or the same id),
+and the palette never changes. `vector.transform` also takes a `pivot`, `space:
+stage` with a `stage_reference` (the matrix acts on the stage around that exposure's
+placement, `other_exposure_placements_differ` counts exposures placed elsewhere), a
+stroke subset (whose region changes need the plan accepted), and `sharing:
+duplicate_for_cells`, which transforms a new drawing that the listed cells then show.
+
+The `brushes` toolset (`--toolsets brushes`) replays a gesture through the editor's
+own brush and eraser engines. `brush.stroke` (vector drawings) and
+`brush.stroke.raster` (Toonz raster and RGBA8 drawings) take one gesture, `samples` of
+`{x, y, t_ms, pressure?}` (1 to 8192, times in milliseconds that never decrease;
+`pressure_input` says whether every sample carries pressure or none does), and every
+option explicitly; nothing comes from a viewer, a preference or the current tool.
+The brush's `engine` must match the drawing:
+
+- `vector` (`brush.stroke`) works in `drawing_native` units: `size` in camera pixels (scaled by the
+  scene camera's DPI, as the Brush does), `accuracy`, `smooth`, `fluid_width`, `cap`,
+  `join`, `miter_limit`, `paint_mode` (`normal`, `paint_fills`, `paint_behind`,
+  `paint_inside`, `paint_selection` with a `selection_id` from `vector.select`),
+  `draw_order`, `auto_close`, `auto_fill`, `auto_group`, `art_layer`, and
+  the `pixel_size` of `fitting`, which stands in for the viewer's pixel size
+  (segmentation step and fit error). The result is published after the PLI round trip.
+- `toonz_raster` (`brush.stroke.raster`, a palette `style_id`, `size`, `hardness`, `smooth`, `pencil`,
+  `draw_order`, `lock_alpha`) and `fullcolor` (`color`, whole-pixel `size`, `hardness`,
+  `opacity`, `lock_alpha`, a round tip) work in raster pixels from the lower-left
+  corner, the pointer position the editor would have had; the Toonz raster engine
+  centres it on a pixel as the tool does. A Toonz raster drawing's savebox becomes
+  the bounding box of what it holds, as the editor's default preference leaves it.
+
+`brush.erase` (vector) and `brush.erase.raster` (`toonz_raster`, `fullcolor`) take the
+eraser's `engine` and `mode`: `normal` drags a round eraser of the tool's `size` along `samples`, erasing at
+every sample but the release as the tools do (vector: throttled by the
+`pixel_size` of `fitting`; Toonz raster: `hardness`, `pencil`, `target` `lines`, `areas` or
+`lines_and_areas`; full colour: `hardness`, `opacity`); `area` erases inside a polygon
+of 3 to 1024 points, or outside it with `invert`. `selective_style_id` limits vector
+and Toonz raster erasing to one style. The native erasers have one size and no
+pressure. A vector result counts `strokes_removed` (strokes the eraser took out, whole
+or cut) and `strokes_split` (the pieces of cut strokes it left).
+
+`assistance` is `{mode: off}` or a frozen inline set given with the stroke, never
+read from the scene: `{mode: inline, objects, magnetism, guide_screen_scale}` in the
+samples' coordinate space. `objects` holds up to 8 replicators (`mirror`, `grid`,
+`affine`, `star`) and 16 assistants (`line`, `ellipse`, `vanishing_point`,
+`perspective`, `fisheye`), each naming its points and fields with the native names
+(`a`, `b`, `center`, `restrictA`, `count`, `skipFirst`, ...); `magnetism` applies to
+every assistant. A point the type's
+constraints would move, coincident points, an unknown point or field, a value outside
+its native range, the `jitter` replicator (`unsupported_kind`) and a chain of more
+than 32 copies (`resource_limit`, never silently shortened) are refused. The result's
+`assistance` reports the mode, the multiplier and a `fingerprint` of the inline set.
+
+`brush.stroke.range` draws a vector Frame Range stroke: its `range` object takes the
+vector `brush` (no `paint_selection`), `first` and `last` (`{drawing_id, samples}` on
+two distinct drawings), `curve` (`linear`, `slow_start`, `slow_end`, `slow_both`),
+`include_first`, `include_last` and `pressure_input`. Every drawing between the two in
+level order (at most 256) gets the stroke interpolated for it, as the Brush's Frame
+Range does; every destination is planned before any changes, so one refusal (a stroke
+Paint Inside cannot start in a filled region, an interpolation that fails) changes
+nothing. The result lists each drawing with its `t`, strokes added and
+`content_digest`, published as one revision.
+
+One request is one gesture and one revision: the engine runs on a copy, and nothing
+changes on a refusal (decreasing times, missing or unexpected pressure, a style that
+cannot draw or fill, an engine that does not match the drawing, a polygon without
+three distinct points, more than 262144 generated points, the 10 s deadline) or when
+nothing was drawn or erased. Results carry `content_digest`, `inputs_digest` (the
+request without document, revision, operation and `dry_run`) and `output_digest`
+(what the engine made: the added strokes, or the changed rectangle and its pixels);
+raster results add `changed_rect`, `changed_pixels` and `engine_version` (the engine
+and the build). `brush.stroke` and `brush.stroke.raster` with `dry_run: true` return what the write
+would give, the same `output_digest` included, keep the revision and record no
+receipt. The same request gives the same output on the same build and
+platform (`determinism` `same_build_and_platform`); no claim is made across platforms.
+
+The `assistants` toolset handles the perspective assistants and stroke replicators of
+META levels (`.tzm`, the editor's "Assistants Level") as drawing content, not as a
+viewer overlay. `assistants.types` lists the types this build registers (line,
+vanishing point, ellipse, fisheye and perspective assistants; mirror, grid, affine,
+star and jitter replicators) with their named points, default positions and typed
+properties with ranges and defaults; the jitter replicator seeds from a process-wide
+counter, so it is listed with refusal `nondeterministic` and never created.
+`level.create` and `drawing.create` take format `meta` (no palette, size or DPI; no
+level setting applies). `assistants.inspect` reads a META drawing's objects in order,
+each with `index` and `object_digest` (a reference valid only while that object is
+unchanged), type, family, enabled, points in drawing space, properties, the copies a
+replicator emits, whether the worker can edit it and how many fields it keeps without
+understanding them; `chain_multiplier` counts the copies the replicators emit together,
+skipping one that would pass 256 as the editor does. `assistants.edit` applies up to 32
+`add`, `update`, `remove` and `move` operations, all or nothing; references are checked
+against the drawing before the batch (`stale_target` names the current digest), and
+`at_index` and `to_index` count the list as it stands when the operation runs. It
+refuses an unknown or uncreatable type (`unsupported_kind`), a value outside its
+property's range (the editor would drop the whole drawing when loading it), coincident
+defining points or a flat grid cell (`unsupported_geometry`), more than 256 emitted
+copies, 64 objects or 64 KiB (`resource_limit`), and edits of objects it does not
+understand (`unsupported_content`), which it keeps and can only move or remove. Objects
+are stored as their `.tzm` file reopens them (numbers with 12 significant digits), so a
+saved package reopens to the same `content_digest`. META columns are never rendered: an
+edit does not change a render. `drawing.clone`, `drawing.renumber`, `drawing.remove`,
+`level.rename`, `level.duplicate` (an independent copy of the objects) and `level.remove`
+take META levels; `cast.list` reports them as kind and format `meta`, and
+`level.settings.set` refuses them, since no level setting applies. A `.tzm` file of a
+read-only user scene is checked by the parse helper before the editor's reader sees it
+(at most 4 MiB, nesting 16, 4096 frames and 64 objects per frame; finite numbers only;
+type `tzm`, version 0; no `\u` escapes, which the editor's reader decodes wrongly; and,
+for registered types, values the editor's loader would not drop the drawing for). A file
+that fails is reported as content row `unsupported_meta` and is never loaded or rewritten;
+`assistants.inspect` reads META drawings of read-only documents through their scene host.
+`assistants.preview` applies a META drawing's replicators to a polyline (at most 4096
+points and 65536 points in all copies) and its assistants' guidelines to up to 64 sample
+points, with each object's own geometry and no editor tool: copies come in the editor's
+order, each with `replicator_path`, the indices of the replicators that made it; a
+replicator past 256 copies is skipped as the editor skips it, and disabled or uneditable
+objects take no part. It returns points, not strokes.
 
 `text.fonts` lists installed font families and styles on the worker host.
 `vector.text.create` creates one new drawing of editable native vector outlines,
@@ -1015,9 +1200,32 @@ operation does not overwrite drawings or add exposures. It rejects font fallback
 missing or bitmap-only glyphs, and outlines whose native regions cannot be classified.
 Text is bounded to 1024 UTF-16 units and 32 lines, plus the drawing geometry limits.
 The result includes resolved font runs, bounds and a source recipe; saved PLI contains
-ordinary strokes, groups and style references, not a semantic text object. Keep the
-recipe separately for later regeneration. These detached tools have been qualified
-on macOS ARM64; installed fonts and accepted outlines can differ on other hosts.
+ordinary strokes, groups and style references, not a semantic text object. These
+detached tools have been qualified on macOS ARM64; installed fonts and accepted
+outlines can differ on other hosts.
+
+`vector.text.create` options: `format` `markdown` lays the text out as GitHub-flavoured
+Markdown (no HTML, resources never loaded) on the same layout: every run must be a face
+of the selected family, so bold and italic work; code is refused (`font_fallback`,
+`details.reason` `code_font`) and images are refused (`unsupported_outline`,
+`markdown_image`); `preserve_line_breaks` keeps the source line breaks.
+`markdown_elements` counts what the Markdown became. `orientation` `vertical` is the
+formatted layout's lines turned a quarter turn (`vertical_layout` `rotated_lines`); the
+interactive tool's stacked vertical mode is not offered. `y_axis` states the conversion
+from the layout's downward Y to the drawing's upward Y with its matrix. `placement`
+`append_group` adds the outlines to an existing drawing as one flat group on top, also
+for a single stroke, and returns the plan of the change (strokes newly covered by the
+text are `newly_covered` and need `plan_digest` and `accept_losses` like any plan);
+`dry_run` returns the plan and changes nothing. The result's `owned` is the drawing, or
+the appended group, with its `content_digest`: `replace` regenerates it, and needs the
+digest the target has now (`current_content_digest`, else `stale_target`
+`content_changed`) and the digest the earlier result returned
+(`generated_content_digest`). A result the artist has changed since is refused
+(`unsupported_target`, `modified_since_generated`) under `refuse_if_modified` and
+replaced, with `replaced_modified_content` reported, under `replace_modified`. `text.fonts`
+reports `capabilities`: the formats and orientations offered, vector outlines as the only
+target, Toonz raster text not offered, and full-colour text as a separate raster-composite
+capability that is not offered and is not Type-tool parity.
 
 Palette pages can be inspected, created, renamed, reordered, and removed when
 empty. A palette admits up to 128 pages; page zero and transparent style zero
@@ -1283,9 +1491,77 @@ editor, and its handle stops resolving. `drawing.remove` takes the same kind of 
 `{kind: "remap", drawing_id}` naming another drawing of the same level; the result lists
 the exposures it rewrote and their columns. In short: `cells.clear` keeps
 frame numbers and `cells.remove` shifts them; `drawing.renumber` renames drawings and moves
-their exposures, while showing other drawings at some frames is `cells.replace`;
+their exposures (`exposures: "follow"`, the default), while `exposures: "stay"` reorders: the
+mapping must be a permutation of existing ids (`invalid_params`, reason `not_permutation`),
+the artwork and hooks move among those ids and every cell keeps its id, so the sheet shows
+the moved artwork (`exposures_now_showing_moved_artwork`), as the Level Strip drag does;
+showing other drawings at some frames is `cells.replace`;
 `level.remove` removes a cast entry, never a file; `level.duplicate` and `drawing.clone`
 copy, while repeated exposures share one level.
+
+`drawing.merge` (toolset `sheet`) merges up to 16 source drawings into one destination
+drawing of the same format and never changes the destination's id, suffix, hooks or
+exposures, the sources or any palette. `mode` `over` puts each source, in list order, above
+the result so far; `under` puts each below it; `replace` (exactly one source) replaces the
+content with a copy of the source's. Vector merges keep groups and paint and answer the
+plan protocol of `vector.edit` (`dry_run`, `plan_digest`, `accept_losses`); a source of
+another level keeps its style ids or maps them with `style_map` to existing destination
+styles, and a style that would be missing is `unsupported_style` (reason
+`missing_in_destination`, the styles listed). rgba8 sources must have the destination's
+size, DPI and offset (`unsupported_target`, reason `raster_geometry_differs`) and are
+composited with the native premultiplied over; they have no plan (`plan`, `plan_digest` and
+`topology_digest` are null). Toonz raster is refused (`unsupported_type`, reason
+`toonz_raster_merge`), because the editor's Merge Tlv Levels renumbers and loses suffixes.
+
+The `raster` toolset edits rgba8 and Toonz raster drawings in place; every call is computed
+on a copy, publishes only when a pixel changes (`changed: false` keeps the revision) and
+returns `changed_rect`, `changed_pixels`, the `savebox` (computed for Toonz raster, the full
+raster for rgba8) and the `content_digest`. Masks select pixels by their centres: a `rect`,
+a `polygon` (even-odd, up to 1024 points) or, for Toonz raster, `styles` by `ink`, `paint`
+or `ink_or_paint`, optionally `within` a rectangle. `raster.fill` with `mode: point` runs
+the native flood fill: Toonz raster `target` `areas`, `lines` or `lines_and_areas` with
+`empty_only`, `fill_depth`, `prevailing` and `region_defined_by_paint` all given (paint
+prevails under the pure ink at the ends of each filled row, as in the editor; style 0
+fills areas only), rgba8 a straight `color` written premultiplied with `fill_depth` and
+`empty_only`. `mode: area` fills a mask: paint on every masked pixel that is not pure ink
+(`empty_only`: unpainted ones), ink on masked inked pixels, or the colour behind the masked
+rgba8 pixels. The options of the other format must be null (`invalid_params`, reason
+`options_format`). `raster.area.clear` clears a mask as the Selection tool's Delete does,
+by `channels`: `all`, or for Toonz raster `paint_only` or `ink_only` (ink 0, tone 255,
+paint kept). 16-bit and float rasters are `unsupported_precision`; a drawing a locked
+column shows is `locked`. Neither is a brush or eraser.
+`raster.area.copy` copies a source drawing's masked pixels into a target drawing through
+`transform` (target = transform x source, pixel units; determinant at least 1/256, each
+column at most 16 long, else `unsupported_transform`): a move (`source_after: clear`, same
+drawing only), a duplicate, a paste between drawings or, with `compose: over`, the native
+over. Each target pixel whose centre maps into a selected source pixel takes it:
+`closest_pixel`, or `triangle` (rgba8 channels interpolated; Toonz raster tone
+interpolated with the ink and paint of the nearest pixel); an integer translation is
+`exact`. `palette_mapping` is `identity` (Toonz raster in one palette), `explicit` (a map
+covering every style the selection uses, to paged target styles; `unsupported_style`
+reason `missing_in_map` lists the rest), `flatten` (Toonz raster into rgba8 at
+`palette_frame`, solid styles only) or `none` (rgba8); rgba8 into Toonz raster is refused.
+The target's size and palette never change: selected pixels that land outside are the
+loss `clipped_pixels`, previewed with `dry_run` and accepted with `plan_digest` and
+`accept_losses`. The result reports `selected_pixels`, `clipped_pixels`, `target_rect`,
+`styles_used` and the changed drawing's digest and savebox.
+
+`level.canvas.resize` (toolset `sheet`) changes the canvas of every drawing of an rgba8 or
+Toonz raster level to `width` by `height`: each drawing gets a new raster of the empty pixel
+with the old one copied in at the `anchor` (nine points, as the editor's Canvas Size)
+plus a pixel `offset`, never resampled. DPI, drawing ids, exposures, the palette and the
+camera stay; `camera_fit` is what the editor's Set Camera would write, for
+`camera.update`, and `artwork_offset_in` is how far the artwork moves on the stage, for
+the object tools. `hook_policy` is required: `follow_artwork` moves every hook key with the
+artwork, `keep_coordinates` leaves them (the loss `hooks_left_behind` when the artwork
+moves). Non-empty pixels outside the new canvas are the loss `cropped_pixels`, counted
+per drawing. Every replacement is prepared before the first change, so an allocation
+failure or the 10 s deadline changes nothing; `dry_run` returns the plan, whose digest
+also covers each resized drawing's digest, so a drawing edited since the preview is
+`plan_changed`. A failure after the first replacement is `partially_applied` with
+`committed_drawings`. Vector levels are `unsupported_level`, 16-bit and float levels
+`unsupported_precision`, drawings of another size `unsupported_level` (reason
+`mixed_size`).
 
 `scene.save_copy` writes a new package directory containing `scene.tnz`, its
 artwork, and a hash manifest. It checks every saved drawing through the native
@@ -1370,6 +1646,95 @@ runs past 10 seconds or exceeds 1 GiB of memory is stopped; the call returns
 `crashed`, `timeout` or `memory`, and the worker and its documents remain
 available. A file the native parser rejects returns the same code with
 `details.cause: "rejected"`. Each parse adds about half a second.
+
+Five `shared-library` tools bring studio palettes into level palettes and manage
+the native links of level styles; they change only the document, never a shared
+file. `palette.studio.load` takes a pinned source (`root`, `path`,
+`expected_file_revision`; a changed file returns `revision_conflict` with
+`details.scope: "shared_file"`) and a `mode`: `merge` appends the source's styles
+and pages as the editor's Merge does (a page named `colors` takes the palette's
+file name), `replace` assigns them by style id as Load into Current Palette does
+and is refused when the level palette has more styles than the source or either
+palette is animated. `link: "on"` binds every copied style to the source as
+`+<palette id>-<style id>` (the editor refreshes such styles whenever it loads the
+level, and the id must name exactly the pinned file in a complete scan of the
+palette roots, otherwise `duplicate_identity`), `off` as `-<palette id>-<style
+id>`, and `none` makes an isolated copy without link names. Sources must hold
+only native solid styles and are never cleanup palettes. `palette.links` reports
+each style's link and resolves up to 16 palette ids per page against the roots
+(`resolved`, `missing`, `duplicate`, `style_missing`, `source_not_solid`,
+`root_unavailable`, `scan_incomplete`, `unreadable`), with the source color and
+whether it differs. `palette.link.set` switches styles `on`, `off` or `none`
+(animated styles cannot be switched on); `palette.link.update` copies the colors
+of linked styles from pinned sources, every linked palette id pinned exactly
+once. `palette.reference_colors.apply` sets the RGB of unlinked solid styles in
+one step and keeps their ids and alpha. `palette.update_style` refuses a style
+linked `on` and marks an `off` copy as edited; `palette.clone_style` makes an
+unlinked copy. Saved packages keep link names, original names and the edited
+flag.
+
+Four core tools manage a level palette's colour model, the reference image the
+editor's Load Color Model attaches. `palette.color_model.set` takes a PNG from the
+workspace or an input root (at most 16 MiB and 8192 pixels a side), keeps a private
+copy named by its hash, and runs the editor's own loader: `behavior: "keep_palette"`
+only attaches the image, `replace_palette` makes the palette from the image's
+colours (refused for an animated palette), `add_colors` adds them on a new
+`color model` page; `pick` is `every_color`, `integrate_similar` or `chip_grid`
+(with the grid colour, line width and chip order; the grid must not touch the
+image's edges). `palette.color_model.repick` re-reads the colour under each picked
+position of `frame`, `palette.color_model.remove` detaches the image and keeps the
+styles, and `palette.color_model.inspect` reports the image's `asset_revision`
+(null when it cannot be read), size and picked styles. A missing or non-PNG image is
+`asset_unavailable` before any change. A saved package carries the image as
+`assets/level-<n>-color-model.png`, which its palette names through
+`$scenefolder`, and the reopened palette is checked against the image's hash. The
+native commands run on a private palette handle and leave no undo steps.
+
+Three tools add files to a studio palette root and never replace one; they need
+the role granted with `--shared-write` (otherwise `path_denied` with
+`details.reason: "write_not_granted"`) and the `file` grant.
+`studio_palette.publish` writes a document level palette and
+`studio_palette.import` a `.tpl` palette or a vector `.pli` level's palette
+(from the workspace or an input root) as `<folder>/<name>.tpl` with a new palette
+id `<unix seconds>_<19 random digits>`; every style becomes a source style of
+that id and any link it had is reported in `dropped_links`. Only solid,
+unanimated, non-cleanup palettes are written. `on_collision: "reject"` refuses an
+existing or case-folded name with `already_exists`; `suffix` counts up trailing
+digits as the editor does (`Hero` becomes `Hero2`). The file is written natively
+in a `.gz-stage-*` folder beside the target, reloaded by the parse helper and
+compared, then moved to a name that did not exist. `studio_palette.folder.create`
+makes one folder; an existing folder of that name returns `created: false`. Each
+write holds `<root>/.groundzero.lock` (created exclusively) while it commits;
+another holder returns `locked` with `details.kind: "shared_lock"` and the
+holder, and a lock is reclaimed only when it names this host and a process that
+no longer runs. `shared.consumers` lists the open documents whose styles link
+to a palette id (or, for `kind: "library_item"`, scene files that record an
+item id) and scans the shared roots, the workspace and the input roots for
+`.tpl` files that link to it; its completeness is always `partial`, because
+unopened scenes elsewhere and `.pli` palettes are not seen.
+
+In-place studio palette writes are previewed first. `studio_palette.preview`
+takes a `request` (`operation` plus the write's own arguments) and returns the
+`plan` (targets with current and planned revisions, the recovery entry, style
+changes, the known consumers with their digest, required acknowledgements and
+warnings) and its `plan_digest`; it changes nothing and refuses whatever the
+write would refuse. `studio_palette.update` replaces a studio palette with a
+level palette, keeping its id (every style becomes a source style of it) and
+refusing a level palette with fewer styles; `studio_palette.reference_colors.apply`
+sets the RGB of the file's own solid styles and keeps alpha;
+`studio_palette.move` renames or moves a palette or folder within its root
+(`expected_revision` is the file's `sha256:` or the folder's `tree:` revision,
+which a preview with a wrong value reports as the `revision` detail) and never
+replaces a name; `studio_palette.delete` moves the file into recovery and, with
+`on_known_consumers: "reject"`, refuses a palette that open documents or scanned
+files link to (`in_use`). Each takes `write_policy: "write_through"` and the
+preview's `plan_digest`; a plan that no longer holds returns `revision_conflict`
+with `details.scope: "plan"`. Replaced and deleted bytes are kept as
+`.groundzero-recovery/<UTC>-<op8>/<path>.gzrecovery` in the root, never purged
+by the worker and invisible to palette listings. A running editor that holds the
+palette in memory can still overwrite the change when it saves.
+`studio_palette.folder.delete` removes an empty folder (only the .DS_Store,
+Thumbs.db or desktop.ini files of the system may be in it), never `Global Palettes`.
 
 User scenes open read-only in the `core` toolset. `project.list` lists the read
 roots (the workspace and each `--input-root`) and the native projects under them,
@@ -1468,6 +1833,11 @@ and float rasters become 8-bit RGBA), `style_not_admitted` (non-solid or linked
 styles become solid styles of their main colour), `column_not_admitted` (palette,
 mesh and sound-text columns), `exposure_not_admitted` (cells naming a drawing the
 level lacks) and `library_origin` (Linked Library and studio palette links).
+`palette_mappings` states per kept vector or Toonz raster level what the import does
+to its palette: `styles`, `kept`, `converted_to_solid` (each `{style_id, kind,
+native_tag}`, `kind` one of `non_solid`, `studio_linked`, `animated_non_solid`; at
+most 256 rows over all levels, `converted_total` counts every one) and
+`studio_links_dropped` (the palette's own studio palette link).
 `blockers` refuse the import whatever the consent: `profile_limit` when the kept
 content would pass 256 levels, 4096 drawings, 4096 columns, 1,000,000 cells or
 256 MiB (never truncated), and `unclassified` for anything no rule names, including
@@ -2298,7 +2668,7 @@ exits, and a new instance requires fresh inspection. Use the editor's visible
 Every tool a session can advertise. Worker tools belong to the toolset named here;
 the adapter and the live editor bridge add the rest.
 
-- `core` toolset (131):
+- `core` toolset (122):
   `animation.channels`, `animation.copy_curve`, `animation.delete_keys`,
   `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.keys`,
   `animation.move_keys`, `animation.retime_curve`, `animation.sample`, `animation.set_cycle`,
@@ -2326,13 +2696,16 @@ the adapter and the live editor bridge add the rest.
   `scene.import_plan`, `scene.inventory`, `scene.open`, `scene.open_read_only`,
   `scene.package_info`, `scene.save_copy`, `scene.save_preflight`, `scene.settings`,
   `scene.source_status`, `scene.summary`, `scene.validate`, `text.fonts`, `tool.describe`,
-  `vector.edit`, `vector.export_svg`, `vector.fill`, `vector.group.create`,
-  `vector.group.remove`, `vector.inspect`, `vector.opacity.inspect`,
-  `vector.opacity.profile.set`, `vector.opacity.set`, `vector.order.move`, `vector.select`,
-  `vector.structure`, `vector.text.create`, `vector.transform`
+  `vector.export_svg`, `vector.inspect`, `vector.opacity.inspect`, `vector.select`,
+  `vector.structure`
+- `assistants` toolset (4):
+  `assistants.edit`, `assistants.inspect`, `assistants.preview`, `assistants.types`
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
+- `brushes` toolset (5):
+  `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
+  `brush.stroke.raster`
 - `conversion` toolset (9):
   `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
   `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,
@@ -2348,25 +2721,36 @@ the adapter and the live editor bridge add the rest.
   `intake.import`, `intake.preflight`, `intake.provenance`
 - `lipsync` toolset (3):
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
+- `raster` toolset (3):
+  `raster.area.clear`, `raster.area.copy`, `raster.fill`
 - `rigging` toolset (18):
   `hook.delete`, `hook.inspect`, `hook.set`, `object.delete`, `object.duplicate`,
   `object.group`, `object.group.rename`, `object.groups`, `object.handles.set`,
   `object.pivot.set`, `object.rename`, `object.ungroup`, `offset_layer.create`,
   `offset_layer.delete`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.inspect`
-- `shared-library` toolset (7):
-  `library.inspect`, `library.list`, `library.thumbnail`, `shared.roots`, `studio_palette.find`,
-  `studio_palette.inspect`, `studio_palette.list`
-- `sheet` toolset (22):
+- `shared-library` toolset (26):
+  `library.inspect`, `library.list`, `library.thumbnail`, `palette.color_model.inspect`,
+  `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`,
+  `palette.link.set`, `palette.link.update`, `palette.links`, `palette.reference_colors.apply`,
+  `palette.studio.load`, `shared.consumers`, `shared.roots`, `studio_palette.delete`,
+  `studio_palette.find`, `studio_palette.folder.create`, `studio_palette.folder.delete`,
+  `studio_palette.import`, `studio_palette.inspect`, `studio_palette.list`,
+  `studio_palette.move`, `studio_palette.preview`, `studio_palette.publish`,
+  `studio_palette.reference_colors.apply`, `studio_palette.update`
+- `sheet` toolset (24):
   `camera.create`, `camera.duplicate`, `camera.list`, `camera.remove`, `camera.select`,
   `cells.clear`, `cells.copy`, `cells.insert`, `cells.remove`, `cells.replace`, `cells.retime`,
-  `cells.set`, `column.duplicate`, `column.kinds`, `column.move`, `level.duplicate`,
-  `level.remove`, `level.rename`, `level.settings.set`, `scene.guides.set`, `scene.output.set`,
-  `scene.properties.inspect`
+  `cells.set`, `column.duplicate`, `column.kinds`, `column.move`, `drawing.merge`,
+  `level.canvas.resize`, `level.duplicate`, `level.remove`, `level.rename`,
+  `level.settings.set`, `scene.guides.set`, `scene.output.set`, `scene.properties.inspect`
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`
-- `vector` toolset (2):
-  `vector.shape.add`, `vector.stroke.edit`
+- `vector` toolset (15):
+  `vector.edit`, `vector.fill`, `vector.gap_tolerance.set`, `vector.group.create`,
+  `vector.group.remove`, `vector.opacity.profile.set`, `vector.opacity.set`,
+  `vector.order.move`, `vector.regions`, `vector.role.set`, `vector.shape.add`,
+  `vector.stroke.edit`, `vector.strokes.copy`, `vector.text.create`, `vector.transform`
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:

@@ -1,0 +1,322 @@
+brush vector$
+preset <custom>$
+  Size = 1.000000,5.000000$
+  Accuracy: = 100.000000$
+  Smooth: = 0.500000$
+  Draw Order = Palette Order$
+  Paint: = Normal$
+  Selection Mask: = Current Drawing$
+  Break = 0$
+  Pressure = 1$
+  Fluid Width: = 0$
+  Range: = Off$
+  Snap = 0$
+  Sensitivity: = Low$
+  Assistants = 1$
+  Auto Close = 0$
+  Auto Group = 0$
+  Auto Fill = 0$
+  Art Layer: = Off$
+  Show Art: = Both$
+  Preset: = <custom>$
+  Cap = round_cap$
+  Join = round_join$
+  Miter: = 4$
+  style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
+preset Editor plain$
+  Size = 2.000000,7.500000$
+  Accuracy: = 62.500000$
+  Smooth: = 3.000000$
+  Draw Order = Under All$
+  Paint: = Paint Behind$
+  Selection Mask: = Current Drawing$
+  Break = 1$
+  Pressure = 0$
+  Fluid Width: = 35$
+  Range: = Off$
+  Snap = 0$
+  Sensitivity: = Low$
+  Assistants = 1$
+  Auto Close = 0$
+  Auto Group = 0$
+  Auto Fill = 0$
+  Art Layer: = Off$
+  Show Art: = Both$
+  Preset: = Editor plain$
+  Cap = projecting_cap$
+  Join = miter_join$
+  Miter: = 9$
+  style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
+preset Editor texture$
+  Size = 2.000000,7.500000$
+  Accuracy: = 62.500000$
+  Smooth: = 3.000000$
+  Draw Order = Under All$
+  Paint: = Paint Behind$
+  Selection Mask: = Current Drawing$
+  Break = 1$
+  Pressure = 0$
+  Fluid Width: = 35$
+  Range: = Off$
+  Snap = 0$
+  Sensitivity: = Low$
+  Assistants = 1$
+  Auto Close = 0$
+  Auto Group = 0$
+  Auto Fill = 0$
+  Art Layer: = Off$
+  Show Art: = Both$
+  Preset: = Editor texture$
+  Cap = projecting_cap$
+  Join = miter_join$
+  Miter: = 9$
+  style tag=4 brushId=TextureStyle:fixture/weave.png colour=0,0,0,0 params=0 1 1 0 0 0 1 ? 0 1 $
+preset Editor texture two$
+  Size = 2.000000,7.500000$
+  Accuracy: = 62.500000$
+  Smooth: = 3.000000$
+  Draw Order = Under All$
+  Paint: = Paint Behind$
+  Selection Mask: = Current Drawing$
+  Break = 1$
+  Pressure = 0$
+  Fluid Width: = 35$
+  Range: = Off$
+  Snap = 0$
+  Sensitivity: = Low$
+  Assistants = 1$
+  Auto Close = 0$
+  Auto Group = 0$
+  Auto Fill = 0$
+  Art Layer: = Off$
+  Show Art: = Both$
+  Preset: = Editor texture two$
+  Cap = projecting_cap$
+  Join = miter_join$
+  Miter: = 9$
+  style tag=4 brushId=TextureStyle:fixture/weave.png colour=0,0,0,0 params=0 1 2.5 0 0 0 1 ? 0 1 $
+preset Older$
+  Size = 2.000000,7.500000$
+  Accuracy: = 62.500000$
+  Smooth: = 3.000000$
+  Draw Order = Under All$
+  Paint: = Normal$
+  Selection Mask: = Current Drawing$
+  Break = 1$
+  Pressure = 0$
+  Fluid Width: = 0$
+  Range: = Off$
+  Snap = 0$
+  Sensitivity: = Low$
+  Assistants = 1$
+  Auto Close = 0$
+  Auto Group = 0$
+  Auto Fill = 0$
+  Art Layer: = Off$
+  Show Art: = Both$
+  Preset: = Older$
+  Cap = projecting_cap$
+  Join = miter_join$
+  Miter: = 9$
+  style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
+preset Remove me$
+  Size = 3.000000,4.500000$
+  Accuracy: = 62.500000$
+  Smooth: = 3.000000$
+  Draw Order = Under All$
+  Paint: = Paint Behind$
+  Selection Mask: = Current Drawing$
+  Break = 1$
+  Pressure = 0$
+  Fluid Width: = 35$
+  Range: = Off$
+  Snap = 0$
+  Sensitivity: = Low$
+  Assistants = 1$
+  Auto Close = 0$
+  Auto Group = 0$
+  Auto Fill = 0$
+  Art Layer: = Off$
+  Show Art: = Both$
+  Preset: = Remove me$
+  Cap = projecting_cap$
+  Join = miter_join$
+  Miter: = 9$
+  style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
+brush toonzraster$
+preset <custom>$
+  Size = 1.000000,5.000000$
+  ModifierSize = 0.000000$
+  Hardness: = 100.000000$
+  Smooth: = 0$
+  Draw Order: = Palette Order$
+  ModifierEraser = 0$
+  ModifierEraserMode = Lines$
+  Lock Alpha = 0$
+  Pencil = 0$
+  Assistants = 1$
+  Pressure = 1$
+  Preset: = <custom>$
+  style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
+preset Editor plain$
+  Size = 2.000000,7.500000$
+  ModifierSize = -1.250000$
+  Hardness: = 42.500000$
+  Smooth: = 4$
+  Draw Order: = Palette Order$
+  ModifierEraser = 1$
+  ModifierEraserMode = Areas$
+  Lock Alpha = 1$
+  Pencil = 1$
+  Assistants = 0$
+  Pressure = 0$
+  Preset: = Editor plain$
+  style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
+preset Editor texture$
+  Size = 2.000000,7.500000$
+  ModifierSize = -1.250000$
+  Hardness: = 42.500000$
+  Smooth: = 4$
+  Draw Order: = Palette Order$
+  ModifierEraser = 1$
+  ModifierEraserMode = Areas$
+  Lock Alpha = 1$
+  Pencil = 1$
+  Assistants = 0$
+  Pressure = 0$
+  Preset: = Editor texture$
+  style tag=4 brushId=TextureStyle:fixture/weave.png colour=0,0,0,0 params=0 1 1 0 0 0 1 ? 0 1 $
+preset Editor texture two$
+  Size = 2.000000,7.500000$
+  ModifierSize = -1.250000$
+  Hardness: = 42.500000$
+  Smooth: = 4$
+  Draw Order: = Palette Order$
+  ModifierEraser = 1$
+  ModifierEraserMode = Areas$
+  Lock Alpha = 1$
+  Pencil = 1$
+  Assistants = 0$
+  Pressure = 0$
+  Preset: = Editor texture two$
+  style tag=4 brushId=TextureStyle:fixture/weave.png colour=0,0,0,0 params=0 1 2.5 0 0 0 1 ? 0 1 $
+preset Older$
+  Size = 2.000000,7.500000$
+  ModifierSize = -1.250000$
+  Hardness: = 42.500000$
+  Smooth: = 4$
+  Draw Order: = Palette Order$
+  ModifierEraser = 1$
+  ModifierEraserMode = Areas$
+  Lock Alpha = 1$
+  Pencil = 1$
+  Assistants = 0$
+  Pressure = 0$
+  Preset: = Older$
+  style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
+preset Remove me$
+  Size = 3.000000,4.500000$
+  ModifierSize = -1.250000$
+  Hardness: = 42.500000$
+  Smooth: = 4$
+  Draw Order: = Palette Order$
+  ModifierEraser = 1$
+  ModifierEraserMode = Areas$
+  Lock Alpha = 1$
+  Pencil = 1$
+  Assistants = 0$
+  Pressure = 0$
+  Preset: = Remove me$
+  style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
+brush raster$
+preset <custom>$
+  Size = 1,5$
+  Hardness: = 100.000000$
+  Opacity = 100.000000,100.000000$
+  ModifierSize = 0.000000$
+  ModifierOpacity = 100.000000$
+  ModifierEraser = 0$
+  Lock Alpha = 0$
+  Pressure = 1$
+  Assistants = 1$
+  Tip: = <round>$
+  Preset: = <custom>$
+  style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
+preset Editor plain$
+  Size = 2,7$
+  Hardness: = 42.500000$
+  Opacity = 12.500000,80.000000$
+  ModifierSize = -1.250000$
+  ModifierOpacity = 55.000000$
+  ModifierEraser = 1$
+  Lock Alpha = 1$
+  Pressure = 0$
+  Assistants = 0$
+  Tip: = <round>$
+  Preset: = Editor plain$
+  style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
+preset Editor texture$
+  Size = 2,7$
+  Hardness: = 42.500000$
+  Opacity = 12.500000,80.000000$
+  ModifierSize = -1.250000$
+  ModifierOpacity = 55.000000$
+  ModifierEraser = 1$
+  Lock Alpha = 1$
+  Pressure = 0$
+  Assistants = 0$
+  Tip: = <round>$
+  Preset: = Editor texture$
+  style tag=4 brushId=TextureStyle:fixture/weave.png colour=0,0,0,0 params=0 1 1 0 0 0 1 ? 0 1 $
+preset Editor texture two$
+  Size = 2,7$
+  Hardness: = 42.500000$
+  Opacity = 12.500000,80.000000$
+  ModifierSize = -1.250000$
+  ModifierOpacity = 55.000000$
+  ModifierEraser = 1$
+  Lock Alpha = 1$
+  Pressure = 0$
+  Assistants = 0$
+  Tip: = <round>$
+  Preset: = Editor texture two$
+  style tag=4 brushId=TextureStyle:fixture/weave.png colour=0,0,0,0 params=0 1 2.5 0 0 0 1 ? 0 1 $
+preset Older$
+  Size = 2,7$
+  Hardness: = 42.500000$
+  Opacity = 12.500000,80.000000$
+  ModifierSize = -1.250000$
+  ModifierOpacity = 55.000000$
+  ModifierEraser = 1$
+  Lock Alpha = 1$
+  Pressure = 0$
+  Assistants = 0$
+  Tip: = <round>$
+  Preset: = Older$
+  style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
+preset Remove me$
+  Size = 3,4$
+  Hardness: = 42.500000$
+  Opacity = 12.500000,80.000000$
+  ModifierSize = -1.250000$
+  ModifierOpacity = 55.000000$
+  ModifierEraser = 1$
+  Lock Alpha = 1$
+  Pressure = 0$
+  Assistants = 0$
+  Tip: = <round>$
+  Preset: = Remove me$
+  style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$
+preset Zz cut short$
+  Size = 2,7$
+  Hardness: = 42.000000$
+  Opacity = 12.500000,80.000000$
+  ModifierSize = -1.250000$
+  ModifierOpacity = 55.000000$
+  ModifierEraser = 1$
+  Lock Alpha = 1$
+  Pressure = 0$
+  Assistants = 0$
+  Tip: = <round>$
+  Preset: = Zz cut short$
+  style tag=3 brushId=SolidColorStyle colour=200,30,30,255 params=$

@@ -1,12 +1,15 @@
 #include "automation_intake.h"
 #include "automation_shared_parse.h"
 #include "automation_media_decode.h"
+#include "automation_meta_model.h"
 #include "automation_runtime.h"
 #include "automation_scene_host.h"
 #include "librarycommand.h"
 
 #include "tcolorstyles.h"
 #include "texception.h"
+#include "tlevel.h"
+#include "tlevel_io.h"
 #include "tpalette.h"
 #include "tsimplecolorstyles.h"
 #include "toonz/levelset.h"
@@ -66,6 +69,8 @@ QString extension(const QString& kind) {
   if (kind == "studio_palette") return "tpl";
   if (kind == "template") return "tnz";
   if (kind == "project") return "path";
+  if (kind == "tzm") return "tzm";
+  if (kind == "pli_palette") return "pli";
   return "tposes";
 }
 
@@ -73,21 +78,39 @@ QString text(const std::wstring& value) {
   return QString::fromStdWString(value);
 }
 
+// Whether a style keeps state beyond its names, flags, color and picked
+// position, such as trail or extra settings: the worker cannot rebuild it
+// from this summary.
+bool hasExtraState(const TColorStyle& style) {
+  if (TrailStyles::getMode(&style) != TrailCycle::Mode::Off ||
+      TrailStyles::getFrameOffset(&style) != 0 ||
+      TrailStyles::getSizeMultiplier(&style) != 1.0)
+    return true;
+  for (const std::string& name : style.getExtraSettingNames())
+    if (!style.getExtraSetting(name).empty()) return true;
+  return false;
+}
+
 QJsonObject styleSummary(TPalette& palette, int id) {
   TColorStyle* style   = palette.getStyle(id);
   TPalette::Page* page = palette.getStylePage(id);
   const QString origin = text(style->getOriginalName());
   const QString global = text(style->getGlobalName());
+  const bool solid     = typeid(*style) == typeid(TSolidColorStyle);
+  const TColorStyle::PickedPosition picked = style->getPickedPosition();
   QJsonObject summary{
       {"style_id", id},
       {"name", text(style->getName())},
       {"native_tag", style->getTagId()},
-      {"solid", typeid(*style) == typeid(TSolidColorStyle)},
+      {"solid", solid},
       {"keyframe_count", palette.getKeyframeCount(id)},
       {"page_index", page ? QJsonValue(page->getIndex()) : QJsonValue()},
       {"global_name", global},
       {"original_name", origin},
-      {"edited", style->getIsEditedFlag()}};
+      {"edited", style->getIsEditedFlag()},
+      {"rebuildable", solid && !hasExtraState(*style)},
+      {"flags", double(style->getFlags())},
+      {"picked", QJsonArray{picked.pos.x, picked.pos.y, picked.frame}}};
   if (style->hasMainColor()) {
     const TPixel32 color = style->getMainColor();
     summary.insert(
@@ -98,9 +121,25 @@ QJsonObject styleSummary(TPalette& palette, int id) {
   return summary;
 }
 
+QJsonObject paletteSummary(TPalette* palette);
+
 QJsonObject paletteSummary(const TFilePath& path) {
   std::unique_ptr<TPalette> palette(StudioPalette::load(path));
   if (!palette) throw Error("rejected", "The studio palette cannot be read.");
+  return paletteSummary(palette.get());
+}
+
+// The palette of a vector PLI level, read by the native level reader.
+QJsonObject pliPaletteSummary(const TFilePath& path) {
+  TLevelReaderP reader(path);
+  if (!reader) throw Error("rejected", "The PLI file cannot be opened.");
+  TLevelP level = reader->loadInfo();
+  if (!level || !level->getPalette())
+    throw Error("rejected", "The PLI file has no palette.");
+  return paletteSummary(level->getPalette());
+}
+
+QJsonObject paletteSummary(TPalette* palette) {
   if (palette->getStyleCount() > MaxStyles ||
       palette->getPageCount() > MaxPages)
     outOfBounds("The palette exceeds 4096 styles or 128 pages.");
@@ -211,20 +250,30 @@ QJsonObject projectSummary(const TFilePath& input) {
   return nativeProjectSummary(QString::fromUtf8(file.read(8192)));
 }
 
+// A .tzm file the worker did not write, checked before any native load.
+QJsonObject metaFileSummary(const TFilePath& input) {
+  QFile file(input.getQString());
+  if (!file.open(QIODevice::ReadOnly))
+    throw Error("rejected", "The .tzm file cannot be read.");
+  return Meta::tzmSummary(file.read(Meta::MaxFileBytes + 1));
+}
+
 QJsonObject summarize(Context& context, const QString& kind) {
   if (kind.startsWith("image_decode:"))
     return intakeDecodeSummary(context, kind.mid(13));
   static const QRegularExpression shape(QRegularExpression::anchoredPattern(
-      "(studio_palette|template|project|pose_set|pose_thumbnail:([0-9]{1,4})"
-      ")"));
+      "(studio_palette|pli_palette|template|project|tzm|pose_set|"
+      "pose_thumbnail:([0-9]{1,4}))"));
   const auto match = shape.match(kind);
   if (!match.hasMatch()) throw Error("rejected", "Unknown parse kind.");
   const TFilePath path(QDir(context.workspace())
                            .filePath("input." + extension(kind))
                            .toStdWString());
   if (kind == "studio_palette") return paletteSummary(path);
+  if (kind == "pli_palette") return pliPaletteSummary(path);
   if (kind == "template") return templateSummary(context, path);
   if (kind == "project") return projectSummary(path);
+  if (kind == "tzm") return metaFileSummary(path);
   const int thumbnail =
       match.captured(2).isEmpty() ? -1 : match.captured(2).toInt();
   return poseSummary(path, thumbnail);

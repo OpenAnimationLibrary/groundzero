@@ -83,6 +83,7 @@ def _refuse_bad_values(case: NativeAcceptance) -> None:
 
 def _refuse_unknown_fields(case: NativeAcceptance) -> None:
     for tool in (
+        "assistants.types",
         "automation.list_documents",
         "column.kinds",
         "fx.catalog",

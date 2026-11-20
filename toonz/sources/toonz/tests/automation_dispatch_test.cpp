@@ -317,6 +317,7 @@ QString domainToolset(const QString& name) {
   if (name.startsWith("delivery.")) return "delivery";
   if (name.startsWith("conversion.") || name.startsWith("cleanup."))
     return "conversion";
+  if (name.startsWith("assistants.")) return "assistants";
   if (name.startsWith("storyboard.")) return "storyboard";
   if (name.startsWith("lipsync.")) return "lipsync";
   if (name.startsWith("rig.") || name.startsWith("hook.") ||
@@ -325,26 +326,32 @@ QString domainToolset(const QString& name) {
       name == "object.rename" || name == "object.delete" ||
       name.startsWith("object.group") || name == "object.ungroup")
     return "rigging";
-  if (name == "shared.roots" || name.startsWith("studio_palette.") ||
-      name.startsWith("library."))
+  if (name.startsWith("shared.") || name.startsWith("studio_palette.") ||
+      name.startsWith("library.") || name == "palette.links" ||
+      name == "palette.studio.load" || name.startsWith("palette.link.") ||
+      name == "palette.reference_colors.apply" ||
+      name.startsWith("palette.color_model."))
     return "shared-library";
   if (name == "fx.recipe.list") return "fx-finishing";
   if (name.startsWith("fx.group.") || name.startsWith("fx.link.") ||
       name == "fx.layout.set" || name == "fx.port_group.set")
     return "fx-graph";
+  if (name == "vector.regions" || name == "vector.gap_tolerance.set")
+    return "vector";
   static const QSet<QString> sheet{
-      "column.move",      "column.duplicate", "column.kinds",
-      "camera.list",      "camera.create",    "camera.duplicate",
-      "camera.select",    "camera.remove",    "scene.properties.inspect",
-      "scene.output.set", "scene.guides.set", "level.settings.set",
-      "level.rename",     "level.duplicate",  "level.remove"};
+      "column.move",      "column.duplicate",   "column.kinds",
+      "camera.list",      "camera.create",      "camera.duplicate",
+      "camera.select",    "camera.remove",      "scene.properties.inspect",
+      "scene.output.set", "scene.guides.set",   "level.settings.set",
+      "level.rename",     "level.duplicate",    "level.remove",
+      "drawing.merge",    "level.canvas.resize"};
   if (name.startsWith("cells.") || sheet.contains(name)) return "sheet";
   if (name.startsWith("intake.")) return "intake";
-  // The new tools of w5-vector (D-VW-1); extended vector tools stay in core.
-  static const QSet<QString> vector{
-      "vector.regions",     "vector.gap_tolerance.set", "vector.shape.add",
-      "vector.stroke.edit", "vector.role.set",          "vector.strokes.copy"};
-  if (vector.contains(name)) return "vector";
+  for (const QJsonValue& tool : vectorToolsetOperations())
+    if (tool.toObject().value("name").toString() == name) return "vector";
+  if (vectorWriteTools().contains(name)) return "vector";
+  if (name.startsWith("brush.")) return "brushes";
+  if (name == "raster.fill" || name.startsWith("raster.area.")) return "raster";
   return "core";
 }
 

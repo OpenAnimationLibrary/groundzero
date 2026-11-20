@@ -337,6 +337,93 @@
     "handler": "submitNeural",
     "read": []
   },
+  "assistants.edit": {
+    "handler": "editObjects",
+    "read": [
+      "chain_multiplier",
+      "changed",
+      "content_digest",
+      "editable",
+      "enabled",
+      "family",
+      "index",
+      "multiplier",
+      "name",
+      "object_digest",
+      "objects",
+      "points",
+      "preserved_fields",
+      "properties",
+      "type",
+      "value",
+      "x",
+      "y"
+    ]
+  },
+  "assistants.inspect": {
+    "handler": "inspectObjects",
+    "read": [
+      "chain_multiplier",
+      "content_digest",
+      "coordinate_space",
+      "editable",
+      "enabled",
+      "exposures",
+      "family",
+      "index",
+      "multiplier",
+      "name",
+      "object_count",
+      "object_digest",
+      "objects",
+      "points",
+      "preserved_fields",
+      "properties",
+      "sharing",
+      "type",
+      "value",
+      "x",
+      "y"
+    ]
+  },
+  "assistants.preview": {
+    "handler": "previewObjects",
+    "read": [
+      "content_digest",
+      "copies",
+      "guides",
+      "magnetism",
+      "nearest",
+      "object_index",
+      "points",
+      "points_total",
+      "replicator_path",
+      "sample",
+      "x",
+      "y"
+    ]
+  },
+  "assistants.types": {
+    "handler": "listTypes",
+    "read": [
+      "creatable",
+      "default",
+      "default_x",
+      "default_y",
+      "family",
+      "items",
+      "maximum",
+      "minimum",
+      "multiplier_limit",
+      "name",
+      "points",
+      "profile",
+      "properties",
+      "refusal",
+      "type",
+      "types"
+    ]
+  },
   "audio.clip.place": {
     "handler": "placeClip",
     "read": []
@@ -368,6 +455,172 @@
   "audio.mixdown": {
     "handler": "mixdown",
     "read": []
+  },
+  "brush.erase": {
+    "handler": "brushErase",
+    "read": [
+      "changed_pixels",
+      "changed_rect",
+      "content_digest",
+      "drawing_id",
+      "engine",
+      "engine_version",
+      "height",
+      "inputs_digest",
+      "level_id",
+      "mode",
+      "number",
+      "output_digest",
+      "raster",
+      "sharing",
+      "stroke_count_after",
+      "strokes_removed",
+      "strokes_split",
+      "suffix",
+      "vector",
+      "warnings",
+      "width",
+      "x",
+      "y"
+    ]
+  },
+  "brush.erase.raster": {
+    "handler": "brushErase",
+    "read": [
+      "changed_pixels",
+      "changed_rect",
+      "content_digest",
+      "drawing_id",
+      "engine",
+      "engine_version",
+      "height",
+      "inputs_digest",
+      "level_id",
+      "mode",
+      "number",
+      "output_digest",
+      "raster",
+      "sharing",
+      "stroke_count_after",
+      "strokes_removed",
+      "strokes_split",
+      "suffix",
+      "vector",
+      "warnings",
+      "width",
+      "x",
+      "y"
+    ]
+  },
+  "brush.stroke": {
+    "handler": "brushStroke",
+    "read": [
+      "assistance",
+      "bbox",
+      "camera_dpi",
+      "changed_pixels",
+      "changed_rect",
+      "closed",
+      "content_digest",
+      "control_point_count",
+      "determinism",
+      "drawing_id",
+      "dry_run",
+      "engine",
+      "engine_version",
+      "fingerprint",
+      "fit_error",
+      "generated_point_count",
+      "height",
+      "index",
+      "inputs_digest",
+      "kind",
+      "level_id",
+      "max_quantization_error",
+      "mode",
+      "multiplier",
+      "number",
+      "output_digest",
+      "pixel_size",
+      "raster",
+      "regions_filled",
+      "sharing",
+      "stroke_count_after",
+      "strokes_added",
+      "suffix",
+      "vector",
+      "warnings",
+      "width",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
+  },
+  "brush.stroke.range": {
+    "handler": "brushStrokeRange",
+    "read": [
+      "content_digest",
+      "drawing_id",
+      "drawings",
+      "inputs_digest",
+      "level_id",
+      "number",
+      "sharing",
+      "strokes_added",
+      "suffix",
+      "t",
+      "warnings"
+    ]
+  },
+  "brush.stroke.raster": {
+    "handler": "brushStroke",
+    "read": [
+      "assistance",
+      "bbox",
+      "camera_dpi",
+      "changed_pixels",
+      "changed_rect",
+      "closed",
+      "content_digest",
+      "control_point_count",
+      "determinism",
+      "drawing_id",
+      "dry_run",
+      "engine",
+      "engine_version",
+      "fingerprint",
+      "fit_error",
+      "generated_point_count",
+      "height",
+      "index",
+      "inputs_digest",
+      "kind",
+      "level_id",
+      "max_quantization_error",
+      "mode",
+      "multiplier",
+      "number",
+      "output_digest",
+      "pixel_size",
+      "raster",
+      "regions_filled",
+      "sharing",
+      "stroke_count_after",
+      "strokes_added",
+      "suffix",
+      "vector",
+      "warnings",
+      "width",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
   },
   "camera.create": {
     "handler": "createCamera",
@@ -767,6 +1020,65 @@
   "drawing.inspect": {
     "handler": "inspectDrawing",
     "read": []
+  },
+  "drawing.merge": {
+    "handler": "mergeDrawings",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "changed",
+      "content_digest",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "drawing_id",
+      "dry_run",
+      "exposures_unchanged",
+      "format",
+      "geometry_indices_invalidated",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "level_id",
+      "lost",
+      "number",
+      "painted_lost",
+      "plan",
+      "plan_digest",
+      "region",
+      "region_id",
+      "regions",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "scope",
+      "sharing",
+      "sources_merged",
+      "stroke_count",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "style_id",
+      "suffix",
+      "topology_digest",
+      "truncated",
+      "undo_available",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
   },
   "drawing.remove": {
     "handler": "removeDrawing",
@@ -1832,9 +2144,11 @@
     "handler": "importIntake",
     "read": [
       "alpha",
+      "bit_depth",
       "bytes",
       "color_metadata",
       "column_id",
+      "container",
       "conversion",
       "copied_files",
       "copy_name",
@@ -1845,13 +2159,17 @@
       "dpi_y",
       "drawing_id",
       "drawings",
+      "entries",
       "exposure",
       "format",
       "frame_rate",
+      "frame_selected",
+      "frames_in_source",
       "gap_rows",
       "handling",
       "height",
       "job",
+      "kind",
       "length",
       "level",
       "level_id",
@@ -1860,17 +2178,20 @@
       "on_gap",
       "operation_id",
       "outcome",
+      "palette_mapping",
       "pixel_format",
       "revision",
       "scene_frame_rate",
       "sha256",
       "source_directory",
+      "source_format",
       "source_name",
       "source_rate",
       "start_frame",
       "storage",
       "stored_as",
       "suffix",
+      "transparent_entries",
       "width"
     ]
   },
@@ -1901,24 +2222,33 @@
     "handler": "provenance",
     "read": [
       "alpha",
+      "bit_depth",
       "bytes",
       "color_metadata",
+      "container",
       "conversion",
       "counts",
       "decoder",
       "drawing_id",
+      "entries",
+      "frame_selected",
+      "frames_in_source",
       "height",
+      "kind",
       "method",
       "missing",
       "modified",
       "modified_ms",
       "name",
       "number",
+      "palette_mapping",
       "pixel_format",
       "sha256",
+      "source_format",
       "source_status",
       "stored_as",
       "suffix",
+      "transparent_entries",
       "unchanged",
       "unreachable",
       "width"
@@ -2077,6 +2407,29 @@
       "started_at_ms",
       "truncated_tail_bytes",
       "worker_instance_id"
+    ]
+  },
+  "level.canvas.resize": {
+    "handler": "resizeCanvas",
+    "read": [
+      "content_digest",
+      "cropped_pixels",
+      "cropped_pixels_total",
+      "drawing_id",
+      "drawings",
+      "drawings_total",
+      "height",
+      "hook_id",
+      "hooks",
+      "losses",
+      "moved",
+      "number",
+      "placement",
+      "savebox",
+      "suffix",
+      "width",
+      "x",
+      "y"
     ]
   },
   "level.create": {
@@ -2296,6 +2649,22 @@
     "handler": "cloneStyle",
     "read": []
   },
+  "palette.color_model.inspect": {
+    "handler": "inspect",
+    "read": []
+  },
+  "palette.color_model.remove": {
+    "handler": "removeModel",
+    "read": []
+  },
+  "palette.color_model.repick": {
+    "handler": "repick",
+    "read": []
+  },
+  "palette.color_model.set": {
+    "handler": "setModel",
+    "read": []
+  },
   "palette.create_style": {
     "handler": "createStyle",
     "read": []
@@ -2303,6 +2672,58 @@
   "palette.inspect": {
     "handler": "inspectPalette",
     "read": []
+  },
+  "palette.link.set": {
+    "handler": "setLinks",
+    "read": [
+      "previous_state",
+      "state",
+      "style_id"
+    ]
+  },
+  "palette.link.update": {
+    "handler": "updateLinks",
+    "read": [
+      "a",
+      "after",
+      "b",
+      "before",
+      "file_revision",
+      "g",
+      "palette_id",
+      "path",
+      "r",
+      "root",
+      "source_style_id",
+      "style_id"
+    ]
+  },
+  "palette.links": {
+    "handler": "paletteLinks",
+    "read": [
+      "a",
+      "b",
+      "color",
+      "differs",
+      "edited",
+      "file_revision",
+      "g",
+      "global_name",
+      "keyframe_count",
+      "link",
+      "name",
+      "original_name",
+      "palette_id",
+      "path",
+      "r",
+      "root",
+      "source",
+      "source_color",
+      "source_name",
+      "source_style_id",
+      "state",
+      "style_id"
+    ]
   },
   "palette.page.create": {
     "handler": "createPage",
@@ -2324,9 +2745,20 @@
     "handler": "inspectPages",
     "read": []
   },
+  "palette.reference_colors.apply": {
+    "handler": "applyReferenceColors",
+    "read": []
+  },
   "palette.rename_style": {
     "handler": "renameStyle",
     "read": []
+  },
+  "palette.studio.load": {
+    "handler": "loadStudioPalette",
+    "read": [
+      "source_style_id",
+      "style_id"
+    ]
   },
   "palette.style.move": {
     "handler": "moveStyle",
@@ -2358,8 +2790,31 @@
     "handler": "listScenes",
     "read": []
   },
+  "raster.area.clear": {
+    "handler": "clearRaster",
+    "read": []
+  },
+  "raster.area.copy": {
+    "handler": "copyRaster",
+    "read": [
+      "content_digest",
+      "drawing_id",
+      "height",
+      "level_id",
+      "number",
+      "savebox",
+      "suffix",
+      "width",
+      "x",
+      "y"
+    ]
+  },
   "raster.export_png": {
     "handler": "exportPng",
+    "read": []
+  },
+  "raster.fill": {
+    "handler": "fillRaster",
     "read": []
   },
   "raster.import_png": {
@@ -2467,12 +2922,15 @@
       "cells",
       "column_id",
       "columns",
+      "converted_to_solid",
+      "converted_total",
       "count",
       "decoded_pixels",
       "detail",
       "drawings",
       "effect",
       "fx_id",
+      "kept",
       "kind",
       "level_id",
       "levels",
@@ -2482,6 +2940,8 @@
       "package_bytes",
       "samples",
       "sheet_path",
+      "studio_links_dropped",
+      "styles",
       "value"
     ]
   },
@@ -2612,6 +3072,21 @@
     "handler": null,
     "read": []
   },
+  "shared.consumers": {
+    "handler": "consumers",
+    "read": [
+      "file_kind",
+      "item_id",
+      "kind",
+      "level_id",
+      "occurrences",
+      "palette_id",
+      "path",
+      "relationship",
+      "scope",
+      "style_ids"
+    ]
+  },
   "shared.roots": {
     "handler": "sharedRoots",
     "read": []
@@ -2632,9 +3107,35 @@
     "handler": "listPanels",
     "read": []
   },
+  "studio_palette.delete": {
+    "handler": "deletePalette",
+    "read": []
+  },
   "studio_palette.find": {
     "handler": "findPalette",
     "read": []
+  },
+  "studio_palette.folder.create": {
+    "handler": "createFolder",
+    "read": [
+      "action",
+      "created",
+      "destination",
+      "file_revision",
+      "path",
+      "previous_file_revision",
+      "root"
+    ]
+  },
+  "studio_palette.folder.delete": {
+    "handler": "deleteFolder",
+    "read": []
+  },
+  "studio_palette.import": {
+    "handler": "importPalette",
+    "read": [
+      "style_id"
+    ]
   },
   "studio_palette.inspect": {
     "handler": "inspectPalette",
@@ -2642,6 +3143,50 @@
   },
   "studio_palette.list": {
     "handler": "listPalettes",
+    "read": []
+  },
+  "studio_palette.move": {
+    "handler": "movePalette",
+    "read": []
+  },
+  "studio_palette.preview": {
+    "handler": "preview",
+    "read": [
+      "action",
+      "added",
+      "changed",
+      "consumers",
+      "current_revision",
+      "destination",
+      "file_revision",
+      "known_consumers_decision",
+      "operation",
+      "palette_id",
+      "path",
+      "planned_file_revision",
+      "recovery",
+      "removed",
+      "requires",
+      "root",
+      "style_changes",
+      "targets",
+      "type_changed",
+      "warnings",
+      "write_policy"
+    ]
+  },
+  "studio_palette.publish": {
+    "handler": "publishPalette",
+    "read": [
+      "style_id"
+    ]
+  },
+  "studio_palette.reference_colors.apply": {
+    "handler": "applyColors",
+    "read": []
+  },
+  "studio_palette.update": {
+    "handler": "updatePalette",
     "read": []
   },
   "text.fonts": {
@@ -2706,15 +3251,103 @@
   },
   "vector.fill": {
     "handler": "fillVector",
-    "read": []
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "kind",
+      "lost",
+      "painted_lost",
+      "previous_style_ids",
+      "region",
+      "region_id",
+      "region_ids",
+      "regions",
+      "regions_restyled",
+      "regions_total",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "stroke_indices",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "strokes_total",
+      "style_after",
+      "style_before",
+      "target",
+      "truncated",
+      "unrequested",
+      "x0",
+      "x1",
+      "y0",
+      "y1"
+    ]
+  },
+  "vector.gap_tolerance.set": {
+    "handler": "setGapTolerance",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "style_id",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
   },
   "vector.group.create": {
     "handler": "createVectorGroup",
-    "read": []
+    "read": [
+      "after_depth",
+      "before_depth",
+      "restored"
+    ]
   },
   "vector.group.remove": {
     "handler": "removeVectorGroup",
-    "read": []
+    "read": [
+      "after_depth",
+      "before_depth",
+      "restored"
+    ]
   },
   "vector.inspect": {
     "handler": "inspectVector",
@@ -2741,7 +3374,63 @@
   },
   "vector.order.move": {
     "handler": "moveVectorOrder",
-    "read": []
+    "read": [
+      "after_depth",
+      "before_depth",
+      "restored"
+    ]
+  },
+  "vector.regions": {
+    "handler": "regionsVector",
+    "read": [
+      "containing_innermost_first",
+      "on_boundary_stroke_indices",
+      "outcome",
+      "overlapping_groups",
+      "required_gap_tolerance_centi",
+      "target_region_id"
+    ]
+  },
+  "vector.role.set": {
+    "handler": "setVectorRole",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "group_first_index",
+      "index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "previous_index",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "style_id",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
   },
   "vector.select": {
     "handler": "selectVector",
@@ -2820,16 +3509,134 @@
       "y1"
     ]
   },
+  "vector.strokes.copy": {
+    "handler": "copyVectorStrokes",
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "count",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "first_index",
+      "from",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "style_id",
+      "to",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
+  },
   "vector.structure": {
     "handler": "inspectVectorStructure",
     "read": []
   },
   "vector.text.create": {
     "handler": "createText",
-    "read": []
+    "read": [
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "element",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
   },
   "vector.transform": {
     "handler": "transformVector",
-    "read": []
+    "read": [
+      "a11",
+      "a12",
+      "a13",
+      "a21",
+      "a22",
+      "a23",
+      "after",
+      "basis",
+      "bbox",
+      "before",
+      "change",
+      "covered_by_fill",
+      "created",
+      "depth",
+      "group_first_index",
+      "index_after",
+      "internal_point",
+      "kept",
+      "lost",
+      "painted_lost",
+      "region",
+      "region_id",
+      "regions_restyled",
+      "render_visibility",
+      "requested",
+      "restyled",
+      "roles",
+      "strokes_added",
+      "strokes_changed",
+      "strokes_removed",
+      "style_after",
+      "style_before",
+      "style_id",
+      "unrequested",
+      "x",
+      "x0",
+      "x1",
+      "y",
+      "y0",
+      "y1"
+    ]
   }
 }

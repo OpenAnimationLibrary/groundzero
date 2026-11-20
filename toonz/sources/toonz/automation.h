@@ -284,6 +284,13 @@ QJsonArray drawingOperations();
 // The tools of the vector toolset (w5-vector D-VW-1); executeDrawing runs
 // them.
 QJsonArray vectorToolsetOperations();
+// The vector drawing writes of the drawing and text catalogs, which the
+// dispatcher lists in the vector toolset, not core: core holds no drawing
+// writes, and a client that draws vectors loads the vector toolset.
+const QSet<QString>& vectorWriteTools();
+// The tools of the raster toolset (w5-styles-raster D-SR-1); executeDrawing
+// runs them.
+QJsonArray rasterToolsetOperations();
 QJsonArray renderOperations();
 QJsonArray persistenceOperations();
 QJsonValue executeScene(Context& context, const QString& method,
@@ -321,6 +328,7 @@ void runAutomationFxPreflightTests(Context& context);
 void runAutomationFxAdmissionTests();
 void runAutomationGroupTests(Context& context);
 void runAutomationMediaProcessTests(Context& context);
+void runAutomationRasterTests(Context& context);
 #endif
 
 // Worker dispatch and protocol I/O run on the QApplication thread.

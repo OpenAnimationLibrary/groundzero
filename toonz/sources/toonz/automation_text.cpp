@@ -1,6 +1,8 @@
 #include "automation_text.h"
 #include "automation_drawing.h"
 #include "automation_drawing_common.h"
+#include "automation_drawing_digest.h"
+#include "automation_vector_groups.h"
 #include "typetoolvector.h"
 
 #include "tpalette.h"
@@ -20,10 +22,16 @@
 #include <QRegularExpression>
 #include <QTextBlock>
 #include <QTextDocument>
+#include <QTextFrame>
 #include <QTextLayout>
+#include <QTextList>
+#include <QTextTable>
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <set>
+#include <utility>
 #include <vector>
 
 namespace GroundzeroAutomation {
@@ -215,6 +223,23 @@ QStringList sortedNames(QStringList names, int maximum) {
   return names;
 }
 
+QJsonObject capabilities() {
+  QJsonArray formats{"plain"};
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+  formats.append("markdown");
+#endif
+  return {{"formats", formats},
+          {"markdown_dialect", "github_no_html"},
+          {"orientations", QJsonArray{"horizontal", "vertical"}},
+          {"vertical_layout", "rotated_lines"},
+          {"targets", QJsonObject{{"vector", "outlines"},
+                                  {"toonz_raster", "not_offered"},
+                                  {"full_colour",
+                                   "separate_raster_composite_capability_not_"
+                                   "offered"}}},
+          {"type_tool_parity", false}};
+}
+
 QJsonObject fonts(const QJsonObject& params) {
   const auto prefix = params.value("family_prefix").toString();
   const int offset  = integerParam(params, "offset", 0, MaxNames, 0);
@@ -236,6 +261,7 @@ QJsonObject fonts(const QJsonObject& params) {
   }
   return boundedResult(
       {{"scope", "worker_host"},
+       {"capabilities", capabilities()},
        {"families", rows},
        {"next_offset",
         end == matching.size() ? QJsonValue() : QJsonValue(end)}});
@@ -309,17 +335,45 @@ bool hasOutline(const QGlyphRun& run) {
   return visible;
 }
 
+// How strictly a laid-out run must match the selected font: plain text uses
+// that face only; Markdown may use any face of its family (bold, italic).
+struct FacePolicy final {
+  bool anyStyle = false;
+};
+
+using Ranges = std::vector<std::pair<int, int>>;
+
+bool inRanges(const Ranges& ranges, int position) {
+  for (const auto& [first, length] : ranges)
+    if (position >= first && position < first + length) return true;
+  return false;
+}
+
+void requireFace(const QRawFont& font, const QRawFont& selected,
+                 const FacePolicy& policy, bool code) {
+  const bool sameFamily = font.familyName() == selected.familyName();
+  const bool same       = policy.anyStyle
+                              ? sameFamily
+                              : sameFamily &&
+                                    font.styleName() == selected.styleName() &&
+                                    fontHash(font) == fontHash(selected);
+  if (same) return;
+  QJsonObject details;
+  if (code) details.insert("reason", "code_font");
+  throw Error("font_fallback",
+              code ? "A code run uses a fixed-pitch font of another family; "
+                     "Markdown code is not offered."
+                   : "A visible text cluster uses a different font face.",
+              details);
+}
+
 void visibleCluster(const QTextLayout& layout, int first, int end,
-                    const QRawFont& selected) {
+                    const QRawFont& selected, const FacePolicy& policy,
+                    bool code) {
   const auto runs = layout.glyphRuns(first, end - first);
   bool outline    = false;
   for (const auto& run : runs) {
-    const auto font = run.rawFont();
-    require(font.familyName() == selected.familyName() &&
-                font.styleName() == selected.styleName() &&
-                fontHash(font) == fontHash(selected),
-            "font_fallback",
-            "A visible text cluster uses a different font face.");
+    requireFace(run.rawFont(), selected, policy, code);
     outline |= hasOutline(run);
   }
   require(outline, "unsupported_outline",
@@ -327,26 +381,101 @@ void visibleCluster(const QTextLayout& layout, int first, int end,
 }
 
 void inspectClusters(const QTextLayout& layout, const QString& text,
-                     const QRawFont& selected) {
+                     const QRawFont& selected, const FacePolicy& policy,
+                     const Ranges& fixedPitch) {
   int first = 0;
   for (int end = 1; end <= text.size(); ++end) {
     if (end != text.size() && !layout.isValidCursorPosition(end)) continue;
     if (!ignorableCluster(text.mid(first, end - first)))
-      visibleCluster(layout, first, end, selected);
+      visibleCluster(layout, first, end, selected, policy,
+                     inRanges(fixedPitch, first));
     first = end;
   }
 }
 
+bool codeBlock(const QTextBlock& block) {
+  if (block.charFormat().fontFixedPitch()) return true;
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+  return block.blockFormat().hasProperty(QTextFormat::BlockCodeFence);
+#else
+  return false;
+#endif
+}
+
+Ranges fixedPitchRanges(const QTextBlock& block) {
+  Ranges ranges;
+  if (codeBlock(block)) ranges.emplace_back(0, block.length());
+  for (auto it = block.begin(); !it.atEnd(); ++it) {
+    const auto fragment = it.fragment();
+    if (fragment.charFormat().fontFixedPitch())
+      ranges.emplace_back(fragment.position() - block.position(),
+                          fragment.length());
+  }
+  return ranges;
+}
+
+// Images are never loaded: an image in Markdown has no outline to place.
+void refuseImages(const QTextBlock& block) {
+  for (auto it = block.begin(); !it.atEnd(); ++it)
+    if (it.fragment().charFormat().isImageFormat())
+      throw Error("unsupported_outline",
+                  "Markdown images are not loaded and have no outline.",
+                  {{"reason", "markdown_image"}});
+}
+
+QJsonArray countedElements(const std::map<QString, int>& counts) {
+  QJsonArray result;
+  for (const auto& [name, count] : counts)
+    if (count > 0)
+      result.append(QJsonObject{{"element", name}, {"count", count}});
+  return result;
+}
+
+// What the Markdown became in the laid-out document.
+QJsonArray markdownElements(const QTextDocument& document) {
+  std::map<QString, int> counts;
+  std::set<const QTextList*> lists;
+  for (auto block = document.begin(); block.isValid(); block = block.next()) {
+    const auto format = block.blockFormat();
+    if (format.headingLevel() > 0) ++counts["heading"];
+    if (const auto* list = block.textList()) {
+      ++counts["list_item"];
+      lists.insert(list);
+    }
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+    if (format.hasProperty(QTextFormat::BlockQuoteLevel)) ++counts["quote"];
+#endif
+    for (auto it = block.begin(); !it.atEnd(); ++it) {
+      const auto fragment = it.fragment().charFormat();
+      if (fragment.fontWeight() >= QFont::Bold && format.headingLevel() == 0)
+        ++counts["strong"];
+      if (fragment.fontItalic()) ++counts["emphasis"];
+      if (fragment.fontStrikeOut()) ++counts["strikethrough"];
+      if (fragment.isAnchor()) ++counts["link"];
+    }
+  }
+  counts["list"] = int(lists.size());
+  for (const auto* frame : document.rootFrame()->childFrames())
+    if (qobject_cast<const QTextTable*>(frame)) ++counts["table"];
+  return countedElements(counts);
+}
+
 struct FontInspection final {
   QRawFont selected;
+  FacePolicy policy;
+  bool markdown = false;
   QJsonArray runs;
+  QJsonArray elements;
   int glyphs = 0;
 
-  explicit FontInspection(const TypeToolText::TypeToolFontSettings& settings)
+  FontInspection(const TypeToolText::TypeToolFontSettings& settings,
+                 bool markdownSource)
       : selected(QRawFont::fromFont(QFontDatabase().font(
-            settings.family, settings.style, settings.size.toInt()))) {
+            settings.family, settings.style, settings.size.toInt())))
+      , markdown(markdownSource) {
     require(selected.isValid(), "font_not_found",
             "Native selected font face is unavailable.");
+    policy.anyStyle = markdownSource;
   }
 
   void append(const QGlyphRun& run, int block) {
@@ -384,12 +513,15 @@ struct FontInspection final {
     int blockIndex = 0;
     for (auto block = document.begin(); block.isValid();
          block      = block.next(), ++blockIndex) {
+      if (markdown) refuseImages(block);
       const auto* layout = block.layout();
-      inspectClusters(*layout, block.text(), selected);
+      inspectClusters(*layout, block.text(), selected, policy,
+                      markdown ? fixedPitchRanges(block) : Ranges());
       for (int line = 0; line < layout->lineCount(); ++line)
         for (const auto& run : layout->lineAt(line).glyphRuns())
           append(run, blockIndex);
     }
+    if (markdown) elements = markdownElements(document);
   }
 };
 
@@ -478,7 +610,8 @@ void inspectRegions(const TVectorImageP& image) {
   }
 }
 
-TXshSimpleLevel* targetLevel(Document& document, const QJsonObject& params) {
+TXshSimpleLevel* targetLevel(Document& document, const QJsonObject& params,
+                             bool newDrawing) {
   auto* level =
       document.level(requiredString(params, "level_id"))->getSimpleLevel();
   require(level && level->getType() == PLI_XSHLEVEL, "unsupported_type",
@@ -488,7 +621,7 @@ TXshSimpleLevel* targetLevel(Document& document, const QJsonObject& params) {
           "Text level has no native palette.");
   require(!level->getPalette()->isLocked(), "locked",
           "Text level palette is locked.");
-  require(level->getFrameCount() < 4096, "resource_limit",
+  require(!newDrawing || level->getFrameCount() < 4096, "resource_limit",
           "Text level already has 4096 drawings.");
   validateDrawingProfile(level);
   return level;
@@ -520,67 +653,500 @@ int selectedStyle(TXshSimpleLevel* level, const QJsonObject& params) {
   return id;
 }
 
+// ---- Options of one call
+// ------------------------------------------------------
+
+// A drawing's strokes [first, first + count) that an earlier result owns, and
+// what the caller proved about them (D-DT-5).
+struct ReplaceRequest final {
+  bool present = false;
+  int first    = -1;
+  int count    = -1;
+  QString currentDigest;
+  QString generatedDigest;
+  QString policy;
+};
+
+struct TextOptions final {
+  TypeToolText::TypeToolTextEntry entry;
+  bool vertical = false;
+  bool append   = false;
+  ReplaceRequest replace;
+};
+
+QString optionString(const QJsonObject& params, const QString& key,
+                     const QString& fallback, const QStringList& allowed) {
+  if (!params.contains(key)) return fallback;
+  const QString value = params.value(key).toString();
+  require(allowed.contains(value), "invalid_params",
+          key + " is " + allowed.join(", ") + ".");
+  return value;
+}
+
+ReplaceRequest parseReplace(const QJsonObject& params, bool append) {
+  ReplaceRequest replace;
+  if (!params.contains("replace")) return replace;
+  const auto object       = params.value("replace").toObject();
+  replace.present         = true;
+  replace.currentDigest   = requiredString(object, "current_content_digest");
+  replace.generatedDigest = requiredString(object, "generated_content_digest");
+  replace.policy = optionString(object, "modification_policy", "",
+                                {"refuse_if_modified", "replace_modified"});
+  const bool whole =
+      object.value("first_index").isNull() && object.value("count").isNull();
+  const bool span = object.value("first_index").isDouble() &&
+                    object.value("count").isDouble();
+  require(append ? span : whole, "invalid_params",
+          append ? "Replacing an appended group names its first_index and "
+                   "count."
+                 : "Replacing a new drawing's content takes null first_index "
+                   "and count.");
+  if (span) {
+    replace.first = integerParam(object, "first_index", 0, 4095, 0);
+    replace.count = integerParam(object, "count", 1, 4096, 1);
+  }
+  return replace;
+}
+
+TextOptions parseOptions(const QJsonObject& params) {
+  TextOptions options;
+  options.entry = entryFor(params);
+  const QString format =
+      optionString(params, "format", "plain", {"plain", "markdown"});
+  const QString orientation = optionString(params, "orientation", "horizontal",
+                                           {"horizontal", "vertical"});
+  const QString placement   = optionString(params, "placement", "new_drawing",
+                                           {"new_drawing", "append_group"});
+  const bool markdown       = format == "markdown";
+  require(markdown || !params.contains("preserve_line_breaks"),
+          "invalid_params", "preserve_line_breaks goes with Markdown text.");
+#if QT_VERSION < QT_VERSION_CHECK(5, 14, 0)
+  require(!markdown, "unsupported_format",
+          "Markdown needs Qt 5.14 or later in this build.");
+#endif
+  if (markdown)
+    options.entry.format = TypeToolText::TypeToolTextFormat::Markdown;
+  options.entry.preserveSourceLineBreaks =
+      !params.contains("preserve_line_breaks") ||
+      params.value("preserve_line_breaks").toBool();
+  options.vertical = orientation == "vertical";
+  options.append   = placement == "append_group";
+  options.replace  = parseReplace(params, options.append);
+  return options;
+}
+
+// ---- The text as strokes
+// ------------------------------------------------------
+
+struct TextGeometry final {
+  TVectorImageP image;
+  // The outlines as the drawing sees them, for painting regions.
+  QList<QPainterPath> paths;
+  QJsonArray runs;
+  QJsonArray elements;
+  double scale = 1;
+};
+
+TextGeometry buildGeometry(const TextOptions& options, TXshSimpleLevel* level,
+                           int style, const TPointD& baseline) {
+  TextGeometry geometry;
+  FontInspection inspection(
+      options.entry.font,
+      options.entry.format == TypeToolText::TypeToolTextFormat::Markdown);
+  const auto layout = TypeToolText::buildOutlineLayout(
+      options.entry, options.vertical,
+      [&](const QTextDocument& value) { inspection.inspect(value); });
+  require(layout.supported, "unsupported_format",
+          "Markdown needs Qt 5.14 or later in this build.");
+  geometry.scale = Stage::inch / Stage::standardDpi;
+  inspectPaths(layout, geometry.scale, baseline);
+  geometry.image = TypeToolText::vectorizeOutlineLayout(
+      layout, geometry.scale, style, [](const TVectorImageP& value) {
+        inspectStrokes(value);
+        inspectRegions(value);
+      });
+  geometry.image->setPalette(level->getPalette());
+  geometry.image->transform(TTranslation(baseline));
+  inspectStrokes(geometry.image);
+  inspectRegions(geometry.image);
+  const QTransform toDrawing(geometry.scale, 0, 0, -geometry.scale, baseline.x,
+                             baseline.y);
+  for (const QPainterPath& path : layout.paths)
+    geometry.paths.append(toDrawing.map(path));
+  geometry.runs     = inspection.runs;
+  geometry.elements = inspection.elements;
+  return geometry;
+}
+
+// ---- Where the strokes go
+// -------------------------------------------------------
+
+// The drawing a call publishes, with what it owns and what it asked for.
+struct Candidate final {
+  TVectorImageP before;
+  TVectorImageP after;
+  // The strokes the generated text owns: [first, first + count), or -1 for the
+  // whole drawing.
+  int first = -1;
+  int count = 0;
+  VectorBase::PlanRequest request;
+  bool replacedModified = false;
+};
+
+std::set<int> idsOf(const TVectorImage& image, int first, int count) {
+  std::set<int> ids;
+  for (int index = first; index < first + count; ++index)
+    ids.insert(image.getStroke(index)->getId());
+  return ids;
+}
+
+QString ownedDigest(const TVectorImageP& image, int first, int count) {
+  if (first < 0) return drawingContentDigest(TImageP(image.getPointer()));
+  return vectorStrokesDigest(*image, first, count, 0);
+}
+
+// What the caller proved about the target; true when it differs from what
+// the earlier call generated and the caller said to replace it anyway.
+bool authorizeReplace(const ReplaceRequest& replace,
+                      const TVectorImageP& existing) {
+  if (replace.first >= 0) {
+    const auto structure = DrawingCommon::groupStructure(existing);
+    bool owned           = !structure.nested && structure.entered == 0;
+    bool found           = false;
+    for (const auto& group : structure.groups)
+      found |= group.first == replace.first && group.count == replace.count &&
+               group.depth == 1;
+    require(owned && found, "unsupported_target",
+            "replace names strokes that are not one flat group.");
+  }
+  const QString now = ownedDigest(existing, replace.first, replace.count);
+  if (now != replace.currentDigest)
+    throw Error("stale_target", "The text changed since it was read.",
+                {{"reason", "content_changed"}, {"content_digest", now}});
+  const bool modified = now != replace.generatedDigest;
+  if (modified && replace.policy == "refuse_if_modified")
+    throw Error(
+        "unsupported_target",
+        "The text was changed after it was generated; replace it "
+        "explicitly with replace_modified.",
+        {{"reason", "modified_since_generated"}, {"content_digest", now}});
+  return modified;
+}
+
+TStroke* copyOf(const TStroke& stroke) {
+  std::vector<TThickPoint> points;
+  for (int index = 0; index < stroke.getControlPointCount(); ++index)
+    points.push_back(stroke.getControlPoint(index));
+  auto* result = new TStroke(points);
+  result->setStyle(stroke.getStyle());
+  result->setSelfLoop(stroke.isSelfLoop());
+  return result;
+}
+
+// The editor's rule (vectorizeOutlineLayout): a region is painted when its
+// internal point lies inside an outline.
+void paintGlyphRegion(TRegion* region, const QList<QPainterPath>& paths,
+                      int style) {
+  TPointD point;
+  bool inside = false;
+  if (region->getInternalPoint(point))
+    for (const QPainterPath& path : paths)
+      inside |= path.contains(QPointF(point.x, point.y));
+  region->setStyle(inside ? style : 0);
+  for (UINT index = 0; index < region->getSubregionCount(); ++index)
+    paintGlyphRegion(region->getSubregion(index), paths, style);
+}
+
+void paintGroupRegions(TVectorImage& image, int first, int count,
+                       const QList<QPainterPath>& paths, int style) {
+  image.findRegions();
+  for (UINT index = 0; index < image.getRegionCount(); ++index) {
+    TRegion* region = image.getRegion(index);
+    const int owner = region->getEdgeCount() ? region->getEdge(0)->m_index : -1;
+    if (owner >= first && owner < first + count)
+      paintGlyphRegion(region, paths, style);
+  }
+}
+
+// The existing drawing with the text as one flat group on top, or in place of
+// the group it regenerates.
+Candidate appendCandidate(const TVectorImageP& existing,
+                          const TextGeometry& text, int style,
+                          const ReplaceRequest& replace) {
+  Candidate candidate;
+  candidate.before = existing;
+  TVectorImageP image(existing->cloneImage());
+  const auto structure = DrawingCommon::groupStructure(existing);
+  require(!structure.nested && structure.entered == 0, "unsupported_grouping",
+          "Text is appended to flat drawings only.");
+  if (replace.present) {
+    candidate.replacedModified = authorizeReplace(replace, existing);
+    candidate.request.touchedIds =
+        idsOf(*existing, replace.first, replace.count);
+    candidate.request.strokesRemoved = replace.count;
+    std::vector<int> removed;
+    for (int index = replace.first; index < replace.first + replace.count;
+         ++index)
+      removed.push_back(index);
+    image->removeStrokes(removed, true, true);
+  }
+  const int added = int(text.image->getStrokeCount());
+  const int start = int(image->getStrokeCount());
+  for (int index = 0; index < added; ++index) {
+    TStroke* stroke = copyOf(*text.image->getStroke(index));
+    candidate.request.touchedIds.insert(stroke->getId());
+    candidate.request.roleRequestedIds.insert(stroke->getId());
+    image->addStroke(stroke, false);
+  }
+  image->group(start, added);
+  candidate.first = start;
+  if (replace.present && replace.first < start) {
+    require(image->canMoveStrokes(start, added, replace.first),
+            "unsupported_grouping",
+            "The regenerated group cannot take the old group's place.");
+    image->moveStrokes(start, added, replace.first);
+    candidate.first = replace.first;
+  }
+  paintGroupRegions(*image, candidate.first, added, text.paths, style);
+  candidate.count                = added;
+  candidate.after                = image;
+  candidate.request.strokesAdded = added;
+  return candidate;
+}
+
+Candidate drawingCandidate(const TVectorImageP& existing,
+                           const TextGeometry& text,
+                           const ReplaceRequest& replace,
+                           TXshSimpleLevel* level) {
+  Candidate candidate;
+  candidate.after                = text.image;
+  candidate.request.strokesAdded = int(text.image->getStrokeCount());
+  candidate.request.touchedIds =
+      idsOf(*text.image, 0, candidate.request.strokesAdded);
+  candidate.request.roleRequestedIds = candidate.request.touchedIds;
+  if (replace.present) {
+    candidate.replacedModified = authorizeReplace(replace, existing);
+    const int removed          = int(existing->getStrokeCount());
+    const auto old             = idsOf(*existing, 0, removed);
+    candidate.request.touchedIds.insert(old.begin(), old.end());
+    candidate.request.strokesRemoved = removed;
+    candidate.before                 = existing;
+    return candidate;
+  }
+  candidate.before = new TVectorImage;
+  candidate.before->setPalette(level->getPalette());
+  return candidate;
+}
+
+// Replacing generated text regenerates its paint: the caller's digests are the
+// consent for the owned strokes' regions, so those two kinds are not asked
+// for again (AM-VT-4).
+void ownedReplacement(Plan& plan) {
+  QStringList kept;
+  for (const QString& kind : plan.unrequested)
+    if (kind != "painted_region_lost" && kind != "painted_region_restyled")
+      kept.append(kind);
+  if (kept.size() == plan.unrequested.size()) return;
+  plan.unrequested = kept;
+  plan.reported.insert("unrequested", QJsonArray::fromStringList(kept));
+  plan.digest = planDigest(plan.reported);
+}
+
+// ---- The result
+// ---------------------------------------------------------------
+
+QJsonObject boundsOf(const TVectorImage& image, int first, int count) {
+  TRectD box;
+  bool any = false;
+  for (int index = first; index < first + count; ++index) {
+    const TRectD one = image.getStroke(index)->getBBox();
+    box              = any ? box + one : one;
+    any              = true;
+  }
+  return {{"x0", box.x0}, {"y0", box.y0}, {"x1", box.x1}, {"y1", box.y1}};
+}
+
+QJsonValue groupIndexOf(const TVectorImageP& image, int first, int count) {
+  if (first < 0) return count == 1 ? QJsonValue() : QJsonValue(0);
+  const auto structure = DrawingCommon::groupStructure(image);
+  for (size_t index = 0; index < structure.groups.size(); ++index)
+    if (structure.groups[index].first == first) return int(index);
+  return QJsonValue();
+}
+
+struct Outcome final {
+  bool changed = false;
+  bool dryRun  = false;
+  TVectorImageP image;
+  VectorBase::VectorPlan plan;
+};
+
 QJsonObject resultFor(Document& document, const QJsonObject& params,
-                      const TVectorImageP& image, const QJsonArray& runs) {
-  const auto bounds = image->getBBox();
+                      const TextOptions& options, const TextGeometry& text,
+                      const Candidate& candidate, const Outcome& outcome) {
+  const TVectorImageP& image = outcome.image;
+  const int first            = candidate.first < 0 ? 0 : candidate.first;
+  const int count =
+      candidate.first < 0 ? int(image->getStrokeCount()) : candidate.count;
   QJsonArray indices;
-  for (UINT index = 0; index < image->getStrokeCount(); ++index)
-    indices.append(int(index));
-  return {{"changed", true},
-          {"document_id", document.id},
-          {"operation_id", params.value("operation_id")},
-          {"revision", QString::number(document.revision + 1)},
-          {"level_id", params.value("level_id")},
-          {"drawing_id", params.value("drawing_id")},
-          {"geometry_revision", QString::number(document.revision + 1)},
-          {"geometry_units", "native_vector"},
-          {"native_units_per_qt_pixel", Stage::inch / Stage::standardDpi},
-          {"baseline", params.value("baseline")},
-          {"bounds", QJsonObject{{"x0", bounds.x0},
-                                 {"y0", bounds.y0},
-                                 {"x1", bounds.x1},
-                                 {"y1", bounds.y1}}},
-          {"stroke_indices", indices},
-          {"group_index", indices.size() == 1 ? QJsonValue() : QJsonValue(0)},
-          {"style_id", params.value("style_id")},
-          {"source_recipe", QJsonObject{{"text", params.value("text")},
-                                        {"font", params.value("font")}}},
-          {"font_runs", runs},
-          {"editable_as", "native_vector_strokes"},
-          {"semantic_text_persisted", false},
-          {"undo_available", false}};
+  for (int index = first; index < first + count; ++index) indices.append(index);
+  const QString revision =
+      QString::number(document.revision + (outcome.changed ? 1 : 0));
+  const double scale = text.scale;
+  const QJsonValue ownedFirst =
+      candidate.first < 0 ? QJsonValue() : QJsonValue(candidate.first);
+  const QJsonValue ownedCount =
+      candidate.first < 0 ? QJsonValue() : QJsonValue(candidate.count);
+  QJsonObject result{
+      {"changed", outcome.changed},
+      {"dry_run", outcome.dryRun},
+      {"document_id", document.id},
+      {"operation_id", params.value("operation_id")},
+      {"revision", revision},
+      {"level_id", params.value("level_id")},
+      {"drawing_id", params.value("drawing_id")},
+      {"geometry_revision", revision},
+      {"geometry_units", "native_vector"},
+      {"native_units_per_qt_pixel", Stage::inch / Stage::standardDpi},
+      {"baseline", params.value("baseline")},
+      {"bounds", candidate.first < 0 ? boundsOf(*image, 0, count)
+                                     : boundsOf(*image, first, count)},
+      {"stroke_indices", indices},
+      {"group_index", groupIndexOf(image, candidate.first, count)},
+      {"style_id", params.value("style_id")},
+      {"source_recipe", QJsonObject{{"text", params.value("text")},
+                                    {"font", params.value("font")}}},
+      {"font_runs", text.runs},
+      {"editable_as", "native_vector_strokes"},
+      {"semantic_text_persisted", false},
+      {"undo_available", false},
+      {"format",
+       options.entry.format == TypeToolText::TypeToolTextFormat::Markdown
+           ? "markdown"
+           : "plain"},
+      {"orientation", options.vertical ? "vertical" : "horizontal"},
+      {"y_axis",
+       QJsonObject{
+           {"source", "qt_down"},
+           {"target", "drawing_up"},
+           {"matrix",
+            QJsonArray{scale, 0, 0, -scale,
+                       params.value("baseline").toObject().value("x"),
+                       params.value("baseline").toObject().value("y")}}}},
+      {"markdown_elements", text.elements},
+      {"owned",
+       QJsonObject{{"first_index", ownedFirst},
+                   {"count", ownedCount},
+                   {"content_digest",
+                    ownedDigest(image, candidate.first, candidate.count)}}},
+      {"replaced_modified_content", candidate.replacedModified},
+      {"content_digest", drawingContentDigest(TImageP(image.getPointer()))},
+      {"topology_digest", outcome.changed ? outcome.plan.topologyAfter
+                                          : outcome.plan.topologyBefore},
+      {"plan", outcome.plan.plan.reported},
+      {"plan_digest", outcome.plan.plan.digest}};
+  if (options.vertical) result.insert("vertical_layout", "rotated_lines");
+  return result;
 }
 
 QJsonObject createText(Context& context, const QJsonObject& params) {
   auto& document      = context.document(requiredString(params, "document_id"));
-  auto* level         = targetLevel(document, params);
-  const auto frame    = newFrame(level, params);
+  const auto options  = parseOptions(params);
+  const auto request =
+      consequenceRequest(params, VectorBase::vectorLossKinds());
+  const bool existing = options.append || options.replace.present;
+  auto* level         = targetLevel(document, params, !existing);
+  const auto frame =
+      existing ? DrawingCommon::frameId(params) : newFrame(level, params);
   const int style     = selectedStyle(level, params);
-  const auto entry    = entryFor(params);
   const auto baseline = baselineFor(params);
-  FontInspection inspection(entry.font);
-  const auto layout = TypeToolText::inspectOutlineLayout(
-      entry, [&](const QTextDocument& value) { inspection.inspect(value); });
-  const double scale = Stage::inch / Stage::standardDpi;
-  inspectPaths(layout, scale, baseline);
-  auto image = TypeToolText::vectorizeOutlineLayout(
-      layout, scale, style, [](const TVectorImageP& value) {
-        inspectStrokes(value);
-        inspectRegions(value);
-      });
-  image->setPalette(level->getPalette());
-  image->transform(TTranslation(baseline));
-  inspectStrokes(image);
-  inspectRegions(image);
-  requireAssetGrowth(*document.scene, automationImageBytes(image), 1);
-  const auto canonical =
-      VectorBase::canonicalVector(context, image, level->getPalette(), frame);
+  TVectorImageP current;
+  if (existing) {
+    current = DrawingCommon::vectorFor(level, frame);
+    require(!level->isFrameReadOnly(frame), "locked",
+            "The text drawing is read-only.");
+  }
+  const auto text = buildGeometry(options, level, style, baseline);
+  auto candidate =
+      options.append ? appendCandidate(current, text, style, options.replace)
+                     : drawingCandidate(current, text, options.replace, level);
+  requireAssetGrowth(*document.scene, automationImageBytes(candidate.after),
+                     existing ? 0 : 1);
+  const auto canonical = VectorBase::canonicalVector(
+      context, candidate.after, level->getPalette(), frame);
   inspectStrokes(canonical.image);
   inspectRegions(canonical.image);
+  Outcome outcome;
+  outcome.image = canonical.image;
+  outcome.plan  = VectorBase::vectorPlan(*candidate.before, *canonical.image,
+                                         candidate.request);
+  if (options.replace.present) ownedReplacement(outcome.plan.plan);
+  outcome.dryRun = request.dryRun;
+  outcome.changed =
+      !request.dryRun &&
+      (!existing ||
+       drawingContentDigest(TImageP(current.getPointer())) !=
+           drawingContentDigest(TImageP(canonical.image.getPointer())));
   const auto result = boundedResult(
-      resultFor(document, params, canonical.image, inspection.runs));
-  DrawingCommon::publish(context, level, frame, canonical);
+      resultFor(document, params, options, text, candidate, outcome));
+  if (request.dryRun) return result;
+  requireAcceptedPlan(outcome.plan.plan, request);
+  if (outcome.changed) DrawingCommon::publish(context, level, frame, canonical);
   return result;
+}
+
+}  // namespace
+
+namespace {
+
+QJsonObject digestSchema() {
+  return {{"type", "string"},
+          {"minLength", 71},
+          {"maxLength", 71},
+          {"pattern", "^sha256:[0-9a-f]{64}$"}};
+}
+
+QJsonObject nullable(const QJsonObject& schema) {
+  return {{"oneOf", QJsonArray{schema, QJsonObject{{"type", "null"}}}}};
+}
+
+QJsonObject enumOf(const QStringList& values) {
+  return {{"type", "string"}, {"enum", QJsonArray::fromStringList(values)}};
+}
+
+QJsonObject replaceSchema() {
+  const auto bounded = [](int minimum, int maximum) {
+    return QJsonObject{
+        {"type", "integer"}, {"minimum", minimum}, {"maximum", maximum}};
+  };
+  const QJsonObject properties{
+      {"first_index", nullable(bounded(0, 4095))},
+      {"count", nullable(bounded(1, 4096))},
+      {"current_content_digest", digestSchema()},
+      {"generated_content_digest", digestSchema()},
+      {"modification_policy",
+       enumOf({"refuse_if_modified", "replace_modified"})}};
+  return {{"type", "object"},
+          {"additionalProperties", false},
+          {"properties", properties},
+          {"required",
+           QJsonArray{"first_index", "count", "current_content_digest",
+                      "generated_content_digest", "modification_policy"}}};
+}
+
+// The options and the consequence protocol of vector.text.create (w5-vector
+// slice VT) on top of the plain-text schema above.
+QJsonObject createProperties(QJsonObject properties) {
+  properties.insert("format", enumOf({"plain", "markdown"}));
+  properties.insert("preserve_line_breaks", QJsonObject{{"type", "boolean"}});
+  properties.insert("orientation", enumOf({"horizontal", "vertical"}));
+  properties.insert("placement", enumOf({"new_drawing", "append_group"}));
+  properties.insert("replace", replaceSchema());
+  const auto consequences =
+      consequenceInputProperties(VectorBase::vectorLossKinds());
+  for (auto it = consequences.begin(); it != consequences.end(); ++it)
+    properties.insert(it.key(), it.value());
+  return properties;
 }
 
 }  // namespace
@@ -588,14 +1154,25 @@ QJsonObject createText(Context& context, const QJsonObject& params) {
 QJsonArray textOperations() {
   const auto schemas = QJsonDocument::fromJson(TextSchemas).array();
   const QStringList descriptions{
-      "List bounded installed native font families/styles on this worker host.",
-      "Create a new editable vector drawing from native plain-text outlines; "
-      "reject fallback, missing glyphs and unclassifiable regions before "
-      "publication."};
+      "List bounded installed native font families/styles on this worker host, "
+      "with what text creation offers (formats, orientations, targets).",
+      "Create editable vector outlines from native text. Uses the "
+      "application's own layout: plain text, or GitHub-flavoured Markdown in "
+      "the faces of "
+      "the selected family (code and images are refused by name), horizontal "
+      "or vertical (rotated lines). placement new_drawing makes a drawing; "
+      "append_group adds one flat group on top of an existing drawing. "
+      "replace regenerates an owned result after the caller proves its "
+      "digest. Every call returns its plan; dry_run returns it and changes "
+      "nothing. Fallback fonts, missing glyphs and unclassifiable regions are "
+      "refused before publication."};
   QJsonArray result;
   for (int index = 0; index < schemas.size(); ++index) {
     const auto definition = schemas[index].toObject();
-    const auto schema     = definition.value("inputSchema").toObject();
+    auto schema           = definition.value("inputSchema").toObject();
+    if (definition.value("name").toString() == "vector.text.create")
+      schema.insert("properties",
+                    createProperties(schema.value("properties").toObject()));
     auto descriptor =
         operation(definition.value("name").toString(), descriptions[index],
                   schema.value("properties").toObject(),

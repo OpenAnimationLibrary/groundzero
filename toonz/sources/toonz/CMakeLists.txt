@@ -224,10 +224,17 @@ set(HEADERS
     automation_drawing_common.h
     automation_drawing_digest.h
     automation_drawing_inspection.h
+    automation_meta.h
+    automation_meta_model.h
     automation_vector_groups.h
+    automation_vector_roles.h
     automation_vector_opacity.h
+    automation_brush.h
+    automation_brush_engine.h
+    automation_brush_common.h
     automation_vector_regions.h
     automation_vector_geometry.h
+    automation_vector_fill.h
     automation_dispatch.h
     automation_effects.h
     automation_grants.h
@@ -245,6 +252,9 @@ set(HEADERS
     automation_macro.h
     automation_text.h
     automation_shared.h
+    automation_palette_links.h
+    automation_studio_write.h
+    automation_color_model.h
     automation_shared_parse.h
     automation_media_decode.h
     automation_projects.h
@@ -361,12 +371,22 @@ set(SOURCES
     automation_drawing_common.cpp
     automation_drawing_digest.cpp
     automation_drawing_inspection.cpp
+    automation_meta.cpp
+    automation_meta_model.cpp
     automation_drawing_renumber.cpp
     automation_palette.cpp
     automation_raster.cpp
+    automation_brush.cpp
+    automation_brush_vector.cpp
+    automation_brush_common.cpp
+    automation_brush_erase.cpp
+    automation_brush_raster.cpp
+    automation_brush_assistance.cpp
+    automation_brush_range.cpp
     automation_vector_edit.cpp
     automation_vector_fill.cpp
     automation_vector_groups.cpp
+    automation_vector_roles.cpp
     automation_vector_opacity.cpp
     automation_vector_regions.cpp
     automation_vector_geometry.cpp
@@ -418,6 +438,10 @@ set(SOURCES
     automation_media_decode.cpp
     automation_projects.cpp
     automation_studio_palette.cpp
+    automation_palette_links.cpp
+    automation_studio_write.cpp
+    automation_studio_lifecycle.cpp
+    automation_color_model.cpp
     automation_library.cpp
     automation_scene_source.cpp
     automation_scene_access.cpp
@@ -1449,6 +1473,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_fx_preflight_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_fx_admission_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_group_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_nested_group_probe_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_production_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_check_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_sheet_record_test.cpp)
@@ -1459,6 +1484,8 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_audio_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_rig_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_shared_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_palette_links_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_studio_write_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_files_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_host_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_import_test.cpp)
@@ -1472,9 +1499,13 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_svg_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_vector_regions_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_vector_geometry_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_vector_fill_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_raster_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_assistance_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_meta_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_macro_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_text_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_brush_test.cpp)
     target_sources(OpenToonz PRIVATE
         tests/automation_animation_test.cpp tests/automation_animation_test.h
         tests/automation_animation_targets_test.cpp)

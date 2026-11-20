@@ -5,6 +5,7 @@
 #include "traster.h"
 
 class TFrameId;
+class TMetaObject;
 class TPalette;
 class TVectorImage;
 class TXshSimpleLevel;
@@ -25,14 +26,17 @@ struct CanonicalDrawing final {
 /// encoding it came from (w5-vector D-VW-4). The decoded drawing gets
 /// `palette`, as the reopen restores it; nothing of the candidate is changed.
 ///
-/// Only vector drawings need it: the PNG and TLV writers store every pixel
-/// of a raster drawing exactly (AM-VW-1-7), so raster drawings are published
-/// as they are.
+/// Vector and META drawings need it: the PNG and TLV writers store every
+/// pixel of a raster drawing exactly (AM-VW-1-7), so raster drawings are
+/// published as they are. A META drawing (.tzm) keeps numbers with 12
+/// significant digits, so it is a fixed point after one trip; it has no
+/// palette, and `palette` is then null (only a vector drawing requires one).
 ///
 /// Throws:
 ///   Error: native_error with details.reason canonical_round_trip when the
-///   native writer or reader fails or no fixed point is reached within the
-///   bounded number of round trips; unsupported_type for another image.
+///   native writer or reader fails, a vector drawing comes without a palette,
+///   or no fixed point is reached within the bounded number of round trips;
+///   unsupported_type for another image.
 CanonicalDrawing canonicalDrawing(const Context& context,
                                   const TImageP& candidate, TPalette* palette,
                                   const TFrameId& frame);
@@ -61,11 +65,19 @@ void limitColoursToAlpha(const TRaster32P& raster);
 ///   its level's setting (PNG keeps only whole pixels per metre), compared
 ///   at reopen with the level settings (AM-VW-1-8).
 ///
-/// A later form (META) adds its own format to the same record.
+/// - META: format "meta" and the objects in their list order, each as
+///   metaObjectRecord gives it.
 ///
 /// Throws:
 ///   Error: unsupported_type for any other image.
 QString drawingContentDigest(const TImageP& image);
+
+/// The canonical record of one META object (w5-styles-raster D-SR-22):
+/// {type, data}, where data is the object's TVariant with map keys sorted,
+/// numbers as "n:" and 17 significant digits, strings as "s:" and the text,
+/// booleans, nulls and lists in order. It does not depend on the interning
+/// order that orders a .tzm file's keys.
+QJsonObject metaObjectRecord(const TMetaObject& object);
 
 /// The digest of the strokes [first, first + count) of a vector drawing in
 /// the same canonical form, without regions or gap tolerance. Group paths

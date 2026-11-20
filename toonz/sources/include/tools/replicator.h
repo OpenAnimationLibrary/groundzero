@@ -64,6 +64,14 @@ public:
     bool markEnabled,
     bool drawPoints,
     TImage *skipImage );
+
+  //! The same search in drawings given by the caller, in place of the
+  //! visible columns of the scene a tool works in. Draws nothing.
+  static int scanReplicators(
+    const TAssistantSourceList &sources,
+    PointList *inOutPoints,
+    TInputModifier::List *outModifiers,
+    bool enabledOnly );
   
 protected:
   TIntProperty* createCountProperty(const TStringId &id, int def = 1, int min = 1, int max = 0);

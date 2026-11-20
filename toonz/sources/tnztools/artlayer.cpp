@@ -112,8 +112,10 @@ ArtLayer::ShowMode ArtLayer::display() {
 
 //-----------------------------------------------------------------------------
 
-ArtLayer::Filter::Filter(const TVectorImage &image)
-    : m_image(&image), m_target(target()) {
+ArtLayer::Filter::Filter(const TVectorImage& image) : Filter(image, target()) {}
+
+ArtLayer::Filter::Filter(const TVectorImage& image, Target target)
+    : m_image(&image), m_target(target) {
   // Only these targets depend on the place of the strokes in the stack
   if (m_target == TARGET_UNDERLAY || m_target == TARGET_OVERLAY) {
     m_range  = colourRange(image);
