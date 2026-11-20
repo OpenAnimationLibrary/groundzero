@@ -661,6 +661,75 @@
     }
    ]
   },
+  "pal_usage": {
+   "extends": "vec",
+   "steps": [
+    {
+     "tool": "palette.create_style",
+     "args": {
+      "level_id": "$vlevel",
+      "name": "Red",
+      "color": {
+       "r": 200,
+       "g": 30,
+       "b": 30,
+       "a": 255
+      }
+     },
+     "save": {
+      "style": "style_id"
+     }
+    },
+    {
+     "tool": "palette.create_style",
+     "args": {
+      "level_id": "$vlevel",
+      "name": "Blue",
+      "color": {
+       "r": 30,
+       "g": 30,
+       "b": 200,
+       "a": 255
+      }
+     },
+     "save": {
+      "style2": "style_id"
+     }
+    },
+    {
+     "tool": "vector.fill",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "x": 0,
+      "y": 0,
+      "style_id": "$style",
+      "coordinate_space": "drawing_native",
+      "sharing": "all_exposures"
+     }
+    },
+    {
+     "tool": "drawing.analysis.submit",
+     "args": {
+      "level_id": "$vlevel",
+      "check": "style_usage"
+     },
+     "save": {
+      "job": "job_id"
+     }
+    },
+    {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "until_terminal": true
+    }
+   ]
+  },
   "pal_pages": {
    "extends": "pal_style",
    "steps": [
@@ -6366,6 +6435,106 @@
     }
    ],
    "no_noop": "A repeat names the style's own class, which is refused (use palette.style.set_params); a dry run changes nothing and keeps the revision."
+  },
+  "palette.style.remap": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_usage",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "the styles of strokes and regions of a level",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "style_ids": [
+      "$style"
+     ],
+     "to_style_id": "$style2",
+     "remove_sources": false,
+     "usage_job_id": "$job",
+     "dry_run": false
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_ids": [
+       1
+      ],
+      "to_style_id": "$style2",
+      "remove_sources": false,
+      "usage_job_id": "$job",
+      "dry_run": false
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "A repeat quotes a usage job of an older revision and is refused as stale_analysis; a remap that moves nothing keeps the revision."
+  },
+  "palette.texture_style.create": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vec_empty",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "a texture style and the document's copy of its PNG",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "name": "Texture",
+     "page_index": 0,
+     "path": "${fixture}",
+     "color": {
+      "r": 255,
+      "g": 255,
+      "b": 255,
+      "a": 255
+     },
+     "params": []
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "name": "Texture",
+      "page_index": 0,
+      "path": "${inputs}/missing.png",
+      "color": {
+       "r": 255,
+       "g": 255,
+       "b": 255,
+       "a": 255
+      },
+      "params": []
+     },
+     "code": "io_error"
+    }
+   ],
+   "no_noop": "A repeat appends a second style: a texture style is a new style each time, so a repeat has no no-op meaning."
   },
   "project.create": {
    "group": "lifecycle",

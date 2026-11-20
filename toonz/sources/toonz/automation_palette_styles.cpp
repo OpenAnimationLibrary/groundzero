@@ -432,6 +432,21 @@ QJsonObject replaceType(Context& context, Document& document,
 
 }  // namespace
 
+void editStyle(TColorStyle& style, const QJsonArray& params,
+               const QJsonArray& colors, const QString& what) {
+  applyEdits(style, params, colors, what);
+}
+
+std::unique_ptr<TColorStyle> canonicalCopy(const Context& context,
+                                           const TColorStyle& style,
+                                           bool vectorPalette) {
+  return canonical(context, style, vectorPalette);
+}
+
+QJsonObject describeStyle(TPalette* palette, int id, bool changed) {
+  return styleResult(palette, id, changed);
+}
+
 QJsonObject createProcedural(Context& context, Document& document,
                              const QJsonObject& params, const QString& name,
                              const TPixel32& main) {
@@ -485,13 +500,42 @@ void editCatalog(QJsonArray& tools) {
   tools.append(operation(
       "palette.style.replace_type",
       "Replace the class of one style, keeping its id, name, page and main "
-      "color; this is not a recolor. A style with animation keys loses them: "
-      "the plan lists them as discarded_keys, which the call must accept. "
-      "dry_run returns the plan and changes nothing; a commit quotes "
-      "plan_digest and lists each kind of the plan in accept_losses",
+      "color. This is not a recolor: a style with animation keys loses them, "
+      "the plan lists them as discarded_keys, and dry_run returns the plan "
+      "and changes nothing; a commit quotes plan_digest and lists each kind "
+      "of the plan in accept_losses",
       replace,
       {"document_id", "level_id", "style_id", "kind", "params", "colors",
        "dry_run"},
+      true));
+  tools.append(operation(
+      "palette.style.remap",
+      "Move every use of the source styles to one target style, then "
+      "optionally remove the sources. Deleting an unused style and merging "
+      "two are the same call; it needs a complete style_usage "
+      "drawing.analysis.submit job of this revision, and a dry_run plan "
+      "quoted when a source is removed",
+      remapInputProperties(),
+      {"document_id", "level_id", "style_ids", "to_style_id", "remove_sources",
+       "usage_job_id", "dry_run"},
+      true));
+  auto texture = target(false);
+  texture.insert("name", boundedNameSchema(128));
+  texture.insert("page_index", range(0, kMaxPages - 1));
+  texture.insert("path", QJsonObject{{"type", "string"},
+                                     {"minLength", 1},
+                                     {"maxLength", 4096}});
+  texture.insert("color", rgbaSchema());
+  texture.insert("params", boundedArray(paramEntrySchema(), 0, 10));
+  tools.append(operation(
+      "palette.texture_style.create",
+      "Copy a PNG from an input root into the document and append a texture "
+      "style that refers to the copy, pinned by its SHA-256. At most 8 bits "
+      "per channel; color is the pattern color and params set the texture's "
+      "own parameters, never the file (index 7). Library textures and other "
+      "image formats are refused, not converted",
+      texture,
+      {"document_id", "level_id", "name", "page_index", "path", "color"},
       true));
   auto properties = target(false);
   properties.insert("style_id", range(1, kMaxStyles - 1));
@@ -514,10 +558,10 @@ void editCatalog(QJsonArray& tools) {
   properties.insert("colors", colorsSchema());
   tools.append(operation(
       "palette.style.set_params",
-      "Set typed parameters and color parameters of one procedural style, "
-      "statically or at an existing key, all or nothing: an entry with the "
-      "wrong type, name, index or range refuses the whole call and nothing "
-      "is clamped. Solid styles stay with palette.update_style",
+      "Set typed parameters and colors of one procedural style, all or "
+      "nothing. Statically or at an existing key: an entry with the wrong "
+      "type, name, index or range refuses the whole call and nothing is "
+      "clamped. Solid styles stay with palette.update_style",
       properties,
       {"document_id", "level_id", "style_id", "target", "params", "colors"},
       true));
@@ -528,11 +572,14 @@ QJsonValue executeEdit(Context& context, const QString& method,
   using Handler = QJsonObject (*)(Context&, Document&, const QJsonObject&);
   static const std::map<QString, Handler> handlers{
       {"palette.style.set_params", setParams},
-      {"palette.style.replace_type", replaceType}};
+      {"palette.style.replace_type", replaceType},
+      {"palette.texture_style.create", createTextureStyle},
+      {"palette.style.remap", remapStyles}};
   const auto found = handlers.find(method);
   if (found == handlers.end())
     throw Error("method_not_found", "Unknown style operation: " + method);
   auto& document = context.document(requiredString(params, "document_id"));
+  const SceneScope scope(document.scene.get());
   return found->second(context, document, params);
 }
 

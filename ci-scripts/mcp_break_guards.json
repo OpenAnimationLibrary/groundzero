@@ -3078,5 +3078,38 @@
     ]
    }
   ]
+ },
+ {
+  "id": "style-remap-needs-usage-of-this-revision",
+  "file": "toonz/sources/toonz/automation_palette_remap.cpp",
+  "find": "  if (record.value(\"source_revision\").toString() != document.revisionText())\n    stale(\"revision\", \"The document changed after the usage job ran\", job);\n",
+  "replace": "",
+  "why": "A remap quotes a usage job of the document's current revision (D-SR-8).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "stale_usage_refused",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "texture-file-hash-checked-at-reopen",
+  "file": "toonz/sources/toonz/automation_palette_textures.cpp",
+  "find": "    if (bytes.isEmpty() || QString::fromLatin1(sha256(bytes)) != hash)\n      throw Error(\"invalid_package\",",
+  "replace": "    if (bytes.isEmpty())\n      throw Error(\"invalid_package\",",
+  "why": "A reopened package refuses a texture file that differs from the hash in its name.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

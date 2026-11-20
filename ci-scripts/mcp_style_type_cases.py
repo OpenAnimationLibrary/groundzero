@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_native_oracle import decode_file, find_tcomposer, render_with_tcomposer
-from mcp_png import decode_png
+from mcp_png import decode_png, write_fixture
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -409,8 +411,10 @@ def _grid(test: NativeAcceptance, records: list[dict[str, Any]]) -> tuple[str, s
     return document, level
 
 
-def _worker_pixels(test: NativeAcceptance, document: str) -> list[tuple[int, int, int, int]]:
-    job = test.mutate("render.preview", document, frame=0, width=640, height=400)
+def _worker_pixels(
+    test: NativeAcceptance, document: str, width: int = 640, height: int = 400
+) -> list[tuple[int, int, int, int]]:
+    job = test.mutate("render.preview", document, frame=0, width=width, height=height)
     test.assertEqual(test.wait_job(job["job_id"])["status"], "completed")
     artifact = test.success("job.result", {"job_id": job["job_id"]})["artifacts"][0]
     image = test.success("artifact.read", {"artifact_id": artifact["artifact_id"]})["image"]
@@ -451,3 +455,165 @@ def procedural_styles_render_like_tcomposer(test: NativeAcceptance) -> None:
         test.assertEqual(ours, theirs, record["kind"])
         test.assertTrue(any(pixel[3] for pixel in ours), f"{record['kind']} drew nothing")
     shutil.rmtree(project, ignore_errors=True)
+
+
+def _textured_square(test: NativeAcceptance, name: str, texture: Path) -> tuple[str, str, int]:
+    """A 128 pixel scene whose one square shows a texture style made from the file."""
+    document = test.mutate(
+        "scene.create",
+        None,
+        name=name,
+        width_px=128,
+        height_px=128,
+        width_in=128 / 120,
+        height_in=128 / 120,
+        frame_rate=24,
+    )["document_id"]
+    level = _vector_level(test, document)
+    style = test.mutate(
+        "palette.texture_style.create",
+        document,
+        level_id=level,
+        name="Texture",
+        page_index=0,
+        path=str(texture),
+        color={"r": 255, "g": 255, "b": 255, "a": 255},
+        params=[],
+    )
+    target = {"level_id": level, "drawing_id": DRAWING, "sharing": "all_exposures"}
+    space = {"coordinate_space": "drawing_native"}
+    corners = [(-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)]
+    outline = [{"x": 20 * a, "y": 20 * b, "thickness": 0.6} for a, b in corners]
+    test.mutate(
+        "vector.edit",
+        document,
+        **target,
+        **space,
+        edits=[{"action": "add", "style_id": 1, "closed": True, "points": outline}],
+    )
+    test.mutate("vector.fill", document, **target, **space, x=0, y=0, style_id=style["style_id"])
+    column = test.mutate("column.create", document, name="Square")["column_id"]
+    test.mutate(
+        "column.expose",
+        document,
+        level_id=level,
+        drawing_id=DRAWING,
+        column_id=column,
+        start_frame=0,
+        length=1,
+    )
+    return document, level, style["style_id"]
+
+
+def _texture_refusals(test: NativeAcceptance, document: str, level: str, good: Path) -> None:
+    for suffix in ("bmp", "jpg", "tif", "gif"):
+        path = test.inputs / f"refused.{suffix}"
+        path.write_bytes(b"BM not converted")
+        request = {"level_id": level, "name": "T", "page_index": 0, "color": RED, "params": []}
+        error = test.handler_failure(
+            "palette.texture_style.create",
+            test.write_params(document, request | {"path": str(path)}),
+            "unsupported_format",
+        )
+        test.assertEqual(error["details"]["format"], suffix)
+    deep = test.inputs / "deep.png"
+    write_fixture(deep, depth=16)
+    request = {"level_id": level, "name": "T", "page_index": 0, "color": RED, "path": str(deep)}
+    error = test.handler_failure(
+        "palette.texture_style.create",
+        test.write_params(document, request | {"params": []}),
+        "unsupported_precision",
+    )
+    test.assertEqual(error["details"]["bit_depth"], 16)
+    reserved = {"index": 7, "native_name": "Load From File", "value": "x.png"}
+    error = test.handler_failure(
+        "palette.texture_style.create",
+        test.write_params(document, request | {"path": str(good), "params": [reserved]}),
+        "invalid_params",
+    )
+    test.assertEqual(error["details"]["reason"], "file_param_reserved")
+    outside = request | {"path": str(test.directory / "elsewhere.png"), "params": []}
+    test.handler_failure(
+        "palette.texture_style.create", test.write_params(document, outside), "path_denied"
+    )
+
+
+@acceptance_case
+def texture_document_owned(test: NativeAcceptance) -> None:
+    """A texture is a PNG the document owns, pinned by hash, packaged and reopened (P-ST-5)."""
+    first, second = test.inputs / "first.png", test.inputs / "second.png"
+    write_fixture(first)
+    write_fixture(second, size=48)
+    document, level, style = _textured_square(test, "Texture A", first)
+    info = _inspect_all(test, document, level)[style]
+    digest = hashlib.sha256(first.read_bytes()).hexdigest()
+    test.assertEqual(
+        info["texture"], {"file_sha256": f"sha256:{digest}", "width": 32, "height": 32}
+    )
+    coded = f"$scenefolder/assets/textures/{digest}.png"
+    test.assertEqual(info["params"][7]["value"], coded)
+    test.assertEqual(info["kind"], "texture")
+    _texture_refusals(test, document, level, first)
+    scratch = test.create("Raster palette")
+    shapes = test.mutate("level.create", scratch, name="Paint", format="toonzRaster")["level_id"]
+    request = {"level_id": shapes, "name": "T", "page_index": 0, "color": RED, "params": []}
+    error = test.handler_failure(
+        "palette.texture_style.create",
+        test.write_params(scratch, request | {"path": str(first)}),
+        "unsupported_style",
+    )
+    test.assertEqual(error["details"]["reason"], "palette_kind")
+    before = _worker_pixels(test, document, 128, 128)
+    test.assertGreater(len({pixel for pixel in before if pixel[3]}), 20, "no texture was drawn")
+    other, _other_level, _style = _textured_square(test, "Texture B", second)
+    elsewhere = _worker_pixels(test, other, 128, 128)
+    test.assertNotEqual(before, elsewhere)
+    test.assertEqual(_worker_pixels(test, document, 128, 128), before)
+    saved = test.mutate("scene.save_copy", document, directory=str(test.workspace / "texture"))
+    package = Path(saved["package_directory"])
+    manifest = json.loads((package / "manifest.json").read_text(encoding="utf-8"))
+    files = {entry["path"]: entry["sha256"] for entry in manifest["files"]}
+    texture_file = f"assets/textures/{digest}.png"
+    test.assertEqual(files[texture_file], digest)
+    test.assertEqual((package / texture_file).read_bytes(), first.read_bytes())
+    opened = test.mutate("scene.open", None, path=str(package))
+    summary = test.success("scene.summary", {"document_id": opened["document_id"]})
+    reopened_level = summary["levels"][0]["level_id"]
+    reopened = _inspect_all(test, opened["document_id"], reopened_level)[style]
+    test.assertEqual(reopened["texture"], info["texture"])
+    test.assertEqual(_worker_pixels(test, opened["document_id"], 128, 128), before)
+    (package / texture_file).write_bytes(b"changed")
+    test.failure("scene.open", test.write_params(None, {"path": str(package)}))
+
+
+@acceptance_case(worker_only="the batch renderer reads the package the worker saved on disk")
+def texture_styles_render_like_tcomposer(test: NativeAcceptance) -> None:
+    """A texture style renders identically in the worker and in tcomposer."""
+    tcomposer = find_tcomposer(test.native_executable.parent)
+    if tcomposer is None:
+        test.skipTest("no tcomposer next to the application: build the tcomposer target")
+        return
+    from mcp_corpus_build import to_project
+
+    texture = test.inputs / "tcomposer.png"
+    write_fixture(texture)
+    document, _level, _style = _textured_square(test, "Texture C", texture)
+    pixels = _worker_pixels(test, document, 128, 128)
+    saved = test.mutate("scene.save_copy", document, directory=str(test.workspace / "texture"))
+    package = Path(saved["package_directory"])
+    project = test.directory / "batch"
+    to_project(package, project, "texture")
+    shutil.copytree(
+        package / "assets" / "textures", project / "texture" / "scenes" / "assets" / "textures"
+    )
+    frames = test.directory / "frames"
+    frames.mkdir()
+    rendered = render_with_tcomposer(
+        tcomposer,
+        project / "texture" / "scenes" / "shot.tnz",
+        frames,
+        range(0, 1),
+        stuff=test.directory / "stuff",
+    )
+    _width, _height, batch = decode_file(rendered[0])
+    test.assertEqual(pixels, batch)

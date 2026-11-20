@@ -131,7 +131,7 @@ const std::vector<Kind>& kinds() {
        kProceduralWriters},
       {201, "flow_line", "stroke_procedural", Vector, "none", nullptr,
        kProceduralWriters},
-      {4, "texture", "texture", Vector | Raster, "document_file", nullptr,
+      {4, "texture", "texture", Vector, "document_file", nullptr,
        kTextureWriters},
       {2000, "raster_pattern", "pattern", Vector, "library_resource",
        "library_resource", kNoWriters},
@@ -464,7 +464,7 @@ QJsonObject styleTypes(const QJsonObject& params) {
 
 }  // namespace
 
-QJsonObject inspectFields(TPalette* palette, int id) {
+QJsonObject inspectFields(TPalette* palette, int id, ToonzScene* scene) {
   const TColorStyle& style = *palette->getStyle(id);
   const Kind* row          = findKind(style.getTagId());
   const bool paged         = palette->getStylePage(id) != nullptr;
@@ -477,7 +477,7 @@ QJsonObject inspectFields(TPalette* palette, int id) {
           {"colors", colorsOf(style)},
           {"paged", paged},
           {"removed", !paged},
-          {"texture", QJsonValue()}};
+          {"texture", textureInfo(scene, style)}};
 }
 
 
@@ -519,7 +519,12 @@ QString admissionProblem(const TColorStyle* style, bool vectorPalette) {
   const Kind* row = findKind(style->getTagId());
   if (!row) return "not_in_profile";
   if (row->refusal) return row->refusal;
-  if (QString(row->category) == "texture") return "texture_not_document_owned";
+  if (QString(row->category) == "texture" &&
+      textureHash(QString::fromStdWString(
+          style->getParamValue(TColorStyle::TFilePath_tag(), 7)
+              .getWideString()))
+          .isEmpty())
+    return "texture_not_document_owned";
   if (!(row->palettes & (vectorPalette ? Vector : Raster)))
     return "palette_kind";
   if (!style->getGlobalName().empty() || !style->getOriginalName().empty())
@@ -535,6 +540,9 @@ QJsonObject styleRecord(const TColorStyle& style) {
   const TPixel32 color = style.getMainColor();
   QJsonObject record{{"name", QString::fromStdWString(style.getName())},
                      {"color", QJsonArray{color.r, color.g, color.b, color.m}}};
+  // A texture's main color is the average of its decoded file, not a value of
+  // the style; its pattern color is among the colors below.
+  if (style.getTagId() == 4) record.remove("color");
   if (style.getTagId() == 3) return record;
   QJsonArray values;
   for (const auto& param : paramsOf(style)) values.append(param.toObject().value("value"));
@@ -631,11 +639,11 @@ QJsonArray paletteTypeOperations() {
                          {"palette", choice({"any", "vector", "toonz_raster"})}};
   tools.append(operation(
       "palette.style_types",
-      "List every color style class this build registers: native tag, kind "
-      "name, typed parameters with ranges, enum items and defaults, color "
-      "parameters, the palettes it suits, whether it refers to a file, and "
-      "whether the worker admits it (styles-v1) with the reason when not. "
-      "Reads no document.",
+      "List every color style class this build registers, with typed "
+      "parameters and its styles-v1 admission. Each record has the native tag, "
+      "kind name, parameter ranges, enum items and defaults, color "
+      "parameters, the palettes it suits, any file it refers to and the "
+      "reason a class is refused. Reads no document.",
       properties, {}));
   PaletteTypes::editCatalog(tools);
   return tools;

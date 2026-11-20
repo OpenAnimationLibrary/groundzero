@@ -1261,6 +1261,11 @@
    "toolset": "core",
    "writes": true
   },
+  "palette.style.remap": {
+   "origin": "worker",
+   "toolset": "core",
+   "writes": true
+  },
   "palette.style.replace_type": {
    "origin": "worker",
    "toolset": "core",
@@ -1275,6 +1280,11 @@
    "origin": "worker",
    "toolset": "core",
    "writes": false
+  },
+  "palette.texture_style.create": {
+   "origin": "worker",
+   "toolset": "core",
+   "writes": true
   },
   "palette.update_style": {
    "origin": "worker",
@@ -3012,7 +3022,7 @@
   {
    "id": "palette.edit_styles",
    "domain": "Raster artwork and palettes",
-   "outcome": "Create, edit, rename, copy and move styles with stable identifiers, set the parameters of procedural styles and replace a style's class.",
+   "outcome": "Create, edit, rename, copy and move styles with stable identifiers, set the parameters of procedural styles, replace a style's class, make texture styles from a PNG and merge, delete or remap styles with usage evidence.",
    "classification": "exposed",
    "tools": [
     "palette.create_style",
@@ -3021,7 +3031,9 @@
     "palette.clone_style",
     "palette.style.move",
     "palette.style.set_params",
-    "palette.style.replace_type"
+    "palette.style.replace_type",
+    "palette.texture_style.create",
+    "palette.style.remap"
    ],
    "disposition": {
     "kind": "implemented"

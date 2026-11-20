@@ -751,8 +751,8 @@ empty. A palette admits up to 128 pages; page zero and transparent style zero
 stay first. Style moves preserve numeric IDs and artwork references. Style
 renames and copies preserve all animation keys; a copy receives a new ID.
 Page names use 1–128 characters without NUL; vector page zero cannot begin with
-`refimage`, which the native PLI reader reserves. Physical style deletion and
-unpaged styles are not supported.
+`refimage`, which the native PLI reader reserves. `palette.style.remap` is the only way
+to delete a style (below).
 
 `palette.style_types` lists every color style class the build registers (no document
 needed): native tag, kind name, the palettes it suits, whether it refers to a file,
@@ -780,6 +780,36 @@ another class: the plan lists them as `discarded_keys`, which a commit must acce
 (`palette.update_style`), gradients and classes outside `styles-v1` are refused by name.
 Saved packages record each style's class, parameters and colors, and `scene.open` refuses
 a package whose reopened palette differs.
+
+`palette.texture_style.create` copies one PNG (at most 8 bits per channel, 4096 pixels per
+axis, 64 MiB) from an input root into the document and appends a texture style that refers
+to the copy by `$scenefolder/assets/textures/<sha256>.png`; a draft keeps the copy in the
+`assets/textures` folder of the workspace. `color` is the pattern color and `params` set
+the texture's own parameters; the file parameter (index 7) is never set by a caller.
+BMP, JPEG, TIFF and GIF files are refused by name (`unsupported_format`), not converted,
+and library textures are never referenced. Texture styles are admitted in vector palettes
+only: a Toonz raster paints them as flat color. `scene.save_copy` collects each texture
+file into the package and `scene.open` refuses a package whose texture file is missing or
+differs from its name (`invalid_package`, `details.section: textures`).
+
+`palette.style.remap` moves every stroke, region and Toonz raster pixel that uses up to 64
+source styles to one target style, then optionally removes the sources; deleting an unused
+style, merging two and remapping are the same call. It needs `usage_job_id`, a finished
+`drawing.analysis.submit` job of check `style_usage` on this level at the document's
+current revision, covering every drawing and every source style; otherwise the call is
+refused as `stale_analysis` with a reason (`revision`, `incomplete`, `drawings`, `styles`,
+`level`, `check`, `recount_differs`). The plan recounts on clones, lists the affected
+drawings (`affected`, at most 256 rows, each with the drawing's `content_digest` after the
+change) and states `scope: whole_level`, `usage_complete: true` and
+`external_consumers: none_document_owned_copy`. A null target is admitted only for unused
+sources (`in_use` otherwise). Styles 0 and 1, linked styles, removed styles and a target
+that cannot draw a use of a source (a stroke-only target for a region) are refused by name.
+`remove_sources` plans the loss `removed_style`, and `discarded_keys` for an animated
+source; the commit quotes `plan_digest` and lists each kind in `accept_losses`. A removed
+style keeps its id as an unpaged solid placeholder of the native deleted color (255, 0, 0,
+255), which `palette.inspect` reports as `removed: true`; ids are never renumbered or
+reused, the placeholder survives save and reopen, and a drawing that still refers to one
+refuses the save.
 
 The `rigging` toolset holds the hook, handle, pivot, offset-layer and rig tools below;
 the `object.parent`, `animation.*` and `drawing.*` behavior they rely on is in `core`.
@@ -2050,7 +2080,7 @@ exits, and a new instance requires fresh inspection. Use the editor's visible
 Every tool a session can advertise. Worker tools belong to the toolset named here;
 the adapter and the live editor bridge add the rest.
 
-- `core` toolset (134):
+- `core` toolset (136):
   `animation.channels`, `animation.copy_curve`, `animation.delete_keys`,
   `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.keys`,
   `animation.move_keys`, `animation.retime_curve`, `animation.sample`, `animation.set_cycle`,
@@ -2070,19 +2100,20 @@ the adapter and the live editor bridge add the rest.
   `operation.status`, `package.remove`, `palette.clone_style`, `palette.create_style`,
   `palette.inspect`, `palette.page.create`, `palette.page.move`, `palette.page.remove`,
   `palette.page.rename`, `palette.pages`, `palette.rename_style`, `palette.style.move`,
-  `palette.style.replace_type`, `palette.style.set_params`, `palette.style_types`,
-  `palette.update_style`, `project.create`, `project.duplicate`, `project.inspect`,
-  `project.list`, `project.scenes`, `raster.export_png`, `raster.import_png`, `raster.patch`,
-  `raster.read_pixels`, `render.capabilities`, `render.preflight`, `render.preview`,
-  `render.submit`, `review.compare.submit`, `runtime.inspect`, `scene.check.submit`,
-  `scene.create`, `scene.dependencies`, `scene.discard`, `scene.import_editable`,
-  `scene.import_plan`, `scene.inventory`, `scene.open`, `scene.open_read_only`,
-  `scene.package_info`, `scene.save_copy`, `scene.save_preflight`, `scene.settings`,
-  `scene.source_status`, `scene.summary`, `scene.validate`, `text.fonts`, `tool.describe`,
-  `vector.edit`, `vector.export_svg`, `vector.fill`, `vector.group.create`,
-  `vector.group.remove`, `vector.inspect`, `vector.opacity.inspect`,
-  `vector.opacity.profile.set`, `vector.opacity.set`, `vector.order.move`, `vector.select`,
-  `vector.structure`, `vector.text.create`, `vector.transform`
+  `palette.style.remap`, `palette.style.replace_type`, `palette.style.set_params`,
+  `palette.style_types`, `palette.texture_style.create`, `palette.update_style`,
+  `project.create`, `project.duplicate`, `project.inspect`, `project.list`, `project.scenes`,
+  `raster.export_png`, `raster.import_png`, `raster.patch`, `raster.read_pixels`,
+  `render.capabilities`, `render.preflight`, `render.preview`, `render.submit`,
+  `review.compare.submit`, `runtime.inspect`, `scene.check.submit`, `scene.create`,
+  `scene.dependencies`, `scene.discard`, `scene.import_editable`, `scene.import_plan`,
+  `scene.inventory`, `scene.open`, `scene.open_read_only`, `scene.package_info`,
+  `scene.save_copy`, `scene.save_preflight`, `scene.settings`, `scene.source_status`,
+  `scene.summary`, `scene.validate`, `text.fonts`, `tool.describe`, `vector.edit`,
+  `vector.export_svg`, `vector.fill`, `vector.group.create`, `vector.group.remove`,
+  `vector.inspect`, `vector.opacity.inspect`, `vector.opacity.profile.set`,
+  `vector.opacity.set`, `vector.order.move`, `vector.select`, `vector.structure`,
+  `vector.text.create`, `vector.transform`
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`

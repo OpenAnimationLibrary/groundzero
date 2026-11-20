@@ -358,6 +358,8 @@ set(SOURCES
     automation_palette.cpp
     automation_palette_types.cpp
     automation_palette_styles.cpp
+    automation_palette_textures.cpp
+    automation_palette_remap.cpp
     automation_raster.cpp
     automation_vector_edit.cpp
     automation_vector_fill.cpp

@@ -71,7 +71,7 @@ QJsonObject inspectPalette(Context&, Document& document,
   QJsonArray styles;
   for (int id = offset; id < end; ++id) {
     auto style = styleJson(palette, id);
-    const auto types = PaletteTypes::inspectFields(palette, id);
+    const auto types = PaletteTypes::inspectFields(palette, id, document.scene.get());
     for (auto it = types.begin(); it != types.end(); ++it)
       style.insert(it.key(), it.value());
     styles.append(style);
@@ -453,9 +453,12 @@ void validatePalettePages(TPalette* palette, bool vectorPalette) {
                   "A palette page name cannot be preserved natively");
     validatePageStyles(palette, page, seen);
   }
-  if (int(seen.size()) != palette->getStyleCount())
-    throw Error("unsupported_palette",
-                "Unpaged styles are outside the persistence profile");
+  for (int id = 0; id < palette->getStyleCount(); ++id)
+    if (!seen.count(id) && (!PaletteTypes::isTombstone(*palette->getStyle(id)) ||
+                            palette->getKeyframeCount(id) > 0))
+      throw Error("unsupported_palette",
+                  "Unpaged styles are outside the persistence profile unless "
+                  "palette.style.remap removed them");
 }
 
 }  // namespace

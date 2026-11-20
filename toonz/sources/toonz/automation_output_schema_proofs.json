@@ -2183,6 +2183,30 @@
     "handler": "moveStyle",
     "read": []
   },
+  "palette.style.remap": {
+    "handler": "remapStyles",
+    "read": [
+      "affected",
+      "affected_total",
+      "changed",
+      "content_digest",
+      "drawing_id",
+      "dry_run",
+      "external_consumers",
+      "ink_pixels",
+      "losses",
+      "number",
+      "paint_pixels",
+      "palette_digest",
+      "plan_digest",
+      "regions",
+      "removed_style_ids",
+      "scope",
+      "strokes",
+      "suffix",
+      "usage_complete"
+    ]
+  },
   "palette.style.replace_type": {
     "handler": "replaceType",
     "read": [
@@ -2209,6 +2233,17 @@
       "total",
       "types",
       "unregistered_tags_seen"
+    ]
+  },
+  "palette.texture_style.create": {
+    "handler": "createTextureStyle",
+    "read": [
+      "a",
+      "b",
+      "g",
+      "native_name",
+      "r",
+      "value"
     ]
   },
   "palette.update_style": {

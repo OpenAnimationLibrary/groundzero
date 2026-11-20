@@ -808,6 +808,7 @@
     "create": {
      "tools": [
       "palette.create_style",
+      "palette.texture_style.create",
       "palette.clone_style"
      ]
     },
@@ -830,8 +831,9 @@
      ]
     },
     "remove": {
-     "disposition": "planned",
-     "outcome": "palette.other_style_types"
+     "tools": [
+      "palette.style.remap"
+     ]
     },
     "persist": {
      "tools": [

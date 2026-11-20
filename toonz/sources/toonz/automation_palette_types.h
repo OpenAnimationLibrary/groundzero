@@ -12,6 +12,7 @@
 #include <vector>
 
 class TColorStyle;
+class ToonzScene;
 class TXshSimpleLevel;
 
 namespace GroundzeroAutomation {
@@ -66,11 +67,12 @@ bool isProcedural(const Kind& kind);
 QStringList creatableKindNames();
 
 /// The type fields palette.inspect reports for one style: kind, type
-/// {tag, admission}, params, colors, paged, removed and texture.
+/// {tag, admission}, params, colors, paged, removed and texture (the file of a
+/// texture style, read from the scene's folder).
 ///
 /// Throws:
 ///   Error: resource_limit when the style has more than 64 parameters.
-QJsonObject inspectFields(TPalette* palette, int id);
+QJsonObject inspectFields(TPalette* palette, int id, ToonzScene* scene);
 /// The page of palette.style_types.
 QJsonObject describeTypes(const QJsonObject& params);
 /// The current parameters of a style as [{index, native_name, value}].
@@ -104,6 +106,71 @@ QJsonObject createProcedural(Context& context, Document& document,
 /// The input properties palette.create_style gains: kind, params, colors and
 /// page_index.
 QJsonObject createInputProperties();
+
+/// Check every entry of params and colors against a style, then apply them
+/// all.
+///
+/// Throws:
+///   Error: invalid_params naming the first 64 refused entries; the style is
+///   not changed.
+void editStyle(TColorStyle& style, const QJsonArray& params,
+               const QJsonArray& colors, const QString& what);
+/// The style as a saved package reopens it, with its name.
+std::unique_ptr<TColorStyle> canonicalCopy(const Context& context,
+                                           const TColorStyle& style,
+                                           bool vectorPalette);
+/// The result of the style tools for one style of a palette.
+QJsonObject describeStyle(TPalette* palette, int id, bool changed);
+
+/// While in scope, native texture styles decode their files against this
+/// scene's folder (the native current scene is process-global); the scene is
+/// forgotten again when the scope ends, so no pointer outlives its scene.
+class SceneScope final {
+public:
+  explicit SceneScope(ToonzScene* scene);
+  ~SceneScope();
+  SceneScope(const SceneScope&)            = delete;
+  SceneScope& operator=(const SceneScope&) = delete;
+};
+
+/// The coded path of a document-owned texture file,
+/// `$scenefolder/assets/textures/<sha256>.png`, the same in a draft, a saved
+/// package and its reopened copy.
+QString texturePathFor(const QByteArray& hexSha256);
+/// The SHA-256 (64 hex digits) a document-owned texture path names, or empty
+/// for any other path.
+QString textureHash(const QString& codedPath);
+/// {file_sha256, width, height} of a texture style whose file is present and
+/// hashes to its name, else null.
+QJsonValue textureInfo(ToonzScene* scene, const TColorStyle& style);
+/// Copy every document-owned texture file of the scene's palettes into a
+/// package directory, verified against its name.
+///
+/// Throws:
+///   Error: package_write_failed when a file is missing or changed.
+void writeTextureFiles(ToonzScene& scene, const QString& directory);
+/// Check that every texture file of a reopened scene is present and hashes
+/// to its name.
+///
+/// Throws:
+///   Error: invalid_package with details.section textures.
+void requireTextureFiles(ToonzScene& scene);
+/// palette.texture_style.create.
+QJsonObject createTextureStyle(Context& context, Document& document,
+                               const QJsonObject& params);
+
+/// Whether a style is the solid placeholder palette.style.remap leaves in the
+/// slot of a removed style: unpaged, native deleted color, no keys, unlinked.
+bool isTombstone(const TColorStyle& style);
+/// palette.style.remap and its input properties.
+QJsonObject remapStyles(Context& context, Document& document,
+                        const QJsonObject& params);
+QJsonObject remapInputProperties();
+/// Check that no drawing of the level refers to a removed style.
+///
+/// Throws:
+///   Error: unsupported_style with reason tombstone_in_use.
+void requireTombstonesUnused(TXshSimpleLevel& level);
 
 /// The styles as the native palette writer and reader of the level kind give
 /// them back: what a saved package reopens to.

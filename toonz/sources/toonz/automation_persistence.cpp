@@ -280,6 +280,7 @@ QJsonArray writeLevels(const Context& context, ToonzScene& scene,
     const QString relative = packageLevelPath(index, level->getType());
     const QString file     = QDir(directory).absoluteFilePath(relative);
     step                   = {"level", relative};
+    PaletteTypes::requireTombstonesUnused(*level);
     writeLevel(*level, file, frameRate, drawn);
     packageFault(context, "package:level", step);
     const QJsonValue hooks = writeAutomationHooks(*level, file);
@@ -411,6 +412,8 @@ Package writePackage(const Context& context, ToonzScene& scene,
   const QJsonObject record = automationSheetRecord(scene);
   const QJsonArray levels =
       writeLevels(context, scene, directory, step, extras);
+  step = {"textures", "assets/textures"};
+  PaletteTypes::writeTextureFiles(scene, directory);
   step                     = {"sounds", QString()};
   const QJsonObject sounds = writeAutomationSounds(scene, directory);
   packageFault(context, "package:sounds", step);
@@ -568,6 +571,7 @@ void reopenLevel(ToonzScene& scene, const QJsonObject& entry) {
                 "The reopened drawing IDs differ from their source.");
   readAutomationHooks(scene, *level, entry.value("hooks_sha256"));
   validateDrawingProfile(level);
+  PaletteTypes::requireTombstonesUnused(*level);
   requireReopenedDrawings(*level, entry);
   if (paletteManifest(*level) != entry.value("palette"))
     throw Error("invalid_package",
@@ -594,6 +598,7 @@ std::unique_ptr<ToonzScene> reopenPackage(
   scene->setProject(context.project());
   scene->loadTnzFile(
       TFilePath(QDir(directory).absoluteFilePath("scene.tnz").toStdWString()));
+  const PaletteTypes::SceneScope textures(scene.get());
   const QJsonArray entries = package.manifest.value("levels").toArray();
   const int sounds         = package.manifest.value("sounds").toArray().size();
   if (scene->hasUnrecognizedSceneData() ||
@@ -606,6 +611,7 @@ std::unique_ptr<ToonzScene> reopenPackage(
     verified += entry.toObject().value("drawings").toArray().size();
     if (progress) progress(verified);
   }
+  PaletteTypes::requireTextureFiles(*scene);
   reopenAutomationSounds(*scene, package.manifest);
   if (automationTagsDigest(*scene) !=
       package.manifest.value("tags_sha256").toString())
