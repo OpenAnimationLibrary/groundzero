@@ -1104,5 +1104,53 @@
       }
     ],
     "native": true
+  },
+  {
+    "id": "live-stage-cycle-policy",
+    "file": "toonz/sources/toonz/automation_live_scene.cpp",
+    "find": "  if (!simpleKeys || (curve->isCycleEnabled() && cycles != CyclePolicy::Allow))",
+    "replace": "  if (!simpleKeys || curve->isCycleEnabled())",
+    "why": "A cycle on a stage base channel keeps the scene inside the live profile, as the detached tools admit it.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "cyclesFollowTheDetachedPolicy"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-save-as-never-replaces",
+    "file": "toonz/sources/toonz/automation_live_document.cpp",
+    "find": "  if (QFileInfo::exists(file))\n    throw Error(\"already_exists\", \"save_as never replaces a file.\",",
+    "replace": "  if (false)\n    throw Error(\"already_exists\", \"save_as never replaces a file.\",",
+    "why": "save_as never replaces an existing file.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "saveAsLinkedCopy"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-question-blocks-writes",
+    "file": "toonz/sources/toonz/automation_live_scene.cpp",
+    "find": "  if (questionPending(state))\n    throw Error(\"gui_busy\",",
+    "replace": "  if (false)\n    throw Error(\"gui_busy\",",
+    "why": "Every live write waits while a question to the person is open.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "askPersonQuestion"
+        ]
+      }
+    ],
+    "native": true
   }
 ]
