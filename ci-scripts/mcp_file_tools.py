@@ -189,6 +189,119 @@ def _intake_import(case: NativeAcceptance, state: State, path: str) -> dict[str,
     )
 
 
+CLEANUP_SETTINGS: dict[str, Any] = {
+    "line_processing": "none",
+    "camera": {"width_px": 64, "height_px": 64, "width_inch": 0.64},
+    "rotate": 0,
+    "flip_x": False,
+    "flip_y": False,
+    "offset_x": 0,
+    "offset_y": 0,
+    "autocenter": {"type": "none"},
+    "sharpness": 90,
+    "despeckling": 0,
+    "antialias": "standard",
+    "on_empty_drawing": "keep",
+}
+CONVERSION_SETTINGS: dict[str, dict[str, Any]] = {
+    "conversion.vectorize": {
+        "mode": "centerline",
+        "threshold": 8,
+        "accuracy": 9,
+        "despeckling": 5,
+        "max_thickness": 200,
+        "thickness_ratio_first": 100,
+        "thickness_ratio_last": 100,
+        "make_frame": False,
+        "paint_fill": False,
+        "align_boundary_strokes": False,
+    },
+    "conversion.to_toonz_raster": {
+        "antialias": "keep",
+        "color_tolerance": 0,
+        "autoclose": False,
+        "dpi": 100,
+    },
+    "cleanup.submit": CLEANUP_SETTINGS,
+    "cleanup.preview": CLEANUP_SETTINGS,
+}
+
+
+def _scan_job(method: str) -> Callable[[NativeAcceptance, State, str], dict[str, Any]]:
+    """Start a conversion job on one scan file; a started job is waited for and released,
+    so the next call finds the conversion lane free."""
+
+    def drive(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+        params = case.write_params(
+            state["document"],
+            {
+                "source": {
+                    "kind": "files",
+                    "files": [{"path": path, "drawing": {"number": 1, "suffix": ""}}],
+                    "source_dpi": 100,
+                },
+                "settings": CONVERSION_SETTINGS[method],
+                "on_drawing_failure": "continue",
+                **({"view": "processed"} if method == "cleanup.preview" else {}),
+            },
+        )
+        return _job_done(case, case.worker.call(method, params))
+
+    return drive
+
+
+SQUARE_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">'
+    '<path d="M2 2 L18 2 L18 18 L2 18 Z" fill="#ff0000"/></svg>'
+)
+
+
+def _svg(_case: NativeAcceptance, _state: State, path: Path) -> None:
+    path.write_text(SQUARE_SVG, encoding="utf-8")
+
+
+def _job_done(case: NativeAcceptance, response: dict[str, Any]) -> dict[str, Any]:
+    """Wait for a started conversion job and release it, so the lane is free again."""
+    job = response.get("result", {}).get("job_id")
+    if job:
+        case.wait_job(job)
+        case.success("job.discard", case.write_params(None, {"job_id": job}))
+    return response
+
+
+def _svg_import(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+    params = case.write_params(
+        state["document"],
+        {
+            "source": {
+                "kind": "files",
+                "files": [{"path": path, "drawing": {"number": 1, "suffix": ""}}],
+            },
+            "on_unsupported_content": "import_with_report",
+            "on_drawing_failure": "continue",
+        },
+    )
+    return _job_done(case, case.worker.call("conversion.svg_import", params))
+
+
+def _svg_export_job(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+    params = case.write_params(
+        state["document"],
+        {
+            "source": {"kind": "level", "level_id": state["target"]["level_id"]},
+            "output_directory": path,
+            "stroke_mode": "centerline",
+            "opacity_raster_scale": 4,
+            "on_drawing_failure": "continue",
+        },
+    )
+    return _job_done(case, case.worker.call("conversion.svg_export", params))
+
+
+def _directory(_case: NativeAcceptance, _state: State, path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+
+
 def _vector(case: NativeAcceptance) -> State:
     document, target = _vector_fixture(case)
     return {"document": document, "target": target}
@@ -298,6 +411,39 @@ UNREGISTERED = frozenset(
 PATH_TOOLS: dict[str, PathTool] = {
     tool.name: tool
     for tool in (
+        *(
+            PathTool(
+                method,
+                ("source.files.[].path",),
+                "read",
+                ".png",
+                INPUT_MISSING,
+                _document,
+                _scan_job(method),
+                _png,
+            )
+            for method in CONVERSION_SETTINGS
+        ),
+        PathTool(
+            "conversion.svg_import",
+            ("source.files.[].path",),
+            "read",
+            ".svg",
+            INPUT_MISSING,
+            _document,
+            _svg_import,
+            _svg,
+        ),
+        PathTool(
+            "conversion.svg_export",
+            ("output_directory",),
+            "write",
+            "",
+            OUTPUT_FAILED | {"already_exists", "missing_parent"},
+            _vector,
+            _svg_export_job,
+            _directory,
+        ),
         PathTool(
             "level.import", ("path",), "read", ".png", INPUT_MISSING, _document, _level_import, _png
         ),

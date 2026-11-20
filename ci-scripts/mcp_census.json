@@ -35,6 +35,8 @@
   "failure.cause",
   "failure.code",
   "formats.admitted",
+  "inputs.source_fingerprint",
+  "outputs.directory",
   "termination.forced_processes"
  ],
  "formats": [
@@ -480,6 +482,16 @@
    "toolset": "sheet",
    "writes": true
   },
+  "cleanup.preview": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
+  "cleanup.submit": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
   "column.cells": {
    "origin": "worker",
    "toolset": "core",
@@ -531,6 +543,21 @@
    "writes": true
   },
   "conversion.rasterize": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
+  "conversion.svg_export": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
+  "conversion.svg_import": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
+  "conversion.to_toonz_raster": {
    "origin": "worker",
    "toolset": "conversion",
    "writes": true
@@ -3126,6 +3153,9 @@
     "conversion.capabilities",
     "conversion.publish",
     "conversion.rasterize",
+    "conversion.svg_export",
+    "conversion.svg_import",
+    "conversion.to_toonz_raster",
     "conversion.vectorize",
     "job.discard"
    ],
@@ -3137,11 +3167,14 @@
    "id": "raster.scan_cleanup",
    "domain": "Raster artwork and palettes",
    "outcome": "Clean up scanned drawings and autocenter them, keeping the originals.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "cleanup.preview",
+    "cleanup.submit",
+    "conversion.publish"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
+    "kind": "implemented"
    }
   },
   {

@@ -217,8 +217,10 @@ set(HEADERS
     automation_storyboard.h
     automation_lipsync.h
     automation_drawing_analysis.h
+    automation_cleanup.h
     automation_consequences.h
     automation_conversion.h
+    automation_svg.h
     automation_drawing_common.h
     automation_drawing_digest.h
     automation_drawing_inspection.h
@@ -351,9 +353,11 @@ set(SOURCES
     automation_storyboard.cpp
     automation_lipsync.cpp
     automation_drawing_analysis.cpp
+    automation_cleanup.cpp
     automation_consequences.cpp
     automation_conversion.cpp
     automation_conversion_helper.cpp
+    automation_svg.cpp
     automation_drawing_common.cpp
     automation_drawing_digest.cpp
     automation_drawing_inspection.cpp
@@ -760,7 +764,7 @@ set(OBJCSOURCES filebrowsermodel.cpp automation_activity.cpp)
 set(AUTOMATION_STRING_TABLE "${CMAKE_SOURCE_DIR}/../../stuff/config/current.txt")
 configure_file(automation_strings.qrc.in
     "${CMAKE_CURRENT_BINARY_DIR}/automation_strings.qrc" @ONLY)
-set(RESOURCES toonz.qrc automation_schemas.qrc
+set(RESOURCES toonz.qrc automation_schemas.qrc automation_field_guides.qrc
     "${CMAKE_CURRENT_BINARY_DIR}/automation_strings.qrc")
 
 if(BUILD_ENV_MSVC)
@@ -1464,6 +1468,8 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_png_alpha_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_drawing_digest_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_conversion_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_cleanup_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_svg_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_vector_regions_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_vector_geometry_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_assistance_test.cpp)

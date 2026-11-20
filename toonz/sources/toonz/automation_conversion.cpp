@@ -5,6 +5,8 @@
 
 #include "automation_conversion.h"
 
+#include "automation_cleanup.h"
+#include "automation_svg.h"
 #include "automation_drawing.h"
 #include "automation_drawing_digest.h"
 #include "automation_files.h"
@@ -13,13 +15,16 @@
 #include "automation_level_lifecycle.h"
 #include "automation_ownership.h"
 #include "automation_runtime.h"
+#include "automation_scene_host.h"
 #include "automation_scene_shared.h"
 #include "automation_shared_parse.h"
 
 #include "tlevel_io.h"
 #include "tpalette.h"
 #include "trasterimage.h"
+#include "tstroke.h"
 #include "ttoonzimage.h"
+#include "tvectorimage.h"
 #include "toonz/levelproperties.h"
 #include "toonz/levelset.h"
 #include "toonz/toonzscene.h"
@@ -38,6 +43,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <optional>
 #include <cmath>
 #include <map>
 #include <memory>
@@ -120,12 +126,13 @@ int typeOf(const QString& format) {
 QString extensionOf(const QString& format) {
   if (format == "vector") return "pli";
   if (format == "toonzRaster") return "tlv";
+  if (format == "svg") return "svg";
   return "png";
 }
 
 // The level file of a job folder; the helper names them the same way.
 TFilePath levelFile(const QString& folder, const QString& format) {
-  const QString separator = format == "rgba8" ? ".." : ".";
+  const QString separator = format == "rgba8" || format == "svg" ? ".." : ".";
   return TFilePath(QDir(folder)
                        .filePath("level" + separator + extensionOf(format))
                        .toStdWString());
@@ -151,12 +158,18 @@ struct Request final {
   QString sourceLevelId;
   QString sourceJobId;
   QString sourceFormat;
+  // level or files: where the snapshot drawings come from.
+  QString sourceKind = "level";
   QString outputFormat;
+  // svg_export: the new workspace directory the verified files go to.
+  QString outputDirectory;
   std::vector<TFrameId> frames;
   QJsonObject settings;
   QJsonObject camera;
   QJsonObject background;
   bool antialias = false;
+  // processed or camera_test, for cleanup previews.
+  QString view;
   QString onFailure;
   int deadlineMs = ConversionDefaultDeadlineMs;
 };
@@ -166,8 +179,15 @@ struct SourceDrawing final {
   TFrameId frame;
   TPointD dpi;
   QString digest;
+  // A scan's copy in the job folder and its header size; empty for levels.
+  QString file;
+  int width  = 0;
+  int height = 0;
+  // What an SVG file's pre-scan found the native reader drops.
+  QStringList losses;
 };
 
+bool cleanupKind(const QString& kind);
 class ConversionJob;
 std::shared_ptr<ConversionJob> conversionJob(Context& context,
                                              const QString& id);
@@ -181,17 +201,31 @@ void requireModeSettings(const QJsonObject& settings);
 
 // The fields of a source's kind: level_id (and drawings) for a level, job_id
 // for an earlier job's input.
+// The fields of a source's kind: level_id (and drawings) for a level, job_id
+// for an earlier job's input, files (and source_dpi) for scan files.
 void requireSourceFields(const QJsonObject& source) {
-  const bool level = source.value("kind") == "level";
-  if (level != source.contains("level_id"))
-    invalidField("source.level_id",
-                 "A level source names level_id; a job_input source does not.");
-  if (level == source.contains("job_id"))
-    invalidField("source.job_id",
-                 "A job_input source names job_id; a level source does not.");
-  if (!level && source.contains("drawings"))
-    invalidField("source.drawings",
-                 "A job_input source converts the earlier job's drawings.");
+  const QString kind = source.value("kind").toString();
+  const std::map<QString, QString> owners{
+      {"level_id", "level"},   {"drawings", "level"},
+      {"job_id", "job_input"}, {"files", "files"},
+      {"source_dpi", "files"}, {"source_document_id", "read_only_level"}};
+  const bool readOnly = kind == "read_only_level";
+  for (const auto& [field, owner] : owners) {
+    const bool optional = field == "drawings" || field == "source_dpi";
+    // A read-only level names its document, its level and maybe drawings.
+    if (readOnly && (field == "level_id" || field == "drawings")) {
+      if (field == "level_id" && !source.contains(field))
+        invalidField("source.level_id",
+                     "A read_only_level source names source.level_id.");
+      continue;
+    }
+    if (source.contains(field) && kind != owner)
+      invalidField("source." + field,
+                   "source." + field + " belongs to a " + owner + " source.");
+    if (!optional && kind == owner && !source.contains(field))
+      invalidField("source." + field,
+                   "A " + owner + " source names source." + field + ".");
+  }
 }
 
 void requireBackgroundFields(const QJsonObject& background) {
@@ -393,6 +427,9 @@ public:
     m_claim.release();
     return removeJobDirectory(m_directory);
   }
+  QStringList artifactIds() const override;
+  // artifact.read of one of this job's cleanup previews, or nothing.
+  std::optional<QJsonValue> readPreview(const QString& artifactId) const;
 
 private:
   qint64 now() const { return jobRegistry(m_context).elapsedMs(); }
@@ -425,6 +462,8 @@ private:
   void verifyEnded(const QList<QJsonObject>& lines);
   bool storageExceeded();
   void startVerify();
+  void issuePreviews();
+  bool publishDirectory();
   void fail(const QString& cause, const QString& message, const QString& phase);
   void end(State state, const QJsonValue& failure);
   QJsonObject summary() const;
@@ -442,6 +481,8 @@ private:
   QJsonArray m_failed;
   QJsonArray m_verified;
   QJsonArray m_stagedFiles;
+  QJsonArray m_previews;
+  QString m_publishedDirectory;
   QJsonValue m_palette;
   bool m_glUsed          = false;
   qint64 m_helperElapsed = 0;
@@ -520,10 +561,13 @@ void ConversionJob::convertEnded(const QList<QJsonObject>& lines) {
   for (const QJsonObject& line : lines) {
     if (!line.contains("drawing")) continue;
     m_lines.append(line);
-    if (line.value("outcome") == "converted")
-      converted.append(line.value("drawing"));
-    else
+    if (line.value("outcome") != "converted")
       m_failed.append(line.value("drawing"));
+    else if (m_request.kind == "cleanup_preview")
+      converted.append(QJsonObject{{"drawing", line.value("drawing")},
+                                   {"preview", line.value("preview")}});
+    else
+      converted.append(line.value("drawing"));
   }
   const QJsonObject last = lines.isEmpty() ? QJsonObject() : lines.last();
   if (last.value("status") != "converted")
@@ -589,7 +633,93 @@ void ConversionJob::verifyEnded(const QList<QJsonObject>& lines) {
                 "verify");
   m_stagedFiles = files;
   m_verified    = last.value("drawings").toArray();
+  if (m_request.kind == "cleanup_preview") issuePreviews();
+  if (m_request.kind == "svg_export" && !publishDirectory()) return;
   end(State::Completed, QJsonValue());
+}
+
+// Move the verified SVG files into the new workspace directory in one step
+// that never replaces anything, and flush it.
+bool ConversionJob::publishDirectory() {
+  const QString staged = QDir(m_directory).filePath(ConversionFiles::Output);
+  flushTree(staged);
+  PublishResult published = PublishResult::Failed;
+  try {
+    published = publishApproved(staged, m_request.outputDirectory);
+  } catch (const Error& error) {
+    end(State::Failed, QJsonObject{{"code", error.code},
+                                   {"message", error.message},
+                                   {"phase", "publish"}});
+    return false;
+  }
+  if (published != PublishResult::Published) {
+    end(State::Failed,
+        QJsonObject{
+            {"code", published == PublishResult::Exists ? "already_exists"
+                                                        : "io_error"},
+            {"message",
+             "The verified SVG files could not be published to the "
+             "output directory; nothing was replaced."},
+            {"phase", "publish"}});
+    return false;
+  }
+  flushDirectory(QFileInfo(m_request.outputDirectory).absolutePath());
+  m_publishedDirectory = m_request.outputDirectory;
+  return true;
+}
+
+// One artifact per verified preview, with the digest the worker hashed.
+void ConversionJob::issuePreviews() {
+  for (const QJsonValue& value : m_verified) {
+    QJsonObject preview = value.toObject();
+    for (const QJsonValue& file : m_stagedFiles)
+      if (file.toObject().value("name") == preview.value("preview")) {
+        preview.insert("sha256", file.toObject().value("sha256"));
+        preview.insert("size_bytes", file.toObject().value("size_bytes"));
+      }
+    preview.insert("artifact_id", jobRegistry(m_context).newArtifactId());
+    m_previews.append(preview);
+  }
+}
+
+QStringList ConversionJob::artifactIds() const {
+  QStringList ids;
+  for (const QJsonValue& preview : m_previews)
+    ids.append(preview.toObject().value("artifact_id").toString());
+  return ids;
+}
+
+std::optional<QJsonValue> ConversionJob::readPreview(
+    const QString& artifactId) const {
+  for (const QJsonValue& value : m_previews) {
+    const QJsonObject preview = value.toObject();
+    if (preview.value("artifact_id") != artifactId) continue;
+    const QString path =
+        QDir(QDir(m_directory).filePath(ConversionFiles::Output))
+            .filePath(preview.value("preview").toString());
+    QFile file;
+    if (openApprovedFile(file, path) != OpenResult::Opened)
+      throw Error("invalid_artifact", "The preview file cannot be opened.");
+    const QByteArray bytes = file.read(4 * 1024 * 1024 + 1);
+    if (sha256Hex(bytes) != preview.value("sha256").toString())
+      throw Error("invalid_artifact",
+                  "The preview changed after its verification.");
+    return QJsonObject{
+        {"artifact_id", artifactId},
+        {"kind", "conversion_preview"},
+        {"job_id", common.id},
+        {"document_id", common.documentId},
+        {"source_revision", common.revision},
+        {"mime_type", "image/png"},
+        {"width", preview.value("width")},
+        {"height", preview.value("height")},
+        {"size_bytes", preview.value("size_bytes")},
+        {"sha256", preview.value("sha256")},
+        {"image",
+         QJsonObject{{"mimeType", "image/png"},
+                     {"data", QString::fromLatin1(bytes.toBase64())}}}};
+  }
+  return std::nullopt;
 }
 
 QJsonObject ConversionJob::summary() const {
@@ -633,9 +763,12 @@ QJsonObject ConversionJob::record() const {
   const QJsonObject progress{{"unit", "drawings"},
                              {"done", done},
                              {"total", int(m_request.frames.size())}};
-  const QJsonObject outputs{{"directory", QJsonValue()},
-                            {"artifact_count", 0},
-                            {"result_rows", int(m_lines.size())}};
+  const QJsonObject outputs{
+      {"directory", m_publishedDirectory.isEmpty()
+                        ? QJsonValue()
+                        : QJsonValue(m_publishedDirectory)},
+      {"artifact_count", 0},
+      {"result_rows", int(m_lines.size())}};
   QJsonObject result = commonRecord(m_context, common, stateText(m_state),
                                     terminal(), limits, progress, outputs);
   result.insert("executor", "conversion_helper");
@@ -661,16 +794,28 @@ QJsonObject ConversionJob::row(const QJsonObject& line) const {
         const QJsonObject verified = value.toObject();
         for (const char* key : {"content_digest", "strokes", "control_points",
                                 "width", "height", "dpi"})
-          output.insert(key, verified.value(key));
+          if (verified.contains(key)) output.insert(key, verified.value(key));
       }
-    output.insert("ink_pixels", QJsonValue());
+    for (const char* key : {"content_digest", "strokes", "control_points",
+                            "width", "height", "dpi", "ink_pixels"})
+      if (!output.contains(key)) output.insert(key, QJsonValue());
   }
   QString palette = "not_applicable";
   if (m_request.kind == "vectorize")
     palette = m_request.sourceFormat == "toonzRaster" ? "source_style_ids_kept"
                                                       : "new_palette";
-  else if (m_request.outputFormat == "toonzRaster")
+  else if (cleanupKind(m_request.kind) &&
+           m_request.outputFormat == "toonzRaster")
+    palette = "cleanup_palette";
+  else if (m_request.kind == "to_toonz_raster")
+    palette = "new_palette";
+  else if (m_request.kind == "rasterize" &&
+           m_request.outputFormat == "toonzRaster")
     palette = "source_style_ids_kept";
+  QJsonValue preview;
+  for (const QJsonValue& value : m_previews)
+    if (value.toObject().value("drawing") == line.value("drawing"))
+      preview = value.toObject().value("artifact_id");
   return {
       {"drawing", line.value("drawing")},
       {"outcome", line.value("outcome")},
@@ -679,7 +824,10 @@ QJsonObject ConversionJob::row(const QJsonObject& line) const {
       {"losses", line.value("losses").toArray()},
       {"output", output.isEmpty() ? QJsonValue() : QJsonValue(output)},
       {"preserved", QJsonObject{{"drawing_id", true}, {"palette", palette}}},
-      {"preview_artifact_id", QJsonValue()},
+      {"preview_artifact_id", preview},
+      {"registration", line.value("registration").isObject()
+                           ? line.value("registration")
+                           : QJsonValue()},
       {"source", line.value("source")}};
 }
 
@@ -761,12 +909,26 @@ std::vector<TFrameId> requestedFrames(TXshSimpleLevel& level,
   return frames;
 }
 
+bool cleanupKind(const QString& kind) {
+  return kind == "cleanup" || kind == "cleanup_preview";
+}
+
+// The source formats each kind converts: vectorize RGBA and Toonz raster,
+// rasterize vector, cleanup RGBA drawings and scans.
 void requireSourceFormat(const QString& kind, const QString& format) {
-  const bool vectorize = kind == "vectorize";
-  if (vectorize ? format != "vector" : format == "vector") return;
+  if (kind == "vectorize" && format != "vector") return;
+  if (kind == "rasterize" && format == "vector") return;
+  if ((cleanupKind(kind) || kind == "to_toonz_raster") && format == "rgba8")
+    return;
+  if (kind == "svg_import" && format == "svg") return;
+  if (kind == "svg_export" && format == "vector") return;
+  const QString admitted = kind == "vectorize" ? "RGBA or Toonz raster"
+                           : kind == "rasterize" || kind == "svg_export"
+                               ? "vector"
+                           : kind == "svg_import" ? "SVG"
+                                                  : "RGBA";
   throw Error("unsupported_type",
-              vectorize ? "Vectorize converts RGBA or Toonz raster levels."
-                        : "Rasterize converts vector levels.",
+              "This conversion reads " + admitted + " drawings.",
               {{"format", format}});
 }
 
@@ -802,7 +964,14 @@ void admitLane(Context& context) {
 }
 
 QJsonObject settingsOf(const QJsonObject& params, const QString& kind) {
-  if (kind == "vectorize") return params.value("settings").toObject();
+  if (kind == "vectorize" || cleanupKind(kind) || kind == "to_toonz_raster")
+    return params.value("settings").toObject();
+  if (kind == "svg_import")
+    return {{"on_unsupported_content", params.value("on_unsupported_content")}};
+  if (kind == "svg_export")
+    return {{"stroke_mode", params.value("stroke_mode")},
+            {"opacity_raster_scale", params.value("opacity_raster_scale")},
+            {"output_directory", params.value("output_directory")}};
   QJsonObject settings{{"output_format", params.value("output_format")},
                        {"camera", params.value("camera")},
                        {"antialias", params.value("antialias")}};
@@ -837,6 +1006,26 @@ void requireRasterOutput(Context& context, const QJsonObject& params) {
                 {{"cause", "gl_unavailable"}});
 }
 
+// The new workspace directory an SVG export publishes to: approved for
+// writing, not there yet, its parent there.
+QString newSvgDirectory(Context& context, const QJsonObject& params) {
+  const QString path =
+      context.resolvePath(requiredString(params, "output_directory"), true);
+  const QFileInfo target(path);
+  if (target.exists() || target.isSymLink())
+    throw Error("already_exists", "The output directory already exists.",
+                {{"field", "output_directory"}});
+  const QFileInfo parent(target.absolutePath());
+  if (!parent.isDir())
+    throw Error("missing_parent", "The output directory's parent is missing.",
+                {{"field", "output_directory"}});
+  // Refused now, not when the finished job publishes.
+  if (!parent.isWritable() || !parent.isExecutable() || !parent.isReadable())
+    throw Error("io_error", "The output directory's parent cannot be written.",
+                {{"field", "output_directory"}, {"reason", "not_writable"}});
+  return path;
+}
+
 Request readRequest(Context& context, const QString& kind,
                     const QJsonObject& params) {
   Request request;
@@ -849,7 +1038,24 @@ Request readRequest(Context& context, const QString& kind,
   request.settings = settingsOf(params, kind);
   requireSourceFields(params.value("source").toObject());
   if (kind == "vectorize") requireModeSettings(request.settings);
-  if (kind == "rasterize") {
+  if (kind == "svg_import") {
+    request.outputFormat = "vector";
+  } else if (kind == "svg_export") {
+    request.outputFormat    = "svg";
+    request.outputDirectory = newSvgDirectory(context, params);
+  } else if (kind == "to_toonz_raster") {
+    const bool keep = request.settings.value("antialias") == "keep";
+    if (keep == request.settings.contains("antialias_value"))
+      invalidField("settings.antialias_value",
+                   "antialias_value goes with antialias add or remove and "
+                   "only with them.");
+    request.outputFormat = "toonzRaster";
+  } else if (cleanupKind(kind)) {
+    requireCleanupSettings(request.settings);
+    request.outputFormat = cleanupOutputFormat(request.settings);
+    request.view = kind == "cleanup_preview" ? params.value("view").toString()
+                                             : QString("processed");
+  } else if (kind == "rasterize") {
     requireRasterOutput(context, params);
     request.outputFormat = params.value("output_format").toString();
     request.camera       = params.value("camera").toObject();
@@ -910,18 +1116,29 @@ std::vector<SourceDrawing> sourceDrawings(TXshSimpleLevel& level,
 
 QJsonArray sourceEntries(const std::vector<SourceDrawing>& drawings) {
   QJsonArray entries;
-  for (const SourceDrawing& drawing : drawings)
-    entries.append(QJsonObject{{"number", drawing.frame.getNumber()},
-                               {"suffix", drawing.frame.getLetter()},
-                               {"dpi_x", drawing.dpi.x},
-                               {"dpi_y", drawing.dpi.y},
-                               {"content_digest", drawing.digest}});
+  for (const SourceDrawing& drawing : drawings) {
+    QJsonObject entry{{"number", drawing.frame.getNumber()},
+                      {"suffix", drawing.frame.getLetter()},
+                      {"dpi_x", drawing.dpi.x},
+                      {"dpi_y", drawing.dpi.y},
+                      {"content_digest", drawing.digest}};
+    if (!drawing.file.isEmpty()) {
+      entry.insert("file", drawing.file);
+      entry.insert("width", drawing.width);
+      entry.insert("height", drawing.height);
+    }
+    if (!drawing.losses.isEmpty())
+      entry.insert("losses", QJsonArray::fromStringList(drawing.losses));
+    entries.append(entry);
+  }
   return entries;
 }
 
 void writeRequestFile(const ConversionJob& job) {
   const Request& request = job.request();
   QJsonObject file{{"kind", request.kind},
+                   {"source_kind", request.sourceKind},
+                   {"view", request.view},
                    {"source_format", request.sourceFormat},
                    {"output_format", request.outputFormat},
                    {"settings", request.settings},
@@ -987,6 +1204,7 @@ void linkJobInput(Context& context, ConversionJob& job,
   Request& request      = const_cast<Request&>(job.request());
   request.sourceLevelId = earlier.request().sourceLevelId;
   request.sourceFormat  = earlier.request().sourceFormat;
+  request.sourceKind    = earlier.request().sourceKind;
   request.frames        = earlier.request().frames;
   job.sources           = earlier.sources;
 }
@@ -1005,14 +1223,42 @@ std::shared_ptr<ConversionJob> earlierJob(Context& context,
   return job;
 }
 
+// The drawing ids of a files source, each once.
+std::vector<TFrameId> scanFrames(const QJsonObject& source) {
+  std::vector<TFrameId> frames;
+  std::set<TFrameId> seen;
+  for (const QJsonValue& value : source.value("files").toArray()) {
+    const TFrameId frame =
+        frameOf(value.toObject().value("drawing").toObject());
+    if (!seen.insert(frame).second)
+      throw Error("invalid_params", "Two files become the same drawing.",
+                  {{"drawing", drawingId(frame)}});
+    frames.push_back(frame);
+  }
+  return frames;
+}
+
 std::vector<TFrameId> planFrames(Document& document, const QJsonObject& source,
                                  const QString& kind) {
-  if (source.value("kind") == "job_input") return {};
-  TXshSimpleLevel* level =
-      sourceLevel(document, requiredString(source, "level_id"));
-  requireSourceFormat(kind, formatOf(level->getType()));
-  std::vector<TFrameId> frames = requestedFrames(*level, source);
-  if (kind == "vectorize") {
+  if (source.value("kind") == "job_input" ||
+      source.value("kind") == "read_only_level")
+    return {};
+  std::vector<TFrameId> frames;
+  if (source.value("kind") == "files") {
+    requireSourceFormat(kind, kind == "svg_import" ? "svg" : "rgba8");
+    frames = scanFrames(source);
+  } else {
+    TXshSimpleLevel* level =
+        sourceLevel(document, requiredString(source, "level_id"));
+    requireSourceFormat(kind, formatOf(level->getType()));
+    frames = requestedFrames(*level, source);
+  }
+  if (kind == "cleanup_preview" && int(frames.size()) > CleanupPreviewDrawings)
+    throw Error("resource_limit",
+                "A cleanup preview processes at most 4 "
+                "drawings; list them in the source.",
+                {{"limit", "preview_drawings"}});
+  if (kind == "vectorize" || kind == "svg_import") {
     std::vector<TFrameId> beyond;
     for (const TFrameId& frame : frames)
       if (frame.getNumber() > ConversionMaxVectorFrameNumber)
@@ -1022,6 +1268,399 @@ std::vector<TFrameId> planFrames(Document& document, const QJsonObject& source,
                      "Vector levels number drawings up to 65535.", beyond);
   }
   return frames;
+}
+
+// ------------------------------------------------------------------ scans
+
+constexpr qint64 MaxScanBytes           = 268435456;
+constexpr int MaxScanAxis               = 12000;
+constexpr qint64 MaxScanPixels          = 67108864;
+constexpr qint64 MaxVectorizeScanPixels = 16777216;
+constexpr int MaxPngChunks              = 4096;
+
+// What the bounded PNG pre-parser reads of a scan: its size, sample depth,
+// colour type and pixels-per-metre, before any decoder runs.
+struct PngHeader final {
+  int width = 0, height = 0, depth = 0, colorType = -1;
+  double dpiX = 0, dpiY = 0;
+};
+
+quint32 bigEndian(const QByteArray& bytes, int offset) {
+  const auto* data = reinterpret_cast<const uchar*>(bytes.constData()) + offset;
+  return quint32(data[0]) << 24 | quint32(data[1]) << 16 |
+         quint32(data[2]) << 8 | quint32(data[3]);
+}
+
+void readPhys(QFile& file, PngHeader& header) {
+  const QByteArray phys = file.read(9);
+  if (phys.size() == 9 && phys.at(8) == 1) {
+    header.dpiX = bigEndian(phys, 0) * 0.0254;
+    header.dpiY = bigEndian(phys, 4) * 0.0254;
+  }
+}
+
+// IHDR and pHYs of a PNG file, chunk by chunk up to the first IDAT.
+//
+// Throws:
+//   Error: invalid_asset when the file is not such a PNG.
+PngHeader pngHeader(const QString& path) {
+  QFile file;
+  if (openApprovedFile(file, path) != OpenResult::Opened)
+    throw Error("io_error", "A scan copy cannot be read.");
+  if (file.read(8) != QByteArray::fromHex("89504e470d0a1a0a"))
+    throw Error("invalid_asset", "A scan is not a PNG file.");
+  PngHeader header;
+  for (int chunk = 0; chunk < MaxPngChunks; ++chunk) {
+    const QByteArray head = file.read(8);
+    if (head.size() != 8) break;
+    const quint32 length  = bigEndian(head, 0);
+    const QByteArray type = head.mid(4, 4);
+    const qint64 next     = file.pos() + qint64(length) + 4;
+    if (type == "IHDR" && length == 13) {
+      const QByteArray ihdr = file.read(13);
+      header.width          = int(bigEndian(ihdr, 0));
+      header.height         = int(bigEndian(ihdr, 4));
+      header.depth          = uchar(ihdr.at(8));
+      header.colorType      = uchar(ihdr.at(9));
+    } else if (type == "pHYs" && length == 9) {
+      readPhys(file, header);
+    } else if (type == "IDAT") {
+      break;
+    }
+    if (next > file.size() || !file.seek(next)) break;
+  }
+  if (header.width <= 0 || header.height <= 0 || header.colorType < 0)
+    throw Error("invalid_asset", "A scan has no valid PNG header.");
+  return header;
+}
+
+// The first image directory of a TIFF file, read entry by entry within the
+// file: size, bits per sample, a palette photometric and the resolution.
+class TiffReader final {
+public:
+  explicit TiffReader(const QByteArray& bytes) : m_bytes(bytes) {}
+
+  PngHeader header() {
+    if (m_bytes.size() < 8) refuse();
+    m_little = m_bytes.startsWith("II*");
+    if (!m_little && !m_bytes.startsWith(QByteArray("MM\0*", 4))) refuse();
+    const quint32 directory = word(4);
+    const int entries       = half(directory);
+    if (entries <= 0 || entries > 4096) refuse();
+    PngHeader header;
+    header.colorType     = 0;
+    double resolution[2] = {0, 0};
+    int unit             = 2;
+    for (int index = 0; index < entries; ++index) {
+      const quint32 entry = directory + 2 + 12 * quint32(index);
+      read(entry, header, resolution, unit);
+    }
+    if (word(directory + 2 + 12 * quint32(entries)) != 0)
+      throw Error("unsupported_format", "Multi-page TIFF scans are refused.",
+                  {{"reason", "multi_page"}});
+    const double perInch = unit == 3 ? 2.54 : unit == 2 ? 1.0 : 0.0;
+    header.dpiX          = resolution[0] * perInch;
+    header.dpiY          = resolution[1] * perInch;
+    return header;
+  }
+
+private:
+  [[noreturn]] static void refuse() {
+    throw Error("invalid_asset", "A scan is not a readable TIFF file.");
+  }
+  void require(qint64 offset, int size) const {
+    if (offset < 0 || offset + size > m_bytes.size()) refuse();
+  }
+  quint32 half(qint64 offset) const {
+    require(offset, 2);
+    const auto* d =
+        reinterpret_cast<const uchar*>(m_bytes.constData()) + offset;
+    return m_little ? quint32(d[0] | d[1] << 8) : quint32(d[0] << 8 | d[1]);
+  }
+  quint32 word(qint64 offset) const {
+    require(offset, 4);
+    const auto* d =
+        reinterpret_cast<const uchar*>(m_bytes.constData()) + offset;
+    return m_little ? quint32(d[0]) | quint32(d[1]) << 8 | quint32(d[2]) << 16 |
+                          quint32(d[3]) << 24
+                    : quint32(d[0]) << 24 | quint32(d[1]) << 16 |
+                          quint32(d[2]) << 8 | quint32(d[3]);
+  }
+  // A short or long value, or the first short a count above one points at.
+  quint32 value(quint32 entry) const {
+    const quint32 type  = half(entry + 2);
+    const quint32 count = word(entry + 4);
+    if (type == 3) return count <= 2 ? half(entry + 8) : half(word(entry + 8));
+    return word(entry + 8);
+  }
+  double rational(quint32 entry) const {
+    const quint32 offset = word(entry + 8);
+    const quint32 under  = word(offset + 4);
+    return under ? double(word(offset)) / under : 0;
+  }
+  void read(quint32 entry, PngHeader& header, double* resolution,
+            int& unit) const {
+    switch (half(entry)) {
+    case 256:
+      header.width = int(value(entry));
+      break;
+    case 257:
+      header.height = int(value(entry));
+      break;
+    case 258:
+      header.depth = int(value(entry));
+      break;
+    case 262:
+      if (value(entry) == 3) header.colorType = 3;
+      break;
+    case 282:
+      resolution[0] = rational(entry);
+      break;
+    case 283:
+      resolution[1] = rational(entry);
+      break;
+    case 296:
+      unit = int(value(entry));
+      break;
+    default:
+      break;
+    }
+  }
+
+  const QByteArray& m_bytes;
+  bool m_little = true;
+};
+
+// A copied scan's header, PNG or TIFF by its first bytes.
+PngHeader scanHeader(const QString& path, bool tiff) {
+  if (!tiff) return pngHeader(path);
+  QFile file;
+  if (openApprovedFile(file, path) != OpenResult::Opened)
+    throw Error("io_error", "A scan copy cannot be read.");
+  const QByteArray bytes = file.readAll();
+  return TiffReader(bytes).header();
+}
+
+void requireScanHeader(const PngHeader& header, const QString& kind,
+                       int index) {
+  const QJsonObject where{{"file_index", index}};
+  if (header.depth != 8) {
+    QJsonObject details = where;
+    details.insert("bits_per_sample", header.depth);
+    throw Error("unsupported_precision", "Scans take 8 bits per sample.",
+                details);
+  }
+  if (header.colorType == 3)
+    throw Error("unsupported_format",
+                "Palette PNG scans are not admitted; save the scan as "
+                "greyscale or RGB.",
+                where);
+  const qint64 pixels = qint64(header.width) * header.height;
+  const qint64 limit =
+      kind == "vectorize" ? MaxVectorizeScanPixels : MaxScanPixels;
+  if (header.width > MaxScanAxis || header.height > MaxScanAxis ||
+      pixels > limit) {
+    QJsonObject details = where;
+    details.insert(
+        "limit", kind == "vectorize" ? "vectorize_file_pixels" : "scan_pixels");
+    throw Error("resource_limit", "A scan exceeds the admitted size.", details);
+  }
+}
+
+// Copy one scan through a pinned descriptor into the job folder and hash
+// it; the helper decodes only the copy.
+QString copyScan(const QString& from, const QString& to, qint64* total) {
+  QFile input;
+  if (openApprovedFile(input, from) != OpenResult::Opened)
+    throw Error("io_error", "A scan file cannot be read.");
+  if (input.size() > MaxScanBytes)
+    throw Error("resource_limit", "A scan file exceeds 256 MiB.",
+                {{"limit", "file_bytes"}});
+  QFile output(to);
+  if (!output.open(QIODevice::WriteOnly))
+    throw Error("io_error", "Cannot write the scan copy.");
+  QCryptographicHash hash(QCryptographicHash::Sha256);
+  qint64 copied = 0;
+  while (!input.atEnd()) {
+    const QByteArray block = input.read(1 << 20);
+    copied += block.size();
+    if (block.isEmpty() || copied > MaxScanBytes ||
+        *total + copied > ConversionJobStorageBytes ||
+        output.write(block) != block.size())
+      throw Error("resource_limit",
+                  "The scans exceed the job's 512 MiB storage.",
+                  {{"limit", "job_storage_bytes"}});
+    hash.addData(block);
+  }
+  *total += copied;
+  return "sha256:" + QString::fromLatin1(hash.result().toHex());
+}
+
+// The scans of a files source, copied, hashed and pre-parsed in turn; a
+// scan without a DPI takes source_dpi, and a scan with neither is refused.
+void snapshotScans(Context& context, ConversionJob& job,
+                   const QJsonObject& source) {
+  Request& request      = const_cast<Request&>(job.request());
+  request.sourceKind    = "files";
+  request.sourceFormat  = "rgba8";
+  const double fallback = source.value("source_dpi").toDouble(0);
+  const QString input = QDir(job.directory()).filePath(ConversionFiles::Input);
+  qint64 total        = 0;
+  int index           = 0;
+  for (const QJsonValue& value : source.value("files").toArray()) {
+    const QJsonObject file = value.toObject();
+    const QString path =
+        context.resolvePath(requiredString(file, "path"), false);
+    SourceDrawing drawing;
+    drawing.frame      = frameOf(file.value("drawing").toObject());
+    const QString copy = QDir(input).filePath(QString("scan_%1").arg(index));
+    drawing.digest     = copyScan(path, copy, &total);
+    QFile sniff(copy);
+    const QByteArray magic =
+        sniff.open(QIODevice::ReadOnly) ? sniff.read(4) : QByteArray();
+    sniff.close();
+    const bool tiff =
+        magic.startsWith("II*") || magic.startsWith(QByteArray("MM\0*", 4));
+    drawing.file = QString("scan_%1.%2").arg(index).arg(tiff ? "tif" : "png");
+    if (!QFile::rename(copy, QDir(input).filePath(drawing.file)))
+      throw Error("io_error", "Cannot name the scan copy.");
+    const PngHeader header =
+        scanHeader(QDir(input).filePath(drawing.file), tiff);
+    requireScanHeader(header, request.kind, index);
+    drawing.width  = header.width;
+    drawing.height = header.height;
+    drawing.dpi    = header.dpiX > 0 ? TPointD(header.dpiX, header.dpiY)
+                                     : TPointD(fallback, fallback);
+    if (drawing.dpi.x <= 0)
+      throw Error("invalid_params",
+                  "A scan carries no DPI; give source.source_dpi.",
+                  {{"field", "source.source_dpi"}, {"file_index", index}});
+    job.sources.push_back(drawing);
+    ++index;
+  }
+}
+
+// A level of a read-only document: its scene host, which holds the opened
+// user scene, writes the snapshot into the job folder with the same level
+// writer, after checking that the scene's source files are unchanged.
+void snapshotReadOnly(Context& context, ConversionJob& job,
+                      const QJsonObject& source) {
+  QJsonObject request{
+      {"level_id", source.value("level_id")},
+      {"folder", QDir(job.directory()).filePath(ConversionFiles::Input)}};
+  if (source.contains("drawings"))
+    request.insert("drawings", source.value("drawings"));
+  const QJsonObject reply = snapshotHostLevel(
+      context, requiredString(source, "source_document_id"), request);
+  Request& snapshot     = const_cast<Request&>(job.request());
+  snapshot.sourceFormat = reply.value("format").toString();
+  requireSourceFormat(snapshot.kind, snapshot.sourceFormat);
+  std::vector<TFrameId> beyond;
+  for (const QJsonValue& value : reply.value("drawings").toArray()) {
+    const QJsonObject entry = value.toObject();
+    SourceDrawing drawing;
+    drawing.frame  = frameOf(entry);
+    drawing.dpi    = TPointD(entry.value("dpi_x").toDouble(),
+                             entry.value("dpi_y").toDouble());
+    drawing.digest = entry.value("content_digest").toString();
+    snapshot.frames.push_back(drawing.frame);
+    job.sources.push_back(drawing);
+    if (snapshot.kind == "vectorize" &&
+        drawing.frame.getNumber() > ConversionMaxVectorFrameNumber)
+      beyond.push_back(drawing.frame);
+  }
+  if (!beyond.empty())
+    refuseDrawings("unsupported_drawing_id",
+                   "Vector levels number drawings up to 65535.", beyond);
+  if (snapshot.kind == "cleanup_preview" &&
+      int(snapshot.frames.size()) > CleanupPreviewDrawings)
+    throw Error("resource_limit",
+                "A cleanup preview processes at most 4 "
+                "drawings; list them in the source.",
+                {{"limit", "preview_drawings"}});
+  job.common.sourceFingerprint = reply.value("source_fingerprint").toString();
+}
+
+// The SVG files of an import, copied as one SVG level (level.<frame>.svg)
+// and pre-scanned before the native reader sees them; refused when content
+// would be dropped and the call says refuse.
+void snapshotSvgs(Context& context, ConversionJob& job,
+                  const QJsonObject& source) {
+  Request& request     = const_cast<Request&>(job.request());
+  request.sourceKind   = "files";
+  request.sourceFormat = "svg";
+  const bool refuse =
+      request.settings.value("on_unsupported_content") == "refuse";
+  const QString input = QDir(job.directory()).filePath(ConversionFiles::Input);
+  const TFilePath level = levelFile(input, "svg");
+  qint64 total          = 0;
+  int index             = 0;
+  for (const QJsonValue& value : source.value("files").toArray()) {
+    const QJsonObject file = value.toObject();
+    const QString path =
+        context.resolvePath(requiredString(file, "path"), false);
+    SourceDrawing drawing;
+    drawing.frame = frameOf(file.value("drawing").toObject());
+    const QString copy =
+        QString::fromStdWString(level.withFrame(drawing.frame).getWideString());
+    drawing.file       = QFileInfo(copy).fileName();
+    drawing.digest     = copyScan(path, copy, &total);
+    const SvgScan scan = scanSvg(copy);
+    if (refuse && !scan.losses.isEmpty())
+      throw Error("unsupported_content",
+                  "The SVG holds content the native reader drops; import "
+                  "with on_unsupported_content import_with_report to accept "
+                  "the losses.",
+                  {{"file_index", index},
+                   {"losses", QJsonArray::fromStringList(scan.losses)}});
+    drawing.losses = scan.losses;
+    job.sources.push_back(drawing);
+    ++index;
+  }
+}
+
+bool hasEnvelopes(TXshSimpleLevel& level, const TFrameId& frame) {
+  const TVectorImageP image = level.getFrame(frame, false);
+  if (!image) return false;
+  for (UINT index = 0; index < image->getStrokeCount(); ++index)
+    if (!image->getStroke(index)->getOpacityProfile().empty()) return true;
+  return false;
+}
+
+// The SVG writer rasterizes opacity envelopes with OpenGL.
+void requireEnvelopeGraphics(Context& context, Document& document,
+                             const ConversionJob& job) {
+  const QString handle = job.request().sourceLevelId;
+  if (handle.isEmpty()) return;
+  TXshSimpleLevel* level = sourceLevel(document, handle);
+  bool envelopes         = false;
+  for (const SourceDrawing& drawing : job.sources)
+    envelopes = envelopes || hasEnvelopes(*level, drawing.frame);
+  ensureGraphicsProbe(context);
+  if (envelopes && !graphicsState(context).usable())
+    throw Error("render_unavailable",
+                "A drawing has strokes with an opacity envelope, which the SVG "
+                "writer rasterizes with OpenGL; this worker has none.",
+                {{"cause", "gl_unavailable"}});
+}
+
+// Cleanup resamples each drawing from its DPI to the camera's; the native
+// 65 DPI fallback is never used, and the ratio stays within 1/16 to 16.
+void requireCleanupDpi(const ConversionJob& job) {
+  const double output = cleanupOutputDpi(job.request().settings);
+  for (const SourceDrawing& drawing : job.sources) {
+    const double ratio = drawing.dpi.x / output;
+    if (drawing.dpi.x <= 0)
+      throw Error("invalid_params",
+                  "A drawing has no DPI; cleanup needs the scan's DPI.",
+                  {{"field", "source"}, {"drawing", drawingId(drawing.frame)}});
+    if (ratio < 1.0 / 16 || ratio > 16)
+      throw Error("invalid_params",
+                  "The source DPI is more than 16 times the output DPI or "
+                  "less than 1/16 of it.",
+                  {{"field", "settings.camera"},
+                   {"drawing", drawingId(drawing.frame)}});
+  }
 }
 
 QJsonValue submit(Context& context, const QString& kind,
@@ -1045,8 +1684,16 @@ QJsonValue submit(Context& context, const QString& kind,
   try {
     if (earlier)
       linkJobInput(context, *job, *earlier);
+    else if (kind == "svg_import")
+      snapshotSvgs(context, *job, source);
+    else if (source.value("kind") == "read_only_level")
+      snapshotReadOnly(context, *job, source);
+    else if (source.value("kind") == "files")
+      snapshotScans(context, *job, source);
     else
       snapshotLevel(document, *job, source);
+    if (cleanupKind(kind)) requireCleanupDpi(*job);
+    if (kind == "svg_export") requireEnvelopeGraphics(context, document, *job);
     writeRequestFile(*job);
     job->inputFiles =
         folderFiles(QDir(folder).filePath(ConversionFiles::Input));
@@ -1063,7 +1710,8 @@ QJsonValue submit(Context& context, const QString& kind,
   job->common.request    = params;
   job->common.request.remove("operation_id");
   job->common.snapshotManifest = canonicalDigest(job->inputFiles);
-  job->common.submittedMs      = registry.elapsedMs();
+  // common.sourceFingerprint stays as a read-only source set it.
+  job->common.submittedMs = registry.elapsedMs();
   context.markMutationStarted();
   registry.add(job);
   job->start();
@@ -1193,6 +1841,15 @@ QJsonValue publish(Context& context, const QJsonObject& params) {
     throw Error("result_unavailable",
                 "Only a completed conversion job has staged output.",
                 {{"status", job->record().value("status")}});
+  if (job->request().kind == "cleanup_preview")
+    throw Error("result_unavailable",
+                "A cleanup preview stages no level; publish a cleanup.submit "
+                "job.",
+                {{"status", "completed"}, {"reason", "preview"}});
+  if (job->request().kind == "svg_export")
+    throw Error("result_unavailable",
+                "An SVG export publishes its files to its output directory.",
+                {{"status", "completed"}, {"reason", "svg_export"}});
   const QString name = params.value("name").toString();
   if (document.scene->getLevelSet()->getLevel(name.toStdWString()))
     throw Error("name_conflict", "A level with that name already exists.",
@@ -1363,7 +2020,10 @@ QJsonObject mode(const QString& name, const QString& tool,
                  const QString& reason) {
   return {{"mode", name},
           {"tool", tool},
-          {"slice", "V1"},
+          {"slice", tool.startsWith("cleanup")             ? "V2"
+                    : tool == "conversion.to_toonz_raster" ? "V3"
+                    : tool.startsWith("conversion.svg")    ? "V4"
+                                                           : "V1"},
           {"source_formats", sources},
           {"output_format", output},
           {"gl_required", gl},
@@ -1372,6 +2032,22 @@ QJsonObject mode(const QString& name, const QString& tool,
           {"parameters", parameters},
           {"palette_behavior", palette},
           {"known_losses", losses}};
+}
+
+QJsonObject cleanupMode(const QString& name, const QString& output,
+                        const QString& palette, const QJsonArray& losses) {
+  return mode(name, "cleanup.submit", {"rgba8", "png"}, output, false,
+              {parameter("sharpness", "integer", 0, 100, 90, "percent",
+                         "resample blur"),
+               parameter("despeckling", "integer", 0, 20, 2, "pixels",
+                         "TRop::despeckle"),
+               parameter("offset_x", "number", -64, 64, 0, "field units",
+                         "x output DPI / 2 pixels"),
+               parameter("offset_y", "number", -64, 64, 0, "field units",
+                         "x output DPI / 2 pixels"),
+               parameter("morphological_intensity", "integer", 0, 100, 70,
+                         "percent", "TRop::antialias softness")},
+              palette, losses, true, QString());
 }
 
 QJsonObject capabilities(Context& context) {
@@ -1397,7 +2073,39 @@ QJsonObject capabilities(Context& context) {
       mode("rasterize_toonz_raster", "conversion.rasterize", {"vector"},
            "toonzRaster", false, rasterParameters(),
            "a clone of the vector palette, every style id kept",
-           {"strokes become pixels"}, true, QString())};
+           {"strokes become pixels"}, true, QString()),
+      mode("to_toonz_raster", "conversion.to_toonz_raster", {"rgba8", "png"},
+           "toonzRaster", false,
+           {parameter("color_tolerance", "integer", 0, 255, 0, "colour step",
+                      "Convert2Tlv colour tolerance"),
+            parameter("antialias_value", "integer", 0, 100, 50, "percent",
+                      "add: intensity; remove: threshold"),
+            parameter("autoclose", "boolean", 0, 0, false, "flag",
+                      "Convert2Tlv autoclose"),
+            parameter("dpi", "number", 10, 2400, QJsonValue(), "dpi",
+                      "the drawings' DPI")},
+           "a new palette with one style per ink colour found",
+           {"the level is unpainted: paint 0 everywhere"}, true, QString()),
+      mode("svg_import", "conversion.svg_import", {"svg"}, "vector", false, {},
+           "a new palette with the SVG's fill and stroke colours",
+           {"gradients, text, images, masks, clip paths, patterns, style "
+            "sheets and hidden elements are dropped and reported",
+            "groups are flattened"},
+           true, QString()),
+      mode("svg_export", "conversion.svg_export", {"vector"}, "svg", true,
+           {parameter("opacity_raster_scale", "integer", 1, 16, 4, "factor",
+                      "Opacity Raster Scale of the SVG writer")},
+           "fills and strokes written with their style colours",
+           {"opacity envelopes are written as raster images",
+            "coordinates are rounded to 0.1 units"},
+           gl, glReason),
+      cleanupMode("cleanup_line_processing", "toonzRaster",
+                  "the Toonz palette of the job's cleanup palette: black and "
+                  "up to 7 colours; the studio cleanup palette is not merged",
+                  {"scan colours become cleanup inks and tones"}),
+      cleanupMode("cleanup_no_line_processing", "rgba8",
+                  "none: RGBA drawings carry colour",
+                  {"the scan is resampled to the camera"})};
   return {
       {"modes", modes},
       {"graphics", QJsonObject{{"see", "runtime.inspect"}, {"usable", gl}}},
@@ -1423,6 +2131,13 @@ QJsonObject capabilities(Context& context) {
            {"rgba8", "8 bits per channel, straight alpha"},
            {"toonz_raster", "12-bit ink, 12-bit paint, 8-bit tone"},
            {"vector", "PLI native, canonicalized by the native round trip"}}},
+      {"field_guides", fieldGuideCatalog()},
+      {"scan_formats", QJsonArray{"png", "tiff"}},
+      {"cleanup_fixed", QJsonObject{{"closest_field", 999},
+                                    {"auto_adjust", "none"},
+                                    {"transparency_check", false},
+                                    {"autocenter_ctr", "excluded"},
+                                    {"user_field_guides", "never_read"}}},
       {"rasterize_background", QJsonObject{{"native_default", "opaque_white"},
                                            {"transparent_qualified", true}}},
       {"omitted_native_features",
@@ -1433,7 +2148,7 @@ QJsonObject capabilities(Context& context) {
                   "non-antialiased Toonz raster converter: 16-bit region "
                   "indices, 1000 colours",
                   "naa_source centerline option",
-                  "cleanup, SVG and file sources: later slices"}}};
+                  "JPEG, BMP, PSD and movie scans; multi-page TIFF"}}};
 }
 
 // ---------------------------------------------------------------- schemas
@@ -1480,14 +2195,93 @@ QJsonObject drawingsSchema() {
 
 // One object per alternative would list every name twice; the kind or mode
 // discriminates and the handler checks each alternative's fields.
-QJsonObject sourceSchema() {
+QJsonObject sourceSchema(bool files) {
+  QJsonArray kinds{"level", "job_input", "read_only_level"};
+  if (files) kinds.append("files");
+  QJsonObject properties{
+      {"kind", QJsonObject{{"type", "string"}, {"enum", kinds}}},
+      {"level_id", handleSchema(128)},
+      {"source_document_id", handleSchema(128)},
+      {"drawings", drawingsSchema()},
+      {"job_id", handleSchema(JobIdMaximumSize)}};
+  if (files) {
+    const QJsonObject scan =
+        strictObject({{"path", QJsonObject{{"type", "string"},
+                                           {"minLength", 1},
+                                           {"maxLength", 4096}}},
+                      {"drawing", drawingSchema()}},
+                     {"path", "drawing"});
+    properties.insert("files",
+                      QJsonObject{{"type", "array"},
+                                  {"items", scan},
+                                  {"minItems", 1},
+                                  {"maxItems", ConversionDrawingsPerJob}});
+    properties.insert("source_dpi", numberSchema(10, 2400));
+  }
+  return strictObject(properties, {"kind"});
+}
+
+QJsonObject cleanupSettingsSchema() {
+  const QJsonObject percent       = integerSchema(0, 100);
+  const QJsonObject signedPercent = integerSchema(-100, 100);
+  const QJsonObject black         = strictObject(
+      {{"brightness", signedPercent},
+       {"contrast", percent},
+       {"color_threshold", percent},
+       {"white_threshold", percent}},
+      {"brightness", "contrast", "color_threshold", "white_threshold"});
+  const QJsonObject color = strictObject(
+      {{"color", QJsonObject{{"type", "array"},
+                             {"items", integerSchema(0, 255)},
+                             {"minItems", 3},
+                             {"maxItems", 3}}},
+       {"brightness", signedPercent},
+       {"contrast", percent},
+       {"hue_range", percent},
+       {"line_width", percent}},
+      {"color", "brightness", "contrast", "hue_range", "line_width"});
+  const QJsonObject autocenter = strictObject(
+      {{"type", QJsonObject{{"type", "string"},
+                            {"enum", QJsonArray{"none", "field_guide"}}}},
+       {"field_guide",
+        QJsonObject{{"type", "string"},
+                    {"enum", QJsonArray::fromStringList(fieldGuideNames())}}},
+       {"peg_side",
+        QJsonObject{{"type", "string"},
+                    {"enum", QJsonArray{"bottom", "top", "left", "right"}}}},
+       {"on_failure",
+        QJsonObject{{"type", "string"},
+                    {"enum", QJsonArray{"fail_drawing", "keep_uncentered"}}}}},
+      {"type"});
+  const auto choice = [](const QJsonArray& values) {
+    return QJsonObject{{"type", "string"}, {"enum", values}};
+  };
   return strictObject(
-      {{"kind", QJsonObject{{"type", "string"},
-                            {"enum", QJsonArray{"level", "job_input"}}}},
-       {"level_id", handleSchema(128)},
-       {"drawings", drawingsSchema()},
-       {"job_id", handleSchema(JobIdMaximumSize)}},
-      {"kind"});
+      {{"line_processing", choice({"none", "greyscale", "color"})},
+       {"camera", strictObject({{"width_px", integerSchema(1, 8192)},
+                                {"height_px", integerSchema(1, 8192)},
+                                {"width_inch", numberSchema(0.5, 100)}},
+                               {"width_px", "height_px", "width_inch"})},
+       {"rotate", QJsonObject{{"type", "integer"},
+                              {"enum", QJsonArray{0, 90, 180, 270}}}},
+       {"flip_x", booleanSchema()},
+       {"flip_y", booleanSchema()},
+       {"offset_x", numberSchema(-64, 64)},
+       {"offset_y", numberSchema(-64, 64)},
+       {"autocenter", autocenter},
+       {"sharpness", percent},
+       {"despeckling", integerSchema(0, 20)},
+       {"antialias", choice({"standard", "none", "morphological"})},
+       {"morphological_intensity", percent},
+       {"black", black},
+       {"colors", QJsonObject{{"type", "array"},
+                              {"items", color},
+                              {"minItems", 0},
+                              {"maxItems", 7}}},
+       {"on_empty_drawing", choice({"keep", "fail_drawing"})}},
+      {"line_processing", "camera", "rotate", "flip_x", "flip_y", "offset_x",
+       "offset_y", "autocenter", "sharpness", "despeckling", "antialias",
+       "on_empty_drawing"});
 }
 
 QJsonObject vectorizeSettingsSchema() {
@@ -1518,7 +2312,7 @@ QJsonObject vectorizeSettingsSchema() {
 
 QJsonObject jobProperties() {
   return {{"document_id", handleSchema(128)},
-          {"source", sourceSchema()},
+          {"source", sourceSchema(true)},
           {"on_drawing_failure",
            QJsonObject{{"type", "string"},
                        {"enum", QJsonArray{"fail_job", "continue"}}}},
@@ -1538,6 +2332,7 @@ QJsonObject backgroundSchema() {
 
 QJsonObject rasterizeProperties() {
   QJsonObject properties = jobProperties();
+  properties.insert("source", sourceSchema(false));
   properties.insert("output_format",
                     QJsonObject{{"type", "string"},
                                 {"enum", QJsonArray{"rgba8", "toonzRaster"}}});
@@ -1564,6 +2359,64 @@ QJsonObject publishProperties() {
 
 }  // namespace
 
+static QJsonObject svgImportProperties() {
+  QJsonObject properties = jobProperties();
+  QJsonObject source     = sourceSchema(true);
+  QJsonObject fields     = source.value("properties").toObject();
+  QJsonObject files      = fields.value("files").toObject();
+  files.insert("maxItems", 64);
+  source.insert(
+      "properties",
+      QJsonObject{{"kind", QJsonObject{{"type", "string"},
+                                       {"enum", QJsonArray{"files"}}}},
+                  {"files", files}});
+  source.insert("required", QJsonArray{"kind", "files"});
+  properties.insert("source", source);
+  properties.insert(
+      "on_unsupported_content",
+      QJsonObject{{"type", "string"},
+                  {"enum", QJsonArray{"refuse", "import_with_report"}}});
+  return properties;
+}
+
+static QJsonObject svgExportProperties() {
+  QJsonObject properties = jobProperties();
+  properties.insert("source", sourceSchema(false));
+  properties.insert(
+      "output_directory",
+      QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 4096}});
+  properties.insert("stroke_mode",
+                    QJsonObject{{"type", "string"},
+                                {"enum", QJsonArray{"centerline", "outline"}}});
+  properties.insert("opacity_raster_scale", integerSchema(1, 16));
+  return properties;
+}
+
+static QJsonObject toToonzRasterProperties() {
+  QJsonObject properties = jobProperties();
+  properties.insert(
+      "settings",
+      strictObject({{"antialias", QJsonObject{{"type", "string"},
+                                              {"enum", QJsonArray{"keep", "add",
+                                                                  "remove"}}}},
+                    {"antialias_value", integerSchema(0, 100)},
+                    {"color_tolerance", integerSchema(0, 255)},
+                    {"autoclose", booleanSchema()},
+                    {"dpi", numberSchema(10, 2400)}},
+                   {"antialias", "color_tolerance", "autoclose", "dpi"}));
+  return properties;
+}
+
+static QJsonObject cleanupProperties(bool preview) {
+  QJsonObject properties = jobProperties();
+  properties.insert("settings", cleanupSettingsSchema());
+  if (preview)
+    properties.insert(
+        "view", QJsonObject{{"type", "string"},
+                            {"enum", QJsonArray{"processed", "camera_test"}}});
+  return properties;
+}
+
 QJsonArray conversionOperations() {
   QJsonObject vectorize = jobProperties();
   vectorize.insert("settings", vectorizeSettingsSchema());
@@ -1589,6 +2442,44 @@ QJsonArray conversionOperations() {
                  "antialias", "on_drawing_failure"},
                 true),
       operation(
+          "cleanup.preview",
+          "Start a job that cleans up at most 4 scans or RGBA drawings "
+          "and returns each one's registration and a preview image; it "
+          "stages no level.",
+          cleanupProperties(true),
+          {"document_id", "source", "settings", "view", "on_drawing_failure"},
+          true),
+      operation("cleanup.submit",
+                "Start a job that cleans up scans or RGBA drawings into a "
+                "staged, verified Toonz raster or RGBA level, with optional "
+                "peg-hole autocentering.",
+                cleanupProperties(false),
+                {"document_id", "source", "settings", "on_drawing_failure"},
+                true),
+      operation("conversion.to_toonz_raster",
+                "Start a job that converts RGBA line drawings or scans into a "
+                "staged, verified unpainted Toonz raster level with the "
+                "native converter.",
+                toToonzRasterProperties(),
+                {"document_id", "source", "settings", "on_drawing_failure"},
+                true),
+      operation("conversion.svg_import",
+                "Start a job that converts SVG files into a staged, verified "
+                "vector level; a bounded pre-scan reports what the native "
+                "reader drops.",
+                svgImportProperties(),
+                {"document_id", "source", "on_unsupported_content",
+                 "on_drawing_failure"},
+                true),
+      operation("conversion.svg_export",
+                "Start a job that writes one SVG per vector drawing into a new "
+                "workspace directory after verification; rasterized opacity "
+                "envelopes are listed.",
+                svgExportProperties(),
+                {"document_id", "source", "output_directory", "stroke_mode",
+                 "opacity_raster_scale", "on_drawing_failure"},
+                true),
+      operation(
           "conversion.publish",
           "Add a completed conversion job's verified output to the "
           "document as a new level, optionally retargeting the source "
@@ -1606,7 +2497,37 @@ QJsonValue executeConversion(Context& context, const QString& method,
   if (method == "conversion.rasterize")
     return submit(context, "rasterize", params);
   if (method == "conversion.publish") return publish(context, params);
+  if (method == "cleanup.preview")
+    return submit(context, "cleanup_preview", params);
+  if (method == "cleanup.submit") return submit(context, "cleanup", params);
+  if (method == "conversion.to_toonz_raster")
+    return submit(context, "to_toonz_raster", params);
+  if (method == "conversion.svg_import")
+    return submit(context, "svg_import", params);
+  if (method == "conversion.svg_export")
+    return submit(context, "svg_export", params);
   throw Error("unknown_operation", "Unknown conversion operation.");
+}
+
+QJsonObject writeLevelSnapshot(TXshSimpleLevel& level,
+                               const QJsonObject& source,
+                               const QString& folder) {
+  const QString format = formatOf(level.getType());
+  if (format == "unsupported")
+    throw Error("unsupported_type",
+                "Only vector, Toonz raster and RGBA levels convert.");
+  const std::vector<TFrameId> frames = requestedFrames(level, source);
+  writeSnapshot(level, frames, folder);
+  return {{"format", format},
+          {"drawings", sourceEntries(sourceDrawings(level, frames))}};
+}
+
+std::optional<QJsonValue> readConversionArtifact(Context& context,
+                                                 const QString& artifactId) {
+  for (const auto& entry : jobRegistry(context).jobs())
+    if (const auto* job = dynamic_cast<const ConversionJob*>(entry.get()))
+      if (auto preview = job->readPreview(artifactId)) return preview;
+  return std::nullopt;
 }
 
 void sweepAbandonedConversions(Context& context) {

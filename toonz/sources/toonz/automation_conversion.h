@@ -6,7 +6,10 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <optional>
+
 class QFile;
+class TXshSimpleLevel;
 
 namespace GroundzeroAutomation {
 
@@ -38,6 +41,22 @@ constexpr const char* Output = "output";
 QJsonArray conversionOperations();
 QJsonValue executeConversion(Context& context, const QString& method,
                              const QJsonObject& params);
+
+// Write the drawings of a level (all, or source.drawings) into `folder` as
+// a conversion snapshot with the worker's level writer: what a scene host
+// does for a read-only source. Returns {format, drawings: [{number, suffix,
+// dpi_x, dpi_y, content_digest}]}.
+//
+// Throws:
+//   Error: unsupported_type, missing_drawing, resource_limit (256 drawings).
+QJsonObject writeLevelSnapshot(TXshSimpleLevel& level,
+                               const QJsonObject& source,
+                               const QString& folder);
+
+// artifact.read of a cleanup preview of a retained conversion job, or
+// nothing when no conversion job issued the id.
+std::optional<QJsonValue> readConversionArtifact(Context& context,
+                                                 const QString& artifactId);
 
 // Remove the job directories of conversion jobs whose worker ended without
 // removing them (their claim is no longer held).

@@ -1372,6 +1372,15 @@
      "until_terminal": true
     }
    ]
+  },
+  "svg_file": {
+   "extends": "scene",
+   "steps": [
+    {
+     "file": "square.svg",
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\"><path d=\"M2 2 L18 2 L18 18 L2 18 Z\" fill=\"#ff0000\"/></svg>"
+    }
+   ]
   }
  },
  "tools": {
@@ -8912,6 +8921,402 @@
       "on_drawing_failure": "continue"
      },
      "code": "missing_drawing"
+    }
+   ],
+   "effect": {
+    "read": {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "pick": "job_id"
+    }
+   },
+   "settle": {
+    "tool": "job.status",
+    "args": {
+     "job_id": "$job"
+    }
+   }
+  },
+  "cleanup.preview": {
+   "group": "drawing",
+   "kind": "file",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "job",
+   "changes": "starts a cleanup preview job on a snapshot of the source; it stages no level and never edits the document",
+   "bumps": "none; the job converts a snapshot and never edits the document",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "source": {
+      "kind": "level",
+      "level_id": "$level"
+     },
+     "settings": {
+      "line_processing": "none",
+      "camera": {
+       "width_px": 64,
+       "height_px": 64,
+       "width_inch": 0.64
+      },
+      "rotate": 0,
+      "flip_x": false,
+      "flip_y": false,
+      "offset_x": 0,
+      "offset_y": 0,
+      "autocenter": {
+       "type": "none"
+      },
+      "sharpness": 90,
+      "despeckling": 0,
+      "antialias": "standard",
+      "on_empty_drawing": "keep"
+     },
+     "on_drawing_failure": "continue",
+     "view": "processed"
+    },
+    "save": {
+     "job": "job_id"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "source": {
+       "kind": "level",
+       "level_id": "$level"
+      },
+      "settings": {
+       "line_processing": "none",
+       "camera": {
+        "width_px": 64,
+        "height_px": 64,
+        "width_inch": 0.64
+       },
+       "rotate": 0,
+       "flip_x": false,
+       "flip_y": false,
+       "offset_x": 0,
+       "offset_y": 0,
+       "autocenter": {
+        "type": "none"
+       },
+       "sharpness": 90,
+       "despeckling": 0,
+       "antialias": "standard",
+       "on_empty_drawing": "keep",
+       "black": {
+        "brightness": 0,
+        "contrast": 50,
+        "color_threshold": 70,
+        "white_threshold": 10
+       }
+      },
+      "on_drawing_failure": "continue",
+      "view": "processed"
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "effect": {
+    "read": {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "pick": "job_id"
+    }
+   },
+   "settle": {
+    "tool": "job.status",
+    "args": {
+     "job_id": "$job"
+    }
+   }
+  },
+  "cleanup.submit": {
+   "group": "drawing",
+   "kind": "file",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "job",
+   "changes": "starts a cleanup job that stages a level from a snapshot of the source; the document is never edited",
+   "bumps": "none; the job converts a snapshot and never edits the document",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "source": {
+      "kind": "level",
+      "level_id": "$level"
+     },
+     "settings": {
+      "line_processing": "none",
+      "camera": {
+       "width_px": 64,
+       "height_px": 64,
+       "width_inch": 0.64
+      },
+      "rotate": 0,
+      "flip_x": false,
+      "flip_y": false,
+      "offset_x": 0,
+      "offset_y": 0,
+      "autocenter": {
+       "type": "none"
+      },
+      "sharpness": 90,
+      "despeckling": 0,
+      "antialias": "standard",
+      "on_empty_drawing": "keep"
+     },
+     "on_drawing_failure": "continue"
+    },
+    "save": {
+     "job": "job_id"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "source": {
+       "kind": "level",
+       "level_id": "$level"
+      },
+      "settings": {
+       "line_processing": "none",
+       "camera": {
+        "width_px": 64,
+        "height_px": 64,
+        "width_inch": 0.64
+       },
+       "rotate": 0,
+       "flip_x": false,
+       "flip_y": false,
+       "offset_x": 0,
+       "offset_y": 0,
+       "autocenter": {
+        "type": "none"
+       },
+       "sharpness": 90,
+       "despeckling": 0,
+       "antialias": "standard",
+       "on_empty_drawing": "keep",
+       "black": {
+        "brightness": 0,
+        "contrast": 50,
+        "color_threshold": 70,
+        "white_threshold": 10
+       }
+      },
+      "on_drawing_failure": "continue"
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "effect": {
+    "read": {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "pick": "job_id"
+    }
+   },
+   "settle": {
+    "tool": "job.status",
+    "args": {
+     "job_id": "$job"
+    }
+   }
+  },
+  "conversion.to_toonz_raster": {
+   "group": "drawing",
+   "kind": "file",
+   "fixture": "level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "job",
+   "changes": "starts a job that stages an unpainted Toonz raster level from a snapshot of the source; the document is never edited",
+   "bumps": "none; the job converts a snapshot and never edits the document",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "source": {
+      "kind": "level",
+      "level_id": "$level"
+     },
+     "settings": {
+      "antialias": "keep",
+      "color_tolerance": 0,
+      "autoclose": false,
+      "dpi": 100
+     },
+     "on_drawing_failure": "continue"
+    },
+    "save": {
+     "job": "job_id"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "source": {
+       "kind": "level",
+       "level_id": "$level"
+      },
+      "settings": {
+       "antialias": "keep",
+       "color_tolerance": 0,
+       "autoclose": false,
+       "dpi": 100,
+       "antialias_value": 50
+      },
+      "on_drawing_failure": "continue"
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "effect": {
+    "read": {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "pick": "job_id"
+    }
+   },
+   "settle": {
+    "tool": "job.status",
+    "args": {
+     "job_id": "$job"
+    }
+   }
+  },
+  "conversion.svg_import": {
+   "group": "drawing",
+   "kind": "file",
+   "fixture": "svg_file",
+   "domain": "Drawings, vector art and palettes",
+   "class": "job",
+   "changes": "starts a job that stages a vector level from copies of SVG files; the document is never edited",
+   "bumps": "none; the job converts copies and never edits the document",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "source": {
+      "kind": "files",
+      "files": [
+       {
+        "path": "${inputs}/square.svg",
+        "drawing": {
+         "number": 1,
+         "suffix": ""
+        }
+       }
+      ]
+     },
+     "on_unsupported_content": "refuse",
+     "on_drawing_failure": "continue"
+    },
+    "save": {
+     "job": "job_id"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "source": {
+       "kind": "files",
+       "files": [
+        {
+         "path": "${inputs}/missing.svg",
+         "drawing": {
+          "number": 1,
+          "suffix": ""
+         }
+        }
+       ]
+      },
+      "on_unsupported_content": "refuse",
+      "on_drawing_failure": "continue"
+     },
+     "code": "io_error"
+    }
+   ],
+   "effect": {
+    "read": {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "pick": "job_id"
+    }
+   },
+   "settle": {
+    "tool": "job.status",
+    "args": {
+     "job_id": "$job"
+    }
+   }
+  },
+  "conversion.svg_export": {
+   "group": "drawing",
+   "kind": "file",
+   "fixture": "vec",
+   "domain": "Drawings, vector art and palettes",
+   "class": "job",
+   "changes": "starts a job that writes verified SVG files into a new workspace directory; the document is never edited",
+   "bumps": "none; the job exports a snapshot and never edits the document",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "source": {
+      "kind": "level",
+      "level_id": "$vlevel"
+     },
+     "output_directory": "${workspace}/svg-matrix",
+     "stroke_mode": "centerline",
+     "opacity_raster_scale": 4,
+     "on_drawing_failure": "continue"
+    },
+    "save": {
+     "job": "job_id"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "source": {
+       "kind": "level",
+       "level_id": "$vlevel"
+      },
+      "output_directory": "${workspace}",
+      "stroke_mode": "centerline",
+      "opacity_raster_scale": 4,
+      "on_drawing_failure": "continue"
+     },
+     "code": "already_exists"
     }
    ],
    "effect": {

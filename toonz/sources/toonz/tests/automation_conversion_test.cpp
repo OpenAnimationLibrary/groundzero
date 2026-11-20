@@ -222,8 +222,11 @@ void catalogIsPlain() {
   }
   require(
       names == QStringList{"conversion.capabilities", "conversion.vectorize",
-                           "conversion.rasterize", "conversion.publish"},
-      "the conversion toolset does not list its four tools");
+                           "conversion.rasterize", "cleanup.preview",
+                           "cleanup.submit", "conversion.to_toonz_raster",
+                           "conversion.svg_import", "conversion.svg_export",
+                           "conversion.publish"},
+      "the conversion toolset does not list its tools");
 }
 
 // A document with a vector level, an RGBA level and an RGBA level whose
@@ -396,8 +399,11 @@ void capabilitiesListEveryMode(Context& context) {
             "a mode's availability and reason disagree");
   }
   require(modes == QStringList{"centerline", "outline", "rasterize_rgba8",
-                               "rasterize_toonz_raster"},
-          "capabilities do not list the four V1 modes");
+                               "rasterize_toonz_raster", "to_toonz_raster",
+                               "svg_import", "svg_export",
+                               "cleanup_line_processing",
+                               "cleanup_no_line_processing"},
+          "capabilities do not list every mode");
   require(catalog.value("rasterize_background")
               .toObject()
               .value("transparent_qualified")

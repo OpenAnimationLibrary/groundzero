@@ -16,7 +16,9 @@
 #include "automation_intake.h"
 #include "automation_level_lifecycle.h"
 #include "automation_scene_host.h"
+#include "automation_cleanup.h"
 #include "automation_compare.h"
+#include "automation_svg.h"
 #include "automation_conversion.h"
 #include "automation_import.h"
 #include "automation_render_profile.h"
@@ -888,6 +890,9 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationIntakeTests(context); }},
       {"AutomationConversionTests",
        [&context] { runAutomationConversionTests(context); }},
+      {"AutomationCleanupTests",
+       [&context] { runAutomationCleanupTests(context); }},
+      {"AutomationSvgTests", [&context] { runAutomationSvgTests(context); }},
       // Last: its retention case fills the analysis lane of this shared worker.
       {"AutomationDrawingAnalysisTests",
        [&context] { runAutomationDrawingAnalysisTests(context); }},

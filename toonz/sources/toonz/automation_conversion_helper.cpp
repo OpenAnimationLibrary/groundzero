@@ -6,15 +6,21 @@
 
 #include "automation_conversion.h"
 
+#include "automation_cleanup.h"
 #include "automation_drawing.h"
 #include "automation_drawing_digest.h"
 #include "automation_shared_parse.h"
+#include "convert2tlv.h"
 #include "exportlevelcommand.h"
 
 #include "tcolorstyles.h"
 #include "texception.h"
+#include "tiio.h"
+#include "tproperty.h"
+#include "timage_io.h"
 #include "tlevel_io.h"
 #include "tpalette.h"
+#include "trop.h"
 #include "trasterimage.h"
 #include "tstroke.h"
 #include "ttoonzimage.h"
@@ -32,11 +38,16 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QImage>
+#include <QImageReader>
 #include <QJsonDocument>
+#include <QXmlStreamReader>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <memory>
 #include <thread>
 
 #ifndef _WIN32
@@ -157,12 +168,14 @@ QJsonObject drawingOf(const TFrameId& frame) {
 QString extension(const QString& format) {
   if (format == "vector") return "pli";
   if (format == "toonzRaster") return "tlv";
+  if (format == "svg") return "svg";
   return "png";
 }
 
-// A level's file inside the job directory; PNG levels are frame sequences.
+// A level's file inside the job directory; PNG and SVG levels are frame
+// sequences.
 TFilePath levelFile(const QString& folder, const QString& format) {
-  const QString separator = format == "rgba8" ? ".." : ".";
+  const QString separator = format == "rgba8" || format == "svg" ? ".." : ".";
   return TFilePath(jobPath(folder + "/level" + separator + extension(format))
                        .toStdWString());
 }
@@ -388,24 +401,188 @@ Converted convertRasterize(const QJsonObject& request, const TImageP& image,
           result};
 }
 
-Converted convertOne(const QJsonObject& request, TLevelReaderP& reader,
-                     const QJsonObject& entry, TPalette* palette) {
-  const TFrameId frame = frameOf(entry);
-  TImageP image;
-  try {
-    const TImageReaderP frameReader = reader->getFrameReader(frame);
-    if (frameReader) image = frameReader->load();
-  } catch (...) {
-    image = TImageP();
+// The source drawings of a job: the level snapshot, or the copies of the
+// scan files the worker checked and hashed.
+class SourceDrawings final {
+public:
+  explicit SourceDrawings(const QJsonObject& request)
+      : m_files(request.value("source_kind") == "files" &&
+                request.value("source_format") != "svg") {
+    if (m_files) return;
+    m_reader = TLevelReaderP(levelFile(
+        ConversionFiles::Input, request.value("source_format").toString()));
+    m_info   = m_reader ? m_reader->loadInfo() : TLevelP();
+    if (!m_info) throw Error("rejected", "The input snapshot cannot be read.");
   }
+
+  TPalette* palette() const { return m_info ? m_info->getPalette() : nullptr; }
+
+  // The decoded drawing, or null when it cannot be decoded or a scan's
+  // pixels disagree with the header the worker read.
+  TImageP load(const QJsonObject& entry) {
+    try {
+      return m_files ? loadScan(entry) : loadFrame(entry);
+    } catch (...) {
+      return TImageP();
+    }
+  }
+
+private:
+  TImageP loadFrame(const QJsonObject& entry) {
+    const TImageReaderP reader = m_reader->getFrameReader(frameOf(entry));
+    return reader ? reader->load() : TImageP();
+  }
+
+  // A TIFF scan through the native TIFF reader; its pixels must have the
+  // header's size.
+  static TImageP loadTiff(const QJsonObject& entry) {
+    const QString path = jobPath(QString(ConversionFiles::Input) + "/" +
+                                 entry.value("file").toString());
+    const TImageReaderP reader(TFilePath(path.toStdWString()));
+    const TRasterImageP decoded = reader ? reader->load() : TImageP();
+    const TRasterP pixels       = decoded ? decoded->getRaster() : TRasterP();
+    if (!pixels || pixels->getLx() != entry.value("width").toInt() ||
+        pixels->getLy() != entry.value("height").toInt())
+      return TImageP();
+    TRaster32P raster = pixels;
+    if (!raster) {
+      raster = TRaster32P(pixels->getSize());
+      TRop::convert(raster, pixels);
+    }
+    TRasterImageP image(raster);
+    image->setDpi(entry.value("dpi_x").toDouble(),
+                  entry.value("dpi_y").toDouble());
+    return image;
+  }
+
+  static TImageP loadScan(const QJsonObject& entry) {
+    if (entry.value("file").toString().endsWith(".tif")) return loadTiff(entry);
+    QImageReader reader(jobPath(QString(ConversionFiles::Input) + "/" +
+                                entry.value("file").toString()),
+                        "png");
+    reader.setAutoDetectImageFormat(false);
+    const QSize header(entry.value("width").toInt(),
+                       entry.value("height").toInt());
+    if (reader.size() != header) return TImageP();
+    const QImage decoded = reader.read();
+    if (decoded.isNull() || decoded.size() != header) return TImageP();
+    const QImage image =
+        decoded.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    TRaster32P raster(image.width(), image.height());
+    for (int y = 0; y < image.height(); ++y) {
+      TPixel32* row  = raster->pixels(image.height() - 1 - y);
+      const auto* in = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+      for (int x = 0; x < image.width(); ++x)
+        row[x] =
+            TPixel32(qRed(in[x]), qGreen(in[x]), qBlue(in[x]), qAlpha(in[x]));
+    }
+    TRasterImageP result(raster);
+    result->setDpi(entry.value("dpi_x").toDouble(),
+                   entry.value("dpi_y").toDouble());
+    return result;
+  }
+
+  bool m_files;
+  TLevelReaderP m_reader;
+  TLevelP m_info;
+};
+
+bool cleanupKind(const QJsonObject& request) {
+  const QString kind = request.value("kind").toString();
+  return kind == "cleanup" || kind == "cleanup_preview";
+}
+
+QString previewName(const TFrameId& frame) {
+  return QString("preview_%1%2.png")
+      .arg(frame.getNumber())
+      .arg(frame.getLetter());
+}
+
+// One drawing of a cleanup job: the captured settings in this helper's
+// cleanup parameters; a preview job writes the preview image instead of a
+// staged drawing.
+Converted convertCleanup(const QJsonObject& request, const TImageP& image,
+                         const QJsonObject& entry, TPalette* palette,
+                         bool first) {
+  const TFrameId frame = frameOf(entry);
+  QJsonObject settings = request.value("settings").toObject();
+  settings.insert("view", request.value("view"));
+  const TRasterImageP source = image;
+  if (!source)
+    return failedDrawing(frame, "unsupported_type",
+                         "Cleanup reads RGBA drawings and scans.");
+  CleanedDrawing cleaned = cleanDrawing(
+      settings, TRasterImageP(source->cloneImage()),
+      TPointD(entry.value("dpi_x").toDouble(), entry.value("dpi_y").toDouble()),
+      first, palette);
+  const QJsonObject autocenter = settings.value("autocenter").toObject();
+  if (cleaned.autocenterFailed &&
+      autocenter.value("on_failure") == "fail_drawing")
+    return failedDrawing(frame, "autocenter_failed",
+                         "The peg holes of the field guide were not found.");
+  if (cleaned.empty && settings.value("on_empty_drawing") == "fail_drawing")
+    return failedDrawing(frame, "empty_output",
+                         "The cleaned drawing holds no line.");
+  const TRasterP raster = cleaned.image->raster();
+  QJsonObject line{
+      {"drawing", drawingOf(frame)},
+      {"outcome", "converted"},
+      {"registration", cleaned.registration},
+      {"output", QJsonObject{{"format", raster && TToonzImageP(cleaned.image)
+                                            ? "toonzRaster"
+                                            : "rgba8"},
+                             {"width", raster ? raster->getLx() : 0},
+                             {"height", raster ? raster->getLy() : 0}}},
+      {"losses", QJsonArray()}};
+  if (request.value("kind") == "cleanup_preview") {
+    const QString name = previewName(frame);
+    if (!cleaned.preview.save(
+            jobPath(QString(ConversionFiles::Output) + "/" + name), "PNG"))
+      return failedDrawing(frame, "io_error", "The preview cannot be written.");
+    line.insert("preview", name);
+    return {line, TImageP()};
+  }
+  return {line, cleaned.image};
+}
+
+// One SVG file as a drawing of the staged vector level, with the losses the
+// worker's pre-scan found.
+Converted convertSvgImport(const TImageP& image, const QJsonObject& entry,
+                           TPalette* palette) {
+  const TFrameId frame       = frameOf(entry);
+  const TVectorImageP vector = image;
+  if (!vector)
+    return failedDrawing(frame, "invalid_asset",
+                         "The SVG reader returned no vector drawing.");
+  vector->setPalette(palette);
+  requireDrawingProfile("vector", palette, frame, image);
+  QJsonObject output = vectorCounts(vector);
+  output.insert("format", "vector");
+  return {{{"drawing", drawingOf(frame)},
+           {"outcome", "converted"},
+           {"output", output},
+           {"losses", entry.value("losses").toArray()}},
+          image};
+}
+
+Converted convertOne(const QJsonObject& request, SourceDrawings& sources,
+                     const QJsonObject& entry, TPalette* palette, bool first) {
+  const TFrameId frame = frameOf(entry);
+  const TImageP image  = sources.load(entry);
   if (!image)
     return failedDrawing(frame, "invalid_asset",
-                         "The snapshot drawing cannot be decoded.");
+                         "The source drawing cannot be decoded.");
   Converted converted;
+  const QString kind = request.value("kind").toString();
   try {
-    converted = request.value("kind") == "vectorize"
-                    ? convertVectorize(request, image, entry, palette)
-                    : convertRasterize(request, image, entry, palette);
+    if (cleanupKind(request))
+      converted = convertCleanup(request, image, entry, palette, first);
+    else if (kind == "svg_import")
+      converted = convertSvgImport(image, entry, palette);
+    else if (kind == "vectorize")
+      converted = convertVectorize(request, image, entry, palette);
+    else
+      converted = convertRasterize(request, image, entry, palette);
   } catch (const Error& error) {
     const QString code =
         error.code == "resource_limit" ? error.code : "unsupported_geometry";
@@ -426,48 +603,233 @@ QJsonObject paletteSummary(const TPalette* palette, int before,
           {"added", std::max(0, palette->getStyleCount() - before)}};
 }
 
-// The convert step: decode the snapshot, convert each drawing, write the
-// staged level with the native writer and report one line per drawing.
+// The palette of the job's output: a clone or a new one for vectorization,
+// the source's for rasterization, the cleanup palette's for cleanup, the
+// colours the SVG reader collected for SVG import.
+TPaletteP outputPalette(const QJsonObject& request, TPalette* source) {
+  const QString kind = request.value("kind").toString();
+  if (kind == "svg_import")
+    return TPaletteP(source ? source->clone() : new TPalette());
+  if (kind == "vectorize")
+    return vectorPalette(source, request.value("source_format").toString());
+  if (cleanupKind(request)) {
+    prepareCleanupHelper(request.value("settings").toObject());
+    return request.value("output_format") == "rgba8" ? TPaletteP()
+                                                     : cleanupOutputPalette();
+  }
+  return TPaletteP(source);
+}
+
+QJsonValue paletteRecord(const QJsonObject& request, const TPaletteP& palette,
+                         int stylesBefore) {
+  const QString kind = request.value("kind").toString();
+  if (kind == "vectorize")
+    return paletteSummary(palette.getPointer(), stylesBefore,
+                          request.value("source_format") == "toonzRaster"
+                              ? "source_clone"
+                              : "new");
+  if (cleanupKind(request) && palette)
+    return paletteSummary(palette.getPointer(), palette->getStyleCount(),
+                          "cleanup_palette");
+  return QJsonValue();
+}
+
+// The snapshot drawings as one PNG level, which Convert2Tlv reads: the
+// snapshot itself, or the decoded scans written into a work folder.
+TFilePath convertibleLevel(const QJsonObject& request, SourceDrawings& sources,
+                           QJsonArray& order) {
+  QJsonArray entries = request.value("drawings").toArray();
+  std::vector<QJsonObject> sorted;
+  for (const QJsonValue& value : entries) sorted.push_back(value.toObject());
+  std::sort(sorted.begin(), sorted.end(),
+            [](const QJsonObject& a, const QJsonObject& b) {
+              return frameOf(a) < frameOf(b);
+            });
+  for (const QJsonObject& entry : sorted) order.append(entry);
+  if (request.value("source_kind") != "files")
+    return levelFile(ConversionFiles::Input, "rgba8");
+  if (!QDir().mkpath(jobPath("work")))
+    throw Error("rejected", "The work folder cannot be created.");
+  const TFilePath work = levelFile("work", "rgba8");
+  TLevelWriterP writer(work);
+  for (const QJsonObject& entry : sorted) {
+    const TImageP image = sources.load(entry);
+    if (!image) throw Error("rejected", "A scan cannot be decoded.");
+    writer->getFrameWriter(frameOf(entry))->save(image);
+  }
+  return work;
+}
+
+int antialiasType(const QString& mode) {
+  if (mode == "add") return 1;
+  return mode == "remove" ? 2 : 0;
+}
+
+// RGBA line drawings to an unpainted Toonz raster level through the
+// native Convert2Tlv, one line per drawing in drawing-id order.
+QJsonObject convertToToonzRaster(const QJsonObject& request, Lines& lines) {
+  SourceDrawings sources(request);
+  QJsonArray order;
+  const TFilePath input      = convertibleLevel(request, sources, order);
+  const QJsonObject settings = request.value("settings").toObject();
+  int converted = 0, failed = 0;
+  {
+    Convert2Tlv converter(
+        input, TFilePath(),
+        TFilePath(jobPath(ConversionFiles::Output).toStdWString()), "level", -1,
+        -1, settings.value("autoclose").toBool(), TFilePath(),
+        settings.value("color_tolerance").toInt(),
+        antialiasType(settings.value("antialias").toString()),
+        settings.value("antialias_value").toInt(), false, false,
+        settings.value("dpi").toDouble());
+    std::string message;
+    if (!converter.init(message))
+      throw Error("rejected", QString::fromStdString(message));
+    const int count = converter.getFramesToConvertCount();
+    for (int index = 0; index < count && index < order.size(); ++index) {
+      const QJsonObject entry = order.at(index).toObject();
+      const TFrameId frame    = frameOf(entry);
+      if (!converter.convertNext(message)) {
+        Converted result = failedDrawing(frame, "native_error",
+                                         QString::fromStdString(message));
+        lines.write(result.line);
+        ++failed;
+        break;
+      }
+      lines.write(QJsonObject{
+          {"drawing", drawingOf(frame)},
+          {"outcome", "converted"},
+          {"output", QJsonObject{{"format", "toonzRaster"}}},
+          {"losses",
+           QJsonArray{"painted_areas: the level is unpainted; paint 0 "
+                      "everywhere"}},
+          {"source",
+           QJsonObject{{"dpi", entry.value("dpi_x").toDouble()},
+                       {"width", entry.value("width").toInt()},
+                       {"height", entry.value("height").toInt()},
+                       {"content_digest", entry.value("content_digest")}}}});
+      ++converted;
+    }
+  }
+  return {{"status", "converted"},
+          {"converted", converted},
+          {"failed", failed},
+          {"gl_used", false},
+          {"palette", QJsonValue()}};
+}
+
+int envelopeStrokes(const TVectorImageP& image) {
+  int count = 0;
+  for (UINT index = 0; index < image->getStrokeCount(); ++index)
+    if (!image->getStroke(index)->getOpacityProfile().empty()) ++count;
+  return count;
+}
+
+std::unique_ptr<TPropertyGroup> svgProperties(const QJsonObject& settings) {
+  std::unique_ptr<TPropertyGroup> properties(Tiio::makeWriterProperties("svg"));
+  auto* mode =
+      dynamic_cast<TEnumProperty*>(properties->getProperty("Stroke Mode"));
+  auto* quality =
+      dynamic_cast<TEnumProperty*>(properties->getProperty("Outline Quality"));
+  auto* scale = dynamic_cast<TIntProperty*>(
+      properties->getProperty("Opacity Raster Scale"));
+  if (!mode || !quality || !scale)
+    throw Error("rejected", "The native SVG writer is unavailable.");
+  mode->setValue(settings.value("stroke_mode") == "outline" ? L"Outline"
+                                                            : L"Centerline");
+  quality->setValue(L"High");
+  scale->setValue(settings.value("opacity_raster_scale").toInt());
+  return properties;
+}
+
+// One SVG file per vector drawing with the native writer; strokes with an
+// opacity envelope are rasterized by it and listed per drawing.
+QJsonObject convertSvgExport(const QJsonObject& request, Lines& lines) {
+  SourceDrawings sources(request);
+  const auto properties = svgProperties(request.value("settings").toObject());
+  int converted = 0, failed = 0;
+  {
+    TLevelWriterP writer(levelFile(ConversionFiles::Output, "svg"),
+                         properties.get());
+    for (const QJsonValue& value : request.value("drawings").toArray()) {
+      const QJsonObject entry    = value.toObject();
+      const TFrameId frame       = frameOf(entry);
+      const TVectorImageP vector = sources.load(entry);
+      if (!vector) {
+        lines.write(failedDrawing(frame, "invalid_asset",
+                                  "The snapshot drawing cannot be decoded.")
+                        .line);
+        ++failed;
+        continue;
+      }
+      vector->setPalette(sources.palette());
+      const int rasterized = envelopeStrokes(vector);
+      writer->getFrameWriter(frame)->save(TImageP(vector.getPointer()));
+      QJsonArray losses;
+      if (rasterized > 0)
+        losses.append(QString("opacity_envelopes_rasterized: %1 strokes "
+                              "written as images")
+                          .arg(rasterized));
+      lines.write(QJsonObject{
+          {"drawing", drawingOf(frame)},
+          {"outcome", "converted"},
+          {"output", QJsonObject{{"format", "svg"},
+                                 {"strokes", int(vector->getStrokeCount())}}},
+          {"losses", losses},
+          {"source", sourceFacts(TImageP(vector.getPointer()), entry)}});
+      ++converted;
+    }
+  }
+  return {{"status", "converted"},
+          {"converted", converted},
+          {"failed", failed},
+          {"gl_used", true},
+          {"palette", QJsonValue()}};
+}
+
+// The convert step: decode the source, convert each drawing, write the
+// staged level with the native writer (a preview job writes preview images)
+// and report one line per drawing.
 QJsonObject convert(const QJsonObject& request, Lines& lines) {
-  const QString sourceFormat = request.value("source_format").toString();
+  if (request.value("kind") == "to_toonz_raster")
+    return convertToToonzRaster(request, lines);
+  if (request.value("kind") == "svg_export")
+    return convertSvgExport(request, lines);
   const QString outputFormat = request.value("output_format").toString();
-  TLevelReaderP reader(levelFile(ConversionFiles::Input, sourceFormat));
-  const TLevelP info = reader ? reader->loadInfo() : TLevelP();
-  if (!info) throw Error("rejected", "The input snapshot cannot be read.");
-  const bool vectorize   = request.value("kind") == "vectorize";
-  TPaletteP palette      = vectorize
-                               ? vectorPalette(info->getPalette(), sourceFormat)
-                               : TPaletteP(info->getPalette());
+  SourceDrawings sources(request);
+  TPaletteP palette      = outputPalette(request, sources.palette());
   const int stylesBefore = palette ? palette->getStyleCount() : 0;
   Preferences::instance()->setValue(rasterizeAntialias,
                                     request.value("antialias").toBool(), false);
-  TLevelWriterP writer(levelFile(ConversionFiles::Output, outputFormat));
-  if (!writer) throw Error("rejected", "The native level writer is missing.");
-  if (outputFormat != "rgba8") writer->setPalette(palette.getPointer());
+  const bool staging = request.value("kind") != "cleanup_preview";
+  TLevelWriterP writer;
+  if (staging) {
+    writer = TLevelWriterP(levelFile(ConversionFiles::Output, outputFormat));
+    if (!writer) throw Error("rejected", "The native level writer is missing.");
+    if (outputFormat != "rgba8") writer->setPalette(palette.getPointer());
+  }
   int converted = 0, failed = 0;
   for (const QJsonValue& value : request.value("drawings").toArray()) {
     Converted result =
-        convertOne(request, reader, value.toObject(), palette.getPointer());
+        convertOne(request, sources, value.toObject(), palette.getPointer(),
+                   converted + failed == 0);
     lines.write(result.line);
-    if (!result.image) {
+    if (result.line.value("outcome") != "converted") {
       ++failed;
       if (request.value("on_drawing_failure") == "fail_job") break;
       continue;
     }
-    writer->getFrameWriter(frameOf(value.toObject()))->save(result.image);
+    if (staging)
+      writer->getFrameWriter(frameOf(value.toObject()))->save(result.image);
     ++converted;
   }
   writer = TLevelWriterP();
-  return {
-      {"status", "converted"},
-      {"converted", converted},
-      {"failed", failed},
-      {"gl_used", !vectorize && outputFormat == "rgba8"},
-      {"palette",
-       vectorize ? QJsonValue(paletteSummary(
-                       palette.getPointer(), stylesBefore,
-                       sourceFormat == "toonzRaster" ? "source_clone" : "new"))
-                 : QJsonValue()}};
+  return {{"status", "converted"},
+          {"converted", converted},
+          {"failed", failed},
+          {"gl_used",
+           request.value("kind") == "rasterize" && outputFormat == "rgba8"},
+          {"palette", paletteRecord(request, palette, stylesBefore)}};
 }
 
 // ------------------------------------------------------------------ verify
@@ -522,7 +884,63 @@ QJsonObject verifiedDrawing(const TFrameId& frame, const TImageP& image) {
 // The verify step, in a fresh process: decode every staged drawing, require
 // the expected drawing ids and the worker's persistence profile for the
 // whole level, and record each file's and each drawing's digest.
+// A preview job's verification: every preview the convert step named
+// decodes as a PNG within the preview bound.
+QJsonObject verifyPreviews() {
+  const QJsonArray expected =
+      readJson(ConversionFiles::Verify).value("drawings").toArray();
+  QJsonArray drawings;
+  for (const QJsonValue& value : expected) {
+    const QString name = value.toObject().value("preview").toString();
+    const QImage image(jobPath(QString(ConversionFiles::Output) + "/" + name),
+                       "PNG");
+    if (image.isNull() ||
+        std::max(image.width(), image.height()) > CleanupPreviewSide)
+      throw Error("unverified", "A preview cannot be decoded.");
+    drawings.append(QJsonObject{{"drawing", value.toObject().value("drawing")},
+                                {"preview", name},
+                                {"width", image.width()},
+                                {"height", image.height()}});
+  }
+  return {{"status", "verified"},
+          {"files", stagedFiles()},
+          {"drawings", drawings},
+          {"palette_styles", 0}};
+}
+
+// An SVG export's verification: every staged SVG file is well-formed XML
+// with an svg root.
+QJsonObject verifySvgFiles() {
+  const QJsonArray files = stagedFiles();
+  QJsonArray drawings =
+      readJson(ConversionFiles::Verify).value("drawings").toArray();
+  for (const QJsonValue& value : files) {
+    QFile file(jobPath(QString(ConversionFiles::Output) + "/" +
+                       value.toObject().value("name").toString()));
+    if (!file.open(QIODevice::ReadOnly))
+      throw Error("unverified", "A staged SVG cannot be read.");
+    QXmlStreamReader xml(&file);
+    if (!xml.readNextStartElement() || xml.name() != QLatin1String("svg"))
+      throw Error("unverified", "A staged SVG has no svg root.");
+    while (!xml.atEnd()) xml.readNext();
+    if (xml.hasError())
+      throw Error("unverified", "A staged SVG is not well-formed XML.");
+  }
+  if (files.size() != drawings.size())
+    throw Error("unverified",
+                "The staged SVG files do not match the drawings.");
+  QJsonArray rows;
+  for (const QJsonValue& drawing : drawings)
+    rows.append(QJsonObject{{"drawing", drawing}});
+  return {{"status", "verified"},
+          {"files", files},
+          {"drawings", rows},
+          {"palette_styles", 0}};
+}
+
 QJsonObject verify(const QJsonObject& request) {
+  if (request.value("kind") == "cleanup_preview") return verifyPreviews();
+  if (request.value("kind") == "svg_export") return verifySvgFiles();
   const QString format = request.value("output_format").toString();
   const QJsonArray expected =
       readJson(ConversionFiles::Verify).value("drawings").toArray();

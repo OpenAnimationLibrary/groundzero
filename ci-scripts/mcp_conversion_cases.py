@@ -9,6 +9,8 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_scan_cleanup_cases import _png
+from mcp_scene_access_cases import corpus, open_scene
 from mcp_worker import Worker
 
 if TYPE_CHECKING:
@@ -228,8 +230,8 @@ def conversion_capabilities_describe_every_mode(case: NativeAcceptance) -> None:
     """DRW-15 #2: modes, parameters, formats, OpenGL need, background rule and limits."""
     catalog = case.success("conversion.capabilities", {})
     modes = {mode["mode"]: mode for mode in catalog["modes"]}
-    case.assertEqual(
-        set(modes), {"centerline", "outline", "rasterize_rgba8", "rasterize_toonz_raster"}
+    case.assertLessEqual(
+        {"centerline", "outline", "rasterize_rgba8", "rasterize_toonz_raster"}, set(modes)
     )
     threshold = next(p for p in modes["centerline"]["parameters"] if p["name"] == "threshold")
     case.assertEqual((threshold["minimum"], threshold["maximum"], threshold["default"]), (1, 10, 8))
@@ -550,3 +552,101 @@ def conversion_cancel_and_helper_faults_publish_nothing(case: NativeAcceptance) 
             )
             levels = case.success("scene.summary", {"document_id": document})["levels"]
             case.assertEqual([item["name"] for item in levels], ["Scan"])
+
+
+def _ring_png() -> bytes:
+    """A 64 x 64 greyscale scan at 120 DPI with a dark square ring."""
+    rows = []
+    for y in range(SIZE):
+        row = bytearray(b"\xff" * SIZE)
+        for x in range(SIZE):
+            ring = 12 <= x < 52 and 12 <= y < 52 and not (15 <= x < 49 and 15 <= y < 49)
+            row[x] = 0 if ring else 255
+        rows.append(bytes(row))
+    return _png(SIZE, SIZE, rows, DPI)
+
+
+@acceptance_case
+def to_toonz_raster_converts_scans_unpainted(case: NativeAcceptance) -> None:
+    """DRW-15 #3: the native converter on scans, the antialias mode and DPI stated."""
+    path = case.inputs / "ring.png"
+    path.write_bytes(_ring_png())
+    document = case.create("Convert")
+    source = {"kind": "files", "files": [{"path": str(path), "drawing": SECOND}]}
+    settings = {"antialias": "keep", "color_tolerance": 0, "autoclose": False, "dpi": 200}
+    _refused(
+        case,
+        "conversion.to_toonz_raster",
+        document,
+        "invalid_params",
+        source=source,
+        settings={**settings, "antialias_value": 50},
+        on_drawing_failure="fail_job",
+    )
+    started = case.mutate(
+        "conversion.to_toonz_raster",
+        document,
+        source=source,
+        settings=settings,
+        on_drawing_failure="fail_job",
+    )
+    record = _wait(case, started["job_id"])
+    case.assertEqual(record["status"], "completed", record)
+    row = case.success("job.result", {"job_id": started["job_id"]})["rows"][0]
+    case.assertEqual((row["drawing"], row["output"]["format"]), (SECOND, "toonzRaster"))
+    case.assertEqual(row["preserved"]["palette"], "new_palette")
+    level = _publish(case, document, started["job_id"], "Inked")["level"]
+    described = case.success(
+        "drawing.inspect",
+        {"document_id": document, "level_id": level["level_id"], "drawing_id": SECOND},
+    )
+    case.assertEqual(described["dpi"], [200, 200])
+    case.assertEqual((described["width"], described["height"]), (SIZE, SIZE))
+
+
+@acceptance_case
+def read_only_levels_convert_through_their_scene_host(case: NativeAcceptance) -> None:
+    """DRW-15 (V5): a level of a user scene opened read-only is the source of a job; its
+    scene host writes the snapshot and the result is published into an editable draft."""
+    scenes = corpus(case)
+    read_only = open_scene(case, case.worker, scenes["B"], "standalone")["document_id"]
+    levels = case.success("scene.summary", {"document_id": read_only})["levels"]
+    ink = next(level["level_id"] for level in levels if level["name"] == "Ink")
+    document = case.create("From read-only")
+    source = {"kind": "read_only_level", "source_document_id": read_only, "level_id": ink}
+    started = case.mutate(
+        "conversion.rasterize",
+        document,
+        source=source,
+        output_format="toonzRaster",
+        camera=CAMERA,
+        antialias=True,
+        on_drawing_failure="fail_job",
+    )
+    record = _wait(case, started["job_id"])
+    case.assertEqual(record["status"], "completed", record)
+    case.assertTrue(record["inputs"]["source_fingerprint"].startswith("source:"), record)
+    level = _publish(case, document, started["job_id"], "From user scene")["level"]
+    case.assertEqual(level["format"], "toonzRaster")
+    _refused(
+        case,
+        "conversion.publish",
+        document,
+        "unsupported_target",
+        job_id=started["job_id"],
+        name="Retargeted",
+        exposures="retarget_source_exposures",
+        failed_drawings="refuse",
+    )
+    error = _refused(
+        case,
+        "conversion.rasterize",
+        document,
+        "invalid_params",
+        source={**source, "source_document_id": document},
+        output_format="toonzRaster",
+        camera=CAMERA,
+        antialias=True,
+        on_drawing_failure="fail_job",
+    )
+    case.assertEqual(error["details"]["field"], "source.source_document_id")

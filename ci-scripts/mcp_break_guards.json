@@ -3241,5 +3241,69 @@
     ]
    }
   ]
+ },
+ {
+  "id": "svg-import-skips-prescan",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "    const SvgScan scan = scanSvg(copy);",
+  "replace": "    const SvgScan scan;",
+  "why": "The pre-scan names what the native SVG reader drops before it runs.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "svg_import_reports_what_the_reader_drops"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cleanup-preview-publishes",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  if (job->request().kind == \"cleanup_preview\")\n    throw",
+  "replace": "  if (false)\n    throw",
+  "why": "A cleanup preview stages no level and is never published.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "cleanup_preview_registers_peg_holes"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "svg-export-ignores-existing-directory",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  if (target.exists() || target.isSymLink())",
+  "replace": "  if (false)",
+  "why": "An SVG export never publishes over an existing directory.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "svg_export_publishes_verified_files"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "read-only-source-accepts-editable",
+  "file": "toonz/sources/toonz/automation_scene_access.cpp",
+  "find": "  if (!document.readOnly)\n    throw Error(\"invalid_params\",\n                \"source_document_id",
+  "replace": "  if (false)\n    throw Error(\"invalid_params\",\n                \"source_document_id",
+  "why": "A read_only_level source names a read-only document.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "read_only_levels_convert_through_their_scene_host"
+    ]
+   }
+  ]
  }
 ]

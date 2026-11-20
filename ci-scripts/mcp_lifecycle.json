@@ -1389,7 +1389,12 @@
       "assistance.neural.preview",
       "review.compare.submit",
       "conversion.vectorize",
-      "conversion.rasterize"
+      "conversion.rasterize",
+      "cleanup.preview",
+      "cleanup.submit",
+      "conversion.to_toonz_raster",
+      "conversion.svg_import",
+      "conversion.svg_export"
      ]
     },
     "modify": {

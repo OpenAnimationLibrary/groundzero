@@ -437,6 +437,53 @@ contained launch or not.
   publishes the rest and lists them. A job publishes any number of times until
   `job.discard` releases it.
 
+- Every tool that takes a `level` source also takes `{kind: read_only_level,
+  source_document_id, level_id, drawings?}`: a level of a user scene opened with
+  `scene.open_read_only`, whose scene host checks the scene's source files and writes
+  the snapshot; the record's `inputs.source_fingerprint` names them. Its result is
+  published into an editable document; it cannot retarget exposures.
+- `conversion.vectorize`, `cleanup.*` and `conversion.to_toonz_raster` also take
+  `source {kind: files, files: [{path, drawing}], source_dpi?}`: up to 256 8-bit PNG
+  or single-page TIFF scans in input roots (at most 256 MiB, 12,000 pixels a side and 67,108,864 pixels
+  each; 16,777,216 for vectorize). Each is copied into the job folder and hashed, and a
+  bounded header reader refuses deep (`unsupported_precision`), palette
+  (`unsupported_format`), oversized (`resource_limit`) or broken (`invalid_asset`) files
+  before any decoder runs; a scan without a DPI needs `source_dpi`.
+- `cleanup.submit` cleans scans or RGBA drawings into a staged level: Toonz raster with
+  `line_processing` `greyscale` or `color` (the Toonz palette of the job's cleanup
+  palette: `black` and up to 7 `colors`), RGBA with `none`. `settings` hold the camera
+  (`width_px`, `height_px`, `width_inch`; output DPI 10 to 2400, source DPI within 16
+  times of it), `rotate`, `flip_x`, `flip_y`, `offset_x`, `offset_y`, `sharpness`,
+  `despeckling`, `antialias` (`standard`, `none`, `morphological` with
+  `morphological_intensity`), `autocenter` (`none`, or `field_guide` with one of the
+  nine shipped guides, embedded and pinned by digest, `peg_side` and `on_failure`) and
+  `on_empty_drawing`. Every setting is captured in the job and lives only in its helper,
+  so jobs cannot mix settings; closest field, auto-adjust and the transparency check are
+  fixed and listed by `conversion.capabilities`. Each row carries a `registration`:
+  the affine from source to output pixels, its angle, the source and output centres,
+  `empty_output` and the autocenter outcome.
+- `cleanup.preview` does the same for at most 4 drawings with `view` `processed` or
+  `camera_test`, stages no level and gives each row a `preview_artifact_id` that
+  `artifact.read` returns as a PNG of at most 1024 pixels a side.
+- `conversion.to_toonz_raster` converts RGBA line drawings or scans to an unpainted Toonz
+  raster level with the native converter: `antialias` (`keep`, or `add` and `remove`
+  with `antialias_value`), `color_tolerance`, `autoclose` and `dpi`.
+
+- `conversion.svg_import` converts up to 64 SVG files (`source {kind: files, files}`)
+  into a staged vector level. Before the native reader runs, an XML pre-scan of each
+  copy (at most 8 MiB, 100,000 elements, 64 levels, an svg root) refuses ids, units and
+  rgb() colours longer than the reader's buffers (`invalid_asset`) and lists what the
+  reader drops: gradients, text, images, masks, clip paths, patterns, style sheets,
+  hidden elements, percentages, paint servers, references, filters and group hierarchy.
+  `on_unsupported_content: refuse` answers `unsupported_content` with the file and its
+  losses; `import_with_report` imports and lists them in each row's `losses`.
+- `conversion.svg_export` writes one SVG per vector drawing (`stroke_mode`,
+  `opacity_raster_scale` 1 to 16) and, once a fresh helper has checked every file, moves
+  them in one step into `output_directory`, a new directory in the workspace whose
+  parent exists (`already_exists`, `missing_parent`); the record's `outputs.directory`
+  names it. Strokes with an opacity envelope are written as images by the native writer
+  (OpenGL) and counted in the drawing's `losses`.
+
 A cancelled job (`job.cancel` kills its helper: `termination.forced_processes`
 `["conversion_helper"]`), a job past its deadline and a failed one stage nothing;
 `failure.code` is `conversion_failed` with `failure.cause` `crashed`, `memory`,
@@ -2286,9 +2333,10 @@ the adapter and the live editor bridge add the rest.
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
-- `conversion` toolset (4):
-  `conversion.capabilities`, `conversion.publish`, `conversion.rasterize`,
-  `conversion.vectorize`
+- `conversion` toolset (9):
+  `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
+  `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,
+  `conversion.to_toonz_raster`, `conversion.vectorize`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
 - `fx-finishing` toolset (1):

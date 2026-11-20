@@ -87,16 +87,19 @@ Error boundedControlError(const Error& error, const QString& operationId,
        {"diagnostic_truncated", true}});
 }
 
-// The effect class of a writing tool: publication when it writes outside the
-// worker's private folders, job when it starts a job, memory otherwise.
+// The effect class of a writing tool: job when it starts a job, publication
+// when it writes outside the worker's private folders, memory otherwise.
 QString effectClass(const QJsonObject& descriptor) {
   const QJsonObject effects = descriptor.value("effects").toObject();
   const QJsonArray files    = effects.value("files").toArray();
+  // A job that publishes when it ends (conversion.svg_export) is journalled
+  // as the job it starts; its record names what it published.
+  if (effects.value("job") == "starts") return "job";
   if (files.contains("writes_caller_path") ||
       files.contains("writes_shared_roots") ||
       files.contains("writes_output_roots"))
     return "publication";
-  return effects.value("job") == "starts" ? "job" : "memory";
+  return "memory";
 }
 
 QJsonObject asObject(const QJsonValue& value) {

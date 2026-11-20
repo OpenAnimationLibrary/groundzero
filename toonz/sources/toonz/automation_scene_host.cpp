@@ -1,4 +1,5 @@
 #include "automation_scene_host.h"
+#include "automation_conversion.h"
 #include "automation_files.h"
 #include "automation_shared_parse.h"
 
@@ -886,6 +887,17 @@ QJsonValue executeSceneHost(Context& context, const QString& method,
     requireUnchangedSources(document.readOnly->pins);
     return QJsonObject{{"state", "unchanged"},
                        {"source_fingerprint", document.readOnly->fingerprint}};
+  }
+  if (method == "scene_host.level_snapshot") {
+    requireUnchangedSources(document.readOnly->pins);
+    TXshLevel* level = document.level(params.value("level_id").toString());
+    TXshSimpleLevel* simple = level ? level->getSimpleLevel() : nullptr;
+    if (!simple)
+      throw Error("unsupported_type", "Only drawing levels convert.");
+    QJsonObject reply =
+        writeLevelSnapshot(*simple, params, params.value("folder").toString());
+    reply.insert("source_fingerprint", document.readOnly->fingerprint);
+    return reply;
   }
   if (method == "scene_host.close") {
     const QString job = activeRenderJob(context);
