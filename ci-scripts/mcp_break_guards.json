@@ -940,5 +940,85 @@
         "pattern": "test_mcp_live_sheet_oracle.py"
       }
     ]
+  },
+  {
+    "id": "live-column-delete-keeps-groups",
+    "file": "toonz/sources/toonz/automation_live_columns.cpp",
+    "find": "  groups->addObject(TStageObjectId::ColumnId(index));",
+    "replace": "",
+    "why": "Undo of a live column delete restores the groups, node and lock the editor's DeleteColumnsUndo drops.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "deleteUndoRestoresLinksGroupsVisibility"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-column-delete-policies",
+    "file": "toonz/sources/toonz/automation_live_columns.cpp",
+    "find": "  requireColumnDeletePolicies(*sheet, object, fx, params, names);",
+    "replace": "",
+    "why": "A live delete of a column feeding effects or holding children needs the detached tool's explicit policies.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "deleteRefusals"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-column-delete-lock",
+    "file": "toonz/sources/toonz/automation_live_columns.cpp",
+    "find": "  if (object->isLocked() || column->isLocked())\n    throw Error(\"locked\"",
+    "replace": "  if (false)\n    throw Error(\"locked\"",
+    "why": "A locked column is not deleted live.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "deleteRefusals"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-column-duplicate-undo-removes-clones",
+    "file": "toonz/sources/toonz/automation_live_columns.cpp",
+    "find": "      dag->getInternalFxs()->removeFx(it->fx.getPointer());",
+    "replace": "",
+    "why": "Undo of a live duplicate removes the effects it cloned.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "duplicateBranch"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-column-duplicate-redo-terminal",
+    "file": "toonz/sources/toonz/automation_live_columns.cpp",
+    "find": "    if (!m_terminal) dag->removeFromXsheet(m_column->getFx());",
+    "replace": "",
+    "why": "Redo of a live duplicate keeps the copy's FX off the output as the source's is.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "duplicateBranch"
+        ]
+      }
+    ],
+    "native": true
   }
 ]

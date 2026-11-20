@@ -46,6 +46,8 @@ COLUMNS_TOOLS: tuple[str, ...] = (
     "live.column.create",
     "live.column.move",
     "live.column.update",
+    "live.column.delete",
+    "live.column.duplicate",
 )
 
 SETTINGS_TOOLS: tuple[str, ...] = ()

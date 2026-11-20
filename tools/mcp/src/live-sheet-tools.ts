@@ -13,6 +13,8 @@ export const LIVE_COLUMNS_TOOLS: readonly string[] = [
   "live.column.create",
   "live.column.move",
   "live.column.update",
+  "live.column.delete",
+  "live.column.duplicate",
 ];
 
 export const LIVE_SETTINGS_TOOLS: readonly string[] = [];
