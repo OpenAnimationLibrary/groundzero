@@ -304,6 +304,9 @@ public:
   quint64 historySeen  = 0;
   // The native membership generations last seen, and the members they had.
   QString generations;
+  // Every object of the stage tree at the last observation, document member
+  // or not, to tell the editor's lazy creations from a member that left.
+  std::set<const TStageObject*> treeObjects;
   QString membership;
   QString observed;
   QString caller;
@@ -429,6 +432,41 @@ QString memberSignature(SceneState& state) {
   return snapshotDigest(bytes);
 }
 
+std::set<const TStageObject*> stageObjectSet(SceneState& state) {
+  std::set<const TStageObject*> result;
+  auto* tree = state.sheet->getStageObjectTree();
+  for (int index = 0; index < tree->getStageObjectCount(); ++index)
+    result.insert(tree->getStageObject(index));
+  return result;
+}
+
+// R-S4: owner membership changed only by the editor's lazy creation of
+// objects for columns the sheet does not have: every other generation is
+// as before, and the stage tree only gained such objects. Anything else (a
+// member removed, even one that came back) retires the handles.
+bool onlyLazyStageObjects(SceneState& state, const QString& current) {
+  const QStringList before = state.generations.split(':');
+  const QStringList now    = current.split(':');
+  if (state.generations.isEmpty() || before.size() != now.size()) return false;
+  for (int index = 1; index < now.size(); ++index)
+    if (before.at(index) != now.at(index)) return false;
+  auto* tree = state.sheet->getStageObjectTree();
+  int kept = 0, created = 0;
+  for (int index = 0; index < tree->getStageObjectCount(); ++index) {
+    TStageObject* object = tree->getStageObject(index);
+    if (state.treeObjects.count(object))
+      ++kept;
+    else if (documentObject(*state.sheet, object->getId()))
+      return false;
+    else
+      ++created;
+  }
+  // Each creation advances the tree's generation once; a removal and
+  // reinsertion of the same object advances it with nothing created.
+  const qulonglong moved = now.at(0).toULongLong() - before.at(0).toULongLong();
+  return kept == int(state.treeObjects.size()) && moved == qulonglong(created);
+}
+
 // P-LC-7: the editor gives a column its stage object the first time anything
 // asks for it; creating them here, as the Xsheet does when it paints, keeps
 // that creation out of every later observation. It adds no undo entry and
@@ -484,9 +522,11 @@ void refresh(SceneState& state) {
   materializeColumnObjects(state.sheet);
   const QString current = generations(state);
   if (current == state.generations) return;
+  const bool lazyOnly   = onlyLazyStageObjects(state, current);
   state.generations     = current;
+  state.treeObjects     = stageObjectSet(state);
   const QString members = memberSignature(state);
-  if (members == state.membership) return;
+  if (lazyOnly && members == state.membership) return;
   state.retire();
   state.membership = members;
   state.reasons    = {"Native owner membership changed; inspect again."};
