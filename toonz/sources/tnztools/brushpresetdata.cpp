@@ -708,3 +708,52 @@ void BrushPresetManager::removePreset(const std::wstring& name) {
   m_presets.erase(BrushData(name));
   save();
 }
+
+//************************************************************************
+//   Preset files read record by record
+//************************************************************************
+
+namespace {
+
+// The managers' reading loop, with a fresh record for every <brush>.
+template <class Data>
+PresetRecords<Data> readPresets(const TFilePath& fp) {
+  PresetRecords<Data> result;
+  std::string tagName;
+  TIStream is(fp);
+  try {
+    while (is.matchTag(tagName)) {
+      if (tagName == "version") {
+        VersionNumber version;
+        is >> version.first >> version.second;
+        is.setVersion(version);
+        is.matchEndTag();
+      } else if (tagName == "brushes") {
+        while (is.matchTag(tagName)) {
+          if (tagName == "brush") {
+            Data data;
+            is >> data;
+            result.records.push_back(data);
+            is.matchEndTag();
+          } else
+            is.skipCurrentTag();
+        }
+        is.matchEndTag();
+      } else
+        is.skipCurrentTag();
+    }
+  } catch (...) {
+    result.damaged = true;
+  }
+  return result;
+}
+
+}  // namespace
+
+PresetRecords<VectorBrushData> readVectorBrushPresets(const TFilePath& fp) {
+  return readPresets<VectorBrushData>(fp);
+}
+
+PresetRecords<BrushData> readBrushPresets(const TFilePath& fp) {
+  return readPresets<BrushData>(fp);
+}

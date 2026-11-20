@@ -252,42 +252,34 @@ QByteArray resave(const QString& dataDir, const Brush& brush,
   return readPresets(copy);
 }
 
-// Every <brush> of an input file read into a record of its own, as a caller
-// that must not carry values from one preset to the next reads them.
+// Every <brush> of an input file read into a record of its own with the
+// exported reader, as a caller that must not carry values from one preset to
+// the next reads them.
+PresetRecords<VectorBrushData> readAll(const TFilePath& fp,
+                                       const VectorBrushData*) {
+  return readVectorBrushPresets(fp);
+}
+
+PresetRecords<BrushData> readAll(const TFilePath& fp, const BrushData*) {
+  return readBrushPresets(fp);
+}
+
 template <class Data>
 std::string readRecords(const QString& dataDir, const Brush& brush,
                         const QString& folder) {
   const QString copy = folder + "/" + brush.file;
   writeFile(copy, readStored(dataDir + "/input/" + brush.file));
   std::string text = std::string("file ") + brush.file + "\n";
-  TIStream is(TFilePath(copy.toStdWString()));
-  std::string tag;
-  try {
-    while (is.matchTag(tag)) {
-      if (tag != "brushes") {
-        is.skipCurrentTag();
-        continue;
-      }
-      while (is.matchTag(tag)) {
-        if (tag != "brush") {
-          is.skipCurrentTag();
-          continue;
-        }
-        Data data;
-        is >> data;
-        text += "  " + QString::fromStdWString(data.m_name).toStdString() +
-                ": size " + QString::number(data.m_min).toStdString() + " to " +
-                QString::number(data.m_max).toStdString() + ", style version " +
-                std::to_string(data.m_styleInfoVersion) + ", " +
-                std::to_string(data.m_snapshotParams.size()) +
-                " snapshot parameters\n";
-        is.matchEndTag();
-      }
-      is.matchEndTag();
-    }
-  } catch (...) {
-    text += "  reading stopped at a damaged record\n";
-  }
+  const PresetRecords<Data> read = readAll(TFilePath(copy.toStdWString()),
+                                           static_cast<const Data*>(nullptr));
+  for (const Data& data : read.records)
+    text += "  " + QString::fromStdWString(data.m_name).toStdString() +
+            ": size " + QString::number(data.m_min).toStdString() + " to " +
+            QString::number(data.m_max).toStdString() + ", style version " +
+            std::to_string(data.m_styleInfoVersion) + ", " +
+            std::to_string(data.m_snapshotParams.size()) +
+            " snapshot parameters\n";
+  if (read.damaged) text += "  reading stopped at a damaged record\n";
   return text;
 }
 

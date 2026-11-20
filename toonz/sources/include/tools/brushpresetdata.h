@@ -188,4 +188,23 @@ public:
   void removePreset(const std::wstring& name);
 };
 
+//************************************************************************
+//   Preset files read record by record
+//************************************************************************
+
+//! Every \<brush\> record of a preset file in file order, each read into a
+//! record of its own: unlike the managers, no record carries values of the
+//! one before it, and records with the same name are all kept. \b damaged
+//! says that reading stopped at a record that could not be read; the
+//! records before it are kept.
+template <class Data>
+struct PresetRecords {
+  std::vector<Data> records;
+  bool damaged = false;
+};
+
+DVAPI PresetRecords<VectorBrushData> readVectorBrushPresets(
+    const TFilePath& fp);
+DVAPI PresetRecords<BrushData> readBrushPresets(const TFilePath& fp);
+
 #endif  // BRUSHPRESETDATA_H
