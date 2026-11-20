@@ -2378,7 +2378,7 @@
  },
  {
   "id": "live-fx-oracle-address-order",
-  "file": "ci-scripts/mcp_live_fx_oracle.py",
+  "file": "ci-scripts/mcp_live_fx_canonical.py",
   "find": "    blocks = sorted(re.findall(r\"<fxnode>.*?</fxnode>\", match.group(1)))",
   "replace": "    blocks = re.findall(r\"<fxnode>.*?</fxnode>\", match.group(1))",
   "why": "The oracle compares FX graphs independent of the native writer's heap-address order of internal effects (BUGS E28).",
