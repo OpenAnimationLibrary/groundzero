@@ -13,6 +13,7 @@
 #include <functional>
 #include <iostream>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "automation_live_domains.h"
@@ -127,7 +128,7 @@ const std::vector<Case>& cases() {
 }
 
 // Counts TSceneHandle::sceneChanged and TXsheetHandle::xsheetChanged while
-// it lives.
+// it lives, with what the editor's own slots send in reply to them.
 class Signals final {
 public:
   Signals() {
@@ -142,11 +143,13 @@ public:
     QObject::disconnect(m_scene);
     QObject::disconnect(m_xsheet);
   }
-  // Whether each signal fired exactly once since the last call.
-  bool once() {
-    const bool result = m_sceneCount == 1 && m_xsheetCount == 1;
+  // "sceneChanged N, xsheetChanged M" since the last call.
+  std::string take() {
+    const std::string counts = "sceneChanged " + std::to_string(m_sceneCount) +
+                               ", xsheetChanged " +
+                               std::to_string(m_xsheetCount);
     m_sceneCount = m_xsheetCount = 0;
-    return result;
+    return counts;
   }
 
 private:
@@ -154,27 +157,54 @@ private:
   int m_sceneCount = 0, m_xsheetCount = 0;
 };
 
+// The editor creates a column's stage object the first time a panel reads
+// it, which a settings notification can cause; the cases start with every
+// column's object made, as the editor's own panels leave a scene.
+void materializeColumnObjects() {
+  TXsheet* sheet = LiveSheetTest::rootSheet();
+  for (int index = 0; index < sheet->getColumnCount(); ++index)
+    sheet->getStageObjectTree()->getStageObject(TStageObjectId::ColumnId(index),
+                                                true);
+}
+
+void clean() { TApp::instance()->getCurrentScene()->setDirtyFlag(false); }
+
 // one_entry, notifications_once, same_edit_three_ways and the exact undo:
 // the live edit is one owned entry; native undo and redo restore the saved
 // scene exactly and notify once; the windows' setters give the same saved
 // scene; the detached tool's comparison runs in
 // ci-scripts/mcp_live_sheet_oracle.py.
 void oneEntryAndThreeWays(const Case& edit) {
+  materializeColumnObjects();
   LiveSheetTest::Session session;
   LiveSheetTest::OracleCase oracle(edit.tool);
   oracle.saveBefore();
   const QString before            = LiveSheetTest::savedDigest();
   const LiveSheetTest::History at = LiveSheetTest::history();
+  // Settle the editor first: its first xsheetChanged after the fixture is
+  // built switches the current level, whose palette switch sends four more
+  // sceneChanged (TApp::updateXshLevel, invalidateIcons). The counts below
+  // are then the edit's own. To be dropped at integration if the base's
+  // buildSheetScene settles the scene.
+  TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
+  QApplication::processEvents();
   Signals spy;
   const QJsonObject result  = session.write("live." + edit.tool, edit.input);
   const QJsonObject history = result.value("history").toObject();
-  require(result.value("changed").toBool() &&
-              result.value("undo_entry_added").toBool() &&
-              history.value("entries_added").toInt() == 1 &&
-              !history.value("entry_id").isNull() &&
-              LiveSheetTest::history().count == at.count + 1,
-          "A live settings edit was not exactly one owned history entry");
-  require(spy.once(), "A live settings edit did not notify once");
+  if (!result.value("changed").toBool() ||
+      !result.value("undo_entry_added").toBool() ||
+      history.value("entries_added").toInt() != 1 ||
+      history.value("entry_id").isNull() ||
+      // An edit discards the redo branch an earlier case left; the cursor
+      // moves by one.
+      LiveSheetTest::history().index != at.index + 1)
+    throw std::runtime_error(
+        ("A live settings edit was not exactly one owned history entry: " +
+         edit.tool + " " +
+         QString::fromUtf8(
+             QJsonDocument(result).toJson(QJsonDocument::Compact)))
+            .toStdString());
+  const std::string edited = spy.take();
   require(
       result.value("before_fingerprint") != result.value("after_fingerprint"),
       "A live settings edit kept its fingerprint");
@@ -183,15 +213,24 @@ void oneEntryAndThreeWays(const Case& edit) {
   const QString after = LiveSheetTest::savedDigest();
   require(after != before, "A live settings edit changed nothing");
   oracle.saveRoute("live");
+  // Each step is counted from a clean scene, as the edit is: the first
+  // change of the dirty flag makes the editor's panels send more.
+  clean();
   TUndoManager::manager()->undo();
-  require(LiveSheetTest::savedDigest() == before && spy.once(),
-          "Undo of a live settings edit was not exact or did not notify once");
+  const std::string undoneSignals = spy.take();
+  require(LiveSheetTest::savedDigest() == before,
+          "Undo of a live settings edit was not exact");
+  clean();
   TUndoManager::manager()->redo();
-  require(LiveSheetTest::savedDigest() == after && spy.once(),
-          "Redo of a live settings edit was not exact or did not notify once");
+  const std::string redone = spy.take();
+  require(LiveSheetTest::savedDigest() == after,
+          "Redo of a live settings edit was not exact");
   TUndoManager::manager()->undo();
   const LiveSheetTest::History undone = LiveSheetTest::history();
+  clean();
+  spy.take();
   edit.editor();
+  const std::string windows = spy.take();
   require(LiveSheetTest::history() == undone,
           "The settings windows' setters added a history entry");
   const QString editor = LiveSheetTest::savedDigest();
@@ -203,12 +242,21 @@ void oneEntryAndThreeWays(const Case& edit) {
           "The live undo did not restore the fixture after the editor route");
   require(editor == after,
           "The settings windows and the live tool saved different scenes");
+  // notifications_once (R-C4): the edit, its undo and its redo each send
+  // what the settings windows send, counted with the editor's replies.
+  if (edited != windows || undoneSignals != windows || redone != windows)
+    throw std::runtime_error(
+        "Live settings notifications differ from the "
+        "settings windows': windows " +
+        windows + "; edit " + edited + "; undo " + undoneSignals + "; redo " +
+        redone);
   oracle.finish(edit.tool, edit.input);
 }
 
 // agent_undo_owned_only: the agent undoes its own head step, and is refused
 // once the person's step is on top.
 void agentUndoOwnedOnly(const Case& edit) {
+  materializeColumnObjects();
   LiveSheetTest::Session session;
   const QString before     = LiveSheetTest::savedDigest();
   const QJsonObject result = session.write("live." + edit.tool, edit.input);
@@ -247,6 +295,7 @@ void agentUndoOwnedOnly(const Case& edit) {
 // stale_rejected: the person's change in a settings window since the read
 // makes the edit stale; nothing changes.
 void staleRejected(const Case& edit) {
+  materializeColumnObjects();
   LiveSheetTest::Session session;
   const QJsonObject params  = session.params(edit.input);
   const TPixel32 background = properties().getBgColor();
@@ -301,15 +350,22 @@ void busyWindows(const Case& edit) {
     try {
       Live::runDomainTool(session.state(), "live." + edit.tool, params);
     } catch (const Error& error) {
-      refusal = error.code + ":" +
-                error.details.value("reasons").toArray().at(0).toString();
+      // The output settings window holds a camera settings widget, so it
+      // also holds camera_settings_open.
+      refusal =
+          error.code + ":" +
+          error.details.value("reasons").toVariant().toStringList().join(",");
     }
     open->close();
     QApplication::processEvents();
-    require(refusal == "gui_busy:" + window.reason &&
-                LiveSheetTest::savedDigest() == digest &&
-                LiveSheetTest::history() == at,
-            "An open settings window did not make the live edit gui_busy");
+    if (!refusal.startsWith("gui_busy:") || !refusal.contains(window.reason) ||
+        LiveSheetTest::savedDigest() != digest ||
+        !(LiveSheetTest::history() == at))
+      throw std::runtime_error(
+          ("An open settings window did not make the live edit gui_busy "
+           "with nothing changed: " +
+           window.reason + " gave '" + refusal + "'")
+              .toStdString());
   }
 }
 
@@ -317,6 +373,7 @@ void busyWindows(const Case& edit) {
 // nothing; a locked output camera is `locked`; a bad block list is
 // invalid_params; none of them changes anything.
 void unchangedAndRefused() {
+  materializeColumnObjects();
   LiveSheetTest::Session session;
   const LiveSheetTest::History at = LiveSheetTest::history();
   const double fps = properties().getOutputProperties()->getFrameRate();
@@ -391,6 +448,7 @@ private:
 // the editor reopens it; a write read before the reopen is scene_changed,
 // and a new read writes again.
 void reopen() {
+  materializeColumnObjects();
   LiveSheetTest::Session session;
   session.write("live.scene.settings", {{"frame_rate", 12}});
   const QJsonObject stale = session.params({{"frame_rate", 15}});
@@ -475,6 +533,7 @@ void twoShotsUnderRealPreferences() {
     QString error;
     require(resetNativeUiIntegrationScene(&error), error.toUtf8().constData());
     LiveSheetTest::buildSheetScene();
+    materializeColumnObjects();
     LiveSheetTest::Session session;
     session.write("live.scene.settings",
                   {{"width_px", 1024},
@@ -579,7 +638,9 @@ void popupReloadProbe() {
 
 }  // namespace
 
-void runNativeLiveSettingsTests() {
+namespace {
+
+void runSettingsCases() {
   for (const char* tool : {"scene.settings", "scene.output.set"})
     require(Live::isDomainTool(QString("live.") + tool),
             "A live settings tool is missing from the catalog");
@@ -594,6 +655,22 @@ void runNativeLiveSettingsTests() {
   twoShotsUnderRealPreferences();
   reopen();
   sceneSwitch();
+}
+
+}  // namespace
+
+void runNativeLiveSettingsTests() {
+  // An unexpected refusal carries its code and details into the failure.
+  try {
+    runSettingsCases();
+  } catch (const Error& error) {
+    throw std::runtime_error(
+        QString("live settings: %1: %2 %3")
+            .arg(error.code, error.message,
+                 QString::fromUtf8(QJsonDocument(error.details)
+                                       .toJson(QJsonDocument::Compact)))
+            .toStdString());
+  }
 }
 
 namespace {
