@@ -1749,9 +1749,21 @@ node /opt/groundzero-mcp/dist/cli.js \
 The adapter starts a non-GUI connector to the selected editor. Native code checks
 the session-file security and operating-system peer identity before authenticating.
 Live attachment excludes `--workspace`, `--input-root`, `--media-tools`,
-`--shared-root`, `--shared-write`, `--output-root`, `--output-modify`, `--toolsets`,
+`--shared-root`, `--shared-write`, `--output-root`, `--output-modify`,
 `--grants` and `--domains`; the
 editor's own `inspect` or `edit` mode is the live grant.
+
+A live session lists every live tool the editor advertises unless `--toolsets` narrows it.
+`--toolsets sheet,rigging` lists the `core` live tools and those of the named toolsets;
+`--toolsets core` lists the `core` ones alone, and `--toolsets all` is the default. A live
+tool is in the toolset of the detached tool it is named after (`live.cells.set` with
+`cells.set`); the tools only the live editor has (`live.status`, `live.inspect`,
+`live.capabilities`, `live.receipt`, `live.history.*`, `live.session.*`, `live.document.*`,
+`live.attach`) are in `core`. The live toolsets are `core`, `sheet`, `rigging`, `fx-graph`
+and `intake`; any other name stops the adapter at startup with `Unknown toolset`. Calling a
+live tool outside the selected toolsets returns `TOOLSET_DISABLED`, with the toolset in
+`details.toolset`, and nothing reaches the editor. The selection is fixed for the session:
+a live session has no `toolsets.enable`. The editor's catalog is still checked whole.
 
 The editor and the connector must be the same build. The session file, the
 authentication and the editor's hello carry the bridge protocol

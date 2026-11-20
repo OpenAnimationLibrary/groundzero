@@ -49,6 +49,7 @@ async function main(): Promise<void> {
         const discovered = await createDiscoverServer(
           (instanceId) => launchLive(options, instanceId),
           options.strictResults,
+          options.toolsets,
         );
         return discovered;
       }
@@ -65,7 +66,10 @@ async function main(): Promise<void> {
           close,
           ...("loss" in worker ? { loss: () => worker.loss?.() } : {}),
         };
-        if (live) return await createLiveServer(api, await live.ready, options.strictResults);
+        if (live) {
+          const hello = await live.ready;
+          return await createLiveServer(api, hello, options.strictResults, options.toolsets);
+        }
         const detached = options as DetachedOptions;
         return createServer(
           api,

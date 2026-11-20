@@ -234,9 +234,14 @@ export class ToolsetState {
     return [...this.tools, ...TOOLSET_TOOLS];
   }
 
+  /** Tools of enabled toolsets in catalog order. */
+  enabledTools(): Tool[] {
+    return this.tools.filter((tool) => this.isEnabled(tool.name));
+  }
+
   /** Native tools of enabled toolsets in catalog order, then the toolset tools. */
   visible(): Tool[] {
-    return [...this.tools.filter((tool) => this.isEnabled(tool.name)), ...TOOLSET_TOOLS];
+    return [...this.enabledTools(), ...TOOLSET_TOOLS];
   }
 
   /** Report this session's toolset states in a runtime.inspect result.

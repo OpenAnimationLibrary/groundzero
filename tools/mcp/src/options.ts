@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { access, lstat, realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { liveToolsetState } from "#mcp/live-toolsets";
 
 export interface SharedRoot {
   role: string;
@@ -49,6 +50,8 @@ export interface LiveOptions {
   executable: string;
   /** An explicit session file, or undefined to find the editor (--live-discover). */
   liveSession: string | undefined;
+  /** Toolsets listed besides core; ["all"], the default, lists every live tool. */
+  toolsets: string[];
   strictResults: boolean;
 }
 
@@ -150,7 +153,6 @@ const DETACHED_ONLY = [
   "shared-write",
   "output-root",
   "output-modify",
-  "toolsets",
   "grants",
   "domains",
 ] as const;
@@ -159,22 +161,22 @@ function liveOptions(executable: string, values: LaunchArguments): LiveOptions {
   if (DETACHED_ONLY.some((name) => values[name] !== undefined)) {
     throw new Error(
       "--live-session and --live-discover cannot be combined with workspace, input-root, " +
-        "media-tools, shared-root, shared-write, output-root, output-modify, toolsets, " +
-        "grants, or domains",
+        "media-tools, shared-root, shared-write, output-root, output-modify, grants, or domains",
     );
   }
+  const toolsets = liveToolsetNames(values.toolsets);
   const strictResults = values["strict-results"] === true;
   const liveSession = values["live-session"];
   if (values["live-discover"] === true) {
     if (liveSession !== undefined) {
       throw new Error("Use either --live-session or --live-discover, not both");
     }
-    return { executable, liveSession: undefined, strictResults };
+    return { executable, liveSession: undefined, toolsets, strictResults };
   }
   if (liveSession === undefined || !isAbsolute(liveSession) || liveSession.includes("\0")) {
     throw new Error("--live-session must be an absolute session-file path");
   }
-  return { executable, liveSession, strictResults };
+  return { executable, liveSession, toolsets, strictResults };
 }
 
 function toolsetNames(value: string | undefined): string[] {
@@ -187,6 +189,13 @@ function toolsetNames(value: string | undefined): string[] {
   ) {
     throw new Error("--toolsets must be a comma-separated list of distinct toolset names, or all");
   }
+  return names;
+}
+
+/** The live --toolsets list: every live tool unless named, an unknown name refused at start. */
+function liveToolsetNames(value: string | undefined): string[] {
+  const names = value === undefined ? ["all"] : toolsetNames(value);
+  liveToolsetState([], names);
   return names;
 }
 
