@@ -1550,7 +1550,7 @@ tools, as the panel's folder list does.
 Both permission modes advertise `live.status`, `live.inspect`,
 `live.stage.set_key_value`, `live.fx.set_scalar_value`, `live.receipt`,
 `live.capabilities`, `live.history.undo`, `live.history.redo`, `live.session.get` and
-`live.session.set`, and `live.document.save` when a folder is granted. Inspect mode rejects writes with `permission_denied`.
+`live.session.set`, and `live.document.save` and `live.document.open` when a folder is granted. Inspect mode rejects writes with `permission_denied`.
 Edit mode can change an existing camera/pegbar x, y, or rotation key, or the
 qualified native Blur scalar. A changed value creates one native undo entry;
 same-value edits preserve history. Use the returned schemas and editable-target
@@ -1605,6 +1605,26 @@ anything is written; an untitled scene is `unsupported_target`. The result gives
 `outcome` (`saved`, `partially_saved`, `not_saved`), `written`, `unchanged`, `failed`,
 `manifest_sha256`, `document` (`root`, `path` relative to it, `sha256`, `name`,
 `project`) and `dirty_after`. A save adds no undo step.
+
+`live.document.save` with `mode: save_as`, `root` and `path` writes a new scene file
+inside a granted folder (never replacing a file: `already_exists`); the editor's document
+becomes that file, its assets referenced where they are, and the scene epoch stays.
+
+`live.document.open` (also only with a granted folder) opens a scene (`source: path`
+with `root`, `path` and the file's `expected_sha256`) or reverts the current one
+(`source: revert`, nothing else). It never discards the person's unsaved work:
+`unsaved_policy` `cancel_if_dirty` returns `outcome: cancelled`, `reason:
+unsaved_changes`; `save_scene` and `save_all` save first under the same folder rule
+(a failed save cancels with `save_failed`); a revert takes only `cancel_if_dirty`.
+Before anything changes, the scene is read privately and every file it uses must exist
+inside a granted folder and not be a draft's private file, else `handoff_unqualified`
+with counts and up to 8 paths; a wrong digest is `handoff_unqualified` too. A scene of
+another project is `cancelled`/`other_project` unless `project_policy: switch`, which
+makes its project current first. The editor asks nothing. An open resets the history
+and starts a new `scene_epoch` (also for a scene of the same name): every earlier
+handle, fingerprint and history token is refused, so inspect again. The result gives
+`outcome` (`opened`, `reverted`, `cancelled`), `scene_epoch`, `previous_epoch`,
+`history_reset`, `saved`, `document` and `resources` (`count` and `manifest_sha256`).
 
 `live.session.get` reads the frame, frame type, selection (by live handle; members that
 left the scene are counted as `gone`), current column, object, FX and level, onion skin
@@ -1693,9 +1713,10 @@ the adapter and the live editor bridge add the rest.
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
-  `live.attach`, `live.capabilities`, `live.document.save`, `live.fx.set_scalar_value`,
-  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`,
-  `live.session.set`, `live.stage.set_key_value`, `live.status`
+  `live.attach`, `live.capabilities`, `live.document.open`, `live.document.save`,
+  `live.fx.set_scalar_value`, `live.history.redo`, `live.history.undo`, `live.inspect`,
+  `live.receipt`, `live.session.get`, `live.session.set`, `live.stage.set_key_value`,
+  `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks

@@ -21,6 +21,7 @@
 #include "toonz/levelset.h"
 #include "toonz/preferences.h"
 #include "toonz/toonzscene.h"
+#include "toonz/tproject.h"
 #include "toonz/tscenehandle.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
@@ -109,6 +110,49 @@ public:
                     fingerprint.isEmpty() ? read.value("document_fingerprint")
                                           : QJsonValue(fingerprint)},
                    {"mode", mode}});
+  }
+
+  QJsonObject open(const QJsonObject& fields) {
+    const QJsonObject read = inspect();
+    QJsonObject params{
+        {"instance_id", instance},
+        {"scene_epoch", read.value("scene_epoch")},
+        {"operation_id", operation(++m_operations)},
+        {"expected_fingerprint", read.value("document_fingerprint")}};
+    for (auto it = fields.begin(); it != fields.end(); ++it)
+      params.insert(it.key(), it.value());
+    return Live::documentOpen(*m_state, params);
+  }
+
+  // The refusal code of an open that must change nothing at all.
+  QString refusedOpen(const QJsonObject& fields) {
+    const Before before = now();
+    try {
+      open(fields);
+    } catch (const Error& error) {
+      require(now() == before, "A refused live open changed the editor");
+      return error.code;
+    }
+    throw std::runtime_error("A live open was not refused");
+  }
+
+  struct Before final {
+    ToonzScene* scene;
+    bool dirty;
+    int count, index;
+    QString epoch;
+    bool operator==(const Before& other) const {
+      return scene == other.scene && dirty == other.dirty &&
+             count == other.count && index == other.index &&
+             epoch == other.epoch;
+    }
+  };
+
+  Before now() {
+    auto* history = TUndoManager::manager();
+    return {scene(), TApp::instance()->getCurrentScene()->getDirtyFlag(),
+            history->getHistoryCount(), history->getCurrentHistoryIndex(),
+            Live::refreshScene(*m_state).value("scene_epoch").toString()};
   }
 
   QString refused(const QString& mode, const QString& fingerprint = {}) {
@@ -202,6 +246,100 @@ void noPromptUnderExplicitChoices(const QString& root) {
   require(prompts == 0, "A live save opened a dialog");
 }
 
+QJsonObject pathOpen(const QString& root, const QString& file,
+                     const QString& policy) {
+  return {{"source", "path"},
+          {"root", QFileInfo(root).fileName()},
+          {"path", QFileInfo(file).fileName()},
+          {"expected_sha256", sha256(file)},
+          {"unsaved_policy", policy}};
+}
+
+// A scene with no levels, saved into the root by a private scene.
+QString cleanScene(const QString& root) {
+  const QString file = root + "/clean.tnz";
+  ToonzScene clean;
+  TProjectManager::instance()->initializeScene(&clean);
+  clean.save(TFilePath(file.toStdWString()));
+  require(QFileInfo(file).isFile(), "The clean fixture scene was not saved");
+  return file;
+}
+
+// SCN-03 #2, F5, F6, COV-05 #7: an open that cannot qualify, or that would
+// discard the person's unsaved work, refuses or cancels and changes nothing.
+void openRefusalsKeepEverything(const QString& root, const QString& clean,
+                                const QString& withArtwork) {
+  Session session({root});
+  touchScene();
+  const Session::Before before = session.now();
+  const QJsonObject cancel =
+      session.open(pathOpen(root, clean, "cancel_if_dirty"));
+  require(cancel.value("outcome") == "cancelled" &&
+              cancel.value("reason") == "unsaved_changes" &&
+              session.now() == before,
+          "cancel_if_dirty did not cancel and keep the person's work");
+  QJsonObject wrong        = pathOpen(root, clean, "save_scene");
+  wrong["expected_sha256"] = QString(64, '0');
+  require(session.refusedOpen(wrong) == "handoff_unqualified",
+          "An open with another file's digest was not refused");
+  require(session.refusedOpen(pathOpen(root, withArtwork, "save_scene")) ==
+              "handoff_unqualified",
+          "A scene with a missing level was not refused before the open");
+  QJsonObject outside = pathOpen(root, clean, "save_scene");
+  outside["path"]     = "../clean.tnz";
+  require(session.refusedOpen(outside) == "permission_denied",
+          "A scene path that leaves its root was not refused");
+  require(session.refusedOpen(
+              {{"source", "revert"}, {"unsaved_policy", "save_scene"}}) ==
+              "invalid_params",
+          "A revert with a save policy was not refused");
+}
+
+// SCN-03 #4, #6, COV-05 F1: open saves the person's work first under
+// save_scene, starts a new epoch and refuses everything from the old one; a
+// revert reloads the file; reopening the same name is a new epoch again.
+void openAndRevertAdvanceEpoch(const QString& root, const QString& clean,
+                               const QString& withArtwork) {
+  Session session({root});
+  touchScene();
+  const QString before = sha256(withArtwork);
+  PromptWatch watch;
+  const QJsonObject opened = session.open(pathOpen(root, clean, "save_scene"));
+  require(opened.value("outcome") == "opened" &&
+              opened.value("history_reset") == true &&
+              opened.value("saved").toObject().value("written") == 1 &&
+              opened.value("document").toObject().value("path") == "clean.tnz",
+          "live.document.open did not save the work and open the scene");
+  require(sha256(withArtwork) != before,
+          "save_scene did not save the person's scene before the open");
+  require(opened.value("scene_epoch") != opened.value("previous_epoch") &&
+              TUndoManager::manager()->getHistoryCount() == 0 &&
+              !TApp::instance()->getCurrentScene()->getDirtyFlag(),
+          "The open did not start a clean epoch");
+  auto* tree         = scene()->getXsheet()->getStageObjectTree();
+  auto* x            = tree->getStageObject(tree->getCurrentCameraId(), false)
+                           ->getParam(TStageObject::T_X);
+  const double saved = x->getDefaultValue();
+  x->setDefaultValue(saved + 3);
+  const QJsonObject reverted = session.open(
+      {{"source", "revert"}, {"unsaved_policy", "cancel_if_dirty"}});
+  auto* revertedTree = scene()->getXsheet()->getStageObjectTree();
+  require(
+      reverted.value("outcome") == "reverted" &&
+          reverted.value("scene_epoch") != opened.value("scene_epoch") &&
+          revertedTree
+                  ->getStageObject(revertedTree->getCurrentCameraId(), false)
+                  ->getParam(TStageObject::T_X)
+                  ->getDefaultValue() == saved,
+      "A revert did not reload the scene file in a new epoch");
+  const QJsonObject again =
+      session.open(pathOpen(root, clean, "cancel_if_dirty"));
+  require(again.value("outcome") == "opened" &&
+              again.value("scene_epoch") != reverted.value("scene_epoch"),
+          "Reopening the same scene name did not start a new epoch");
+  require(watch.prompts() == 0, "A live open opened a dialog");
+}
+
 }  // namespace
 
 void runNativeLiveDocumentTests(const QString& folder) {
@@ -222,4 +360,7 @@ void runNativeLiveDocumentTests(const QString& folder) {
   saveModesManifests(canonical, file);
   saveOutsideRootRefused(canonical, file);
   noPromptUnderExplicitChoices(canonical);
+  const QString clean = cleanScene(canonical);
+  openRefusalsKeepEverything(canonical, clean, file);
+  openAndRevertAdvanceEpoch(canonical, clean, file);
 }

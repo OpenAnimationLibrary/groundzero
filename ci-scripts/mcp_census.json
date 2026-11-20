@@ -761,6 +761,11 @@
    "toolset": "live",
    "writes": false
   },
+  "live.document.open": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
   "live.document.save": {
    "origin": "live_bridge",
    "toolset": "live",
@@ -1459,12 +1464,14 @@
    "id": "session.live_document_lifecycle",
    "domain": "Session and capability discovery",
    "outcome": "Open, switch, save and close live editor documents with explicit handles.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "optional",
+   "tools": [
+    "live.document.open"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W4"
-   }
+    "kind": "implemented"
+   },
+   "requires": "an editor connected to live automation in edit mode with a granted folder"
   },
   {
    "id": "session.navigation_and_selection",

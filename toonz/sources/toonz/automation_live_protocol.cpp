@@ -371,22 +371,59 @@ QJsonObject documentSaveOperation() {
   const QJsonObject common = commonWrite();
   return descriptor(
       "live.document.save",
-      "Save the live scene in place inside a granted folder: scene_only "
-      "writes the scene file, save_all also its changed levels and palettes. "
-      "Asks the person nothing and adds no undo step. Edit mode only.",
+      "Save the live scene inside a granted folder: scene_only writes the "
+      "scene file in place, save_all also its changed levels and palettes, "
+      "save_as (with root and path, only then) writes a new scene file that "
+      "never replaces one and becomes the editor's document, its assets "
+      "referenced where they are. Asks the person nothing and adds no undo "
+      "step. Edit mode only.",
       {{"instance_id", common.value("instance_id")},
        {"scene_epoch", common.value("scene_epoch")},
        {"operation_id", common.value("operation_id")},
        {"expected_fingerprint", common.value("expected_fingerprint")},
-       {"mode", choices({"scene_only", "save_all"})}},
+       {"mode", choices({"scene_only", "save_all", "save_as"})},
+       {"root", stringSchema(64)},
+       {"path", stringSchema(1024)}},
       {"instance_id", "scene_epoch", "operation_id", "expected_fingerprint",
        "mode"},
       true);
 }
 
+QJsonObject documentOpenOperation() {
+  const QJsonObject common = commonWrite();
+  return descriptor(
+      "live.document.open",
+      "Open a scene inside a granted folder (source path: root, path and "
+      "expected_sha256 required) or revert the current scene (source revert: "
+      "no root, path or digest; unsaved_policy cancel_if_dirty). Never "
+      "discards the person's unsaved work: cancel_if_dirty cancels, "
+      "save_scene and save_all save it first. Every file the scene uses must "
+      "exist inside a granted folder, else handoff_unqualified and nothing "
+      "changes. project_policy refuse (default) cancels a scene of another "
+      "project; switch makes its project current. Resets history and starts "
+      "a new scene epoch: inspect again. Edit mode only.",
+      {{"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_fingerprint", common.value("expected_fingerprint")},
+       {"source", choices({"path", "revert"})},
+       {"root", stringSchema(64)},
+       {"path", stringSchema(1024)},
+       {"expected_sha256", patterned("^[0-9a-f]{64}$")},
+       {"unsaved_policy",
+        choices({"save_scene", "save_all", "cancel_if_dirty"})},
+       {"project_policy", choices({"refuse", "switch"})}},
+      {"instance_id", "scene_epoch", "operation_id", "expected_fingerprint",
+       "source", "unsaved_policy"},
+      true);
+}
+
 QJsonArray operations(bool fileTools) {
   QJsonArray result = baseOperations();
-  if (fileTools) result.append(documentSaveOperation());
+  if (fileTools) {
+    result.append(documentSaveOperation());
+    result.append(documentOpenOperation());
+  }
   return result;
 }
 
@@ -428,7 +465,7 @@ bool isWrite(const QString& method) {
 }
 
 bool isFileTool(const QString& method) {
-  return method == "live.document.save";
+  return method == "live.document.save" || method == "live.document.open";
 }
 
 void validateRequest(const QJsonObject& request) {

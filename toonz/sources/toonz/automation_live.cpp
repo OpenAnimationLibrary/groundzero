@@ -291,6 +291,7 @@ private:
       return historyStep(*m_scene, params, true);
     if (method == "live.session.set") return sessionSet(*m_scene, params);
     if (method == "live.document.save") return documentSave(*m_scene, params);
+    if (method == "live.document.open") return documentOpen(*m_scene, params);
     throw Error("invalid_params", "The live write is not in the catalog.");
   }
 

@@ -1,9 +1,9 @@
-// Live document lifecycle (W4 live core, item 14), slice D1: saving the live
-// scene in place. A save is a transition, not an edit: it adds no undo entry
-// and keeps the history (R-O6). Every file it writes must lie inside a folder
-// the person granted (R-F1), and the editor never asks a question: its save
-// runs under IoCmd::TransitionChoices with Refuse, so a question it would ask
-// stops the save with a reason instead.
+// Live document lifecycle (W4 live core, item 14): saving the live scene in
+// place (D1) and opening or reverting a scene (D2). A save is a transition, not
+// an edit: it adds no undo entry and keeps the history (R-O6). Every file it
+// writes must lie inside a folder the person granted (R-F1), and the editor
+// never asks a question: its save runs under IoCmd::TransitionChoices with
+// Refuse, so a question it would ask stops the save with a reason instead.
 
 #include "automation_live.h"
 #include "automation_live_core.h"
@@ -13,6 +13,7 @@
 #include "tapp.h"
 #include "transitionchoices.h"
 #include "tsystem.h"
+#include "toonz/txshsoundlevel.h"
 #include "toonz/levelset.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tproject.h"
@@ -29,6 +30,8 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+
+#include <algorithm>
 
 namespace GroundzeroAutomation {
 namespace Live {
@@ -140,38 +143,11 @@ QString manifestSha256(const QList<LiveRoot>& roots, const QString& mode,
           .toHex());
 }
 
-ToonzScene* savableScene(SceneState& state) {
-  ToonzScene* scene = sceneOf(state);
-  if (scene != TApp::instance()->getCurrentScene()->getScene())
-    throw Error("scene_changed", "The editor scene changed; inspect again.");
-  if (scene->isUntitled())
-    throw Error("unsupported_target",
-                "The scene has never been saved; the person saves it first.");
-  return scene;
-}
-
-}  // namespace
-
-/// Save the live scene in place without asking the person anything.
-/// Args:
-///   state: The service's GUI-thread registry.
-///   params: Instance, epoch, operation, expected document fingerprint and
-///     mode (scene_only or save_all).
-/// Returns:
-///   The outcome, what was written, the manifest digest, the document and the
-///   dirty flag after; the history is unchanged.
-QJsonObject documentSave(SceneState& state, const QJsonObject& params) {
-  requireWritable(state, params);
-  const QList<LiveRoot> roots = liveRoots(state);
-  if (roots.isEmpty())
-    throw Error("permission_denied",
-                "No folder is granted for live file tools.");
-  const QString mode = requiredString(params, "mode");
-  if (mode != "scene_only" && mode != "save_all")
-    throw Error("invalid_params", "Save mode must be scene_only or save_all.");
-  requireDocumentFresh(state, params);
-  ToonzScene* scene = savableScene(state);
-  const Plan plan   = planSave(scene, mode == "save_all");
+// One save in place under the authority rule, shared by live.document.save
+// and the unsaved-work policies of live.document.open.
+QJsonObject saveInPlace(SceneState& state, const QList<LiveRoot>& roots,
+                        ToonzScene* scene, const QString& mode) {
+  const Plan plan = planSave(scene, mode == "save_all");
   requireInsideRoots(roots, plan);
   const QJsonObject history = unchangedHistory(state);
   IoCmd::TransitionChoices choices;
@@ -208,7 +184,363 @@ QJsonObject documentSave(SceneState& state, const QJsonObject& params) {
           {"failures", failures},
           {"manifest_sha256", manifestSha256(roots, mode, plan)},
           {"document", documentJson(roots, scene)},
-          {"dirty_after", TApp::instance()->getCurrentScene()->getDirtyFlag()},
+          {"dirty_after", TApp::instance()->getCurrentScene()->getDirtyFlag()}};
+}
+
+// D-LC-16 save_as: a new scene file inside a root, never replacing one; the
+// editor's document becomes that file and keeps referencing its assets where
+// they are. The scene stays the same in memory, so the epoch does not change.
+QJsonObject saveAs(SceneState& state, const QList<LiveRoot>& roots,
+                   const QString& label, const QString& relative) {
+  const LiveRoot* root = nullptr;
+  for (const LiveRoot& candidate : roots)
+    if (candidate.label == label) root = &candidate;
+  if (!root)
+    throw Error("invalid_params", "No granted folder has that root label.",
+                {{"root", label}});
+  if (QDir::isAbsolutePath(relative) || relative.contains('\\') ||
+      QFileInfo(relative).suffix() != "tnz")
+    throw Error("invalid_params",
+                "save_as takes a .tnz path relative to its root.");
+  const QFileInfo target(root->path + "/" + relative);
+  const QString folder = QFileInfo(target.absolutePath()).canonicalFilePath();
+  if (folder.isEmpty() ||
+      (folder != root->path && !folder.startsWith(root->path + "/")))
+    throw Error("permission_denied",
+                "The new scene file must lie in an existing folder inside the "
+                "granted folder.",
+                {{"root", label}, {"path", relative}});
+  const QString file = folder + "/" + target.fileName();
+  if (QFileInfo::exists(file))
+    throw Error("already_exists", "save_as never replaces a file.",
+                {{"root", label}, {"path", relative}});
+  ToonzScene* scene = sceneOf(state);
+  if (scene != TApp::instance()->getCurrentScene()->getScene())
+    throw Error("scene_changed", "The editor scene changed; inspect again.");
+  const QJsonObject history = unchangedHistory(state);
+  IoCmd::TransitionChoices choices;
+  choices.warnings  = IoCmd::TransitionChoices::Refuse;
+  choices.overwrite = IoCmd::TransitionChoices::Refuse;
+  IoCmd::ScopedTransitionChoices scope(choices);
+  const bool saved = IoCmd::saveScene(TFilePath(file.toStdWString()), 0);
+  if (unchangedHistory(state).value("count_after") !=
+      history.value("count_after"))
+    throw Error("native_error", "Saving changed the editor history.");
+  Plan plan;
+  plan.written.append(file);
+  QJsonArray failures;
+  if (!saved)
+    failures.append(QJsonObject{
+        {"path", "<scene>"},
+        {"kind", "save"},
+        {"reason", scope.stopReason().isEmpty() ? QString("save_failed")
+                                                : scope.stopReason()}});
+  return {{"outcome", saved ? "saved" : "not_saved"},
+          {"written", saved ? 1 : 0},
+          {"unchanged", 0},
+          {"failed", saved ? 0 : 1},
+          {"failures", failures},
+          {"manifest_sha256", manifestSha256(roots, "save_as", plan)},
+          {"document", documentJson(roots, scene)},
+          {"dirty_after", TApp::instance()->getCurrentScene()->getDirtyFlag()}};
+}
+
+ToonzScene* savableScene(SceneState& state) {
+  ToonzScene* scene = sceneOf(state);
+  if (scene != TApp::instance()->getCurrentScene()->getScene())
+    throw Error("scene_changed", "The editor scene changed; inspect again.");
+  if (scene->isUntitled())
+    throw Error("unsupported_target",
+                "The scene has never been saved; the person saves it first.");
+  return scene;
+}
+
+// R-F1: the scene file a root label and a relative path name, canonical and
+// inside that root, else permission_denied naming why.
+QString grantedScene(const QList<LiveRoot>& roots, const QString& label,
+                     const QString& relative) {
+  const LiveRoot* root = nullptr;
+  for (const LiveRoot& candidate : roots)
+    if (candidate.label == label) root = &candidate;
+  if (!root)
+    throw Error("invalid_params", "No granted folder has that root label.",
+                {{"root", label}});
+  if (QDir::isAbsolutePath(relative) || relative.contains('\\'))
+    throw Error("invalid_params",
+                "The path must be relative to its root, with '/' separators.");
+  const QFileInfo info(root->path + "/" + relative);
+  const QString canonical = info.canonicalFilePath();
+  if (canonical.isEmpty() || !info.isFile())
+    throw Error("permission_denied", "The scene file does not exist.",
+                {{"root", label}, {"path", relative}});
+  if (!canonical.startsWith(root->path + "/") || info.isSymLink())
+    throw Error("permission_denied",
+                "The scene file lies outside the granted folder.",
+                {{"root", label}, {"path", relative}});
+  if (info.suffix() != "tnz")
+    throw Error("invalid_params", "Live open takes a .tnz scene file.");
+  return canonical;
+}
+
+// A draft's private files never become the person's document (D-LC-14).
+bool draftPrivate(const QString& path) {
+  return path.contains("/+untitled/") || path.contains("/runtime_");
+}
+
+struct Resources final {
+  int count = 0;
+  QJsonArray files;  // {kind, root, path, sha256}, sorted by root and path
+  QJsonArray refused;
+  int missing  = 0;
+  int outside  = 0;
+  int privates = 0;
+};
+
+QString resourceKind(TXshLevel* level) {
+  if (level->getSoundLevel()) return "sound";
+  if (level->getPaletteLevel()) return "palette";
+  return "level";
+}
+
+// D-LC-14: every resource of the scene at `file` exists and lies inside a
+// granted root, read from a private scene without loading any artwork.
+Resources preflight(const QList<LiveRoot>& roots, const QString& file) {
+  ToonzScene scene;
+  try {
+    scene.loadNoResources(TFilePath(file.toStdWString()));
+  } catch (...) {
+    throw Error("handoff_unqualified", "The scene file cannot be read.",
+                {{"reason", "unreadable"}});
+  }
+  Resources result;
+  TLevelSet* levels = scene.getLevelSet();
+  if (levels->getLevelCount() > 256)
+    throw Error("resource_limit", "The scene has more than 256 levels.");
+  QList<QJsonObject> files;
+  for (int index = 0; index < levels->getLevelCount(); ++index) {
+    TXshLevel* level = levels->getLevel(index);
+    if (level->getPath().isEmpty()) continue;
+    const QString path    = nativePath(&scene, level->getPath());
+    const Located located = locate(roots, path);
+    ++result.count;
+    QString problem;
+    if (draftPrivate(path)) {
+      problem = "draft_private";
+      ++result.privates;
+    } else if (!TSystem::doesExistFileOrLevel(TFilePath(path.toStdWString()))) {
+      problem = "missing";
+      ++result.missing;
+    } else if (located.root.isEmpty()) {
+      problem = "outside_roots";
+      ++result.outside;
+    }
+    if (!problem.isEmpty()) {
+      if (result.refused.size() < maximumListed)
+        result.refused.append(QJsonObject{
+            {"problem", problem},
+            {"path", located.root.isEmpty() ? QString("<outside roots>")
+                                            : located.path}});
+      continue;
+    }
+    files.append({{"kind", resourceKind(level)},
+                  {"root", located.root},
+                  {"path", located.path},
+                  {"sha256", fileSha256(path)}});
+  }
+  std::sort(
+      files.begin(), files.end(),
+      [](const QJsonObject& a, const QJsonObject& b) {
+        return a.value("root").toString() + "/" + a.value("path").toString() <
+               b.value("root").toString() + "/" + b.value("path").toString();
+      });
+  for (const QJsonObject& entry : files) result.files.append(entry);
+  return result;
+}
+
+void requireQualified(const Resources& resources) {
+  if (!resources.refused.isEmpty())
+    throw Error("handoff_unqualified",
+                "The scene uses files that are missing, private to a draft or "
+                "outside the granted folders; nothing was changed.",
+                {{"missing", resources.missing},
+                 {"outside_roots", resources.outside},
+                 {"draft_private", resources.privates},
+                 {"paths", resources.refused}});
+}
+
+QJsonObject resourcesJson(const Resources& resources) {
+  return {
+      {"count", resources.count},
+      {"missing", 0},
+      {"outside_roots", 0},
+      {"manifest_sha256",
+       QString::fromLatin1(
+           QCryptographicHash::hash(
+               QJsonDocument(resources.files).toJson(QJsonDocument::Compact),
+               QCryptographicHash::Sha256)
+               .toHex())}};
+}
+
+struct OpenRequest final {
+  bool revert;
+  QString file;    // canonical scene file
+  QString policy;  // unsaved_policy
+  bool switchProject;
+};
+
+OpenRequest openRequest(SceneState& state, const QList<LiveRoot>& roots,
+                        const QJsonObject& params) {
+  const QString source  = requiredString(params, "source");
+  const QString policy  = requiredString(params, "unsaved_policy");
+  const QString project = params.contains("project_policy")
+                              ? requiredString(params, "project_policy")
+                              : QString("refuse");
+  if (project != "refuse" && project != "switch")
+    throw Error("invalid_params", "project_policy must be refuse or switch.");
+  if (policy != "save_scene" && policy != "save_all" &&
+      policy != "cancel_if_dirty")
+    throw Error("invalid_params",
+                "unsaved_policy must be save_scene, save_all or "
+                "cancel_if_dirty.");
+  const bool located = params.contains("root") || params.contains("path") ||
+                       params.contains("expected_sha256");
+  if (source == "revert") {
+    if (located)
+      throw Error("invalid_params",
+                  "A revert takes no root, path or expected_sha256.");
+    if (policy != "cancel_if_dirty")
+      throw Error("invalid_params",
+                  "A revert discards nothing on its own: use cancel_if_dirty.");
+    ToonzScene* scene = sceneOf(state);
+    if (!scene || scene->isUntitled())
+      throw Error("unsupported_target",
+                  "An untitled scene has no file to revert to.");
+    const QString file = nativePath(scene, scene->getScenePath());
+    if (locate(roots, file).root.isEmpty())
+      throw Error("permission_denied",
+                  "The scene file lies outside the granted folders.");
+    return {true, QFileInfo(file).canonicalFilePath(), policy, false};
+  }
+  if (source != "path")
+    throw Error("invalid_params", "source must be path or revert.");
+  const QString file = grantedScene(roots, requiredString(params, "root"),
+                                    requiredString(params, "path"));
+  if (fileSha256(file) != requiredString(params, "expected_sha256"))
+    throw Error(
+        "handoff_unqualified",
+        "The scene file is not the one expected; read its digest again.",
+        {{"reason", "sha256_mismatch"}});
+  return {false, file, policy, project == "switch"};
+}
+
+QJsonObject cancelled(SceneState& state, const QString& reason,
+                      const QJsonObject& saved) {
+  return {{"outcome", "cancelled"},
+          {"reason", reason},
+          {"previous_epoch", QString::number(epochOf(state))},
+          {"history_reset", false},
+          {"saved", saved},
+          {"history", historyStatus(state)}};
+}
+
+QJsonObject savedCounts(const QJsonObject& save) {
+  return {{"written", save.value("written")},
+          {"unchanged", save.value("unchanged")},
+          {"failed", save.value("failed")}};
+}
+
+const QJsonObject nothingSaved{{"written", 0}, {"unchanged", 0}, {"failed", 0}};
+
+}  // namespace
+
+/// Save the live scene in place without asking the person anything.
+/// Args:
+///   state: The service's GUI-thread registry.
+///   params: Instance, epoch, operation, expected document fingerprint and
+///     mode (scene_only or save_all).
+/// Returns:
+///   The outcome, what was written, the manifest digest, the document and the
+///   dirty flag after; the history is unchanged.
+QJsonObject documentSave(SceneState& state, const QJsonObject& params) {
+  requireWritable(state, params);
+  const QList<LiveRoot> roots = liveRoots(state);
+  if (roots.isEmpty())
+    throw Error("permission_denied",
+                "No folder is granted for live file tools.");
+  const QString mode = requiredString(params, "mode");
+  if (mode != "scene_only" && mode != "save_all" && mode != "save_as")
+    throw Error("invalid_params",
+                "Save mode must be scene_only, save_all or save_as.");
+  const bool located = params.contains("root") || params.contains("path");
+  if (located != (mode == "save_as"))
+    throw Error("invalid_params", "root and path go with save_as only.");
+  requireDocumentFresh(state, params);
+  QJsonObject result =
+      mode == "save_as" ? saveAs(state, roots, requiredString(params, "root"),
+                                 requiredString(params, "path"))
+                        : saveInPlace(state, roots, savableScene(state), mode);
+  result.insert("history", historyStatus(state));
+  return result;
+}
+
+/// Open a scene inside a granted folder, or revert the current one, without
+/// discarding the person's unsaved work (R-O6, D-LC-10, D-LC-14).
+/// Args:
+///   state: The service's GUI-thread registry.
+///   params: Instance, epoch, operation, expected document fingerprint,
+///     source (path or revert), unsaved_policy, and with path: root, path and
+///     expected_sha256; project_policy (refuse or switch).
+/// Returns:
+///   opened or reverted with the new epoch, document and resource manifest,
+///   or cancelled with the reason; nothing changes before a cancel.
+QJsonObject documentOpen(SceneState& state, const QJsonObject& params) {
+  requireWritable(state, params);
+  const QList<LiveRoot> roots = liveRoots(state);
+  if (roots.isEmpty())
+    throw Error("permission_denied",
+                "No folder is granted for live file tools.");
+  requireDocumentFresh(state, params);
+  const OpenRequest request = openRequest(state, roots, params);
+  const Resources resources = preflight(roots, request.file);
+  requireQualified(resources);
+  QJsonObject saved = nothingSaved;
+  if (TApp::instance()->getCurrentScene()->getDirtyFlag()) {
+    if (request.policy == "cancel_if_dirty")
+      return cancelled(state, "unsaved_changes", saved);
+    const QJsonObject save =
+        saveInPlace(state, roots, savableScene(state),
+                    request.policy == "save_all" ? "save_all" : "scene_only");
+    saved = savedCounts(save);
+    if (save.value("outcome") != "saved")
+      return cancelled(state, "save_failed", saved);
+  }
+  const quint64 previous = epochOf(state);
+  IoCmd::TransitionChoices choices;
+  choices.warnings  = IoCmd::TransitionChoices::Refuse;
+  choices.overwrite = IoCmd::TransitionChoices::Refuse;
+  choices.project   = request.switchProject ? IoCmd::TransitionChoices::Accept
+                                            : IoCmd::TransitionChoices::Refuse;
+  IoCmd::ScopedTransitionChoices scope(choices);
+  markMutationStarted(state);
+  const bool loaded =
+      IoCmd::loadScene(TFilePath(request.file.toStdWString()), false, false);
+  if (!loaded) {
+    if (scope.stopReason() == "other_project")
+      return cancelled(state, "other_project", saved);
+    throw Error(
+        "partially_applied",
+        "The editor did not load the scene; inspect the editor.",
+        {{"reason", scope.stopReason().isEmpty() ? QString("load_failed")
+                                                 : scope.stopReason()}});
+  }
+  const QJsonObject refreshed = refreshScene(state);
+  return {{"outcome", request.revert ? "reverted" : "opened"},
+          {"scene_epoch", refreshed.value("scene_epoch")},
+          {"previous_epoch", QString::number(previous)},
+          {"history_reset", true},
+          {"saved", saved},
+          {"document", documentJson(roots, sceneOf(state))},
+          {"resources", resourcesJson(resources)},
           {"history", historyStatus(state)}};
 }
 

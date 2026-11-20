@@ -2608,14 +2608,23 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
     QString msg;
     msg = UiTranslations::text(QObject::tr("File %1 doesn't look like a TOONZ Scene"))
               .arg(QString::fromStdWString(scenePath.getWideString()));
-    DVGui::error(msg);
+    if (!transitionQuiet()) DVGui::error(msg);
+    transitionStopped("not_a_scene");
     return false;
   }
-  if (!TSystem::doesExistFileOrLevel(scenePath)) return false;
+  if (!TSystem::doesExistFileOrLevel(scenePath)) {
+    transitionStopped("missing");
+    return false;
+  }
 
   // - Check if a .tmp file exists
   TFilePath scenePathTemp(scenePath.getWideString() +
                           QString(".tmp").toStdWString());
+  if (TSystem::doesExistFileOrLevel(scenePathTemp) && transitionQuiet()) {
+    // The person decides whether to salvage the interrupted save.
+    transitionStopped("interrupted_save");
+    return false;
+  }
   if (TSystem::doesExistFileOrLevel(scenePathTemp)) {
     QString question =
         UiTranslations::text(QObject::tr(
@@ -2646,7 +2655,17 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
               "Please delete scenes.xml if this scene dones't belong to any "
               "project."))
               .arg(QString::fromStdWString(scenePath.getWideString()));
-    DVGui::warning(msg);
+    if (!transitionQuiet()) DVGui::warning(msg);
+  }
+  const TransitionChoices::Choice projectChoice =
+      currentTransitionChoices().project;
+  if (sceneProject && !sceneProject->isCurrent() &&
+      projectChoice != TransitionChoices::Ask) {
+    if (projectChoice == TransitionChoices::Refuse) {
+      transitionStopped("other_project");
+      return false;
+    }
+    pm->setCurrentProjectPath(sceneProject->getProjectPath());
   }
   if (sceneProject && !sceneProject->isCurrent()) {
     QString sceneProjectName =
@@ -2736,7 +2755,8 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
             .arg(QString::fromStdWString(scenePath.getWideString()))
             .arg(detailMsg);
 
-    DVGui::warning(msg);
+    if (!transitionQuiet()) DVGui::warning(msg);
+    transitionStopped("load_problems");
   } catch (...) {
     printf("%s:%s Exception ...:\n", __FILE__, __FUNCTION__);
     QString msg;
@@ -2744,7 +2764,8 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
               "There were problems loading the scene %1.\n Some files may be "
               "missing."))
               .arg(QString::fromStdWString(scenePath.getWideString()));
-    DVGui::warning(msg);
+    if (!transitionQuiet()) DVGui::warning(msg);
+    transitionStopped("load_problems");
   }
   printf("%s:%s end load:\n", __FILE__, __FUNCTION__);
   auto project = scene->getProject();
@@ -2803,7 +2824,8 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
               "There were problems loading the scene %1.\nSome levels have not "
               "been loaded because their version is not supported"))
               .arg(QString::fromStdWString(scenePath.getWideString()));
-    DVGui::warning(msg);
+    if (!transitionQuiet()) DVGui::warning(msg);
+    transitionStopped("load_problems");
   }
 
   bool exist = TSystem::doesExistFileOrLevel(
@@ -2812,7 +2834,7 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
   if (act) act->setEnabled(exist);
 
   // check if the output dpi is incompatible with pixels only mode
-  if (Preferences::instance()->getPixelsOnly()) {
+  if (Preferences::instance()->getPixelsOnly() && !transitionQuiet()) {
     TPointD dpi = scene->getCurrentCamera()->getDpi();
     if (!areAlmostEqual(dpi.x, Stage::standardDpi, 0.1) ||
         !areAlmostEqual(dpi.y, Stage::standardDpi, 0.1)) {
@@ -2857,10 +2879,13 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
       }
     }
     if (!modifiedPNGLevelNames.isEmpty()) {
-      DVGui::info(UiTranslations::text(QObject::tr("The Premultiply options in the following levels "
-                              "are disabled, since PNG files are premultiplied "
-                              "on loading in the current version: %1"))
-                      .arg(modifiedPNGLevelNames.join(", ")));
+      if (!transitionQuiet())
+        DVGui::info(
+            UiTranslations::text(
+                QObject::tr("The Premultiply options in the following levels "
+                            "are disabled, since PNG files are premultiplied "
+                            "on loading in the current version: %1"))
+                .arg(modifiedPNGLevelNames.join(", ")));
       app->getCurrentScene()->setDirtyFlag(true);
     }
   }

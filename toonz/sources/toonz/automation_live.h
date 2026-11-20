@@ -80,6 +80,8 @@ void setCaller(SceneState& state, const QString& clientId);
 void setRoots(SceneState& state, const QStringList& roots);
 // live.document.save (automation_live_document.cpp).
 QJsonObject documentSave(SceneState& state, const QJsonObject& params);
+// live.document.open (automation_live_document.cpp).
+QJsonObject documentOpen(SceneState& state, const QJsonObject& params);
 // live.session.get and live.session.set (automation_live_session.cpp).
 QJsonObject sessionGet(SceneState& state, const QJsonObject& params);
 QJsonObject sessionSet(SceneState& state, const QJsonObject& params);
