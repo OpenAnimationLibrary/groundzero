@@ -586,6 +586,24 @@ QJsonObject importNoDialog(const QString& folder, QJsonObject& probes) {
   return facts;
 }
 
+// The import's result names the level and column by the handles the next
+// inspection lists, with that inspection's document fingerprint.
+void requireResultCurrent(Session& session, const QJsonObject& out) {
+  const QJsonObject read = session.inspect();
+  const auto listed      = [&](const char* section, const char* key,
+                               const QJsonValue& handle) {
+    for (const QJsonValue& item : read.value(section).toArray())
+      if (item.toObject().value(key) == handle) return handle.isString();
+    return false;
+  };
+  require(listed("levels", "level_id", out.value("level_id")) &&
+              listed("columns", "column_id",
+                     out.value("exposure").toObject().value("column_id")),
+          "The import's handles are not in the next inspection");
+  require(out.value("after_fingerprint") == read.value("document_fingerprint"),
+          "The import's after_fingerprint is not the document's");
+}
+
 // SCN-05 #1 (undo half), P-LI-4: undo removes the level from the cast and
 // its cells; redo brings back the same level and cells.
 QJsonObject importUndoRemovesLevel(const QString& folder) {
@@ -594,7 +612,8 @@ QJsonObject importUndoRemovesLevel(const QString& folder) {
   writePngs(caseFolder + "/src", "seq", 3, 120);
   Session session(importRoots(caseFolder));
   const int columns = sheet()->getColumnCount();
-  session.import(importFields(rootLabel(caseFolder), "link"));
+  requireResultCurrent(
+      session, session.import(importFields(rootLabel(caseFolder), "link")));
   TXshLevel* level = scene()->getLevelSet()->getLevel(L"seq");
   require(level && sheet()->getCell(2, columns).m_level.getPointer() == level,
           "The live import did not expose the level");

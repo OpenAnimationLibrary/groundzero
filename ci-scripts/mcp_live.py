@@ -171,11 +171,7 @@ CORE_TOOLS = {
 }
 # The journey scene has one output node and no linked effects, so these two change nothing in
 # it; their undo and redo are proven in the editor by tests/mcp_live_fx_test.cpp.
-# The import runs on the handoff scene, whose sheet has no column: there the editor leaves an
-# empty column behind when the import is undone, so the whole document cannot be compared. The
-# journey compares the level and its cells; tests/mcp_live_intake_test.cpp proves undo and redo
-# on a sheet with columns (importUndoRemovesLevel).
-ROUND_TRIP_ELSEWHERE = {"live.fx.output.select", "live.fx.link.remove", "live.intake.import"}
+ROUND_TRIP_ELSEWHERE = {"live.fx.output.select", "live.fx.link.remove"}
 # The document tools an editor lists with a granted folder (R-F1), as the journey's editor
 # does: an open, a save and a digest add no undo entry (R-O6), so there is nothing to undo.
 DOCUMENT_TOOLS = {"live.document.open", "live.document.save", "live.document.hash"}

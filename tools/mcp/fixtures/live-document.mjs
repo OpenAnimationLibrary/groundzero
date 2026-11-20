@@ -164,24 +164,9 @@ async function detachedBesideDirtyScene(io, client, server, fresh) {
   assert.equal(after.document.dirty, true);
 }
 
-// The level named seq as a new inspection shows it: its drawing count, or null without the
-// level, and the cells that expose it as [start, drawing number].
-async function exposedSequence(io, client) {
-  const snapshot = await io.inspect(client);
-  const level = snapshot.levels.find((item) => item.name === "seq");
-  const cells = snapshot.columns
-    .flatMap((column) => column.exposures)
-    .filter((cell) => level && cell.level_id === level.level_id)
-    .map((cell) => [cell.start, cell.drawing_id.number]);
-  return { snapshot, drawings: level ? level.drawing_count : null, cells };
-}
-
-// live.intake.import: the two-frame PNG sequence the runner put under src/ becomes a linked
-// level in a new column, as one step the agent undoes and redoes; a folder outside is refused.
-async function importSequence(io, client, root) {
-  const before = await io.inspect(client);
-  const request = (fields) => ({
-    ...write(before),
+function importRequest(snapshot, root, fields) {
+  return {
+    ...write(snapshot),
     root,
     source_directory: "src",
     sequence_prefix: "seq",
@@ -195,14 +180,14 @@ async function importSequence(io, client, root) {
     exposure: "new_column",
     start_frame: 0,
     ...fields,
-  });
-  await io.failure(
-    client,
-    "live.intake.import",
-    request({ source_directory: ".." }),
-    "path_denied",
-  );
-  const imported = await io.success(client, "live.intake.import", request({}));
+  };
+}
+
+// One import of the two-frame sequence: the result's handles and fingerprint are the ones the
+// next inspection shows, with the level's two drawings exposed from frame 0 in its column.
+async function importOnce(io, client, root) {
+  const before = await io.inspect(client);
+  const imported = await io.success(client, "live.intake.import", importRequest(before, root, {}));
   assert.equal(imported.outcome, "created", JSON.stringify(imported));
   assert.equal(imported.name, "seq");
   assert.equal(imported.storage, "link");
@@ -212,31 +197,52 @@ async function importSequence(io, client, root) {
   assert.equal(imported.files_kept_on_undo, false);
   assert.equal(imported.changed, true);
   assert.equal(imported.undo_entry_added, true);
-  assert.equal(imported.exposure.start_frame, 0);
-  assert.equal(imported.exposure.length, 2);
-  assert.equal(imported.history.entries_added, 1);
-  const exposed = await exposedSequence(io, client);
-  assert.equal(exposed.drawings, 2);
-  assert.deepEqual(exposed.cells, [
-    [0, 1],
-    [1, 2],
-  ]);
-  // The sheet had no column: the editor leaves an empty one behind on undo, so the document
-  // is compared by the level and its cells, not as a whole (io.roundTrip).
-  const step = async (tool, snapshot) =>
-    io.success(client, tool, {
-      instance_id: snapshot.instance_id,
-      scene_epoch: snapshot.scene_epoch,
-      operation_id: randomUUID(),
-      entry_id: imported.history.entry_id,
-      history_token: snapshot.history.token,
-    });
-  await step("live.history.undo", exposed.snapshot);
-  const undone = await exposedSequence(io, client);
-  assert.deepEqual([undone.drawings, undone.cells], [null, []]);
-  await step("live.history.redo", undone.snapshot);
-  const redone = await exposedSequence(io, client);
-  assert.deepEqual([redone.drawings, redone.cells], [exposed.drawings, exposed.cells]);
+  assert.deepEqual(
+    [imported.exposure.start_frame, imported.exposure.length, imported.history.entries_added],
+    [0, 2, 1],
+  );
+  const after = await io.inspect(client);
+  assert.equal(after.document_fingerprint, imported.after_fingerprint);
+  const level = after.levels.find((item) => item.level_id === imported.level_id);
+  assert.equal(level.name, "seq");
+  assert.equal(level.drawing_count, 2);
+  const column = after.columns.find((item) => item.column_id === imported.exposure.column_id);
+  assert.deepEqual(
+    column.exposures.map((cell) => [cell.level_id, cell.start, cell.drawing_id.number]),
+    [
+      [level.level_id, 0, 1],
+      [level.level_id, 1, 2],
+    ],
+  );
+  return { before, imported, after };
+}
+
+// live.intake.import: the two-frame PNG sequence the runner put under src/ becomes a linked
+// level in a new column; a folder outside is refused. On the package's sheet, which has no
+// column, the agent's undo removes the level and its cells and the editor keeps one empty
+// column; from that sheet the import is one step the agent undoes and redoes exactly.
+async function importSequence(io, client, root) {
+  const start = await io.inspect(client);
+  await io.failure(
+    client,
+    "live.intake.import",
+    importRequest(start, root, { source_directory: ".." }),
+    "path_denied",
+  );
+  const first = await importOnce(io, client, root);
+  await io.success(client, "live.history.undo", {
+    instance_id: first.after.instance_id,
+    scene_epoch: first.after.scene_epoch,
+    operation_id: randomUUID(),
+    entry_id: first.imported.history.entry_id,
+    history_token: first.after.history.token,
+  });
+  const undone = await io.inspect(client);
+  assert.deepEqual(undone.levels, []);
+  assert(undone.columns.length > 0, "The sheet has no column to import beside");
+  assert(undone.columns.every((column) => column.exposures.length === 0));
+  const second = await importOnce(io, client, root);
+  await io.roundTrip(client, "live.intake.import", second.before, second.imported);
 }
 
 // live.document.save and live.document.hash: scene_only writes the opened scene file in place

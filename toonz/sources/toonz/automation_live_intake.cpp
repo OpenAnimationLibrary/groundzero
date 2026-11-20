@@ -568,6 +568,9 @@ QJsonObject intakeImport(SceneState& state, const QJsonObject& params) {
   EditScope scope;
   scope.sections = {"levels", "columns", "stage_objects", "fx"};
   ScopeCheck::verifyAfter(state, scope);
+  // The import changed the membership: the refresh retires the old handles
+  // first, so the result's handles and fingerprint are valid after it.
+  refreshScene(state);
   TXshSimpleLevel* level = loadedLevel(state, request, staged, loaded);
   result.insert("level_id", levelHandle(state, level));
   const QJsonObject exposure = exposureJson(state, request, level, column);
