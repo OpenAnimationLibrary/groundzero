@@ -1,7 +1,7 @@
 """The brushes toolset: sampled strokes through the native brush engines (drawing-tools B1-B4).
 
 A gesture is replayed through the editor's own engine on a copy of the drawing, published after
-the native PLI round trip, and read back: the preview and the write agree on what the engine
+the native PLI round trip, and read back: a dry run and the write agree on what the engine
 made, an exact retry replays the receipt, save and reopen keep the drawing, and the same request
 in a fresh worker gives the same engine output (determinism is claimed for one build and
 platform, D-DT-12).
@@ -76,22 +76,29 @@ def vector_level(case: NativeAcceptance, document: str, name: str = "Brush") -> 
 
 
 def stroke_args(level: str, **overrides: Any) -> dict[str, Any]:
-    args = {
-        "level_id": level,
-        "drawing_id": DRAWING,
-        "sharing": "all_exposures",
+    """brush.stroke arguments; overrides replace fields of the stroke object."""
+    stroke = {
         "brush": vector_brush(),
         "samples": curve(),
         "pressure_input": "samples",
         "assistance": {"mode": "off"},
     }
-    args.update(overrides)
-    return args
+    stroke.update(overrides)
+    return {
+        "level_id": level,
+        "drawing_id": DRAWING,
+        "sharing": "all_exposures",
+        "stroke": stroke,
+    }
 
 
 def preview(case: NativeAcceptance, document: str, args: dict[str, Any]) -> dict[str, Any]:
-    params = {**args, "document_id": document, "expected_revision": case.revisions[document]}
-    return case.success("brush.stroke.preview", params)
+    """brush.stroke with dry_run: what the write would give; the revision stays."""
+    before = case.revisions[document]
+    planned = case.success("brush.stroke", case.write_params(document, {**args, "dry_run": True}))
+    case.assertIs(planned["dry_run"], True)
+    case.assertEqual(planned["revision"], before)
+    return planned
 
 
 def inspect(case: NativeAcceptance, document: str, level: str) -> dict[str, Any]:
@@ -196,7 +203,7 @@ def _fresh_output(
 
 @acceptance_case
 def brush_stroke_replays_publishes_and_reopens(case: NativeAcceptance) -> None:
-    """A vector gesture: preview equals write, retry replays, reopen and a fresh worker agree.
+    """A vector gesture: dry run equals write, retry replays, reopen and a fresh worker agree.
 
     Args:
         case: A fresh native worker acceptance fixture.
@@ -209,8 +216,8 @@ def brush_stroke_replays_publishes_and_reopens(case: NativeAcceptance) -> None:
     planned = preview(case, document, args)
     case.assertEqual(case.revisions[document], before)
     case.assertEqual(planned["engine"], "vector")
-    case.assertEqual(len(planned["strokes"]), 1, planned)
-    case.assertEqual(planned["strokes"][0]["kind"], "centerline")
+    case.assertEqual(len(planned["vector"]["strokes_added"]), 1, planned)
+    case.assertEqual(planned["vector"]["strokes_added"][0]["kind"], "centerline")
     params = case.write_params(document, args)
     result = case.success("brush.stroke", params)
     case.revisions[document] = result["revision"]
@@ -280,7 +287,7 @@ def brush_stroke_paint_modes_and_options(case: NativeAcceptance) -> None:
 
 @acceptance_case
 def brush_stroke_refusals_change_nothing(case: NativeAcceptance) -> None:
-    """Every refusal keeps the revision and the drawing; the preview refuses a stale revision.
+    """Every refusal keeps the revision and the drawing, the engine settings' included.
 
     Args:
         case: A fresh native worker acceptance fixture.
@@ -328,11 +335,10 @@ def brush_stroke_refusals_change_nothing(case: NativeAcceptance) -> None:
         case.write_params(document, stroke_args(raster["level_id"])),
         "unsupported_type",
     )
-    stale = {**stroke_args(level), "document_id": document, "expected_revision": "999999"}
-    case.assertEqual(case.failure("brush.stroke.preview", stale)["code"], "stale_revision")
-    case.schema_failure(
+    case.handler_failure(
         "brush.stroke",
         case.write_params(document, stroke_args(level, brush=vector_brush(tip="round"))),
+        "invalid_params",
     )
     case.assertEqual(inspect(case, document, level)["stroke_count"], 0)
 
@@ -397,7 +403,7 @@ def _raster_stroke(
     planned = preview(case, document, args)
     result = case.mutate("brush.stroke", document, **args)
     case.assertEqual(result["output_digest"], planned["output_digest"])
-    case.assertEqual(planned["strokes"], [])
+    case.assertIsNone(planned["vector"])
     case.assertIsNone(result["vector"])
     raster = result["raster"]
     case.assertGreater(raster["changed_pixels"], 0)

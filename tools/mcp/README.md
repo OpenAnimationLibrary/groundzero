@@ -928,12 +928,14 @@ changes on a refusal (decreasing times, missing or unexpected pressure, a style 
 cannot draw or fill, an engine that does not match the drawing, a polygon without
 three distinct points, more than 262144 generated points, the 10 s deadline) or when
 nothing was drawn or erased. Results carry `content_digest`, `inputs_digest` (the
-request without document, revision and operation) and `output_digest` (what the
-engine made: the added strokes, or the changed rectangle and its pixels); raster
-results add `changed_rect`, `changed_pixels` and `engine_version` (the engine and the
-build). `brush.stroke.preview` runs the same request on a copy and returns the strokes
-or the raster change and the same `output_digest`; a stale `expected_revision` is
-`stale_revision`. The same request gives the same output on the same build and
+request without document, revision, operation and `dry_run`) and `output_digest`
+(what the engine made: the added strokes, or the changed rectangle and its pixels);
+raster results add `changed_rect`, `changed_pixels` and `engine_version` (the engine
+and the build). `brush.stroke` with `dry_run: true` returns what the write would give,
+the same `output_digest` included, keeps the revision and records no receipt. The
+listed schemas give `brush`, `eraser`, `assistance` and the samples as objects; their
+fields are in each property's description (`tool.describe`) and the worker checks
+every one (`invalid_params` with the path). The same request gives the same output on the same build and
 platform (`determinism` `same_build_and_platform`); no claim is made across platforms.
 
 `text.fonts` lists installed font families and styles on the worker host.
@@ -2262,8 +2264,8 @@ the adapter and the live editor bridge add the rest.
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
-- `brushes` toolset (3):
-  `brush.erase`, `brush.stroke`, `brush.stroke.preview`
+- `brushes` toolset (2):
+  `brush.erase`, `brush.stroke`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
 - `fx-finishing` toolset (1):

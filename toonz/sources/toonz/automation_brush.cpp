@@ -5,6 +5,7 @@
 #include "automation_drawing_common.h"
 #include "automation_drawing_digest.h"
 #include "automation_drawing_inspection.h"
+#include "automation_schema_check.h"
 #include "automation_vector_regions.h"
 
 #include "tcolorstyles.h"
@@ -99,18 +100,57 @@ QJsonObject fullColorBrushSchema() {
   return strictObject(properties, properties.keys());
 }
 
+// The engine settings, checked against brushSchema() by the handler.
+QJsonObject brushSchema() {
+  return {{"oneOf", QJsonArray{vectorBrushSchema(), toonzRasterBrushSchema(),
+                               fullColorBrushSchema()}}};
+}
+
+// The gesture and its settings, checked by the handler; the listing names
+// only the object (the catalog's byte budget).
+QJsonObject strokeSchema() {
+  return strictObject(
+      {{"brush", brushSchema()},
+       {"samples", samplesSchema(true)},
+       {"pressure_input", choice({"none", "samples"})},
+       {"assistance",
+        assistanceSchema({"drawing_native", "raster_pixels_lower_left"})}},
+      {"brush", "samples", "pressure_input", "assistance"});
+}
+
 QJsonObject strokeProperties() {
   QJsonObject properties = target();
   properties.insert("sharing", choice({"all_exposures"}));
-  properties.insert("brush",
-                    QJsonObject{{"oneOf", QJsonArray{vectorBrushSchema(),
-                                                     toonzRasterBrushSchema(),
-                                                     fullColorBrushSchema()}}});
-  properties.insert("samples", samplesSchema(true));
-  properties.insert("pressure_input", choice({"none", "samples"}));
   properties.insert(
-      "assistance",
-      assistanceSchema({"drawing_native", "raster_pixels_lower_left"}));
+      "stroke",
+      describedObject(
+          "{brush, samples, pressure_input, assistance}, all required. "
+          "samples: 1-8192 of {x, y, t_ms, pressure?}, x and y within 32768, "
+          "t_ms 0-600000 never decreasing, pressure 0-1 on every sample with "
+          "pressure_input samples and on none with none. brush: one engine, "
+          "every field required. vector (coordinate_space drawing_native): "
+          "style_id, size {min, max} camera pixels 0-1000, accuracy 1-100, "
+          "smooth 0-50, pressure_sensitivity, break_sharp_angles, fluid_width "
+          "0-100, cap butt|round|projecting, join miter|round|bevel, "
+          "miter_limit 0-100, paint_mode normal|paint_fills|paint_behind|"
+          "paint_inside|paint_selection (with selection_id, a vector.select "
+          "handle), draw_order over_all|under_all|palette_order, auto_close, "
+          "auto_fill, auto_group, art_layer off|line_art|colour_art, fitting "
+          "{pixel_size 0.05-64}, geometry_policy native_pli_roundtrip. "
+          "toonz_raster (raster_pixels_lower_left): style_id, size {min, max} "
+          "1-1000, hardness 0-100, smooth 0-50, pencil, pressure_sensitivity, "
+          "draw_order, lock_alpha. fullcolor (raster_pixels_lower_left): color "
+          "{r, g, b, a}, size {min, max} whole pixels 1-1000, hardness 0-100, "
+          "opacity {min, max} 0-100, pressure_sensitivity, lock_alpha, tip "
+          "{kind: round}. Each engine also takes engine and coordinate_space. "
+          "assistance: {mode: off}, or frozen inline assistance {mode: inline, "
+          "space (the samples' coordinate space), replicators (0-8 of mirror|"
+          "grid|affine|star; jitter is refused), assistants (0-16 of line|"
+          "ellipse|vanishing_point|perspective|fisheye), magnetism 0-1, "
+          "guide_screen_scale 0.01-100}; each object is {type, points [{name, "
+          "x, y}], fields [{name, value}]} with the native names, replicators "
+          "also skip_first and skip_last."));
+  properties.insert("dry_run", typed("boolean"));
   properties.insert(
       "expected_revision",
       QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 80}});
@@ -187,7 +227,8 @@ BrushEngine::VectorSettings vectorSettings(const QJsonObject& brush,
 // names, as the Selection tool hands it to the Brush.
 QPainterPath selectionArea(Document& document, const QJsonObject& params,
                            const TVectorImageP& image) {
-  const QJsonObject brush = params.value("brush").toObject();
+  const QJsonObject brush =
+      params.value("stroke").toObject().value("brush").toObject();
   const bool selection =
       brush.value("paint_mode").toString() == "paint_selection";
   if (brush.contains("selection_id") != selection)
@@ -428,21 +469,23 @@ StrokeRun runStroke(Context& context, Document& document,
                     const QJsonObject& params) {
   const BrushEngine::Deadline deadline;
   sharing(params);
+  validate(params.value("stroke"), strokeSchema(), "params.stroke", 0);
+  const QJsonObject stroke = params.value("stroke").toObject();
   StrokeRun run;
   run.level               = simpleLevel(document, params);
   run.frame               = frameId(params);
   run.source              = imageFor(run.level, run.frame);
-  const QJsonObject brush = params.value("brush").toObject();
+  const QJsonObject brush = stroke.value("brush").toObject();
   run.engine              = brush.value("engine").toString();
   requireEngineFormat(run.engine, imageFormat(run.source));
   const Gesture gesture =
-      parseGesture(params.value("samples").toArray(),
-                   requiredString(params, "pressure_input"));
+      parseGesture(stroke.value("samples").toArray(),
+                   stroke.value("pressure_input").toString());
   const bool vector = run.engine == "vector";
   const TAffine toTrack =
       vector ? TAffine() : TTranslation(-run.source->raster()->getCenterD());
   InlineAssistance help = parseAssistance(
-      params.value("assistance").toObject(),
+      stroke.value("assistance").toObject(),
       vector ? "drawing_native" : "raster_pixels_lower_left", toTrack);
   run.help         = help.engine;
   run.helpReported = help.reported;
@@ -503,9 +546,16 @@ qint64 vectorGrowth(const VectorStroke& made) {
 QJsonObject brushStroke(Context& context, Document& document,
                         const QJsonObject& params) {
   const StrokeRun run = runStroke(context, document, params);
-  if (!run.changed()) {
-    QJsonObject result = strokeResult(run, run.source);
+  const bool dryRun   = params.value("dry_run").toBool(false);
+  if (!run.changed() || dryRun) {
+    const TImageP drawing =
+        !run.changed() ? run.source
+        : run.engine == "vector"
+            ? TImageP(run.vector.canonical.image.getPointer())
+            : run.candidate;
+    QJsonObject result = strokeResult(run, drawing);
     result.insert("level_id", params.value("level_id"));
+    result.insert("dry_run", dryRun);
     return result;
   }
   if (run.engine == "vector") {
@@ -519,61 +569,30 @@ QJsonObject brushStroke(Context& context, Document& document,
                             ? TImageP(run.vector.canonical.image.getPointer())
                             : run.candidate);
   result.insert("level_id", params.value("level_id"));
+  result.insert("dry_run", false);
   return result;
-}
-
-QJsonObject previewStroke(Context& context, Document& document,
-                          const QJsonObject& params) {
-  requireRevision(document, params);
-  const StrokeRun run = runStroke(context, document, params);
-  const bool vector   = run.engine == "vector";
-  return {
-      {"document_id", document.id},
-      {"revision", document.revisionText()},
-      {"engine", run.engine},
-      {"strokes", vector ? addedStrokes(run.vector) : QJsonArray()},
-      {"raster", vector ? QJsonValue() : rasterJson(run.change, run.engine)},
-      {"inputs_digest", run.inputs},
-      {"output_digest", run.output},
-      {"generated_point_count", run.generatedPoints},
-      {"warnings", QJsonArray()}};
 }
 
 //-----------------------------------------------------------------------------
 // Catalog
 
 void strokeCatalog(QJsonArray& tools) {
-  QJsonObject properties = strokeProperties();
-  const QJsonArray required{
-      "document_id",    "expected_revision", "operation_id", "level_id",
-      "drawing_id",     "sharing",           "brush",        "samples",
-      "pressure_input", "assistance"};
   tools.append(operation(
       "brush.stroke",
-      "Replay one explicit gesture through a native brush engine on one "
-      "drawing, every option explicit and nothing read from a viewer, a "
-      "preference or the current tool. samples {x, y, t_ms, pressure?} have "
-      "nondecreasing times. brush.engine vector paints a vector drawing in "
-      "drawing_native units (size in camera pixels, accuracy, smooth, fluid "
-      "width, cap, join, paint mode, draw order, auto close/fill/group, art "
-      "layer; fitting.pixel_size stands in for the viewer's pixel size); "
-      "toonz_raster paints a Toonz raster drawing with a palette style and "
-      "fullcolor an RGBA8 drawing with a colour, both in raster pixels from "
-      "the lower-left corner. One request is one gesture and one revision; "
-      "vector results are published after a native PLI round trip. "
-      "Determinism is claimed for the same build and platform only.",
-      properties, required, true));
-  properties.remove("operation_id");
-  QJsonArray previewRequired;
-  for (const QJsonValue& name : required)
-    if (name.toString() != "operation_id") previewRequired.append(name);
-  tools.append(operation(
-      "brush.stroke.preview",
-      "Run brush.stroke on a detached copy and return the strokes it would "
-      "add (control points, closed, kind) and the output_digest the write "
-      "would give at this revision. Nothing changes; a changed revision is "
-      "stale_revision.",
-      properties, previewRequired));
+      "Paint a gesture with a brush engine. "
+      "Nothing is read from a viewer, a preference or the current tool: "
+      "samples {x, y, t_ms, pressure?} have nondecreasing times, and every "
+      "engine option is explicit. vector paints a vector drawing in "
+      "drawing_native units, published after a native PLI round trip; "
+      "toonz_raster and fullcolor paint Toonz raster and RGBA8 drawings in "
+      "raster pixels from the lower-left corner. One request is one gesture "
+      "and one revision. dry_run returns what the write would give, "
+      "output_digest included, and changes nothing. Determinism is claimed "
+      "for the same build and platform only.",
+      strokeProperties(),
+      {"document_id", "expected_revision", "operation_id", "level_id",
+       "drawing_id", "sharing", "stroke"},
+      true));
 }
 
 }  // namespace
@@ -589,9 +608,7 @@ QJsonValue executeBrush(Context& context, const QString& method,
                         const QJsonObject& params) {
   auto& document = context.document(requiredString(params, "document_id"));
   static const std::map<QString, Handler> handlers{
-      {"brush.stroke", brushStroke},
-      {"brush.stroke.preview", previewStroke},
-      {"brush.erase", brushErase}};
+      {"brush.stroke", brushStroke}, {"brush.erase", brushErase}};
   const auto handler = handlers.find(method);
   if (handler == handlers.end())
     throw Error("method_not_found", "Unknown brush operation: " + method);

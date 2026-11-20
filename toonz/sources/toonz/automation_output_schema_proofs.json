@@ -410,6 +410,7 @@
       "control_point_count",
       "determinism",
       "drawing_id",
+      "dry_run",
       "engine",
       "engine_version",
       "fingerprint",
@@ -441,29 +442,6 @@
       "y",
       "y0",
       "y1"
-    ]
-  },
-  "brush.stroke.preview": {
-    "handler": "previewStroke",
-    "read": [
-      "changed_pixels",
-      "changed_rect",
-      "closed",
-      "control_points",
-      "engine",
-      "engine_version",
-      "generated_point_count",
-      "height",
-      "inputs_digest",
-      "kind",
-      "output_digest",
-      "raster",
-      "strokes",
-      "thickness",
-      "warnings",
-      "width",
-      "x",
-      "y"
     ]
   },
   "camera.create": {

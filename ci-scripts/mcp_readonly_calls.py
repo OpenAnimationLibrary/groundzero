@@ -353,46 +353,6 @@ def _opacity(f: Fixture) -> list[Call]:
     ]
 
 
-def _brush_preview(f: Fixture) -> list[Call]:
-    brush = {
-        "engine": "vector",
-        "coordinate_space": "drawing_native",
-        "style_id": 1,
-        "size": {"min": 2, "max": 8},
-        "accuracy": 20,
-        "smooth": 0,
-        "pressure_sensitivity": False,
-        "break_sharp_angles": False,
-        "fluid_width": 0,
-        "cap": "round",
-        "join": "round",
-        "miter_limit": 4,
-        "paint_mode": "normal",
-        "draw_order": "over_all",
-        "auto_close": False,
-        "auto_fill": False,
-        "auto_group": False,
-        "art_layer": "off",
-        "fitting": {"pixel_size": 1},
-        "geometry_policy": "native_pli_roundtrip",
-    }
-    samples = [{"x": -20, "y": 0, "t_ms": 0}, {"x": 20, "y": 10, "t_ms": 20}]
-    gesture = {
-        "sharing": "all_exposures",
-        "brush": brush,
-        "samples": samples,
-        "pressure_input": "none",
-        "assistance": {"mode": "off"},
-        "expected_revision": f.revision(f.document),
-    }
-    params = _drawing(f, "arm_level", **gesture)
-    return [
-        Call("vector", params),
-        Call("stale", {**params, "expected_revision": "0"}, "stale_revision"),
-        Call("raster", _drawing(f, "toonz_level", **gesture), "unsupported_type"),
-    ]
-
-
 def _structure(f: Fixture) -> list[Call]:
     return [
         Call("vector", _drawing(f, "arm_level")),
@@ -940,7 +900,6 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "vector.select": _select,
     "vector.opacity.inspect": _opacity,
     "vector.structure": _structure,
-    "brush.stroke.preview": _brush_preview,
     "palette.inspect": _palette,
     "palette.pages": _pages,
     "raster.read_pixels": _pixels,

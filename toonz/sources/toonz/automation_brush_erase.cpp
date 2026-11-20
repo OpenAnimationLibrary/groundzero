@@ -2,6 +2,7 @@
 #include "automation_drawing.h"
 #include "automation_drawing_common.h"
 #include "automation_drawing_digest.h"
+#include "automation_schema_check.h"
 #include "automation_vector_regions.h"
 
 #include "tpalette.h"
@@ -168,6 +169,8 @@ EraseRun runErase(Context& context, Document& document,
                   const QJsonObject& params) {
   const BrushEngine::Deadline deadline;
   sharing(params);
+  validate(params.value("eraser"), QJsonObject{{"oneOf", eraserShapes()}},
+           "params.eraser", 0);
   const QJsonObject eraser = params.value("eraser").toObject();
   EraseRun run;
   run.level  = simpleLevel(document, params);
@@ -236,14 +239,28 @@ QJsonObject brushErase(Context& context, Document& document,
 void eraseCatalog(QJsonArray& tools) {
   QJsonObject properties = target();
   properties.insert("sharing", choice({"all_exposures"}));
-  properties.insert("eraser", QJsonObject{{"oneOf", eraserShapes()}});
+  properties.insert(
+      "eraser",
+      describedObject(
+          "One engine and mode, every field required. vector normal "
+          "(drawing_native): size 1-1000, selective_style_id (null or a "
+          "style), samples [{x, y, t_ms}], fitting {pixel_size 0.05-64}, "
+          "geometry_policy native_pli_roundtrip. vector area: polygon "
+          "[{x, y}] 3-1024 points, invert, selective_style_id, "
+          "geometry_policy. toonz_raster normal (raster_pixels_lower_left): "
+          "size, hardness 0-100, pencil, target lines|areas|lines_and_areas, "
+          "selective_style_id, samples. toonz_raster area: polygon, invert, "
+          "pencil, target, selective_style_id. fullcolor normal: size, "
+          "hardness, opacity 0-100, samples. fullcolor area: polygon, invert. "
+          "Each also takes engine, mode and coordinate_space."));
   properties.insert(
       "expected_revision",
       QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 80}});
   tools.append(operation(
       "brush.erase",
-      "Erase with a native eraser on one drawing. eraser.engine vector, "
-      "toonz_raster or fullcolor must match the drawing; mode normal drags "
+      "Run a native eraser. The eraser's engine, "
+      "vector, toonz_raster or fullcolor, must match the drawing; mode normal "
+      "drags "
       "a round eraser of size (the tool's Size option) along samples {x, y, "
       "t_ms}, erasing at every sample but the release as the tools do "
       "(vector: throttled by fitting.pixel_size; Toonz raster: hardness, "

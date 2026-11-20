@@ -2279,65 +2279,7 @@
       "suffix": ""
      },
      "sharing": "all_exposures",
-     "brush": {
-      "engine": "vector",
-      "coordinate_space": "drawing_native",
-      "style_id": 1,
-      "size": {
-       "min": 2,
-       "max": 8
-      },
-      "accuracy": 20,
-      "smooth": 0,
-      "pressure_sensitivity": false,
-      "break_sharp_angles": false,
-      "fluid_width": 0,
-      "cap": "round",
-      "join": "round",
-      "miter_limit": 4,
-      "paint_mode": "normal",
-      "draw_order": "over_all",
-      "auto_close": false,
-      "auto_fill": false,
-      "auto_group": false,
-      "art_layer": "off",
-      "fitting": {
-       "pixel_size": 1
-      },
-      "geometry_policy": "native_pli_roundtrip"
-     },
-     "samples": [
-      {
-       "x": -20,
-       "y": 0,
-       "t_ms": 0
-      },
-      {
-       "x": 0,
-       "y": 10,
-       "t_ms": 10
-      },
-      {
-       "x": 20,
-       "y": 0,
-       "t_ms": 20
-      }
-     ],
-     "pressure_input": "none",
-     "assistance": {
-      "mode": "off"
-     }
-    }
-   },
-   "reject": [
-    {
-     "args": {
-      "level_id": "$vlevel",
-      "drawing_id": {
-       "number": 1,
-       "suffix": ""
-      },
-      "sharing": "all_exposures",
+     "stroke": {
       "brush": {
        "engine": "vector",
        "coordinate_space": "drawing_native",
@@ -2379,12 +2321,74 @@
        {
         "x": 20,
         "y": 0,
-        "t_ms": 5
+        "t_ms": 20
        }
       ],
       "pressure_input": "none",
       "assistance": {
        "mode": "off"
+      }
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "stroke": {
+       "brush": {
+        "engine": "vector",
+        "coordinate_space": "drawing_native",
+        "style_id": 1,
+        "size": {
+         "min": 2,
+         "max": 8
+        },
+        "accuracy": 20,
+        "smooth": 0,
+        "pressure_sensitivity": false,
+        "break_sharp_angles": false,
+        "fluid_width": 0,
+        "cap": "round",
+        "join": "round",
+        "miter_limit": 4,
+        "paint_mode": "normal",
+        "draw_order": "over_all",
+        "auto_close": false,
+        "auto_fill": false,
+        "auto_group": false,
+        "art_layer": "off",
+        "fitting": {
+         "pixel_size": 1
+        },
+        "geometry_policy": "native_pli_roundtrip"
+       },
+       "samples": [
+        {
+         "x": -20,
+         "y": 0,
+         "t_ms": 0
+        },
+        {
+         "x": 0,
+         "y": 10,
+         "t_ms": 10
+        },
+        {
+         "x": 20,
+         "y": 0,
+         "t_ms": 5
+        }
+       ],
+       "pressure_input": "none",
+       "assistance": {
+        "mode": "off"
+       }
       }
      },
      "code": "invalid_params"

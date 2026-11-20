@@ -51,6 +51,10 @@ QJsonObject samplesSchema(bool pressure) {
                       BrushEngine::kMaxSamples);
 }
 
+QJsonObject describedObject(const QString& description) {
+  return {{"type", "object"}, {"description", description}};
+}
+
 QJsonObject polygonSchema() {
   const QJsonObject point =
       strictObject({{"x", numberRange(-kMaxCoordinate, kMaxCoordinate)},
@@ -73,7 +77,8 @@ QString jsonDigest(const QJsonObject& object) {
 }
 
 QString inputsDigest(QJsonObject params) {
-  for (const char* key : {"document_id", "expected_revision", "operation_id"})
+  for (const char* key :
+       {"document_id", "expected_revision", "operation_id", "dry_run"})
     params.remove(key);
   return jsonDigest(params);
 }

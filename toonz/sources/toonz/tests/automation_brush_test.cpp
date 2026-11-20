@@ -100,16 +100,17 @@ QJsonObject vectorBrush() {
 }
 
 QJsonObject strokeParams(const Fixture& f, int drawing) {
-  return {{"document_id", f.document.id},
-          {"expected_revision", f.document.revisionText()},
-          {"operation_id", "brush-test"},
-          {"level_id", f.levelId},
-          {"drawing_id", drawingId(drawing)},
-          {"sharing", "all_exposures"},
-          {"brush", vectorBrush()},
-          {"samples", curve(true)},
-          {"pressure_input", "samples"},
-          {"assistance", QJsonObject{{"mode", "off"}}}};
+  return {
+      {"document_id", f.document.id},
+      {"expected_revision", f.document.revisionText()},
+      {"operation_id", "brush-test"},
+      {"level_id", f.levelId},
+      {"drawing_id", drawingId(drawing)},
+      {"sharing", "all_exposures"},
+      {"stroke", QJsonObject{{"brush", vectorBrush()},
+                             {"samples", curve(true)},
+                             {"pressure_input", "samples"},
+                             {"assistance", QJsonObject{{"mode", "off"}}}}}};
 }
 
 QJsonObject call(Context& context, const QString& method,
@@ -139,11 +140,21 @@ void rejects(const Fixture& f, const QString& method, const QJsonObject& params,
   throw std::runtime_error("brush: " + what + " was not refused");
 }
 
+// Sets one field of the request's stroke object.
+void setStroke(QJsonObject& params, const QString& key,
+               const QJsonValue& value) {
+  QJsonObject stroke = params.value("stroke").toObject();
+  stroke.insert(key, value);
+  params.insert("stroke", stroke);
+}
+
 QJsonObject withBrush(QJsonObject params, const QString& key,
                       const QJsonValue& value) {
-  QJsonObject brush = params.value("brush").toObject();
+  QJsonObject stroke = params.value("stroke").toObject();
+  QJsonObject brush  = stroke.value("brush").toObject();
   brush.insert(key, value);
-  params.insert("brush", brush);
+  stroke.insert("brush", brush);
+  params.insert("stroke", stroke);
   return params;
 }
 
@@ -211,13 +222,16 @@ void strokeMatchesBuilder(const Fixture& f) {
   const TVectorImageP empty = f.level->getFrame(TFrameId(1), false);
   const QString expected    = directDigest(f, empty);
   const QJsonObject params  = strokeParams(f, 1);
-  const QJsonObject preview = call(f.context, "brush.stroke.preview", [&] {
+  const QJsonObject preview = call(f.context, "brush.stroke", [&] {
     QJsonObject p = params;
-    p.remove("operation_id");
+    p.insert("dry_run", true);
     return p;
   }());
-  require(!f.context.mutationStarted(), "the preview began a change");
-  require(digestOf(f, 1) != expected, "the preview changed the drawing");
+  require(!f.context.mutationStarted() && preview.value("dry_run") == true,
+          "the dry run began a change");
+  require(digestOf(f, 1) != expected, "the dry run changed the drawing");
+  require(preview.value("content_digest").toString() == expected,
+          "the dry run does not give the drawing the write publishes");
   const QJsonObject result = call(f.context, "brush.stroke", params);
   require(f.context.mutationStarted(), "the stroke did not publish");
   require(result.value("content_digest").toString() == expected,
@@ -235,8 +249,6 @@ void strokeMatchesBuilder(const Fixture& f) {
   // stroke's largest radius (here under 2 units).
   require(vector.value("max_quantization_error").toDouble() < 0.01,
           "the PLI grid moved the stroke too far");
-  require(preview.value("strokes").toArray().size() == 1,
-          "the preview lists no stroke");
 }
 
 void repeatIsDeterministic(const Fixture& f) {
@@ -247,9 +259,9 @@ void repeatIsDeterministic(const Fixture& f) {
   require(first.value("content_digest").toString() == digestOf(f, 1),
           "the same gesture on an equal drawing gave another drawing");
   params.insert("expected_revision", f.document.revisionText());
-  const auto second = call(f.context, "brush.stroke.preview", [&] {
+  const auto second = call(f.context, "brush.stroke", [&] {
     QJsonObject p = params;
-    p.remove("operation_id");
+    p.insert("dry_run", true);
     return p;
   }());
   require(second.value("output_digest") == first.value("output_digest"),
@@ -263,13 +275,13 @@ void refusals(const Fixture& f) {
   late.insert("t_ms", 1.0);
   samples.replace(3, late);
   QJsonObject p = params;
-  p.insert("samples", samples);
+  setStroke(p, "samples", samples);
   rejects(f, "brush.stroke", p, "invalid_params", "decreasing time");
   p = params;
-  p.insert("pressure_input", "none");
+  setStroke(p, "pressure_input", "none");
   rejects(f, "brush.stroke", p, "invalid_params", "unexpected pressure");
   p = params;
-  p.insert("samples", curve(false));
+  setStroke(p, "samples", curve(false));
   rejects(f, "brush.stroke", p, "invalid_params", "missing pressure");
   rejects(f, "brush.stroke", withBrush(params, "style_id", 4000),
           "unsupported_style", "absent style");
@@ -289,13 +301,10 @@ void budgetRefusal(const Fixture& f) {
   for (int i = 0; i < 4; ++i)
     far.append(QJsonObject{
         {"x", i % 2 ? 30000 : -30000}, {"y", 0}, {"t_ms", i}, {"pressure", 1}});
-  params.insert("samples", far);
+  setStroke(params, "samples", far);
   rejects(f, "brush.stroke", params, "resource_limit", "point budget");
-  QJsonObject preview = params;
-  preview.remove("operation_id");
-  preview.insert("expected_revision", "999999");
-  rejects(f, "brush.stroke.preview", preview, "stale_revision",
-          "stale preview");
+  setStroke(params, "brush", QJsonObject{{"engine", "vector"}});
+  rejects(f, "brush.stroke", params, "invalid_params", "incomplete brush");
 }
 
 QJsonObject eraseParams(const Fixture& f, int drawing,
@@ -476,9 +485,9 @@ QJsonArray rasterLine(double y, double x0, double x1) {
 QJsonObject rasterParams(const Fixture& f, int drawing,
                          const QJsonObject& brush, const QJsonArray& samples) {
   QJsonObject params = strokeParams(f, drawing);
-  params.insert("brush", brush);
-  params.insert("samples", samples);
-  params.insert("pressure_input", "none");
+  setStroke(params, "brush", brush);
+  setStroke(params, "samples", samples);
+  setStroke(params, "pressure_input", "none");
   return params;
 }
 
@@ -699,7 +708,7 @@ QString assistedDirectDigest(const Fixture& f, int drawing,
 void assistedStrokes(Context& context, Document& document) {
   const Fixture f    = vectorFixture(context, document);
   QJsonObject params = strokeParams(f, 1);
-  params.insert("assistance", inlineAssistance({}, {lineSpec()}));
+  setStroke(params, "assistance", inlineAssistance({}, {lineSpec()}));
   const QString line = assistedDirectDigest(
       f, 1, nativeObject("assistantLine", TPointD(-40, -10), TPointD(40, 10)));
   auto result = call(context, "brush.stroke", params);
@@ -711,7 +720,7 @@ void assistedStrokes(Context& context, Document& document) {
               reported.value("fingerprint").toString().startsWith("sha256:"),
           "the assistance is not reported");
   params = strokeParams(f, 2);
-  params.insert("assistance", inlineAssistance({mirrorSpec(3)}, {}));
+  setStroke(params, "assistance", inlineAssistance({mirrorSpec(3)}, {}));
   const QString mirror = assistedDirectDigest(
       f, 2, nativeObject("replicatorMirror", TPointD(3, 0), TPointD(3, -50)));
   result = call(context, "brush.stroke", params);
@@ -754,7 +763,7 @@ void assistanceRefusals(const Fixture& f) {
   const QJsonObject base = strokeParams(f, 1);
   auto with              = [&](const QJsonObject& assistance) {
     QJsonObject params = base;
-    params.insert("assistance", assistance);
+    setStroke(params, "assistance", assistance);
     return params;
   };
   QJsonObject jitter = mirrorSpec(3);

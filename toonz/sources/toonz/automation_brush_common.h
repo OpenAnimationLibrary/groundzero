@@ -34,12 +34,16 @@ QJsonObject minMax(double minimum, double maximum, bool integers = false);
 QJsonObject fittingSchema();
 /// Gesture samples {x, y, t_ms}, with optional pressure.
 QJsonObject samplesSchema(bool pressure);
+/// What a tool lists for an object it checks against a schema of its own:
+/// the listing keeps tools small (the catalog's byte budget), the handler
+/// keeps every check.
+QJsonObject describedObject(const QString& description);
 /// A closed polygon of 3 to 1024 points {x, y}.
 QJsonObject polygonSchema();
 QJsonObject selectiveStyleSchema();
 
 QString jsonDigest(const QJsonObject& object);
-/// The request without its document, revision and operation.
+/// The request without its document, revision, operation and dry_run.
 QString inputsDigest(QJsonObject params);
 /// The engine and the build it ran in: what a determinism claim is about.
 QString engineVersion(const QString& engine);

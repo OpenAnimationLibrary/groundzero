@@ -9177,6 +9177,9 @@
         ],
         "type": "object"
       },
+      "dry_run": {
+        "type": "boolean"
+      },
       "engine": {
         "enum": [
           "vector",
@@ -9418,6 +9421,7 @@
       "determinism",
       "document_id",
       "drawing_id",
+      "dry_run",
       "engine",
       "generated_point_count",
       "inputs_digest",
@@ -9428,188 +9432,6 @@
       "revision",
       "sharing",
       "vector",
-      "warnings"
-    ],
-    "type": "object"
-  },
-  "brush.stroke.preview": {
-    "additionalProperties": false,
-    "properties": {
-      "document_id": {
-        "maxLength": 65536,
-        "minLength": 0,
-        "type": "string"
-      },
-      "engine": {
-        "enum": [
-          "vector",
-          "toonz_raster",
-          "fullcolor"
-        ],
-        "type": "string"
-      },
-      "generated_point_count": {
-        "maximum": 262144,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "inputs_digest": {
-        "maxLength": 71,
-        "minLength": 71,
-        "pattern": "^sha256:[0-9a-f]{64}$",
-        "type": "string"
-      },
-      "output_digest": {
-        "maxLength": 71,
-        "minLength": 71,
-        "pattern": "^sha256:[0-9a-f]{64}$",
-        "type": "string"
-      },
-      "raster": {
-        "oneOf": [
-          {
-            "additionalProperties": false,
-            "properties": {
-              "changed_pixels": {
-                "maximum": 16777216,
-                "minimum": 0,
-                "type": "integer"
-              },
-              "changed_rect": {
-                "oneOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "height": {
-                        "maximum": 8192,
-                        "minimum": 1,
-                        "type": "integer"
-                      },
-                      "width": {
-                        "maximum": 8192,
-                        "minimum": 1,
-                        "type": "integer"
-                      },
-                      "x": {
-                        "maximum": 8191,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "y": {
-                        "maximum": 8191,
-                        "minimum": 0,
-                        "type": "integer"
-                      }
-                    },
-                    "required": [
-                      "height",
-                      "width",
-                      "x",
-                      "y"
-                    ],
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "engine_version": {
-                "maxLength": 64,
-                "minLength": 1,
-                "type": "string"
-              }
-            },
-            "required": [
-              "changed_pixels",
-              "changed_rect",
-              "engine_version"
-            ],
-            "type": "object"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "revision": {
-        "maxLength": 65536,
-        "minLength": 0,
-        "type": "string"
-      },
-      "strokes": {
-        "items": {
-          "additionalProperties": false,
-          "properties": {
-            "closed": {
-              "type": "boolean"
-            },
-            "control_points": {
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "thickness": {
-                    "maximum": 255,
-                    "minimum": 0,
-                    "type": "number"
-                  },
-                  "x": {
-                    "type": "number"
-                  },
-                  "y": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "thickness",
-                  "x",
-                  "y"
-                ],
-                "type": "object"
-              },
-              "maxItems": 32767,
-              "minItems": 3,
-              "type": "array"
-            },
-            "kind": {
-              "enum": [
-                "centerline",
-                "fill_shape"
-              ],
-              "type": "string"
-            }
-          },
-          "required": [
-            "closed",
-            "control_points",
-            "kind"
-          ],
-          "type": "object"
-        },
-        "maxItems": 256,
-        "minItems": 0,
-        "type": "array"
-      },
-      "warnings": {
-        "items": {
-          "maxLength": 256,
-          "minLength": 1,
-          "type": "string"
-        },
-        "maxItems": 32,
-        "minItems": 0,
-        "type": "array"
-      }
-    },
-    "required": [
-      "document_id",
-      "engine",
-      "generated_point_count",
-      "inputs_digest",
-      "output_digest",
-      "raster",
-      "revision",
-      "strokes",
       "warnings"
     ],
     "type": "object"
