@@ -822,7 +822,8 @@
     "create": {
      "tools": [
       "palette.create_style",
-      "palette.clone_style"
+      "palette.clone_style",
+      "vector.region.isolate_style"
      ]
     },
     "modify": {
@@ -835,12 +836,14 @@
       "palette.reference_colors.apply",
       "palette.color_model.set",
       "palette.color_model.repick",
-      "palette.color_model.remove"
+      "palette.color_model.remove",
+      "palette.gradient.set"
      ]
     },
     "duplicate": {
      "tools": [
-      "palette.clone_style"
+      "palette.clone_style",
+      "vector.region.isolate_style"
      ]
     },
     "reorder": {

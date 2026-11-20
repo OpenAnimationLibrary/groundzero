@@ -1312,6 +1312,11 @@
    "toolset": "core",
    "writes": true
   },
+  "palette.gradient.set": {
+   "origin": "worker",
+   "toolset": "styles",
+   "writes": true
+  },
   "palette.inspect": {
    "origin": "worker",
    "toolset": "core",
@@ -1775,6 +1780,11 @@
   "vector.order.move": {
    "origin": "worker",
    "toolset": "vector",
+   "writes": true
+  },
+  "vector.region.isolate_style": {
+   "origin": "worker",
+   "toolset": "styles",
    "writes": true
   },
   "vector.regions": {
@@ -3229,12 +3239,14 @@
   {
    "id": "vector.gradient_styles",
    "domain": "Vector drawing",
-   "outcome": "Edit gradient styles and animate styles.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Edit linear and radial gradient styles and give one region its own copy of a shared style.",
+   "classification": "exposed",
+   "tools": [
+    "palette.gradient.set",
+    "vector.region.isolate_style"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
+    "kind": "implemented"
    }
   },
   {

@@ -4377,5 +4377,85 @@
     ]
    }
   ]
+ },
+ {
+  "id": "gradient-params-not-clamped",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (!std::isfinite(number) || number < param.minimum ||\n      number > param.maximum)",
+  "replace": "  if (!std::isfinite(number))",
+  "why": "A gradient value outside its native range is refused, never stored (D-DT-9).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-param-error-limit",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (result.error > maxError)",
+  "replace": "  if (false)",
+  "why": "A serializer change past max_param_error is refused.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-region-style-checked",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (region.row().style != id)",
+  "replace": "  if (false)",
+  "why": "Handles name a region painted with the edited style.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-isolate-dry-run",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (request.dryRun)\n    return isolationResult(region, staged, plan, region.image, false, true);\n",
+  "replace": "",
+  "why": "An isolation dry run changes nothing.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gradient-usage-revision",
+  "file": "toonz/sources/toonz/automation_gradient.cpp",
+  "find": "  if (record.value(\"source_revision\") != params.value(\"expected_revision\"))",
+  "replace": "  if (false)",
+  "why": "A usage job of another revision is stale_target (D-DT-10).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "shared_edit_and_isolate"
+    ]
+   }
+  ]
  }
 ]
