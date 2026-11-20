@@ -668,7 +668,15 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   editor's own Load). Each drawing row names its `decoder` and its `conversion` steps:
   `depth_16_to_8_rounded`, `expanded_to_rgba8`, `opaque_alpha_added`, `lossy_source`,
   `fourth_byte_ignored` (32-bit BMP), `straight_alpha_premultiplied` (TGA and 16-bit TIFF,
-  whose native readers return straight alpha). Passing the preflight's `plan_digest`
+  whose native readers return straight alpha), and reports what the source was:
+  `source_format` (`container`, `pixel_format`, `bit_depth`), `frames_in_source` and
+  `frame_selected` (always 1 and 0: multi-page files are refused with reason
+  `multi_page`), and `palette_mapping`, null or `{kind: "expanded_to_rgba8", entries,
+  transparent_entries}` for an indexed PNG, BMP, TIFF or TGA (records saved by older
+  builds lack these four fields). PLI, TLV, TPL, TZP and TZL files are refused with
+  `unsupported_format`, reason `palette_bearing_source` and `owner_tool:
+  "scene.import_editable"`, which imports a scene holding them with its palettes.
+  Passing the preflight's `plan_digest`
   refuses the import with `source_changed` when a file changed since. Nothing is ever
   overwritten.
 - Up to 64 8-bit PNG files and 64 megapixels import in the call. Anything longer, and
@@ -1213,6 +1221,11 @@ and float rasters become 8-bit RGBA), `style_not_admitted` (non-solid or linked
 styles become solid styles of their main colour), `column_not_admitted` (palette,
 mesh and sound-text columns), `exposure_not_admitted` (cells naming a drawing the
 level lacks) and `library_origin` (Linked Library and studio palette links).
+`palette_mappings` states per kept vector or Toonz raster level what the import does
+to its palette: `styles`, `kept`, `converted_to_solid` (each `{style_id, kind,
+native_tag}`, `kind` one of `non_solid`, `studio_linked`, `animated_non_solid`; at
+most 256 rows over all levels, `converted_total` counts every one) and
+`studio_links_dropped` (the palette's own studio palette link).
 `blockers` refuse the import whatever the consent: `profile_limit` when the kept
 content would pass 256 levels, 4096 drawings, 4096 columns, 1,000,000 cells or
 256 MiB (never truncated), and `unclassified` for anything no rule names, including

@@ -36807,6 +36807,16 @@
               ],
               "type": "object"
             },
+            "frame_selected": {
+              "maximum": 0,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "frames_in_source": {
+              "maximum": 1,
+              "minimum": 1,
+              "type": "integer"
+            },
             "height": {
               "maximum": 2147483647,
               "minimum": 0,
@@ -36817,6 +36827,40 @@
               "minLength": 0,
               "type": "string"
             },
+            "palette_mapping": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "entries": {
+                      "maximum": 65536,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "kind": {
+                      "enum": [
+                        "expanded_to_rgba8"
+                      ],
+                      "type": "string"
+                    },
+                    "transparent_entries": {
+                      "maximum": 65536,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "entries",
+                    "kind",
+                    "transparent_entries"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "pixel_format": {
               "maxLength": 65536,
               "minLength": 0,
@@ -36826,6 +36870,32 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "source_format": {
+              "additionalProperties": false,
+              "properties": {
+                "bit_depth": {
+                  "maximum": 64,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "container": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "pixel_format": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "bit_depth",
+                "container",
+                "pixel_format"
+              ],
+              "type": "object"
             },
             "stored_as": {
               "maxLength": 65536,
@@ -37888,6 +37958,16 @@
               ],
               "type": "object"
             },
+            "frame_selected": {
+              "maximum": 0,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "frames_in_source": {
+              "maximum": 1,
+              "minimum": 1,
+              "type": "integer"
+            },
             "height": {
               "maximum": 2147483647,
               "minimum": 0,
@@ -37903,6 +37983,40 @@
               "minLength": 0,
               "type": "string"
             },
+            "palette_mapping": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "entries": {
+                      "maximum": 65536,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "kind": {
+                      "enum": [
+                        "expanded_to_rgba8"
+                      ],
+                      "type": "string"
+                    },
+                    "transparent_entries": {
+                      "maximum": 65536,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "entries",
+                    "kind",
+                    "transparent_entries"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "pixel_format": {
               "maxLength": 65536,
               "minLength": 0,
@@ -37912,6 +38026,32 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "source_format": {
+              "additionalProperties": false,
+              "properties": {
+                "bit_depth": {
+                  "maximum": 64,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "container": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "pixel_format": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "bit_depth",
+                "container",
+                "pixel_format"
+              ],
+              "type": "object"
             },
             "source_status": {
               "enum": [
@@ -60118,6 +60258,88 @@
         "minItems": 0,
         "type": "array"
       },
+      "palette_mappings": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "converted_to_solid": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "non_solid",
+                      "studio_linked",
+                      "animated_non_solid"
+                    ],
+                    "type": "string"
+                  },
+                  "native_tag": {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  },
+                  "style_id": {
+                    "maximum": 65535,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "native_tag",
+                  "style_id"
+                ],
+                "type": "object"
+              },
+              "maxItems": 256,
+              "minItems": 0,
+              "type": "array"
+            },
+            "converted_total": {
+              "maximum": 65536,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kept": {
+              "maximum": 65536,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "level_id": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
+            "styles": {
+              "maximum": 65536,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "studio_links_dropped": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "converted_to_solid",
+            "converted_total",
+            "kept",
+            "level_id",
+            "name",
+            "styles",
+            "studio_links_dropped"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
       "plan_digest": {
         "maxLength": 69,
         "minLength": 1,
@@ -60141,17 +60363,18 @@
       }
     },
     "required": [
-      "document_id",
-      "source_fingerprint",
-      "profile",
-      "classifier_version",
-      "plan_digest",
-      "importable",
       "blockers",
-      "losses",
+      "classifier_version",
       "conversions",
+      "document_id",
       "estimate",
-      "source_copy"
+      "importable",
+      "losses",
+      "palette_mappings",
+      "plan_digest",
+      "profile",
+      "source_copy",
+      "source_fingerprint"
     ],
     "type": "object"
   },

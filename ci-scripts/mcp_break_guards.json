@@ -3108,5 +3108,53 @@
     ]
    }
   ]
+ },
+ {
+  "id": "intake-palette-bearing-named",
+  "file": "toonz/sources/toonz/automation_intake.cpp",
+  "find": "  if (paletteBearing(header.format))\n    return {\"unsupported_format\", \"palette_bearing_source\"};\n",
+  "replace": "",
+  "why": "Native level and palette files are refused by name with the tool that imports them.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "indexed_source_palette_mapping"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "intake-palette-mapping-reported",
+  "file": "toonz/sources/toonz/automation_intake.cpp",
+  "find": "                 ? QJsonValue(QJsonObject{\n",
+  "replace": "                 && false ? QJsonValue(QJsonObject{\n",
+  "why": "An indexed source reports how its palette was expanded.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "indexed_source_palette_mapping"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "import-plan-palette-mapping",
+  "file": "toonz/sources/toonz/automation_import.cpp",
+  "find": "    if (level->getType() != OVL_XSHLEVEL && level->getPalette())\n      m_plan.paletteMappings.append(",
+  "replace": "    if (false)\n      m_plan.paletteMappings.append(",
+  "why": "The import plan states each kept level's palette mapping.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "import_editable_palette_mapping"
+    ]
+   }
+  ]
  }
 ]

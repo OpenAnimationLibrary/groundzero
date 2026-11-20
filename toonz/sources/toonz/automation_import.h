@@ -59,6 +59,9 @@ struct ImportPlan final {
   qint64 blockedMaximum = 0;
   std::map<QString, int> conversions;
   QJsonObject estimate;
+  // Per kept level with a palette: what the import does to its styles
+  // (w5-vector VD palette_mapping).
+  QJsonArray paletteMappings;
 
   bool importable() const {
     return blockedLimit.isEmpty() && unclassified.empty();
