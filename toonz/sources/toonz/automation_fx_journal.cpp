@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <limits>
 #include <map>
 #include <set>
@@ -275,6 +276,28 @@ std::tuple<int, int, std::wstring> seenOrder(FxDag* graph, TFx* fx) {
   return {3, 0, fx->getFxId()};
 }
 
+// How a snapshot names effects, schematic groups (by native id) and linked
+// groups (by the name of their first member).
+struct SnapshotNames final {
+  std::function<QString(TFx*)> fx;
+  std::function<QString(int)> group;
+  std::function<QString(const QString&)> link;
+};
+
+// A document's names: its effect handles, its schematic group handles and a
+// linked group handle registered once per first member.
+SnapshotNames documentNames(Document& document, FxGraphJournal& journal) {
+  return {[&document](TFx* fx) { return document.idForFx(fx); },
+          [&document](int id) { return automationFxGroupHandle(document, id); },
+          [&journal](const QString& member) {
+            QString& link = journal.linkHandles[member];
+            if (link.isEmpty())
+              link = "fxlink_" +
+                     QUuid::createUuid().toString(QUuid::WithoutBraces);
+            return link;
+          }};
+}
+
 // What a node's fingerprint covers, gathered once per snapshot.
 struct NodeFacts final {
   QString id;
@@ -288,17 +311,22 @@ struct NodeFacts final {
   QJsonValue link;
 };
 
-// Builds the entities of the top sheet's graph. A node's JSON state is
-// rebuilt only when its fingerprint differs from the previous snapshot's.
+// Builds the entities of a sheet's graph. A node's JSON state is rebuilt only
+// when its fingerprint differs from the previous snapshot's.
 class Snapshotter final {
 public:
-  Snapshotter(Document& document, FxGraphJournal& journal,
+  Snapshotter(TXsheet* sheet, FxGraphJournal& journal, SnapshotNames names,
               const Entities* previous = nullptr)
-      : m_document(document)
+      : m_names(std::move(names))
       , m_journal(journal)
       , m_previous(previous)
-      , m_sheet(document.scene->getXsheet())
-      , m_graph(m_sheet->getFxDag()) {
+      , m_sheet(sheet)
+      , m_graph(m_sheet->getFxDag()) {}
+
+  Snapshotter(Document& document, FxGraphJournal& journal,
+              const Entities* previous = nullptr)
+      : Snapshotter(document.scene->getXsheet(), journal,
+                    documentNames(document, journal), previous) {
     for (auto it = document.effects.constBegin();
          it != document.effects.constEnd(); ++it)
       m_handles.insert(it.value(), it.key());
@@ -320,7 +348,7 @@ private:
   QString handle(TFx* fx) {
     const auto found = m_handles.constFind(fx);
     if (found != m_handles.constEnd()) return found.value();
-    const QString id = m_document.idForFx(fx);
+    const QString id = m_names.fx(fx);
     m_handles.insert(fx, id);
     return id;
   }
@@ -338,13 +366,6 @@ private:
               [](const auto& a, const auto& b) { return a.first < b.first; });
     for (const auto& entry : fresh)
       m_journal.sequence.insert(handle(entry.second), m_journal.nextSequence++);
-  }
-
-  QString linkHandle(const QString& fxHandle) {
-    QString& link = m_journal.linkHandles[fxHandle];
-    if (link.isEmpty())
-      link = "fxlink_" + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    return link;
   }
 
   QStringList ringMembers(TFx* node) {
@@ -375,7 +396,7 @@ private:
         continue;
       const QStringList members = ringMembers(fx);
       if (members.size() < 2) continue;
-      const QString group = linkHandle(members.first());
+      const QString group = m_names.link(members.first());
       for (const QString& member : members) m_rings.insert(member, group);
       putValue(entityKey(LinkedGroup, group),
                QJsonArray::fromStringList(members),
@@ -463,7 +484,7 @@ private:
   QJsonArray groupIds(TFx* fx) {
     QJsonArray ids;
     for (int id : fx->getAttributes()->getGroupIdStack())
-      ids.append(automationFxGroupHandle(m_document, id));
+      ids.append(m_names.group(id));
     return ids;
   }
 
@@ -528,11 +549,10 @@ private:
 
   void addGroups() {
     for (const auto& entry : m_groups)
-      putValue(
-          entityKey(Group, automationFxGroupHandle(m_document, entry.first)),
-          QJsonObject{{"name", entry.second.name},
-                      {"member_count", entry.second.members}},
-          {Group, entry.second.first, entry.first});
+      putValue(entityKey(Group, m_names.group(entry.first)),
+               QJsonObject{{"name", entry.second.name},
+                           {"member_count", entry.second.members}},
+               {Group, entry.second.first, entry.first});
   }
 
   struct GroupSeen final {
@@ -541,7 +561,7 @@ private:
     quint64 first = std::numeric_limits<quint64>::max();
   };
 
-  Document& m_document;
+  SnapshotNames m_names;
   FxGraphJournal& m_journal;
   const Entities* m_previous;
   TXsheet* m_sheet;
@@ -1110,6 +1130,123 @@ QStringList automationFxDifferingParameters(TFx* first, TFx* second) {
     if (a[index].first != b[index].first || a[index].second != b[index].second)
       names.append(a[index].first);
   return names;
+}
+
+namespace {
+// Placeholders name effects while a live edit may retire their handles; they
+// cannot collide with a handle or an effect name (no control characters).
+const QString kPlaceholder     = QStringLiteral("\x1e");
+const QString kLinkPlaceholder = QStringLiteral("\x1elink:");
+}  // namespace
+
+struct FxGraphChange::Impl final {
+  TXsheet* sheet = nullptr;
+  FxGraphJournal journal;
+  Entities before;
+  QHash<QString, TFxP> effects;
+  QHash<TFx*, QString> placeholders;
+
+  SnapshotNames names() {
+    return {[this](TFx* fx) {
+              const auto found = placeholders.constFind(fx);
+              if (found != placeholders.constEnd()) return found.value();
+              const QString name =
+                  kPlaceholder + QString::number(placeholders.size());
+              placeholders.insert(fx, name);
+              effects.insert(name, TFxP(fx));
+              return name;
+            },
+            [](int id) { return QString("fxgroup_native_%1").arg(id); },
+            [](const QString& member) { return kLinkPlaceholder + member; }};
+  }
+
+  QString named(const QString& text,
+                const std::function<QString(TFx*)>& name) const {
+    if (text.startsWith(kLinkPlaceholder)) {
+      const QString member = text.mid(kLinkPlaceholder.size());
+      return "fxlink_" + named(member, name);
+    }
+    const auto found = effects.constFind(text);
+    return found == effects.constEnd() ? text
+                                       : name(found.value().getPointer());
+  }
+
+  QJsonValue renamed(const QJsonValue& value,
+                     const std::function<QString(TFx*)>& name) const {
+    if (value.isString()) return named(value.toString(), name);
+    if (value.isArray()) {
+      QJsonArray result;
+      for (const QJsonValue& item : value.toArray())
+        result.append(renamed(item, name));
+      return result;
+    }
+    if (!value.isObject()) return value;
+    QJsonObject result;
+    const QJsonObject object = value.toObject();
+    for (auto it = object.begin(); it != object.end(); ++it)
+      result.insert(it.key(), renamed(it.value(), name));
+    return result;
+  }
+
+  // The key with its effect named, so cause() compares it with the request.
+  QString namedKey(const QString& key,
+                   const std::function<QString(TFx*)>& name) const {
+    QStringList parts = keyParts(key);
+    if (parts.size() > 1) parts[1] = named(parts[1], name);
+    return parts.join(kSeparator);
+  }
+};
+
+FxGraphChange::FxGraphChange(TXsheet* sheet) : m_impl(new Impl) {
+  m_impl->sheet  = sheet;
+  m_impl->before = Snapshotter(sheet, m_impl->journal, m_impl->names()).take();
+}
+
+FxGraphChange::~FxGraphChange() = default;
+
+QJsonObject FxGraphChange::delta(const QString& tool, const QJsonObject& params,
+                                 const std::function<QString(TFx*)>& name) {
+  Impl& impl = *m_impl;
+  const Entities after =
+      Snapshotter(impl.sheet, impl.journal, impl.names(), &impl.before).take();
+  const States before  = changedBefore(impl.before, after);
+  impl.journal.current = after;
+  QSet<QString> requested;
+  collectStrings(params, requested);
+  QJsonArray entries;
+  for (const QString& key : ordered(impl.journal, before)) {
+    QJsonObject item = impl.renamed(entry(key, before.at(key),
+                                          currentState(impl.journal, key)),
+                                    name)
+                           .toObject();
+    item.insert("cause",
+                cause(tool, requested, impl.namedKey(key, name), item));
+    entries.append(item);
+  }
+  return {{"tool", tool},
+          {"entries", entries},
+          {"total_entries", entries.size()},
+          {"evidence_kind", "structural"}};
+}
+
+std::vector<TFx*> automationFxRingInSheetOrder(TXsheet* sheet, TFx* node) {
+  TFx* native = nativeFx(node);
+  if (native->getLinkedFx() == native) return {};
+  FxDag* graph = sheet->getFxDag();
+  std::vector<std::pair<std::tuple<int, int, std::wstring>, TFx*>> members;
+  TFx* member = native;
+  for (int guard = 0; guard < kMaximumRingMembers; ++guard) {
+    TFx* owner = member;
+    if (auto* zerary = dynamic_cast<TZeraryFx*>(member))
+      if (zerary->getColumnFx()) owner = zerary->getColumnFx();
+    members.push_back({seenOrder(graph, owner), owner});
+    member = member->getLinkedFx();
+    if (!member || member == native) break;
+  }
+  std::sort(members.begin(), members.end());
+  std::vector<TFx*> result;
+  for (const auto& entry : members) result.push_back(entry.second);
+  return result;
 }
 
 #ifdef BUILD_UI_PORT_TESTS

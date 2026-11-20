@@ -4,6 +4,7 @@
 #include "automation_scene_host.h"
 #include "automation_fx_profile.h"
 #include "automation_fx_journal.h"
+#include "automation_fx_parameter.h"
 #include "automation_macro.h"
 #include "tmacrofx.h"
 
@@ -122,21 +123,29 @@ void requireEditable(TFx* fx) {
                 {{"type", type}});
 }
 
-TStageObject* columnObject(Document& document, TColumnFx* fx) {
-  return document.scene->getXsheet()->getStageObjectTree()->getStageObject(
+TStageObject* columnObject(TXsheet* sheet, TColumnFx* fx) {
+  return sheet->getStageObjectTree()->getStageObject(
       TStageObjectId::ColumnId(fx->getColumnIndex()), false);
 }
 
-void requireColumnEditable(Document& document, TFx* fx) {
+TStageObject* columnObject(Document& document, TColumnFx* fx) {
+  return columnObject(document.scene->getXsheet(), fx);
+}
+
+void requireColumnEditable(TXsheet* sheet, TFx* fx) {
   auto* column = dynamic_cast<TColumnFx*>(fx);
   if (!column) return;
-  TStageObject* object = columnObject(document, column);
+  TStageObject* object = columnObject(sheet, column);
   if (!object || !column->getXshColumn())
     throw Error("INVALID_GRAPH",
                 "Column effect is missing its column or stage object.");
   if (object->isLocked() || column->getXshColumn()->isLocked())
     throw Error("locked",
                 "Unlock the column and stage object before modifying it.");
+}
+
+void requireColumnEditable(Document& document, TFx* fx) {
+  requireColumnEditable(document.scene->getXsheet(), fx);
 }
 
 // The name of a curve of param that the editor has locked, or a null
@@ -157,15 +166,20 @@ QString lockedCurve(TParam* param, const QString& name, int depth = 0) {
   return {};
 }
 
-void requireUnlockedCurve(Document& document, TFx* fx, TParam* param,
-                          const QString& name) {
+void requireUnlockedCurve(TParam* param, const QString& name,
+                          const QString& fxId) {
   const QString channel = lockedCurve(param, name);
   if (channel.isNull()) return;
   throw Error("locked", "The curve is locked in the editor; unlock it first.",
               {{"reason", "curve_locked"},
-               {"fx_id", document.idForFx(fx)},
+               {"fx_id", fxId},
                {"parameter", name},
                {"channel", channel}});
+}
+
+void requireUnlockedCurve(Document& document, TFx* fx, TParam* param,
+                          const QString& name) {
+  requireUnlockedCurve(param, name, document.idForFx(fx));
 }
 
 void requireUnlockedCurves(Document& document, TFx* fx) {
@@ -192,8 +206,12 @@ std::vector<TFx*> linkedNodes(TFx* fx) {
 
 // Every member of fx's linked group is in an unlocked column; the result's
 // affected_fx_ids lists them in creation order with the group id.
+void requireLinkedEditable(TXsheet* sheet, TFx* fx) {
+  for (TFx* node : linkedNodes(fx)) requireColumnEditable(sheet, node);
+}
+
 void requireLinkedEditable(Document& document, TFx* fx) {
-  for (TFx* node : linkedNodes(fx)) requireColumnEditable(document, node);
+  requireLinkedEditable(document.scene->getXsheet(), fx);
 }
 
 void addAffected(Document& document, TFx* fx, QJsonObject& result) {
@@ -354,7 +372,9 @@ QJsonValue portGroup(TFx* fx, TFxPort* port) {
                      {"position", static_cast<int>(found - members.begin())}};
 }
 
-QJsonArray portsDescription(TFx* fx, Document* document = nullptr) {
+// sourceName names each connected source; without it sources are omitted.
+QJsonArray portsDescription(
+    TFx* fx, const std::function<QString(TFx*)>& sourceName = {}) {
   QJsonArray ports;
   for (int index = 0; index < fx->getInputPortCount(); ++index) {
     TFxPort* port = fx->getInputPort(index);
@@ -364,8 +384,8 @@ QJsonArray portsDescription(TFx* fx, Document* document = nullptr) {
         {"control", port->isaControlPort()},
         {"connected", port->isConnected()},
         {"group", portGroup(fx, port)}};
-    if (document && port->isConnected())
-      entry["source_fx_id"] = document->idForFx(port->getFx());
+    if (sourceName && port->isConnected())
+      entry["source_fx_id"] = sourceName(port->getFx());
     ports.append(entry);
   }
   return ports;
@@ -433,25 +453,37 @@ QJsonValue effectCatalog(const EffectFactory& factory = makeEffect) {
 
 QJsonArray diagnostics(TFx* fx) { return automationFxProfileDiagnostics(fx); }
 
-// graph is the sheet graph that holds fx; null means the current sheet's.
-QJsonObject describeFx(Document& document, TFx* fx, FxDag* graph = nullptr) {
-  if (!graph) graph = dag(document);
+QJsonObject describeNamedFx(TFx* fx, FxDag* graph,
+                            const AutomationFxNames& names) {
   TFx* native = parameterFx(fx);
-  QJsonObject result{{"fx_id", document.idForFx(fx)},
+  QJsonObject result{{"fx_id", names.fx(fx)},
                      {"type", QString::fromStdString(native->getFxType())},
                      {"name", QString::fromStdWString(native->getName())},
                      {"enabled", fx->getAttributes()->isEnabled() &&
                                      native->getAttributes()->isEnabled()},
                      {"native_fx_version", native->getFxVersion()},
-                     {"ports", portsDescription(fx, &document)},
+                     {"ports", portsDescription(fx, names.fx)},
                      {"port_groups", portGroupsDescription(fx)},
                      {"terminal", graph->getTerminalFxs()->containsFx(fx)},
                      {"diagnostics", diagnostics(native)}};
   if (auto* column = dynamic_cast<TColumnFx*>(fx)) {
-    result["column_id"]         = document.idForColumn(column->getXshColumn());
+    result["column_id"]         = names.column(column->getXshColumn());
     result["column_index"]      = column->getColumnIndex();
     result["generator_wrapper"] = dynamic_cast<TZeraryColumnFx*>(fx) != nullptr;
   }
+  return result;
+}
+
+AutomationFxNames documentNames(Document& document) {
+  return {
+      [&document](TFx* fx) { return document.idForFx(fx); },
+      [&document](TXshColumn* column) { return document.idForColumn(column); }};
+}
+
+// graph is the sheet graph that holds fx; null means the current sheet's.
+QJsonObject describeFx(Document& document, TFx* fx, FxDag* graph = nullptr) {
+  if (!graph) graph = dag(document);
+  QJsonObject result = describeNamedFx(fx, graph, documentNames(document));
   if (auto* macro = dynamic_cast<TMacroFx*>(fx))
     result["macro"] = describeAutomationMacro(document, macro);
   return result;
@@ -462,13 +494,14 @@ QJsonObject describeFx(Document& document, TFx* fx, FxDag* graph = nullptr) {
 QJsonObject reducedFx(Document& document, TFx* fx, FxDag* graph) {
   auto* wrapper = dynamic_cast<TZeraryColumnFx*>(fx);
   TFx* native = wrapper && wrapper->getZeraryFx() ? wrapper->getZeraryFx() : fx;
-  QJsonObject result{{"fx_id", document.idForFx(fx)},
-                     {"type", QString::fromStdString(native->getFxType())},
-                     {"name", QString::fromStdWString(native->getName())},
-                     {"enabled", fx->getAttributes()->isEnabled() &&
-                                     native->getAttributes()->isEnabled()},
-                     {"ports", portsDescription(fx, &document)},
-                     {"terminal", graph->getTerminalFxs()->containsFx(fx)}};
+  QJsonObject result{
+      {"fx_id", document.idForFx(fx)},
+      {"type", QString::fromStdString(native->getFxType())},
+      {"name", QString::fromStdWString(native->getName())},
+      {"enabled", fx->getAttributes()->isEnabled() &&
+                      native->getAttributes()->isEnabled()},
+      {"ports", portsDescription(fx, documentNames(document).fx)},
+      {"terminal", graph->getTerminalFxs()->containsFx(fx)}};
   if (auto* column = dynamic_cast<TColumnFx*>(fx)) {
     TXshColumn* owner = column->getXshColumn();
     result["column_id"] =
@@ -684,7 +717,11 @@ TFx* insertGenerator(Document& document, TFx* fx, int frameCount) {
   TXshZeraryFxColumnP column = new TXshZeraryFxColumn(frameCount);
   TZeraryColumnFx* wrapper   = column->getZeraryColumnFx();
   wrapper->setZeraryFx(fx);
-  const int index = sheet->getColumnCount();
+  // The editor's placement (pasteFxs, AM-LF-1): the first column after the
+  // last non-empty one, replacing an empty column there; trailing empty
+  // columns are not saved, so appending after them would leave a hole.
+  const int index = sheet->getFirstFreeColumnIndex();
+  sheet->removeColumn(index);
   sheet->insertColumn(index, column.getPointer());
   // New nodes are deliberately disconnected; routing is a separate explicit
   // operation.
@@ -1447,17 +1484,17 @@ void removeGenerator(Document& document, TZeraryColumnFx* fx) {
   sheet->updateFrameCount();
 }
 
-void requireDeletable(Document& document, TFx* fx) {
+void requireDeletable(TXsheet* sheet, TFx* fx) {
   if (dynamic_cast<TOutputFx*>(fx)) {
-    if (dag(document)->getOutputFxCount() == 1)
+    if (sheet->getFxDag()->getOutputFxCount() == 1)
       throw Error("LAST_OUTPUT",
                   "The scene must retain at least one output node.");
     return;
   }
   requireEditable(fx);
-  requireColumnEditable(document, fx);
+  requireColumnEditable(sheet, fx);
   if (auto* generator = dynamic_cast<TZeraryColumnFx*>(fx)) {
-    if (columnObject(document, generator)->hasChildren())
+    if (columnObject(sheet, generator)->hasChildren())
       throw Error(
           "has_dependents",
           "Reparent the generator column's children before deleting it.");
@@ -1470,7 +1507,7 @@ QJsonValue deleteEffect(Context& context, Document& document,
   TFxP effect      = ownedFx(document, id);
   TFx* fx          = effect.getPointer();
   auto* output     = dynamic_cast<TOutputFx*>(fx);
-  requireDeletable(document, fx);
+  requireDeletable(document.scene->getXsheet(), fx);
   context.markMutationStarted();
   // A member leaving the graph is unlinked first, as the editor does, so no
   // ring keeps an effect the scene no longer saves.
@@ -2103,6 +2140,91 @@ void automationValidateFxChannelEdit(
 void automationAddFxAffected(Document& document, TFx* fx, QJsonObject& result) {
   result.insert("fx_id", document.idForFx(fx));
   addAffected(document, fx, result);
+}
+
+void automationRequireProfileFx(TFx* fx) { requireEditable(fx); }
+
+void automationRequireColumnUnlocked(TXsheet* sheet, TFx* fx) {
+  requireColumnEditable(sheet, fx);
+}
+
+std::vector<TFx*> automationLinkedNodes(TFx* fx) { return linkedNodes(fx); }
+
+void automationRequireLinkedUnlocked(TXsheet* sheet, TFx* fx) {
+  requireLinkedEditable(sheet, fx);
+}
+
+void automationRequireUnlockedCurve(TFx*, TParam* param, const QString& name,
+                                    const QString& fxId) {
+  requireUnlockedCurve(param, name, fxId);
+}
+
+TParam* automationEditableParameter(TFx* fx, const QString& name) {
+  return editableParameter(fx, name);
+}
+
+QJsonObject automationParameterValueSchema(TFx* fx, TParam* param,
+                                           const QString& name) {
+  return profileSchema(fx, param, name);
+}
+
+void automationValidateParameterValue(const QJsonValue& value,
+                                      const QJsonObject& schema) {
+  validateValue(value, schema);
+}
+
+void automationValidateParameterKind(TParam* param, bool key) {
+  validateParameterEdit(param, key);
+}
+
+void automationValidateEditedProfile(TFx* fx, const QString& name,
+                                     const QJsonValue& value, int frame,
+                                     bool key) {
+  validateEditedProfile(fx, name, value, frame, key);
+}
+
+bool automationParameterUnchanged(TParam* param, const QJsonValue& value,
+                                  int frame, bool key) {
+  return unchangedParameter(param, value, frame, key);
+}
+
+void automationApplyParameter(TParam* param, const QJsonValue& value, int frame,
+                              bool key) {
+  applyParameter(param, value, frame, key);
+}
+
+void automationVerifyParameterEdit(TParam* param, const QJsonValue& value,
+                                   int frame, bool key) {
+  verifyParameterEdit(param, value, frame, key);
+}
+
+QJsonObject automationDescribeParameter(TFx* fx, TParam* param,
+                                        const QString& name, double frame) {
+  return parameterDescription(fx, param, name, frame);
+}
+
+TFxPort* automationEditablePort(TFx* fx, const QString& name) {
+  return editablePort(fx, name);
+}
+
+void automationValidateConnection(FxDag* graph, TFx* destination, TFxPort* port,
+                                  TFx* source) {
+  validateConnection(graph, destination, port, source);
+}
+
+bool automationFxDependsOn(TFx* fx, TFx* target, FxDag* graph) {
+  return dependsOn(fx, target, graph);
+}
+
+void automationRequireTerminalEditable(TFx* fx) { requireTerminalEditable(fx); }
+
+void automationRequireFxDeletable(TXsheet* sheet, TFx* fx) {
+  requireDeletable(sheet, fx);
+}
+
+QJsonObject automationDescribeFx(TFx* fx, FxDag* graph,
+                                 const AutomationFxNames& names) {
+  return describeNamedFx(fx, graph, names);
 }
 
 }  // namespace GroundzeroAutomation

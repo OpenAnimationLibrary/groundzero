@@ -6,7 +6,12 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+#include <memory>
+#include <vector>
+
 class TFx;
+class TXsheet;
 
 namespace GroundzeroAutomation {
 
@@ -66,6 +71,33 @@ QJsonValue automationFxLinkedGroup(Document& document, TFx* node);
 // Public parameters whose values or keys differ between two effects of one
 // type.
 QStringList automationFxDifferingParameters(TFx* first, TFx* second);
+
+// The graph_delta of one live editor edit (W4 live FX, D-LF-12): the
+// sheet's graph is snapshotted when the change is constructed and again by
+// delta(), and the two are diffed as recordFxGraphStep diffs a document step.
+// Effects are named by placeholders until delta() names each one with
+// `name`, so handles retired by the edit itself can be replaced; a linked
+// group is named "fxlink_" plus the name of its first member in sheet order.
+class FxGraphChange final {
+public:
+  explicit FxGraphChange(TXsheet* sheet);
+  ~FxGraphChange();
+  FxGraphChange(const FxGraphChange&)            = delete;
+  FxGraphChange& operator=(const FxGraphChange&) = delete;
+  // Every entry changed since construction, in fx.graph.delta's form, for
+  // the detached tool `tool` called with `params` (whose strings name the
+  // requested entities): {tool, entries, total_entries, evidence_kind}.
+  QJsonObject delta(const QString& tool, const QJsonObject& params,
+                    const std::function<QString(TFx*)>& name);
+
+private:
+  struct Impl;
+  std::unique_ptr<Impl> m_impl;
+};
+
+// The nodes sharing node's parameters, node included, in the order a fresh
+// journal of sheet sequences them; empty when node's parameters are its own.
+std::vector<TFx*> automationFxRingInSheetOrder(TXsheet* sheet, TFx* node);
 
 // The fx-graph link tools: fx.link.add and fx.link.remove.
 QJsonArray fxLinkOperations();
