@@ -16,7 +16,10 @@
 #include "tdoubleparam.h"
 #include "tests/mcp_live_sheet_fixture.h"
 #include "toonz/toonzscene.h"
+#include "toonz/tfxhandle.h"
+#include "toonz/tobjecthandle.h"
 #include "toonz/tscenehandle.h"
+#include "toonz/tstageobjectcmd.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
 #include "toonz/txshcell.h"
@@ -151,8 +154,8 @@ void groupStacks() {
         auto undo = std::make_unique<Live::LiveGroupStackUndo>(
             "sheet", "Sheet group", LiveSheetTest::scene(),
             LiveSheetTest::rootSheet(), sheetSignals);
-        undo->addObject(peg());
-        undo->addObject(camera);
+        undo->addObject(peg()->getId());
+        undo->addObject(camera->getId());
         for (TStageObject* object : {peg(), camera}) {
           object->setGroupId(5);
           object->setGroupName(L"Group 5");
@@ -173,6 +176,74 @@ void groupStacks() {
       });
 }
 
+// The pegbar's state the editor's delete undo does not restore.
+struct NodeState final {
+  QStack<int> groups;
+  int editing;
+  bool opened, locked;
+  TPointD position;
+  bool operator==(const NodeState& other) const {
+    return groups == other.groups && editing == other.editing &&
+           opened == other.opened && locked == other.locked &&
+           position == other.position;
+  }
+};
+
+NodeState nodeState(TStageObject* object) {
+  return {object->getGroupIdStack(), object->getEditingGroupId(),
+          object->isOpened(), object->isLocked(), object->getDagNodePos()};
+}
+
+// The editor's delete undo recreates the object from its parameters; a
+// LiveGroupStackUndo added before the delete in the same block restores the
+// groups, open group, node state, position and lock on the recreated object.
+void deletedObjectKeepsItsState() {
+  const TStageObjectId id = peg()->getId();
+  peg()->removeFromAllGroup();
+  peg()->setGroupId(5);
+  peg()->setGroupName(L"Group 5");
+  peg()->setGroupId(6);
+  peg()->setGroupName(L"Group 6");
+  peg()->editGroup();
+  peg()->setIsOpened(false);
+  peg()->setDagNodePos(TPointD(120, -40));
+  peg()->lock(true);
+  TUndoManager::manager()->reset();
+  const NodeState state = nodeState(peg());
+  const QString before  = LiveSheetTest::savedDigest();
+  LiveSheetTest::Session session;
+  session.epoch();
+  auto* app                 = TApp::instance();
+  const QJsonObject history = Live::commitBlock(
+      session.state(), {"sheet", LiveSheetTest::operation(2), "Sheet delete"},
+      [&]() {
+        auto* groups = new Live::LiveGroupStackUndo(
+            "sheet", "Sheet delete groups", LiveSheetTest::scene(),
+            LiveSheetTest::rootSheet(), Live::XsheetChanged);
+        groups->addObject(id);
+        TUndoManager::manager()->add(groups);
+        TStageObjectCmd::deleteSelection({id}, {}, {}, app->getCurrentXsheet(),
+                                         app->getCurrentObject(),
+                                         app->getCurrentFx(), true);
+        groups->captureAfter();
+      });
+  require(history.value("entries_added").toInt() == 1 &&
+              !tree()->getStageObject(id, false),
+          "The live delete was not one entry removing the pegbar");
+  const QString after = LiveSheetTest::savedDigest();
+  TUndoManager::manager()->undo();
+  TStageObject* restored = tree()->getStageObject(id, false);
+  require(restored && nodeState(restored) == state,
+          "Undo of a delete lost the pegbar's groups, node state or lock");
+  require(LiveSheetTest::savedDigest() == before,
+          "Undo of a delete did not restore the exact saved scene");
+  TUndoManager::manager()->redo();
+  require(!tree()->getStageObject(id, false) &&
+              LiveSheetTest::savedDigest() == after,
+          "Redo of a delete did not remove the pegbar again");
+  TUndoManager::manager()->undo();
+}
+
 double milliseconds(const std::function<void()>& action) {
   QElapsedTimer timer;
   timer.start();
@@ -186,6 +257,7 @@ void runNativeLiveSheetUndoTests() {
   curveImages();
   insertedObject();
   groupStacks();
+  deletedObjectKeepsItsState();
 }
 
 // P-LS12: GUI-thread cost of the shared parts of the largest admitted edits:
@@ -216,6 +288,15 @@ void runNativeLiveSheetTimingProbe(QJsonObject& probes) {
   auto* level    = sheet->getCell(0, 0).getSimpleLevel();
   std::vector<TXshCell> hold(4096, TXshCell(level, TFrameId(1)));
   QJsonObject measured;
+  // Inspection cost by exposure runs (AM-LS-1 allows 4096).
+  for (int runs : {256, 512, 1024, 2048, 4096}) {
+    for (int row = 0; row < runs; ++row)
+      sheet->setCell(row, 2, TXshCell(level, TFrameId(1 + row % 2)));
+    LiveSheetTest::Session session;
+    measured[QString("inspect_%1_runs").arg(runs)] =
+        timed([&]() { session.inspect(); });
+    sheet->removeColumn(2);
+  }
   measured["write_16x4096_cells"] = milliseconds([&]() {
     for (int column = 2; column < 18; ++column)
       sheet->setCells(0, column, 4096, hold.data());

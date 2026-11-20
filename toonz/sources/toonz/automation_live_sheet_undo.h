@@ -103,12 +103,18 @@ private:
   std::string m_parentHandle;
 };
 
-// Group stacks (ids, names and the open group) of stage objects; the editor
-// has no such undo (fills NF-LS-2's gap).
+// The object state the editor's stage-object undos do not keep: the group
+// stack (ids, names and the open group), the schematic node's open state and
+// position, and the lock (fills NF-LS-2's gap; TStageObject::getParams copies
+// none of them). Keyed by TStageObjectId and looked up at undo and redo time,
+// because a native delete's undo recreates the object: add it to a block
+// before the delete command, so that its undo runs after the native undo has
+// recreated the object. An image of an object that does not exist is not
+// written.
 class LiveGroupStackUndo final : public SheetUndo {
 public:
   using SheetUndo::SheetUndo;
-  void addObject(TStageObject* object);
+  void addObject(const TStageObjectId& id);
   void captureAfter();
   bool changed() const;
   void undo() const override;
@@ -116,17 +122,21 @@ public:
 
 private:
   struct Image final {
+    bool present = false;
     QStack<int> ids;
     QStack<std::wstring> names;
     int selector = -1;
+    bool opened  = false;
+    TPointD position;
+    bool locked = false;
     bool operator==(const Image& other) const;
   };
   struct Entry final {
-    TStageObjectP object;
+    TStageObjectId id;
     Image before, after;
   };
-  static Image read(TStageObject& object);
-  static void write(TStageObject& object, const Image& image);
+  Image read(const TStageObjectId& id) const;
+  void write(const TStageObjectId& id, const Image& image) const;
   std::vector<Entry> m_objects;
 };
 

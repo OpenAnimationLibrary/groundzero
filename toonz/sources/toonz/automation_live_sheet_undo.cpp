@@ -132,39 +132,56 @@ void LiveStageObjectInsertUndo::redo() const {
 // ---------------------------------------------------------- group stacks
 
 bool LiveGroupStackUndo::Image::operator==(const Image& other) const {
-  return ids == other.ids && names == other.names && selector == other.selector;
+  return present == other.present && ids == other.ids && names == other.names &&
+         selector == other.selector && opened == other.opened &&
+         position == other.position && locked == other.locked;
 }
 
 // The open group is the editor's m_groupSelector: one below the stack top,
 // or below the group getEditingGroupId() names.
-LiveGroupStackUndo::Image LiveGroupStackUndo::read(TStageObject& object) {
+LiveGroupStackUndo::Image LiveGroupStackUndo::read(
+    const TStageObjectId& id) const {
   Image image;
-  image.ids         = object.getGroupIdStack();
-  image.names       = object.getGroupNameStack();
-  const int editing = object.getEditingGroupId();
+  TStageObject* object =
+      sheet()->getStageObjectTree()->getStageObject(id, false);
+  if (!object) return image;
+  image.present     = true;
+  image.ids         = object->getGroupIdStack();
+  image.names       = object->getGroupNameStack();
+  const int editing = object->getEditingGroupId();
   image.selector =
       editing < 0 ? image.ids.size() - 1 : image.ids.indexOf(editing) - 1;
+  image.opened   = object->isOpened();
+  image.position = object->getDagNodePos();
+  image.locked   = object->isLocked();
   return image;
 }
 
-void LiveGroupStackUndo::write(TStageObject& object, const Image& image) {
-  object.removeFromAllGroup();
+void LiveGroupStackUndo::write(const TStageObjectId& id,
+                               const Image& image) const {
+  TStageObject* object =
+      sheet()->getStageObjectTree()->getStageObject(id, false);
+  if (!image.present || !object) return;
+  object->removeFromAllGroup();
   for (int position = 0; position < image.ids.size(); ++position)
-    object.setGroupId(image.ids.at(position), position);
+    object->setGroupId(image.ids.at(position), position);
   for (int position = 0; position < image.names.size(); ++position)
-    object.setGroupName(image.names.at(position), position);
+    object->setGroupName(image.names.at(position), position);
   for (int open = image.ids.size() - 1; open > image.selector; --open)
-    object.editGroup();
+    object->editGroup();
+  object->setIsOpened(image.opened);
+  object->setDagNodePos(image.position);
+  object->lock(image.locked);
 }
 
-void LiveGroupStackUndo::addObject(TStageObject* object) {
+void LiveGroupStackUndo::addObject(const TStageObjectId& id) {
   for (const Entry& entry : m_objects)
-    if (entry.object.getPointer() == object) return;
-  m_objects.push_back({object, read(*object), {}});
+    if (entry.id == id) return;
+  m_objects.push_back({id, read(id), {}});
 }
 
 void LiveGroupStackUndo::captureAfter() {
-  for (Entry& entry : m_objects) entry.after = read(*entry.object);
+  for (Entry& entry : m_objects) entry.after = read(entry.id);
 }
 
 bool LiveGroupStackUndo::changed() const {
@@ -175,12 +192,12 @@ bool LiveGroupStackUndo::changed() const {
 
 void LiveGroupStackUndo::undo() const {
   for (auto it = m_objects.rbegin(); it != m_objects.rend(); ++it)
-    write(*it->object, it->before);
+    write(it->id, it->before);
   notify();
 }
 
 void LiveGroupStackUndo::redo() const {
-  for (const Entry& entry : m_objects) write(*entry.object, entry.after);
+  for (const Entry& entry : m_objects) write(entry.id, entry.after);
   notify();
 }
 
