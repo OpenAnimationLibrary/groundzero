@@ -4,6 +4,7 @@
 #include "automation_live_limits.h"
 #include "automation_live_snapshot.h"
 #include "automation_animation.h"
+#include "automation_live_sheet.h"
 
 #include "tapp.h"
 #include "tdoubleparam.h"
@@ -98,7 +99,6 @@ struct ReadBudget final {
   QElapsedTimer timer;
   int parameters = 0;
   int keys       = 0;
-  int cells      = 0;
   std::map<TParam*, int> owners;
   QJsonArray reasons;
   int deadline;
@@ -193,6 +193,9 @@ void writeCurve(SnapshotWriter& writer, TDoubleParam* curve, ReadBudget& budget,
   limit(budget.keys > MaxCurveKeys,
         QString("Live inspection exceeds %1 curve keys.").arg(MaxCurveKeys));
   bool simpleKeys = true;
+  // The scene leaves the qualified profile only for keys no detached tool
+  // reads (AM-LS-2); `supported` is the scalar tools' narrower profile.
+  bool readableKeys = true;
   writer.string("type", "double");
   writer.number("default", finite(curve->getDefaultValue()));
   writer.string("measure", text(curve->getMeasureName()));
@@ -207,6 +210,7 @@ void writeCurve(SnapshotWriter& writer, TDoubleParam* curve, ReadBudget& budget,
       budget.check();
       const auto& key = curve->getKeyframe(index);
       simpleKeys &= simpleKey(key);
+      readableKeys &= readableKey(key);
       writeKey(writer, key, previous);
       previous = key.m_type;
     }
@@ -222,7 +226,8 @@ void writeCurve(SnapshotWriter& writer, TDoubleParam* curve, ReadBudget& budget,
     });
   // A cycle leaves the qualified scene only where the detached tools refuse
   // one (stageChannelCyclePolicy).
-  if (!simpleKeys || (curve->isCycleEnabled() && cycles != CyclePolicy::Allow))
+  if (!readableKeys ||
+      (curve->isCycleEnabled() && cycles != CyclePolicy::Allow))
     budget.unsupported("A curve has unsupported interpolation or cycling.");
 }
 
@@ -617,40 +622,16 @@ void writeLevels(SceneState& state, SnapshotWriter& writer,
   });
 }
 
-void writeExposures(SceneState& state, SnapshotWriter& writer, int column,
-                    ReadBudget& budget) {
-  writer.array("exposures", [&]() {
-    auto* cells = state.sheet->getColumn(column)->getCellColumn();
-    if (!cells) return;
-    int first = 0, last = -1;
-    cells->getRange(first, last);
-    limit(first < 0 || last > 999999 || qint64(last) - first + 1 > MaxExposures,
-          QString("A live column exposure span exceeds %1 rows.")
-              .arg(MaxExposures));
-    for (int row = first; row <= last; ++row) {
-      budget.check();
-      const auto& cell = cells->getCell(row);
-      if (cell.isEmpty()) continue;
-      limit(++budget.cells > MaxExposures,
-            QString("Live inspection exceeds %1 occupied exposures.")
-                .arg(MaxExposures));
-      writer.object(nullptr, [&]() {
-        writer.integer("frame", row);
-        writer.string("level_id", state.levelId(cell.m_level.getPointer()));
-        writer.object("drawing_id", [&]() {
-          writer.integer("number", cell.m_frameId.getNumber());
-          writer.string("suffix", cell.m_frameId.getLetter());
-        });
-      });
-    }
-  });
-}
-
 void writeColumns(SceneState& state, SnapshotWriter& writer,
                   ReadBudget& budget) {
   limit(
       state.sheet->getColumnCount() > MaxRootColumns,
       QString("Live inspection exceeds %1 root columns.").arg(MaxRootColumns));
+  SnapshotReader reader;
+  reader.check       = [&budget]() { budget.check(); };
+  reader.unsupported = [&budget](const QString& reason) {
+    budget.unsupported(reason);
+  };
   writer.array("columns", [&]() {
     for (int index = 0; index < state.sheet->getColumnCount(); ++index) {
       budget.check();
@@ -663,7 +644,11 @@ void writeColumns(SceneState& state, SnapshotWriter& writer,
         writer.string("column_id", state.columnId(column));
         writer.boolean("locked", column->isLocked());
         writer.boolean("visible", column->isPreviewVisible());
-        writeExposures(state, writer, index, budget);
+        // Exposure runs and the sheet domain's column fields (AM-LS-1).
+        const QJsonObject fields =
+            sheetColumnFields(state, *state.sheet, index, reader);
+        for (auto it = fields.begin(); it != fields.end(); ++it)
+          writer.json(it.key().toUtf8().constData(), it.value());
       });
     }
   });
@@ -751,6 +736,10 @@ void writeStage(SceneState& state, SnapshotWriter& writer, TStageObject* object,
     writer.string("handle", text(object->getHandle()));
     writer.string("parent_handle", text(object->getParentHandle()));
     writeStageCurves(writer, object, budget);
+    // Group stack, cycle and full camera of the sheet domain (R-S3).
+    const QJsonObject fields = sheetStageFields(*object);
+    for (auto it = fields.begin(); it != fields.end(); ++it)
+      writer.json(it.key().toUtf8().constData(), it.value());
   });
 }
 
@@ -940,7 +929,6 @@ struct SectionRecord final {
   QJsonArray reasons;
   int parameters = 0;
   int keys       = 0;
-  int cells      = 0;
 };
 
 struct Snapshot final {
@@ -974,8 +962,10 @@ QString parameterIdentities(SceneState& state, const Snapshot& data) {
 }
 
 const std::vector<const char*>& sectionNames() {
-  static const std::vector<const char*> names{"scene", "levels", "columns",
-                                              "stage_objects", "fx"};
+  static const std::vector<const char*> names{
+      "scene",         "levels", "columns",
+      "stage_objects", "fx",     "scene_properties",
+      "camera_roles"};
   return names;
 }
 
@@ -1016,6 +1006,10 @@ void writeSection(SceneState& state, const QString& name,
   if (name == "levels") return writeLevels(state, writer, budget);
   if (name == "columns") return writeColumns(state, writer, budget);
   if (name == "stage_objects") return writeStages(state, writer, budget);
+  if (name == "scene_properties")
+    return writer.json("scene_properties", sheetSceneProperties(state));
+  if (name == "camera_roles")
+    return writer.json("camera_roles", sheetCameraRoles(state));
   writeEffects(state, writer, budget);
 }
 
@@ -1036,14 +1030,12 @@ Snapshot snapshot(SceneState& state, SnapshotWriter::Mode mode,
       if (entry.first != only) {
         budget.parameters += entry.second.parameters;
         budget.keys += entry.second.keys;
-        budget.cells += entry.second.cells;
       }
   }
   for (const char* name : sectionNames()) {
     if (reuse && name != QString(only)) continue;
     const int start      = writer.bytes().size();
-    const int parameters = budget.parameters, keys = budget.keys,
-              cells = budget.cells;
+    const int parameters = budget.parameters, keys = budget.keys;
     budget.owners.clear();
     budget.reasons = {};
     writeSection(state, name, writer, budget);
@@ -1053,8 +1045,7 @@ Snapshot snapshot(SceneState& state, SnapshotWriter::Mode mode,
         std::move(budget.owners),
         budget.reasons,
         budget.parameters - parameters,
-        budget.keys - keys,
-        budget.cells - cells};
+        budget.keys - keys};
   }
   digestSnapshot(state, result);
   result.value = writer.take();
@@ -1141,9 +1132,23 @@ bool editableStage(TStageObject* object) {
          (object->getId().isCamera() || object->getId().isPegbar());
 }
 
+// The scalar tools' own key profile (AM-LS-2): every key simple, no cycle.
+bool scalarCurve(TDoubleParam* curve) {
+  if (curve->isCycleEnabled()) return false;
+  for (int index = 0; index < curve->getKeyframeCount(); ++index)
+    if (!simpleKey(curve->getKeyframe(index))) return false;
+  return true;
+}
+
+void requireScalarCurve(TDoubleParam* curve) {
+  if (!scalarCurve(curve))
+    throw Error("unsupported_target",
+                "The target curve has keys outside the scalar edit profile.");
+}
+
 bool editableCurve(const Snapshot& data, TDoubleParam* curve) {
-  return curve && !curve->isEditorLocked() && !curve->isCycleEnabled() &&
-         uniqueOwner(data, curve);
+  return curve && !curve->isEditorLocked() && uniqueOwner(data, curve) &&
+         scalarCurve(curve);
 }
 
 // The scalar tools edit a key or a default; a cycling curve is outside
@@ -1511,6 +1516,7 @@ QJsonObject editStage(SceneState& state, const QJsonObject& params) {
                 "The stage channel requires its explicit native unit.");
   auto* curve        = object->getParam(valueChannel.native);
   requireNotCycling(curve);
+  requireScalarCurve(curve);
   const double value = newValue(params, curve, 1000000);
   const int index    = existingKey(curve, params);
   const auto before  = snapshot(state, SnapshotWriter::Mode::Digest);
@@ -1540,6 +1546,7 @@ QJsonObject editFx(SceneState& state, const QJsonObject& params) {
   requireWritable(state, params);
   auto* curve        = fxCurve(state, params);
   requireNotCycling(curve);
+  requireScalarCurve(curve);
   const int index    = fxKey(curve, params);
   const double value = newValue(params, curve, 10000);
   if (value < 0)
@@ -1654,6 +1661,14 @@ TStageObject* resolveObject(SceneState& state, const QString& id) {
 
 TFx* resolveFx(SceneState& state, const QString& id) {
   return resolve(state.effects, id);
+}
+
+TXshLevel* resolveLevel(SceneState& state, const QString& id) {
+  return resolve(state.levels, id);
+}
+
+QJsonObject snapshotValue(SceneState& state) {
+  return snapshot(state, SnapshotWriter::Mode::View).value;
 }
 
 QString documentDigest(SceneState& state) {

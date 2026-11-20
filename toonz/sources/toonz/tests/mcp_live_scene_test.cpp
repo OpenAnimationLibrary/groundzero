@@ -162,18 +162,23 @@ int sceneKeys() {
   return keys;
 }
 
-// Every root limit reached at once: 64 columns with 4096 exposures, 256
+// Rows each column of the limit scene exposes and keys.
+constexpr int LimitRows = 64;
+
+// Every root limit reached at once: 64 columns with 1024 exposure runs, 256
 // levels, 128 stage objects, 4096 curve keys and 64 effect nodes.
 void buildSceneAtLimits() {
   for (int index = scene()->getLevelSet()->getLevelCount();
        index < Live::MaxLevels; ++index)
     addLevel(index);
   auto* levels   = scene()->getLevelSet();
-  const int rows = Live::MaxExposures / Live::MaxRootColumns;
+  const int rows = LimitRows;
+  const int hold = rows / (Live::MaxExposureRuns / Live::MaxRootColumns);
   for (int column = 0; column < Live::MaxRootColumns; ++column) {
     auto* level = levels->getLevel(column);
     for (int row = 0; row < rows; ++row)
-      sheet()->setCell(row, column, TXshCell(level, TFrameId(1 + row % 2)));
+      sheet()->setCell(row, column,
+                       TXshCell(level, TFrameId(1 + (row / hold) % 2)));
   }
   require(sheet()->getColumnCount() == Live::MaxRootColumns,
           "The limit scene does not have exactly the column limit");
@@ -308,7 +313,7 @@ void inspectAtDeclaredLimits() {
         ->clearKeyframes();
   const double withoutKeys = fastestMs([&] { session.digest(); });
   for (int column = 0; column < Live::MaxRootColumns; ++column)
-    sheet()->clearCells(0, column, Live::MaxExposures / Live::MaxRootColumns);
+    sheet()->clearCells(0, column, LimitRows);
   const double withoutCells = fastestMs([&] { session.digest(); });
   qInfo(
       "live limits: fingerprint without column keys %.2f ms, also without "

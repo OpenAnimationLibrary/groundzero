@@ -11,6 +11,8 @@
 #include <vector>
 
 class TXsheet;
+class TXshColumn;
+class TXshLevel;
 
 namespace GroundzeroAutomation {
 
@@ -104,6 +106,42 @@ void modelCellPlan(CellPlan& plan);
 ///     native call refuses or the native cells differ from the model.
 void applyCellPlans(Context& context, Document& document,
                     std::vector<CellPlan>& plans);
+
+/// The sheet the cell tools edit and how their handles resolve: a detached
+/// document's top sheet, or the live editor's root sheet.
+class CellSheet {
+public:
+  virtual ~CellSheet()     = default;
+  virtual TXsheet& sheet() = 0;
+  /// The column a handle names; throws the owner's unknown-handle error.
+  virtual TXshColumn* column(const QString& id) = 0;
+  /// The column's index in sheet(); throws when it left the sheet.
+  virtual int columnIndex(TXshColumn* column) = 0;
+  /// The level a handle names; throws the owner's unknown-handle error.
+  virtual TXshLevel* level(const QString& id) = 0;
+};
+
+/// One cell tool call, planned and checked before anything changes: every
+/// plan is modelled and the stored bounds hold.
+struct CellCall final {
+  using RowsDelta = int (*)(const CellPlan&, int start, int length);
+  std::vector<CellPlan> plans;
+  RowsDelta delta = nullptr;
+  int start       = 0;
+  int length      = 0;
+  /// Fields the tool adds to its result (retime operation, copy placement).
+  QJsonObject extra;
+};
+
+/// Plan cells.set, clear, insert, remove, copy, replace or retime on a sheet,
+/// with the detached tool's checks and errors. Nothing changes.
+CellCall planCellCall(CellSheet& sheet, const QString& method,
+                      const QJsonObject& params);
+/// The detached tool's result for a planned call, column ids as given.
+QJsonObject describeCellCall(const CellCall& call);
+/// Apply one plan's primitives to the sheet, restore the column's name and
+/// compare the column with the plan's model. Throws native_error.
+void applyCellPlan(TXsheet& sheet, const CellPlan& plan);
 
 /// Run the cell model domain tests.
 void runAutomationCellsTests(Context& context);

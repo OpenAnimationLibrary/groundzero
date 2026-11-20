@@ -36,6 +36,7 @@
 #include "tests/mcp_live_scene_test.h"
 #include "tests/mcp_live_session_test.h"
 #include "tests/mcp_live_document_test.h"
+#include "tests/mcp_live_sheet_test.h"
 #include "tests/mcp_live_security_fixture.h"
 #include "texception.h"
 #include "tools/toolhandle.h"
@@ -210,6 +211,9 @@ public:
       require(resetNativeUiIntegrationScene(&error), error.toUtf8().constData());
       runNativeGenerationTests();
       require(resetNativeUiIntegrationScene(&error), error.toUtf8().constData());
+      runNativeLiveSheetTests();
+      require(resetNativeUiIntegrationScene(&error),
+              error.toUtf8().constData());
       prepareScene();
       runNativeLiveSceneTests();
       require(resetNativeUiIntegrationScene(&error),
@@ -581,6 +585,7 @@ private:
     const QString name = request.value("phase").toString();
     auto handlers      = actions();
     handlers.merge(busyActions());
+    handlers.merge(liveSheetPhases());
     const auto found = handlers.find(name);
     require(found != handlers.end(), "Unknown fixed native live phase");
     found->second();

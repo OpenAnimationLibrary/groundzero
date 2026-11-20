@@ -406,6 +406,16 @@ set(SOURCES
     automation_live_history.cpp
     automation_live_session.cpp
     automation_live_document.cpp
+    automation_live_domains.cpp
+    automation_live_sheet.cpp
+    automation_live_sheet_guards.cpp
+    automation_live_sheet_snapshot.cpp
+    automation_live_sheet_undo.cpp
+    automation_live_cells.cpp
+    automation_live_columns.cpp
+    automation_live_settings.cpp
+    automation_live_objects.cpp
+    automation_live_camera.cpp
     automation_schema_check.cpp
     automation_live_security.cpp
     automation_live_security_posix.cpp
@@ -1429,6 +1439,13 @@ if(BUILD_UI_PORT_TESTS)
         tests/mcp_live_document_test.cpp tests/mcp_live_document_test.h
         tests/mcp_live_lifecycle_test.cpp tests/mcp_live_lifecycle_test.h
         tests/mcp_live_disabled_test.cpp tests/mcp_live_disabled_test.h)
+    target_sources(OpenToonz PRIVATE
+        tests/mcp_live_sheet_fixture.cpp tests/mcp_live_sheet_fixture.h
+        tests/mcp_live_sheet_test.cpp tests/mcp_live_sheet_test.h
+        tests/mcp_live_sheet_undo_test.cpp tests/mcp_live_sheet_oracle_test.cpp
+        tests/mcp_live_cells_test.cpp tests/mcp_live_columns_test.cpp
+        tests/mcp_live_settings_test.cpp tests/mcp_live_objects_test.cpp
+        tests/mcp_live_camera_test.cpp)
     target_sources(OpenToonz PRIVATE
         mcpliveintegrationtest.cpp mcpliveintegrationtest.h
         tests/mcp_live_security_fixture.cpp tests/mcp_live_security_fixture.h)

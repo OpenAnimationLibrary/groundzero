@@ -376,7 +376,7 @@ QJsonObject limits() {
           {"output_fx_nodes", MaxOutputFx},
           {"level_metadata_records", MaxLevels},
           {"root_columns", MaxRootColumns},
-          {"exposure_entries", MaxExposures},
+          {"exposure_entries", MaxExposureRuns},
           {"fx_parameter_records", MaxFxParameters},
           {"curve_keys", MaxCurveKeys},
           {"handles_per_membership", MaxHandles},
@@ -443,6 +443,8 @@ QJsonObject documentOpenOperation() {
 }
 
 void setDomainCatalog(DomainCatalog catalog) { domainCatalog = catalog; }
+
+QJsonObject liveWriteProperties() { return commonWrite(); }
 
 QStringList coreToolNames(bool fileTools) {
   QStringList names{"live.capabilities",

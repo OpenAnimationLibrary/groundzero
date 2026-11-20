@@ -1,3 +1,4 @@
+#include "automation_columns.h"
 #include "automation_object.h"
 #include "automation_path.h"
 #include "automation_scene_shared.h"
@@ -61,8 +62,6 @@ QJsonObject describeColumn(Document& document, TXshColumn* column) {
 
 namespace {
 
-constexpr int MaxReported = 64;
-
 void requireTopSheet(const QJsonObject& params) {
   if (!params.value("sheet_path").toArray().isEmpty())
     throw Error("unsupported_target",
@@ -98,37 +97,11 @@ QJsonValue createColumn(Context& context, const QJsonObject& params) {
     throw Error("resource_limit", "The document already has 4096 columns.");
   const int index = readPosition(params, "position", count, count);
   context.markMutationStarted();
-  // Later column objects are renumbered with their pointers, so their
-  // handles follow (TStageObjectTree::insertColumn).
-  sheet->insertColumn(index, new TXshLevelColumn());
-  TXshColumn* column = sheet->getColumn(index);
-  column->setPreviewVisible(true);
-  column->setCamstandVisible(true);
-  sheet->getStageObject(TStageObjectId::ColumnId(index))
-      ->setName(name.toStdString());
-  return describeColumn(document, column);
+  insertAutomationColumn(*sheet, index, name.toStdString());
+  return describeColumn(document, sheet->getColumn(index));
 }
 
 // --------------------------------------------------------------- update
-
-struct ColumnState {
-  std::string name;
-  bool preview, camstand, locked;
-  UCHAR alpha;
-  int filter;
-};
-
-ColumnState currentState(TXshColumn* column, TStageObject* object) {
-  return {object->getName(),           column->isPreviewVisible(),
-          column->isCamstandVisible(), column->isLocked(),
-          column->getOpacity(),        column->getColorFilterId()};
-}
-
-bool sameState(const ColumnState& left, const ColumnState& right) {
-  return left.name == right.name && left.preview == right.preview &&
-         left.camstand == right.camstand && left.locked == right.locked &&
-         left.alpha == right.alpha && left.filter == right.filter;
-}
 
 void readVisibility(const QJsonObject& params, ColumnState& state) {
   const bool split =
@@ -146,11 +119,9 @@ void readVisibility(const QJsonObject& params, ColumnState& state) {
   state.camstand = boolParam(params, "camstand_visible", state.camstand);
 }
 
-void readFilter(Document& document, const QJsonObject& params,
-                ColumnState& state) {
+void readFilter(int count, const QJsonObject& params, ColumnState& state) {
   if (!params.contains("color_filter_id")) return;
   const int filter = params.value("color_filter_id").toInt();
-  const int count  = document.scene->getProperties()->getColorFilters().size();
   if (filter >= count)
     throw Error("invalid_params", "The scene has no color filter with that id.",
                 {{"reason", "color_filter_id"}, {"filter_count", count}});
@@ -166,6 +137,47 @@ void refuseSoundFields(TXshColumn* column, const QJsonObject& params) {
                   {{"reason", "sound_column"}});
 }
 
+}  // namespace
+}  // namespace SceneShared
+
+void insertAutomationColumn(TXsheet& sheet, int index,
+                            const std::string& name) {
+  // Later column objects are renumbered with their pointers, so their
+  // handles follow (TStageObjectTree::insertColumn).
+  sheet.insertColumn(index, new TXshLevelColumn());
+  TXshColumn* column = sheet.getColumn(index);
+  column->setPreviewVisible(true);
+  column->setCamstandVisible(true);
+  sheet.getStageObject(TStageObjectId::ColumnId(index))->setName(name);
+}
+
+bool ColumnState::operator==(const ColumnState& other) const {
+  return name == other.name && preview == other.preview &&
+         camstand == other.camstand && locked == other.locked &&
+         alpha == other.alpha && filter == other.filter;
+}
+
+ColumnState columnState(TXshColumn* column, TStageObject* object) {
+  return {object->getName(),           column->isPreviewVisible(),
+          column->isCamstandVisible(), column->isLocked(),
+          column->getOpacity(),        column->getColorFilterId()};
+}
+
+ColumnState plannedColumnState(TXshColumn* column, const ColumnState& current,
+                               const QJsonObject& params, int filters) {
+  SceneShared::refuseSoundFields(column, params);
+  ColumnState next = current;
+  if (params.contains("name"))
+    next.name = SceneShared::nameParam(params).toStdString();
+  SceneShared::readVisibility(params, next);
+  SceneShared::readFilter(filters, params, next);
+  next.locked = SceneShared::boolParam(params, "locked", current.locked);
+  next.alpha  = static_cast<UCHAR>(std::lround(
+      SceneShared::numberParam(params, "opacity", 0, 1, current.alpha / 255.0) *
+      255));
+  return next;
+}
+
 bool changesColumnContent(const QJsonObject& params) {
   for (const char* key : {"name", "visible", "preview_visible",
                           "camstand_visible", "opacity", "color_filter_id"})
@@ -173,32 +185,50 @@ bool changesColumnContent(const QJsonObject& params) {
   return false;
 }
 
-QJsonValue updateColumn(Context& context, const QJsonObject& params) {
-  Document& document   = getDocument(context, params);
-  TXshColumn* column   = document.column(requiredString(params, "column_id"));
-  TStageObject* object = columnObject(document, columnIndex(document, column));
-  refuseSoundFields(column, params);
-  const ColumnState current = currentState(column, object);
-  ColumnState next          = current;
-  if (params.contains("name")) next.name = nameParam(params).toStdString();
-  readVisibility(params, next);
-  readFilter(document, params, next);
-  next.locked = boolParam(params, "locked", current.locked);
-  next.alpha  = static_cast<UCHAR>(std::lround(
-      numberParam(params, "opacity", 0, 1, current.alpha / 255.0) * 255));
-  if (changesColumnContent(params)) requireEditable(document, object);
-  if (sameState(current, next)) return describeColumn(document, column);
-  context.markMutationStarted();
-  object->setName(next.name);
-  column->setPreviewVisible(next.preview);
-  column->setCamstandVisible(next.camstand);
-  column->setOpacity(next.alpha);
-  column->setColorFilterId(next.filter);
-  column->lock(next.locked);
-  return describeColumn(document, column);
+void writeColumnState(TXshColumn* column, TStageObject* object,
+                      const ColumnState& state) {
+  object->setName(state.name);
+  column->setPreviewVisible(state.preview);
+  column->setCamstandVisible(state.camstand);
+  column->setOpacity(state.alpha);
+  column->setColorFilterId(state.filter);
+  column->lock(state.locked);
+}
+
+std::vector<TXshColumn*> plannedColumnOrder(
+    const std::vector<TXshColumn*>& before, const std::set<TXshColumn*>& moving,
+    int target) {
+  std::vector<TXshColumn*> block, rest;
+  int insertAt = 0;
+  for (int index = 0; index < int(before.size()); ++index) {
+    const bool moved = moving.count(before[index]) > 0;
+    (moved ? block : rest).push_back(before[index]);
+    if (!moved && index < target) ++insertAt;
+  }
+  std::vector<TXshColumn*> after = rest;
+  after.insert(after.begin() + insertAt, block.begin(), block.end());
+  return after;
+}
+
+void applyColumnOrder(TXsheet& sheet, const std::vector<TXshColumn*>& after) {
+  for (int index = 0; index < int(after.size()); ++index) {
+    int from = index;
+    while (from < sheet.getColumnCount() &&
+           sheet.getColumn(from) != after[index])
+      ++from;
+    if (from != index) sheet.moveColumn(from, index);
+  }
+  for (int index = 0; index < int(after.size()); ++index)
+    if (sheet.getColumn(index) != after[index])
+      throw Error("native_error",
+                  "The native column order differs from the requested order.");
 }
 
 // ------------------------------------------------------------ FX branch
+
+namespace {
+
+constexpr int MaxReportedDependents = 64;
 
 std::vector<TFx*> consumers(TFx* fx) {
   std::vector<TFx*> result;
@@ -219,12 +249,40 @@ bool fedOnlyBy(TFx* fx, const std::set<TFx*>& sources) {
   return connected;
 }
 
-// The effects every input of which comes from the column, directly or
-// through such effects: the editor's column-header delete and copy rule.
-std::vector<TFx*> exclusiveBranch(Document& document, TFx* columnFx) {
+// A macro's members are not graph nodes of their own, so a branch holding a
+// macro cannot be removed or copied node by node as the editor does.
+void refuseMacros(const std::vector<TFx*>& branch, const ColumnNames& names) {
+  for (TFx* fx : branch)
+    if (dynamic_cast<TMacroFx*>(fx))
+      throw Error("unsupported_target",
+                  "The effects fed only by the column include a macro; "
+                  "expand it with fx.macro.expand first.",
+                  {{"reason", "macro_in_branch"}, {"fx_id", names.fx(fx)}});
+}
+
+std::vector<TStageObject*> childrenOf(TXsheet& sheet, TStageObject* object) {
+  TStageObjectTree* stage = sheet.getStageObjectTree();
+  std::vector<TStageObject*> children;
+  for (int index = 0; index < stage->getStageObjectCount(); ++index) {
+    TStageObject* other = stage->getStageObject(index);
+    if (other != object && other->getParent() == object->getId())
+      children.push_back(other);
+  }
+  return children;
+}
+
+void requireGraphRoom(TXsheet& sheet, size_t added) {
+  if (sheet.getFxDag()->getInternalFxs()->getFxCount() + int(added) >=
+      SceneShared::MaxEntities)
+    throw Error("resource_limit", "A sheet holds at most 4096 effects.");
+}
+
+}  // namespace
+
+std::vector<TFx*> automationExclusiveBranch(TXsheet& sheet, TFx* columnFx) {
   std::set<TFx*> sources{columnFx};
   std::vector<TFx*> branch;
-  TFxSet* internal = sheetOf(document)->getFxDag()->getInternalFxs();
+  TFxSet* internal = sheet.getFxDag()->getInternalFxs();
   for (size_t at = 0; at <= branch.size(); ++at) {
     TFx* from = at == 0 ? columnFx : branch[at - 1];
     for (TFx* consumer : consumers(from))
@@ -237,6 +295,146 @@ std::vector<TFx*> exclusiveBranch(Document& document, TFx* columnFx) {
   return branch;
 }
 
+// ---------------------------------------------------------------- delete
+
+void requireColumnDeletePolicies(TXsheet& sheet, TStageObject* object, TFx* fx,
+                                 const QJsonObject& params,
+                                 const ColumnNames& names) {
+  const QString fxPolicy = params.value("fx_policy").toString();
+  const bool fxRefused   = fxPolicy.isEmpty() || fxPolicy == "refuse";
+  if (fx && fxRefused && fx->getOutputConnectionCount() > 0) {
+    QJsonArray fed;
+    for (TFx* consumer : consumers(fx))
+      if (fed.size() < MaxReportedDependents) fed.append(names.fx(consumer));
+    throw Error("has_dependents",
+                "The column feeds effects; give fx_policy delete_exclusive or "
+                "disconnect.",
+                {{"fx", fed}, {"reason", "fx_consumers"}});
+  }
+  if (params.value("children_policy").toString() == "reattach_to_parent" ||
+      !object->hasChildren())
+    return;
+  QJsonArray children;
+  for (TStageObject* child : childrenOf(sheet, object))
+    if (children.size() < MaxReportedDependents)
+      children.append(names.object(child));
+  throw Error("has_dependents",
+              "Reparent the column's children, or give children_policy "
+              "reattach_to_parent.",
+              {{"children", children}, {"reason", "children"}});
+}
+
+ColumnDeleteFx planColumnDeleteFx(TXsheet& sheet, TFx* fx,
+                                  const QString& policy,
+                                  const ColumnNames& names) {
+  ColumnDeleteFx plan;
+  if (!fx) return plan;
+  if (policy == "delete_exclusive")
+    plan.removed = automationExclusiveBranch(sheet, fx);
+  refuseMacros(plan.removed, names);
+  for (TFx* consumer : consumers(fx))
+    if (std::find(plan.removed.begin(), plan.removed.end(), consumer) ==
+        plan.removed.end())
+      plan.disconnected.push_back(consumer);
+  return plan;
+}
+
+std::vector<TStageObject*> columnChildren(TXsheet& sheet,
+                                          TStageObject* object) {
+  return childrenOf(sheet, object);
+}
+
+// ------------------------------------------------------------- duplicate
+
+void requireDuplicableColumn(TXshColumn* column, TStageObject* object) {
+  if (column->getColumnType() != TXshColumn::eLevelType ||
+      !column->getLevelColumn())
+    throw Error("incompatible_column",
+                "Only level columns are duplicated here.",
+                {{"owner_tool", column->getSoundColumn() ? "audio.column.create"
+                                                         : "fx.duplicate"}});
+  const int status = object->getStatus() & TStageObject::STATUS_MASK;
+  if (status != TStageObject::XY)
+    throw Error("unsupported_target",
+                "Columns that follow a motion path or IK are not duplicated.",
+                {{"reason", "path_or_ik"}});
+}
+
+std::vector<TFx*> planColumnDuplicateFx(TXsheet& sheet, TXshColumn* source,
+                                        const QString& policy,
+                                        const ColumnNames& names) {
+  const std::vector<TFx*> branch =
+      policy == "exclusive_branch"
+          ? automationExclusiveBranch(sheet, source->getFx())
+          : std::vector<TFx*>();
+  refuseMacros(branch, names);
+  requireGraphRoom(sheet, branch.size() + 1);
+  return branch;
+}
+
+// Clone the exclusive branch onto the copied column; clones of terminal
+// effects join the output node, as their sources do.
+ColumnCopy duplicateAutomationColumn(TXsheet& sheet, int from, int index,
+                                     const ColumnCopyOptions& options) {
+  TXshColumn* source   = sheet.getColumn(from);
+  TStageObject* object = sheet.getStageObjectTree()->getStageObject(
+      TStageObjectId::ColumnId(from), false);
+  FxDag* dag          = sheet.getFxDag();
+  const bool terminal = dag->getTerminalFxs()->containsFx(source->getFx());
+  sheet.insertColumn(index, source->clone());
+  ColumnCopy copy;
+  copy.column = sheet.getColumn(index);
+  copy.object = sheet.getStageObjectTree()->getStageObject(
+      TStageObjectId::ColumnId(index), false);
+  std::unique_ptr<TStageObjectParams> state(object->getParams());
+  copy.object->assignParams(state.get());
+  copy.object->setName(options.name);
+  copy.object->setParent(options.keepParent ? object->getParent()
+                                            : TStageObjectId::TableId);
+  copy.object->setParentHandle(options.keepParent ? object->getParentHandle()
+                                                  : "B");
+  if (!terminal) dag->removeFromXsheet(copy.column->getFx());
+  std::map<TFx*, TFx*> clones{{source->getFx(), copy.column->getFx()}};
+  for (TFx* fx : options.branch) {
+    TFx* clone = fx->clone(false);
+    dag->assignUniqueId(clone);
+    dag->getInternalFxs()->addFx(clone);
+    if (dag->getTerminalFxs()->containsFx(fx)) dag->addToXsheet(clone);
+    clones[fx] = clone;
+    copy.clones.push_back({fx, clone});
+  }
+  for (TFx* fx : options.branch)
+    for (int port = 0; port < fx->getInputPortCount(); ++port)
+      if (TFx* input = fx->getInputPort(port)->getFx())
+        clones[fx]->getInputPort(port)->setFx(clones.at(input));
+  return copy;
+}
+
+namespace SceneShared {
+namespace {
+
+ColumnNames documentNames(Document& document) {
+  return {[&document](TFx* fx) { return document.idForFx(fx); },
+          [&document](TStageObject* object) {
+            return document.idForObject(object);
+          }};
+}
+
+QJsonValue updateColumn(Context& context, const QJsonObject& params) {
+  Document& document   = getDocument(context, params);
+  TXshColumn* column   = document.column(requiredString(params, "column_id"));
+  TStageObject* object = columnObject(document, columnIndex(document, column));
+  const ColumnState current = columnState(column, object);
+  const ColumnState next    = plannedColumnState(
+      column, current, params,
+      document.scene->getProperties()->getColorFilters().size());
+  if (changesColumnContent(params)) requireEditable(document, object);
+  if (current == next) return describeColumn(document, column);
+  context.markMutationStarted();
+  writeColumnState(column, object, next);
+  return describeColumn(document, column);
+}
+
 template <typename Handles, typename Value>
 void forgetHandles(Handles& handles, const Value& value) {
   for (auto entry = handles.begin(); entry != handles.end();) {
@@ -245,18 +443,6 @@ void forgetHandles(Handles& handles, const Value& value) {
     else
       ++entry;
   }
-}
-
-// A macro's members are not graph nodes of their own, so a branch holding a
-// macro cannot be removed or copied node by node as the editor does.
-void refuseMacros(Document& document, const std::vector<TFx*>& branch) {
-  for (TFx* fx : branch)
-    if (dynamic_cast<TMacroFx*>(fx))
-      throw Error(
-          "unsupported_target",
-          "The effects fed only by the column include a macro; "
-          "expand it with fx.macro.expand first.",
-          {{"reason", "macro_in_branch"}, {"fx_id", document.idForFx(fx)}});
 }
 
 void forgetEffect(Document& document, TFx* fx) {
@@ -284,46 +470,11 @@ void forgetObject(Document& document, TStageObject* object) {
   forgetHandles(document.objects, object);
 }
 
-std::vector<TStageObject*> childrenOf(Document& document,
-                                      TStageObject* object) {
-  std::vector<TStageObject*> children;
-  for (int index = 0; index < tree(document)->getStageObjectCount(); ++index) {
-    TStageObject* other = tree(document)->getStageObject(index);
-    if (other != object && other->getParent() == object->getId())
-      children.push_back(other);
-  }
-  return children;
-}
-
 QJsonArray fxHandles(Document& document, const std::vector<TFx*>& effects) {
   QJsonArray handles;
   for (TFx* fx : effects)
     if (handles.size() < 4096) handles.append(document.idForFx(fx));
   return handles;
-}
-
-void requireFxPolicy(Document& document, TFx* fx, const QString& policy) {
-  if (!fx || !policy.isEmpty() || fx->getOutputConnectionCount() == 0) return;
-  QJsonArray fed;
-  for (TFx* consumer : consumers(fx))
-    if (fed.size() < MaxReported) fed.append(document.idForFx(consumer));
-  throw Error("has_dependents",
-              "The column feeds effects; give fx_policy delete_exclusive or "
-              "disconnect.",
-              {{"fx", fed}, {"reason", "fx_consumers"}});
-}
-
-void requireChildPolicy(Document& document, TStageObject* object,
-                        const QString& policy) {
-  if (policy == "reattach_to_parent" || !object->hasChildren()) return;
-  QJsonArray children;
-  for (TStageObject* child : childrenOf(document, object))
-    if (children.size() < MaxReported)
-      children.append(document.idForObject(child));
-  throw Error("has_dependents",
-              "Reparent the column's children, or give children_policy "
-              "reattach_to_parent.",
-              {{"children", children}, {"reason", "children"}});
 }
 
 struct Reattached {
@@ -366,41 +517,33 @@ QJsonValue deleteColumn(Context& context, const QJsonObject& params) {
   const int index      = columnIndex(document, column);
   TStageObject* object = columnObject(document, index);
   requireEditable(document, object);
-  const QString fxPolicy = params.value("fx_policy").toString();
-  TFx* fx                = column->getFx();
-  requireFxPolicy(document, fx, fxPolicy == "refuse" ? "" : fxPolicy);
-  requireChildPolicy(document, object,
-                     params.value("children_policy").toString());
+  TFx* fx                 = column->getFx();
+  const ColumnNames names = documentNames(document);
+  TXsheet& sheet          = *sheetOf(document);
+  requireColumnDeletePolicies(sheet, object, fx, params, names);
   automationRequireRemovable(document, *object);
   const std::vector<int> frames = automationReportFrames(params);
   std::vector<Reattached> children;
-  for (TStageObject* child : childrenOf(document, object))
+  for (TStageObject* child : columnChildren(sheet, object))
     children.push_back(
         {child, automationPlacements(*document.scene, *child, frames)});
-  const std::vector<TFx*> branch = fx && fxPolicy == "delete_exclusive"
-                                       ? exclusiveBranch(document, fx)
-                                       : std::vector<TFx*>();
-  refuseMacros(document, branch);
-  std::vector<TFx*> disconnected;
-  if (fx)
-    for (TFx* consumer : consumers(fx))
-      if (std::find(branch.begin(), branch.end(), consumer) == branch.end())
-        disconnected.push_back(consumer);
-  const QJsonArray removed  = fxHandles(document, branch);
-  const QJsonArray detached = fxHandles(document, disconnected);
+  const ColumnDeleteFx plan = planColumnDeleteFx(
+      sheet, fx, params.value("fx_policy").toString(), names);
+  const QJsonArray removed  = fxHandles(document, plan.removed);
+  const QJsonArray detached = fxHandles(document, plan.disconnected);
   context.markMutationStarted();
-  for (TFx* effect : branch) removeEffect(document, effect);
+  for (TFx* effect : plan.removed) removeEffect(document, effect);
   if (fx) {
     forgetEffect(document, fx);
-    sheetOf(document)->getFxDag()->removeFxId(fx);
+    sheet.getFxDag()->removeFxId(fx);
   }
   document.columns.remove(id);
   forgetObject(document, object);
   // Native removal reattaches children to the column's parent, keeping their
   // local keys (TStageObjectTree::removeColumn).
-  sheetOf(document)->removeColumn(index);
+  sheet.removeColumn(index);
   // removeColumn leaves the frame count of the removed cells in place.
-  sheetOf(document)->updateFrameCount();
+  sheet.updateFrameCount();
   return QJsonObject{
       {"column_id", id},
       {"deleted", true},
@@ -434,15 +577,8 @@ QJsonValue moveColumns(Context& context, const QJsonObject& params) {
                   {{"reason", "duplicate_column"}});
     moving.insert(column);
   }
-  std::vector<TXshColumn*> block, rest;
-  int insertAt = 0;
-  for (int index = 0; index < int(before.size()); ++index) {
-    const bool moved = moving.count(before[index]) > 0;
-    (moved ? block : rest).push_back(before[index]);
-    if (!moved && index < target) ++insertAt;
-  }
-  std::vector<TXshColumn*> after = rest;
-  after.insert(after.begin() + insertAt, block.begin(), block.end());
+  const std::vector<TXshColumn*> after =
+      plannedColumnOrder(before, moving, target);
   QJsonArray moved;
   for (int index = 0; index < int(after.size()); ++index) {
     const int from = int(std::find(before.begin(), before.end(), after[index]) -
@@ -455,14 +591,7 @@ QJsonValue moveColumns(Context& context, const QJsonObject& params) {
   }
   if (!moved.isEmpty()) {
     context.markMutationStarted();
-    for (int index = 0; index < int(after.size()); ++index) {
-      const int from = columnIndex(document, after[index]);
-      if (from != index) sheetOf(document)->moveColumn(from, index);
-    }
-    if (columnOrder(document) != after)
-      throw Error("native_error",
-                  "The native column order differs from the "
-                  "requested order.");
+    applyColumnOrder(*sheetOf(document), after);
   }
   return QJsonObject{
       {"moved", moved},
@@ -475,20 +604,6 @@ QJsonValue moveColumns(Context& context, const QJsonObject& params) {
 }
 
 // ------------------------------------------------------------- duplicate
-
-void requireDuplicable(TXshColumn* column, TStageObject* object) {
-  if (column->getColumnType() != TXshColumn::eLevelType ||
-      !column->getLevelColumn())
-    throw Error("incompatible_column",
-                "Only level columns are duplicated here.",
-                {{"owner_tool", column->getSoundColumn() ? "audio.column.create"
-                                                         : "fx.duplicate"}});
-  const int status = object->getStatus() & TStageObject::STATUS_MASK;
-  if (status != TStageObject::XY)
-    throw Error("unsupported_target",
-                "Columns that follow a motion path or IK are not duplicated.",
-                {{"reason", "path_or_ik"}});
-}
 
 QJsonArray sharedLevels(Document& document, TXshColumn* column) {
   std::set<TXshLevel*> levels;
@@ -506,43 +621,13 @@ QJsonArray sharedLevels(Document& document, TXshColumn* column) {
   return handles;
 }
 
-void requireGraphRoom(Document& document, size_t added) {
-  if (sheetOf(document)->getFxDag()->getInternalFxs()->getFxCount() +
-          int(added) >=
-      MaxEntities)
-    throw Error("resource_limit", "A sheet holds at most 4096 effects.");
-}
-
-// Clone the exclusive branch onto the copied column; clones of terminal
-// effects join the output node, as their sources do.
-QJsonArray copyBranch(Document& document, const std::vector<TFx*>& branch,
-                      TFx* sourceFx, TFx* copyFx) {
-  FxDag* dag = sheetOf(document)->getFxDag();
-  std::map<TFx*, TFx*> clones{{sourceFx, copyFx}};
-  QJsonArray map;
-  for (TFx* fx : branch) {
-    TFx* clone = fx->clone(false);
-    dag->assignUniqueId(clone);
-    dag->getInternalFxs()->addFx(clone);
-    if (dag->getTerminalFxs()->containsFx(fx)) dag->addToXsheet(clone);
-    clones[fx] = clone;
-    map.append(QJsonObject{{"source_fx_id", document.idForFx(fx)},
-                           {"fx_id", document.idForFx(clone)}});
-  }
-  for (TFx* fx : branch)
-    for (int port = 0; port < fx->getInputPortCount(); ++port)
-      if (TFx* input = fx->getInputPort(port)->getFx())
-        clones[fx]->getInputPort(port)->setFx(clones.at(input));
-  return map;
-}
-
 QJsonValue duplicateColumn(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   requireTopSheet(params);
   TXshColumn* source   = document.column(requiredString(params, "column_id"));
   const int from       = columnIndex(document, source);
   TStageObject* object = columnObject(document, from);
-  requireDuplicable(source, object);
+  requireDuplicableColumn(source, object);
   const QString name = nameParam(params);
   TXsheet* sheet     = sheetOf(document);
   if (sheet->getColumnCount() >= MaxEntities)
@@ -550,32 +635,24 @@ QJsonValue duplicateColumn(Context& context, const QJsonObject& params) {
   requireAutomationPathObjectGrowth(*document.scene);
   const int index =
       readPosition(params, "position", from + 1, sheet->getColumnCount());
-  const bool keepParent =
+  ColumnCopyOptions options;
+  options.name = name.toStdString();
+  options.keepParent =
       params.value("parent_policy").toString() == "same_parent";
-  const std::vector<TFx*> branch =
-      params.value("fx_policy").toString() == "exclusive_branch"
-          ? exclusiveBranch(document, source->getFx())
-          : std::vector<TFx*>();
-  refuseMacros(document, branch);
-  requireGraphRoom(document, branch.size() + 1);
+  options.branch = planColumnDuplicateFx(*sheet, source,
+                                         params.value("fx_policy").toString(),
+                                         documentNames(document));
   const QJsonArray levels = sharedLevels(document, source);
-  const int children      = int(childrenOf(document, object).size());
-  const bool terminal =
-      sheet->getFxDag()->getTerminalFxs()->containsFx(source->getFx());
+  const int children      = int(columnChildren(*sheet, object).size());
   context.markMutationStarted();
-  sheet->insertColumn(index, source->clone());
-  TXshColumn* copy     = sheet->getColumn(index);
-  TStageObject* copied = columnObject(document, index);
-  std::unique_ptr<TStageObjectParams> state(object->getParams());
-  copied->assignParams(state.get());
-  copied->setName(name.toStdString());
-  copied->setParent(keepParent ? object->getParent() : TStageObjectId::TableId);
-  copied->setParentHandle(keepParent ? object->getParentHandle() : "B");
-  if (!terminal) sheet->getFxDag()->removeFromXsheet(copy->getFx());
-  const QJsonArray map =
-      copyBranch(document, branch, source->getFx(), copy->getFx());
+  const ColumnCopy copy =
+      duplicateAutomationColumn(*sheet, from, index, options);
+  QJsonArray map;
+  for (const auto& clone : copy.clones)
+    map.append(QJsonObject{{"source_fx_id", document.idForFx(clone.first)},
+                           {"fx_id", document.idForFx(clone.second)}});
   return QJsonObject{
-      {"column", describeColumn(document, copy)},
+      {"column", describeColumn(document, copy.column)},
       {"source_column_id", document.idForColumn(source)},
       {"fx_map", map},
       {"shared_levels", levels},

@@ -1,6 +1,7 @@
 #include "automation_live.h"
 #include "automation_build_identity.h"
 #include "automation_live_core.h"
+#include "automation_live_domains.h"
 #include "automation_live_history.h"
 #include "automation_live_protocol.h"
 #include "automation_live_security.h"
@@ -337,6 +338,7 @@ private:
     if (method == "live.session.set") return sessionSet(*m_scene, params);
     if (method == "live.document.save") return documentSave(*m_scene, params);
     if (method == "live.document.open") return documentOpen(*m_scene, params);
+    if (isDomainTool(method)) return runDomainTool(*m_scene, method, params);
     throw Error("invalid_params", "The live write is not in the catalog.");
   }
 

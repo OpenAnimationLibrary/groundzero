@@ -25,6 +25,9 @@ bool isWrite(const QString& method);
 // catalog is built; their names join the catalog after the core's tools.
 using DomainCatalog = const QJsonArray& (*)();
 void setDomainCatalog(DomainCatalog catalog);
+// R-T2: the live identity, epoch, operation and fingerprint properties every
+// live write adds to its projected detached input.
+QJsonObject liveWriteProperties();
 // The tools the core itself lists (with fileTools: when a folder is granted)
 // and the registered domain tools: together exactly the advertised catalog.
 QStringList coreToolNames(bool fileTools);

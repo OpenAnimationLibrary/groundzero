@@ -14,7 +14,9 @@ constexpr int MaxStageChannels = 15;
 constexpr int MaxFxNodes   = 64;
 constexpr int MaxOutputFx  = 64;
 constexpr int MaxLevels    = 256;
-constexpr int MaxExposures = 4096;
+// Exposure runs of the whole root sheet: maximal holds of one drawing
+// (AM-LS-1; probe P-LS12 measured the inspection cost per run).
+constexpr int MaxExposureRuns = 1024;
 constexpr int MaxCurveKeys = 4096;
 // Parameters of the root graph's FX; stage curves are bounded by the stage
 // objects (MaxStageObjects * MaxStageChannels).

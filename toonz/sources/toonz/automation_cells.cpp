@@ -188,7 +188,41 @@ bool applyNative(TXsheet& sheet, int index, const CellOp& op, bool refused) {
   return false;
 }
 
+// The column's stage object and name before a plan's writes; a native write
+// renames the column when the editor links names to levels, and the cell
+// tools keep the name.
+struct ColumnName final {
+  TStageObject* object;
+  std::string name;
+};
+
+ColumnName columnName(TXsheet& sheet, int index) {
+  TStageObject* object = sheet.getStageObjectTree()->getStageObject(
+      TStageObjectId::ColumnId(index), false);
+  return {object, object ? object->getName() : std::string()};
+}
+
+// Restores the name; returns the first row that differs from the plan.
+int finishPlan(TXsheet& sheet, const CellPlan& plan, const ColumnName& name) {
+  if (name.object && name.object->getName() != name.name)
+    name.object->setName(name.name);
+  return CellModel::read(sheet, plan.index).firstDifference(plan.after);
+}
+
 }  // namespace
+
+void applyCellPlan(TXsheet& sheet, const CellPlan& plan) {
+  const ColumnName name = columnName(sheet, plan.index);
+  for (const CellOp& op : plan.ops)
+    if (!applyNative(sheet, plan.index, op, false))
+      throw Error("native_error",
+                  "A preflighted native cell write was refused.",
+                  {{"column_id", plan.columnId}, {"frame", op.row}});
+  const int row = finishPlan(sheet, plan, name);
+  if (row >= 0)
+    throw Error("native_error", "The native cells differ from the cell model.",
+                {{"column_id", plan.columnId}, {"frame", row}});
+}
 
 // A write the native sheet took, as an error lists what landed before a later
 // write failed.
@@ -205,10 +239,8 @@ void applyCellPlans(Context& context, Document& document,
   const bool startedBefore = context.mutationStarted();
   QJsonArray landed;
   for (CellPlan& plan : plans) {
-    const int index      = plan.index;
-    TStageObject* object = sheet.getStageObjectTree()->getStageObject(
-        TStageObjectId::ColumnId(index), false);
-    const std::string name = object ? object->getName() : std::string();
+    const int index       = plan.index;
+    const ColumnName name = columnName(sheet, index);
     for (const CellOp& op : plan.ops) {
       const bool refused =
           writeFaultFires(context, landed.isEmpty() ? "native:set-cells"
@@ -224,9 +256,7 @@ void applyCellPlans(Context& context, Document& document,
       }
       landed.append(landedWrite(plan, op));
     }
-    // Native writes rename a column when the editor links names to levels.
-    if (object && object->getName() != name) object->setName(name);
-    const int row = CellModel::read(sheet, index).firstDifference(plan.after);
+    const int row = finishPlan(sheet, plan, name);
     if (row >= 0)
       throw Error("native_error",
                   "The native cells differ from the worker's cell model.",

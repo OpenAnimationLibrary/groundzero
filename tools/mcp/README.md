@@ -1950,10 +1950,12 @@ the adapter and the live editor bridge add the rest.
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
-  `live.attach`, `live.capabilities`, `live.document.open`, `live.document.save`,
-  `live.fx.set_scalar_value`, `live.history.redo`, `live.history.undo`, `live.inspect`,
-  `live.receipt`, `live.session.get`, `live.session.set`, `live.stage.set_key_value`,
-  `live.status`
+  `live.attach`, `live.capabilities`, `live.cells.insert`, `live.cells.remove`,
+  `live.cells.replace`, `live.cells.retime`, `live.cells.set`, `live.column.create`,
+  `live.column.delete`, `live.column.duplicate`, `live.column.move`, `live.column.update`,
+  `live.document.open`, `live.document.save`, `live.fx.set_scalar_value`, `live.history.redo`,
+  `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`, `live.session.set`,
+  `live.stage.set_key_value`, `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks

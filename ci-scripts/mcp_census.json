@@ -826,6 +826,56 @@
    "toolset": "live",
    "writes": false
   },
+  "live.cells.insert": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.cells.remove": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.cells.replace": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.cells.retime": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.cells.set": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.column.create": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.column.delete": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.column.duplicate": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.column.move": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.column.update": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
   "live.document.open": {
    "origin": "live_bridge",
    "toolset": "live",
@@ -2047,7 +2097,8 @@
    "outcome": "Append an empty level column with a stable handle.",
    "classification": "exposed",
    "tools": [
-    "column.create"
+    "column.create",
+    "live.column.create"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2059,7 +2110,8 @@
    "outcome": "Change a column's name, visibility, lock or opacity.",
    "classification": "exposed",
    "tools": [
-    "column.update"
+    "column.update",
+    "live.column.update"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2071,7 +2123,8 @@
    "outcome": "Delete an unlocked column that has no stage children.",
    "classification": "exposed",
    "tools": [
-    "column.delete"
+    "column.delete",
+    "live.column.delete"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2115,7 +2168,14 @@
     "cells.retime",
     "cells.replace",
     "column.move",
-    "column.duplicate"
+    "column.duplicate",
+    "live.cells.set",
+    "live.cells.insert",
+    "live.cells.remove",
+    "live.cells.replace",
+    "live.cells.retime",
+    "live.column.move",
+    "live.column.duplicate"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2392,7 +2452,8 @@
     "render.preview",
     "render.submit",
     "scene.save_copy",
-    "scene.open"
+    "scene.open",
+    "live.column.create"
    ],
    "journey": [
     "ci-scripts/mcp_shot.py"
@@ -3000,7 +3061,8 @@
     "render.submit",
     "job.status",
     "job.result",
-    "artifact.read"
+    "artifact.read",
+    "live.column.create"
    ],
    "journey": [
     "ci-scripts/mcp_acceptance.py::test_recipe_dolly_shot_assembly_runs_literally",
