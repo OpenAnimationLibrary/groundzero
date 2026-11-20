@@ -233,8 +233,7 @@ QJsonObject registration(const TAffine& aff, const TDimension& output,
           {"autocenter",
            QJsonObject{{"requested", requested},
                        {"succeeded",
-                        requested ? QJsonValue(autocentered) : QJsonValue()},
-                       {"holes_found", QJsonValue()}}}};
+                        requested ? QJsonValue(autocentered) : QJsonValue()}}}};
 }
 
 }  // namespace

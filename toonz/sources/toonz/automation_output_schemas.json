@@ -46008,18 +46008,6 @@
                         "autocenter": {
                           "additionalProperties": false,
                           "properties": {
-                            "holes_found": {
-                              "oneOf": [
-                                {
-                                  "maximum": 500,
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
                             "requested": {
                               "type": "boolean"
                             },
@@ -46035,7 +46023,6 @@
                             }
                           },
                           "required": [
-                            "holes_found",
                             "requested",
                             "succeeded"
                           ],
