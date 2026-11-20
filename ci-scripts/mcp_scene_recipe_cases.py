@@ -96,7 +96,7 @@ def _reopen(case: NativeAcceptance, run: RecipeRun) -> str:
     return case.mutate("scene.open", None, path=package)["document_id"]
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def recipe_dolly_shot_assembly_runs_literally(case: NativeAcceptance) -> None:
     """Build the dolly shot from scratch exactly as listed, read its preview, reopen the package."""
     recipe = _recipe(case, "dolly-shot-assembly", "shot")
@@ -123,7 +123,7 @@ def recipe_dolly_shot_assembly_runs_literally(case: NativeAcceptance) -> None:
     case.assertEqual(after[1], samples[1])
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def recipe_pendulum_rig_runs_literally(case: NativeAcceptance) -> None:
     """Rig an exposed column as listed, read its preview, and reopen the cycled swing."""
     recipe = _recipe(case, "pendulum-rig", "rig")
@@ -155,7 +155,7 @@ def recipe_pendulum_rig_runs_literally(case: NativeAcceptance) -> None:
     )
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def recipe_frame_sequence_delivery_runs_literally(case: NativeAcceptance) -> None:
     """Deliver a populated scene as listed: package, reviewed preview, rendered PNG frames."""
     recipe = _recipe(case, "frame-sequence-delivery", "delivery")

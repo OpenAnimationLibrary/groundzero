@@ -398,9 +398,9 @@ void vectorGroupCatalog(QJsonArray& tools) {
   QJsonArray required{"document_id", "level_id", "drawing_id"};
   tools.append(groupOperation(
       "vector.structure",
-      "Inspect revision-bound native stroke order and group spans, including "
-      "nested groups, each with the content_digest of its strokes; at most "
-      "4096 strokes/groups, depth 16 and 1 MiB of metadata",
+      "Inspect revision-bound native stroke order and group spans. Spans "
+      "include nested groups and carry the content_digest of their strokes; "
+      "at most 4096 strokes/groups, depth 16 and 1 MiB of metadata.",
       properties, required, false));
   properties.insert("sharing", choice({"all_exposures"}));
   properties.insert("first_index", range(0, kMaxStrokes - 1));

@@ -70,7 +70,7 @@ def _numbers(rows: list) -> list:
     return [None if row is None else row[0] * 10 + len(row[1]) for row in rows]
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def cells_set_writes_runs_on_twos_and_reopens(case: NativeAcceptance) -> None:
     """Drawings 1, 1a and 2 on twos with a blank, in two columns at once, read back row for
     row after a save and a reopen through both loaders (SCN-07 #1)."""
@@ -98,7 +98,7 @@ def cells_set_writes_runs_on_twos_and_reopens(case: NativeAcceptance) -> None:
     case.assertEqual(_rows(case, reopened, columns[0]["column_id"], 8), expected)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def clear_keeps_frame_numbers_and_remove_shifts_them(case: NativeAcceptance) -> None:
     """Clearing a middle range keeps later frame numbers; removing the same range moves the
     later cells up; inserting moves them down; other columns never move (SCN-07 #2)."""
@@ -131,7 +131,7 @@ def _refused(case: NativeAcceptance, method: str, document: str, code: str, **pa
     return error
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def mixed_cell_batches_change_nothing(case: NativeAcceptance) -> None:
     """A batch with one locked, one sound or one occupied column is refused whole and changes
     no column; exact no-ops keep the revision (SCN-07 #3, F4)."""
@@ -171,7 +171,7 @@ def mixed_cell_batches_change_nothing(case: NativeAcceptance) -> None:
     case.assertEqual((result["cells_changed"], case.revisions[document]), (0, revision))
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def cell_bounds_are_refused_before_any_change(case: NativeAcceptance) -> None:
     """Rows past 999999, empty or oversized lengths, repeated columns and nested sheets are
     refused with the document unchanged (SCN-07 F1 for the cell tools)."""
@@ -226,7 +226,7 @@ def cell_bounds_are_refused_before_any_change(case: NativeAcceptance) -> None:
     )
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def cell_copies_share_drawings_and_moves_clear_their_source(case: NativeAcceptance) -> None:
     """Copy references a block (the same drawings, not new ones), insert shifts the target,
     a move clears its source, and an inserting move onto its own column is refused."""
@@ -273,7 +273,7 @@ def cell_copies_share_drawings_and_moves_clear_their_source(case: NativeAcceptan
     save_and_reopen(case, document, "copy")
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def cell_replacement_keeps_timing(case: NativeAcceptance) -> None:
     """Replace a level by another and drawings by pairs inside an interval; timing and cells
     outside it stay; a target without the exposed drawing is refused."""
@@ -324,7 +324,7 @@ def _retime(case: NativeAcceptance, document: str, column: str, **operation: Any
     )
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def cell_retiming_follows_the_native_functions(case: NativeAcceptance) -> None:
     """Reverse, step, each, roll and time stretch change the timing of an interval and shift
     the rest of the column; invalid combinations are refused before any change."""
@@ -394,7 +394,7 @@ def cell_retiming_follows_the_native_functions(case: NativeAcceptance) -> None:
     save_and_reopen(case, document, "retime")
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def a_batch_with_one_bad_target_is_refused_whole_by_every_tool_that_takes_a_list(
     case: NativeAcceptance,
 ) -> None:

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { runDoctor } from "#mcp/doctor";
 import { WorkerError } from "#mcp/errors";
 import { parseOptions } from "#mcp/options";
 import type { DetachedOptions, WorkerOptions } from "#mcp/options";
@@ -36,8 +37,24 @@ function reportUnavailable(error: WorkerError): void {
   );
 }
 
+/** A person who starts the server in a terminal sees what it is waiting for and what to run. */
+function terminalHint(): void {
+  if (!process.stdin.isTTY) return;
+  process.stderr.write(
+    "GroundZero MCP server: waiting for an MCP client on standard input.\n" +
+      `To check the setup and print the lines that add this server to Claude Code and Codex, ` +
+      `run: ${process.execPath} ${process.argv[1] ?? "cli.js"} doctor\n`,
+  );
+}
+
 async function main(): Promise<void> {
-  const options = await parseOptions(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  if (args[0] === "doctor") {
+    process.exitCode = await runDoctor(args.slice(1), (line) => process.stdout.write(`${line}\n`));
+    return;
+  }
+  const options = await parseOptions(args);
+  terminalHint();
   const workers = new Set<NativeApi>();
   const closeWorkers = () => {
     for (const worker of workers) worker.close();

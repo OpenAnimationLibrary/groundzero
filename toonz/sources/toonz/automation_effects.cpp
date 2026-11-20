@@ -1063,6 +1063,7 @@ QJsonObject toolDescriptionResultSchema(int maximumTools) {
   const QJsonObject tool = strictObject(
       {{"name", stringSchema(1, 128)},
        {"toolset", stringSchema(1, 32)},
+       {"inputSchema", QJsonObject{{"type", "object"}}},
        {"effects", effectsSchema()},
        {"errors", arraySchema(stringSchema(1, 64), 1, maximumErrors)},
        {"outputSchema", QJsonObject{{"type", "object"}}}});
