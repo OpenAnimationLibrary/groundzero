@@ -351,12 +351,28 @@ def _svg(_case: NativeAcceptance, _state: State, path: Path) -> None:
 
 
 def _job_done(case: NativeAcceptance, response: dict[str, Any]) -> dict[str, Any]:
-    """Wait for a started conversion job and release it, so the lane is free again."""
+    """Wait for a started conversion job and release it, so the lane is free again.
+
+    A conversion job reads and publishes caller paths after its call returned, so the
+    outcome the file cases judge is the job's: a job that did not complete is returned
+    as the error its failure names.
+    """
     job = response.get("result", {}).get("job_id")
-    if job:
-        case.wait_job(job)
-        case.success("job.discard", case.write_params(None, {"job_id": job}))
-    return response
+    if not job:
+        return response
+    final = case.wait_job(job)
+    case.success("job.discard", case.write_params(None, {"job_id": job}))
+    if final["status"] == "completed":
+        return response
+    failure = final.get("failure") or {}
+    return {
+        "id": response.get("id"),
+        "error": {
+            "code": failure.get("code", final["status"]),
+            "message": failure.get("message", ""),
+            "details": {"job_id": job, "status": final["status"], "phase": failure.get("phase")},
+        },
+    }
 
 
 def _svg_import(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:

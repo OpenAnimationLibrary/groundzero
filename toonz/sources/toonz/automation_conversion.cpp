@@ -638,32 +638,50 @@ void ConversionJob::verifyEnded(const QList<QJsonObject>& lines) {
   end(State::Completed, QJsonValue());
 }
 
-// Move the verified SVG files into the new workspace directory in one step
-// that never replaces anything, and flush it.
+// Move the verified SVG files into the new workspace directory with the
+// publication engine's rules: the destination's folder pinned, nothing ever
+// replaced, an atomic create-if-absent step or a refusal, flushed before and
+// after.
 bool ConversionJob::publishDirectory() {
   const QString staged = QDir(m_directory).filePath(ConversionFiles::Output);
-  flushTree(staged);
-  PublishResult published = PublishResult::Failed;
-  try {
-    published = publishApproved(staged, m_request.outputDirectory);
-  } catch (const Error& error) {
-    end(State::Failed, QJsonObject{{"code", error.code},
-                                   {"message", error.message},
-                                   {"phase", "publish"}});
-    return false;
-  }
-  if (published != PublishResult::Published) {
+  const auto failed    = [this](const QString& code, const QString& message) {
     end(State::Failed,
         QJsonObject{
-            {"code", published == PublishResult::Exists ? "already_exists"
-                                                        : "io_error"},
-            {"message",
-             "The verified SVG files could not be published to the "
-             "output directory; nothing was replaced."},
-            {"phase", "publish"}});
+            {"code", code}, {"message", message}, {"phase", "publish"}});
     return false;
+  };
+  if (!flushTree(staged))
+    return failed("io_error",
+                  "Cannot flush the verified SVG files to disk; nothing was "
+                  "published.");
+  PublishResult published = PublishResult::Failed;
+  bool flushed            = true;
+  try {
+    published = publishApproved(staged, m_request.outputDirectory, &flushed);
+  } catch (const Error& error) {
+    return failed(error.code, error.message);
   }
-  flushDirectory(QFileInfo(m_request.outputDirectory).absolutePath());
+  switch (published) {
+  case PublishResult::Published:
+    break;
+  case PublishResult::Unsupported:
+    return failed("publication_unsupported",
+                  "This file system cannot create the output directory "
+                  "exclusively, so publishing it would risk replacing "
+                  "another; nothing was written.");
+  case PublishResult::Exists:
+    return failed("already_exists",
+                  "The output directory appeared before the verified SVG "
+                  "files were published; nothing was replaced.");
+  case PublishResult::Failed:
+    return failed("io_error",
+                  "The verified SVG files could not be published to the "
+                  "output directory; nothing was replaced.");
+  }
+  if (!flushed)
+    return failed("io_error",
+                  "The SVG files were published but their folder could not "
+                  "be flushed to disk.");
   m_publishedDirectory = m_request.outputDirectory;
   return true;
 }
@@ -1840,7 +1858,8 @@ QJsonValue publish(Context& context, const QJsonObject& params) {
   if (!job->completed())
     throw Error("result_unavailable",
                 "Only a completed conversion job has staged output.",
-                {{"status", job->record().value("status")}});
+                {{"status", job->record().value("status")},
+                 {"failure", job->record().value("failure")}});
   if (job->request().kind == "cleanup_preview")
     throw Error("result_unavailable",
                 "A cleanup preview stages no level; publish a cleanup.submit "

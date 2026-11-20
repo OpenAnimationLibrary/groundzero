@@ -4945,5 +4945,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "svg-export-publication-unsupported-is-io-error",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "    return failed(\"publication_unsupported\",",
+  "replace": "    return failed(\"io_error\",",
+  "why": "An SVG export on a file system without an atomic create-if-absent step is refused as publication_unsupported, as every publication is.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "publication_never_replaces_and_refuses_without_an_atomic_primitive"
+    ]
+   }
+  ]
  }
 ]
