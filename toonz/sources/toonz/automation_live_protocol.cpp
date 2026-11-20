@@ -1,6 +1,7 @@
 #include "automation_live_protocol.h"
 
 #include "automation_build_identity.h"
+#include "automation_live_limits.h"
 #include "automation_schema_check.h"
 
 #include <QJsonDocument>
@@ -349,15 +350,16 @@ QJsonObject limits() {
           {"pending_gui_requests", 8},
           {"pending_per_client", 4},
           {"admission_deadline_ms", 2000},
-          {"inspection_soft_deadline_ms", 25},
-          {"stage_objects", 128},
-          {"fx_nodes", 64},
-          {"level_metadata_records", 256},
-          {"root_columns", 64},
-          {"exposure_entries", 4096},
-          {"parameter_records", 256},
-          {"curve_keys", 4096},
-          {"handles_per_epoch", 1024},
+          {"inspection_soft_deadline_ms", InspectionDeadlineMs},
+          {"stage_objects", MaxStageObjects},
+          {"fx_nodes", MaxFxNodes},
+          {"output_fx_nodes", MaxOutputFx},
+          {"level_metadata_records", MaxLevels},
+          {"root_columns", MaxRootColumns},
+          {"exposure_entries", MaxExposures},
+          {"fx_parameter_records", MaxFxParameters},
+          {"curve_keys", MaxCurveKeys},
+          {"handles_per_membership", MaxHandles},
           {"receipts", 2048},
           {"receipt_bytes", maximumReceiptBytes},
           {"receipt_storage_bytes", 8 * 1024 * 1024}};

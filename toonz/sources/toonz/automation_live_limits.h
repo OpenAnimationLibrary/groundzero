@@ -1,0 +1,30 @@
+#pragma once
+
+// The live snapshot's declared limits: advertised by the protocol's limits()
+// and enforced by the snapshot, from this one place (AM-LC-1-2).
+
+namespace GroundzeroAutomation {
+namespace Live {
+
+constexpr int MaxRootColumns   = 64;
+constexpr int MaxStageObjects  = 128;
+constexpr int MaxStageChannels = 15;
+// Effect nodes the person added (the root graph's internal FX); the graph
+// also holds one column FX per root column, the xsheet FX and the outputs.
+constexpr int MaxFxNodes   = 64;
+constexpr int MaxOutputFx  = 64;
+constexpr int MaxLevels    = 256;
+constexpr int MaxExposures = 4096;
+constexpr int MaxCurveKeys = 4096;
+// Parameters of the root graph's FX; stage curves are bounded by the stage
+// objects (MaxStageObjects * MaxStageChannels).
+constexpr int MaxFxParameters = 1024;
+constexpr int MaxGraphMembers = MaxFxNodes + MaxRootColumns + 1 + MaxOutputFx;
+// One handle per member of a snapshot at the limits: each column, stage
+// object and level, and each graph member twice (its FX and native FX).
+constexpr int MaxHandles =
+    MaxRootColumns + MaxStageObjects + MaxLevels + 2 * MaxGraphMembers;
+constexpr int InspectionDeadlineMs = 25;
+
+}  // namespace Live
+}  // namespace GroundzeroAutomation

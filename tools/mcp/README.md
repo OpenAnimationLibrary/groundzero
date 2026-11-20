@@ -1575,6 +1575,16 @@ edit dropped), `trimmed` and `token`. `live.status` and `live.inspect` carry `hi
 (`token`, `index`, `count`, `head_entry_id`, `redo_entry_id`; an id is null when that
 step is not the agent's), and `live.inspect` a `document_fingerprint`.
 
+`live.inspect` lists every stage object's 15 channel defaults in `channel_defaults`
+and a full record in `curves` only for a channel with keys, an editor lock or a cycle;
+a channel without one is its default at every frame. A key lists `frame`, `value` and
+`type`, and any other field only when it differs from its default. The fingerprint
+covers the same data. A root scene can be inspected up to the limits the hello
+advertises: 64 columns with 4096 exposures, 128 stage objects, 256 levels, 64 effect
+nodes (plus the column, xsheet and output nodes), 1024 effect parameters and 4096
+curve keys; one past any of them is `resource_limit`. Stage objects the editor creates
+for columns the sheet does not have are not part of the document and are not listed.
+
 `live.history.undo` and `live.history.redo` take an `entry_id` and the `history_token`
 last read. They reverse one step this client added, only while it is the newest step
 (or the next redo step) and nothing moved: a person's step in the way is

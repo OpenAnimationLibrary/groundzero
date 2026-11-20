@@ -1,6 +1,8 @@
 #include "automation_live.h"
 #include "automation_live_core.h"
 #include "automation_live_history.h"
+#include "automation_live_limits.h"
+#include "automation_live_snapshot.h"
 
 #include "tapp.h"
 #include "tdoubleparam.h"
@@ -32,7 +34,6 @@
 
 #include <QCryptographicHash>
 #include <QCoreApplication>
-#include <QDataStream>
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -40,6 +41,7 @@
 #include <QThread>
 #include <QUuid>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -50,10 +52,11 @@ namespace GroundzeroAutomation {
 namespace Live {
 namespace {
 
-constexpr int MaxKeys       = 4096;
-constexpr int MaxParameters = 256;
-constexpr int MaxHandles    = 1024;
-constexpr int MaxIssued     = 4096;
+constexpr int MaxIssued = 4096;
+// Parameter identities kept for one membership before they are renumbered
+// (which only makes earlier fingerprints stale).
+constexpr int MaxParameterIdentities =
+    4 * (MaxStageObjects * MaxStageChannels + MaxFxParameters);
 
 void limit(bool exceeded, const QString& message) {
   if (exceeded) throw Error("resource_limit", message);
@@ -83,8 +86,11 @@ double finite(double value) {
   return value;
 }
 
-QJsonArray point(const TPointD& value) {
-  return {finite(value.x), finite(value.y)};
+void point(SnapshotWriter& writer, const char* key, const TPointD& value) {
+  writer.array(key, [&]() {
+    writer.number(nullptr, finite(value.x));
+    writer.number(nullptr, finite(value.y));
+  });
 }
 
 struct ReadBudget final {
@@ -96,9 +102,11 @@ struct ReadBudget final {
   QJsonArray reasons;
   ReadBudget() { timer.start(); }
   void check() const {
-    if (timer.elapsed() >= 25)
+    if (timer.elapsed() >= InspectionDeadlineMs)
       throw Error("deadline_exceeded",
-                  "Live inspection exceeded its 25 ms traversal budget.");
+                  QString("Live inspection exceeded its %1 ms traversal "
+                          "budget.")
+                      .arg(InspectionDeadlineMs));
   }
   void unsupported(const QString& reason) {
     if (!reasons.contains(reason)) {
@@ -109,23 +117,34 @@ struct ReadBudget final {
   }
 };
 
-QJsonObject keyJson(const TDoubleKeyframe& key) {
-  limit(key.m_fileParams.m_path.getQString().size() > 4096,
-        "Native keyframe path exceeds 4096 characters.");
-  return {{"frame", finite(key.m_frame)},
-          {"value", finite(key.m_value)},
-          {"type", int(key.m_type)},
-          {"previous_type", int(key.m_prevType)},
-          {"is_keyframe", key.m_isKeyframe},
-          {"step", key.m_step},
-          {"speed_in", point(key.m_speedIn)},
-          {"speed_out", point(key.m_speedOut)},
-          {"linked_handles", key.m_linkedHandles},
-          {"expression", text(key.m_expressionText)},
-          {"file", key.m_fileParams.m_path.getQString()},
-          {"file_field", key.m_fileParams.m_fieldIndex},
-          {"unit_name", text(key.m_unitName)},
-          {"similar_shape_offset", finite(key.m_similarShapeOffset)}};
+// A key lists frame, value and type; every other field only when it differs
+// from its native default (TDoubleKeyframe's constructor, and previous_type
+// from the type of the key before, which the curve derives).
+void writeKey(SnapshotWriter& writer, const TDoubleKeyframe& key,
+              TDoubleKeyframe::Type previousType) {
+  const QString file = key.m_fileParams.m_path.getQString();
+  limit(file.size() > 4096, "Native keyframe path exceeds 4096 characters.");
+  writer.object(nullptr, [&]() {
+    writer.number("frame", finite(key.m_frame));
+    writer.number("value", finite(key.m_value));
+    writer.integer("type", int(key.m_type));
+    if (key.m_prevType != previousType)
+      writer.integer("previous_type", int(key.m_prevType));
+    if (!key.m_isKeyframe) writer.boolean("is_keyframe", false);
+    if (key.m_step != 1) writer.integer("step", key.m_step);
+    if (key.m_speedIn != TPointD()) point(writer, "speed_in", key.m_speedIn);
+    if (key.m_speedOut != TPointD()) point(writer, "speed_out", key.m_speedOut);
+    if (!key.m_linkedHandles) writer.boolean("linked_handles", false);
+    if (!key.m_expressionText.empty())
+      writer.string("expression", text(key.m_expressionText));
+    if (!file.isEmpty()) writer.string("file", file);
+    if (key.m_fileParams.m_fieldIndex != 0)
+      writer.integer("file_field", key.m_fileParams.m_fieldIndex);
+    if (!key.m_unitName.empty())
+      writer.string("unit_name", text(key.m_unitName));
+    if (key.m_similarShapeOffset != 0)
+      writer.number("similar_shape_offset", finite(key.m_similarShapeOffset));
+  });
 }
 
 bool simpleKey(const TDoubleKeyframe& key) {
@@ -136,87 +155,74 @@ bool simpleKey(const TDoubleKeyframe& key) {
          std::floor(key.m_frame) == key.m_frame;
 }
 
-QJsonObject displayUnit(TDoubleParam* curve) {
-  if (!curve->getMeasure() || !curve->getMeasure()->getCurrentUnit()) return {};
-  const auto* unit = curve->getMeasure()->getCurrentUnit();
-  return {{"name", text(unit->getDefaultExtension())},
-          {"zero", finite(unit->convertTo(0))},
-          {"one", finite(unit->convertTo(1))}};
+void writeDisplayUnit(SnapshotWriter& writer, TDoubleParam* curve) {
+  writer.object("display_unit", [&]() {
+    if (!curve->getMeasure() || !curve->getMeasure()->getCurrentUnit()) return;
+    const auto* unit = curve->getMeasure()->getCurrentUnit();
+    writer.string("name", text(unit->getDefaultExtension()));
+    writer.number("zero", finite(unit->convertTo(0)));
+    writer.number("one", finite(unit->convertTo(1)));
+  });
 }
 
-QJsonArray choices(TDoubleParam* curve) {
+void writeChoices(SnapshotWriter& writer, TDoubleParam* curve) {
   const auto& values = curve->getUIChoices();
   limit(values.size() > 256,
         "Native scalar choice schema exceeds 256 entries.");
-  QJsonArray result;
-  for (const auto& value : values) result.append(text(value));
-  return result;
+  writer.array("choices", [&]() {
+    for (const auto& value : values) writer.string(nullptr, text(value));
+  });
 }
 
-QJsonObject curveJson(TDoubleParam* curve, ReadBudget& budget) {
+// The fields of one curve record, written into the current object. Counts
+// its keys; the caller counts its owner and its parameter budget.
+void writeCurve(SnapshotWriter& writer, TDoubleParam* curve,
+                ReadBudget& budget) {
   budget.check();
-  limit(++budget.parameters > MaxParameters,
-        "Live inspection exceeds 256 parameters.");
-  ++budget.owners[curve];
   budget.keys += curve->getKeyframeCount();
-  limit(budget.keys > MaxKeys, "Live inspection exceeds 4096 curve keys.");
+  limit(budget.keys > MaxCurveKeys,
+        QString("Live inspection exceeds %1 curve keys.").arg(MaxCurveKeys));
   bool supported = !curve->isCycleEnabled();
-  QJsonArray keys;
-  for (int index = 0; index < curve->getKeyframeCount(); ++index) {
-    budget.check();
-    const auto& key = curve->getKeyframe(index);
-    supported &= simpleKey(key);
-    keys.append(keyJson(key));
-  }
-  QJsonObject result{{"type", "double"},
-                     {"default", finite(curve->getDefaultValue())},
-                     {"measure", text(curve->getMeasureName())},
-                     {"locked", curve->isEditorLocked()},
-                     {"cycle", curve->isCycleEnabled()},
-                     {"display_unit", displayUnit(curve)},
-                     {"choices", choices(curve)},
-                     {"checkbox", curve->isUICheckbox()},
-                     {"keys", keys},
-                     {"supported", supported}};
+  writer.string("type", "double");
+  writer.number("default", finite(curve->getDefaultValue()));
+  writer.string("measure", text(curve->getMeasureName()));
+  writer.boolean("locked", curve->isEditorLocked());
+  writer.boolean("cycle", curve->isCycleEnabled());
+  writeDisplayUnit(writer, curve);
+  writeChoices(writer, curve);
+  writer.boolean("checkbox", curve->isUICheckbox());
+  writer.array("keys", [&]() {
+    auto previous = TDoubleKeyframe::None;
+    for (int index = 0; index < curve->getKeyframeCount(); ++index) {
+      budget.check();
+      const auto& key = curve->getKeyframe(index);
+      supported &= simpleKey(key);
+      writeKey(writer, key, previous);
+      previous = key.m_type;
+    }
+  });
+  writer.boolean("supported", supported);
   double minimum, maximum, step;
   if (curve->getValueRange(minimum, maximum, step))
-    result["range"] =
-        QJsonArray{finite(minimum), finite(maximum), finite(step)};
+    writer.array("range", [&]() {
+      writer.number(nullptr, finite(minimum));
+      writer.number(nullptr, finite(maximum));
+      writer.number(nullptr, finite(step));
+    });
   if (!supported)
     budget.unsupported("A curve has unsupported interpolation or cycling.");
-  return result;
 }
 
-void encode(QDataStream& stream, const QJsonValue& value) {
-  stream << qint32(value.type());
-  if (value.isDouble())
-    stream << value.toDouble();
-  else if (value.isString())
-    stream << value.toString();
-  else if (value.isBool())
-    stream << value.toBool();
-  else if (value.isArray()) {
-    const auto array = value.toArray();
-    stream << qint32(array.size());
-    for (const auto& child : array) encode(stream, child);
-  } else if (value.isObject()) {
-    const auto object = value.toObject();
-    stream << qint32(object.size());
-    for (auto it = object.begin(); it != object.end(); ++it) {
-      stream << it.key();
-      encode(stream, it.value());
-    }
-  }
+// One curve record as JSON, to compare a curve before and after an edit.
+QJsonObject curveView(TDoubleParam* curve) {
+  ReadBudget budget;
+  SnapshotWriter writer(SnapshotWriter::Mode::View);
+  writeCurve(writer, curve, budget);
+  return writer.take();
 }
 
-QString digest(const QJsonObject& value) {
-  QByteArray bytes;
-  QDataStream stream(&bytes, QIODevice::WriteOnly);
-  stream.setVersion(QDataStream::Qt_5_15);
-  stream.setFloatingPointPrecision(QDataStream::DoublePrecision);
-  encode(stream, value);
-  return QString::fromLatin1(
-      QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+QString jsonDigest(const QJsonObject& value) {
+  return sha256Hex(QJsonDocument(value).toJson(QJsonDocument::Compact));
 }
 
 template <typename T>
@@ -228,7 +234,8 @@ QString identity(Handles<T>& handles, T* object, int& issued) {
   for (const auto& entry : handles)
     if (entry.second.getPointer() == object) return entry.first;
   limit(issued >= MaxHandles,
-        "Live scene epoch exhausted its 1024 native handles.");
+        QString("Live scene membership exhausted its %1 native handles.")
+            .arg(MaxHandles));
   const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
   handles.emplace(id, TSmartPointerT<T>(object));
   ++issued;
@@ -244,6 +251,14 @@ T* resolve(const Handles<T>& handles, const QString& id) {
         "Native target is unknown or retired; inspect the current scene.");
   return found->second.getPointer();
 }
+
+// A parameter's identity inside the fingerprint. Parameters are never
+// addressed by a client, so they take no handle: a number held with the
+// parameter, which keeps its address from being reused while it is known.
+struct ParameterIdentity final {
+  TSmartPointerT<TParam> parameter;
+  quint64 serial;
+};
 
 }  // namespace
 
@@ -264,6 +279,8 @@ public:
   quint64 binding      = 0;
   quint64 historyReset = 0;
   quint64 historySeen  = 0;
+  // The native membership generations last seen, and the members they had.
+  QString generations;
   QString membership;
   QString observed;
   QString caller;
@@ -274,9 +291,10 @@ public:
   Handles<TStageObject> objects;
   Handles<TFx> effects;
   Handles<TFx> nativeEffects;
-  Handles<TParam> parameters;
   Handles<TXshLevel> levels;
   Handles<TXshColumn> columns;
+  std::map<TParam*, ParameterIdentity> parameters;
+  quint64 nextParameter = 0;
   std::map<QString, IssuedFingerprint> fingerprints;
   QJsonArray reasons;
 
@@ -302,8 +320,15 @@ public:
   QString nativeFxId(TFx* value) {
     return identity(nativeEffects, value, issued);
   }
+  quint64 parameterSerial(TParam* value) {
+    const auto found = parameters.find(value);
+    if (found != parameters.end()) return found->second.serial;
+    parameters.emplace(value, ParameterIdentity{TSmartPointerT<TParam>(value),
+                                                ++nextParameter});
+    return nextParameter;
+  }
   QString parameterId(TParam* value) {
-    return identity(parameters, value, issued);
+    return value ? QString::number(parameterSerial(value)) : QString();
   }
   QString levelId(TXshLevel* value) { return identity(levels, value, issued); }
   QString columnId(TXshColumn* value) {
@@ -318,24 +343,78 @@ void availableGeneration(std::uint64_t generation) {
         "A native lifecycle generation is exhausted; restart the editor.");
 }
 
-QString memberships(SceneState& state) {
+QString generations(SceneState& state) {
   auto* graph = state.sheet->getFxDag();
-  for (const auto value :
-       {state.sheet->getStageObjectTree()->membershipGeneration(),
-        graph->getInternalFxs()->membershipGeneration(),
-        graph->getTerminalFxs()->membershipGeneration(),
-        state.sheet->columnGeneration(),
-        state.scene->getLevelSet()->membershipGeneration(),
-        graph->outputGeneration()})
+  const std::uint64_t values[] = {
+      state.sheet->getStageObjectTree()->membershipGeneration(),
+      graph->getInternalFxs()->membershipGeneration(),
+      graph->getTerminalFxs()->membershipGeneration(),
+      state.sheet->columnGeneration(),
+      state.scene->getLevelSet()->membershipGeneration(),
+      graph->outputGeneration()};
+  QStringList parts;
+  for (const auto value : values) {
     availableGeneration(value);
-  return QString("%1:%2:%3:%4:%5:%6")
-      .arg(
-          qulonglong(state.sheet->getStageObjectTree()->membershipGeneration()))
-      .arg(qulonglong(graph->getInternalFxs()->membershipGeneration()))
-      .arg(qulonglong(graph->getTerminalFxs()->membershipGeneration()))
-      .arg(qulonglong(state.sheet->columnGeneration()))
-      .arg(qulonglong(state.scene->getLevelSet()->membershipGeneration()))
-      .arg(qulonglong(graph->outputGeneration()));
+    parts.append(QString::number(qulonglong(value)));
+  }
+  return parts.join(':');
+}
+
+// A stage object belongs to the document unless it is the object of a column
+// the root sheet does not have: the editor creates those lazily (painting an
+// empty Xsheet column does) and never saves them (TStageObjectTree::saveData).
+bool documentObject(const TXsheet& sheet, const TStageObjectId& id) {
+  return !id.isColumn() || id.getIndex() < sheet.getColumnCount();
+}
+
+template <typename T>
+void addMember(QByteArray& bytes, const T* member) {
+  bytes.append(reinterpret_cast<const char*>(&member), sizeof member);
+}
+
+// The members the snapshot covers, by identity and position. Handles retire
+// when it changes (R-S4), not when a native generation moves for a member
+// the document does not have.
+QString memberSignature(SceneState& state) {
+  QByteArray bytes;
+  auto* tree = state.sheet->getStageObjectTree();
+  for (int index = 0; index < tree->getStageObjectCount(); ++index) {
+    auto* object = tree->getStageObject(index);
+    if (!documentObject(*state.sheet, object->getId())) continue;
+    bytes.append(object->getId().toString().c_str()).append('\0');
+    addMember(bytes, object);
+  }
+  bytes.append(tree->getCurrentCameraId().toString().c_str()).append('\0');
+  bytes.append(tree->getCurrentPreviewCameraId().toString().c_str())
+      .append('\0');
+  for (int index = 0; index < tree->getSplineCount(); ++index)
+    addMember(bytes, tree->getSpline(index));
+  for (int index = 0; index < state.sheet->getColumnCount(); ++index)
+    addMember(bytes, state.sheet->getColumn(index));
+  auto* graph = state.sheet->getFxDag();
+  for (auto* set : {graph->getInternalFxs(), graph->getTerminalFxs()}) {
+    bytes.append('|');
+    for (int index = 0; index < set->getFxCount(); ++index)
+      addMember(bytes, set->getFx(index));
+  }
+  for (int index = 0; index < graph->getOutputFxCount(); ++index)
+    addMember(bytes, graph->getOutputFx(index));
+  addMember(bytes, graph->getCurrentOutputFx());
+  auto* levels = state.scene->getLevelSet();
+  for (int index = 0; index < levels->getLevelCount(); ++index)
+    addMember(bytes, levels->getLevel(index));
+  return sha256Hex(bytes);
+}
+
+// P-LC-7: the editor gives a column its stage object the first time anything
+// asks for it; creating them here, as the Xsheet does when it paints, keeps
+// that creation out of every later observation. It adds no undo entry and
+// does not dirty the scene.
+void materializeColumnObjects(TXsheet* sheet) {
+  if (TUndoManager::manager()->isBusy()) return;
+  for (int index = 0; index < sheet->getColumnCount(); ++index)
+    if (sheet->getColumn(index))
+      sheet->getStageObject(TStageObjectId::ColumnId(index));
 }
 
 bool bindingChanged(const SceneState& state, TSceneHandle* handle) {
@@ -372,18 +451,22 @@ void refresh(SceneState& state) {
     state.scene        = handle->getScene();
     // R-O8: the root sheet, also while the person is inside a sub-xsheet.
     state.sheet = state.scene ? state.scene->getTopXsheet() : nullptr;
+    state.generations.clear();
     state.membership.clear();
     state.issued  = 0;
     state.reasons = {"Inspect the current scene before editing."};
     ++state.epoch;
   }
   if (!state.sheet) return;
-  const QString current = memberships(state);
-  if (current != state.membership) {
-    state.retire();
-    state.membership = current;
-    state.reasons    = {"Native owner membership changed; inspect again."};
-  }
+  materializeColumnObjects(state.sheet);
+  const QString current = generations(state);
+  if (current == state.generations) return;
+  state.generations     = current;
+  const QString members = memberSignature(state);
+  if (members == state.membership) return;
+  state.retire();
+  state.membership = members;
+  state.reasons    = {"Native owner membership changed; inspect again."};
 }
 
 }  // namespace
@@ -414,97 +497,118 @@ void requireWritable(SceneState& state, const QJsonObject& params) {
 
 namespace {
 
-QJsonObject cameraJson(SceneState& state) {
+void writeCameraSize(SnapshotWriter& writer, const TCamera* camera) {
+  writer.integer("width_px", camera->getRes().lx);
+  writer.integer("height_px", camera->getRes().ly);
+  writer.number("width_in", finite(camera->getSize().lx));
+  writer.number("height_in", finite(camera->getSize().ly));
+}
+
+void writeScene(SceneState& state, SnapshotWriter& writer) {
   auto* tree   = state.sheet->getStageObjectTree();
   auto* object = tree->getStageObject(tree->getCurrentCameraId(), false);
   if (!object || !object->getCamera())
     throw Error("unsupported_target", "The active native camera is missing.");
-  const auto* camera = object->getCamera();
-  return {{"object_id", state.objectId(object)},
-          {"width_px", camera->getRes().lx},
-          {"height_px", camera->getRes().ly},
-          {"width_in", finite(camera->getSize().lx)},
-          {"height_in", finite(camera->getSize().ly)}};
+  writer.object("scene", [&]() {
+    writer.string("name", text(state.scene->getSceneName()));
+    writer.viewOnly("dirty",
+                    TApp::instance()->getCurrentScene()->getDirtyFlag());
+    writer.number("fps", finite(state.scene->getProperties()
+                                    ->getOutputProperties()
+                                    ->getFrameRate()));
+    writer.object("camera", [&]() {
+      writer.string("object_id", state.objectId(object));
+      writeCameraSize(writer, object->getCamera());
+    });
+  });
 }
 
-QJsonObject sceneJson(SceneState& state) {
-  return {{"name", text(state.scene->getSceneName())},
-          {"dirty", TApp::instance()->getCurrentScene()->getDirtyFlag()},
-          {"fps", finite(state.scene->getProperties()
-                             ->getOutputProperties()
-                             ->getFrameRate())},
-          {"camera", cameraJson(state)}};
-}
-
-QJsonArray levelsJson(SceneState& state, ReadBudget& budget) {
+void writeLevels(SceneState& state, SnapshotWriter& writer,
+                 ReadBudget& budget) {
   auto* levels = state.scene->getLevelSet();
-  limit(levels->getLevelCount() > 256, "Live inspection exceeds 256 levels.");
-  QJsonArray result;
-  for (int index = 0; index < levels->getLevelCount(); ++index) {
-    budget.check();
-    auto* level    = levels->getLevel(index);
-    const int type = level->getType();
-    const bool supported =
-        type == PLI_XSHLEVEL || type == TZP_XSHLEVEL || type == OVL_XSHLEVEL;
-    if (!supported)
-      budget.unsupported("The root scene contains an unsupported level type.");
-    result.append(QJsonObject{{"level_id", state.levelId(level)},
-                              {"name", text(level->getName())},
-                              {"native_type", type},
-                              {"drawing_count", level->getFrameCount()},
-                              {"supported", supported}});
-  }
-  return result;
+  limit(levels->getLevelCount() > MaxLevels,
+        QString("Live inspection exceeds %1 levels.").arg(MaxLevels));
+  writer.array("levels", [&]() {
+    for (int index = 0; index < levels->getLevelCount(); ++index) {
+      budget.check();
+      auto* level    = levels->getLevel(index);
+      const int type = level->getType();
+      const bool supported =
+          type == PLI_XSHLEVEL || type == TZP_XSHLEVEL || type == OVL_XSHLEVEL;
+      if (!supported)
+        budget.unsupported(
+            "The root scene contains an unsupported level type.");
+      writer.object(nullptr, [&]() {
+        writer.string("level_id", state.levelId(level));
+        writer.string("name", text(level->getName()));
+        writer.integer("native_type", type);
+        writer.integer("drawing_count", level->getFrameCount());
+        writer.boolean("supported", supported);
+      });
+    }
+  });
 }
 
-QJsonArray exposures(SceneState& state, int column, ReadBudget& budget) {
-  auto* cells = state.sheet->getColumn(column)->getCellColumn();
-  if (!cells) return {};
-  int first = 0, last = -1;
-  cells->getRange(first, last);
-  limit(first < 0 || last > 999999 || qint64(last) - first + 1 > 4096,
-        "A live column exposure span exceeds 4096 rows.");
-  QJsonArray result;
-  for (int row = first; row <= last; ++row) {
-    budget.check();
-    const auto& cell = cells->getCell(row);
-    if (cell.isEmpty()) continue;
-    limit(++budget.cells > 4096,
-          "Live inspection exceeds 4096 occupied exposures.");
-    result.append(QJsonObject{
-        {"frame", row},
-        {"level_id", state.levelId(cell.m_level.getPointer())},
-        {"drawing_id", QJsonObject{{"number", cell.m_frameId.getNumber()},
-                                   {"suffix", cell.m_frameId.getLetter()}}}});
-  }
-  return result;
+void writeExposures(SceneState& state, SnapshotWriter& writer, int column,
+                    ReadBudget& budget) {
+  writer.array("exposures", [&]() {
+    auto* cells = state.sheet->getColumn(column)->getCellColumn();
+    if (!cells) return;
+    int first = 0, last = -1;
+    cells->getRange(first, last);
+    limit(first < 0 || last > 999999 || qint64(last) - first + 1 > MaxExposures,
+          QString("A live column exposure span exceeds %1 rows.")
+              .arg(MaxExposures));
+    for (int row = first; row <= last; ++row) {
+      budget.check();
+      const auto& cell = cells->getCell(row);
+      if (cell.isEmpty()) continue;
+      limit(++budget.cells > MaxExposures,
+            QString("Live inspection exceeds %1 occupied exposures.")
+                .arg(MaxExposures));
+      writer.object(nullptr, [&]() {
+        writer.integer("frame", row);
+        writer.string("level_id", state.levelId(cell.m_level.getPointer()));
+        writer.object("drawing_id", [&]() {
+          writer.integer("number", cell.m_frameId.getNumber());
+          writer.string("suffix", cell.m_frameId.getLetter());
+        });
+      });
+    }
+  });
 }
 
-QJsonArray columnsJson(SceneState& state, ReadBudget& budget) {
-  limit(state.sheet->getColumnCount() > 64,
-        "Live inspection exceeds 64 root columns.");
-  QJsonArray result;
-  for (int index = 0; index < state.sheet->getColumnCount(); ++index) {
-    budget.check();
-    auto* column = state.sheet->getColumn(index);
-    if (!column) continue;
-    if (!column->getLevelColumn() && !column->getZeraryFxColumn())
-      budget.unsupported("A root column has an unsupported native type.");
-    result.append(QJsonObject{{"index", index},
-                              {"column_id", state.columnId(column)},
-                              {"locked", column->isLocked()},
-                              {"visible", column->isPreviewVisible()},
-                              {"exposures", exposures(state, index, budget)}});
-  }
-  return result;
+void writeColumns(SceneState& state, SnapshotWriter& writer,
+                  ReadBudget& budget) {
+  limit(
+      state.sheet->getColumnCount() > MaxRootColumns,
+      QString("Live inspection exceeds %1 root columns.").arg(MaxRootColumns));
+  writer.array("columns", [&]() {
+    for (int index = 0; index < state.sheet->getColumnCount(); ++index) {
+      budget.check();
+      auto* column = state.sheet->getColumn(index);
+      if (!column) continue;
+      if (!column->getLevelColumn() && !column->getZeraryFxColumn())
+        budget.unsupported("A root column has an unsupported native type.");
+      writer.object(nullptr, [&]() {
+        writer.integer("index", index);
+        writer.string("column_id", state.columnId(column));
+        writer.boolean("locked", column->isLocked());
+        writer.boolean("visible", column->isPreviewVisible());
+        writeExposures(state, writer, index, budget);
+      });
+    }
+  });
 }
 
-QString channelName(int index) {
-  static const QStringList names{
+const char* channelName(int index) {
+  static const char* const names[] = {
       "rotation", "x",          "y",          "z",       "stacking_order",
       "scale_x",  "scale_y",    "scale",      "path",    "shear_x",
       "shear_y",  "rotation_x", "rotation_y", "focus_z", "aperture"};
-  return names.at(index);
+  static_assert(sizeof names / sizeof *names == MaxStageChannels,
+                "One name per native stage channel");
+  return names[index];
 }
 
 bool artworkHandle(const std::string& value) {
@@ -522,55 +626,84 @@ void stageDependencies(TStageObject* object, ReadBudget& budget) {
         "A stage object depends on drawing hooks or skeleton handles.");
 }
 
-QJsonObject cameraProperties(const TCamera* camera) {
-  if (!camera) return {};
-  return {{"width_px", camera->getRes().lx},
-          {"height_px", camera->getRes().ly},
-          {"width_in", finite(camera->getSize().lx)},
-          {"height_in", finite(camera->getSize().ly)}};
+// A curve with no keys, no lock and no cycle is its default value at every
+// frame; the rest of its record is the channel's (measure, range, unit).
+bool plainCurve(TDoubleParam* curve) {
+  return !curve->getKeyframeCount() && !curve->isEditorLocked() &&
+         !curve->isCycleEnabled();
 }
 
-QJsonObject stageJson(SceneState& state, TStageObject* object,
+// Every channel's default in `channel_defaults`, and a full record in
+// `curves` for each channel that is not plain (AM-LC-1-2).
+void writeStageCurves(SnapshotWriter& writer, TStageObject* object,
                       ReadBudget& budget) {
+  static_assert(TStageObject::T_ChannelCount == MaxStageChannels,
+                "The stage channel count is declared in the limits");
+  writer.object("channel_defaults", [&]() {
+    for (int index = 0; index < MaxStageChannels; ++index) {
+      auto* curve = object->getParam(TStageObject::Channel(index));
+      ++budget.owners[curve];
+      writer.number(channelName(index), finite(curve->getDefaultValue()));
+    }
+  });
+  writer.array("curves", [&]() {
+    for (int index = 0; index < MaxStageChannels; ++index) {
+      auto* curve = object->getParam(TStageObject::Channel(index));
+      if (plainCurve(curve)) continue;
+      writer.object(nullptr, [&]() {
+        writer.string("channel", channelName(index));
+        writeCurve(writer, curve, budget);
+      });
+    }
+  });
+}
+
+void writeStage(SceneState& state, SnapshotWriter& writer, TStageObject* object,
+                ReadBudget& budget) {
   stageDependencies(object, budget);
   TPointD center, offset;
   object->getCenterAndOffset(center, offset);
   auto* parent = state.sheet->getStageObjectTree()->getStageObject(
       object->getParent(), false);
-  QJsonArray curves;
-  for (int index = 0; index < TStageObject::T_ChannelCount; ++index) {
-    auto curve =
-        curveJson(object->getParam(TStageObject::Channel(index)), budget);
-    curve["channel"] = channelName(index);
-    curves.append(curve);
-  }
   const auto id      = object->getId();
   const QString kind = id.isCamera()   ? "camera"
                        : id.isPegbar() ? "pegbar"
                                        : "other";
-  return {{"object_id", state.objectId(object)},
-          {"kind", kind},
-          {"name", text(object->getName())},
-          {"parent_id", state.objectId(parent)},
-          {"locked", object->isLocked()},
-          {"camera", cameraProperties(object->getCamera())},
-          {"center", point(center)},
-          {"offset", point(offset)},
-          {"handle", text(object->getHandle())},
-          {"parent_handle", text(object->getParentHandle())},
-          {"curves", curves}};
+  writer.object(nullptr, [&]() {
+    writer.string("object_id", state.objectId(object));
+    writer.string("kind", kind);
+    writer.string("name", text(object->getName()));
+    writer.string("parent_id", state.objectId(parent));
+    writer.boolean("locked", object->isLocked());
+    writer.object("camera", [&]() {
+      if (object->getCamera()) writeCameraSize(writer, object->getCamera());
+    });
+    point(writer, "center", center);
+    point(writer, "offset", offset);
+    writer.string("handle", text(object->getHandle()));
+    writer.string("parent_handle", text(object->getParentHandle()));
+    writeStageCurves(writer, object, budget);
+  });
 }
 
-QJsonArray stagesJson(SceneState& state, ReadBudget& budget) {
+void writeStages(SceneState& state, SnapshotWriter& writer,
+                 ReadBudget& budget) {
   auto* tree = state.sheet->getStageObjectTree();
-  limit(tree->getStageObjectCount() > 128,
-        "Live inspection exceeds 128 stage objects.");
-  QJsonArray result;
+  std::vector<TStageObject*> objects;
   for (int index = 0; index < tree->getStageObjectCount(); ++index) {
-    budget.check();
-    result.append(stageJson(state, tree->getStageObject(index), budget));
+    auto* object = tree->getStageObject(index);
+    if (documentObject(*state.sheet, object->getId()))
+      objects.push_back(object);
   }
-  return result;
+  limit(int(objects.size()) > MaxStageObjects,
+        QString("Live inspection exceeds %1 stage objects.")
+            .arg(MaxStageObjects));
+  writer.array("stage_objects", [&]() {
+    for (auto* object : objects) {
+      budget.check();
+      writeStage(state, writer, object, budget);
+    }
+  });
 }
 
 TFx* parameterFx(TFx* fx) {
@@ -581,9 +714,10 @@ TFx* parameterFx(TFx* fx) {
 
 std::set<TFx*> graphMembers(SceneState& state) {
   auto* graph = state.sheet->getFxDag();
-  limit(graph->getInternalFxs()->getFxCount() > 64 ||
-            graph->getOutputFxCount() > 64,
-        "Live inspection exceeds 64 FX nodes.");
+  limit(graph->getInternalFxs()->getFxCount() > MaxFxNodes,
+        QString("Live inspection exceeds %1 FX nodes.").arg(MaxFxNodes));
+  limit(graph->getOutputFxCount() > MaxOutputFx,
+        QString("Live inspection exceeds %1 output nodes.").arg(MaxOutputFx));
   std::set<TFx*> result;
   graph->getInternalFxs()->getFxs(result);
   result.insert(graph->getXsheetFx());
@@ -593,7 +727,6 @@ std::set<TFx*> graphMembers(SceneState& state) {
     auto* column = state.sheet->getColumn(index);
     if (column && column->getFx()) result.insert(column->getFx());
   }
-  limit(result.size() > 64, "Live inspection exceeds 64 FX nodes.");
   return result;
 }
 
@@ -604,67 +737,81 @@ bool builtin(TFx* fx) {
   return fx && types.count(fx->getFxType());
 }
 
-QJsonObject parameterJson(TParam* param, ReadBudget& budget, int depth);
+void writeParameter(SnapshotWriter& writer, TParam* param, ReadBudget& budget,
+                    int depth);
 
-QJsonObject parameterGroup(TParamSet* group, ReadBudget& budget, int depth) {
-  limit(depth >= 8 || group->getParamCount() > MaxParameters,
+void writeGroup(SnapshotWriter& writer, TParamSet* group, ReadBudget& budget,
+                int depth) {
+  limit(depth >= 8 || group->getParamCount() > MaxFxParameters,
         "Native parameter group exceeds live inspection limits.");
-  QJsonArray children;
-  for (int index = 0; index < group->getParamCount(); ++index) {
-    auto child =
-        parameterJson(group->getParam(index).getPointer(), budget, depth + 1);
-    child["name"] = text(group->getParamName(index));
-    children.append(child);
-  }
-  return {{"type", "group"}, {"children", children}};
+  writer.string("type", "group");
+  writer.array("children", [&]() {
+    for (int index = 0; index < group->getParamCount(); ++index)
+      writer.object(nullptr, [&]() {
+        writer.string("name", text(group->getParamName(index)));
+        writeParameter(writer, group->getParam(index).getPointer(), budget,
+                       depth + 1);
+      });
+  });
 }
 
-QJsonObject parameterJson(TParam* param, ReadBudget& budget, int depth) {
+// The fields of one FX parameter, written into the current object.
+void writeParameter(SnapshotWriter& writer, TParam* param, ReadBudget& budget,
+                    int depth) {
   budget.check();
-  if (auto* curve = dynamic_cast<TDoubleParam*>(param))
-    return curveJson(curve, budget);
-  limit(++budget.parameters > MaxParameters,
-        "Live inspection exceeds 256 parameters.");
+  limit(++budget.parameters > MaxFxParameters,
+        QString("Live inspection exceeds %1 FX parameters.")
+            .arg(MaxFxParameters));
   ++budget.owners[param];
+  if (auto* curve = dynamic_cast<TDoubleParam*>(param))
+    return writeCurve(writer, curve, budget);
   if (auto* group = dynamic_cast<TParamSet*>(param))
-    return parameterGroup(group, budget, depth);
-  if (auto* value = dynamic_cast<TIntParam*>(param))
-    return {{"type", "integer"}, {"value", value->getValue()}};
-  if (auto* value = dynamic_cast<TBoolParam*>(param))
-    return {{"type", "boolean"}, {"value", value->getValue()}};
-  if (auto* value = dynamic_cast<TEnumParam*>(param))
-    return {{"type", "enum"}, {"value", value->getValue()}};
+    return writeGroup(writer, group, budget, depth);
+  if (auto* value = dynamic_cast<TIntParam*>(param)) {
+    writer.string("type", "integer");
+    return writer.integer("value", value->getValue());
+  }
+  if (auto* value = dynamic_cast<TBoolParam*>(param)) {
+    writer.string("type", "boolean");
+    return writer.boolean("value", value->getValue());
+  }
+  if (auto* value = dynamic_cast<TEnumParam*>(param)) {
+    writer.string("type", "enum");
+    return writer.integer("value", value->getValue());
+  }
   budget.unsupported("An FX parameter has an unsupported native type.");
-  return {{"type", "unsupported"}};
+  writer.string("type", "unsupported");
 }
 
-QJsonArray fxParameters(TFx* fx, ReadBudget& budget) {
+void writeFxParameters(SnapshotWriter& writer, TFx* fx, ReadBudget& budget) {
   auto* parameters = fx->getParams();
-  limit(parameters->getParamCount() > MaxParameters,
-        "FX parameter count exceeds 256.");
-  QJsonArray result;
-  for (int index = 0; index < parameters->getParamCount(); ++index) {
-    auto value      = parameterJson(parameters->getParam(index), budget, 0);
-    value["name"]   = text(parameters->getParamName(index));
-    value["hidden"] = parameters->isParamHidden(index);
-    result.append(value);
-  }
-  return result;
+  limit(parameters->getParamCount() > MaxFxParameters,
+        QString("FX parameter count exceeds %1.").arg(MaxFxParameters));
+  writer.array("parameters", [&]() {
+    for (int index = 0; index < parameters->getParamCount(); ++index)
+      writer.object(nullptr, [&]() {
+        writer.string("name", text(parameters->getParamName(index)));
+        writer.boolean("hidden", parameters->isParamHidden(index));
+        writeParameter(writer, parameters->getParam(index), budget, 0);
+      });
+  });
 }
 
-QJsonArray portsJson(SceneState& state, TFx* fx,
-                     const std::set<TFx*>& members) {
+void writePorts(SceneState& state, SnapshotWriter& writer, TFx* fx,
+                const std::set<TFx*>& members) {
   limit(fx->getInputPortCount() > 64, "An FX exceeds 64 native input ports.");
-  QJsonArray result;
-  for (int index = 0; index < fx->getInputPortCount(); ++index) {
-    auto* source = fx->getInputPort(index)->getFx();
-    if (source && !members.count(source))
-      throw Error("unsupported_target",
-                  "An FX port refers outside the root graph.");
-    result.append(QJsonObject{{"name", text(fx->getInputPortName(index))},
-                              {"source_fx_id", state.fxId(source)}});
-  }
-  return result;
+  writer.array("ports", [&]() {
+    for (int index = 0; index < fx->getInputPortCount(); ++index) {
+      auto* source = fx->getInputPort(index)->getFx();
+      if (source && !members.count(source))
+        throw Error("unsupported_target",
+                    "An FX port refers outside the root graph.");
+      writer.object(nullptr, [&]() {
+        writer.string("name", text(fx->getInputPortName(index)));
+        writer.string("source_fx_id", state.fxId(source));
+      });
+    }
+  });
 }
 
 bool structuralFx(TFx* fx, TFx* native, FxDag* graph) {
@@ -672,8 +819,8 @@ bool structuralFx(TFx* fx, TFx* native, FxDag* graph) {
   return dynamic_cast<TColumnFx*>(fx) && fx == native;
 }
 
-QJsonObject fxJson(SceneState& state, TFx* fx, ReadBudget& budget,
-                   const std::set<TFx*>& members) {
+void writeFx(SceneState& state, SnapshotWriter& writer, TFx* fx,
+             ReadBudget& budget, const std::set<TFx*>& members) {
   auto* native = parameterFx(fx);
   if (!native)
     throw Error("unsupported_target", "An FX wrapper has no native effect.");
@@ -686,81 +833,123 @@ QJsonObject fxJson(SceneState& state, TFx* fx, ReadBudget& budget,
   if (fx->getAttributes()->hasGlobalControl())
     budget.unsupported(
         "The root graph contains an unsupported global FX control.");
-  QJsonObject result{
-      {"fx_id", state.fxId(fx)},
-      {"native_identity", state.nativeFxId(native)},
-      {"type", text(native->getFxType())},
-      {"name", text(native->getName())},
-      {"supported", supported},
-      {"enabled", fx->getAttributes()->isEnabled()},
-      {"version", fx->getAttributes()->getFxVersion()},
-      {"global_control", fx->getAttributes()->hasGlobalControl()},
-      {"ports", portsJson(state, fx, members)},
-      {"terminal", graph->getTerminalFxs()->containsFx(fx)},
-      {"current_output", graph->getCurrentOutputFx() == fx}};
-  if (supported) result["parameters"] = fxParameters(native, budget);
-  return result;
+  writer.object(nullptr, [&]() {
+    writer.string("fx_id", state.fxId(fx));
+    writer.string("native_identity", state.nativeFxId(native));
+    writer.string("type", text(native->getFxType()));
+    writer.string("name", text(native->getName()));
+    writer.boolean("supported", supported);
+    writer.boolean("enabled", fx->getAttributes()->isEnabled());
+    writer.integer("version", fx->getAttributes()->getFxVersion());
+    writer.boolean("global_control", fx->getAttributes()->hasGlobalControl());
+    writePorts(state, writer, fx, members);
+    writer.boolean("terminal", graph->getTerminalFxs()->containsFx(fx));
+    writer.boolean("current_output", graph->getCurrentOutputFx() == fx);
+    if (supported) writeFxParameters(writer, native, budget);
+  });
 }
 
-QJsonArray effectsJson(SceneState& state, ReadBudget& budget) {
-  QJsonArray result;
+void writeEffects(SceneState& state, SnapshotWriter& writer,
+                  ReadBudget& budget) {
   const auto members = graphMembers(state);
-  for (auto* fx : members) {
-    budget.check();
-    result.append(fxJson(state, fx, budget, members));
-  }
-  return result;
+  writer.array("fx", [&]() {
+    for (auto* fx : members) {
+      budget.check();
+      writeFx(state, writer, fx, budget, members);
+    }
+  });
 }
 
 struct Snapshot final {
+  // What live.inspect shows (View mode only).
   QJsonObject value;
-  QJsonObject qualification;
   QJsonArray reasons;
   std::map<TParam*, int> owners;
+  // A digest per section (`documentParts`), the content digest over all of
+  // them, and the metadata digest that adds the history generation.
+  QJsonObject parts;
   QString metadataDigest;
   QString contentDigest;
 };
 
-Snapshot snapshot(SceneState& state) {
-  ReadBudget budget;
-  Snapshot result;
-  result.value         = {{"scene", sceneJson(state)},
-                          {"levels", levelsJson(state, budget)},
-                          {"columns", columnsJson(state, budget)},
-                          {"stage_objects", stagesJson(state, budget)},
-                          {"fx", effectsJson(state, budget)}};
-  result.reasons       = budget.reasons;
-  result.owners        = std::move(budget.owners);
-  result.qualification = result.value;
-  auto scene           = result.qualification.value("scene").toObject();
-  scene.remove("dirty");
-  result.qualification["scene"]       = scene;
-  result.qualification["instance_id"] = state.instance;
-  result.qualification["scene_epoch"] = QString::number(state.epoch);
-  result.qualification["history_generation"] =
+QString parameterIdentities(SceneState& state, const Snapshot& data) {
+  std::vector<std::pair<quint64, int>> identities;
+  identities.reserve(data.owners.size());
+  for (const auto& entry : data.owners)
+    if (entry.second > 0)
+      identities.emplace_back(state.parameterSerial(entry.first), entry.second);
+  std::sort(identities.begin(), identities.end());
+  QByteArray bytes;
+  for (const auto& identity : identities) {
+    bytes.append(reinterpret_cast<const char*>(&identity.first),
+                 sizeof identity.first);
+    bytes.append(reinterpret_cast<const char*>(&identity.second),
+                 sizeof identity.second);
+  }
+  return sha256Hex(bytes);
+}
+
+// Each section's digest, then the content digest over the sections and the
+// qualification (instance, epoch, membership, reasons, parameter
+// identities), then the metadata digest over content and history generation.
+void digestSnapshot(SceneState& state, Snapshot& result,
+                    const std::vector<std::pair<const char*, int>>& sections,
+                    const QByteArray& bytes) {
+  int start = 0;
+  for (const auto& section : sections) {
+    result.parts.insert(
+        QLatin1String(section.first),
+        sha256Hex(QByteArray::fromRawData(bytes.constData() + start,
+                                          section.second - start)));
+    start = section.second;
+  }
+  result.parts.insert("instance_id", sha256Hex(state.instance.toUtf8()));
+  result.parts.insert("scene_epoch",
+                      sha256Hex(QByteArray::number(qulonglong(state.epoch))));
+  result.parts.insert("membership", sha256Hex(state.membership.toLatin1()));
+  result.parts.insert(
+      "unsupported",
+      sha256Hex(QJsonDocument(result.reasons).toJson(QJsonDocument::Compact)));
+  result.parts.insert("parameter_identities",
+                      parameterIdentities(state, result));
+  result.contentDigest =
+      jsonDigest({{"profile", "qualified_target_dependencies_v1"},
+                  {"parts", result.parts}});
+  const QString history =
       QString::number(qulonglong(TUndoManager::manager()->changeGeneration()));
-  result.qualification["membership"]  = state.membership;
-  result.qualification["unsupported"] = result.reasons;
-  QJsonArray parameterIdentities;
-  for (const auto& entry : result.owners)
-    parameterIdentities.append(
-        QJsonArray{state.parameterId(entry.first), entry.second});
-  result.qualification["parameter_identities"] = parameterIdentities;
-  result.metadataDigest                        = digest(result.qualification);
-  QJsonObject content                          = result.qualification;
-  content.remove("history_generation");
-  result.contentDigest = digest(content);
-  limit(QJsonDocument(result.value).toJson(QJsonDocument::Compact).size() >
-            900 * 1024,
-        "Live metadata exceeds its bounded response size.");
+  result.parts.insert("history_generation", sha256Hex(history.toLatin1()));
+  result.metadataDigest = jsonDigest(
+      {{"content", result.contentDigest}, {"history_generation", history}});
+}
+
+Snapshot snapshot(SceneState& state, SnapshotWriter::Mode mode) {
+  if (int(state.parameters.size()) > MaxParameterIdentities)
+    state.parameters.clear();
+  ReadBudget budget;
+  SnapshotWriter writer(mode);
+  std::vector<std::pair<const char*, int>> sections;
+  const auto section = [&](const char* name, auto&& write) {
+    write();
+    sections.emplace_back(name, writer.bytes().size());
+  };
+  section("scene", [&]() { writeScene(state, writer); });
+  section("levels", [&]() { writeLevels(state, writer, budget); });
+  section("columns", [&]() { writeColumns(state, writer, budget); });
+  section("stage_objects", [&]() { writeStages(state, writer, budget); });
+  section("fx", [&]() { writeEffects(state, writer, budget); });
+  Snapshot result;
+  result.reasons = budget.reasons;
+  result.owners  = std::move(budget.owners);
+  digestSnapshot(state, result, sections, writer.bytes());
+  result.value = writer.take();
   budget.check();
   return result;
 }
 
 QString fingerprint(const Snapshot& data, const QJsonObject& target) {
-  return digest({{"profile", "qualified_target_dependencies_v1"},
-                 {"metadata_digest", data.metadataDigest},
-                 {"target", target}});
+  return jsonDigest({{"profile", "qualified_target_dependencies_v1"},
+                     {"metadata_digest", data.metadataDigest},
+                     {"target", target}});
 }
 
 // Records what the fingerprint covered so a later refusal can say why it is
@@ -1055,7 +1244,7 @@ void verifyCommitOwner(SceneState& state) {
   if (bindingChanged(state, TApp::instance()->getCurrentScene()))
     throw Error("native_error",
                 "The scene binding changed during the native scalar edit.");
-  if (memberships(state) != state.membership)
+  if (memberSignature(state) != state.membership)
     throw Error("native_error",
                 "Native ownership changed during the scalar edit.");
 }
@@ -1080,8 +1269,7 @@ QJsonObject commitScalar(SceneState& state, const Snapshot& before,
     return result;
   }
   const bool fx = target.contains("fx_id");
-  ReadBudget checkBudget;
-  auto expected = curveJson(curve, checkBudget);
+  auto expected = curveView(curve);
   if (index < 0)
     expected["default"] = value;
   else {
@@ -1103,8 +1291,7 @@ QJsonObject commitScalar(SceneState& state, const Snapshot& before,
       throw Error(
           "native_error",
           "Native ownership or history changed during the scalar edit.");
-    ReadBudget afterBudget;
-    if (curveJson(curve, afterBudget) != expected)
+    if (curveView(curve) != expected)
       throw Error("native_error",
                   "Native scalar edit changed unexpected curve metadata.");
     return std::unique_ptr<LiveUndo>(std::move(undo));
@@ -1112,7 +1299,7 @@ QJsonObject commitScalar(SceneState& state, const Snapshot& before,
   verifyCommitOwner(state);
   notifyNative(state.scene, fx);
   verifyCommitOwner(state);
-  const auto after = snapshot(state);
+  const auto after = snapshot(state, SnapshotWriter::Mode::Digest);
   observe(state, after);
   result["after_fingerprint"]  = issue(state, after, target, curve);
   result["observation_serial"] = QString::number(state.serial);
@@ -1158,7 +1345,7 @@ QJsonObject refreshScene(SceneState& state) {
 QJsonObject inspectScene(SceneState& state, const QJsonObject& params) {
   ReadBudget totalBudget;
   requireEpoch(state, params);
-  const auto data = snapshot(state);
+  const auto data = snapshot(state, SnapshotWriter::Mode::View);
   observe(state, data);
   QJsonObject result           = data.value;
   result["instance_id"]        = state.instance;
@@ -1199,7 +1386,7 @@ QJsonObject editStage(SceneState& state, const QJsonObject& params) {
   auto* curve        = object->getParam(valueChannel.native);
   const double value = newValue(params, curve, 1000000);
   const int index    = existingKey(curve, params);
-  const auto before  = snapshot(state);
+  const auto before  = snapshot(state, SnapshotWriter::Mode::Digest);
   if (!uniqueOwner(before, curve))
     throw Error("unsupported_target",
                 "The target curve has shared native owners.");
@@ -1229,7 +1416,7 @@ QJsonObject editFx(SceneState& state, const QJsonObject& params) {
   const double value = newValue(params, curve, 10000);
   if (value < 0)
     throw Error("invalid_params", "Blur value cannot be negative.");
-  const auto before = snapshot(state);
+  const auto before = snapshot(state, SnapshotWriter::Mode::Digest);
   if (!uniqueOwner(before, curve))
     throw Error("unsupported_target",
                 "The target curve has shared native owners.");
@@ -1273,13 +1460,13 @@ QList<LiveRoot> labelRoots(const QStringList& roots) {
 }
 
 QString documentFingerprint(SceneState& state) {
-  const auto data = snapshot(state);
+  const auto data = snapshot(state, SnapshotWriter::Mode::Digest);
   observe(state, data);
   return issue(state, data, documentTarget(), nullptr);
 }
 
 void requireDocumentFresh(SceneState& state, const QJsonObject& params) {
-  const auto data = snapshot(state);
+  const auto data = snapshot(state, SnapshotWriter::Mode::Digest);
   if (!data.reasons.isEmpty())
     throw Error("unsupported_target",
                 "Live writes require the admitted root metadata profile.",
@@ -1342,7 +1529,7 @@ TFx* resolveFx(SceneState& state, const QString& id) {
 }
 
 QString documentDigest(SceneState& state) {
-  return snapshot(state).metadataDigest;
+  return snapshot(state, SnapshotWriter::Mode::Digest).metadataDigest;
 }
 
 QStringList documentDifferences(SceneState& state, const QJsonObject& before) {
@@ -1354,11 +1541,7 @@ QStringList documentDifferences(SceneState& state, const QJsonObject& before) {
 }
 
 QJsonObject documentParts(SceneState& state) {
-  const QJsonObject qualification = snapshot(state).qualification;
-  QJsonObject parts;
-  for (auto it = qualification.begin(); it != qualification.end(); ++it)
-    parts.insert(it.key(), digest({{"part", it.value()}}));
-  return parts;
+  return snapshot(state, SnapshotWriter::Mode::Digest).parts;
 }
 bool mutationStarted(const SceneState& state) { return state.started; }
 

@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QString>
+#include <QStringList>
 #include <stdexcept>
 #include <string>
 
@@ -15,7 +16,10 @@
 #include "toonz/tonionskinmaskhandle.h"
 #include "tapp.h"
 #include "tundo.h"
+#include "toonz/fxdag.h"
 #include "toonz/levelset.h"
+#include "toonz/tcolumnfxset.h"
+#include "toonz/tstageobjecttree.h"
 #include "toonz/tframehandle.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tscenehandle.h"
@@ -114,15 +118,13 @@ TXshLevel* fixtureLevel() {
   return levels->getLevel(0);
 }
 
-// Two exposed columns, so cells and columns can be selected.
+// Two exposed columns, so cells and columns can be selected. Their stage
+// objects are left for the editor to create lazily, as a scene can have them
+// (P-LC-7: setting the frame or selection must still not move the document).
 void addColumns() {
   TXshLevel* level = fixtureLevel();
-  // As the editor's own column commands do, each column gets its stage
-  // object now; the xsheet would otherwise create it later on its own.
-  for (int column = 0; column < 2; ++column) {
+  for (int column = 0; column < 2; ++column)
     sheet()->setCell(0, column, TXshCell(level, TFrameId(1)));
-    sheet()->getStageObject(TStageObjectId::ColumnId(column));
-  }
 }
 
 QString columnId(Session& session, int index) {
@@ -256,6 +258,28 @@ bool panelVisible(const QString& type) {
   return false;
 }
 
+// The native members, to name what a room switch created or removed.
+QString members() {
+  auto* tree = sheet()->getStageObjectTree();
+  QStringList objects;
+  for (int index = 0; index < tree->getStageObjectCount(); ++index)
+    objects.append(QString::fromStdString(
+        tree->getStageObject(index)->getId().toString()));
+  auto* graph = sheet()->getFxDag();
+  return QString(
+             "objects [%1] columns %2 fx %3 terminal %4 outputs %5 levels %6")
+      .arg(objects.join(' '))
+      .arg(sheet()->getColumnCount())
+      .arg(graph->getInternalFxs()->getFxCount())
+      .arg(graph->getTerminalFxs()->getFxCount())
+      .arg(graph->getOutputFxCount())
+      .arg(TApp::instance()
+               ->getCurrentScene()
+               ->getScene()
+               ->getLevelSet()
+               ->getLevelCount());
+}
+
 QString token(Session& session) {
   return session.get().value("session_token").toString();
 }
@@ -267,6 +291,7 @@ void presentationAndRoomsKeepDocument() {
   Session session;
   const Document before   = session.document();
   const QJsonObject parts = Live::documentParts(session.state());
+  const QString nativeBefore = members();
   auto* onion             = TApp::instance()->getCurrentOnionSkin();
   for (const bool enabled : {true, false}) {
     session.set(token(session),
@@ -308,10 +333,11 @@ void presentationAndRoomsKeepDocument() {
   if (!(after == before))
     throw std::runtime_error(
         QString("A room switch or presentation change touched the document: "
-                "history %1, dirty %2, sections %3")
+                "history %1, dirty %2, sections %3; before: %4; after: %5")
             .arg(after.change != before.change ? "moved" : "kept",
                  after.dirty != before.dirty ? "changed" : "kept",
-                 Live::documentDifferences(session.state(), parts).join(","))
+                 Live::documentDifferences(session.state(), parts).join(","),
+                 nativeBefore, members())
             .toStdString());
 }
 
