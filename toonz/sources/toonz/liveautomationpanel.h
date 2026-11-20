@@ -26,9 +26,18 @@ public:
   void disconnectService();
   void refresh();
 
-  // The two setup lines the copy buttons put on the clipboard, in one place:
-  // Claude Code first, Codex second. Both start the same server command.
-  static QStringList setupLines();
+  // What adds a server to each client, by the quick start's rules
+  // (contracts/quickstart D-QS-8, tools/mcp/src/doctor.ts setupLines): the
+  // Claude Code line, the Codex line and the equivalent Codex config block.
+  struct SetupLines {
+    QString claude;
+    QString codex;
+    QString codexToml;
+  };
+  static SetupLines setupLines(const QString& name, const QString& node,
+                               const QStringList& args, bool windows);
+  // This application's live server, as the copy buttons give it.
+  static SetupLines liveSetupLines();
 
 private:
   void build();
@@ -54,7 +63,7 @@ private:
   QTreeWidget* m_clients      = nullptr;
   QTreeWidget* m_steps        = nullptr;
   QListWidget* m_catalog      = nullptr;
-  QLineEdit* m_lines[2]       = {nullptr, nullptr};
+  QLineEdit* m_lines[3]       = {nullptr, nullptr, nullptr};
   QTimer m_timer;
   QString m_catalogMode;
   QString m_shownClients;
