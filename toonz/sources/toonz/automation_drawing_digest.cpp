@@ -4,6 +4,7 @@
 
 #include "texception.h"
 #include "tlevel_io.h"
+#include "tmetaimage.h"
 #include "tpalette.h"
 #include "tregion.h"
 #include "trasterimage.h"
@@ -38,6 +39,46 @@ QString sha256(const QByteArray& bytes) {
 
 QString recordDigest(const QJsonObject& record) {
   return sha256(QJsonDocument(record).toJson(QJsonDocument::Compact));
+}
+
+// A TVariant as JSON with its map keys sorted (QJsonObject sorts them), so the
+// interning order of TStringId, which orders TVariantMap and the bytes of a
+// .tzm file, drops out. Scalars are tagged strings, so a string "1" and the
+// number 1 stay apart.
+QJsonValue canonicalVariant(const TVariant& value) {
+  switch (value.getType()) {
+  case TVariant::Bool:
+    return value.getBool();
+  case TVariant::Double:
+    return "n:" + decimal(value.getDouble());
+  case TVariant::String:
+    return "s:" + QString::fromStdString(value.getString());
+  case TVariant::List: {
+    QJsonArray items;
+    for (const TVariant& item : value.getList())
+      items.append(canonicalVariant(item));
+    return items;
+  }
+  case TVariant::Map: {
+    QJsonObject fields;
+    for (const auto& field : value.getMap())
+      fields.insert(QString::fromStdString(field.first.str()),
+                    canonicalVariant(field.second));
+    return fields;
+  }
+  case TVariant::None:
+  default:
+    return QJsonValue::Null;
+  }
+}
+
+QJsonObject metaRecord(const TMetaImage& image) {
+  QJsonArray objects;
+  TMetaImage::Reader reader(image);
+  for (TMetaObjectListCW::iterator object = reader->begin();
+       object != reader->end(); ++object)
+    if (*object) objects.append(metaObjectRecord(**object));
+  return {{"format", "meta"}, {"objects", objects}};
 }
 
 // The first stroke index of every group enclosing each stroke, outermost
@@ -209,14 +250,16 @@ constexpr int kMaxRoundTrips = 4;
 // The level file name the package save uses for the drawing's format.
 QString levelFile(const TImageP& image) {
   if (TVectorImageP(image)) return "drawing.pli";
+  if (dynamic_cast<const TMetaImage*>(image.getPointer())) return "drawing.tzm";
   throw Error("unsupported_type",
-              "Only vector drawings are made canonical by a native round "
-              "trip");
+              "Only vector and META drawings are made canonical by a native "
+              "round trip");
 }
 
+// A META drawing has no palette: palette is then null and nothing is set.
 TImageP withPalette(const TImageP& image, TPalette* palette) {
   TImageP copy(image->cloneImage());
-  copy->setPalette(palette);
+  if (palette) copy->setPalette(palette);
   return copy;
 }
 
@@ -227,7 +270,7 @@ QByteArray encode(const TImageP& image, TPalette* palette,
   {
     TLevelWriterP writer(TFilePath(path.toStdWString()));
     if (!writer) refuseRoundTrip("The native level writer is unavailable.");
-    writer->setPalette(palette);
+    if (palette) writer->setPalette(palette);
     const TImageWriterP frameWriter = writer->getFrameWriter(frame);
     if (!frameWriter)
       refuseRoundTrip("The native frame writer is unavailable.");
@@ -258,7 +301,7 @@ TImageP decode(const QString& path, const TFrameId& frame, TPalette* palette) {
   const TImageReaderP frameReader = reader->getFrameReader(frame);
   const TImageP image = frameReader ? frameReader->load() : TImageP();
   if (!image) refuseRoundTrip("The native level reader decoded no drawing.");
-  image->setPalette(palette);
+  if (palette) image->setPalette(palette);
   return image;
 }
 
@@ -269,7 +312,8 @@ CanonicalDrawing canonicalDrawing(const Context& context,
                                   const TFrameId& frame) {
   if (!candidate) refuseRoundTrip("A drawing is required.");
   const QString name = levelFile(candidate);
-  if (!palette) refuseRoundTrip("A vector drawing needs its level palette.");
+  if (!palette && TVectorImageP(candidate))
+    refuseRoundTrip("A vector drawing needs its level palette.");
   PrivateDirectory scratch(context.scratchDirectory() + "/canonical-XXXXXX");
   if (!scratch.isValid())
     refuseRoundTrip("Cannot create a private round-trip folder.");
@@ -317,9 +361,16 @@ QString drawingContentDigest(const TImageP& image) {
       return recordDigest(rasterRecord("rgba8", raster, fullcolor->getSavebox(),
                                        rgbaPixels(raster)));
   }
+  if (const auto* meta = dynamic_cast<const TMetaImage*>(image.getPointer()))
+    return recordDigest(metaRecord(*meta));
   throw Error("unsupported_type",
-              "Only vector, RGBA8 and Toonz raster drawings have a content "
-              "digest");
+              "Only vector, RGBA8, Toonz raster and META drawings have a "
+              "content digest");
+}
+
+QJsonObject metaObjectRecord(const TMetaObject& object) {
+  return {{"type", QString::fromStdString(object.getTypeName())},
+          {"data", canonicalVariant(object.data())}};
 }
 
 void limitColoursToAlpha(const TRaster32P& raster) {

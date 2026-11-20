@@ -3087,5 +3087,35 @@
     ]
    }
   ]
+ },
+ {
+  "id": "meta-digest-untagged-numbers",
+  "file": "toonz/sources/toonz/automation_drawing_digest.cpp",
+  "find": "    return \"n:\" + decimal(value.getDouble());",
+  "replace": "    return decimal(value.getDouble());",
+  "why": "META digest scalars are tagged, so a string and a number never share a record.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "meta-digest-no-round-trip",
+  "file": "toonz/sources/toonz/automation_drawing_digest.cpp",
+  "find": "  if (dynamic_cast<const TMetaImage*>(image.getPointer())) return \"drawing.tzm\";",
+  "replace": "",
+  "why": "A META drawing is made canonical by the native tzm round trip, which keeps 12 digits.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

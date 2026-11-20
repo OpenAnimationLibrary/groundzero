@@ -1,5 +1,6 @@
 #include "automation.h"
 #include "automation_dispatch.h"
+#include "automation_drawing_digest.h"
 #include "automation_meta.h"
 
 #include "tlevel_io.h"
@@ -8,12 +9,14 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
 
 #include <csignal>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #ifndef _WIN32
 #include <sys/resource.h>
@@ -172,12 +175,85 @@ void tzmWriterReportsWriteFailure(Context& context) {
   QDir(folder).removeRecursively();
 }
 
+TImageP metaImage(const std::vector<TMetaObjectP>& objects) {
+  TMetaImage* image = new TMetaImage();
+  TMetaImage::Writer writer(*image);
+  for (const TMetaObjectP& object : objects) writer->push_back(object);
+  return TImageP(image);
+}
+
+const TMetaObject& firstObject(const TImageP& image) {
+  const auto* meta = dynamic_cast<const TMetaImage*>(image.getPointer());
+  require(meta, "Not a META drawing");
+  TMetaImage::Reader reader(*meta);
+  require(reader->size() == 1 && reader->front(), "Not one META object");
+  return *reader->front();
+}
+
+// The META form of the drawing digest (C0, AM-3): sorted keys whatever the
+// interning order that orders the file, tagged scalars, list order.
+void metaDigestIsCanonical() {
+  // Interned in reverse alphabetical order: the TVariantMap and the .tzm
+  // file put zzMetaDigestKey first.
+  TMetaObjectP object(new TMetaObject("metaDigestTestType"));
+  object->data()["zzMetaDigestKey"].setDouble(0.5);
+  object->data()["aaMetaDigestKey"].setString("x");
+  require(object->data().toString().find("zzMetaDigestKey") <
+              object->data().toString().find("aaMetaDigestKey"),
+          "The test keys were not interned out of alphabetical order");
+  const QJsonObject record = metaObjectRecord(*object);
+  const QJsonObject expected{
+      {"type", "metaDigestTestType"},
+      {"data",
+       QJsonObject{{"aaMetaDigestKey", "s:x"}, {"zzMetaDigestKey", "n:0.5"}}}};
+  require(record == expected, "The META object record is not canonical");
+  require(QJsonDocument(record).toJson(QJsonDocument::Compact) ==
+              R"({"data":{"aaMetaDigestKey":"s:x","zzMetaDigestKey":"n:0.5"},)"
+              R"("type":"metaDigestTestType"})",
+          "The META object record is not key-sorted");
+  TMetaObjectP text(new TMetaObject("metaDigestTestType"));
+  text->data()["value"].setString("1");
+  TMetaObjectP number(new TMetaObject("metaDigestTestType"));
+  number->data()["value"].setDouble(1);
+  require(drawingContentDigest(metaImage({text})) !=
+              drawingContentDigest(metaImage({number})),
+          "A string and a number share a META digest");
+  require(drawingContentDigest(metaImage({text, number})) !=
+              drawingContentDigest(metaImage({number, text})),
+          "The META digest ignores object order");
+  require(drawingContentDigest(metaImage({})) !=
+              drawingContentDigest(metaImage({text})),
+          "An empty META drawing shares a digest");
+}
+
+// A META drawing is canonical after one native trip: a number written with
+// 17 digits comes back with the 12 the tzm writer keeps, and stays so.
+void metaRoundTripIsAFixedPoint(Context& context) {
+  TMetaObjectP object(new TMetaObject("metaDigestTestType"));
+  object->data()["value"].setDouble(0.12345678901234567);
+  const CanonicalDrawing first =
+      canonicalDrawing(context, metaImage({object}), nullptr, TFrameId(1));
+  require(first.roundTrips == 1, "A META drawing needed more than one trip");
+  const double kept = firstObject(first.image).data()["value"].getDouble();
+  require(kept == 0.123456789012, "The tzm file did not keep 12 digits");
+  const CanonicalDrawing again =
+      canonicalDrawing(context, first.image, nullptr, TFrameId(1));
+  require(again.roundTrips == 1 && drawingContentDigest(again.image) ==
+                                       drawingContentDigest(first.image),
+          "A canonical META drawing changed on another trip");
+  require(drawingContentDigest(first.image) !=
+              drawingContentDigest(metaImage({object})),
+          "The 17-digit number survived the tzm file");
+}
+
 }  // namespace
 
 void runAutomationMetaTests(Context& context) {
   Dispatcher dispatcher(context);
   typesRegisterInTheWorker(dispatcher);
   tzmWriterReportsWriteFailure(context);
+  metaDigestIsCanonical();
+  metaRoundTripIsAFixedPoint(context);
 }
 
 }  // namespace GroundzeroAutomation
