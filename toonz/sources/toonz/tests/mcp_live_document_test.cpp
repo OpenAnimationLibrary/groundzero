@@ -475,6 +475,74 @@ void askPersonQuestion(const QString& root, const QString& clean) {
           "Discard did not open the scene without saving");
 }
 
+// A second project under the root with one empty scene in its scenes folder.
+struct OtherProject final {
+  TFilePath projectPath;
+  QString name, scene;
+};
+
+OtherProject otherProject(const QString& root) {
+  auto* manager        = TProjectManager::instance();
+  const QString folder = root + "/other-project";
+  require(QDir().mkpath(folder), "Cannot create the second project folder");
+  auto project = manager->createStandardProject();
+  const TFilePath folderPath(folder.toStdWString());
+  const TFilePath projectPath = manager->projectFolderToProjectPath(folderPath);
+  require(project->save(projectPath), "The second project was not saved");
+  const QString file = folder + "/scenes/other.tnz";
+  ToonzScene other;
+  manager->initializeScene(&other);
+  other.setProject(project);
+  other.save(TFilePath(file.toStdWString()));
+  auto found = manager->loadSceneProject(TFilePath(file.toStdWString()));
+  require(QFileInfo(file).isFile() && found && !found->isCurrent(),
+          "The second project's scene does not belong to another project");
+  return {projectPath, QString::fromStdWString(found->getName().getWideName()),
+          file};
+}
+
+// D3, D-LC-17, PRD-02 #3, F4, SCN-01 #4: a scene of a project that is not the
+// current one is refused under project_policy refuse with nothing changed;
+// under switch the editor's project changes and the scene opens in it.
+void projectSwitchPolicies(const QString& root, const QString& clean) {
+  auto* manager            = TProjectManager::instance();
+  const TFilePath original = manager->getCurrentProjectPath();
+  const OtherProject other = otherProject(root);
+  Session session({root});
+  QJsonObject fields = pathOpen(root, other.scene, "cancel_if_dirty");
+  fields["path"]     = "other-project/scenes/other.tnz";
+  PromptWatch watch;
+  const Session::Before before = session.now();
+  const QJsonObject implied    = session.open(fields);
+  fields["project_policy"]     = "refuse";
+  const QJsonObject refused    = session.open(fields);
+  for (const QJsonObject& out : {implied, refused})
+    require(out.value("outcome") == "cancelled" &&
+                out.value("reason") == "other_project" &&
+                out.value("history_reset") == false,
+            "A scene of another project was not cancelled as other_project");
+  require(
+      session.now() == before && manager->getCurrentProjectPath() == original,
+      "A refused project switch changed the scene or the project");
+  fields["project_policy"]   = "switch";
+  const QJsonObject switched = session.open(fields);
+  const bool current = manager->getCurrentProjectPath() == other.projectPath;
+  manager->setCurrentProjectPath(original);
+  const QJsonObject document = switched.value("document").toObject();
+  require(switched.value("outcome") == "opened" && current &&
+              switched.value("scene_epoch") != before.epoch,
+          "project_policy switch did not open the scene in its project");
+  require(!other.name.isEmpty() && document.value("project") == other.name &&
+              document.value("path") == "other-project/scenes/other.tnz",
+          "The opened document does not name the project it belongs to");
+  const QJsonObject back =
+      session.open(pathOpen(root, clean, "cancel_if_dirty"));
+  require(back.value("outcome") == "opened" &&
+              manager->getCurrentProjectPath() == original &&
+              watch.prompts() == 0,
+          "The original project's scene did not open again without a prompt");
+}
+
 }  // namespace
 
 void runNativeLiveDocumentTests(const QString& folder) {
@@ -516,4 +584,6 @@ void runNativeLiveDocumentTests(const QString& folder) {
   named("saveAsLinkedCopy", [&] { saveAsLinkedCopy(canonical); });
   named("documentSectionAndHashes",
         [&] { documentSectionAndHashes(canonical); });
+  named("projectSwitchPolicies",
+        [&] { projectSwitchPolicies(canonical, clean); });
 }

@@ -2787,5 +2787,21 @@
    }
   ],
   "native": true
+ },
+ {
+  "id": "live-open-refuses-other-project",
+  "file": "toonz/sources/toonz/iocommand.cpp",
+  "find": "    if (projectChoice == TransitionChoices::Refuse) {",
+  "replace": "    if (false) {",
+  "why": "A live open under project_policy refuse must cancel a scene of another project as other_project and leave the editor's scene and project alone (D3, D-LC-17).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "projectSwitchPolicies"
+    ]
+   }
+  ],
+  "native": true
  }
 ]
