@@ -14,6 +14,7 @@
 #include <vector>
 
 class FxDag;
+class TDoubleParam;
 class TFx;
 class TFxPort;
 class TParam;
@@ -21,6 +22,8 @@ class TXsheet;
 class TXshColumn;
 
 namespace GroundzeroAutomation {
+
+struct AutomationFxChannel;
 
 // UNSUPPORTED_FX when the effect (a generator's own effect for a column
 // wrapper) is outside the admitted profile.
@@ -79,6 +82,26 @@ void automationRequireTerminalEditable(TFx* fx);
 // fx.delete's refusals: LAST_OUTPUT, the profile, locked columns, and
 // has_dependents for a generator column with stage children.
 void automationRequireFxDeletable(TXsheet* sheet, TFx* fx);
+
+// The animation write checks of one effect channel (W3 K1) without a
+// document, for the live key tools (W4 live sheet S7b); refusals name effects
+// with `name`. automationRequireFxChannelWritable and
+// automationValidateFxChannelEdit (automation_fx.h) are these with the
+// document's handles.
+using AutomationFxChannelNames = std::function<QString(TFx*)>;
+// UNSUPPORTED_FX, UNKNOWN_PARAMETER or UNSUPPORTED_PARAMETER for the
+// parameter, UNSUPPORTED_PARAMETER for a color's detached alpha, locked when
+// a column of any linked member in sheet is locked, and locked (reason
+// curve_locked) for a locked curve.
+void automationRequireEffectChannelWritable(
+    TXsheet* sheet, const AutomationFxChannel& channel,
+    const AutomationFxChannelNames& name);
+// Runs edit on the channel's curve in a detached clone of the effect and
+// validates the clone's profile (OUT_OF_RANGE, PARAMETER_CONSTRAINT,
+// UNSUPPORTED_PARAMETER with fx_id) before anything changes.
+void automationValidateEffectChannelEdit(
+    const AutomationFxChannel& channel, const AutomationFxChannelNames& name,
+    const std::function<void(TDoubleParam&)>& edit);
 
 // The handles a description names effects and columns by.
 struct AutomationFxNames final {
