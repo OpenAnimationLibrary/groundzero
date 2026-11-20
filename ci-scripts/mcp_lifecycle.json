@@ -846,6 +846,51 @@
    }
   },
   {
+   "id": "brush_resource",
+   "name": "Brush resource",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "brush.resource.list",
+      "brush.resource.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "brush.resource.import",
+      "brush.tip.import_abr"
+     ]
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "a library resource is replaced by importing it under another name"
+    },
+    "duplicate": {
+     "tools": [
+      "brush.resource.import"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "resources have no order"
+    },
+    "remove": {
+     "disposition": "restricted",
+     "reason": "resources are files of the library; no tool deletes them"
+    },
+    "persist": {
+     "tools": [
+      "brush.resource.import"
+     ],
+     "evidence": "mcp_brush_preset_cases.py"
+    },
+    "recover": {
+     "disposition": "unsupported",
+     "reason": "an import never replaces, so nothing is recovered"
+    }
+   }
+  },
+  {
    "id": "palette_style",
    "name": "Palette style",
    "cells": {
@@ -859,7 +904,8 @@
     "create": {
      "tools": [
       "palette.create_style",
-      "palette.clone_style"
+      "palette.clone_style",
+      "brush.preset.apply"
      ]
     },
     "modify": {

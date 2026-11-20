@@ -9,6 +9,7 @@ Nothing in the root changes.
 from __future__ import annotations
 
 import hashlib
+import struct
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -308,3 +309,137 @@ def brush_preset_writes_pin_revisions_and_keep_recovery(case: NativeAcceptance) 
     case.assertTrue((root / "brush_toonzraster.txt").is_file())
     reader = shared_worker(case, {"brush_presets": root})
     _refused(case, reader, "brush.preset.create", {**raster, "name": "Blocked"}, "root_unavailable")
+
+
+@acceptance_case
+def brush_preset_apply_returns_the_stroke_settings(case: NativeAcceptance) -> None:
+    """Apply a preset to a vector level and paint with the settings it returns.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    root = preset_root(case, ("brush_vector.txt",))
+    worker = shared_worker(case, {"brush_presets": root})
+    created = call(
+        case,
+        worker,
+        "scene.create",
+        {
+            "operation_id": "apply-scene",
+            "name": "Apply",
+            "width_px": 32,
+            "height_px": 32,
+            "width_in": 32 / 120,
+            "height_in": 32 / 120,
+            "frame_rate": 24,
+        },
+    )
+    document, revision = created["document_id"], created["revision"]
+    level = call(
+        case,
+        worker,
+        "level.create",
+        {
+            "document_id": document,
+            "expected_revision": revision,
+            "operation_id": "apply-level",
+            "name": "Ink",
+            "format": "vector",
+        },
+    )
+    listed = call(case, worker, "brush.preset.list", {"root": "brush_presets", "engine": "vector"})
+    preset = listed["presets"][0]
+    params = {
+        "document_id": document,
+        "expected_revision": level["revision"],
+        "level_id": level["level_id"],
+        "root": "brush_presets",
+        "engine": "vector",
+        "name": preset["name"],
+        "record_digest": preset["record_digest"],
+    }
+    matched = call(
+        case,
+        worker,
+        "brush.preset.apply",
+        {
+            **params,
+            "operation_id": "apply-match",
+            "target": {"kind": "match_existing", "on_no_match": "fail"},
+        },
+    )
+    case.assertEqual(matched["action"], "matched")
+    case.assertEqual(matched["revision"], level["revision"], "matching changed the document")
+    brush = matched["brush"]
+    case.assertEqual((brush["engine"], brush["style_id"]), ("vector", matched["style_id"]))
+    made = call(
+        case,
+        worker,
+        "brush.preset.apply",
+        {
+            **params,
+            "operation_id": "apply-create",
+            "target": {
+                "kind": "create_style",
+                "name": "Preset ink",
+                "color": {"r": 10, "g": 20, "b": 30, "a": 255},
+            },
+        },
+    )
+    case.assertEqual(made["action"], "created")
+    case.assertNotEqual(made["revision"], level["revision"])
+    stale = {**params, "expected_revision": made["revision"], "operation_id": "apply-stale"}
+    stale["record_digest"] = "sha256:" + "0" * 64
+    stale["target"] = {"kind": "match_existing", "on_no_match": "fail"}
+    refuse(case, worker, "brush.preset.apply", stale, "stale_target")
+
+
+def abr_file(names: int = 2) -> bytes:
+    """A version 1 ABR file of sampled 3x2 tips, as the parser reads them."""
+    body = b""
+    for index in range(names):
+        image = bytes([0, 255, 128, 64, 255, index * 40])
+        sample = (
+            struct.pack(">ih", 0, 25)
+            + b"\x01"
+            + bytes(8)
+            + struct.pack(">iiiih", 0, 0, 2, 3, 8)
+            + b"\x00"
+            + image
+        )
+        body += struct.pack(">hi", 2, len(sample)) + sample
+    return struct.pack(">HH", 1, names) + body
+
+
+@acceptance_case
+def brush_resources_and_abr_tips_import_without_replacing(case: NativeAcceptance) -> None:
+    """Import a MyPaint brush and the tips of an ABR file into a writable library root.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    library = case.directory / "import-library"
+    library.mkdir()
+    worker = shared_worker(case, {"library": library}, ("library",))
+    pen = case.inputs / "pen.myb"
+    pen.write_text(MYPAINT_BRUSH)
+    params = {"root": "library", "kind": "mypaint_brush", "path": str(pen)}
+    imported = _write(case, worker, "brush.resource.import", params)
+    case.assertEqual(imported["path"], "mypaint brushes/pen.myb")
+    case.assertEqual(imported["summary"]["settings"], 2)
+    case.assertEqual((library / "mypaint brushes" / "pen.myb").read_text(), MYPAINT_BRUSH)
+    _refused(case, worker, "brush.resource.import", params, "already_exists")
+    abr = case.inputs / "tips.abr"
+    abr.write_bytes(abr_file())
+    tips = _write(case, worker, "brush.tip.import_abr", {"root": "library", "path": str(abr)})
+    case.assertEqual(tips["abr_version"], 1)
+    case.assertEqual(
+        [item["path"] for item in tips["imported"]],
+        ["brushtips/tip_001.png", "brushtips/tip_002.png"],
+    )
+    case.assertEqual((tips["imported"][0]["width"], tips["imported"][0]["height"]), (3, 2))
+    case.assertTrue((library / "brushtips" / "tip_001.png").read_bytes().startswith(b"\x89PNG"))
+    again = {"root": "library", "path": str(abr)}
+    _refused(case, worker, "brush.tip.import_abr", again, "already_exists")
+    reader = shared_worker(case, {"library": library})
+    _refused(case, reader, "brush.resource.import", params, "root_unavailable")

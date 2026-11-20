@@ -26,6 +26,20 @@ QJsonObject brushPresetSummary(Context& context, const QString& engine);
 /// edited file as the editor's manager writes it.
 QJsonObject brushPresetEdit(Context& context, const QString& engine);
 
+/// brush.preset.apply: a preset's style and settings for a level.
+QJsonArray brushApplyOperations();
+QJsonValue executeBrushApply(Context& context, const QString& method,
+                             const QJsonObject& params);
+
+/// brush.resource.import and brush.tip.import_abr (slice R1): copies into
+/// the writable library root, never replacing.
+QJsonArray brushImportOperations();
+QJsonValue executeBrushImport(Context& context, const QString& method,
+                              const QJsonObject& params);
+/// The parse helper's side: the sampled tips of <workspace>/input.abr as
+/// PNG images, with what was skipped.
+QJsonObject abrTipsSummary(Context& context);
+
 /// brush.resource.list and brush.resource.inspect, in the same toolset.
 QJsonArray brushResourceOperations();
 QJsonValue executeBrushResource(Context& context, const QString& method,

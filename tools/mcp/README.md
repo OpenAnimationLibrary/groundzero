@@ -980,6 +980,23 @@ under the root's `.groundzero.lock`, and the replaced bytes stay in
 `.groundzero-recovery` (`recovery_path`). A running editor writes the file from its own
 memory when it next saves presets.
 
+`brush.preset.apply` (a document write, pinned by the preset's `record_digest`) picks
+the palette style a preset paints with: `overwrite_style` keeps a solid style that is
+not animated, `create_style` adds one with a `name` and `color`, `match_existing` takes
+the lowest solid style as the editor matches presets (colours ignored), creating one
+with `on_no_match: create`. It returns the preset's settings as the `brush` object
+`brush.stroke` or `brush.stroke.raster` takes, the options a preset does not store
+listed in `defaults`. Presets whose style is not a solid colour are
+`unsupported_style`.
+
+With `--shared-write library`, `brush.resource.import` copies a MyPaint brush,
+texture, vector brush or tip from an input root into the folder of its kind
+(`mypaint brushes`, `textures`, `vector brushes`, `brushtips`), and
+`brush.tip.import_abr` turns the sampled tips of a Photoshop `.abr` file (versions 1,
+2 and 6 to 10) into PNG images in `brushtips`, each named after its tip with an
+optional `prefix`. Neither replaces a file (`already_exists`); computed brushes and
+samples the parser cannot decode are counted, not imported.
+
 `text.fonts` lists installed font families and styles on the worker host.
 `vector.text.create` creates one new drawing of editable native vector outlines,
 using the application's plain-text layout and converter. Supply an exact installed
@@ -2306,9 +2323,10 @@ the adapter and the live editor bridge add the rest.
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
-- `brush-presets` toolset (8):
-  `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`, `brush.preset.inspect`,
-  `brush.preset.list`, `brush.preset.update`, `brush.resource.inspect`, `brush.resource.list`
+- `brush-presets` toolset (11):
+  `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`,
+  `brush.preset.inspect`, `brush.preset.list`, `brush.preset.update`, `brush.resource.import`,
+  `brush.resource.inspect`, `brush.resource.list`, `brush.tip.import_abr`
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`

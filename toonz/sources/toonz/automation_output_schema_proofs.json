@@ -425,6 +425,16 @@
       "y"
     ]
   },
+  "brush.preset.apply": {
+    "handler": "applyPreset",
+    "read": [
+      "action",
+      "brush",
+      "defaults",
+      "level_id",
+      "style_id"
+    ]
+  },
   "brush.preset.create": {
     "handler": "createPreset",
     "read": [
@@ -528,6 +538,16 @@
       "recovery_path",
       "root",
       "warning"
+    ]
+  },
+  "brush.resource.import": {
+    "handler": "importResource",
+    "read": [
+      "file_revision",
+      "kind",
+      "path",
+      "root",
+      "summary"
     ]
   },
   "brush.resource.inspect": {
@@ -665,6 +685,21 @@
       "y",
       "y0",
       "y1"
+    ]
+  },
+  "brush.tip.import_abr": {
+    "handler": "importAbr",
+    "read": [
+      "abr_version",
+      "computed_brushes_skipped",
+      "height",
+      "imported",
+      "path",
+      "root",
+      "samples_skipped",
+      "spacing",
+      "warnings",
+      "width"
     ]
   },
   "camera.create": {

@@ -327,6 +327,8 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(brushOperations(), executeBrush, "brushes");
   add(brushPresetOperations(), executeBrushPreset, "brush-presets");
   add(brushResourceOperations(), executeBrushResource, "brush-presets");
+  add(brushApplyOperations(), executeBrushApply, "brush-presets");
+  add(brushImportOperations(), executeBrushImport, "brush-presets");
   add(svgExportOperations(), executeSvgExport, "core");
   add(intakeOperations(), executeIntake, "intake");
   add(renderOperations(), executeRender, "core");

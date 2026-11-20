@@ -67,6 +67,7 @@ QString extension(const QString& kind) {
   if (kind.startsWith("brush_preset:") || kind.startsWith("brush_preset_edit:"))
     return "txt";
   if (kind == "brush_resource:mypaint") return "myb";
+  if (kind == "abr_tips") return "abr";
   if (kind == "studio_palette") return "tpl";
   if (kind == "template") return "tnz";
   if (kind == "project") return "path";
@@ -223,6 +224,7 @@ QJsonObject summarize(Context& context, const QString& kind) {
   if (kind.startsWith("brush_preset_edit:"))
     return brushPresetEdit(context, kind.mid(18));
   if (kind == "brush_resource:mypaint") return brushResourceSummary(context);
+  if (kind == "abr_tips") return abrTipsSummary(context);
   static const QRegularExpression shape(QRegularExpression::anchoredPattern(
       "(studio_palette|template|project|pose_set|pose_thumbnail:([0-9]{1,4})"
       ")"));

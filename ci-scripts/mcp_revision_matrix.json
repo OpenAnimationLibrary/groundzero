@@ -9330,6 +9330,92 @@
     }
    ],
    "unexercised": "the success path needs a writable brush_presets shared root, which mcp_brush_preset_cases.py grants and drives"
+  },
+  "brush.preset.apply": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vector_level",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "one palette style",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "root": "brush_presets",
+      "engine": "vector",
+      "name": "Absent",
+      "record_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "target": {
+       "kind": "match_existing",
+       "on_no_match": "fail"
+      }
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "unexercised": "the success path needs a brush_presets shared root, which mcp_brush_preset_cases.py grants and drives"
+  },
+  "brush.resource.import": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "shared file",
+   "changes": "a new file in the library shared root",
+   "bumps": "none; a resource is shared, not document content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "root": "library",
+      "kind": "mypaint_brush",
+      "path": "${inputs}/pen.myb"
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "unexercised": "the success path needs a library root granted with --shared-write, which mcp_brush_preset_cases.py grants and drives"
+  },
+  "brush.tip.import_abr": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "shared file",
+   "changes": "a new file in the library shared root",
+   "bumps": "none; a resource is shared, not document content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "root": "library",
+      "path": "${inputs}/tips.abr"
+     },
+     "code": "root_unavailable"
+    }
+   ],
+   "unexercised": "the success path needs a library root granted with --shared-write, which mcp_brush_preset_cases.py grants and drives"
   }
  },
  "known_violations": []

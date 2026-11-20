@@ -9311,6 +9311,76 @@
     ],
     "type": "object"
   },
+  "brush.preset.apply": {
+    "additionalProperties": false,
+    "properties": {
+      "action": {
+        "enum": [
+          "kept_style",
+          "matched",
+          "created",
+          "colour_only"
+        ],
+        "type": "string"
+      },
+      "brush": {
+        "type": "object"
+      },
+      "defaults": {
+        "items": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 8,
+        "minItems": 0,
+        "type": "array"
+      },
+      "document_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "style_id": {
+        "oneOf": [
+          {
+            "maximum": 4095,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "action",
+      "brush",
+      "defaults",
+      "document_id",
+      "level_id",
+      "operation_id",
+      "revision",
+      "style_id"
+    ],
+    "type": "object"
+  },
   "brush.preset.create": {
     "additionalProperties": false,
     "properties": {
@@ -10030,6 +10100,54 @@
       "recovery_path",
       "root",
       "warning"
+    ],
+    "type": "object"
+  },
+  "brush.resource.import": {
+    "additionalProperties": false,
+    "properties": {
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "kind": {
+        "enum": [
+          "mypaint_brush",
+          "texture",
+          "vector_brush",
+          "tip"
+        ],
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 4096,
+        "minLength": 1,
+        "type": "string"
+      },
+      "root": {
+        "enum": [
+          "library"
+        ],
+        "type": "string"
+      },
+      "summary": {
+        "type": "object"
+      }
+    },
+    "required": [
+      "file_revision",
+      "kind",
+      "operation_id",
+      "path",
+      "root",
+      "summary"
     ],
     "type": "object"
   },
@@ -10963,6 +11081,94 @@
       "revision",
       "sharing",
       "vector",
+      "warnings"
+    ],
+    "type": "object"
+  },
+  "brush.tip.import_abr": {
+    "additionalProperties": false,
+    "properties": {
+      "abr_version": {
+        "maximum": 100,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "computed_brushes_skipped": {
+        "maximum": 100000,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "imported": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "height": {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "path": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "spacing": {
+              "maximum": 100000,
+              "minimum": -1,
+              "type": "integer"
+            },
+            "width": {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "height",
+            "path",
+            "spacing",
+            "width"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "root": {
+        "enum": [
+          "library"
+        ],
+        "type": "string"
+      },
+      "samples_skipped": {
+        "maximum": 100000,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "warnings": {
+        "items": {
+          "maxLength": 256,
+          "minLength": 0,
+          "type": "string"
+        },
+        "maxItems": 1024,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "abr_version",
+      "computed_brushes_skipped",
+      "imported",
+      "operation_id",
+      "root",
+      "samples_skipped",
       "warnings"
     ],
     "type": "object"
