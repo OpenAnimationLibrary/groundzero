@@ -3265,9 +3265,9 @@
  {
   "id": "brush-jitter-replicator-refused",
   "file": "toonz/sources/toonz/automation_brush_assistance.cpp",
-  "find": "  if (type == \"jitter\")",
-  "replace": "  if (false)",
-  "why": "The jitter replicator is refused with unsupported_kind (D-DT-12).",
+  "find": "      {\"jitter\", \"replicatorJitter\"},",
+  "replace": "      {\"jitter\", \"replicatorMirror\"},",
+  "why": "The inline jitter type reaches the meta model as replicatorJitter, which Meta::buildObject refuses as nondeterministic.",
   "native": true,
   "tests": [
    {
@@ -3282,8 +3282,8 @@
  {
   "id": "brush-replication-chain-bounded",
   "file": "toonz/sources/toonz/automation_brush_assistance.cpp",
-  "find": "    if (multiplier > BrushEngine::kMaxMultiplier)",
-  "replace": "    if (false)",
+  "find": "  if (multiplier > BrushEngine::kMaxMultiplier)",
+  "replace": "  if (false)",
   "why": "A replicator chain past 32 copies is refused before drawing, never shortened.",
   "native": true,
   "tests": [
@@ -3943,9 +3943,9 @@
  {
   "id": "studio-lifecycle-keeps-recovery",
   "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
-  "find": "  if (!hardLink(plan.absolute, kept) && !QFile::copy(plan.absolute, kept))",
-  "replace": "  if (false)",
-  "why": "A replace keeps the previous bytes in recovery.",
+  "find": "      replaceApproved(staged, plan.absolute, kept, plan.expected);",
+  "replace": "      replaceApproved(staged, plan.absolute, kept, \"sha256:\" + QString(64, '0'));",
+  "why": "A replace commits only over the planned revision of the target (N-F1).",
   "native": true,
   "tests": [
    {
@@ -4705,5 +4705,229 @@
     ]
    }
   ]
+ },
+ {
+  "id": "conversion-skips-verification",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  startVerify();",
+  "replace": "  end(State::Completed, QJsonValue());",
+  "why": "A conversion job completes only after a fresh helper verified its staged output.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "conversion_cancel_and_helper_faults_publish_nothing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "conversion-publish-skips-staged-rehash",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  if (folderFiles(folder) != job.stagedFiles())",
+  "replace": "  if (false)",
+  "why": "Publication re-hashes every staged file against the verified digests.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "conversion_publish_checks_the_source_and_the_name"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "conversion-retarget-ignores-source-change",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "    if (!image || drawingContentDigest(image) != drawing.digest)",
+  "replace": "    if (!image)",
+  "why": "Retargeting needs the source level's content to equal the snapshot's.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "conversion_publish_checks_the_source_and_the_name"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "conversion-retarget-ignores-missing-drawings",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  if (retarget) requireExposedPublished(usage, published);",
+  "replace": "",
+  "why": "Retargeting refuses when an exposed drawing was not converted.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "conversion_publish_checks_the_source_and_the_name"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "svg-import-skips-prescan",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "    const SvgScan scan = scanSvg(copy);",
+  "replace": "    const SvgScan scan;",
+  "why": "The pre-scan names what the native SVG reader drops before it runs.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "svg_import_reports_what_the_reader_drops"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cleanup-preview-publishes",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  if (job->request().kind == \"cleanup_preview\")\n    throw",
+  "replace": "  if (false)\n    throw",
+  "why": "A cleanup preview stages no level and is never published.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "cleanup_preview_registers_peg_holes"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "svg-export-ignores-existing-directory",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  if (target.exists() || target.isSymLink())",
+  "replace": "  if (false)",
+  "why": "An SVG export never publishes over an existing directory.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "svg_export_publishes_verified_files"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "read-only-source-accepts-editable",
+  "file": "toonz/sources/toonz/automation_scene_access.cpp",
+  "find": "  if (!document.readOnly)\n    throw Error(\"invalid_params\",\n                \"source_document_id",
+  "replace": "  if (false)\n    throw Error(\"invalid_params\",\n                \"source_document_id",
+  "why": "A read_only_level source names a read-only document.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "read_only_levels_convert_through_their_scene_host"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "live-drawing-raster-tile-only",
+  "file": "toonz/sources/toonz/automation_live_drawing.cpp",
+  "find": "    m_tileBefore    = tileOf(original->raster(), m_rect);",
+  "replace": "    m_tileBefore    = original->raster()->clone();",
+  "why": "A raster patch's undo keeps the changed tile, not the drawing (DRW-12 #4).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "rasterTiles"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-drawing-follow-selection",
+  "file": "toonz/sources/toonz/automation_live_drawing.cpp",
+  "find": "followed = followStrokeSelection(m_after.getPointer(),",
+  "replace": "followed = QJsonValue(); (void)(m_after.getPointer(),",
+  "why": "The person's stroke selection is kept by stroke identity (DRW-06 F3).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "nestedContextAndSelection"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-drawing-busy-pointer",
+  "file": "toonz/sources/toonz/automation_live_drawing.cpp",
+  "find": "  if (QWidget::mouseGrabber()) reasons.append(\"pointer_held\");",
+  "replace": "",
+  "why": "A held mouse refuses drawing writes before any change (D-LD-6).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "refusals"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-drawing-locked-palette",
+  "file": "toonz/sources/toonz/automation_live_drawing.cpp",
+  "find": "      clone->setIsLocked(palette->isLocked());",
+  "replace": "",
+  "why": "The private copy keeps the palette lock, so a locked palette is refused (DRW-09 #4).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "paletteHandling"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-drawing-fresh-at-commit",
+  "file": "toonz/sources/toonz/automation_live_drawing.cpp",
+  "find": "    requireDocumentFresh(state, m_params);",
+  "replace": "",
+  "why": "A person's edit made while a drawing write computes makes it stale at its commit, never merged (DRW-22 F2, AM-LD-1-6).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "concurrentEdits"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-drawing-stroke-limit",
+  "file": "toonz/sources/toonz/automation_live_drawing.cpp",
+  "find": "    requireVectorLimits(*vector);",
+  "replace": "    (void)vector;",
+  "why": "A drawing past the live stroke limit is refused before any change (D-LD-11).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "refusals"
+    ]
+   }
+  ],
+  "native": true
  }
 ]

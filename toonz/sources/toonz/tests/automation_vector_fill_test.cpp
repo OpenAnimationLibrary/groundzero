@@ -892,6 +892,69 @@ void losingPaintNeedsAnAcceptedPlan(Context& context) {
   context.removeDocument(fixture.document->id);
 }
 
+// Three squares in one group, the last two in a group nested in it (M56): a
+// point inside a nested square fills that square's region, not the outer one.
+void nestedGroupFill(Context& context) {
+  auto fixture          = vectorLevel(context, "Nested groups");
+  TVectorImageP drawing = new TVectorImage();
+  drawing->addStroke(square(0, 0, 12, 0.25));
+  drawing->addStroke(square(2, 5, 3, 0.25));
+  drawing->addStroke(square(7, 5, 3, 0.25));
+  drawing->group(1, 2);
+  drawing->group(0, 3);
+  drawing->findRegions();
+  install(context, fixture, drawing);
+  const int style = addSolid(fixture, 44);
+  const QJsonArray target{pointTarget(3.5, 6.5)};
+  const auto before = fixture.digest();
+  const Error refused =
+      refusal(context, "vector.fill",
+              fillTargets(fixture, style, target,
+                          policy("areas", false, "region", "refuse")));
+  require(refused.code == "unsupported_target" &&
+              refused.details.value("reason") == "overlapping_groups" &&
+              fixture.digest() == before,
+          "A point held by a nested group's region and the outer one was not "
+          "refused as overlapping");
+  const auto dry =
+      call(context, "vector.fill",
+           withFields(fillTargets(fixture, style, target, policy("areas")),
+                      {{"dry_run", true}}));
+  const auto rows = dry.value("plan")
+                        .toObject()
+                        .value("regions")
+                        .toObject()
+                        .value("restyled")
+                        .toArray();
+  const auto box  = rows.at(0).toObject().value("bbox").toObject();
+  require(rows.size() == 1 &&
+              box.value("x1").toDouble() - box.value("x0").toDouble() < 6,
+          "The nested square's region was not the one restyled");
+  call(context, "vector.fill",
+       fillTargets(fixture, style, target, policy("areas")));
+  int painted = 0;
+  for (const auto& row : drawingRegions(*fixture.image()).rows)
+    painted += row.style == style;
+  require(painted == 1, "More than the nested square's region was painted");
+  const auto legacy =
+      call(context, "vector.fill",
+           fillParams(fixture, style, {{"x", 8.5}, {"y", 6.5}}));
+  const auto legacyBox = legacy.value("plan")
+                             .toObject()
+                             .value("regions")
+                             .toObject()
+                             .value("restyled")
+                             .toArray()
+                             .at(0)
+                             .toObject()
+                             .value("bbox")
+                             .toObject();
+  require(
+      legacyBox.value("x1").toDouble() - legacyBox.value("x0").toDouble() < 6,
+      "The single-point form filled the outer group's region");
+  context.removeDocument(fixture.document->id);
+}
+
 void dryRunsChangeNothing(Context& context) {
   auto fixture = vectorLevel(context, "Dry");
   install(context, fixture, ringDrawing());
@@ -967,6 +1030,7 @@ void runAutomationVectorFillTests(Context& context) {
   step("losingPaintNeedsAnAcceptedPlan", losingPaintNeedsAnAcceptedPlan,
        context);
   step("dryRunsChangeNothing", dryRunsChangeNothing, context);
+  step("nestedGroupFill", nestedGroupFill, context);
   std::cout << "automation-vector-fill-test: regions, fills, gap closure PASS"
             << std::endl;
 }

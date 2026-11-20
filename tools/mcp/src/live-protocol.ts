@@ -1,4 +1,5 @@
 import { WorkerError, isObject } from "#mcp/errors";
+import { LIVE_DRAWING_TOOLS } from "#mcp/live-drawing-tools";
 import { LIVE_FX_TOOLS } from "#mcp/live-fx-tools";
 import { LIVE_INTAKE_FILE_TOOLS, LIVE_INTAKE_TOOLS } from "#mcp/live-intake-tools";
 import { LIVE_SHEET_TOOLS } from "#mcp/live-sheet-tools";
@@ -32,6 +33,7 @@ export const LIVE_DOMAIN_TOOLS: readonly string[] = [
   ...LIVE_SHEET_TOOLS,
   ...LIVE_FX_TOOLS,
   ...LIVE_INTAKE_TOOLS,
+  ...LIVE_DRAWING_TOOLS,
 ];
 /** The domain tools the editor lists only when the person granted a folder (R-F1). */
 export const LIVE_DOMAIN_FILE_TOOLS: readonly string[] = [...LIVE_INTAKE_FILE_TOOLS];

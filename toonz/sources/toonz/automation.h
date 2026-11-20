@@ -140,6 +140,12 @@ public:
   // of level and sound files it writes; it defaults to the workspace itself.
   Context(QString workspace, QStringList inputRoots,
           bool helpersContained = false, QString privateRoot = QString());
+  // A context for running domain functions on private documents inside the
+  // open editor (contract w5-live-drawing D-LD-3): `directory` is its
+  // workspace and scratch folder; it writes no project file and never makes a
+  // project current, so the person's project stays as it is.
+  struct Scratch final {};
+  Context(Scratch, const QString& directory);
   ~Context();
   Context(const Context&)            = delete;
   Context& operator=(const Context&) = delete;

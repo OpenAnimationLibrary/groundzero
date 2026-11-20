@@ -13,6 +13,7 @@ import mcp_live
 from mcp_live import (
     CORE_TOOLS,
     DOCUMENT_TOOLS,
+    DRAWING_TOOLS,
     FX_TOOLS,
     INTAKE_TOOLS,
     SHEET_TOOLS,
@@ -54,8 +55,10 @@ class ByHandCasesTest(unittest.TestCase):
 
 
 def journey() -> dict[str, Any]:
-    catalog = sorted({*CORE_TOOLS, *FX_TOOLS, *SHEET_TOOLS, *INTAKE_TOOLS, *DOCUMENT_TOOLS})
-    edits = sorted({*FX_TOOLS, *SHEET_TOOLS, *INTAKE_TOOLS})
+    catalog = sorted(
+        {*CORE_TOOLS, *FX_TOOLS, *SHEET_TOOLS, *INTAKE_TOOLS, *DRAWING_TOOLS, *DOCUMENT_TOOLS}
+    )
+    edits = sorted({*FX_TOOLS, *SHEET_TOOLS, *INTAKE_TOOLS, *DRAWING_TOOLS})
     calls = [{"tool": tool, "result": {"state": "completed"}} for tool in catalog]
     return {"catalog": catalog, "calls": calls, "round_trips": edits}
 

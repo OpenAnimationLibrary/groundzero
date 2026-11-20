@@ -380,8 +380,6 @@ void createRefusals(const Fixture& f) {
   auto request = furRequest("Bad");
   request.insert("kind", "mypaint");
   refused(f, "palette.create_style", request, "unsupported_style");
-  request.insert("kind", "linear_gradient");
-  refused(f, "palette.create_style", request, "unsupported_style");
   request.insert("kind", "texture");
   refused(f, "palette.create_style", request, "unsupported_style");
   request = furRequest("Bad");
@@ -535,9 +533,6 @@ void recolorIsNotTypeReplacement(const Fixture& f) {
   auto same = replace;
   same.insert("kind", "rope");
   refused(f, "palette.style.replace_type", same, "invalid_params");
-  auto gradient = replace;
-  gradient.insert("kind", "radial_gradient");
-  refused(f, "palette.style.replace_type", gradient, "unsupported_style");
   auto solid = replace;
   solid.insert("kind", "solid");
   f.call("palette.style.replace_type", solid);

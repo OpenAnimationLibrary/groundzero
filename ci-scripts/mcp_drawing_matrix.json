@@ -19,7 +19,9 @@
    "studio_palette.": "Shared studio palette library files, not drawing content; the library matrix of the shared-library toolset covers them",
    "shared.": "Shared library consumer discovery, not drawing content",
    "job.status": "Generic job read, shared by every job tool; proven with the job registry",
-   "job.result": "Generic job read, shared by every job tool; proven with the job registry"
+   "job.discard": "Generic job release, shared by every job tool; proven with the job registry",
+   "job.result": "Generic job read, shared by every job tool; proven with the job registry",
+   "live.": "Live editor variants of drawing tools: qualified by the live journey (ci-scripts/mcp_live.py, mcp_live_drawing_oracle.py), not by detached acceptance cases; their undo proofs fill the detached tools' undo cells"
   },
   "formats": {
    "assistants.": [],
@@ -297,7 +299,7 @@
   },
   "live_drawing_undo": {
    "state": "absent",
-   "why": "No live drawing write and no drawing tool with an undo declaration exists; undo needs live drawing (W5 item 21, W4:5 to W4:7)"
+   "why": "No live drawing write outside the qualified list of contract w5-live-drawing (mcp_live_drawing_oracle.DRAWING_TOOLS) and no drawing tool with an undo declaration exists; the qualified writes are proven one undo step each by the live journey, and their detached tools' undo cells name those cases"
   },
   "nested_group_write": {
    "state": "proven",
@@ -914,8 +916,10 @@
     ]
    },
    "undo": {
-    "status": "not_available",
-    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+    "status": "proven",
+    "cases": [
+     "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp::oneEntryThreeWays"
+    ]
    }
   },
   "brush.stroke.range": {
@@ -1028,6 +1032,328 @@
    "undo": {
     "status": "not_available",
     "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "cleanup.preview": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs a live variant, which this tool has not: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "cleanup.submit": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs a live variant, which this tool has not: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "conversion.capabilities": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "conversion.publish": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs a live variant, which this tool has not: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "conversion.rasterize": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs a live variant, which this tool has not: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "conversion.svg_export": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs a live variant, which this tool has not: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "conversion.svg_import": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs a live variant, which this tool has not: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "conversion.to_toonz_raster": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs a live variant, which this tool has not: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "conversion.vectorize": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_png": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs a live variant, which this tool has not: a detached drawing keeps no history and the tool's result says undo_available false"
    }
   },
   "drawing.analysis.submit": {
@@ -1621,8 +1947,10 @@
     "reason": "no case in the suite shows this yet"
    },
    "stale_revision": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
    },
    "cancellation": {
     "status": "not_applicable",
@@ -2538,8 +2866,11 @@
     ]
    },
    "undo": {
-    "status": "not_available",
-    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+    "status": "proven",
+    "cases": [
+     "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp::oneEntryThreeWays",
+     "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp::paletteHandling"
+    ]
    }
   },
   "raster.area.clear": {
@@ -2804,8 +3135,11 @@
     ]
    },
    "undo": {
-    "status": "not_available",
-    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+    "status": "proven",
+    "cases": [
+     "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp::oneEntryThreeWays",
+     "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp::rasterTiles"
+    ]
    }
   },
   "raster.read_pixels": {
@@ -3015,8 +3349,10 @@
     ]
    },
    "undo": {
-    "status": "not_available",
-    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+    "status": "proven",
+    "cases": [
+     "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp::oneEntryThreeWays"
+    ]
    }
   },
   "vector.gap_tolerance.set": {
@@ -3100,8 +3436,11 @@
     ]
    },
    "undo": {
-    "status": "not_available",
-    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+    "status": "proven",
+    "cases": [
+     "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp::oneEntryThreeWays",
+     "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp::nestedContextAndSelection"
+    ]
    }
   },
   "vector.group.remove": {
@@ -3144,8 +3483,11 @@
     ]
    },
    "undo": {
-    "status": "not_available",
-    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+    "status": "proven",
+    "cases": [
+     "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp::oneEntryThreeWays",
+     "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp::nestedContextAndSelection"
+    ]
    }
   },
   "vector.inspect": {
@@ -3346,8 +3688,11 @@
     ]
    },
    "undo": {
-    "status": "not_available",
-    "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+    "status": "proven",
+    "cases": [
+     "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp::oneEntryThreeWays",
+     "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp::nestedContextAndSelection"
+    ]
    }
   },
   "vector.region.isolate_style": {

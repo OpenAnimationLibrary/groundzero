@@ -541,6 +541,52 @@ def fills_in_two_drawings_of_one_level_stay_apart(case: NativeAcceptance) -> Non
 
 
 @acceptance_case
+def nested_group_fill_paints_the_nested_region(case: NativeAcceptance) -> None:
+    """A point in a nested group's square fills that square, not the outer group's region.
+
+    Three squares in one group, the last two in a group nested in it; the probe reads the
+    plan's region and the pixel of each region, not the centre pixel (journey defect M56).
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document = case.create("Nested fill")
+    target = _drawing(case, document, "Nested")
+    squares = [
+        _add(_square(6, 0.25)),
+        _add(_square(1.5, 0.25, (-3, 0))),
+        _add(_square(1.5, 0.25, (3, 0))),
+    ]
+    case.mutate("vector.edit", document, **_edit(target, squares))
+    group = {"sharing": "all_exposures", "count": 3, "first_index": 0}
+    case.mutate("vector.group.create", document, **target, **group)
+    inner = {"sharing": "all_exposures", "count": 2, "first_index": 1, "parent_depth": 1}
+    case.mutate("vector.group.create", document, **target, **inner)
+    paint = _style(case, document, target["level_id"], RED)
+    inside = [_point(-3, 0)]
+    before = _digest(case, document, target)
+    refused = _fill_params(target, paint, inside, on_overlap="refuse")
+    error = _refused(case, document, refused, "unsupported_target")
+    case.assertEqual(error["details"]["reason"], "overlapping_groups")
+    case.assertEqual(len(error["details"]["point"]["overlapping_groups"]), 2)
+    case.assertEqual(_digest(case, document, target), before)
+    dry = case.mutate("vector.fill", document, **_fill_params(target, paint, inside), dry_run=True)
+    restyled = dry["plan"]["regions"]["restyled"]
+    case.assertEqual(len(restyled), 1)
+    box = restyled[0]["bbox"]
+    case.assertLess(box["x1"] - box["x0"], 4, "the nested square's region, not the outer one")
+    case.assertLess(box["x1"], 0)
+    done = case.mutate("vector.fill", document, **_fill_params(target, paint, inside))
+    case.assertEqual(done["plan_digest"], dry["plan_digest"])
+    case.assertEqual(done["filled"][0]["regions_total"], 1)
+    scene, worker, _package = _rendered(case, document, "nestedfill")
+    case.assertEqual(_pixel_at(worker, -3, 0), tuple(RED.values()), "the nested square")
+    case.assertEqual(_pixel_at(worker, 3, 0), (0, 0, 0, 0), "its sibling stays empty")
+    case.assertEqual(_pixel_at(worker, 0, 4), (0, 0, 0, 0), "the outer group's region stays empty")
+    _batch_equals_worker(case, scene, worker, "nestedfill")
+
+
+@acceptance_case
 def vector_fill_tools_declare_their_plans(case: NativeAcceptance) -> None:
     """The fill tools offer dry runs; vector.regions is a read in the vector toolset.
 

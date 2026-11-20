@@ -1,6 +1,7 @@
 #include "automation_gradient.h"
 
 #include "automation_drawing.h"
+#include "automation_drawing_common.h"
 #include "automation_style_keys.h"
 #include "automation_vector_regions.h"
 
@@ -165,8 +166,15 @@ QJsonObject gradientParams(int style, const QJsonObject& extra) {
   return params;
 }
 
-// P-DT-6: the palette file keeps six significant digits; a second round trip
-// changes nothing.
+// P-DT-6: a vector level stores each gradient parameter in 16.16 fixed
+// point, truncated toward zero; a second round trip changes nothing.
+double fixedPoint(double value) {
+  const double whole = std::trunc(value);
+  return whole +
+         std::copysign(std::floor(std::fabs(value - whole) * 65536.0) / 65536.0,
+                       value);
+}
+
 void serializerPrecision(Context& context) {
   std::unique_ptr<TColorStyle> style(TColorStyle::create(1138));
   const QJsonObject value{{"kind", "linear_gradient"},
@@ -178,14 +186,17 @@ void serializerPrecision(Context& context) {
                           {"size", 123.456789}};
   const auto first = Gradients::canonicalValue(context, *style, value, 1.0);
   const QJsonObject stored = Gradients::value(*first.style);
-  near(stored.value("angle_deg").toDouble(), 12.3457, "angle stored", 1e-12);
-  near(stored.value("size").toDouble(), 123.457, "size stored", 1e-12);
-  require(first.error > 0 && first.error < 1e-3, "observed parameter error");
+  for (const char* name : {"angle_deg", "x_percent", "y_percent", "size"})
+    near(stored.value(name).toDouble(),
+         fixedPoint(value.value(name).toDouble()),
+         std::string("stored ") + name, 0.0);
+  require(first.error > 0 && first.error < 1.0 / 65536,
+          "observed parameter error");
   const auto second = Gradients::canonicalStyle(context, *first.style, 0.0);
   require(second.error == 0.0 && Gradients::value(*second.style) == stored,
           "a second round trip changed the canonical value");
   try {
-    Gradients::canonicalValue(context, *style, value, 1e-6);
+    Gradients::canonicalValue(context, *style, value, 1e-7);
     require(false, "an error past max_param_error was accepted");
   } catch (const Error& error) {
     require(error.code == "invalid_params" &&
@@ -412,6 +423,41 @@ void keysTakeGradientValues(Context& context) {
   require(set.value("max_param_error").toDouble() == 0.0, "no change made");
 }
 
+// AM-DT-2-13: palette.create_style makes gradients in vector palettes only,
+// and the persistence profile admits them with their keys.
+void createdGradientsAreAdmitted(Context& context) {
+  auto fixture      = gradientFixture(context);
+  const auto create = [&](const QString& levelId, const QString& kind) {
+    return executeDrawing(context, "palette.create_style",
+                          {{"document_id", fixture.document->id},
+                           {"level_id", levelId},
+                           {"name", "Made"},
+                           {"color", rgba(1, 2, 3)},
+                           {"kind", kind}})
+        .toObject();
+  };
+  for (const QString kind : {"linear_gradient", "radial_gradient"}) {
+    const int id = create(fixture.levelId, kind).value("style_id").toInt();
+    require(
+        Gradients::kindName(*fixture.level->getPalette()->getStyle(id)) == kind,
+        "palette.create_style did not make a " + kind.toStdString());
+  }
+  DrawingCommon::validatePaletteProfile(fixture.level->getPalette(), 65535);
+  const auto raster = executeScene(context, "level.create",
+                                   {{"document_id", fixture.document->id},
+                                    {"name", "Paint"},
+                                    {"format", "toonzRaster"}})
+                          .toObject();
+  try {
+    create(raster.value("level_id").toString(), "linear_gradient");
+    require(false, "a gradient was made in a Toonz raster palette");
+  } catch (const Error& error) {
+    require(error.code == "unsupported_style" &&
+                error.details.value("reason") == "palette_kind",
+            "gradients refuse Toonz raster palettes");
+  }
+}
+
 }  // namespace
 
 void runAutomationGradientTests(Context& context) {
@@ -419,7 +465,8 @@ void runAutomationGradientTests(Context& context) {
   handlesMatchGradientHandles();
   for (const auto& test :
        {regionBoxIsRenderBox, setEditsEveryUser,
-        isolateGivesOneRegionItsOwnStyle, keysTakeGradientValues}) {
+        isolateGivesOneRegionItsOwnStyle, keysTakeGradientValues,
+        createdGradientsAreAdmitted}) {
     test(context);
     for (const QString& id : fixtureDocuments()) context.removeDocument(id);
     fixtureDocuments().clear();

@@ -398,6 +398,96 @@ folder, role, frame, size_bytes, sha256, media_type}`, `not_included` and `total
 `not_included` names what a delivery never holds: the render snapshot
 (`private_to_job`), the scene package (`publish_with_scene_save_copy`), audio
 (`renders_are_video_only`) and the job records (`in_the_journal`).
+
+The `conversion` toolset converts levels as jobs on their own lane (one active
+conversion job, 32 retained, busy answer `conversion_busy`, beside the render and
+analysis lanes; start the adapter with `--toolsets conversion`). A job never changes
+the document: at submission the worker writes a snapshot of the source drawings into a
+private job folder, a helper process (this executable with `--conversion-helper
+convert`, at most 2 GiB and `deadline_ms`, 10 s to 600 s, default 300 s) converts the
+snapshot with the native converters and writes a staged level, and a second, fresh
+helper (`--conversion-helper verify`) decodes every staged drawing, checks it against
+the document profile and records each file's SHA-256 and each drawing's
+`content_digest`. Only then is the job `completed`. A helper ends with its worker,
+contained launch or not.
+
+- `conversion.capabilities` lists each mode (`centerline`, `outline`,
+  `rasterize_rgba8`, `rasterize_toonz_raster`) with its parameters (kind, bounds,
+  editor default, unit, native mapping), formats, whether it needs OpenGL, palette
+  behaviour and known losses, plus limits and the converters left out.
+- `conversion.vectorize` (RGBA or Toonz raster source) and `conversion.rasterize`
+  (vector source; `output_format` `rgba8` or `toonzRaster`, `camera {width, height,
+  dpi}`, `antialias`; RGBA needs `background`: `{kind: opaque, color}` or `{kind:
+  transparent}`, whose edges are stored with straight alpha) take `source` `{kind:
+  level, level_id, drawings?}` (at most 256 drawings) or `{kind: job_input, job_id}`
+  (the earlier job's snapshot again, other settings on identical bytes) and
+  `on_drawing_failure` (`fail_job` or `continue`). Every vectorizer setting is
+  required; no default is applied. Drawing ids are kept exactly, suffixes included; a
+  Toonz raster source's palette is cloned with its style ids. `job.result` returns a
+  `summary` (settings and input digests, palette, background, whether OpenGL was used,
+  helper time and peak memory, staged files) and one row per drawing (outcome,
+  failure, losses, output counts, size, DPI and `content_digest`, source facts).
+- `conversion.publish` adds a completed job's output as a new level named `name`; it
+  re-hashes every staged file and each decoded drawing against what the verify helper
+  recorded (`invalid_artifact` otherwise). `exposures: retarget_source_exposures`
+  rewrites every cell showing the source level to the new level with the same drawing
+  id, only when the source still has the snapshot's content (`source_changed`), every
+  exposed drawing was converted (`missing_drawing`) and no exposing column is locked
+  (`locked`). `failed_drawings: refuse` refuses a job with failed drawings; `omit`
+  publishes the rest and lists them. A job publishes any number of times until
+  `job.discard` releases it.
+
+- Every tool that takes a `level` source also takes `{kind: read_only_level,
+  source_document_id, level_id, drawings?}`: a level of a user scene opened with
+  `scene.open_read_only`, whose scene host checks the scene's source files and writes
+  the snapshot; the record's `inputs.source_fingerprint` names them. Its result is
+  published into an editable document; it cannot retarget exposures.
+- `conversion.vectorize`, `cleanup.*` and `conversion.to_toonz_raster` also take
+  `source {kind: files, files: [{path, drawing}], source_dpi?}`: up to 256 8-bit PNG
+  or single-page TIFF scans in input roots (at most 256 MiB, 12,000 pixels a side and 67,108,864 pixels
+  each; 16,777,216 for vectorize). Each is copied into the job folder and hashed, and a
+  bounded header reader refuses deep (`unsupported_precision`), palette
+  (`unsupported_format`), oversized (`resource_limit`) or broken (`invalid_asset`) files
+  before any decoder runs; a scan without a DPI needs `source_dpi`.
+- `cleanup.submit` cleans scans or RGBA drawings into a staged level: Toonz raster with
+  `line_processing` `greyscale` or `color` (the Toonz palette of the job's cleanup
+  palette: `black` and up to 7 `colors`), RGBA with `none`. `settings` hold the camera
+  (`width_px`, `height_px`, `width_inch`; output DPI 10 to 2400, source DPI within 16
+  times of it), `rotate`, `flip_x`, `flip_y`, `offset_x`, `offset_y`, `sharpness`,
+  `despeckling`, `antialias` (`standard`, `none`, `morphological` with
+  `morphological_intensity`), `autocenter` (`none`, or `field_guide` with one of the
+  nine shipped guides, embedded and pinned by digest, `peg_side` and `on_failure`) and
+  `on_empty_drawing`. Every setting is captured in the job and lives only in its helper,
+  so jobs cannot mix settings; closest field, auto-adjust and the transparency check are
+  fixed and listed by `conversion.capabilities`. Each row carries a `registration`:
+  the affine from source to output pixels, its angle, the source and output centres,
+  `empty_output` and the autocenter outcome.
+- `cleanup.preview` does the same for at most 4 drawings with `view` `processed` or
+  `camera_test`, stages no level and gives each row a `preview_artifact_id` that
+  `artifact.read` returns as a PNG of at most 1024 pixels a side.
+- `conversion.to_toonz_raster` converts RGBA line drawings or scans to an unpainted Toonz
+  raster level with the native converter: `antialias` (`keep`, or `add` and `remove`
+  with `antialias_value`), `color_tolerance`, `autoclose` and `dpi`.
+
+- `conversion.svg_import` converts up to 64 SVG files (`source {kind: files, files}`)
+  into a staged vector level. Before the native reader runs, an XML pre-scan of each
+  copy (at most 8 MiB, 100,000 elements, 64 levels, an svg root) refuses ids, units and
+  rgb() colours longer than the reader's buffers (`invalid_asset`) and lists what the
+  reader drops: gradients, text, images, masks, clip paths, patterns, style sheets,
+  hidden elements, percentages, paint servers, references, filters and group hierarchy.
+  `on_unsupported_content: refuse` answers `unsupported_content` with the file and its
+  losses; `import_with_report` imports and lists them in each row's `losses`.
+- `conversion.svg_export` writes one SVG per vector drawing (`stroke_mode`,
+  `opacity_raster_scale` 1 to 16) and, once a fresh helper has checked every file, moves
+  them in one step into `output_directory`, a new directory in the workspace whose
+  parent exists (`already_exists`, `missing_parent`); the record's `outputs.directory`
+  names it. Strokes with an opacity envelope are written as images by the native writer
+  (OpenGL) and counted in the drawing's `losses`.
+
+A cancelled job (`job.cancel` kills its helper: `termination.forced_processes`
+`["conversion_helper"]`), a job past its deadline and a failed one stage nothing;
+`failure.code` is `conversion_failed` with `failure.cause` `crashed`, `memory`,
+`rejected`, `unverified` or `native`.
 `ci-scripts/mcp_delivery_verify.py DIR [--manifest-sha256 X] [--ffprobe PATH]`
 checks a delivery with the standard library alone.
 
@@ -790,7 +880,11 @@ kind in the document with a `frame_offset` and a mode (`merge_reject_conflicts`,
 styles and styles other than solid and gradient are `unsupported_style`; a frame that is no key is
 `missing_key`. `palette.style.sample` also runs on read-only documents in their scene host.
 
-Linear and radial gradient styles are values with both colors (`main_color`, `point_color`)
+`palette.create_style` and `palette.style.replace_type` make linear and radial gradient styles
+(kind `linear_gradient`, `radial_gradient`) in vector level palettes; `palette.style.set_params`
+leaves them to `palette.gradient.set`, and `palette.studio.load` refuses a studio palette's
+gradient styles (`unsupported_style`, reason `not_solid`). Linear and radial gradient styles are
+values with both colors (`main_color`, `point_color`)
 and four named native parameters: linear `angle_deg` (−180..180), `x_percent`, `y_percent`
 (−100..100, percent of half the region box) and `size` (1..500 drawing units); radial
 `x_percent`, `y_percent`, `radius_percent` (percent of half the longer box side) and
@@ -803,8 +897,8 @@ user of the style (`style_scope: "all_users_of_style"`), either as native parame
 names (`region_handles_linear`/`region_handles_radial`); an animated style needs a `key`
 target. Out-of-range results are `invalid_params` with the parameter and its range, never
 clamped, and a box without extent along a needed axis is `unsupported_geometry` with
-`cause: degenerate_region_bounds`. Values are stored as the palette file stores them (six
-significant digits), and a larger change than `max_param_error` is refused. The result has the
+`cause: degenerate_region_bounds`. Values are stored as a vector level stores them (16.16 fixed
+point, truncated toward zero), and a larger change than `max_param_error` is refused. The result has the
 stored value, the region box with the resulting handles, the regions of that drawing using the
 style, and `level_usage`: `not_computed`, or the totals of the `usage_job_id` style_usage
 analysis, which must be complete, of this level and of the expected revision (`stale_target`
@@ -1065,6 +1159,10 @@ The brush's `engine` must match the drawing:
   corner, the pointer position the editor would have had; the Toonz raster engine
   centres it on a pixel as the tool does. A Toonz raster drawing's savebox becomes
   the bounding box of what it holds, as the editor's default preference leaves it.
+  Toonz raster `lock_alpha` behaves as the editor's Lock Alpha: no tone changes, so
+  paint without ink looks the same, yet the stroke's last dab still writes the brush
+  style's ink id (at full tone, invisible) into the pixels it covers, and
+  `changed_pixels` counts them.
 
 `brush.erase` (vector) and `brush.erase.raster` (`toonz_raster`, `fullcolor`) take the
 eraser's `engine` and `mode`: `normal` drags a round eraser of the tool's `size` along `samples`, erasing at
@@ -1082,10 +1180,11 @@ samples' coordinate space. `objects` holds up to 8 replicators (`mirror`, `grid`
 `affine`, `star`) and 16 assistants (`line`, `ellipse`, `vanishing_point`,
 `perspective`, `fisheye`), each naming its points and fields with the native names
 (`a`, `b`, `center`, `restrictA`, `count`, `skipFirst`, ...); `magnetism` applies to
-every assistant. A point the type's
-constraints would move, coincident points, an unknown point or field, a value outside
-its native range, the `jitter` replicator (`unsupported_kind`) and a chain of more
-than 32 copies (`resource_limit`, never silently shortened) are refused. The result's
+every assistant. Each object is built as `assistants.edit` builds one, with the type's
+own normalization; coincident defining points or a flat cell, an unknown point or
+field, a value outside its native range, the `jitter` replicator (`unsupported_kind`)
+and a chain emitting more than 32 copies (`resource_limit`, never silently shortened)
+are refused, naming the object by its index. The result's
 `assistance` reports the mode, the multiplier and a `fingerprint` of the inline set.
 
 `brush.stroke.range` draws a vector Frame Range stroke: its `range` object takes the
@@ -2712,6 +2811,26 @@ that name (dirty or not) or of that file is `name_conflict` (details `level_id`,
 level and its column; copied files stay). The editor's own History and recent-files
 lists record the import as they do for the person's.
 
+Seven drawing edits have live variants, each with its detached tool's input on a live
+level handle, its limits and its refusals, and each one undo step: `live.brush.stroke`
+(the vector brush; assistance `off` only, no `paint_selection`), `live.vector.fill`
+(points and areas, no region handles), `live.raster.patch`, `live.palette.update_style`
+(a locked palette is `locked`, a linked style `unsupported_style`, an animated style
+needs its `keyframe` and keeps its other keys), and `live.vector.group.create`,
+`live.vector.group.remove` and `live.vector.order.move` (with `parent_depth` for nested
+groups). The editor copies the drawing and its palette, runs the detached tool itself on
+the copy on a worker thread while the person keeps working, then checks the document
+fingerprint again and puts the result into the open drawing: the undo keeps the whole
+vector drawing, the changed raster tile or the edited style. The call returns after
+that commit; an edit the person made meanwhile makes it `stale_target` with nothing
+changed. The person's entered group and stroke selection on that drawing are kept by
+stroke identity (`selection_followed`: `same`, `partial`, `lost` or null). While the
+person holds the mouse in an editor widget, or another drawing write is computing, a
+drawing write is `gui_busy` (`pointer_held`, `drawing_compute`). Results over the
+4096-byte receipt give their largest lists as `{omitted, count, sha256}`.
+`live.raster.patch` is listed in the `raster` toolset and `live.palette.update_style` in
+`shared-library`, since their detached tools are in core and core takes no new tools.
+
 `live.session.get` reads the frame, frame type, selection (by live handle; members that
 left the scene are counted as `gone`), current column, object, FX and level, onion skin
 and open panels, with a `session_token`. `live.session.set` sets the frame, a `none`,
@@ -2781,6 +2900,10 @@ the adapter and the live editor bridge add the rest.
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`
+- `conversion` toolset (9):
+  `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
+  `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,
+  `conversion.to_toonz_raster`, `conversion.vectorize`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
 - `fx-finishing` toolset (1):
@@ -2833,18 +2956,21 @@ the adapter and the live editor bridge add the rest.
 - Live editor bridge:
   `live.animation.delete_keys`, `live.animation.duplicate_keys`,
   `live.animation.insert_breakdown`, `live.animation.move_keys`, `live.animation.set_cycle`,
-  `live.animation.set_keys`, `live.attach`, `live.camera.create`, `live.camera.duplicate`,
-  `live.camera.remove`, `live.camera.select`, `live.camera.update`, `live.capabilities`,
-  `live.cells.insert`, `live.cells.remove`, `live.cells.replace`, `live.cells.retime`,
-  `live.cells.set`, `live.column.create`, `live.column.delete`, `live.column.duplicate`,
-  `live.column.move`, `live.column.update`, `live.document.hash`, `live.document.open`,
-  `live.document.save`, `live.fx.connect`, `live.fx.create`, `live.fx.delete`,
-  `live.fx.disconnect`, `live.fx.link.remove`, `live.fx.output.select`, `live.fx.parameter.set`,
-  `live.fx.parameter.set_key`, `live.fx.terminal.set`, `live.history.redo`, `live.history.undo`,
-  `live.inspect`, `live.intake.import`, `live.level.settings.set`, `live.object.create`,
-  `live.object.delete`, `live.object.group`, `live.object.handles.set`, `live.object.parent`,
-  `live.object.pivot.set`, `live.object.rename`, `live.receipt`, `live.scene.output.set`,
-  `live.scene.settings`, `live.session.get`, `live.session.set`, `live.status`
+  `live.animation.set_keys`, `live.attach`, `live.brush.stroke`, `live.camera.create`,
+  `live.camera.duplicate`, `live.camera.remove`, `live.camera.select`, `live.camera.update`,
+  `live.capabilities`, `live.cells.insert`, `live.cells.remove`, `live.cells.replace`,
+  `live.cells.retime`, `live.cells.set`, `live.column.create`, `live.column.delete`,
+  `live.column.duplicate`, `live.column.move`, `live.column.update`, `live.document.hash`,
+  `live.document.open`, `live.document.save`, `live.fx.connect`, `live.fx.create`,
+  `live.fx.delete`, `live.fx.disconnect`, `live.fx.link.remove`, `live.fx.output.select`,
+  `live.fx.parameter.set`, `live.fx.parameter.set_key`, `live.fx.terminal.set`,
+  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.intake.import`,
+  `live.level.settings.set`, `live.object.create`, `live.object.delete`, `live.object.group`,
+  `live.object.handles.set`, `live.object.parent`, `live.object.pivot.set`,
+  `live.object.rename`, `live.palette.update_style`, `live.raster.patch`, `live.receipt`,
+  `live.scene.output.set`, `live.scene.settings`, `live.session.get`, `live.session.set`,
+  `live.status`, `live.vector.fill`, `live.vector.group.create`, `live.vector.group.remove`,
+  `live.vector.order.move`
 <!-- tool-index:end -->
 
 ## Repository checks

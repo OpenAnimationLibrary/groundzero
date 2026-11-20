@@ -36,7 +36,12 @@
   "details.stage",
   "details.status",
   "details.toolset",
-  "formats.admitted"
+  "failure.cause",
+  "failure.code",
+  "formats.admitted",
+  "inputs.source_fingerprint",
+  "outputs.directory",
+  "termination.forced_processes"
  ],
  "formats": [
   {
@@ -595,6 +600,16 @@
    "toolset": "sheet",
    "writes": true
   },
+  "cleanup.preview": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
+  "cleanup.submit": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
   "column.cells": {
    "origin": "worker",
    "toolset": "core",
@@ -633,6 +648,41 @@
   "column.update": {
    "origin": "worker",
    "toolset": "core",
+   "writes": true
+  },
+  "conversion.capabilities": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": false
+  },
+  "conversion.publish": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
+  "conversion.rasterize": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
+  "conversion.svg_export": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
+  "conversion.svg_import": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
+  "conversion.to_toonz_raster": {
+   "origin": "worker",
+   "toolset": "conversion",
+   "writes": true
+  },
+  "conversion.vectorize": {
+   "origin": "worker",
+   "toolset": "conversion",
    "writes": true
   },
   "delivery.preflight": {
@@ -980,6 +1030,11 @@
    "toolset": "core",
    "writes": false
   },
+  "live.brush.stroke": {
+   "origin": "live_bridge",
+   "toolset": "brushes",
+   "writes": true
+  },
   "live.camera.create": {
    "origin": "live_bridge",
    "toolset": "sheet",
@@ -1180,6 +1235,16 @@
    "toolset": "rigging",
    "writes": true
   },
+  "live.palette.update_style": {
+   "origin": "live_bridge",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "live.raster.patch": {
+   "origin": "live_bridge",
+   "toolset": "raster",
+   "writes": true
+  },
   "live.receipt": {
    "origin": "live_bridge",
    "toolset": "core",
@@ -1209,6 +1274,26 @@
    "origin": "live_bridge",
    "toolset": "core",
    "writes": false
+  },
+  "live.vector.fill": {
+   "origin": "live_bridge",
+   "toolset": "vector",
+   "writes": true
+  },
+  "live.vector.group.create": {
+   "origin": "live_bridge",
+   "toolset": "vector",
+   "writes": true
+  },
+  "live.vector.group.remove": {
+   "origin": "live_bridge",
+   "toolset": "vector",
+   "writes": true
+  },
+  "live.vector.order.move": {
+   "origin": "live_bridge",
+   "toolset": "vector",
+   "writes": true
   },
   "motion_path.create": {
    "origin": "worker",
@@ -3483,22 +3568,33 @@
    "id": "raster.conversion_jobs",
    "domain": "Raster artwork and palettes",
    "outcome": "Vectorize, rasterize and convert levels as cancellable jobs.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "conversion.capabilities",
+    "conversion.publish",
+    "conversion.rasterize",
+    "conversion.svg_export",
+    "conversion.svg_import",
+    "conversion.to_toonz_raster",
+    "conversion.vectorize",
+    "job.discard"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
+    "kind": "implemented"
    }
   },
   {
    "id": "raster.scan_cleanup",
    "domain": "Raster artwork and palettes",
    "outcome": "Clean up scanned drawings and autocenter them, keeping the originals.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "cleanup.preview",
+    "cleanup.submit",
+    "conversion.publish"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
+    "kind": "implemented"
    }
   },
   {
@@ -4316,6 +4412,25 @@
     "kind": "implemented"
    },
    "requires": "an editor connected to live automation in edit mode with a granted folder"
+  },
+  {
+   "id": "drawing.live_drawing_edits",
+   "domain": "Vector drawing",
+   "outcome": "Paint a brush stroke, fill regions, write raster pixels, recolour a palette style and group, ungroup or restack strokes (nested groups included) in the running editor, each as one undo step equal to the detached tool's result, keeping the person's entered group and stroke selection.",
+   "classification": "optional",
+   "tools": [
+    "live.brush.stroke",
+    "live.vector.fill",
+    "live.raster.patch",
+    "live.palette.update_style",
+    "live.vector.group.create",
+    "live.vector.group.remove",
+    "live.vector.order.move"
+   ],
+   "requires": "an editor launched with live automation in edit mode",
+   "disposition": {
+    "kind": "implemented"
+   }
   },
   {
    "id": "vector.transform_drawing",

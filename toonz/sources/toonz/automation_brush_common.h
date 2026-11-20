@@ -106,12 +106,12 @@ struct InlineAssistance final {
 /// coordinate space to the engine's track coordinates.
 ///
 /// Throws:
-///   Error: unsupported_kind for the jitter replicator or an absent type;
-///   invalid_params for an unknown point or field, a wrong type, a value out
-///   of its native range; unsupported_geometry for
-///   coincident points or a point the type's constraints move;
-///   resource_limit past the replication multiplier 32, 8 replicators or
-///   16 assistants.
+///   Error: the refusals of Meta::buildObject, with details.object the
+///   object's index (unsupported_kind for the jitter replicator, invalid_params
+///   for an unknown point or field, a wrong type or a value out of its native
+///   range, unsupported_geometry for coincident defining points);
+///   invalid_params for a magnetism field; resource_limit past the
+///   replication multiplier 32, 8 replicators or 16 assistants.
 InlineAssistance parseAssistance(const QJsonObject& spec,
                                  const TAffine& imageToTrack);
 

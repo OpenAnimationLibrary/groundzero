@@ -281,3 +281,207 @@ def shared_listings_stay_in_the_folder_they_pinned(case: NativeAcceptance) -> No
         case.assertEqual(response["error"]["code"], "path_denied", response)
     else:
         case.assertIn("Original", str(response))
+
+
+@dataclass
+class WriteProbe:
+    """One refused shared write: the tool, its arguments and the codes it may answer."""
+
+    label: str
+    method: str
+    params: dict[str, Any]
+    codes: frozenset[str]
+    setup: Setup | None = None
+
+
+class Writer:
+    """A worker writing the studio root, with one draft whose level palette links to it."""
+
+    def __init__(self, case: NativeAcceptance, worker: Worker) -> None:
+        self.case, self.worker, self.count = case, worker, 0
+        scene = self.write(
+            "scene.create",
+            {
+                "name": "Bound",
+                "width_px": 8,
+                "height_px": 8,
+                "width_in": 1,
+                "height_in": 1,
+                "frame_rate": 24,
+            },
+        )
+        self.document, self.revision = scene["document_id"], scene["revision"]
+        self.level = self.write(
+            "level.create", {**self.target(), "name": "Ink", "format": "vector"}
+        )["level_id"]
+
+    def target(self) -> dict[str, Any]:
+        return {"document_id": self.document, "expected_revision": self.revision}
+
+    def operation(self) -> str:
+        self.count += 1
+        return f"bound-{self.count}"
+
+    def write(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        response = self.worker.call(method, {**params, "operation_id": self.operation()})
+        self.case.assertNotIn("error", response, f"{method}: {response}")
+        result = response["result"]
+        self.revision = result.get("revision", getattr(self, "revision", "0"))
+        return result
+
+
+def _pin(path: str, revision: str = "sha256:" + "0" * 64) -> dict[str, str]:
+    return {"root": "studio_palettes", "path": path, "expected_file_revision": revision}
+
+
+def _write_probes(roots: Roots, writer: Writer) -> list[WriteProbe]:
+    palettes = roots.studio / GLOBAL
+    outside = roots.palette(roots.outside, "Secret", 9)
+    away = roots.outside / f"Away{roots.tag}"
+    away.mkdir()
+    folder_link = palettes / f"Out{roots.tag}"
+    file_link = palettes / f"Link{roots.tag}.tpl"
+    image_link = roots.studio.parent / "inputs" / f"model{roots.tag}.png"
+    good = roots.palette(palettes, "Good")
+    level = {"document_id": writer.document, "level_id": writer.level}
+    publish = {**level, "root": "studio_palettes", "name": "New", "on_collision": "reject"}
+    return [
+        WriteProbe(
+            "folder create under a link outside",
+            "studio_palette.folder.create",
+            {"root": "studio_palettes", "parent": f"{GLOBAL}/{folder_link.name}", "name": "X"},
+            LINKED,
+            _link(folder_link, away),
+        ),
+        WriteProbe(
+            "folder create with dot-dot",
+            "studio_palette.folder.create",
+            {"root": "studio_palettes", "parent": f"{GLOBAL}/..", "name": "X"},
+            SCHEMA,
+        ),
+        WriteProbe(
+            "folder name with a slash",
+            "studio_palette.folder.create",
+            {"root": "studio_palettes", "parent": GLOBAL, "name": "a/b"},
+            SCHEMA,
+        ),
+        WriteProbe(
+            "publish into a link outside",
+            "studio_palette.publish",
+            {**publish, "folder": f"{GLOBAL}/{folder_link.name}"},
+            LINKED,
+        ),
+        WriteProbe(
+            "import from outside every root",
+            "studio_palette.import",
+            {
+                "source_path": str(outside),
+                "root": "studio_palettes",
+                "folder": GLOBAL,
+                "name": "Stolen",
+                "on_collision": "reject",
+            },
+            LINKED,
+        ),
+        WriteProbe(
+            "move into a link outside",
+            "studio_palette.move",
+            {
+                "root": "studio_palettes",
+                "path": f"{GLOBAL}/{good.name}",
+                "destination_folder": f"{GLOBAL}/{folder_link.name}",
+                "new_name": "Moved.tpl",
+                "expected_revision": "sha256:" + "0" * 64,
+                "write_policy": "write_through",
+                "plan_digest": "plan:" + "0" * 64,
+            },
+            LINKED,
+        ),
+        WriteProbe(
+            "delete through a link",
+            "studio_palette.delete",
+            {
+                **_pin(f"{GLOBAL}/{file_link.name}"),
+                "on_known_consumers": "reject",
+                "write_policy": "write_through",
+                "plan_digest": "plan:" + "0" * 64,
+            },
+            LINKED,
+            _link(file_link, outside),
+        ),
+        WriteProbe(
+            "folder delete of the root",
+            "studio_palette.folder.delete",
+            {"root": "studio_palettes", "path": f"{GLOBAL}/.."},
+            SCHEMA,
+        ),
+        WriteProbe(
+            "load a studio palette through a link",
+            "palette.studio.load",
+            {**level, "source": _pin(f"{GLOBAL}/{file_link.name}"), "mode": "merge", "link": "off"},
+            LINKED,
+        ),
+        WriteProbe(
+            "colour model from outside every root",
+            "palette.color_model.set",
+            {
+                **level,
+                "image_path": str(roots.outside / "model.png"),
+                "behavior": "keep_palette",
+                "pick": "every_color",
+            },
+            LINKED | ABSENT,
+        ),
+        WriteProbe(
+            "colour model through a link outside",
+            "palette.color_model.set",
+            {
+                **level,
+                "image_path": str(image_link),
+                "behavior": "keep_palette",
+                "pick": "every_color",
+            },
+            LINKED | ABSENT,
+            _link(image_link, roots.outside / "model.png"),
+        ),
+    ]
+
+
+def _run_write(case: NativeAcceptance, writer: Writer, roots: Roots, probe: WriteProbe) -> None:
+    if probe.setup is not None:
+        probe.setup()
+    params = dict(probe.params)
+    if "document_id" in params:
+        params["expected_revision"] = writer.revision
+    params["operation_id"] = writer.operation()
+    before = Observation(case, [roots.studio, roots.outside, case.workspace], writer.worker)
+    error = writer.worker.call(probe.method, params).get("error")
+    case.assertIsNotNone(error, f"{probe.label} was admitted")
+    assert error is not None
+    case.assertIn(error["code"], probe.codes, f"{probe.label}: {error}")
+    quiet, detail = before.unchanged()
+    case.assertTrue(quiet, f"{probe.label} left traces: {detail}")
+
+
+@acceptance_case
+def shared_writes_hold_the_file_boundary(case: NativeAcceptance) -> None:
+    """Refuse links, traversal and outside sources under every tool that writes or reads a root.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    roots = Roots(
+        case.directory / "studio",
+        case.directory / "library",
+        case.directory / "outside",
+        None,
+        uuid.uuid4().hex[:6],
+    )
+    (roots.studio / GLOBAL).mkdir(parents=True)
+    roots.outside.mkdir()
+    shutil.copy(case.fixture, roots.outside / "model.png")
+    worker = shared_worker(case, {"studio_palettes": roots.studio}, ("studio_palettes",))
+    writer = Writer(case, worker)
+    for probe in _write_probes(roots, writer):
+        with case.subTest(method=probe.method, probe=probe.label):
+            _run_write(case, writer, roots, probe)

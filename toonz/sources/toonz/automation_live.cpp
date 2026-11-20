@@ -21,6 +21,7 @@
 #include <QTimer>
 
 #include <exception>
+#include <future>
 
 namespace GroundzeroAutomation {
 namespace Live {
@@ -98,7 +99,9 @@ public:
 
   void stop() noexcept {
     if (m_stopped) return;
-    if (m_active) {
+    // A drawing write computing on its worker ends first: its finish refuses
+    // it (nothing changed) and stops the service (R-O4).
+    if (m_active || m_computing) {
       m_stopRequested = true;
       m_running       = false;
       m_state->revoke();
@@ -198,7 +201,7 @@ public:
   // D-LC-11: the person's answer completes the open's receipt.
   void answerQuestion(const QString& answer) {
     requireGuiThread();
-    if (!m_scene || m_active)
+    if (!m_scene || m_active || m_computing)
       throw Error("gui_busy", "A live commit is running; answer again.");
     const QString operation =
         pendingQuestion(*m_scene).value("operation_id").toString();
@@ -311,7 +314,7 @@ private:
     }
   }
 
-  QJsonObject edit(const QString& method, const QJsonObject& params) {
+  void requireEditable(const QJsonObject& params) const {
     if (m_state->writesDisabled())
       throw Error("unsupported_target",
                   "Live writes are disabled after a partial edit. Inspect and "
@@ -320,13 +323,20 @@ private:
       throw Error("scene_changed",
                   "The edit belongs to another live instance. Reconnect and "
                   "reinspect.");
-    QJsonObject result = dispatchWrite(method, params);
+  }
+
+  QJsonObject receipt(QJsonObject result, const QJsonObject& params) const {
     result.insert("instance_id", m_security->instanceId());
     result.insert("scene_epoch", params.value("scene_epoch"));
     result.insert("operation_id", params.value("operation_id"));
-    // An open waiting for the person stays pending (D-LC-11).
     if (!result.contains("state")) result.insert("state", "completed");
     return result;
+  }
+
+  QJsonObject edit(const QString& method, const QJsonObject& params) {
+    requireEditable(params);
+    // An open waiting for the person stays pending (D-LC-11).
+    return receipt(dispatchWrite(method, params), params);
   }
 
   QJsonObject dispatchWrite(const QString& method, const QJsonObject& params) {
@@ -405,8 +415,98 @@ private:
                                 "bound. Narrow the scene."));
   }
 
+  // AM-LD-1-6, step 1 of a three-step write on the GUI thread: the same
+  // admission as invoke(), the private copy, then compute() on a worker
+  // thread; the queue waits until finishDeferred() ends the call.
+  void beginDeferred(const std::shared_ptr<Ticket>& ticket) {
+    const QString method     = ticket->request.value("method").toString();
+    const QJsonObject params = ticket->request.value("params").toObject();
+    std::shared_ptr<DomainJob> job;
+    try {
+      const QStringList busy = busyReasons();
+      if (!busy.isEmpty())
+        throw Error("gui_busy",
+                    "The editor is busy. Reinspect after the native operation "
+                    "finishes.",
+                    {{"reasons", reasonsArray(busy)}});
+      QScopedValueRollback<bool> active(m_active, true);
+      refreshStatus();
+      setCaller(*m_scene, ticket->clientId);
+      requireEditable(params);
+      job = beginDomainJob(*m_scene, method, params);
+    } catch (const Error& error) {
+      m_state->finish(ticket, failed(ticket, error));
+    } catch (const std::exception& error) {
+      m_state->finish(ticket,
+                      failed(ticket, Error("unsupported_target",
+                                           QString::fromUtf8(error.what()))));
+    }
+    if (!job) {
+      QTimer::singleShot(0, this, [this]() { execute(); });
+      return;
+    }
+    m_computing = true;
+    // The worker hands the job on and keeps no reference: the job, and with
+    // it the private copy and the scratch context's claim, ends on the GUI
+    // thread, after finishDeferred() (or with this service).
+    m_compute = std::async(std::launch::async, [this, job, ticket]() mutable {
+      job->compute();
+      QMetaObject::invokeMethod(
+          this,
+          [this, job = std::move(job), ticket = std::move(ticket)]() {
+            finishDeferred(ticket, job);
+          },
+          Qt::QueuedConnection);
+    });
+  }
+
+  // Step 3 on the GUI thread: the freshness check again and the commit, as
+  // one more native call of the ticket.
+  void finishDeferred(const std::shared_ptr<Ticket>& ticket,
+                      const std::shared_ptr<DomainJob>& job) {
+    m_computing = false;
+    if (m_stopRequested || m_stopped || !m_state) {
+      if (m_state)
+        m_state->finish(
+            ticket, errorOutcome(Error("gui_busy",
+                                       "Live automation stopped before the "
+                                       "drawing write committed; nothing "
+                                       "changed.",
+                                       {{"reasons", QJsonArray{"inactive"}}})));
+      if (m_stopRequested) stop();
+      return;
+    }
+    resetMutationStarted(*m_scene);
+    QJsonObject outcome;
+    try {
+      const QStringList busy = busyReasons();
+      if (!busy.isEmpty())
+        throw Error("gui_busy",
+                    "The editor became busy while the drawing write computed; "
+                    "nothing changed.",
+                    {{"reasons", reasonsArray(busy)}});
+      QScopedValueRollback<bool> active(m_active, true);
+      setCaller(*m_scene, ticket->clientId);
+      const Applying applying(*this, ticket);
+      const QJsonObject params = ticket->request.value("params").toObject();
+      outcome = {{"result", receipt(job->finish(*m_scene), params)}};
+    } catch (const Error& error) {
+      outcome = failed(ticket, error);
+    } catch (const std::exception& error) {
+      outcome = failed(
+          ticket, Error("unsupported_target", QString::fromUtf8(error.what())));
+    }
+    m_state->finish(ticket, bounded(ticket, outcome));
+    if (m_stopRequested) {
+      stop();
+      return;
+    }
+    refreshStatus();
+    QTimer::singleShot(0, this, [this]() { execute(); });
+  }
+
   void execute() {
-    if (m_stopped || !m_state) return;
+    if (m_stopped || !m_state || m_computing) return;
     const auto ticket = m_state->takeNext();
     if (!ticket) return;
     if (m_active) {
@@ -418,6 +518,11 @@ private:
       return;
     }
     resetMutationStarted(*m_scene);
+    if (ticket->write &&
+        isDeferredDomainTool(ticket->request.value("method").toString())) {
+      beginDeferred(ticket);
+      return;
+    }
     m_state->finish(ticket, bounded(ticket, executeNative(ticket)));
     if (m_stopRequested) {
       stop();
@@ -441,11 +546,15 @@ private:
   bool m_stopped         = false;
   bool m_running         = false;
   bool m_active          = false;
+  bool m_computing       = false;
   bool m_stopRequested   = false;
   qint64 m_since         = 0;
   ApplyingListener m_applying;
   QString m_applyingTool;
   QString m_applyingClient;
+  // The worker of a three-step write; destroying it waits for the worker,
+  // so the service is never destroyed under a running worker.
+  std::future<void> m_compute;
 };
 
 Service::Service(Options options, BusyProbe busyProbe)
