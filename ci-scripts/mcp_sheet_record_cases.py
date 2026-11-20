@@ -136,7 +136,7 @@ def editor_reads(case: NativeAcceptance, package: Path) -> dict[str, Any]:
     """Open the package's scene.tnz with the native loader of the editor and read it."""
     opened = case.success(
         "scene.open_read_only",
-        {"path": str(package / "scene.tnz"), "project_id": "standalone", "operation_id": "editor"},
+        case.write_params(None, {"path": str(package / "scene.tnz"), "project_id": "standalone"}),
     )
     document = opened["document_id"]
     case.revisions[document] = opened["revision"]
@@ -169,7 +169,7 @@ def save_and_reopen(case: NativeAcceptance, document: str, name: str) -> tuple[d
     return saved, reopened
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def journey_scene_reopens_unchanged_in_both_loaders(case: NativeAcceptance) -> None:
     """The W2 journey scene saves, reopens through the worker and the editor's loader, and
     renders the same pixels; a retried write returns its receipt and changes nothing."""
@@ -193,7 +193,7 @@ def journey_scene_reopens_unchanged_in_both_loaders(case: NativeAcceptance) -> N
     case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def sheet_record_keeps_middle_columns_and_reports_dropped_ones(case: NativeAcceptance) -> None:
     """An empty, named, locked column between used columns is saved and reopened with its
     name and lock; empty columns after the last used one are reported as dropped."""
@@ -220,7 +220,7 @@ def sheet_record_keeps_middle_columns_and_reports_dropped_ones(case: NativeAccep
     case.assertEqual([column["name"] for column in columns], ["Artwork", "Gap", "Last"])
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def admitted_rows_are_zero_to_999999_in_every_tool(case: NativeAcceptance) -> None:
     """Exposures may use rows 0 to 999999, the native sheet's 1,000,000 rows; such a scene
     saves and reopens, and every tool refuses a row past it the same way."""
@@ -260,7 +260,7 @@ def admitted_rows_are_zero_to_999999_in_every_tool(case: NativeAcceptance) -> No
     case.schema_failure("column.cells", {"document_id": document, **late, **beyond})
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def camera_size_round_trips_at_full_precision(case: NativeAcceptance) -> None:
     """A camera size in inches that six digits cannot hold is read back exactly after a
     save, by the worker's reopen and by the editor's loader."""
@@ -275,7 +275,7 @@ def camera_size_round_trips_at_full_precision(case: NativeAcceptance) -> None:
     case.assertEqual(manifest["cameras"]["cameras"][0]["width_in"], 1 / 3)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def frame_count_follows_column_delete(case: NativeAcceptance) -> None:
     """Deleting the only exposed column leaves a scene of zero frames."""
     document, _level, column = case.populated_scene()

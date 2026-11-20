@@ -2886,7 +2886,7 @@
  {
   "id": "live-toolsets-refuse-disabled",
   "file": "tools/mcp/src/toolsets.ts",
-  "find": "    if (owner === undefined || this.enabled.has(owner)) return;",
+  "find": "    if (owner === undefined || this.isEnabled(name)) return;",
   "replace": "    if (owner === undefined || owner !== \"\") return;",
   "why": "A live client started with --toolsets core is refused every advertised tool outside core as TOOLSET_DISABLED, in the real editor too.",
   "tests": [

@@ -4,26 +4,126 @@ This local stdio server exposes the typed automation operations implemented by
 Groundzero. Detached sessions own separate native processes and documents. Live
 sessions attach to an editor explicitly launched with live automation enabled.
 
-Use Node.js 22.23.5 and a Groundzero build from the same CI run as this
-adapter. CI builds and tests the adapter; the `groundzero-mcp-adapter` artifact
-contains `dist`, `package.json`, the resolved lockfile, and installation settings.
-The runtime dependency is the official MCP TypeScript server SDK.
+## Quick start
 
-Extract the adapter artifact, then install its runtime dependencies from that
-directory:
+1. Install Node.js 22 (22.12 or later), GroundZero, and this adapter from the same
+   build as GroundZero.
+2. Check the setup:
 
-```sh
-corepack prepare pnpm@12.21.0 --activate
-corepack pnpm audit --prod --audit-level=moderate
-corepack pnpm install --prod --frozen-lockfile --ignore-scripts
-```
+   ```sh
+   node /opt/groundzero-mcp/dist/cli.js doctor
+   ```
+
+   It finds GroundZero, starts the server and a worker, renders a test frame and
+   prints the exact line that adds the server to Claude Code and to Codex. If
+   GroundZero is not installed in a standard place, add `--executable` and the path
+   of `GroundZero.app` (macOS) or of the GroundZero executable to the command.
+3. Paste the line it printed, which looks like one of these:
+
+   ```sh
+   claude mcp add --scope user groundzero -- node /opt/groundzero-mcp/dist/cli.js
+   codex mcp add groundzero -- node /opt/groundzero-mcp/dist/cli.js
+   ```
+
+Then start the client and prompt, for example "Create a 1920x1080 scene with a blue
+color card and render frame 1." With no other option the session reads and writes
+only its own workspace, created on first use, and renders land in its `renders`
+folder. To work on your own artwork, give the folder that holds it:
+`--folder /Users/ann/Shots/opening` after `cli.js`, in the doctor command and in the
+line it prints. The session then reads the artwork in that folder and writes its
+renders and saved scenes there.
+
+## Defaults
+
+Every default is the narrowest one with which a first prompt works.
+
+| Setting | Default | Change it with |
+| --- | --- | --- |
+| Application | found as below | `--executable PATH` |
+| Workspace | the per-user folder below, created on first use with owner-only access | `--folder DIR` (or `--workspace DIR`, the same grant) |
+| Other readable folders | none | `--input-root DIR`, repeatable |
+| Output roots, shared roots | none | `--output-root NAME=DIR`, `--shared-root ROLE=DIR` |
+| Movie output | off | `--media-tools DIR` |
+| Tools listed | the starter tools below | `--toolsets`, or `toolsets.enable` during a session |
+| Grants and domains | every grant class, every toolset | `--grants`, `--domains` |
+
+The default workspace is in the per-user application data folder, not in
+Documents, which macOS guards with a privacy prompt and which iCloud or OneDrive
+may sync while the worker holds files open:
+
+| Platform | Default workspace |
+| --- | --- |
+| macOS | `~/Library/Application Support/GroundZero/mcp-workspace` |
+| Windows | `%LOCALAPPDATA%\GroundZero\mcp-workspace` |
+| Linux | `$XDG_DATA_HOME/groundzero/mcp-workspace`, or `~/.local/share/groundzero/mcp-workspace` |
+
+A workspace, default or named, is refused when it is a drive root, the home folder
+or a folder that contains it: a session may write anywhere in its workspace, and no
+setting grants the whole home folder. Paths outside the workspace and the input
+roots are refused with `path_denied`.
+
+The adapter finds GroundZero in this order, and the first one named or present is
+used; one that is named but does not work is an error, never skipped:
+
+1. `--executable PATH`;
+2. the `GROUNDZERO_EXECUTABLE` environment variable;
+3. the application that carries this adapter, at
+   `GroundZero.app/Contents/Resources/mcp/dist/cli.js` on macOS and
+   `<install folder>/mcp/dist/cli.js` elsewhere;
+4. the install locations: `/Applications/GroundZero.app` and
+   `~/Applications/GroundZero.app` on macOS,
+   `%ProgramFiles%\GroundZero` and `%LOCALAPPDATA%\Programs\GroundZero` on Windows,
+   `/opt/groundzero/bin` on Linux, each holding `GroundZero` or `OpenToonz`.
+
+`--executable` and `GROUNDZERO_EXECUTABLE` take `GroundZero.app` itself on macOS;
+the adapter starts the executable its `Info.plist` names.
+This lookup is for detached sessions only: a live attachment (`--live-session`, `--live-discover`) starts
+the trusted connector and still needs `--executable`.
+
+With no `--toolsets`, a session lists the starter tools: the part of the `core`
+toolset a first session needs to create or open a scene, import artwork, expose it
+in cells, set the camera, key a move, render and save, plus the three `toolsets.*`
+tools. That keeps the listing to 28 tools and about 25 KiB; the whole of `core` is
+over a hundred tools. The starter tools are:
+
+<!-- starter-tools -->
+`automation.capabilities`, `automation.list_documents`, `tool.describe`, `operation.status`, `scene.create`,
+`scene.open`, `scene.summary`, `scene.settings`, `scene.save_copy`, `scene.discard`,
+`level.create`, `level.import`, `column.create`, `column.expose`, `column.cells`,
+`camera.inspect`, `camera.update`, `animation.channels`, `animation.keys`,
+`animation.set_keys`, `render.preview`, `render.submit`, `job.status`, `job.result`,
+`artifact.read`.
+
+The rest is one step away, under the same grants: `toolsets.list` lists every
+toolset, `toolsets.enable` with `core` (or `audio`, `rigging` and so on) lists its
+tools in the running session, and `tool.describe` returns any tool's full
+declaration. Claude Code reloads its tool list when the server reports the change.
+Codex's documentation does not say that it does, so in Codex start the server with
+the toolsets you want instead, for example `--toolsets core` or `--toolsets all`
+after `cli.js`. Naming any toolset in `--toolsets` without `starter` lists `core`
+whole, as before.
+
+`doctor` takes the same options as the server and checks, in order: the Node.js
+version; that the application is found and executable; the workspace; that the
+server starts as a client would start it and lists its tools; the native protocol
+version; the application version and build digest; and a one-frame test render,
+which it finds in the workspace. It then prints the line for Claude Code
+(`claude mcp add --scope user …`, which adds the server for all your projects), the
+line for Codex (`codex mcp add …`) and the equivalent `~/.codex/config.toml` block
+with Codex's start-up and tool time limits. The lines name the `node` that ran
+doctor by its absolute path, since a client may not start with your shell's `PATH`,
+and repeat every option you gave doctor; an application found only through
+`GROUNDZERO_EXECUTABLE` is written out as `--executable`, since a client does not
+pass your shell's variables on. It exits with 0 when every check passed and 1
+otherwise; each failed check says what to change.
 
 ## Connect a client
 
 The adapter is a local stdio server that the MCP client starts itself, so the same
-command works in any client that can launch a stdio server. These two examples are
-the same server configured for Claude Code and for Codex; replace each example path
-with its absolute installed path.
+command works in any client that can launch a stdio server. `doctor` prints the
+configuration for your machine; these two examples are the same server configured
+by hand for Claude Code and for Codex, with every option spelled out. Replace each
+example path with its absolute installed path.
 
 <!-- client-config: claude -->
 ```json
@@ -35,7 +135,7 @@ with its absolute installed path.
         "/opt/groundzero-mcp/dist/cli.js",
         "--executable",
         "/opt/groundzero/bin/Groundzero",
-        "--workspace",
+        "--folder",
         "/work/animation",
         "--input-root",
         "/work/reference",
@@ -54,21 +154,28 @@ command = "node"
 args = [
   "/opt/groundzero-mcp/dist/cli.js",
   "--executable", "/opt/groundzero/bin/Groundzero",
-  "--workspace", "/work/animation",
+  "--folder", "/work/animation",
   "--input-root", "/work/reference",
   "--toolsets", "audio,rigging",
 ]
+startup_timeout_sec = 30
 tool_timeout_sec = 120
 ```
 
-- `command` and the first argument start the adapter with Node.js 22.23.5. Give the
+- `command` and the first argument start the adapter with Node.js 22. Give the
   absolute path of `node` if the client does not start with your shell's `PATH`.
-- `--executable` is the Groundzero application binary from the same build as the
-  adapter. On macOS it is the file inside the bundle's `Contents/MacOS` directory.
-- `--workspace` is the existing directory the session writes to.
+- `--executable` is the Groundzero application from the same build as the adapter:
+  `GroundZero.app` or the file inside its `Contents/MacOS` directory on macOS, the
+  executable elsewhere. Leave it out when the application is installed (see Defaults).
+- `--folder` is the existing project folder the session reads and writes; without
+  it the session uses its default workspace.
 - `--input-root` adds one more existing directory the session may read; repeat it for
   each directory.
-- `--toolsets` names the optional toolsets to advertise. The default is `core`.
+- `--toolsets` names the toolsets to advertise. Without it a session lists the
+  starter tools (see Defaults); naming toolsets lists `core` whole plus those.
+- `startup_timeout_sec` is how long Codex waits for the server to start and list its
+  tools, 10 seconds unless set; the first listing starts the native worker, which can
+  take several seconds on a busy machine.
 - `tool_timeout_sec` is Codex's limit on one tool call, 60 seconds unless set. The
   adapter itself gives a native call up to 120 seconds.
 
@@ -78,11 +185,11 @@ environment variable for the server.
 **Claude Code.** Save the first snippet as `.mcp.json` in the project directory
 (Claude Code asks once whether to trust a project's servers), or save it anywhere and
 start `claude --mcp-config ./groundzero.mcp.json`. The equivalent command adds the
-server to your own Claude Code configuration instead:
+server to your own Claude Code configuration, for all your projects, instead:
 
 <!-- client-command: claude -->
 ```sh
-claude mcp add groundzero -- node /opt/groundzero-mcp/dist/cli.js --executable /opt/groundzero/bin/Groundzero --workspace /work/animation --input-root /work/reference --toolsets audio,rigging
+claude mcp add --scope user groundzero -- node /opt/groundzero-mcp/dist/cli.js --executable /opt/groundzero/bin/Groundzero --folder /work/animation --input-root /work/reference --toolsets audio,rigging
 ```
 
 `claude mcp list` starts each configured server and prints `groundzero: … ✔ Connected`
@@ -90,11 +197,12 @@ when the handshake worked. Inside a session, `/mcp` lists the server and its too
 
 **Codex.** Put the second snippet in `~/.codex/config.toml`, or in a trusted
 project's `.codex/config.toml`. The equivalent command writes the `command` and `args`
-entries to that file; add `tool_timeout_sec` yourself afterwards:
+entries to that file; add `startup_timeout_sec` and `tool_timeout_sec` yourself
+afterwards:
 
 <!-- client-command: codex -->
 ```sh
-codex mcp add groundzero -- node /opt/groundzero-mcp/dist/cli.js --executable /opt/groundzero/bin/Groundzero --workspace /work/animation --input-root /work/reference --toolsets audio,rigging
+codex mcp add groundzero -- node /opt/groundzero-mcp/dist/cli.js --executable /opt/groundzero/bin/Groundzero --folder /work/animation --input-root /work/reference --toolsets audio,rigging
 ```
 
 `codex mcp list` and `codex mcp get groundzero` show the configuration Codex read;
@@ -107,30 +215,49 @@ so read the exact names from `/mcp`.
 
 A start that fails prints one of these lines on the server's standard error, which
 the client shows in its server log or error message. Run the same command in a
-terminal to see it directly.
+terminal, or run `doctor` with the same options, to see it directly.
 
 | Message | Meaning |
 | --- | --- |
-| `"--workspace /work/animation" is one argument, but --workspace and its value must be separate array elements` | A flag and its value share one list item. Give them as two items: `"--workspace", "/work/animation"`. |
-| `Usage: groundzero-mcp --executable ABSOLUTE_FILE` | `--executable` or `--workspace` is missing. |
-| `Invalid --workspace directory: Directory must be absolute` | A directory is relative, missing, or a symlink such as `/tmp` on macOS; the message names the canonical path to use. |
-| `WORKER_UNAVAILABLE: Native worker exited` | `--executable` starts but is not the Groundzero binary. The adapter reports this when the worker is first needed, such as when the client lists tools, not at startup. |
+| `"--folder /work/animation" is one argument, but --folder and its value must be separate array elements` | A flag and its value share one list item. Give them as two items: `"--folder", "/work/animation"`. |
+| `GroundZero application not found. Looked in:` | No option or variable names the application and it is not installed in a standard place. The message lists each place it looked; pass `--executable` or set `GROUNDZERO_EXECUTABLE`. |
+| `GROUNDZERO_EXECUTABLE names no usable application` | The variable names a missing file, a file that is not executable or a bundle without a readable `Info.plist`. Correct it or unset it. |
+| `Invalid --folder directory: Directory must be absolute` | A directory is relative, missing, or a symlink such as `/tmp` on macOS; the message names the canonical path to use. |
+| `is a drive root, your home folder or a folder that contains it` | `--folder` or `--workspace` names the home folder or a parent of it. Name the project folder itself. |
+| `Cannot use the default workspace` | The default workspace could not be created, or something other than a plain directory is in its place. The message names the path; fix it or pass `--folder`. |
+| `WORKER_UNAVAILABLE: Native worker exited` | The application starts but is not the Groundzero binary. The adapter reports this when the worker is first needed, such as when the client lists tools, not at startup. |
 | `INCOMPATIBLE_WORKER` | The binary and the adapter are not from the same build. |
 
 Any other MCP client that can start a stdio server takes the same command and
 arguments; only the file format differs.
 
+## Install the adapter from a CI artifact
+
+CI builds and tests the adapter; the `groundzero-mcp-adapter` artifact contains
+`dist`, `package.json`, the resolved lockfile, and installation settings. The
+runtime dependency is the official MCP TypeScript server SDK. Extract the artifact,
+then install its runtime dependencies from that directory:
+
+```sh
+corepack prepare pnpm@12.21.0 --activate
+corepack pnpm audit --prod --audit-level=moderate
+corepack pnpm install --prod --frozen-lockfile --ignore-scripts
+```
+
 ## Detached sessions
 
-The options above set the filesystem grants of a detached session. The workspace
-must already exist and use a canonical directory path without
-symlinks. Add `--input-root /work/reference` for each additional existing directory
-the worker may read. Writes stay inside the workspace. Choose a new dedicated
-workspace for a session; these roots are fixed at launch and cannot be broadened
-by a tool call. A single-valued option such as `--workspace` or `--media-tools`
-given twice is refused with the flag named. Reads admit a hard link inside a root
-like the file it names, since the two are indistinguishable; outputs are
-published without replacing anything, so a hard link never lets a tool change a
+The options above set the filesystem grants of a detached session. A named
+workspace (`--folder` or `--workspace`) must already exist and use a canonical
+directory path without symlinks. Add `--input-root /work/reference` for each
+additional existing directory the worker may read. Writes stay inside the
+workspace. Besides what the tools write, the worker keeps its journal in the
+workspace's `.groundzero` folder, its private settings in a `runtime_<id>` folder
+that the next worker removes, and render jobs in `renders/<job_id>`. Several
+sessions may share a workspace; these roots are fixed at launch and cannot be
+broadened by a tool call. A single-valued option such as `--folder` or
+`--media-tools` given twice is refused with the flag named. Reads admit a hard link
+inside a root like the file it names, since the two are indistinguishable; outputs
+are published without replacing anything, so a hard link never lets a tool change a
 file outside the root. A destination file system that can neither create a name
 exclusively nor hard-link a finished file (FAT and exFAT) is refused with
 `publication_unsupported` and nothing is written. The executable must include native automation support and its
@@ -302,8 +429,12 @@ domains, the workspace, input roots, shared roots and media tools, and their
 SHA-256 `digest`. Write receipts are bound to that digest.
 
 Native tools are grouped into toolsets, so a session only carries the tool
-definitions it needs. The `core` toolset is always enabled. Add others at launch
-with `--toolsets audio,rigging`, or use `--toolsets all` for every granted toolset.
+definitions it needs. With no `--toolsets` only the `starter` view of `core` is
+listed; `toolsets.enable` with `core` lists the rest. Any `--toolsets` list that does
+not name `starter` lists `core` whole, which is always granted and cannot be
+disabled: add others at launch with `--toolsets audio,rigging`, or use
+`--toolsets all` for every granted toolset. `starter` itself is listed by
+`toolsets.list`, cannot be disabled, and widens no grant: its tools are core tools.
 Unknown names, and toolsets outside `--domains`, stop the adapter at startup.
 During a session:
 
@@ -405,8 +536,24 @@ for reads, `destructiveHint` for writes that can overwrite, `idempotentHint`
 always, and `openWorldHint: false` because no tool reaches a network or an outside
 service. `tool.describe` with `{"names": [...]}` (1 to 16 tool names, the toolset
 tools included) returns each tool's full declaration; `automation.capabilities` with
-`declarations: true` returns them a page at a time. A declaration gives:
+`declarations: true` returns them a page at a time.
 
+In a detached session the tool list is brief. A listed input schema keeps every
+property name, type, `enum`, `const`, `default` and `required` list, at every depth,
+and leaves out the limits (`minLength`, `maxLength`, `pattern`, `minimum`,
+`maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minItems`,
+`maxItems`, `uniqueItems`, `minProperties`, `maxProperties`), the closed-object
+rule (`additionalProperties: false`) and the property descriptions. A description over 160 characters is listed up to its first
+sentence, or up to its last whole word within 160 characters followed by `...`, and
+then ends with `See tool.describe.` A call is still checked against the whole
+schema: a value outside a limit, or an unknown property, is refused as
+`INVALID_ARGUMENTS`. A live session lists the editor's tools whole, since it has no
+`tool.describe`.
+
+A declaration gives:
+
+- `description`: the whole description.
+- `inputSchema`: the whole input schema, with everything the tool list leaves out.
 - `effects`: the class (`read`, `document_write`, `document_lifecycle`,
   `job_start`, `job_control` or `session`), the effect on documents, the files read
   or written, the jobs and helper processes started, whether existing state can be
@@ -1790,7 +1937,9 @@ tool is in the toolset of the detached tool it is named after (`live.cells.set` 
 `cells.set`); the tools only the live editor has (`live.status`, `live.inspect`,
 `live.capabilities`, `live.receipt`, `live.history.*`, `live.session.*`, `live.document.*`,
 `live.attach`) are in `core`. The live toolsets are `core`, `sheet`, `rigging`, `fx-graph`
-and `intake`; any other name stops the adapter at startup with `Unknown toolset`. Calling a
+and `intake`; any other name stops the adapter at startup with `Unknown toolset`. The
+`starter` view belongs to the detached `core` toolset: a live session has no
+`toolsets.enable` to reach the rest with, so `starter` is an unknown toolset there. Calling a
 live tool outside the selected toolsets returns `TOOLSET_DISABLED`, with the toolset in
 `details.toolset`, and nothing reaches the editor. The selection is fixed for the session:
 a live session has no `toolsets.enable`. The editor's catalog is still checked whole.
