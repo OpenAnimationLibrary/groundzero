@@ -1550,7 +1550,7 @@ tools, as the panel's folder list does.
 Both permission modes advertise `live.status`, `live.inspect`,
 `live.stage.set_key_value`, `live.fx.set_scalar_value`, `live.receipt`,
 `live.capabilities`, `live.history.undo`, `live.history.redo`, `live.session.get` and
-`live.session.set`, and `live.document.save` and `live.document.open` when a folder is granted. Inspect mode rejects writes with `permission_denied`.
+`live.session.set`, and `live.document.save`, `live.document.open` and `live.document.hash` when a folder is granted. Inspect mode rejects writes with `permission_denied`.
 Edit mode can change an existing camera/pegbar x, y, or rotation key, or the
 qualified native Blur scalar. A changed value creates one native undo entry;
 same-value edits preserve history. Use the returned schemas and editable-target
@@ -1631,6 +1631,16 @@ and starts a new `scene_epoch` (also for a scene of the same name): every earlie
 handle, fingerprint and history token is refused, so inspect again. The result gives
 `outcome` (`opened`, `reverted`, `cancelled`), `scene_epoch`, `previous_epoch`,
 `history_reset`, `saved`, `document` and `resources` (`count` and `manifest_sha256`).
+
+`live.inspect` also has `document`: the scene's `name`, `dirty`, its `file` and each file
+it uses (`resources`, at most 256, with `resource_count`), each with `root` and `path`,
+`inside_root`, `exists`, `size`, `modified` and `content_sha256`. Inspect never reads a
+file: a digest is reported (`hash_state: cached`) only when one computed earlier is still
+valid for that size and time, else it is null (`not_computed`). Opening and saving compute
+the digests of the files they read; `live.document.hash` (with a granted folder) computes
+them for up to 16 named files (`root` and `path` each) off the editor's thread within one
+second, reporting `hash_state` `computed`, `cached`, `too_large` (over 64 MiB), `deadline`,
+`unreadable`, `denied` or `invalid`.
 
 `live.session.get` reads the frame, frame type, selection (by live handle; members that
 left the scene are counted as `gone`), current column, object, FX and level, onion skin
@@ -1719,10 +1729,10 @@ the adapter and the live editor bridge add the rest.
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
-  `live.attach`, `live.capabilities`, `live.document.open`, `live.document.save`,
-  `live.fx.set_scalar_value`, `live.history.redo`, `live.history.undo`, `live.inspect`,
-  `live.receipt`, `live.session.get`, `live.session.set`, `live.stage.set_key_value`,
-  `live.status`
+  `live.attach`, `live.capabilities`, `live.document.hash`, `live.document.open`,
+  `live.document.save`, `live.fx.set_scalar_value`, `live.history.redo`, `live.history.undo`,
+  `live.inspect`, `live.receipt`, `live.session.get`, `live.session.set`,
+  `live.stage.set_key_value`, `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks

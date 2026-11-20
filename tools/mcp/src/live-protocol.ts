@@ -21,7 +21,11 @@ export const LIVE_EDITOR_TOOLS: readonly string[] = [
   "live.session.set",
 ];
 /** The tools the editor lists only when the person granted a folder (R-F1). */
-export const LIVE_FILE_TOOLS: readonly string[] = ["live.document.save", "live.document.open"];
+export const LIVE_FILE_TOOLS: readonly string[] = [
+  "live.document.save",
+  "live.document.open",
+  "live.document.hash",
+];
 /** The qualified tools of the live domains: each domain adds its own list here, once. */
 export const LIVE_DOMAIN_TOOLS: readonly string[] = [];
 /** Every tool a live editor may advertise; the editor's catalog is a subset holding the core. */

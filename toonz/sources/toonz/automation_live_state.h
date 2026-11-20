@@ -62,6 +62,8 @@ public:
   QList<ClientInfo> clients() const;
   // Revoke closes admission of new clients until the person reopens it.
   void setAdmissionOpen(bool open);
+  // R-F1: the folders granted to this instance, for live.document.hash.
+  void setRoots(const QList<LiveRoot>& roots);
   bool admissionOpen() const;
 
 private:
@@ -82,6 +84,7 @@ private:
   const QString m_instanceId;
   const QString m_mode;
   const bool m_fileTools;
+  QList<LiveRoot> m_roots;
   QHash<QString, std::shared_ptr<Ticket>> m_receipts;
   QList<std::shared_ptr<Ticket>> m_queued;
   QHash<QString, int> m_pendingByClient;

@@ -392,6 +392,7 @@ set(SOURCES
     automation_live.cpp
     automation_live_protocol.cpp
     automation_live_state.cpp
+    automation_live_files.cpp
     automation_live_transport.cpp
     automation_live_scene.cpp
     automation_live_snapshot.cpp
@@ -1273,6 +1274,7 @@ if(BUILD_UI_PORT_TESTS)
         automation_build_identity.cpp
         automation_error.cpp automation_schema_check.cpp
         automation_live_protocol.cpp automation_live_state.cpp
+        automation_live_files.cpp
         tests/automation_live_protocol_test.cpp)
     target_compile_definitions(mcp_live_protocol_test PRIVATE
         AUTOMATION_LIVE_PROTOCOL_STANDALONE AUTOMATION_IDENTITY_EXECUTABLE_ONLY)
@@ -1288,6 +1290,7 @@ if(BUILD_UI_PORT_TESTS)
         automation_build_identity.cpp
         automation_error.cpp automation_schema_check.cpp
         automation_live_protocol.cpp automation_live_state.cpp
+        automation_live_files.cpp
         tests/automation_live_race_test.cpp)
     target_compile_definitions(mcp_live_race_test PRIVATE
         AUTOMATION_LIVE_RACE_STANDALONE AUTOMATION_IDENTITY_EXECUTABLE_ONLY)
@@ -1339,6 +1342,7 @@ if(BUILD_UI_PORT_TESTS)
             automation_live_security.cpp automation_live_security_posix.cpp
             automation_live_connector.cpp automation_live_discovery.cpp
             automation_live_state.cpp
+            automation_live_files.cpp
             automation_live_transport.cpp tests/automation_live_security_test.cpp)
         target_include_directories(mcp_live_security_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
         target_compile_definitions(mcp_live_security_test PRIVATE

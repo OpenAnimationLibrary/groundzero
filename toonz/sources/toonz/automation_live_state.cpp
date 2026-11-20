@@ -1,4 +1,5 @@
 #include "automation_live_state.h"
+#include "automation_live_files.h"
 
 #include "automation_build_identity.h"
 
@@ -93,8 +94,30 @@ Admission SharedState::cachedRead(const QJsonObject& request) const {
   return {};
 }
 
+void SharedState::setRoots(const QList<LiveRoot>& roots) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_roots = roots;
+}
+
 Admission SharedState::admit(const QString& clientId,
                              const QJsonObject& request, bool replyAvailable) {
+  // live.document.hash reads files on this (bridge) thread, outside the lock
+  // and never on the application thread (AM-LC-1-4).
+  if (request.value("method") == "live.document.hash") {
+    QList<LiveRoot> roots;
+    {
+      std::lock_guard<std::mutex> lock(m_mutex);
+      checkAvailable();
+      if (!m_fileTools)
+        throw Error("invalid_params",
+                    "The requested method is not in the live catalog: no "
+                    "folder is granted for file tools.");
+      validateParams("live.document.hash", request.value("params").toObject());
+      roots = m_roots;
+    }
+    return {{},
+            {{"result", hashFiles(roots, request.value("params").toObject())}}};
+  }
   std::lock_guard<std::mutex> lock(m_mutex);
   checkAvailable();
   const QString method     = request.value("method").toString();

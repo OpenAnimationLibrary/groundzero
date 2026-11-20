@@ -16,6 +16,7 @@
 
 #include "automation_live.h"
 #include "automation_live_core.h"
+#include "automation_live_files.h"
 #include "iocommand.h"
 #include "tapp.h"
 #include "tdoubleparam.h"
@@ -391,6 +392,42 @@ void saveAsLinkedCopy(const QString& root) {
   require(refused, "save_as outside the granted folder was not refused");
 }
 
+// AM-LC-1-4: inspect reports the document's files with their size and time,
+// a digest only from the cache (filled by open's preflight and save), and
+// live.document.hash computes digests for named files.
+void documentSectionAndHashes(const QString& root) {
+  Session session({root});
+  const QJsonObject document = session.inspect().value("document").toObject();
+  const QJsonObject file     = document.value("file").toObject();
+  require(file.value("root") == QFileInfo(root).fileName() &&
+              file.value("exists") == true && file.value("size").toDouble() > 0,
+          "The inspect document section does not name the scene file");
+  require(file.value("hash_state") == "cached" &&
+              file.value("content_sha256").toString().size() == 64,
+          "The scene file opened by the live tool has no cached digest");
+  const QString extra = root + "/hash-me.txt";
+  QFile out(extra);
+  require(out.open(QIODevice::WriteOnly) && out.write("live") == 4,
+          "The hash fixture file could not be written");
+  out.close();
+  const QJsonArray hashed =
+      Live::hashFiles(
+          {{QFileInfo(root).fileName(), root}},
+          {{"files",
+            QJsonArray{QJsonObject{{"root", QFileInfo(root).fileName()},
+                                   {"path", "hash-me.txt"}},
+                       QJsonObject{{"root", QFileInfo(root).fileName()},
+                                   {"path", "../outside.txt"}}}}})
+          .value("files")
+          .toArray();
+  require(hashed.at(0).toObject().value("content_sha256") == sha256(extra) &&
+              hashed.at(0).toObject().value("hash_state") == "computed" &&
+              hashed.at(1).toObject().value("hash_state") == "denied",
+          "live.document.hash did not hash a granted file or refuse another");
+  require(Live::cachedSha256(extra) == sha256(extra),
+          "A computed digest did not join the cache");
+}
+
 // D-LC-11, SCN-03 #2: ask_person replies pending and changes nothing; every
 // live write waits; the person's answer runs the transition (Discard, Save
 // Scene) or cancels it (Cancel, expiry, a scene change meanwhile).
@@ -477,4 +514,6 @@ void runNativeLiveDocumentTests(const QString& folder) {
         [&] { openAndRevertAdvanceEpoch(canonical, clean, file); });
   named("askPersonQuestion", [&] { askPersonQuestion(canonical, clean); });
   named("saveAsLinkedCopy", [&] { saveAsLinkedCopy(canonical); });
+  named("documentSectionAndHashes",
+        [&] { documentSectionAndHashes(canonical); });
 }

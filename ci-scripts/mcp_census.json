@@ -761,6 +761,11 @@
    "toolset": "live",
    "writes": false
   },
+  "live.document.hash": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": false
+  },
   "live.document.open": {
    "origin": "live_bridge",
    "toolset": "live",
@@ -1466,7 +1471,8 @@
    "outcome": "Open, switch, save and close live editor documents with explicit handles.",
    "classification": "optional",
    "tools": [
-    "live.document.open"
+    "live.document.open",
+    "live.document.hash"
    ],
    "disposition": {
     "kind": "implemented"

@@ -455,7 +455,9 @@ QStringList coreToolNames(bool fileTools) {
                     "live.session.set",
                     "live.stage.set_key_value",
                     "live.status"};
-  if (fileTools) names << "live.document.open" << "live.document.save";
+  if (fileTools)
+    names << "live.document.hash" << "live.document.open"
+          << "live.document.save";
   return names;
 }
 
@@ -466,11 +468,28 @@ QStringList domainToolNames() {
   return names;
 }
 
+QJsonObject documentHashOperation() {
+  return descriptor(
+      "live.document.hash",
+      "Compute the SHA-256 of up to 16 files inside granted folders (each a "
+      "root label and a relative path), off the editor's thread within one "
+      "second. Each file reports size, modified time, content_sha256 and "
+      "hash_state (computed, cached, too_large over 64 MiB, deadline, "
+      "unreadable, denied, invalid). live.inspect then reports these digests "
+      "while the files keep that size and time. Changes nothing.",
+      {{"files", arrayOf(objectOf({{"root", stringSchema(64)},
+                                   {"path", stringSchema(1024)}},
+                                  {"root", "path"}),
+                         16)}},
+      {"files"});
+}
+
 QJsonArray operations(bool fileTools) {
   QJsonArray result = baseOperations();
   if (fileTools) {
     result.append(documentSaveOperation());
     result.append(documentOpenOperation());
+    result.append(documentHashOperation());
   }
   for (const QJsonValue& item : domainOperations()) result.append(item);
   return result;
@@ -510,12 +529,14 @@ bool isWrite(const QString& method) {
   return method == "live.stage.set_key_value" ||
          method == "live.fx.set_scalar_value" ||
          method == "live.history.undo" || method == "live.history.redo" ||
-         method == "live.session.set" || isFileTool(method) ||
+         method == "live.session.set" ||
+         (isFileTool(method) && method != "live.document.hash") ||
          isDomainWrite(method);
 }
 
 bool isFileTool(const QString& method) {
-  return method == "live.document.save" || method == "live.document.open";
+  return method == "live.document.save" || method == "live.document.open" ||
+         method == "live.document.hash";
 }
 
 void validateRequest(const QJsonObject& request) {

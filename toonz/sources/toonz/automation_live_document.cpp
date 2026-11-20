@@ -8,6 +8,7 @@
 #include "automation_live.h"
 #include "automation_live_core.h"
 #include "automation_live_history.h"
+#include "automation_live_files.h"
 
 #include "iocommand.h"
 #include "tapp.h"
@@ -38,8 +39,7 @@ namespace GroundzeroAutomation {
 namespace Live {
 namespace {
 
-constexpr int maximumListed    = 8;
-constexpr qint64 maximumHashed = 64 * 1024 * 1024;
+constexpr int maximumListed = 8;
 
 struct Located final {
   QString root;  // label, empty when outside every root
@@ -58,13 +58,9 @@ Located locate(const QList<LiveRoot>& roots, const QString& file) {
   return {{}, file};
 }
 
-QString fileSha256(const QString& path) {
-  QFile file(path);
-  if (file.size() > maximumHashed || !file.open(QIODevice::ReadOnly)) return {};
-  QCryptographicHash hash(QCryptographicHash::Sha256);
-  hash.addData(&file);
-  return QString::fromLatin1(hash.result().toHex());
-}
+// Where the work reads the file anyway (open's preflight, save), its digest
+// joins the cache live.inspect reports from (AM-LC-1-4).
+QString fileSha256(const QString& path) { return computeSha256(path); }
 
 QString nativePath(ToonzScene* scene, const TFilePath& path) {
   return scene->decodeFilePath(path).getQString();
@@ -646,6 +642,66 @@ bool questionExpired(SceneState& state) {
   const auto found = questions().find(&state);
   return found != questions().end() &&
          QDateTime::currentMSecsSinceEpoch() >= found->second.expires;
+}
+
+namespace {
+
+// One file's entry: where it is, its size and time, and a digest only when
+// one already computed is valid for them; inspect never reads the file.
+QJsonObject fileEntry(const QList<LiveRoot>& roots, const QString& path) {
+  const Located located = locate(roots, path);
+  const FileStamp stamp = fileStamp(path);
+  const QString digest  = stamp.exists ? cachedSha256(path) : QString();
+  return {
+      {"root", located.root.isEmpty() ? QJsonValue() : located.root},
+      {"path", located.root.isEmpty() ? QJsonValue("<outside roots>")
+                                      : QJsonValue(located.path)},
+      {"inside_root", !located.root.isEmpty()},
+      {"exists", stamp.exists || TSystem::doesExistFileOrLevel(
+                                     TFilePath(path.toStdWString()))},
+      {"size", stamp.exists ? QJsonValue(double(stamp.size)) : QJsonValue()},
+      {"modified",
+       stamp.exists ? QJsonValue(double(stamp.modified)) : QJsonValue()},
+      {"content_sha256", digest.isEmpty() ? QJsonValue() : QJsonValue(digest)},
+      {"hash_state", !stamp.exists      ? "not_a_file"
+                     : digest.isEmpty() ? "not_computed"
+                                        : "cached"}};
+}
+
+}  // namespace
+
+/// The document section of live.inspect (AM-LC-1-4): the scene file and each
+/// file it uses, with digests only from the cache.
+/// Args:
+///   state: The service's GUI-thread registry.
+/// Returns:
+///   name, dirty, file (null when untitled), resources (at most 256) and
+///   resource_count.
+QJsonObject documentSection(SceneState& state) {
+  ToonzScene* scene           = sceneOf(state);
+  const QList<LiveRoot> roots = liveRoots(state);
+  QJsonObject result{
+      {"name", QString::fromStdWString(scene->getSceneName()).left(256)},
+      {"dirty", TApp::instance()->getCurrentScene()->getDirtyFlag()},
+      {"file", scene->isUntitled()
+                   ? QJsonValue()
+                   : QJsonValue(fileEntry(
+                         roots, nativePath(scene, scene->getScenePath())))}};
+  TLevelSet* levels = scene->getLevelSet();
+  QJsonArray resources;
+  int count = 0;
+  for (int index = 0; index < levels->getLevelCount(); ++index) {
+    TXshLevel* level = levels->getLevel(index);
+    if (level->getPath().isEmpty()) continue;
+    ++count;
+    if (resources.size() >= 256) continue;
+    QJsonObject entry = fileEntry(roots, nativePath(scene, level->getPath()));
+    entry.insert("kind", resourceKind(level));
+    resources.append(entry);
+  }
+  result.insert("resources", resources);
+  result.insert("resource_count", count);
+  return result;
 }
 
 }  // namespace Live
