@@ -34,6 +34,7 @@
 #include "tests/mcp_live_lifecycle_test.h"
 #include "tests/mcp_live_panel_test.h"
 #include "tests/mcp_live_session_test.h"
+#include "tests/mcp_live_document_test.h"
 #include "tests/mcp_live_security_fixture.h"
 #include "texception.h"
 #include "tools/toolhandle.h"
@@ -214,6 +215,10 @@ public:
               error.toUtf8().constData());
       prepareScene();
       runNativeLiveSessionTests();
+      require(resetNativeUiIntegrationScene(&error),
+              error.toUtf8().constData());
+      prepareScene();
+      runNativeLiveDocumentTests(fixturePath(""));
       require(resetNativeUiIntegrationScene(&error),
               error.toUtf8().constData());
       prepareScene();

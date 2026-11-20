@@ -217,7 +217,7 @@ void Transport::authenticate(Connection& connection,
                     {"instance_id", m_security->instanceId()},
                     {"client_id", id},
                     {"mode", m_security->mode()},
-                    {"tools", operations()},
+                    {"tools", operations(m_state->fileTools())},
                     {"limits", limits()}});
 }
 

@@ -363,7 +363,32 @@ QJsonObject limits() {
           {"receipt_storage_bytes", 8 * 1024 * 1024}};
 }
 
-QJsonArray operations() {
+QJsonArray baseOperations();
+
+QJsonObject documentSaveOperation() {
+  const QJsonObject common = commonWrite();
+  return descriptor(
+      "live.document.save",
+      "Save the live scene in place inside a granted folder: scene_only "
+      "writes the scene file, save_all also its changed levels and palettes. "
+      "Asks the person nothing and adds no undo step. Edit mode only.",
+      {{"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_fingerprint", common.value("expected_fingerprint")},
+       {"mode", choices({"scene_only", "save_all"})}},
+      {"instance_id", "scene_epoch", "operation_id", "expected_fingerprint",
+       "mode"},
+      true);
+}
+
+QJsonArray operations(bool fileTools) {
+  QJsonArray result = baseOperations();
+  if (fileTools) result.append(documentSaveOperation());
+  return result;
+}
+
+QJsonArray baseOperations() {
   return {
       descriptor("live.status",
                  "Read cached editor admission and scene identity.", {}, {}),
@@ -397,7 +422,11 @@ bool isWrite(const QString& method) {
   return method == "live.stage.set_key_value" ||
          method == "live.fx.set_scalar_value" ||
          method == "live.history.undo" || method == "live.history.redo" ||
-         method == "live.session.set";
+         method == "live.session.set" || isFileTool(method);
+}
+
+bool isFileTool(const QString& method) {
+  return method == "live.document.save";
 }
 
 void validateRequest(const QJsonObject& request) {
@@ -415,7 +444,7 @@ void validateRequest(const QJsonObject& request) {
 }
 
 void validateParams(const QString& method, const QJsonObject& params) {
-  for (const QJsonValue& item : operations()) {
+  for (const QJsonValue& item : operations(true)) {
     const QJsonObject entry = item.toObject();
     if (entry.value("name") != method) continue;
     try {
@@ -430,11 +459,11 @@ void validateParams(const QString& method, const QJsonObject& params) {
   invalid("The requested method is not in the live catalog.");
 }
 
-QJsonObject capabilities(const QString& mode) {
+QJsonObject capabilities(const QString& mode, bool fileTools) {
   return {{"mode", mode},
           {"protocol", liveProtocol},
           {"build", buildIdentity()},
-          {"tools", operations()},
+          {"tools", operations(fileTools)},
           {"limits", limits()},
           {"profiles", QJsonArray{"qualified_target_dependencies_v1",
                                   "live_root_metadata_v1"}},

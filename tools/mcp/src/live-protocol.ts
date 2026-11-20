@@ -19,6 +19,7 @@ export const LIVE_TOOL_NAMES = new Set([
   "live.history.redo",
   "live.session.get",
   "live.session.set",
+  "live.document.save",
 ]);
 
 /** Live tools the adapter answers itself under --live-discover. */

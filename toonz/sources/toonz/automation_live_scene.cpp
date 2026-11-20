@@ -34,6 +34,7 @@
 #include <QCoreApplication>
 #include <QDataStream>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QSet>
 #include <QThread>
@@ -266,6 +267,7 @@ public:
   QString membership;
   QString observed;
   QString caller;
+  QList<LiveRoot> roots;
   std::shared_ptr<OwnedEntries> owned;
   bool started = false;
   int issued   = 0;
@@ -1250,6 +1252,26 @@ void setCaller(SceneState& state, const QString& clientId) {
   state.caller = clientId;
 }
 
+void setRoots(SceneState& state, const QStringList& roots) {
+  state.roots = labelRoots(roots);
+}
+
+QList<LiveRoot> liveRoots(const SceneState& state) { return state.roots; }
+
+QList<LiveRoot> labelRoots(const QStringList& roots) {
+  QList<LiveRoot> result;
+  QSet<QString> used;
+  for (const QString& path : roots) {
+    const QString base = QFileInfo(path).fileName().left(48);
+    QString label      = base.isEmpty() ? QString("root") : base;
+    for (int suffix = 2; used.contains(label); ++suffix)
+      label = QString("%1-%2").arg(base).arg(suffix);
+    used.insert(label);
+    result.append({label, path});
+  }
+  return result;
+}
+
 QString documentFingerprint(SceneState& state) {
   const auto data = snapshot(state);
   observe(state, data);
@@ -1321,6 +1343,22 @@ TFx* resolveFx(SceneState& state, const QString& id) {
 
 QString documentDigest(SceneState& state) {
   return snapshot(state).metadataDigest;
+}
+
+QStringList documentDifferences(SceneState& state, const QJsonObject& before) {
+  const QJsonObject now = documentParts(state);
+  QStringList keys;
+  for (auto it = now.begin(); it != now.end(); ++it)
+    if (before.value(it.key()) != it.value()) keys.append(it.key());
+  return keys;
+}
+
+QJsonObject documentParts(SceneState& state) {
+  const QJsonObject qualification = snapshot(state).qualification;
+  QJsonObject parts;
+  for (auto it = qualification.begin(); it != qualification.end(); ++it)
+    parts.insert(it.key(), digest({{"part", it.value()}}));
+  return parts;
 }
 bool mutationStarted(const SceneState& state) { return state.started; }
 

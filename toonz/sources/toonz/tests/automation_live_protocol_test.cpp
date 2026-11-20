@@ -236,6 +236,38 @@ void sessionSchemas() {
           "The live write set is wrong");
 }
 
+// R-F1: live.document.save is in the catalog only when a folder is granted,
+// and a session without one refuses it before admission.
+void documentToolNeedsRoot() {
+  const auto names = [](const QJsonObject& catalog) {
+    QStringList result;
+    for (const QJsonValue& tool : catalog.value("tools").toArray())
+      result.append(tool.toObject().value("name").toString());
+    return result;
+  };
+  require(
+      names(capabilities("edit", true)).contains("live.document.save") &&
+          !names(capabilities("edit", false)).contains("live.document.save"),
+      "live.document.save is not gated on a granted folder");
+  require(isFileTool("live.document.save") && isWrite("live.document.save"),
+          "live.document.save is not a writing file tool");
+  const QJsonObject request{
+      {"id", "save"},
+      {"method", "live.document.save"},
+      {"params",
+       QJsonObject{{"instance_id", instance},
+                   {"scene_epoch", "1"},
+                   {"operation_id", "00000000-0000-4000-8000-000000000031"},
+                   {"expected_fingerprint", QString(64, 'a')},
+                   {"mode", "scene_only"}}}};
+  SharedState rootless(instance, "edit", false);
+  expectError([&]() { rootless.admit("client-a", request, true); },
+              "invalid_params");
+  SharedState rooted(instance, "edit", true);
+  require(rooted.admit("client-a", request, true).ticket != nullptr,
+          "live.document.save was not admitted with a granted folder");
+}
+
 void fxSchemas() {
   QJsonObject params = write(3).value("params").toObject();
   for (const char* field : {"object_id", "channel", "frame"})
@@ -498,6 +530,7 @@ void runAutomationLiveProtocolTests() {
       {"stage schemas", schemas},
       {"FX schemas", fxSchemas},
       {"Session schemas", sessionSchemas},
+      {"Document tool needs a root", documentToolNeedsRoot},
       {"plain schema roots", plainSchemaRoots},
       {"shared replay", sharedReplay},
       {"queue deadline and disconnect", queueAndDeadline},

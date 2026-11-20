@@ -164,7 +164,9 @@ void validateHello(const QJsonObject& hello, const SecuritySession& session,
     mismatch("protocol_mismatch", editor);
   if (hello.value("build") != QJsonValue(buildIdentity()))
     mismatch("build_mismatch", editor);
-  if (hello.value("tools") != QJsonValue(operations()) ||
+  const QJsonValue tools = hello.value("tools");
+  if ((tools != QJsonValue(operations(false)) &&
+       tools != QJsonValue(operations(true))) ||
       hello.value("limits") != QJsonValue(limits()))
     failed("invalid_capabilities");
 }

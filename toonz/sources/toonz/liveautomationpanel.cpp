@@ -347,7 +347,8 @@ void LiveAutomationPanel::showCatalog(const QString& mode) {
   if (mode == m_catalogMode) return;
   m_catalogMode = mode;
   m_catalog->clear();
-  const QJsonArray tools = Live::capabilities(mode).value("tools").toArray();
+  const QJsonArray tools =
+      Live::capabilities(mode, m_roots->count() > 0).value("tools").toArray();
   for (const QJsonValue& value : tools) {
     const QJsonObject tool = value.toObject();
     const bool write =

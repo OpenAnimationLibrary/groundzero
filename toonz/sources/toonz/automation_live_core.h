@@ -45,6 +45,8 @@ QString instanceOf(const SceneState& state);
 quint64 epochOf(const SceneState& state);
 QString callerOf(const SceneState& state);
 std::shared_ptr<void> sceneLease(const SceneState& state);
+// R-F1: the folders the person granted for this service instance.
+QList<LiveRoot> liveRoots(const SceneState& state);
 void markMutationStarted(SceneState& state);
 
 // The root sheet and scene the live service observes (null when no scene).
@@ -63,6 +65,10 @@ TFx* resolveFx(SceneState& state, const QString& id);
 // document fingerprint's content; equal before and after a change that must
 // not touch the document.
 QString documentDigest(SceneState& state);
+// Per-section digests of that snapshot, and the sections that differ from an
+// earlier read: to name what a change that must not touch the document did.
+QJsonObject documentParts(SceneState& state);
+QStringList documentDifferences(SceneState& state, const QJsonObject& before);
 
 // R-X2, COV-05 #4: run a native route that needs a current selection with a
 // private one, then restore the person's selection. Must be called inside a

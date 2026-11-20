@@ -21,7 +21,9 @@ QByteArray frameMessage(const QJsonObject& value, int maximumBytes);
 void validateRequest(const QJsonObject& request);
 void validateParams(const QString& method, const QJsonObject& params);
 bool isWrite(const QString& method);
-QJsonObject capabilities(const QString& mode);
+// Tools that read or write files inside granted roots (R-F1).
+bool isFileTool(const QString& method);
+QJsonObject capabilities(const QString& mode, bool fileTools = false);
 QJsonObject liveError(const Error& error);
 // The bridge label and build identity this process presents to its peer.
 QJsonObject liveIdentity();

@@ -167,7 +167,7 @@ void versionedHandshake(SecuritySession& publisher, const QString& path,
                           {"instance_id", publisher.instanceId()},
                           {"client_id", auth.value("client_id")},
                           {"mode", publisher.mode()},
-                          {"tools", operations()},
+                          {"tools", operations(false)},
                           {"limits", limits()}};
   sendFrame(peer, hello);
   require(readFrame(connector) == rawFrame(hello),
@@ -218,7 +218,7 @@ void helloMismatch(SecuritySession& publisher, const QString& path,
                    {"instance_id", publisher.instanceId()},
                    {"client_id", auth.value("client_id")},
                    {"mode", publisher.mode()},
-                   {"tools", operations()},
+                   {"tools", operations(false)},
                    {"limits", limits()}});
   connector.closeWriteChannel();
   require(connector.waitForFinished(5000) && connector.exitCode() == 2,

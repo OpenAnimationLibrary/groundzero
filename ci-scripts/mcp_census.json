@@ -761,6 +761,11 @@
    "toolset": "live",
    "writes": false
   },
+  "live.document.save": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
   "live.fx.set_scalar_value": {
    "origin": "live_bridge",
    "toolset": "live",
@@ -1698,12 +1703,14 @@
    "id": "scene.save_in_place",
    "domain": "Projects and scenes",
    "outcome": "Save the live scene and its assets in place with a per-asset result.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "optional",
+   "tools": [
+    "live.document.save"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W4"
-   }
+    "kind": "implemented"
+   },
+   "requires": "an editor connected to live automation in edit mode with a granted folder"
   },
   {
    "id": "scene.output_settings",

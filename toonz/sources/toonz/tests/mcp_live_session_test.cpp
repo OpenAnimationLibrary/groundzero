@@ -1,12 +1,18 @@
 #include "tests/mcp_live_session_test.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QString>
 #include <stdexcept>
+#include <string>
 
 #include "automation_live.h"
 #include "automation_live_core.h"
 #include "cellselection.h"
+#include "mainwindow.h"
+#include "pane.h"
+#include "toonz/onionskinmask.h"
+#include "toonz/tonionskinmaskhandle.h"
 #include "tapp.h"
 #include "tundo.h"
 #include "toonz/levelset.h"
@@ -14,6 +20,7 @@
 #include "toonz/toonzscene.h"
 #include "toonz/tscenehandle.h"
 #include "toonz/txshcell.h"
+#include "toonz/tstageobjectid.h"
 #include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
 #include "toonzqt/tselectionhandle.h"
@@ -110,8 +117,12 @@ TXshLevel* fixtureLevel() {
 // Two exposed columns, so cells and columns can be selected.
 void addColumns() {
   TXshLevel* level = fixtureLevel();
-  for (int column = 0; column < 2; ++column)
+  // As the editor's own column commands do, each column gets its stage
+  // object now; the xsheet would otherwise create it later on its own.
+  for (int column = 0; column < 2; ++column) {
     sheet()->setCell(0, column, TXshCell(level, TFrameId(1)));
+    sheet()->getStageObject(TStageObjectId::ColumnId(column));
+  }
 }
 
 QString columnId(Session& session, int index) {
@@ -144,6 +155,9 @@ void setFrameAndSelection() {
               result.value("applied") == QJsonArray{"frame"} &&
               result.value("history_unchanged") == true,
           "live.session.set did not set the frame");
+  // A selection is shown in an Xsheet; open one the way the person would.
+  session.set(session.get().value("session_token").toString(),
+              {{"panels", QJsonObject{{"open", QJsonArray{"Xsheet"}}}}});
   const QJsonObject cells{
       {"kind", "cells"},
       {"column_ids", QJsonArray{columnId(session, 0), columnId(session, 1)}},
@@ -233,16 +247,104 @@ void temporaryContextRestored() {
       "A route that changed the person's selection passed");
 }
 
+bool panelVisible(const QString& type) {
+  for (TPanel* panel :
+       TApp::instance()->getMainWindow()->findChildren<TPanel*>())
+    if (panel->isVisible() &&
+        QString::fromStdString(panel->getPanelType()) == type)
+      return true;
+  return false;
+}
+
+QString token(Session& session) {
+  return session.get().value("session_token").toString();
+}
+
+// COV-05 #2, F4 and P-LC-7: onion skin, panels, viewer fit and switching rooms
+// change what the person sees, never the document, its history or its dirty
+// flag.
+void presentationAndRoomsKeepDocument() {
+  Session session;
+  const Document before   = session.document();
+  const QJsonObject parts = Live::documentParts(session.state());
+  auto* onion             = TApp::instance()->getCurrentOnionSkin();
+  for (const bool enabled : {true, false}) {
+    session.set(token(session),
+                {{"onion_skin", QJsonObject{{"enabled", enabled}}}});
+    require(onion->getOnionSkinMask().isEnabled() == enabled &&
+                session.get().value("onion_skin").toObject().value("enabled") ==
+                    enabled,
+            "live.session.set did not set the onion skin");
+  }
+  session.set(token(session),
+              {{"panels", QJsonObject{{"open", QJsonArray{"HistoryPanel"}},
+                                      {"raise", "HistoryPanel"}}}});
+  require(panelVisible("HistoryPanel") &&
+              session.get().value("panels").toArray().contains("HistoryPanel"),
+          "live.session.set did not open the History panel");
+  require(session.refused(
+              token(session),
+              {{"panels", QJsonObject{{"open", QJsonArray{"NoSuchPanel"}}}}}) ==
+              "invalid_params",
+          "An unknown panel type was not refused");
+  if (TApp::instance()->getActiveViewer())
+    session.set(token(session), {{"viewer_fit", true}});
+  else
+    require(session.refused(token(session), {{"viewer_fit", true}}) ==
+                "unsupported_target",
+            "A viewer fit without a viewer was not refused");
+  auto* window = dynamic_cast<MainWindow*>(TApp::instance()->getMainWindow());
+  if (window && window->getRoomCount() > 1) {
+    int current = 0;
+    while (current < window->getRoomCount() &&
+           window->getRoom(current) != window->getCurrentRoom())
+      ++current;
+    const int other = current == 0 ? 1 : 0;
+    for (const int room : {other, current})
+      QMetaObject::invokeMethod(window, "onRoomTabChanged",
+                                Qt::DirectConnection, Q_ARG(int, room));
+  }
+  const Document after = session.document();
+  if (!(after == before))
+    throw std::runtime_error(
+        QString("A room switch or presentation change touched the document: "
+                "history %1, dirty %2, sections %3")
+            .arg(after.change != before.change ? "moved" : "kept",
+                 after.dirty != before.dirty ? "changed" : "kept",
+                 Live::documentDifferences(session.state(), parts).join(","))
+            .toStdString());
+}
+
+}  // namespace
+
+namespace {
+
+// Runs one case and names it in a failure, so the fixture says which failed.
+void named(const char* name, void (*test)()) {
+  try {
+    test();
+  } catch (const Error& error) {
+    throw std::runtime_error(std::string(name) + ": " +
+                             error.message.toStdString() + " " +
+                             QJsonDocument(error.details)
+                                 .toJson(QJsonDocument::Compact)
+                                 .toStdString());
+  } catch (const std::exception& error) {
+    throw std::runtime_error(std::string(name) + ": " + error.what());
+  }
+}
+
 }  // namespace
 
 void runNativeLiveSessionTests() {
-  addColumns();
+  named("addColumns", addColumns);
   TUndoManager::manager()->reset();
-  readLeavesEverything();
-  setFrameAndSelection();
-  staleSessionToken();
-  temporaryContextRestored();
-  deletedMemberNotActionable();
+  named("readLeavesEverything", readLeavesEverything);
+  named("setFrameAndSelection", setFrameAndSelection);
+  named("staleSessionToken", staleSessionToken);
+  named("temporaryContextRestored", temporaryContextRestored);
+  named("deletedMemberNotActionable", deletedMemberNotActionable);
+  named("presentationAndRoomsKeepDocument", presentationAndRoomsKeepDocument);
   TApp::instance()->getCurrentSelection()->setSelection(nullptr);
   TApp::instance()->getCurrentFrame()->setFrame(0);
 }

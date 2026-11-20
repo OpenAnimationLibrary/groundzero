@@ -1550,7 +1550,7 @@ tools, as the panel's folder list does.
 Both permission modes advertise `live.status`, `live.inspect`,
 `live.stage.set_key_value`, `live.fx.set_scalar_value`, `live.receipt`,
 `live.capabilities`, `live.history.undo`, `live.history.redo`, `live.session.get` and
-`live.session.set`. Inspect mode rejects writes with `permission_denied`.
+`live.session.set`, and `live.document.save` when a folder is granted. Inspect mode rejects writes with `permission_denied`.
 Edit mode can change an existing camera/pegbar x, y, or rotation key, or the
 qualified native Blur scalar. A changed value creates one native undo entry;
 same-value edits preserve history. Use the returned schemas and editable-target
@@ -1586,10 +1586,20 @@ session ends. A route that processes events during a commit is refused (`gui_bus
 reason `event_loop_during_commit`). While the person is inside a sub-xsheet every live
 write is `gui_busy` (`sub_xsheet_open`).
 
+With at least one granted folder the catalog adds `live.document.save` (`mode`:
+`scene_only` or `save_all`, with the document's `expected_fingerprint`). It saves the
+live scene in place and asks the person nothing: a question the editor would ask (broken
+expression references, an overwrite) stops the save with a reason in `failures`. Every
+file it would write must lie inside a granted folder, else `permission_denied` before
+anything is written; an untitled scene is `unsupported_target`. The result gives
+`outcome` (`saved`, `partially_saved`, `not_saved`), `written`, `unchanged`, `failed`,
+`manifest_sha256`, `document` (`root`, `path` relative to it, `sha256`, `name`,
+`project`) and `dirty_after`. A save adds no undo step.
+
 `live.session.get` reads the frame, frame type, selection (by live handle; members that
 left the scene are counted as `gone`), current column, object, FX and level, onion skin
-and open panels, with a `session_token`. `live.session.set` sets the frame or a `none`,
-`cells` or `columns` selection only if the person changed nothing since that token
+and open panels, with a `session_token`. `live.session.set` sets the frame, a `none`,
+`cells` or `columns` selection, the onion skin, open or raised panels, or a viewer fit only if the person changed nothing since that token
 (`session_changed` otherwise). It never touches the document: no history step, no
 dirty flag, the same fingerprint. No other live tool reads or sets the selection,
 frame or clipboard.
@@ -1673,9 +1683,9 @@ the adapter and the live editor bridge add the rest.
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
-  `live.attach`, `live.capabilities`, `live.fx.set_scalar_value`, `live.history.redo`,
-  `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`, `live.session.set`,
-  `live.stage.set_key_value`, `live.status`
+  `live.attach`, `live.capabilities`, `live.document.save`, `live.fx.set_scalar_value`,
+  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`,
+  `live.session.set`, `live.stage.set_key_value`, `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks

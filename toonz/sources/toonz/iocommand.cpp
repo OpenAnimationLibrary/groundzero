@@ -4,6 +4,7 @@
 #include <exception>
 
 #include "iocommand.h"
+#include "transitionchoices.h"
 #include "activechecks.h"
 #include "importpdf.h"
 
@@ -2018,26 +2019,59 @@ void IoCmd::newScene() {
 // IoCmd::saveScene(scenePath, flags)
 //---------------------------------------------------------------------------
 
+namespace {
+IoCmd::TransitionChoices activeChoices;
+IoCmd::ScopedTransitionChoices* activeScope = nullptr;
+}  // namespace
+
+const IoCmd::TransitionChoices& IoCmd::currentTransitionChoices() {
+  return activeChoices;
+}
+
+bool IoCmd::transitionQuiet() {
+  return activeChoices.warnings == TransitionChoices::Refuse;
+}
+
+void IoCmd::transitionStopped(const QString& reason) {
+  if (activeScope && activeScope->m_reason.isEmpty())
+    activeScope->m_reason = reason;
+}
+
+IoCmd::ScopedTransitionChoices::ScopedTransitionChoices(
+    const TransitionChoices& choices)
+    : m_previous(activeChoices), m_outer(activeScope) {
+  activeChoices = choices;
+  activeScope   = this;
+}
+
+IoCmd::ScopedTransitionChoices::~ScopedTransitionChoices() {
+  activeChoices = m_previous;
+  activeScope   = m_outer;
+}
+
 bool IoCmd::saveScene(const TFilePath &path, int flags) {
   bool overwrite     = (flags & SILENTLY_OVERWRITE) != 0;
   bool saveSubxsheet = (flags & SAVE_SUBXSHEET) != 0;
   bool isAutosave    = (flags & AUTO_SAVE) != 0;
+  const bool quiet   = isAutosave || transitionQuiet();
   TApp *app          = TApp::instance();
 
   assert(!path.isEmpty());
   TFilePath scenePath = path;
   if (scenePath.getType() == "") scenePath = scenePath.withType("tnz");
   if (scenePath.getType() != "tnz") {
-    if (!isAutosave)
+    if (!quiet)
       error(UiTranslations::text(QObject::tr("%1 has an invalid file extension."))
                 .arg(toQString(path)));
+    transitionStopped("invalid_extension");
     return false;
   }
   TFileStatus dirStatus(scenePath.getParentDir());
   if (!(dirStatus.doesExist() && dirStatus.isWritable())) {
-    if (!isAutosave)
+    if (!quiet)
       error(UiTranslations::text(QObject::tr("%1 is an invalid path."))
                 .arg(toQString(scenePath.getParentDir())));
+    transitionStopped("folder_not_writable");
     return false;
   }
 
@@ -2048,6 +2082,11 @@ bool IoCmd::saveScene(const TFilePath &path, int flags) {
           saveSubxsheet))
     return false;
 
+  if (!overwrite && TFileStatus(scenePath).doesExist() &&
+      currentTransitionChoices().overwrite == TransitionChoices::Refuse) {
+    transitionStopped("already_exists");
+    return false;
+  }
   if (!overwrite && TFileStatus(scenePath).doesExist()) {
     QString question;
     question = UiTranslations::text(QObject::tr(
@@ -2070,7 +2109,7 @@ bool IoCmd::saveScene(const TFilePath &path, int flags) {
   // Automatically remove unused levels
   if (!saveSubxsheet && !isAutosave &&
       Preferences::instance()->isAutoRemoveUnusedLevelsEnabled()) {
-    if (LevelCmd::removeUnusedLevelsFromCast(false))
+    if (LevelCmd::removeUnusedLevelsFromCast(false) && !quiet)
       DVGui::info(
           QObject::tr("Removed unused levels from the scene cast. (This "
                       "behavior can be disabled in Preferences.)"));
@@ -2170,13 +2209,14 @@ bool IoCmd::saveScene(const TFilePath &path, int flags) {
     restoreCheckPaths();
   } catch (const TSystemException &se) {
     restoreCheckPaths();
-    if (!isAutosave)
-      DVGui::warning(QString::fromStdWString(se.getMessage()));
+    if (!quiet) DVGui::warning(QString::fromStdWString(se.getMessage()));
+    transitionStopped("save_failed");
     saveSucceeded = false;
   } catch (...) {
     restoreCheckPaths();
-    if (!isAutosave)
+    if (!quiet)
       DVGui::error(UiTranslations::text(QObject::tr("Couldn't save %1")).arg(toQString(scenePath)));
+    transitionStopped("save_failed");
     saveSucceeded = false;
   }
 
@@ -2238,6 +2278,10 @@ bool IoCmd::saveScene(int flags) {
   ToonzScene *scene = TApp::instance()->getCurrentScene()->getScene();
   if (scene->isUntitled()) {
     if (flags & AUTO_SAVE) return false;
+    if (transitionQuiet()) {
+      transitionStopped("untitled");
+      return false;
+    }
 
     static SaveSceneAsPopup *popup = 0;
     if (!popup) popup = new SaveSceneAsPopup();
@@ -2460,16 +2504,17 @@ bool IoCmd::saveNonSceneFiles(int flags) {
     return false;
   }
 
-  bool result = false;
+  const bool quiet = isAutosave || transitionQuiet();
+  bool result      = false;
   try {
-    result = resources.save(scene->getScenePath(), !isAutosave);
+    result = resources.save(scene->getScenePath(), !quiet);
     if (result) resources.updatePaths();
     FullColorPalette::instance()->savePalette(scene);
   } catch (...) {
     result = false;
-    if (!isAutosave)
-      DVGui::error(QObject::tr("Couldn't save all scene resources."));
+    if (!quiet) DVGui::error(QObject::tr("Couldn't save all scene resources."));
   }
+  if (!result) transitionStopped("resources_failed");
 
   if (!result) app->getCurrentScene()->setDirtyFlag(true);
 

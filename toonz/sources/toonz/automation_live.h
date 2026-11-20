@@ -15,6 +15,14 @@ struct Options final {
   QStringList roots;
 };
 
+// A folder the person granted for live file tools, named by a short label.
+struct LiveRoot final {
+  QString label;
+  QString path;
+};
+// Labels are the folder names, made unique with a numeric suffix.
+QList<LiveRoot> labelRoots(const QStringList& roots);
+
 // Called on the GUI thread when a live write or agent undo starts committing
 // (active) and when it ends; the panel shows Applying.
 using ApplyingListener = std::function<void(
@@ -52,7 +60,9 @@ private:
 };
 
 QJsonObject limits();
-QJsonArray operations();
+// The live catalog; the file tools only when the person granted a folder
+// (R-F1).
+QJsonArray operations(bool fileTools);
 
 // SceneState is app-owned and GUI-only. Its implementation retains native
 // leases and identities without transferring the editor scene to a Document.
@@ -67,6 +77,9 @@ bool mutationStarted(const SceneState& state);
 // The authenticated client on whose behalf the next GUI call runs; owned
 // history entries record it (agent undo is per client).
 void setCaller(SceneState& state, const QString& clientId);
+void setRoots(SceneState& state, const QStringList& roots);
+// live.document.save (automation_live_document.cpp).
+QJsonObject documentSave(SceneState& state, const QJsonObject& params);
 // live.session.get and live.session.set (automation_live_session.cpp).
 QJsonObject sessionGet(SceneState& state, const QJsonObject& params);
 QJsonObject sessionSet(SceneState& state, const QJsonObject& params);

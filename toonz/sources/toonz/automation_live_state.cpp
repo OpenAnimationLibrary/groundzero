@@ -24,8 +24,10 @@ QJsonObject failure(const QString& code, const QString& message,
 
 }  // namespace
 
-SharedState::SharedState(QString instanceId, QString mode)
-    : m_instanceId(std::move(instanceId)), m_mode(std::move(mode)) {
+SharedState::SharedState(QString instanceId, QString mode, bool fileTools)
+    : m_instanceId(std::move(instanceId))
+    , m_mode(std::move(mode))
+    , m_fileTools(fileTools) {
   m_status = {{"instance_id", m_instanceId},
               {"mode", m_mode},
               {"scene_epoch", QJsonValue()},
@@ -80,7 +82,7 @@ Admission SharedState::cachedRead(const QJsonObject& request) const {
   const QString method = request.value("method").toString();
   if (method == "live.status") return {{}, {{"result", m_status}}};
   if (method == "live.capabilities")
-    return {{}, {{"result", capabilities(m_mode)}}};
+    return {{}, {{"result", capabilities(m_mode, m_fileTools)}}};
   if (method == "live.receipt")
     return {{},
             {{"result", receipt(request.value("params")
@@ -107,6 +109,10 @@ Admission SharedState::admit(const QString& clientId,
       return {{}, replay(found.value())};
     }
   }
+  if (isFileTool(method) && !m_fileTools)
+    throw Error("invalid_params",
+                "The requested method is not in the live catalog: no folder "
+                "is granted for file tools.");
   validateParams(method, params);
   for (auto& client : m_clients) {
     if (client.clientId != clientId) continue;

@@ -11,7 +11,9 @@
 #include "cellselection.h"
 #include "columnselection.h"
 #include "keyframeselection.h"
+#include "floatingpanelcommand.h"
 #include "pane.h"
+#include "sceneviewer.h"
 #include "tapp.h"
 #include "tundo.h"
 #include "xsheetviewer.h"
@@ -37,6 +39,8 @@
 #include <functional>
 #include <set>
 #include <typeinfo>
+#include <utility>
+#include <vector>
 
 namespace GroundzeroAutomation {
 namespace Live {
@@ -248,8 +252,17 @@ std::set<int> columnIndices(SceneState& state, const QJsonArray& ids) {
   return indices;
 }
 
+// The Xsheet or Timeline the person last pointed at, else the first one
+// shown: the editor records the current one only on mouse enter.
 XsheetViewer* xsheetViewer() {
   XsheetViewer* viewer = app()->getCurrentXsheetViewer();
+  if (!viewer && app()->getMainWindow())
+    for (XsheetViewer* shown :
+         app()->getMainWindow()->findChildren<XsheetViewer*>())
+      if (shown->isVisible()) {
+        viewer = shown;
+        break;
+      }
   if (!viewer)
     throw Error("unsupported_target",
                 "No Xsheet or Timeline is open to show the selection.");
@@ -322,12 +335,79 @@ void requireSessionFields(const QJsonObject& params) {
               "viewer_fit.");
 }
 
-void refuseLaterSlice(const QJsonObject& params) {
-  for (const char* key : {"onion_skin", "panels", "viewer_fit"})
-    if (params.contains(key))
-      throw Error("unsupported_target",
-                  "This editor build sets frame and selection only.",
-                  {{"field", key}});
+// Presentation actions (S2, D-LC-19): onion skin, panels and viewer fit.
+// Each is checked completely before anything changes.
+std::function<void()> onionChange(const QJsonObject& onion) {
+  const bool enabled = onion.value("enabled").toBool();
+  return [enabled]() {
+    auto* handle       = app()->getCurrentOnionSkin();
+    OnionSkinMask mask = handle->getOnionSkinMask();
+    mask.enable(enabled);
+    handle->setOnionSkinMask(mask);
+    handle->notifyOnionSkinMaskChanged();
+  };
+}
+
+TPanel* openPanel(const QString& type) {
+  if (QMainWindow* window = app()->getMainWindow())
+    for (TPanel* panel : window->findChildren<TPanel*>())
+      if (panel->isVisible() &&
+          QString::fromStdString(panel->getPanelType()) == type)
+        return panel;
+  return nullptr;
+}
+
+std::function<void()> panelsChange(const QJsonObject& panels) {
+  QStringList open;
+  for (const QJsonValue& value : panels.value("open").toArray()) {
+    const QString type = value.toString();
+    if (!TPanelFactory::hasFactory(type))
+      throw Error("invalid_params", "An unknown panel type was requested.",
+                  {{"panel", type}});
+    open.append(type);
+  }
+  const QString raise = panels.value("raise").toString();
+  if (!raise.isEmpty() && !open.contains(raise) && !openPanel(raise))
+    throw Error("invalid_params", "The panel to raise is not open.",
+                {{"panel", raise}});
+  if (!open.isEmpty() && !app()->getCurrentRoom())
+    throw Error("unsupported_target", "No room is shown to open panels in.");
+  return [open, raise]() {
+    for (const QString& type : open)
+      OpenFloatingPanel::getOrOpenFloatingPanel(type.toStdString());
+    if (TPanel* panel = raise.isEmpty() ? nullptr : openPanel(raise))
+      panel->raise();
+  };
+}
+
+std::function<void()> fitChange() {
+  SceneViewer* viewer = app()->getActiveViewer();
+  if (!viewer) throw Error("unsupported_target", "No viewer is open to fit.");
+  return [viewer]() { viewer->fitToCamera(); };
+}
+
+// Every requested change, checked; applied in a fixed order.
+std::vector<std::pair<QString, std::function<void()>>> sessionChanges(
+    SceneState& state, const QJsonObject& params) {
+  std::vector<std::pair<QString, std::function<void()>>> changes;
+  if (params.contains("frame")) {
+    const int frame = params.value("frame").toInt();
+    changes.emplace_back(
+        "frame", [frame]() { app()->getCurrentFrame()->setFrame(frame); });
+  }
+  if (params.contains("selection"))
+    changes.emplace_back(
+        "selection",
+        selectionChange(state, params.value("selection").toObject()));
+  if (params.contains("onion_skin"))
+    changes.emplace_back("onion_skin",
+                         onionChange(params.value("onion_skin").toObject()));
+  if (params.contains("panels"))
+    changes.emplace_back("panels",
+                         panelsChange(params.value("panels").toObject()));
+  if (params.value("viewer_fit").toBool())
+    changes.emplace_back("viewer_fit", fitChange());
+  return changes;
 }
 
 }  // namespace
@@ -377,7 +457,6 @@ QJsonObject sessionGet(SceneState& state, const QJsonObject& params) {
 QJsonObject sessionSet(SceneState& state, const QJsonObject& params) {
   requireWritable(state, params);
   requireSessionFields(params);
-  refuseLaterSlice(params);
   const QJsonObject before = observe(state);
   if (requiredString(params, "expected_session_token") !=
       before.value("session_token").toString())
@@ -385,24 +464,26 @@ QJsonObject sessionSet(SceneState& state, const QJsonObject& params) {
                 "The person changed the session since it was read; read "
                 "live.session.get again.",
                 {{"session_token", before.value("session_token")}});
-  std::function<void()> select;
-  if (params.contains("selection"))
-    select = selectionChange(state, params.value("selection").toObject());
+  const auto changes           = sessionChanges(state, params);
   const DocumentState document = documentState(state);
+  const QJsonObject parts      = documentParts(state);
   QJsonArray applied;
   markMutationStarted(state);
-  if (params.contains("frame")) {
-    app()->getCurrentFrame()->setFrame(params.value("frame").toInt());
-    applied.append("frame");
+  for (const auto& change : changes) {
+    change.second();
+    applied.append(change.first);
   }
-  if (select) {
-    select();
-    applied.append("selection");
-  }
-  if (!(documentState(state) == document))
+  const DocumentState after = documentState(state);
+  if (!(after == document))
     throw Error("native_error",
                 "A session change touched the document, its history or its "
-                "dirty flag.");
+                "dirty flag.",
+                {{"history_moved", after.index != document.index ||
+                                       after.count != document.count ||
+                                       after.change != document.change},
+                 {"dirty_changed", after.dirty != document.dirty},
+                 {"content_changed", QJsonArray::fromStringList(
+                                         documentDifferences(state, parts))}});
   return {{"session_token", observe(state).value("session_token")},
           {"applied", applied},
           {"history_unchanged", true},

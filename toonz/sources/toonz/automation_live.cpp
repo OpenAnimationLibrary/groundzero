@@ -64,9 +64,10 @@ public:
     m_started  = true;
     m_security = std::make_shared<SecuritySession>(m_options.sessionPath,
                                                    m_options.mode);
-    m_state =
-        std::make_shared<SharedState>(m_security->instanceId(), m_options.mode);
-    m_scene     = createSceneState(m_security->instanceId());
+    m_state    = std::make_shared<SharedState>(
+        m_security->instanceId(), m_options.mode, !m_options.roots.isEmpty());
+    m_scene = createSceneState(m_security->instanceId());
+    setRoots(*m_scene, m_options.roots);
     m_transport = new Transport(
         m_state, m_security,
         [this]() {
@@ -289,6 +290,7 @@ private:
     if (method == "live.history.redo")
       return historyStep(*m_scene, params, true);
     if (method == "live.session.set") return sessionSet(*m_scene, params);
+    if (method == "live.document.save") return documentSave(*m_scene, params);
     throw Error("invalid_params", "The live write is not in the catalog.");
   }
 
