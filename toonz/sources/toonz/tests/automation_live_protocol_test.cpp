@@ -3,7 +3,10 @@
 #include "automation_live_state.h"
 
 #include <QCoreApplication>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QList>
+#include <QPair>
 
 #include <chrono>
 #include <functional>
@@ -297,6 +300,55 @@ void levelSettingsSchemas() {
           "live.level.settings.set is not a write outside the file tools");
 }
 
+// LI2: live.intake.import is a file tool (only with a granted folder) whose
+// input narrows intake.import: PNG, one file name, refuse-only choices.
+void intakeImportSchemas() {
+  const auto names = [](const QJsonObject& catalog) {
+    QStringList result;
+    for (const QJsonValue& tool : catalog.value("tools").toArray())
+      result.append(tool.toObject().value("name").toString());
+    return result;
+  };
+  require(
+      names(capabilities("edit", true)).contains("live.intake.import") &&
+          !names(capabilities("edit", false)).contains("live.intake.import"),
+      "live.intake.import is not gated on a granted folder");
+  require(isFileTool("live.intake.import") && isWrite("live.intake.import"),
+          "live.intake.import is not a writing file tool");
+  const QJsonObject valid{
+      {"instance_id", instance},
+      {"scene_epoch", "1"},
+      {"operation_id", "00000000-0000-4000-8000-000000000051"},
+      {"expected_fingerprint", QString(64, 'a')},
+      {"root", "art"},
+      {"source_directory", "src"},
+      {"sequence_prefix", "seq"},
+      {"sequence_extension", "png"},
+      {"name", "seq"},
+      {"storage", "copy"},
+      {"on_existing", "refuse"},
+      {"dpi_policy", "source"},
+      {"exposure", "new_column"},
+      {"start_frame", 0}};
+  validateParams("live.intake.import", valid);
+  const QList<QPair<QString, QJsonValue>> wrong{
+      {"sequence_extension", "tif"},
+      {"on_existing", "reuse_identical"},
+      {"on_gap", "hold"},
+      {"file_names", QJsonArray{"a.png", "b.png"}},
+      {"start_frame", -1}};
+  for (const auto& field : wrong) {
+    QJsonObject params = valid;
+    params.insert(field.first, field.second);
+    expectError([&]() { validateParams("live.intake.import", params); },
+                "invalid_params");
+  }
+  QJsonObject rootless = valid;
+  rootless.remove("root");
+  expectError([&]() { validateParams("live.intake.import", rootless); },
+              "invalid_params");
+}
+
 void fxSchemas() {
   QJsonObject params = write(3).value("params").toObject();
   for (const char* field : {"object_id", "channel", "frame"})
@@ -560,6 +612,7 @@ void runAutomationLiveProtocolTests() {
       {"FX schemas", fxSchemas},
       {"Session schemas", sessionSchemas},
       {"Level settings schemas", levelSettingsSchemas},
+      {"Intake import schemas", intakeImportSchemas},
       {"Document tool needs a root", documentToolNeedsRoot},
       {"plain schema roots", plainSchemaRoots},
       {"shared replay", sharedReplay},

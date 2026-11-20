@@ -294,6 +294,7 @@ private:
     if (method == "live.document.save") return documentSave(*m_scene, params);
     if (method == "live.level.settings.set")
       return levelSettingsSet(*m_scene, params);
+    if (method == "live.intake.import") return intakeImport(*m_scene, params);
     throw Error("invalid_params", "The live write is not in the catalog.");
   }
 

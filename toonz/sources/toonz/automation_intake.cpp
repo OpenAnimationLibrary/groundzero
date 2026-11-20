@@ -135,10 +135,8 @@ bool plainName(const QString& name) {
          !name.contains(QChar::Null);
 }
 
-QString listedDirectory(Context& context, const QJsonObject& params,
-                        QVector<EntryInfo>& entries) {
-  const QString directory =
-      context.resolvePath(requiredString(params, "source_directory"), false);
+// Lists an already resolved source directory.
+QString listDirectory(const QString& directory, QVector<EntryInfo>& entries) {
   const QFileInfo target(directory);
   if (target.exists() && !target.isSymLink() && !target.isDir())
     throw Error("invalid_path", "source_directory must name a directory.");
@@ -273,10 +271,12 @@ void readHeader(SourcePlan& plan, SourceFile& file,
   classify(file);
 }
 
-SourcePlan collectSources(Context& context, const QJsonObject& params) {
+// The sources a request names in a resolved directory, with their headers.
+SourcePlan collectSourcesIn(const QString& directory,
+                            const QJsonObject& params) {
   SourcePlan plan;
   QVector<EntryInfo> entries;
-  plan.directory = listedDirectory(context, params, entries);
+  plan.directory = listDirectory(directory, entries);
   QHash<QString, EntryInfo> listing;
   for (const EntryInfo& entry : entries)
     listing.insert(entry.fileName(), entry);
@@ -300,6 +300,12 @@ SourcePlan collectSources(Context& context, const QJsonObject& params) {
   }
   for (SourceFile& file : plan.files) readHeader(plan, file, listing);
   return plan;
+}
+
+SourcePlan collectSources(Context& context, const QJsonObject& params) {
+  return collectSourcesIn(
+      context.resolvePath(requiredString(params, "source_directory"), false),
+      params);
 }
 
 QJsonObject headerJson(const ImageHeader& header) {
@@ -1583,6 +1589,82 @@ QJsonValue importIntake(Context& context, const QJsonObject& params) {
   return applyImport(context, document, plan, loaded,
                      [&context]() { context.markMutationStarted(); });
 }
+
+}  // namespace
+
+// ------------------------------------------------- staging without a Document
+
+StagedIntake stageIntakeSources(const QString& directory,
+                                const QJsonObject& params,
+                                const QString& staging,
+                                const IntakeStagingLimits& limits) {
+  const ImportOptions options = readOptions(params);
+  SourcePlan plan             = collectSourcesIn(directory, params);
+  const Uniformity shape      = uniformity(plan);
+  requireFrames(plan, options);
+  requireShape(plan, options, shape);
+  if (int(plan.files.size()) > limits.maximumFiles)
+    throw Error("resource_limit", "The import names too many files.",
+                {{"limit", "files"}, {"maximum", limits.maximumFiles}});
+  if (limits.inWorkerOnly && !shape.inWorker)
+    throw Error("unsupported_format", "Only 8-bit PNG files are admitted here.",
+                {{"reason", limits.formatReason}});
+  StagedIntake result;
+  result.directory = plan.directory;
+  result.sequence  = plan.selection == "sequence";
+  result.prefix    = plan.prefix;
+  result.extension = plan.extension;
+  result.inWorker  = shape.inWorker;
+  result.width     = shape.first->width;
+  result.height    = shape.first->height;
+  result.dpi       = importDpi(options, *shape.first);
+  const std::atomic<bool> never{false};
+  for (const SourceFile& file : plan.files) {
+    DecodeTask task;
+    task.directory          = plan.directory;
+    task.file               = file;
+    task.dpi                = result.dpi;
+    task.stagingDirectory   = staging;
+    const LoadedFile loaded = decodeFile(task, never);
+    result.files.push_back({file.name, file.number, file.digits, loaded.bytes,
+                            file.modifiedMs, QString::fromLatin1(loaded.sha256),
+                            loaded.stagedCopy, loaded.conversion});
+  }
+  return result;
+}
+
+TFilePath linkedIntakeLevelPath(const StagedIntake& staged) {
+  if (!staged.sequence) return TFilePath();
+  const TFilePath path(
+      (staged.directory + '/' + staged.prefix + ".." + staged.extension)
+          .toStdWString());
+  for (const StagedSource& file : staged.files) {
+    const TFrameId frame(file.number, QString(), file.digits);
+    if (path.withFrame(frame).getQString() !=
+        staged.directory + '/' + file.name)
+      return TFilePath();
+  }
+  return path;
+}
+
+QStringList publishStagedCopies(const StagedIntake& staged,
+                                const TFilePath& path) {
+  QStringList placed;
+  for (const StagedSource& file : staged.files) {
+    const QString target = path.withFrame(TFrameId(file.number)).getQString();
+    if (publishApproved(file.stagedCopy, target) != PublishResult::Published) {
+      for (const QString& name : placed) QFile::remove(name);
+      throw Error("already_exists",
+                  "A copy target exists or cannot be written; nothing is "
+                  "replaced.",
+                  {{"name", file.name}});
+    }
+    placed.append(target);
+  }
+  return placed;
+}
+
+namespace {
 
 // ------------------------------------------------------------ provenance --
 

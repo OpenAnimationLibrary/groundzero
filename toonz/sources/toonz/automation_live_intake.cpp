@@ -8,19 +8,30 @@
 #include "automation_live.h"
 #include "automation_live_core.h"
 #include "automation_live_history.h"
+#include "automation_intake.h"
+#include "iocommand.h"
 #include "levelsettingsundo.h"
 
 #include "tapp.h"
 #include "tundo.h"
 #include "toonz/levelproperties.h"
+#include "toonz/levelset.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tscenehandle.h"
 #include "toonz/tstageobjecttree.h"
+#include "toonz/txshcell.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
+#include <QTemporaryDir>
+
+#include <memory>
+#include <vector>
 #include <QPointF>
 
 namespace GroundzeroAutomation {
@@ -179,6 +190,240 @@ void requireScope(SceneState& state, const QJsonObject& before,
                 {{"sections", outside}});
 }
 
+// ------------------------------------------------------------ import (LI2)
+
+constexpr int MaxLiveFrames  = 32;
+constexpr int MaxRootColumns = 64;
+constexpr int LastRow        = 999999;
+
+struct Located final {
+  QString root;
+  QString path;  // canonical
+  QString relative;
+};
+
+// R-F1: `relative` under the root labelled `label`, canonical, no escape.
+Located insideRoot(const QList<LiveRoot>& roots, const QString& label,
+                   const QString& relative) {
+  for (const LiveRoot& root : roots) {
+    if (root.label != label) continue;
+    const QString path =
+        QFileInfo(root.path + "/" + relative).canonicalFilePath();
+    if (path == root.path || path.startsWith(root.path + "/"))
+      return {root.label, path, path.mid(root.path.size() + 1)};
+    throw Error("path_denied",
+                "source_directory is not an existing folder inside the "
+                "granted root.",
+                {{"root", label}});
+  }
+  throw Error("path_denied", "No granted folder has that label.",
+              {{"root", label}});
+}
+
+// The granted root holding an absolute path that may not exist yet: its
+// nearest existing ancestor decides.
+Located locateAbsolute(const QList<LiveRoot>& roots, const QString& path) {
+  QString existing = QFileInfo(path).absoluteFilePath();
+  QString tail;
+  while (!QFileInfo::exists(existing)) {
+    tail     = "/" + QFileInfo(existing).fileName() + tail;
+    existing = QFileInfo(existing).absolutePath();
+  }
+  const QString full = QFileInfo(existing).canonicalFilePath() + tail;
+  for (const LiveRoot& root : roots)
+    if (full.startsWith(root.path + "/"))
+      return {root.label, full, full.mid(root.path.size() + 1)};
+  return {};
+}
+
+struct ImportRequest final {
+  QString name;
+  QString storage;
+  QString exposure;
+  int startFrame = 0;
+  Located source;
+};
+
+ImportRequest importRequest(SceneState& state, const QJsonObject& params) {
+  const QList<LiveRoot> roots = liveRoots(state);
+  if (roots.isEmpty())
+    throw Error("permission_denied",
+                "No folder is granted for live file tools.");
+  if (params.contains("file_names") == params.contains("sequence_prefix") ||
+      params.contains("sequence_prefix") !=
+          params.contains("sequence_extension"))
+    throw Error("invalid_params",
+                "Give either file_names or sequence_prefix with "
+                "sequence_extension.",
+                {{"reason", "selection"}});
+  ImportRequest request;
+  request.name     = requiredString(params, "name");
+  request.storage  = requiredString(params, "storage");
+  request.exposure = requiredString(params, "exposure");
+  if ((request.exposure == "new_column") != params.contains("start_frame"))
+    throw Error("invalid_params",
+                "start_frame is required with exposure new_column and refused "
+                "otherwise (the editor's frame is never read).",
+                {{"reason", "start_frame"}});
+  request.startFrame = params.value("start_frame").toInt();
+  if (request.storage == "link" && params.contains("file_names"))
+    throw Error("invalid_params",
+                "storage link needs a sequence the native level path reads "
+                "back exactly.",
+                {{"reason", "link_unavailable"}});
+  request.source = insideRoot(roots, requiredString(params, "root"),
+                              requiredString(params, "source_directory"));
+  if (!QFileInfo(request.source.path).isDir())
+    throw Error("invalid_path", "source_directory must name a folder.");
+  return request;
+}
+
+// PRD-06 F5: a level of that name, dirty or clean, or of that file, refuses
+// before any change, so the editor neither renames nor removes a level.
+void requireNewLevel(SceneState& state, const QString& name,
+                     const TFilePath& actual) {
+  ToonzScene* scene = sceneOf(state);
+  TLevelSet* levels = scene->getLevelSet();
+  if (TXshLevel* level = levels->getLevel(name.toStdWString())) {
+    TXshSimpleLevel* simple = level->getSimpleLevel();
+    throw Error("name_conflict", "A level with that name already exists.",
+                {{"reason", "exists"},
+                 {"level_id", levelHandle(state, level)},
+                 {"dirty", simple && simple->getDirtyFlag()}});
+  }
+  for (int index = 0; index < levels->getLevelCount(); ++index)
+    if (scene->decodeFilePath(levels->getLevel(index)->getPath()) == actual)
+      throw Error("name_conflict", "A level already loads that file.",
+                  {{"reason", "same_path"},
+                   {"level_id", levelHandle(state, levels->getLevel(index))}});
+}
+
+// Where a copy goes: the scene's import folder for the level, as the editor's
+// Import puts it, inside a granted root.
+TFilePath copyDestination(SceneState& state, const QString& prefix) {
+  ToonzScene* scene = sceneOf(state);
+  const TFilePath coded =
+      scene->getImportedLevelPath(TFilePath((prefix + "..png").toStdWString()));
+  const TFilePath actual = scene->decodeFilePath(coded);
+  if (locateAbsolute(liveRoots(state), actual.getQString()).root.isEmpty())
+    throw Error("path_denied",
+                "The scene's import folder is outside the granted folders.",
+                {{"reason", "destination"}});
+  return actual;
+}
+
+void requireRoom(SceneState& state, const ImportRequest& request,
+                 const StagedIntake& staged) {
+  if (request.exposure != "new_column") return;
+  if (rootSheet(state)->getColumnCount() >= MaxRootColumns)
+    throw Error("resource_limit", "The root sheet already has 64 columns.",
+                {{"limit", "root_columns"}});
+  if (request.startFrame + int(staged.files.size()) - 1 > LastRow)
+    throw Error("invalid_params",
+                "The exposure ends past frame 999999, the last native row.",
+                {{"reason", "frame_range"}});
+}
+
+TFrameId frameOf(const StagedSource& file, bool link) {
+  return link ? TFrameId(file.number, QString(), file.digits)
+              : TFrameId(file.number);
+}
+
+// The editor's Load with every question answered: one resource, LOAD,
+// never rename, never convert, explicit row and column, the level's options
+// and name given (D-LI-3).
+IoCmd::LoadResourceArguments loadArguments(SceneState& state,
+                                           const ImportRequest& request,
+                                           const StagedIntake& staged,
+                                           const TFilePath& path) {
+  IoCmd::LoadResourceArguments args;
+  IoCmd::LoadResourceArguments::ResourceData data(path);
+  LevelOptions options;
+  options.m_dpiPolicy = LevelOptions::DP_CustomDpi;
+  options.m_dpi       = staged.dpi;
+  data.m_options      = options;
+  for (const StagedSource& file : staged.files)
+    data.m_frameIdSet.push_back(frameOf(file, request.storage == "link"));
+  args.resourceDatas = {data};
+  args.importPolicy  = IoCmd::LoadResourceArguments::LOAD;
+  args.renamePolicy  = IoCmd::LoadResourceArguments::RenamePolicy::NEVER;
+  args.convertPolicy = IoCmd::LoadResourceArguments::ConvertPolicy::NEVER;
+  args.row0          = request.startFrame;
+  args.col0          = rootSheet(state)->getColumnCount();
+  args.expose        = request.exposure == "new_column";
+  args.levelName     = request.name.toStdWString();
+  return args;
+}
+
+// The level the load added, checked against what intake.import would make:
+// the name, the DPI, the frames and, when exposed, the cells (R-C3).
+TXshSimpleLevel* loadedLevel(SceneState& state, const ImportRequest& request,
+                             const StagedIntake& staged, int loaded) {
+  TXshLevel* level =
+      sceneOf(state)->getLevelSet()->getLevel(request.name.toStdWString());
+  TXshSimpleLevel* simple = level ? level->getSimpleLevel() : nullptr;
+  if (loaded != 1 || !simple || simple->getType() != OVL_XSHLEVEL ||
+      simple->getFrameCount() != int(staged.files.size()) ||
+      simple->getProperties()->getDpiPolicy() !=
+          LevelProperties::DP_CustomDpi ||
+      simple->getProperties()->getDpi().x != staged.dpi)
+    throw Error("native_error",
+                "The editor's load differs from intake.import's level.");
+  return simple;
+}
+
+QJsonObject exposureJson(SceneState& state, const ImportRequest& request,
+                         TXshSimpleLevel* level, int column) {
+  if (request.exposure != "new_column") return {};
+  TXsheet* sheet               = rootSheet(state);
+  const int length             = level->getFrameCount();
+  std::vector<TFrameId> frames = level->getFids();
+  for (int row = 0; row < length; ++row) {
+    const TXshCell cell = sheet->getCell(request.startFrame + row, column);
+    if (cell.m_level.getPointer() != level || cell.m_frameId != frames[row])
+      throw Error("native_error",
+                  "The editor exposed the level differently from "
+                  "intake.import.");
+  }
+  return {{"column_id", columnHandle(state, sheet->getColumn(column))},
+          {"start_frame", request.startFrame},
+          {"length", length}};
+}
+
+QJsonObject copiedJson(SceneState& state, const StagedIntake& staged,
+                       const TFilePath& destination) {
+  const Located place =
+      locateAbsolute(liveRoots(state), destination.getParentDir().getQString());
+  QJsonArray entries;
+  for (const StagedSource& file : staged.files)
+    entries.append(
+        QJsonObject{{"number", file.number}, {"sha256", file.sha256}});
+  return {{"root", place.root},
+          {"directory", place.relative},
+          {"entries", entries}};
+}
+
+QJsonArray conversionOf(const StagedIntake& staged) {
+  QStringList steps;
+  for (const StagedSource& file : staged.files)
+    for (const QString& step : file.conversion)
+      if (!steps.contains(step)) steps.append(step);
+  return QJsonArray::fromStringList(steps);
+}
+
+// Removes published copies when the import stops before its commit.
+class PlacedCopies final {
+public:
+  void keep() { m_files.clear(); }
+  void set(QStringList files) { m_files = std::move(files); }
+  ~PlacedCopies() {
+    for (const QString& file : m_files) QFile::remove(file);
+  }
+
+private:
+  QStringList m_files;
+};
+
 }  // namespace
 
 QJsonObject liveLevelProperties(const TXshSimpleLevel& level) {
@@ -235,6 +480,102 @@ QJsonObject levelSettingsSet(SceneState& state, const QJsonObject& params) {
   result.insert("camera_changed", false);
   result.insert("changed", !fields.isEmpty());
   result.insert("undo_entry_added", !fields.isEmpty());
+  result.insert("before_fingerprint", params.value("expected_fingerprint"));
+  result.insert("after_fingerprint", documentFingerprint(state));
+  result.insert("observation_serial",
+                refreshScene(state).value("observation_serial"));
+  return result;
+}
+
+/// Import an 8-bit PNG sequence or file from a granted folder into the open
+/// scene through the editor's own Load, as one undo step.
+/// Args:
+///   state: The service's GUI-thread registry.
+///   params: intake.import's input narrowed by the live contract, with the
+///     granted root's label, and the common live write fields.
+/// Returns:
+///   The level handle, exposure, copy manifest, receipt fields and history.
+QJsonObject intakeImport(SceneState& state, const QJsonObject& params) {
+  requireWritable(state, params);
+  const ImportRequest request = importRequest(state, params);
+  const bool link             = request.storage == "link";
+  std::unique_ptr<QTemporaryDir> staging;
+  TFilePath destination;
+  QString prefix = params.value("sequence_prefix").toString();
+  if (prefix.isEmpty())
+    prefix = QFileInfo(params.value("file_names").toArray().at(0).toString())
+                 .completeBaseName();
+  if (!link) {
+    destination          = copyDestination(state, prefix);
+    const QString folder = destination.getParentDir().getQString();
+    if (!QDir().mkpath(folder))
+      throw Error("io_error", "Cannot create the scene's import folder.");
+    staging = std::make_unique<QTemporaryDir>(folder + "/.gz-live-XXXXXX");
+    if (!staging->isValid())
+      throw Error("io_error", "Cannot create the import's staging folder.");
+  }
+  const StagedIntake staged = stageIntakeSources(
+      request.source.path, params, staging ? staging->path() : QString(),
+      {MaxLiveFrames, true, "live_format"});
+  requireRoom(state, request, staged);
+  const TFilePath path = link ? linkedIntakeLevelPath(staged) : destination;
+  if (path.isEmpty())
+    throw Error("invalid_params",
+                "storage link needs a sequence the native level path reads "
+                "back exactly.",
+                {{"reason", "link_unavailable"}});
+  requireNewLevel(state, request.name, path);
+  if (!link)
+    for (const StagedSource& file : staged.files)
+      if (QFileInfo::exists(path.withFrame(TFrameId(file.number)).getQString()))
+        throw Error("already_exists",
+                    "A file of the copy already exists in the import folder.",
+                    {{"name", file.name}});
+  requireDocumentFresh(state, params);
+  PlacedCopies placed;
+  if (!link) placed.set(publishStagedCopies(staged, path));
+  IoCmd::LoadResourceArguments args =
+      loadArguments(state, request, staged, path);
+  const int column = args.col0;
+  int loaded       = 0;
+  const CommitLabel label{"intake", params.value("operation_id").toString(),
+                          "Import " + request.name.left(64)};
+  QJsonObject result{{"name", request.name},
+                     {"outcome", "created"},
+                     {"storage", request.storage},
+                     {"dpi_policy", params.value("dpi_policy")},
+                     {"dpi", staged.dpi},
+                     {"drawings", int(staged.files.size())},
+                     {"conversion", conversionOf(staged)},
+                     {"files_kept_on_undo", !link}};
+  try {
+    result.insert("history", commitBlock(state, label, [&]() {
+                    // SEAM (core 853ccae19, not on this base): loadResources
+                    // moves the person's frame to start_frame (R-X2). At
+                    // merge this call runs inside
+                    //   withEditorContext(state, [&](const EditorContext&) {
+                    //     loaded = IoCmd::loadResources(args, false);
+                    //     return ContextRemap{};
+                    //   });
+                    // (no rows or columns move: the column is appended) and
+                    // its context_reset joins the result.
+                    loaded = IoCmd::loadResources(args, false);
+                  }));
+  } catch (const Error& error) {
+    // After a native change the level may load the copies: keep them.
+    if (error.details.value("history").toObject().value("entries_added") != 0)
+      placed.keep();
+    throw;
+  }
+  placed.keep();
+  TXshSimpleLevel* level = loadedLevel(state, request, staged, loaded);
+  result.insert("level_id", levelHandle(state, level));
+  const QJsonObject exposure = exposureJson(state, request, level, column);
+  result.insert("exposure", exposure.isEmpty() ? QJsonValue() : exposure);
+  result.insert("copied_files",
+                link ? QJsonValue() : copiedJson(state, staged, path));
+  result.insert("changed", true);
+  result.insert("undo_entry_added", true);
   result.insert("before_fingerprint", params.value("expected_fingerprint"));
   result.insert("after_fingerprint", documentFingerprint(state));
   result.insert("observation_serial",

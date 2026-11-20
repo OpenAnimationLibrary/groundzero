@@ -21,6 +21,7 @@ export const LIVE_TOOL_NAMES = new Set([
   "live.session.set",
   "live.document.save",
   "live.level.settings.set",
+  "live.intake.import",
 ]);
 
 /** Live tools the adapter answers itself under --live-discover. */

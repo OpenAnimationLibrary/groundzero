@@ -413,9 +413,54 @@ QJsonObject levelSettingsOperation() {
       true);
 }
 
+// live.intake.import (contract w4-live-fx, LI2, amendment-w4-live-intake-1):
+// intake.import's input narrowed to what the editor's own Load does with
+// the same pixels, with the granted folder named by its label (R-F1).
+QJsonObject intakeImportOperation() {
+  const QJsonObject common = commonWrite();
+  QJsonObject names{{"type", "array"},
+                    {"items", stringSchema(255)},
+                    {"minItems", 1},
+                    {"maxItems", 1}};
+  return descriptor(
+      "live.intake.import",
+      "Import a contiguous 8-bit PNG sequence (1 to 32 frames) or one PNG "
+      "file from a granted folder into the open scene as one undo step, "
+      "through the editor's own Load with every question answered. Give "
+      "file_names or sequence_prefix with sequence_extension; storage copy "
+      "publishes hashed copies into the scene's import folder (which must be "
+      "granted too), link keeps the sequence where it is; start_frame is "
+      "required with exposure new_column. A level of that name or file is "
+      "name_conflict. Edit mode only.",
+      {{"root", stringSchema(64)},
+       {"source_directory", stringSchema(4096)},
+       {"file_names", names},
+       {"sequence_prefix", stringSchema(128)},
+       {"sequence_extension", patterned("^[Pp][Nn][Gg]$")},
+       {"name", stringSchema(128)},
+       {"storage", choices({"copy", "link"})},
+       {"on_existing", choices({"refuse"})},
+       {"dpi_policy", choices({"source", "value"})},
+       {"dpi", numberSchema(1, 2400)},
+       {"on_gap", choices({"refuse"})},
+       {"exposure", choices({"none", "new_column"})},
+       {"start_frame", numberSchema(0, 999999, true)},
+       {"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_fingerprint", common.value("expected_fingerprint")}},
+      {"root", "source_directory", "name", "storage", "on_existing",
+       "dpi_policy", "exposure", "instance_id", "scene_epoch", "operation_id",
+       "expected_fingerprint"},
+      true);
+}
+
 QJsonArray operations(bool fileTools) {
   QJsonArray result = baseOperations();
-  if (fileTools) result.append(documentSaveOperation());
+  if (fileTools) {
+    result.append(documentSaveOperation());
+    result.append(intakeImportOperation());
+  }
   return result;
 }
 
@@ -459,7 +504,7 @@ bool isWrite(const QString& method) {
 }
 
 bool isFileTool(const QString& method) {
-  return method == "live.document.save";
+  return method == "live.document.save" || method == "live.intake.import";
 }
 
 void validateRequest(const QJsonObject& request) {

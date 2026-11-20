@@ -1775,8 +1775,8 @@ tools, as the panel's folder list does.
 Both permission modes advertise `live.status`, `live.inspect`,
 `live.stage.set_key_value`, `live.fx.set_scalar_value`, `live.receipt`,
 `live.capabilities`, `live.history.undo`, `live.history.redo`, `live.session.get`,
-`live.session.set` and `live.level.settings.set`, and `live.document.save` when a folder
-is granted. Inspect mode rejects writes with `permission_denied`.
+`live.session.set` and `live.level.settings.set`, and `live.document.save` and
+`live.intake.import` when a folder is granted. Inspect mode rejects writes with `permission_denied`.
 Edit mode can change an existing camera/pegbar x, y, or rotation key, or the
 qualified native Blur scalar. A changed value creates one native undo entry;
 same-value edits preserve history. Use the returned schemas and editable-target
@@ -1832,6 +1832,23 @@ them silently. The change is one history step made of the popup's own undo entri
 same settings again change nothing. The result gives `settings_before`, `settings`,
 `changed_settings`, `coupled_cleared`, the stage size before and after, `exposures` and
 up to 16 exposing root `columns`.
+
+With a granted folder the catalog also adds `live.intake.import`: a contiguous 8-bit PNG
+sequence of 1 to 32 frames (`sequence_prefix`, `sequence_extension` `png`) or one PNG file
+(`file_names`, copy only) from `source_directory` inside the granted folder named by
+`root` (its label), as one new level and one undo step. It runs `intake.import`'s own
+source checks, then the editor's own Load with every question answered (load in place,
+never rename or convert), so no dialog opens. `storage` `copy` publishes the hashed bytes
+into the scene's import folder, which must also be granted, never replacing a file
+(`already_exists`); `link` keeps the sequence where it is. `exposure` `new_column` needs
+`start_frame` and appends one column; `none` adds the level to the cast only. A level of
+that name (dirty or not) or of that file is `name_conflict` (details `level_id`,
+`dirty`); other formats are `unsupported_format` (reason `live_format`: use
+`intake.import`). The result gives `level_id`, `exposure` (`column_id`, `start_frame`,
+`length`), for a copy `copied_files` (`root`, `directory` relative to it, `entries` of
+`number` and `sha256`), `drawings`, `conversion` and `files_kept_on_undo` (Undo removes the
+level and its column; copied files stay). The editor's own History and recent-files
+lists record the import as they do for the person's.
 
 `live.session.get` reads the frame, frame type, selection (by live handle; members that
 left the scene are counted as `gone`), current column, object, FX and level, onion skin
@@ -1927,9 +1944,9 @@ the adapter and the live editor bridge add the rest.
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
   `live.attach`, `live.capabilities`, `live.document.save`, `live.fx.set_scalar_value`,
-  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.level.settings.set`,
-  `live.receipt`, `live.session.get`, `live.session.set`, `live.stage.set_key_value`,
-  `live.status`
+  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.intake.import`,
+  `live.level.settings.set`, `live.receipt`, `live.session.get`, `live.session.set`,
+  `live.stage.set_key_value`, `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks

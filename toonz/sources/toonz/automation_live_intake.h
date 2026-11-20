@@ -23,5 +23,10 @@ QJsonObject liveLevelProperties(const TXshSimpleLevel& level);
 // Settings popup's undo entries, as one history step.
 QJsonObject levelSettingsSet(SceneState& state, const QJsonObject& params);
 
+// live.intake.import: an 8-bit PNG sequence or file from a granted folder,
+// checked by intake.import's own functions and loaded through the editor's
+// Load with every question answered, as one history step.
+QJsonObject intakeImport(SceneState& state, const QJsonObject& params);
+
 }  // namespace Live
 }  // namespace GroundzeroAutomation

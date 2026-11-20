@@ -20,6 +20,7 @@
 
 #include "automation_live.h"
 #include "automation_live_core.h"
+#include "automation_live_history.h"
 #include "automation_live_intake.h"
 #include "iocommand.h"
 #include "levelsettingspopup.h"
@@ -140,6 +141,10 @@ public:
     if (!fingerprint.isEmpty())
       fields.insert("expected_fingerprint", fingerprint);
     return Live::levelSettingsSet(*m_state, request(read, fields));
+  }
+
+  QJsonObject import(const QJsonObject& fields) {
+    return Live::intakeImport(*m_state, request(inspect(), fields));
   }
 
   // The refusal's code and reason; the history must not move.
@@ -362,6 +367,28 @@ private:
   int m_events  = 0;
 };
 
+// The person's Load of `seq` from `folder`, with every policy explicit:
+// the arguments live.intake.import gives the editor's own load path.
+int loadByHand(const QString& folder, double dpi) {
+  IoCmd::LoadResourceArguments args;
+  IoCmd::LoadResourceArguments::ResourceData data(sequencePath(folder, "seq"));
+  LevelOptions options;
+  options.m_dpiPolicy = LevelOptions::DP_CustomDpi;
+  options.m_dpi       = dpi;
+  data.m_options      = options;
+  for (int number = 1; number <= 3; ++number)
+    data.m_frameIdSet.push_back(TFrameId(number));
+  args.resourceDatas = {data};
+  args.importPolicy  = IoCmd::LoadResourceArguments::LOAD;
+  args.renamePolicy  = IoCmd::LoadResourceArguments::RenamePolicy::NEVER;
+  args.convertPolicy = IoCmd::LoadResourceArguments::ConvertPolicy::NEVER;
+  args.row0          = 0;
+  args.col0          = sheet()->getColumnCount();
+  args.expose        = true;
+  args.levelName     = L"seq";
+  return IoCmd::loadResources(args, false);
+}
+
 // P-LI-1 and P-LI-3: IoCmd::loadResources with every policy explicit, one
 // resource, a link to a dotted PNG sequence exposed in a new column at frame
 // 0. Records what the path does; the oracle compares the saved scene with
@@ -375,28 +402,11 @@ QJsonObject probeLoadPath(const QString& folder) {
   TApp::instance()->getCurrentColumn()->setColumnIndex(0);
   const int columns = sheet()->getColumnCount();
   const int levels  = scene()->getLevelSet()->getLevelCount();
-  IoCmd::LoadResourceArguments args;
-  IoCmd::LoadResourceArguments::ResourceData data(
-      sequencePath(oracle.folder() + "/src", "seq"));
-  LevelOptions options;
-  options.m_dpiPolicy = LevelOptions::DP_CustomDpi;
-  options.m_dpi       = 120;
-  data.m_options      = options;
-  for (int number = 1; number <= 3; ++number)
-    data.m_frameIdSet.push_back(TFrameId(number));
-  args.resourceDatas = {data};
-  args.importPolicy  = IoCmd::LoadResourceArguments::LOAD;
-  args.renamePolicy  = IoCmd::LoadResourceArguments::RenamePolicy::NEVER;
-  args.convertPolicy = IoCmd::LoadResourceArguments::ConvertPolicy::NEVER;
-  args.row0          = 0;
-  args.col0          = columns;
-  args.expose        = true;
-  args.levelName     = L"seq";
-  int loaded         = 0;
+  int loaded        = 0;
   QJsonObject facts;
   {
     ModalSpy spy;
-    loaded = IoCmd::loadResources(args, false);
+    loaded = loadByHand(oracle.folder() + "/src", 120);
     facts.insert("dialogs", spy.dialogs());
     facts.insert("dispatcher_wakeups", spy.events());
   }
@@ -442,6 +452,184 @@ QJsonObject probeLoadPath(const QString& folder) {
   return facts;
 }
 
+// ------------------------------------------------------------ LI2 import
+
+// intake.import's input for a sequence `seq` under `src`, as the live tool
+// takes it (root label and relative folder) and as the oracle gives it to
+// the detached tool.
+QJsonObject importFields(const QString& root, const QString& storage,
+                         const QString& name = "seq") {
+  return {{"root", root},
+          {"source_directory", "src"},
+          {"sequence_prefix", "seq"},
+          {"sequence_extension", "png"},
+          {"name", name},
+          {"storage", storage},
+          {"on_existing", "refuse"},
+          {"dpi_policy", "source"},
+          {"on_gap", "refuse"},
+          {"exposure", "new_column"},
+          {"start_frame", 0}};
+}
+
+QJsonObject detachedInput(QJsonObject fields) {
+  fields.remove("root");
+  fields.insert("source_directory", QJsonObject{{"$path", "src"}});
+  return fields;
+}
+
+QString extrasFolder() {
+  return scene()
+      ->decodeFilePath(scene()->getImportedLevelPath(TFilePath(L"seq..png")))
+      .getParentDir()
+      .getQString();
+}
+
+// A case folder granted as a root, with its sources, and the scene's import
+// folder granted as a second root for copies.
+QStringList importRoots(const QString& caseFolder) {
+  require(QDir().mkpath(extrasFolder()), "Cannot create the import folder");
+  return {QFileInfo(caseFolder).canonicalFilePath(),
+          QFileInfo(extrasFolder()).canonicalFilePath()};
+}
+
+QString rootLabel(const QString& caseFolder) {
+  return QFileInfo(caseFolder).fileName();
+}
+
+void removeCopies() {
+  QDir extras(extrasFolder());
+  for (const QString& name : extras.entryList({"seq.*.png"}, QDir::Files))
+    extras.remove(name);
+}
+
+// R-T4, P-LI-3: link and copy, each by the live tool; link also by the
+// editor's own Load with the same explicit arguments; the oracle adds
+// intake.import on the before scene.
+void importMatchesDetached(const QString& folder, const QString& storage) {
+  OracleCase oracle(folder, "import-" + storage);
+  loadArtwork(oracle.folder() + "/drawings");
+  writePngs(oracle.folder() + "/src", "seq", 3, 120);
+  oracle.save("before");
+  Session session(importRoots(oracle.folder()));
+  const QJsonObject fields = importFields(rootLabel(oracle.folder()), storage);
+  const QJsonObject out    = session.import(fields);
+  require(out.value("history").toObject().value("entries_added") == 1 &&
+              history()->getHistoryCount() == 1,
+          "A live import was not one history entry");
+  oracle.save("live");
+  require(history()->undo(), "Undo of the live import failed");
+  if (storage == "link") {
+    loadByHand(oracle.folder() + "/src", 120);
+    oracle.save("editor");
+    require(history()->undo(), "Undo of the editor's load failed");
+  } else {
+    removeCopies();
+  }
+  oracle.finish("intake.import", detachedInput(fields));
+}
+
+// P-LI-1: no dialog, no event processed, one entry; the person's frame is
+// kept (R-X2; fails until the core's context keeper lands).
+QJsonObject importNoDialog(const QString& folder, QJsonObject& probes) {
+  const QString caseFolder = folder + "/import-dialogs";
+  loadArtwork(caseFolder + "/drawings");
+  writePngs(caseFolder + "/src", "seq", 32, 120);
+  Session session(importRoots(caseFolder));
+  TApp::instance()->getCurrentFrame()->setFrame(7);
+  QJsonObject out;
+  int dialogs = 0;
+  {
+    ModalSpy spy;
+    out     = session.import(importFields(rootLabel(caseFolder), "copy"));
+    dialogs = spy.dialogs();
+  }
+  const int receipt = QJsonDocument(out).toJson(QJsonDocument::Compact).size();
+  QJsonObject facts{
+      {"dialogs", dialogs},
+      {"events_during_commit", Live::eventsDuringLastCommit()},
+      {"receipt_bytes_32_frames", receipt},
+      {"frame_after", TApp::instance()->getCurrentFrame()->getFrame()}};
+  require(dialogs == 0 && Live::eventsDuringLastCommit() == 0 &&
+              QApplication::activeModalWidget() == nullptr,
+          "The live import opened a dialog or processed events");
+  require(receipt <= 3584,
+          "The 32-frame import receipt leaves no room for the live fields");
+  require(history()->undo(), "Undo of the 32-frame import failed");
+  removeCopies();
+  probes.insert("import_dialogs", facts);
+  writeJson(folder + "/intake-probes.json", probes);
+  require(TApp::instance()->getCurrentFrame()->getFrame() == 7,
+          "The live import moved the person's frame (R-X2: waits for the "
+          "core's context keeper)");
+  return facts;
+}
+
+// SCN-05 #1 (undo half), P-LI-4: undo removes the level from the cast and
+// its cells; redo brings back the same level and cells.
+QJsonObject importUndoRemovesLevel(const QString& folder) {
+  const QString caseFolder = folder + "/import-undo";
+  loadArtwork(caseFolder + "/drawings");
+  writePngs(caseFolder + "/src", "seq", 3, 120);
+  Session session(importRoots(caseFolder));
+  const int columns = sheet()->getColumnCount();
+  session.import(importFields(rootLabel(caseFolder), "link"));
+  TXshLevel* level = scene()->getLevelSet()->getLevel(L"seq");
+  require(level && sheet()->getCell(2, columns).m_level.getPointer() == level,
+          "The live import did not expose the level");
+  require(history()->undo() && !scene()->getLevelSet()->getLevel(L"seq") &&
+              sheet()->getCell(0, columns).isEmpty(),
+          "Undo of the live import kept the level or its cells");
+  const QJsonObject facts{
+      {"columns_after_undo", sheet()->getColumnCount() - columns}};
+  require(history()->redo() &&
+              scene()->getLevelSet()->getLevel(L"seq") == level &&
+              sheet()->getCell(2, columns).m_level.getPointer() == level,
+          "Redo of the live import did not restore the same level");
+  require(history()->undo(), "Final undo of the live import failed");
+  return facts;
+}
+
+// PRD-06 F5 and the refusals that need no change: a level of that name
+// (dirty), a folder outside the roots, a stale fingerprint, a 16-bit PNG.
+void importRefusals(const QString& folder) {
+  const QString caseFolder = folder + "/import-refusals";
+  TXshSimpleLevel* art     = loadArtwork(caseFolder + "/drawings");
+  writePngs(caseFolder + "/src", "seq", 2, 120);
+  Session session(importRoots(caseFolder));
+  const QString root = rootLabel(caseFolder);
+  art->getProperties()->setDirtyFlag(true);
+  QPair<QString, QString> refusal = session.refused(
+      [&]() { session.import(importFields(root, "link", "art")); });
+  require(refusal.first == "name_conflict",
+          "A dirty level of the same name was not refused");
+  art->getProperties()->setDirtyFlag(false);
+  QJsonObject outside = importFields(root, "link");
+  outside.insert("source_directory", "../..");
+  require(session.refused([&]() { session.import(outside); }).first ==
+              "path_denied",
+          "A folder outside the granted root was not refused");
+  require(session.refused([&]() {
+                   QJsonObject stale = importFields(root, "link");
+                   stale.insert("expected_fingerprint", QString(64, 'a'));
+                   session.import(stale);
+                 })
+                  .first == "stale_target",
+          "A stale live import was not refused");
+  QImage deep(4, 4, QImage::Format_RGBA64);
+  deep.fill(Qt::red);
+  require(QDir().mkpath(caseFolder + "/deep") &&
+              deep.save(caseFolder + "/deep/seq.0001.png", "PNG"),
+          "Cannot write the 16-bit fixture");
+  QJsonObject wide = importFields(root, "link");
+  wide.insert("source_directory", "deep");
+  require(
+      session.refused([&]() { session.import(wide); }).second == "live_format",
+      "A 16-bit PNG was not refused for live import");
+  require(scene()->getLevelSet()->getLevel(L"seq") == nullptr,
+          "A refused import added a level");
+}
+
 void reset() {
   QString error;
   require(resetNativeUiIntegrationScene(&error), error);
@@ -457,5 +645,16 @@ void runNativeLiveIntakeTests(const QString& folder) {
   levelSettingsThreeRoutes(folder);
   reset();
   probes.insert("load_path", probeLoadPath(folder));
+  reset();
+  importMatchesDetached(folder, "link");
+  reset();
+  importMatchesDetached(folder, "copy");
+  reset();
+  probes.insert("import_undo", importUndoRemovesLevel(folder));
+  reset();
+  importRefusals(folder);
+  reset();
+  writeJson(folder + "/intake-probes.json", probes);
+  probes.insert("import_dialogs", importNoDialog(folder, probes));
   writeJson(folder + "/intake-probes.json", probes);
 }
