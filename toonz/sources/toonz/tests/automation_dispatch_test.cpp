@@ -338,6 +338,11 @@ QString domainToolset(const QString& name) {
       "level.rename",     "level.duplicate",  "level.remove"};
   if (name.startsWith("cells.") || sheet.contains(name)) return "sheet";
   if (name.startsWith("intake.")) return "intake";
+  // The new tools of w5-vector (D-VW-1); extended vector tools stay in core.
+  static const QSet<QString> vector{
+      "vector.regions",     "vector.gap_tolerance.set", "vector.shape.add",
+      "vector.stroke.edit", "vector.role.set",          "vector.strokes.copy"};
+  if (vector.contains(name)) return "vector";
   return "core";
 }
 
@@ -603,6 +608,8 @@ void effectDeclarations(Context& context) {
       described.value("tools").toArray().first().toObject();
   require(
       summary.value("name") == "scene.summary" &&
+          summary.value("inputSchema") ==
+              catalogEntry(capabilities, "scene.summary").value("inputSchema") &&
           summary.value("outputSchema") ==
               catalogEntry(capabilities, "scene.summary").value("outputSchema"),
       "tool.describe did not return the catalog's declaration");

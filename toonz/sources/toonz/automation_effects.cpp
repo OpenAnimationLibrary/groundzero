@@ -32,6 +32,9 @@ const ToolEffects kEditPlanned{
     "document_write", "writes", {}, "none", {}, true, false, true};
 const ToolEffects kEditFromFile{"document_write", "writes", {"reads_roots"},
                                 "none",           {},       true};
+// Additive, no FX graph change, dry run offered.
+const ToolEffects kAddPlanned{
+    "document_write", "writes", {}, "none", {}, false, false, true};
 // Writes that can change the FX graph (see ToolEffects::fxGraph).
 const ToolEffects kFxEdit{
     "document_write", "writes", {}, "none", {}, true, true};
@@ -626,7 +629,8 @@ const QHash<QString, Declaration>& declarations() {
       {"tool.describe", {kInspectWorker, {"unknown_tool"}}},
       {"vector.edit",
        {kEditPlanned,
-        {"losses_not_accepted", "plan_changed", "unsupported_geometry"}}},
+        {"losses_not_accepted", "plan_changed", "unsupported_geometry",
+         "unsupported_target"}}},
       {"vector.export_svg",
        {kExport,
         {"already_exists", "asset_unavailable", "invalid_argument", "io_error",
@@ -649,6 +653,15 @@ const QHash<QString, Declaration>& declarations() {
       {"vector.select",
        {kInspect,
         {"not_found", "resource_limit", "revision_conflict",
+         "unsupported_type"}}},
+      {"vector.shape.add",
+       {kAddPlanned,
+        {"locked", "losses_not_accepted", "not_found", "plan_changed",
+         "unsupported_geometry", "unsupported_style", "unsupported_type"}}},
+      {"vector.stroke.edit",
+       {kEditPlanned,
+        {"locked", "losses_not_accepted", "not_found", "plan_changed",
+         "unsupported_geometry", "unsupported_grouping", "unsupported_style",
          "unsupported_type"}}},
       {"vector.structure", {kInspect, {"not_found", "unsupported_type"}}},
       {"vector.text.create",
@@ -1070,6 +1083,7 @@ QJsonObject toolDescriptionResultSchema(int maximumTools) {
   const QJsonObject tool = strictObject(
       {{"name", stringSchema(1, 128)},
        {"toolset", stringSchema(1, 32)},
+       {"inputSchema", QJsonObject{{"type", "object"}}},
        {"effects", effectsSchema()},
        {"errors", arraySchema(stringSchema(1, 64), 1, maximumErrors)},
        {"outputSchema", QJsonObject{{"type", "object"}}}});

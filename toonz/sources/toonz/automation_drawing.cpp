@@ -5,6 +5,7 @@
 #include "automation_drawing_digest.h"
 #include "automation_hook.h"
 #include "automation_level_lifecycle.h"
+#include "automation_vector_geometry.h"
 #include "automation_vector_opacity.h"
 
 #include "trasterimage.h"
@@ -195,9 +196,10 @@ void drawingCatalog(QJsonArray& tools) {
       properties, {"document_id", "level_id", "drawing_id", "format"}, true));
   tools.append(operation(
       "drawing.inspect",
-      "Load and describe one native drawing, with its content_digest (the "
+      "Load and describe one native drawing. It returns content_digest, the "
       "canonical drawing digest v1 a saved package records and its reopen "
-      "compares) and, for vector drawings, the gap tolerance in hundredths",
+      "compares, and for vector drawings gap_tolerance_centi, the gap "
+      "tolerance in hundredths.",
       target(), {"document_id", "level_id", "drawing_id"}));
   properties = target();
   properties.insert("destination_drawing_id", drawingIdentity());
@@ -254,6 +256,7 @@ QJsonArray drawingOperations() {
 // vector.role.set, vector.strokes.copy) and its handlers in executeDrawing.
 QJsonArray vectorToolsetOperations() {
   QJsonArray tools;
+  vectorGeometryCatalog(tools);
   return tools;
 }
 
@@ -272,6 +275,7 @@ QJsonValue executeDrawing(Context& context, const QString& method,
     addVectorTransformHandlers(result);
     addVectorSelectionHandlers(result);
     addVectorGroupHandlers(result);
+    addVectorGeometryHandlers(result);
     addPaletteHandlers(result);
     addRasterHandlers(result);
     return result;

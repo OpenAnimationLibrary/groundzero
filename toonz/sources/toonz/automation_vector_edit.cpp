@@ -1,10 +1,12 @@
 #include "automation_drawing_common.h"
 #include "automation_drawing_digest.h"
 #include "automation_drawing_inspection.h"
+#include "automation_vector_geometry.h"
 
 #include "tpalette.h"
 #include "tstroke.h"
 #include "tvectorimage.h"
+#include "tools/widthprofile.h"
 #include "toonz/txshsimplelevel.h"
 
 #include <algorithm>
@@ -18,18 +20,37 @@ namespace DrawingCommon {
 
 namespace {
 
-QJsonObject strokeJson(const TStroke& stroke, int index) {
+constexpr double kMinLineArtRadius = 0.05;
+
+// The radius at every control point with its normalized arc position.
+QJsonArray widthSamples(const TStroke& stroke) {
+  const double length = stroke.getLength();
+  QJsonArray samples;
+  for (int i = 0; i < stroke.getControlPointCount(); ++i) {
+    const double at = stroke.getLengthAtControlPoint(i);
+    samples.append(
+        QJsonObject{{"position", length > 0 ? std::min(1.0, at / length) : 0.0},
+                    {"radius", stroke.getControlPoint(i).thick}});
+  }
+  return samples;
+}
+
+QJsonObject strokeJson(const TStroke& stroke, int index, bool width) {
   QJsonArray points;
   for (int i = 0; i < stroke.getControlPointCount(); ++i) {
     const auto point = stroke.getControlPoint(i);
     points.append(QJsonObject{
         {"x", point.x}, {"y", point.y}, {"thickness", point.thick}});
   }
-  return {{"index", index},
-          {"native_id", stroke.getId()},
-          {"style_id", stroke.getStyle()},
-          {"closed", stroke.isSelfLoop()},
-          {"points", points}};
+  QJsonObject result{{"index", index},
+                     {"native_id", stroke.getId()},
+                     {"style_id", stroke.getStyle()},
+                     {"closed", stroke.isSelfLoop()},
+                     {"points", points},
+                     {"outline", outlineJson(stroke)},
+                     {"length", stroke.getLength()}};
+  if (width) result.insert("width_samples", widthSamples(stroke));
+  return result;
 }
 
 void requireCurrentRevision(const Document& document,
@@ -51,6 +72,7 @@ QJsonObject inspectVector(Context&, Document& document,
   const int total   = static_cast<int>(vector->getStrokeCount());
   const int end     = std::min(offset + limit, total);
   const auto roles  = drawingRoles(*vector);
+  const bool width  = boolean(params, "include_width");
   QJsonArray strokes;
   int pointCount = 0;
   for (int index = offset; index < end; ++index) {
@@ -59,17 +81,20 @@ QJsonObject inspectVector(Context&, Document& document,
     if (pointCount > 32768)
       throw Error("resource_limit",
                   "Reduce the vector inspection limit to return fewer points");
-    auto json = strokeJson(*stroke, index);
+    auto json = strokeJson(*stroke, index, width);
     describeStroke(json, *stroke, roles.byStroke[index]);
     strokes.append(json);
   }
+  auto summary = inspectionSummary(*vector, paletteFor(level), roles);
+  summary.insert("gap_tolerance_centi", gapToleranceCenti(*vector));
+  summary.insert("viewer_role_hiding", "editor_view_state_not_in_documents");
   return {{"strokes", strokes},
           {"total", total},
           {"revision", document.revisionText()},
           {"geometry_revision", document.revisionText()},
           {"coordinate_space", "drawing_native"},
           {"thickness", "native_radius"},
-          {"summary", inspectionSummary(*vector, paletteFor(level), roles)},
+          {"summary", summary},
           {"next_offset", end < total ? QJsonValue(end) : QJsonValue()}};
 }
 
@@ -100,6 +125,81 @@ struct StrokeEdit final {
   std::unique_ptr<TStroke> stroke;
 };
 
+QJsonObject objectField(const QJsonObject& object, const QString& key) {
+  const QJsonValue value = object.value(key);
+  if (!value.isObject()) invalid(key + " must be an object");
+  return value.toObject();
+}
+
+// Absolute radii at normalized arc positions, mapped onto the control points
+// by the native WidthProfile arithmetic (D-VW-20).
+std::vector<double> profileRadii(const QJsonArray& knots,
+                                 const TStroke& stroke) {
+  WidthProfile::Profile profile;
+  double maximum = 0, previous = 0;
+  for (const auto value : knots) {
+    if (!value.isObject()) invalid("Each width knot must be an object");
+    const auto knot = value.toObject();
+    keys(knot, {"position", "radius"});
+    const double position = number(knot, "position", 0.0, 1.0);
+    const double radius =
+        number(knot, "radius", kMinLineArtRadius, kMaxThickness);
+    if (position < previous)
+      throw Error("invalid_params", "Width knot positions must not decrease",
+                  {{"reason", "knot_order"}});
+    previous = position;
+    maximum  = std::max(maximum, radius);
+    profile.points.emplace_back(position, radius);
+  }
+  for (auto& point : profile.points) point.ratio /= maximum;
+  std::vector<double> lengths;
+  for (int i = 0; i < stroke.getControlPointCount(); ++i)
+    lengths.push_back(stroke.getLengthAtControlPoint(i));
+  return WidthProfile::mapToThickness(profile, lengths, maximum,
+                                      kMinLineArtRadius);
+}
+
+std::vector<double> widthRadii(const QJsonObject& width,
+                               const TStroke& stroke) {
+  keys(width, {"uniform_radius", "profile"});
+  if (width.contains("uniform_radius") == width.contains("profile"))
+    invalid("width takes exactly one of uniform_radius and profile");
+  if (width.contains("uniform_radius"))
+    return std::vector<double>(
+        stroke.getControlPointCount(),
+        number(width, "uniform_radius", kMinLineArtRadius, kMaxThickness));
+  return profileRadii(array(width, "profile", 2, 256), stroke);
+}
+
+// A width write never changes a role: Colour Art keeps radius 0 and Line Art
+// never goes below 0.05 (D-VW-21, DRW-08 F2).
+void prepareWidth(StrokeEdit& draft, const QJsonObject& edit,
+                  const TVectorImageP& vector) {
+  for (const char* key : {"style_id", "points", "closed", "outline"})
+    if (edit.contains(key))
+      invalid("set_width takes only action, index and width");
+  const TStroke& source = *vector->getStroke(draft.index);
+  bool colourArt        = true;
+  for (int i = 0; i < source.getControlPointCount(); ++i)
+    colourArt = colourArt && source.getControlPoint(i).thick == 0;
+  if (colourArt)
+    throw Error("unsupported_target",
+                "Colour Art has no width; change roles with the role tools",
+                {{"reason", "colour_art_width"}, {"index", draft.index}});
+  const auto radii = widthRadii(objectField(edit, "width"), source);
+  if (source.isSelfLoop() && radii.front() != radii.back())
+    throw Error("invalid_params",
+                "A closed stroke needs the same radius at positions 0 and 1",
+                {{"reason", "closed_ends_differ"}});
+  draft.stroke.reset(new TStroke(source));
+  draft.stroke->setId(source.getId());
+  for (int i = 0; i < source.getControlPointCount(); ++i) {
+    TThickPoint point = source.getControlPoint(i);
+    point.thick       = radii[i];
+    draft.stroke->setControlPoint(i, point);
+  }
+}
+
 int originalStrokeIndex(const QJsonObject& edit, const TVectorImageP& vector) {
   if (edit.value("action") != "add")
     return integer(edit, "index", 0,
@@ -111,16 +211,23 @@ int originalStrokeIndex(const QJsonObject& edit, const TVectorImageP& vector) {
 
 StrokeEdit prepareStroke(const QJsonObject& edit, const TVectorImageP& vector,
                          TPalette* palette) {
-  keys(edit, {"action", "index", "style_id", "points", "closed"});
+  keys(edit,
+       {"action", "index", "style_id", "points", "closed", "outline", "width"});
   StrokeEdit result;
   result.action = requiredString(edit, "action");
-  if (!QStringList{"add", "update", "delete"}.contains(result.action))
-    invalid("Stroke action must be add, update or delete");
+  if (!QStringList{"add", "update", "delete", "set_width"}.contains(
+          result.action))
+    invalid("Stroke action must be add, update, delete or set_width");
   result.index = originalStrokeIndex(edit, vector);
   if (result.action == "delete") {
     if (edit.size() != 2) invalid("Delete edits accept only action and index");
     return result;
   }
+  if (result.action == "set_width") {
+    prepareWidth(result, edit, vector);
+    return result;
+  }
+  if (edit.contains("width")) invalid("Only set_width takes width");
   const auto points = controlPoints(edit);
   const int style   = styleId(edit, palette);
   result.stroke.reset(result.index < 0
@@ -132,6 +239,8 @@ StrokeEdit prepareStroke(const QJsonObject& edit, const TVectorImageP& vector,
   }
   result.stroke->setStyle(style);
   result.stroke->setSelfLoop(boolean(edit, "closed"));
+  if (edit.contains("outline"))
+    applyOutline(objectField(edit, "outline"), *result.stroke);
   return result;
 }
 
@@ -176,14 +285,24 @@ std::vector<StrokeEdit> prepareEdits(const QJsonObject& params,
   return edits;
 }
 
+bool sameOutline(const TStroke& a, const TStroke& b) {
+  const auto& left  = a.outlineOptions();
+  const auto& right = b.outlineOptions();
+  return left.m_capStyle == right.m_capStyle &&
+         left.m_joinStyle == right.m_joinStyle &&
+         left.m_miterLower == right.m_miterLower &&
+         left.m_miterUpper == right.m_miterUpper;
+}
+
 bool vectorChanged(const std::vector<StrokeEdit>& edits,
                    const TVectorImageP& vector) {
   for (const auto& edit : edits) {
-    if (edit.action != "update") return true;
+    if (edit.action != "update" && edit.action != "set_width") return true;
     const auto* previous = vector->getStroke(edit.index);
     if (*previous != *edit.stroke ||
         previous->getStyle() != edit.stroke->getStyle() ||
-        previous->isSelfLoop() != edit.stroke->isSelfLoop())
+        previous->isSelfLoop() != edit.stroke->isSelfLoop() ||
+        !sameOutline(*previous, *edit.stroke))
       return true;
   }
   return false;
@@ -228,7 +347,7 @@ void applyVectorEdits(const TVectorImageP& vector,
   for (auto& edit : edits) {
     if (edit.action == "delete")
       removed.push_back(edit.index);
-    else if (edit.action == "update") {
+    else if (edit.action == "update" || edit.action == "set_width") {
       std::unique_ptr<TStroke> previous(
           new TStroke(*vector->getStroke(edit.index)));
       vector->replaceStroke(edit.index, edit.stroke.release());
@@ -290,6 +409,25 @@ QJsonObject editVector(Context& context, Document& document,
   return editResult(canonical.image, true, plan, false);
 }
 
+QJsonObject widthSchema() {
+  const QJsonObject radius{{"type", "number"},
+                           {"minimum", kMinLineArtRadius},
+                           {"maximum", kMaxThickness}};
+  const QJsonObject knot{
+      {"type", "object"},
+      {"additionalProperties", false},
+      {"properties", QJsonObject{{"position", QJsonObject{{"type", "number"},
+                                                          {"minimum", 0},
+                                                          {"maximum", 1}}},
+                                 {"radius", radius}}},
+      {"required", QJsonArray{"position", "radius"}}};
+  return {{"type", "object"},
+          {"additionalProperties", false},
+          {"properties", QJsonObject{{"uniform_radius", radius},
+                                     {"profile", boundedArray(knot, 2, 256)}}},
+          {"required", QJsonArray{}}};
+}
+
 QJsonObject editSchema() {
   QJsonObject coordinate{{"type", "number"},
                          {"minimum", -kMaxCoordinate},
@@ -305,7 +443,8 @@ QJsonObject editSchema() {
   const QJsonObject properties{{"index", range(0, kMaxStrokes - 1)},
                                {"style_id", range(0, kMaxStyles - 1)},
                                {"closed", typed("boolean")},
-                               {"points", boundedArray(point, 3, kMaxPoints)}};
+                               {"points", boundedArray(point, 3, kMaxPoints)},
+                               {"outline", outlineSchema()}};
   QJsonArray alternatives;
   for (const auto& action : QStringList{"add", "update", "delete"}) {
     auto fields = properties;
@@ -319,6 +458,7 @@ QJsonObject editSchema() {
       fields.remove("points");
       fields.remove("style_id");
       fields.remove("closed");
+      fields.remove("outline");
     } else {
       required.append("points");
       required.append("style_id");
@@ -328,6 +468,13 @@ QJsonObject editSchema() {
                                     {"properties", fields},
                                     {"required", required}});
   }
+  alternatives.append(QJsonObject{
+      {"type", "object"},
+      {"additionalProperties", false},
+      {"properties", QJsonObject{{"action", choice({"set_width"})},
+                                 {"index", range(0, kMaxStrokes - 1)},
+                                 {"width", widthSchema()}}},
+      {"required", QJsonArray{"action", "index", "width"}}});
   return {{"type", "object"}, {"oneOf", alternatives}};
 }
 
@@ -363,11 +510,16 @@ void vectorEditCatalog(QJsonArray& tools) {
   properties.insert(
       "expected_revision",
       QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 80}});
+  properties.insert("include_width", typed("boolean"));
   tools.append(operation(
       "vector.inspect",
-      "Read editable quadratic control points and styles, each stroke's art "
-      "role, zero-thickness flag and opacity scalars, and a whole-drawing "
-      "summary of style usage and role counts; regions are not computed",
+      "Read the strokes of a vector drawing. Each stroke has its control "
+      "points, style, art role, zero-thickness flag, opacity scalars, "
+      "outline options and length; include_width adds the radius at every "
+      "control point with its normalized arc position. The summary gives "
+      "style usage, role counts and the gap tolerance in hundredths; regions "
+      "are not computed, and viewer role hiding is editor view state, never "
+      "part of a document",
       properties, {"document_id", "level_id", "drawing_id"}));
   properties = target();
   properties.insert("coordinate_space", choice({"drawing_native"}));
@@ -379,8 +531,12 @@ void vectorEditCatalog(QJsonArray& tools) {
     properties.insert(it.key(), it.value());
   tools.append(operation(
       "vector.edit",
-      "Atomically add, reshape or delete original stroke indices; native "
-      "thickness is radius, and geometry indices expire after mutation. "
+      "Atomically add, reshape or delete strokes by original index, or set "
+      "their width. Native thickness is radius, and geometry indices expire "
+      "after mutation. set_width takes absolute radii, uniform or at "
+      "normalized arc positions (Line Art at least 0.05; Colour Art "
+      "refuses). add and update take an optional outline (add defaults to "
+      "round, round, 0, 4; update keeps the stroke's). "
       "Every call returns its plan: regions restyled, lost and created, "
       "derived role changes and strokes hidden, revealed or newly covered. "
       "dry_run returns the plan and changes nothing. Deleting a boundary of a "

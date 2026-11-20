@@ -1,0 +1,116 @@
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, expect, test } from "vitest";
+import { runDoctor, setupLines } from "#mcp/doctor";
+import type { LaunchEnvironment } from "#mcp/locate";
+
+const fixture = (await import(new URL("../fixtures/fake-native.mjs", import.meta.url).href)) as {
+  fakeNativeExecutable: () => Promise<{ directory: string; executable: string }>;
+};
+const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+const posix = test.skipIf(process.platform === "win32");
+const scratch: string[] = [];
+
+afterEach(async () => {
+  for (const directory of scratch.splice(0)) await rm(directory, { recursive: true, force: true });
+});
+
+async function home(): Promise<string> {
+  const path = await realpath(await mkdtemp(join(tmpdir(), "groundzero-doctor-")));
+  scratch.push(path);
+  return path;
+}
+
+async function doctor(args: string[], environment: LaunchEnvironment) {
+  const lines: string[] = [];
+  const code = await runDoctor(args, (line) => lines.push(line), environment);
+  return { code, text: lines.join("\n") };
+}
+
+test("the printed lines add the same server to Claude Code and Codex", () => {
+  const lines = setupLines(
+    "/usr/local/bin/node",
+    ["/opt/gz mcp/dist/cli.js", "--folder", "/Users/ann/Ann's Shot"],
+    "darwin",
+  );
+  expect(lines.claude).toBe(
+    "claude mcp add --scope user groundzero -- /usr/local/bin/node " +
+      "'/opt/gz mcp/dist/cli.js' --folder '/Users/ann/Ann'\\''s Shot'",
+  );
+  expect(lines.codex).toBe(
+    "codex mcp add groundzero -- /usr/local/bin/node " +
+      "'/opt/gz mcp/dist/cli.js' --folder '/Users/ann/Ann'\\''s Shot'",
+  );
+  expect(lines.codexToml).toBe(
+    [
+      "[mcp_servers.groundzero]",
+      'command = "/usr/local/bin/node"',
+      `args = ["/opt/gz mcp/dist/cli.js", "--folder", "/Users/ann/Ann's Shot"]`,
+      "startup_timeout_sec = 30",
+      "tool_timeout_sec = 120",
+    ].join("\n"),
+  );
+  const windows = setupLines(
+    "C:\\Program Files\\nodejs\\node.exe",
+    ["C:\\GZ\\mcp\\dist\\cli.js", "--folder", 'D:\\Art "B"'],
+    "win32",
+  );
+  expect(windows.claude).toBe(
+    'claude mcp add --scope user groundzero -- "C:\\Program Files\\nodejs\\node.exe" ' +
+      'C:\\GZ\\mcp\\dist\\cli.js --folder "D:\\Art \\"B\\""',
+  );
+  expect(windows.codexToml).toContain(
+    'args = ["C:\\\\GZ\\\\mcp\\\\dist\\\\cli.js", "--folder", "D:\\\\Art \\"B\\""]',
+  );
+});
+
+test("a missing application stops the check with the fix", async () => {
+  const path = await home();
+  const machine = { env: {}, platform: "linux" as const, home: path, adapterFile: cli };
+  const { code, text } = await doctor([], machine);
+  expect(code).toBe(1);
+  expect(text).toContain("FAIL  Setup        GroundZero application not found");
+  expect(text).toContain("Fix: install GroundZero in one of those places");
+  expect(text).not.toContain("claude mcp add");
+  expect(text).not.toContain("mcp-workspace");
+});
+
+test("a live attachment is not what doctor checks", async () => {
+  const path = await home();
+  const machine = { env: {}, platform: process.platform, home: path, adapterFile: cli };
+  const args = ["--executable", process.execPath, "--live-session", join(path, "s.json")];
+  const { code, text } = await doctor(args, machine);
+  expect(code).toBe(1);
+  expect(text).toContain("Fix: leave out --live-session");
+});
+
+posix("a server that lists tools gets its lines even when a later check fails", async () => {
+  const path = await home();
+  const { directory, executable } = await fixture.fakeNativeExecutable();
+  scratch.push(directory);
+  const folder = join(path, "Shot");
+  await mkdir(folder);
+  const machine = {
+    env: { ...process.env, GROUNDZERO_EXECUTABLE: executable },
+    platform: process.platform,
+    home: path,
+    adapterFile: cli,
+  };
+  const { code, text } = await doctor(["--folder", folder], machine);
+  expect(code).toBe(1);
+  expect(text).toContain(`ok    Application  ${executable} (named by GROUNDZERO_EXECUTABLE)`);
+  expect(text).toContain(`ok    Workspace    ${folder} (named by --folder)`);
+  expect(text).toMatch(/ok {4}Server {7}started; \d+ tools listed/u);
+  expect(text).toContain("FAIL  Worker");
+  const lines = setupLines(
+    process.execPath,
+    [cli, "--executable", executable, "--folder", folder],
+    process.platform,
+  );
+  expect(text).toContain(`  ${lines.claude}\n`);
+  expect(text).toContain(`  ${lines.codex}\n`);
+  expect(text).toContain(lines.codexToml.replaceAll("\n", "\n  "));
+  expect(text).toContain("1 check(s) failed. Fix them and run doctor again.");
+});
