@@ -17,6 +17,8 @@
 namespace GroundzeroAutomation {
 namespace DrawingCommon {
 
+QJsonObject styleJson(TPalette* palette, int id);
+
 namespace {
 
 TPixel32 styleColor(const QJsonObject& params) {
@@ -26,6 +28,8 @@ TPixel32 styleColor(const QJsonObject& params) {
   keys(value, {"r", "g", "b", "a"});
   return color(value, false);
 }
+
+}  // namespace
 
 QJsonObject styleJson(TPalette* palette, int id) {
   auto* style = palette->getStyle(id);
@@ -54,6 +58,8 @@ QJsonObject styleJson(TPalette* palette, int id) {
     result.insert("color", colorJson(style->getMainColor()));
   return result;
 }
+
+namespace {
 
 QJsonObject inspectPalette(Context&, Document& document,
                            const QJsonObject& params) {
@@ -94,14 +100,23 @@ QJsonObject createStyle(Context& context, Document& document,
   auto* palette      = paletteFor(level, true);
   const auto rgba    = styleColor(params);
   const QString name = styleName(params);
+  if (params.value("kind").toString("solid") != "solid")
+    return PaletteTypes::createProcedural(context, document, params, name,
+                                          rgba);
+  if (params.contains("params") || params.contains("colors"))
+    invalid("A solid style takes color only; name a kind to set parameters");
   if (palette->getStyleCount() >= kMaxStyles)
     throw Error("resource_limit", "Palette already contains 4096 styles");
   requireAssetGrowth(*document.scene, AutomationStyleBytes);
   std::unique_ptr<TColorStyle> style(new TSolidColorStyle(rgba));
   style->setName(name.toStdWString());
+  const int pageIndex =
+      palette->getPageCount() && params.contains("page_index")
+          ? integer(params, "page_index", 0, palette->getPageCount() - 1)
+          : 0;
   context.markMutationStarted();
   const int id = palette->addStyle(style.release());
-  auto* page   = palette->getPageCount() ? palette->getPage(0)
+  auto* page   = palette->getPageCount() ? palette->getPage(pageIndex)
                                          : palette->addPage(L"Colors");
   page->addStyle(id);
   palette->setDirtyFlag(true);
@@ -221,6 +236,8 @@ QJsonObject inspectPages(Context&, Document& document,
   return pagesJson(paletteFor(simpleLevel(document, params)));
 }
 
+}  // namespace
+
 void publishPalette(Context& context, TXshSimpleLevel* level,
                     const TPaletteP& palette) {
   std::vector<TImageP> drawings;
@@ -233,6 +250,8 @@ void publishPalette(Context& context, TXshSimpleLevel* level,
   palette->setDirtyFlag(true);
   level->setDirtyFlag(true);
 }
+
+namespace {
 
 QJsonObject createPage(Context& context, Document& document,
                        const QJsonObject& params) {
@@ -379,15 +398,20 @@ QJsonObject cloneStyle(Context& context, Document& document,
   return styleJson(palette.getPointer(), id);
 }
 
-void validateStyleProfile(const TColorStyle* style) {
-  if (!style || typeid(*style) != typeid(TSolidColorStyle) ||
-      !style->getGlobalName().empty() || !style->getOriginalName().empty())
-    throw Error("unsupported_style",
-                "Persistence admits only unlinked native solid styles");
+void validateStyleProfile(const TColorStyle* style, bool vectorPalette,
+                          int id) {
+  const QString problem = PaletteTypes::admissionProblem(style, vectorPalette);
+  if (problem.isEmpty()) return;
+  throw Error("unsupported_style",
+              "Persistence admits only unlinked styles of the styles-v1 "
+              "profile, with parameters inside their ranges: style " +
+                  QString::number(id) + " is refused (" + problem + ")",
+              {{"style_id", id}, {"reason", problem}});
 }
 
 void validateAnimatedStyleProfile(TPalette* palette, int id, int maximumFrame) {
-  validateStyleProfile(palette->getStyle(id));
+  const bool vectorPalette = maximumFrame == kMaxVectorFrame;
+  validateStyleProfile(palette->getStyle(id), vectorPalette, id);
   if (palette->getKeyframeCount(id) > 4096)
     throw Error("resource_limit", "A style has more than 4096 keyframes");
   const auto keys = palette->getStyleAnimation(id);
@@ -395,7 +419,10 @@ void validateAnimatedStyleProfile(TPalette* palette, int id, int maximumFrame) {
     if (key.first < 0 || key.first > maximumFrame)
       throw Error("unsupported_palette",
                   "A palette keyframe exceeds its native level format range");
-    validateStyleProfile(key.second.style.getPointer());
+    validateStyleProfile(key.second.style.getPointer(), vectorPalette, id);
+    if (key.second.style->getTagId() != palette->getStyle(id)->getTagId())
+      throw Error("unsupported_style",
+                  "A style's keys must all be of the style's class");
   }
 }
 
@@ -463,11 +490,18 @@ void paletteCatalog(QJsonArray& tools) {
                           {"pattern", "^[^|\\x00][^\\x00]*$"},
                           {"description",
                            "Unicode style name without NUL or a leading |"}});
-  tools.append(operation("palette.create_style",
-                         "Add a solid RGBA8 straight-alpha style to page zero",
-                         properties,
-                         {"document_id", "level_id", "color", "name"}, true));
+  const auto typed = PaletteTypes::createInputProperties();
+  for (auto it = typed.begin(); it != typed.end(); ++it)
+    properties.insert(it.key(), it.value());
+  tools.append(operation(
+      "palette.create_style",
+      "Add a style to a page (default page zero). The kind is solid by "
+      "default; a procedural kind of palette.style_types takes its "
+      "parameters and further colors in params and colors, with color as "
+      "its first color",
+      properties, {"document_id", "level_id", "color", "name"}, true));
   properties.remove("name");
+  for (const auto& key : typed.keys()) properties.remove(key);
   properties.insert("style_id", range(1, kMaxStyles - 1));
   auto keyframe = range(0, 999999);
   keyframe.insert("description",

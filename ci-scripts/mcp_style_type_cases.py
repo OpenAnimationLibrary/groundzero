@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import base64
+import shutil
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_native_oracle import decode_file, find_tcomposer, render_with_tcomposer
+from mcp_png import decode_png
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -121,3 +126,328 @@ def palette_inspect_reports_types(test: NativeAcceptance) -> None:
     test.assertEqual(paint["colors"], [color])
     test.assertEqual(paint["params"], [])
     test.assertIsNone(paint["texture"])
+
+
+RED = {"r": 220, "g": 30, "b": 40, "a": 255}
+BLUE = {"r": 20, "g": 60, "b": 230, "a": 200}
+DRAWING = {"number": 1, "suffix": ""}
+VARIANTS = ("default", "min", "max", "mid")
+
+
+def procedural(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The admitted procedural classes of the vector palette."""
+    return [
+        record
+        for record in records
+        if record["admission"] == "admitted"
+        and record["category"] in {"region_procedural", "stroke_procedural"}
+    ]
+
+
+def _value(param: dict[str, Any], variant: str) -> Any:
+    """The value of a variant for one parameter, or None to keep the class default."""
+    if variant == "default" or param["type"] == "file_path":
+        return None
+    low, high = param["minimum"], param["maximum"]
+    if param["type"] == "bool":
+        return variant == "max"
+    if param["type"] == "enum":
+        return param["items"][{"min": 0, "max": -1, "mid": len(param["items"]) // 2}[variant]]
+    if low is None or high is None:
+        return None
+    if param["type"] == "int":
+        return {"min": low, "max": high, "mid": (low + high) // 2}[variant]
+    return {"min": low, "max": high, "mid": (low + high) / 2 + (high - low) * 0.0123456789}[variant]
+
+
+def parameters(record: dict[str, Any], variant: str) -> list[dict[str, Any]]:
+    """The params of a request that sets every parameter to the variant's value."""
+    entries = []
+    for param in record["params"]:
+        value = _value(param, variant)
+        if value is not None:
+            entries.append(
+                {"index": param["index"], "native_name": param["native_name"], "value": value}
+            )
+    return entries
+
+
+def _inspect_all(test: NativeAcceptance, document: str, level: str) -> dict[int, dict[str, Any]]:
+    styles: dict[int, dict[str, Any]] = {}
+    offset: int | None = 0
+    while offset is not None:
+        page = test.success(
+            "palette.inspect",
+            {"document_id": document, "level_id": level, "offset": offset, "limit": 128},
+        )
+        styles.update({style["style_id"]: style for style in page["styles"]})
+        offset = page["next_offset"]
+    return styles
+
+
+def _vector_level(test: NativeAcceptance, document: str, name: str = "Ink") -> str:
+    level = test.mutate("level.create", document, name=name, format="vector")["level_id"]
+    test.mutate("drawing.create", document, level_id=level, drawing_id=DRAWING, format="vector")
+    return level
+
+
+def _create(test: NativeAcceptance, document: str, level: str, record, variant: str) -> int:
+    colors = [{"index": i, "color": BLUE} for i in range(1, len(record["color_params"]))]
+    created = test.mutate(
+        "palette.create_style",
+        document,
+        level_id=level,
+        name=f"{record['kind']} {variant}",
+        color=RED,
+        kind=record["kind"],
+        params=parameters(record, variant),
+        colors=colors,
+    )
+    return created["style_id"]
+
+
+@acceptance_case
+def procedural_round_trip(test: NativeAcceptance) -> None:
+    """Each admitted class keeps its default, minimum, maximum and interior values on reopen."""
+    records = procedural(catalog(test, "vector"))
+    document = test.create("Procedural round trip")
+    level = _vector_level(test, document)
+    created = {
+        (record["kind"], variant): _create(test, document, level, record, variant)
+        for record in records
+        for variant in VARIANTS
+    }
+    before = _inspect_all(test, document, level)
+    saved = test.mutate("scene.save_copy", document, directory=str(test.workspace / "styles"))
+    opened = test.mutate("scene.open", None, path=saved["package_directory"])
+    summary = test.success("scene.summary", {"document_id": opened["document_id"]})
+    after = _inspect_all(test, opened["document_id"], summary["levels"][0]["level_id"])
+    for (kind, variant), style_id in created.items():
+        where = (kind, variant)
+        for key in ("kind", "params", "colors", "name"):
+            test.assertEqual(after[style_id][key], before[style_id][key], (where, key))
+        test.assertEqual(before[style_id]["kind"], kind, where)
+
+
+@acceptance_case
+def wrong_param_type_whole_batch(test: NativeAcceptance) -> None:
+    """One wrong entry refuses the whole call and nothing is clamped (DRW-09 F3)."""
+    document = test.create("Whole batch")
+    level = _vector_level(test, document)
+    fur = next(record for record in procedural(catalog(test, "vector")) if record["kind"] == "fur")
+    style = _create(test, document, level, fur, "mid")
+    before = _inspect_all(test, document, level)[style]
+    good = {"index": 1, "native_name": "Size", "value": 0.25}
+    request = {"level_id": level, "style_id": style, "target": {"kind": "static"}, "colors": []}
+    refusals = {
+        "wrong_type": {"index": 0, "native_name": "Angle", "value": "steep"},
+        "out_of_range": {"index": 0, "native_name": "Angle", "value": 181},
+        "param_name_mismatch": {"index": 0, "native_name": "Slope", "value": 10},
+        "index_out_of_range": {"index": 7, "native_name": "Size", "value": 0.5},
+        "duplicate_index": {"index": 1, "native_name": "Size", "value": 0.5},
+    }
+    for reason, bad in refusals.items():
+        params = request | {"params": [good, bad]}
+        error = test.handler_failure(
+            "palette.style.set_params", test.write_params(document, params), "invalid_params"
+        )
+        test.assertEqual(error["details"]["reason"], reason, error)
+        test.assertEqual(error["details"]["entries"][0]["reason"], reason, error)
+        test.assertEqual(_inspect_all(test, document, level)[style], before, reason)
+    test.schema_failure(
+        "palette.style.set_params",
+        test.write_params(document, request | {"style_id": 4096, "params": [good]}),
+    )
+    test.schema_failure(
+        "palette.style.set_params",
+        test.write_params(document, request | {"params": [{**good, "value": 1e12}]}),
+    )
+    changed = test.mutate("palette.style.set_params", document, **request, params=[good])
+    test.assertTrue(changed["changed"])
+    test.assertEqual(changed["params"][1]["value"], 0.25)
+    repeat = test.mutate("palette.style.set_params", document, **request, params=[good])
+    test.assertFalse(repeat["changed"])
+    test.assertEqual(repeat["revision"], changed["revision"])
+    solid = test.mutate("palette.create_style", document, level_id=level, name="S", color=RED)
+    owner = test.handler_failure(
+        "palette.style.set_params",
+        test.write_params(document, request | {"style_id": solid["style_id"], "params": []}),
+        "unsupported_style",
+    )
+    test.assertEqual(owner["details"]["owner_tool"], "palette.update_style")
+
+
+@acceptance_case
+def recolor_is_not_type_replacement(test: NativeAcceptance) -> None:
+    """A recolor keeps the class; a type replacement keeps id, name, page and color (DRW-09 #2)."""
+    document = test.create("Replace type")
+    level = _vector_level(test, document)
+    page = test.mutate("palette.page.create", document, level_id=level, name="Textures")
+    test.assertEqual(page["page_count"], 2)
+    style = test.mutate(
+        "palette.create_style",
+        document,
+        level_id=level,
+        name="Keyed",
+        color=RED,
+        page_index=1,
+    )["style_id"]
+    for frame, color in ((0, RED), (12, BLUE)):
+        test.mutate(
+            "palette.update_style",
+            document,
+            level_id=level,
+            style_id=style,
+            keyframe=frame,
+            color=color,
+        )
+    base = {"level_id": level, "style_id": style, "kind": "fur", "params": [], "colors": []}
+    plan = test.mutate("palette.style.replace_type", document, **base, dry_run=True)
+    test.assertTrue(plan["dry_run"])
+    test.assertEqual((plan["losses"], plan["discarded_keys"]), (["discarded_keys"], [0, 12]))
+    test.assertEqual(plan["kind"], "fur")
+    test.assertEqual(_inspect_all(test, document, level)[style]["kind"], "solid")
+    refused = test.handler_failure(
+        "palette.style.replace_type",
+        test.write_params(document, base | {"dry_run": False}),
+        "losses_not_accepted",
+    )
+    test.assertEqual(refused["details"]["missing"], ["discarded_keys"])
+    stale = test.write_params(
+        document,
+        base
+        | {
+            "dry_run": False,
+            "plan_digest": "sha256:" + "0" * 64,
+            "accept_losses": ["discarded_keys"],
+        },
+    )
+    error = test.handler_failure("palette.style.replace_type", stale, "plan_changed")
+    test.assertEqual(error["details"]["plan_digest"], plan["plan_digest"])
+    done = test.mutate(
+        "palette.style.replace_type",
+        document,
+        **base,
+        dry_run=False,
+        plan_digest=plan["plan_digest"],
+        accept_losses=["discarded_keys"],
+    )
+    after = _inspect_all(test, document, level)[style]
+    test.assertEqual(
+        (done["previous_kind"], after["kind"], done["page_index"]), ("solid", "fur", 1)
+    )
+    test.assertEqual((after["name"], after["colors"][0]), ("Keyed", RED))
+    test.assertEqual(after["keyframes"], [])
+    recolor = test.mutate(
+        "palette.style.set_params",
+        document,
+        level_id=level,
+        style_id=style,
+        target={"kind": "static"},
+        params=[],
+        colors=[{"index": 0, "color": BLUE}],
+    )
+    test.assertEqual((recolor["kind"], recolor["colors"][0]), ("fur", BLUE))
+    same = test.write_params(document, base | {"dry_run": False})
+    test.handler_failure("palette.style.replace_type", same, "invalid_params")
+
+
+def _grid(test: NativeAcceptance, records: list[dict[str, Any]]) -> tuple[str, str]:
+    unit = 33.3
+    document = test.mutate(
+        "scene.create",
+        None,
+        name="Grid",
+        width_px=640,
+        height_px=400,
+        width_in=640 / 120,
+        height_in=400 / 120,
+        frame_rate=24,
+    )["document_id"]
+    level = _vector_level(test, document)
+    target = {"level_id": level, "drawing_id": DRAWING, "sharing": "all_exposures"}
+    space = {"coordinate_space": "drawing_native"}
+    for number, record in enumerate(records):
+        x, y = (number % 8 - 3.5) * unit, (2 - number // 8) * unit
+        style = _create(test, document, level, record, "default")
+        if record["category"] == "stroke_procedural":
+            points = [(x - 11, y - 6), (x, y + 8), (x + 11, y - 6)]
+            test.mutate(
+                "vector.edit",
+                document,
+                **target,
+                **space,
+                edits=[
+                    {
+                        "action": "add",
+                        "style_id": style,
+                        "points": [{"x": a, "y": b, "thickness": 2.5} for a, b in points],
+                    }
+                ],
+            )
+            continue
+        corners = [(-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)]
+        outline = [{"x": x + 10 * a, "y": y + 10 * b, "thickness": 0.6} for a, b in corners]
+        test.mutate(
+            "vector.edit",
+            document,
+            **target,
+            **space,
+            edits=[{"action": "add", "style_id": 1, "closed": True, "points": outline}],
+        )
+        test.mutate("vector.fill", document, **target, **space, x=x, y=y, style_id=style)
+    column = test.mutate("column.create", document, name="Grid")["column_id"]
+    test.mutate(
+        "column.expose",
+        document,
+        level_id=level,
+        drawing_id=DRAWING,
+        column_id=column,
+        start_frame=0,
+        length=1,
+    )
+    return document, level
+
+
+def _worker_pixels(test: NativeAcceptance, document: str) -> list[tuple[int, int, int, int]]:
+    job = test.mutate("render.preview", document, frame=0, width=640, height=400)
+    test.assertEqual(test.wait_job(job["job_id"])["status"], "completed")
+    artifact = test.success("job.result", {"job_id": job["job_id"]})["artifacts"][0]
+    image = test.success("artifact.read", {"artifact_id": artifact["artifact_id"]})["image"]
+    return decode_png(base64.b64decode(image["data"]))[2]
+
+
+@acceptance_case(worker_only="the batch renderer reads the package the worker saved on disk")
+def procedural_styles_render_like_tcomposer(test: NativeAcceptance) -> None:
+    """Each admitted class renders identically in the worker and in tcomposer (P-ST-3)."""
+    tcomposer = find_tcomposer(test.native_executable.parent)
+    if tcomposer is None:
+        test.skipTest("no tcomposer next to the application: build the tcomposer target")
+        return
+    from mcp_corpus_build import to_project
+
+    records = procedural(catalog(test, "vector"))
+    test.assertLessEqual(len(records), 40)
+    document, _level = _grid(test, records)
+    pixels = _worker_pixels(test, document)
+    saved = test.mutate("scene.save_copy", document, directory=str(test.workspace / "grid"))
+    project = test.directory / "batch"
+    to_project(Path(saved["package_directory"]), project, "grid")
+    frames = test.directory / "frames"
+    frames.mkdir()
+    rendered = render_with_tcomposer(
+        tcomposer,
+        project / "grid" / "scenes" / "shot.tnz",
+        frames,
+        range(0, 1),
+        stuff=test.directory / "stuff",
+    )
+    width, _height, batch = decode_file(rendered[0])
+    for number, record in enumerate(records):
+        left, top = (number % 8) * 80, (number // 8) * 80
+        rows = [(top + y) * width + left for y in range(80)]
+        ours = [pixels[row + x] for row in rows for x in range(80)]
+        theirs = [batch[row + x] for row in rows for x in range(80)]
+        test.assertEqual(ours, theirs, record["kind"])
+        test.assertTrue(any(pixel[3] for pixel in ours), f"{record['kind']} drew nothing")
+    shutil.rmtree(project, ignore_errors=True)

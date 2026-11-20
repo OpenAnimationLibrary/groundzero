@@ -4,6 +4,7 @@
 #include "automation_drawing.h"
 #include "automation_fx_profile.h"
 #include "automation_hook.h"
+#include "automation_palette_types.h"
 #include "automation_path.h"
 #include "automation_rig.h"
 #include "automation_scene_host.h"
@@ -192,10 +193,12 @@ private:
     if (level->getType() == OVL_XSHLEVEL || !level->getPalette())
       return nullptr;
     std::unique_ptr<TPalette> palette(level->getPalette()->clone());
-    for (int id : admitImportStyles(palette.get())) {
+    for (int id : admitImportStyles(palette.get(),
+                                    level->getType() == PLI_XSHLEVEL)) {
       ImportItem item =
           levelItem(level, "Style " + QString::number(id) +
-                               " becomes a solid style of its main colour; its "
+                               " is outside the styles-v1 profile and becomes "
+                               "a solid style of its main colour; its "
                                "animation and links are dropped.");
       item.style = id;
       styles.push_back(item);
@@ -565,17 +568,17 @@ QByteArray digestOf(const QJsonObject& canonical) {
 
 }  // namespace
 
-std::vector<int> admitImportStyles(TPalette* palette) {
+std::vector<int> admitImportStyles(TPalette* palette, bool vectorPalette) {
   std::vector<int> replaced;
-  const auto admitted = [](const TColorStyle* style) {
-    return style && typeid(*style) == typeid(TSolidColorStyle) &&
-           style->getGlobalName().empty() && style->getOriginalName().empty();
+  const auto admitted = [vectorPalette](const TColorStyle* style) {
+    return PaletteTypes::admitsStyle(style, vectorPalette);
   };
   for (int id = 0; id < palette->getStyleCount(); ++id) {
     TColorStyle* style = palette->getStyle(id);
     bool keep          = admitted(style);
     for (const auto& key : palette->getStyleAnimation(id))
-      keep = keep && admitted(key.second.style.getPointer());
+      keep = keep && admitted(key.second.style.getPointer()) &&
+             key.second.style->getTagId() == style->getTagId();
     if (keep || !style) continue;
     auto* solid = new TSolidColorStyle(style->getMainColor());
     solid->setName(style->getName());

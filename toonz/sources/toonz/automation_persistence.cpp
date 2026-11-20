@@ -13,6 +13,7 @@
 #include "automation_macro.h"
 #include "automation_sheet_record.h"
 #include "automation_package.h"
+#include "automation_palette_types.h"
 #include "automation_projects.h"
 #include "automation_root_publish.h"
 #include "automation_scene_host.h"
@@ -181,39 +182,10 @@ QJsonArray frameManifest(TXshSimpleLevel& level) {
   return result;
 }
 
-QJsonObject styleManifest(const TColorStyle& style) {
-  const TPixel32 color = style.getMainColor();
-  return {{"name", QString::fromStdWString(style.getName())},
-          {"color", QJsonArray{color.r, color.g, color.b, color.m}}};
-}
-
 QJsonValue paletteManifest(TXshSimpleLevel& level) {
   TPalette* palette = level.getPalette();
   if (level.getType() == OVL_XSHLEVEL || !palette) return QJsonValue();
-  QJsonArray styles;
-  for (int index = 0; index < palette->getStyleCount(); ++index) {
-    QJsonObject style = styleManifest(*palette->getStyle(index));
-    QJsonArray keys;
-    for (const auto& key : palette->getStyleAnimation(index)) {
-      QJsonObject value = styleManifest(*key.second.style);
-      value.insert("frame", key.first);
-      value.insert("timing", int(key.second.interpolation.timing));
-      value.insert("space", int(key.second.interpolation.space));
-      keys.append(value);
-    }
-    style.insert("keys", keys);
-    styles.append(style);
-  }
-  QJsonArray pages;
-  for (int index = 0; index < palette->getPageCount(); ++index) {
-    const TPalette::Page* page = palette->getPage(index);
-    QJsonArray ids;
-    for (int position = 0; position < page->getStyleCount(); ++position)
-      ids.append(page->getStyleId(position));
-    pages.append(QJsonObject{{"name", QString::fromStdWString(page->getName())},
-                             {"styles", ids}});
-  }
-  return QJsonObject{{"styles", styles}, {"pages", pages}};
+  return PaletteTypes::paletteRecord(palette);
 }
 
 TPointD frameDpi(TXshSimpleLevel& level) {

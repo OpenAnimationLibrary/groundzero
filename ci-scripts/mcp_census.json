@@ -1261,6 +1261,16 @@
    "toolset": "core",
    "writes": true
   },
+  "palette.style.replace_type": {
+   "origin": "worker",
+   "toolset": "core",
+   "writes": true
+  },
+  "palette.style.set_params": {
+   "origin": "worker",
+   "toolset": "core",
+   "writes": true
+  },
   "palette.style_types": {
    "origin": "worker",
    "toolset": "core",
@@ -3002,14 +3012,16 @@
   {
    "id": "palette.edit_styles",
    "domain": "Raster artwork and palettes",
-   "outcome": "Create, edit, rename, copy and move solid styles with stable identifiers.",
+   "outcome": "Create, edit, rename, copy and move styles with stable identifiers, set the parameters of procedural styles and replace a style's class.",
    "classification": "exposed",
    "tools": [
     "palette.create_style",
     "palette.update_style",
     "palette.rename_style",
     "palette.clone_style",
-    "palette.style.move"
+    "palette.style.move",
+    "palette.style.set_params",
+    "palette.style.replace_type"
    ],
    "disposition": {
     "kind": "implemented"

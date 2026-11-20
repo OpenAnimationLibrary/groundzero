@@ -801,6 +801,7 @@
      "tools": [
       "palette.inspect",
       "palette.pages",
+      "palette.style_types",
       "studio_palette.inspect"
      ]
     },
@@ -813,7 +814,9 @@
     "modify": {
      "tools": [
       "palette.update_style",
-      "palette.rename_style"
+      "palette.rename_style",
+      "palette.style.set_params",
+      "palette.style.replace_type"
      ]
     },
     "duplicate": {

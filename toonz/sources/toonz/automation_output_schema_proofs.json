@@ -2183,6 +2183,24 @@
     "handler": "moveStyle",
     "read": []
   },
+  "palette.style.replace_type": {
+    "handler": "replaceType",
+    "read": [
+      "a",
+      "b",
+      "g",
+      "r"
+    ]
+  },
+  "palette.style.set_params": {
+    "handler": "setParams",
+    "read": [
+      "a",
+      "b",
+      "g",
+      "r"
+    ]
+  },
   "palette.style_types": {
     "handler": "styleTypes",
     "read": [

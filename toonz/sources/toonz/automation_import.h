@@ -65,10 +65,11 @@ struct ImportPlan final {
   }
 };
 
-// Replace every palette style the editable profile refuses (not a plain
-// solid style, linked to a studio palette, or animated through such a style)
-// with an unlinked solid style of its main colour and name; returns their ids.
-std::vector<int> admitImportStyles(TPalette* palette);
+// Replace every palette style the editable profile refuses (outside the
+// styles-v1 profile of the palette's level kind, linked to a studio palette,
+// or animated through such a style) with an unlinked solid style of its main
+// colour and name; returns their ids.
+std::vector<int> admitImportStyles(TPalette* palette, bool vectorPalette);
 // Classify a read-only document whose levels its host has loaded.
 ImportPlan classifyImport(Document& document);
 // "plan:" + SHA-256 of the canonical plan with every item's handles.

@@ -357,6 +357,7 @@ set(SOURCES
     automation_drawing_renumber.cpp
     automation_palette.cpp
     automation_palette_types.cpp
+    automation_palette_styles.cpp
     automation_raster.cpp
     automation_vector_edit.cpp
     automation_vector_fill.cpp

@@ -442,8 +442,8 @@ capacity, capped at 16 KiB per result. Status queries remain available, and reus
 operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
-peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and solid
-palette styles. Its FX catalog, profile `builtin-2d-v2`, admits 31 builtins: color
+peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 31 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -619,8 +619,8 @@ order.
 PNG inputs support up to 8 bits per channel, 8192 pixels per axis, and 16,777,216
 pixels per image. Vector drawings are limited to 4096 strokes and 32768 control
 points, with coordinates within ±32768 and radii up to 255 native units. Palettes
-support up to 4096 unlinked solid styles, without reference images or studio
-palette links. Style names cannot contain NUL or start with `|`. Palette keyframes
+support up to 4096 unlinked styles of the `styles-v1` profile, without reference images
+or studio palette links. Style names cannot contain NUL or start with `|`. Palette keyframes
 use frames 0–65535 for vector levels and 0–999999 for Toonz raster levels. Consult
 the running catalog for the remaining operation-specific bounds.
 
@@ -764,6 +764,22 @@ whether it is writable) and color parameters, and the profile `styles-v1` decisi
 counted in `unregistered_tags_seen`, never omitted silently. `palette.inspect` adds the
 same view to each style: `kind`, `type {tag, admission}`, current `params` and `colors`,
 `paged`, `removed` (an unpaged slot) and `texture`.
+
+`palette.create_style` takes `kind` (solid by default, or a procedural kind), `params`
+and `colors` for a procedural kind, and an optional `page_index`; `color` is the style's
+first color. `palette.style.set_params` sets typed parameters and colors of one
+procedural style, statically or at an existing key. Every entry names its native index
+and untranslated `native_name`; a wrong name, type, index, duplicate or a value outside
+the native range refuses the whole call with the first 64 offending entries in the
+error's `entries` detail, and nothing is clamped. The stored value is what the native palette
+file keeps, so the result may differ from the request in its last digits (a double is
+kept in steps of 1/65536). `palette.style.replace_type` changes a style's class and keeps
+its id, name, page and main color; it is not a recolor. Animation keys cannot move to
+another class: the plan lists them as `discarded_keys`, which a commit must accept
+(`dry_run`, `plan_digest`, `accept_losses`). Linked styles, solid styles
+(`palette.update_style`), gradients and classes outside `styles-v1` are refused by name.
+Saved packages record each style's class, parameters and colors, and `scene.open` refuses
+a package whose reopened palette differs.
 
 The `rigging` toolset holds the hook, handle, pivot, offset-layer and rig tools below;
 the `object.parent`, `animation.*` and `drawing.*` behavior they rely on is in `core`.
@@ -1202,8 +1218,8 @@ links bridged from its first input), `fx_value_out_of_range` (values clamped int
 authoring ranges), `level_not_admitted` (removed and its cells cleared; `detail`
 starts with the reason: `format`, `drawing_limit`, `raster_size` or
 `palette_limit`), `level_load_failed`, `empty_level`, `raster_depth_reduced` (16-bit
-and float rasters become 8-bit RGBA), `style_not_admitted` (non-solid or linked
-styles become solid styles of their main colour), `column_not_admitted` (palette,
+and float rasters become 8-bit RGBA), `style_not_admitted` (linked styles and
+classes outside `styles-v1` become solid styles of their main colour), `column_not_admitted` (palette,
 mesh and sound-text columns), `exposure_not_admitted` (cells naming a drawing the
 level lacks) and `library_origin` (Linked Library and studio palette links).
 `blockers` refuse the import whatever the consent: `profile_limit` when the kept
@@ -2034,7 +2050,7 @@ exits, and a new instance requires fresh inspection. Use the editor's visible
 Every tool a session can advertise. Worker tools belong to the toolset named here;
 the adapter and the live editor bridge add the rest.
 
-- `core` toolset (132):
+- `core` toolset (134):
   `animation.channels`, `animation.copy_curve`, `animation.delete_keys`,
   `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.keys`,
   `animation.move_keys`, `animation.retime_curve`, `animation.sample`, `animation.set_cycle`,
@@ -2054,15 +2070,16 @@ the adapter and the live editor bridge add the rest.
   `operation.status`, `package.remove`, `palette.clone_style`, `palette.create_style`,
   `palette.inspect`, `palette.page.create`, `palette.page.move`, `palette.page.remove`,
   `palette.page.rename`, `palette.pages`, `palette.rename_style`, `palette.style.move`,
-  `palette.style_types`, `palette.update_style`, `project.create`, `project.duplicate`,
-  `project.inspect`, `project.list`, `project.scenes`, `raster.export_png`, `raster.import_png`,
-  `raster.patch`, `raster.read_pixels`, `render.capabilities`, `render.preflight`,
-  `render.preview`, `render.submit`, `review.compare.submit`, `runtime.inspect`,
-  `scene.check.submit`, `scene.create`, `scene.dependencies`, `scene.discard`,
-  `scene.import_editable`, `scene.import_plan`, `scene.inventory`, `scene.open`,
-  `scene.open_read_only`, `scene.package_info`, `scene.save_copy`, `scene.save_preflight`,
-  `scene.settings`, `scene.source_status`, `scene.summary`, `scene.validate`, `text.fonts`,
-  `tool.describe`, `vector.edit`, `vector.export_svg`, `vector.fill`, `vector.group.create`,
+  `palette.style.replace_type`, `palette.style.set_params`, `palette.style_types`,
+  `palette.update_style`, `project.create`, `project.duplicate`, `project.inspect`,
+  `project.list`, `project.scenes`, `raster.export_png`, `raster.import_png`, `raster.patch`,
+  `raster.read_pixels`, `render.capabilities`, `render.preflight`, `render.preview`,
+  `render.submit`, `review.compare.submit`, `runtime.inspect`, `scene.check.submit`,
+  `scene.create`, `scene.dependencies`, `scene.discard`, `scene.import_editable`,
+  `scene.import_plan`, `scene.inventory`, `scene.open`, `scene.open_read_only`,
+  `scene.package_info`, `scene.save_copy`, `scene.save_preflight`, `scene.settings`,
+  `scene.source_status`, `scene.summary`, `scene.validate`, `text.fonts`, `tool.describe`,
+  `vector.edit`, `vector.export_svg`, `vector.fill`, `vector.group.create`,
   `vector.group.remove`, `vector.inspect`, `vector.opacity.inspect`,
   `vector.opacity.profile.set`, `vector.opacity.set`, `vector.order.move`, `vector.select`,
   `vector.structure`, `vector.text.create`, `vector.transform`

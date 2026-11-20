@@ -2,10 +2,19 @@
 
 #include "automation_drawing_common.h"
 
+#include "automation_files.h"
+
 #include "tcolorstyles.h"
+#include "tlevel.h"
+#include "tlevel_io.h"
+#include "timage_io.h"
+#include "tstream.h"
+#include "tvectorimage.h"
 #include "tfilepath.h"
 #include "tpalette.h"
 
+#include <QCryptographicHash>
+#include <QJsonDocument>
 #include <QStringList>
 
 #include <algorithm>
@@ -19,6 +28,7 @@ namespace GroundzeroAutomation {
 
 using namespace DrawingCommon;
 
+namespace PaletteTypes {
 namespace {
 
 constexpr int kMaxParams  = 64;
@@ -26,20 +36,6 @@ constexpr int kMaxColors  = 8;
 constexpr int kMaxTypes   = 256;
 constexpr int kTypesPage  = 128;
 constexpr double kMaxReal = 1.0e9;
-
-enum Palettes : unsigned { Vector = 1, Raster = 2, Cleanup = 4 };
-
-// One row of the contract's style kind table (contract.json style_kinds).
-// `refusal` is null for a class the profile styles-v1 admits.
-struct Kind final {
-  int tag;
-  const char* name;
-  const char* category;
-  unsigned palettes;
-  const char* file;
-  const char* refusal;
-  const char* writers;
-};
 
 constexpr const char* kSolidWriters      = "palette.create_style,palette.update_style";
 constexpr const char* kProceduralWriters =
@@ -159,7 +155,7 @@ const std::vector<Kind>& kinds() {
   return table;
 }
 
-const Kind* kindOfTag(int tag) {
+const Kind* findKind(int tag) {
   for (const auto& row : kinds())
     if (row.tag == tag) return &row;
   return nullptr;
@@ -181,7 +177,7 @@ QJsonArray paletteList(unsigned mask) {
 }
 
 QString kindName(const TColorStyle& style) {
-  const Kind* row = kindOfTag(style.getTagId());
+  const Kind* row = findKind(style.getTagId());
   return row ? row->name : "unregistered";
 }
 
@@ -259,7 +255,7 @@ QString paramName(const TColorStyle& style, int index) {
   return name.isEmpty() ? QString("parameter_%1").arg(index) : name;
 }
 
-QJsonArray styleParams(const TColorStyle& style) {
+QJsonArray paramsOf(const TColorStyle& style) {
   requireParamCount(style);
   QJsonArray result;
   for (int index = 0; index < style.getParamCount(); ++index)
@@ -269,7 +265,7 @@ QJsonArray styleParams(const TColorStyle& style) {
   return result;
 }
 
-QJsonArray styleColors(const TColorStyle& style) {
+QJsonArray colorsOf(const TColorStyle& style) {
   requireParamCount(style);
   QJsonArray result;
   for (int index = 0; index < style.getColorParamCount(); ++index)
@@ -354,6 +350,89 @@ bool suitsPalette(const Kind& row, const QString& palette) {
   return true;
 }
 
+
+[[noreturn]] void refuseRoundTrip(const QString& message) {
+  throw Error("native_error", message,
+              {{"reason", "canonical_round_trip"}});
+}
+
+// Whether a parameter holds a value the native format can store and read
+// back: an enum index of its items, a finite number of the published size.
+// The native range is checked when a tool sets a value, not here: a class's
+// own default can lie outside its declared range, and a stored value sits
+// within one 16.16 step of it.
+bool paramStorable(const TColorStyle& style, int index) {
+  switch (style.getParamType(index)) {
+  case TColorStyle::ENUM: {
+    const int value = style.getParamValue(TColorStyle::int_tag(), index);
+    return value >= 0 && value < enumItems(style, index).size();
+  }
+  case TColorStyle::DOUBLE: {
+    const double value = style.getParamValue(TColorStyle::double_tag(), index);
+    return std::isfinite(value) && std::abs(value) <= kMaxReal;
+  }
+  case TColorStyle::INT:
+    return std::abs(style.getParamValue(TColorStyle::int_tag(), index)) <=
+           kMaxReal;
+  case TColorStyle::BOOL:
+  case TColorStyle::FILEPATH:
+    return true;
+  }
+  return false;
+}
+
+QString paramsProblem(const TColorStyle& style) {
+  if (style.getParamCount() > kMaxParams ||
+      style.getColorParamCount() > kMaxColors)
+    return "too_many_params";
+  for (int index = 0; index < style.getParamCount(); ++index)
+    if (!paramStorable(style, index))
+      return QString("param_not_storable:%1").arg(index);
+  return QString();
+}
+
+void saveFrame(const TFilePath& path, const TPaletteP& palette) {
+  TLevelWriterP writer(path);
+  if (!writer) refuseRoundTrip("The native level writer is unavailable.");
+  writer->setPalette(palette.getPointer());
+  const TImageWriterP frame = writer->getFrameWriter(TFrameId(1));
+  if (!frame) refuseRoundTrip("The native frame writer is unavailable.");
+  TVectorImageP image(new TVectorImage());
+  image->setPalette(palette.getPointer());
+  frame->save(image);
+  writer->finalize();
+}
+
+TPaletteP throughPli(const PrivateDirectory& scratch, const TPaletteP& palette) {
+  const TFilePath path(scratch.filePath("styles.pli").toStdWString());
+  saveFrame(path, palette);
+  TLevelReaderP reader(path);
+  if (!reader) refuseRoundTrip("The native level reader is unavailable.");
+  const TLevelP info = reader->loadInfo();
+  if (!info || !info->getPalette())
+    refuseRoundTrip("The native level reader found no palette.");
+  return info->getPalette();
+}
+
+TPaletteP throughTpl(const PrivateDirectory& scratch, const TPaletteP& palette) {
+  const TFilePath path(scratch.filePath("styles.tpl").toStdWString());
+  {
+    TOStream os(path);
+    os.openChild("palette");
+    palette->saveData(os);
+    os.closeChild();
+    if (!os.checkStatus()) refuseRoundTrip("The native palette writer failed.");
+  }
+  TIStream is(path);
+  std::string tag;
+  if (!is || !is.matchTag(tag) || tag != "palette")
+    refuseRoundTrip("The native palette reader found no palette.");
+  TPaletteP loaded(new TPalette());
+  loaded->loadData(is);
+  is.matchEndTag();
+  return loaded;
+}
+
 QJsonObject styleTypes(const QJsonObject& params) {
   const int offset      = integerParam(params, "offset", 0, kMaxTypes, 0);
   const int limit       = integerParam(params, "limit", 1, kTypesPage, kTypesPage);
@@ -364,7 +443,7 @@ QJsonObject styleTypes(const QJsonObject& params) {
   std::vector<std::pair<int, const Kind*>> listed;
   QJsonArray unlisted;
   for (const int tag : tags) {
-    const Kind* row = kindOfTag(tag);
+    const Kind* row = findKind(tag);
     if (!row) {
       if (unlisted.size() < 16) unlisted.append(tag);
       continue;
@@ -385,30 +464,170 @@ QJsonObject styleTypes(const QJsonObject& params) {
 
 }  // namespace
 
-namespace PaletteTypes {
-
 QJsonObject inspectFields(TPalette* palette, int id) {
   const TColorStyle& style = *palette->getStyle(id);
-  const Kind* row          = kindOfTag(style.getTagId());
+  const Kind* row          = findKind(style.getTagId());
   const bool paged         = palette->getStylePage(id) != nullptr;
   return {{"kind", kindName(style)},
           {"type", QJsonObject{{"tag", style.getTagId()},
                                {"admission", row && !row->refusal
                                                  ? "admitted"
                                                  : "refused"}}},
-          {"params", styleParams(style)},
-          {"colors", styleColors(style)},
+          {"params", paramsOf(style)},
+          {"colors", colorsOf(style)},
           {"paged", paged},
           {"removed", !paged},
           {"texture", QJsonValue()}};
+}
+
+
+const Kind* kindOfTag(int tag) { return findKind(tag); }
+
+const Kind* kindOfName(const QString& name) {
+  for (const auto& row : kinds())
+    if (name == row.name) return &row;
+  return nullptr;
+}
+
+bool isProcedural(const Kind& kind) {
+  const QString category = kind.category;
+  return !kind.refusal && (category == "region_procedural" ||
+                           category == "stroke_procedural");
+}
+
+QStringList creatableKindNames() {
+  QStringList names;
+  for (const auto& row : kinds()) {
+    const QString category = row.category;
+    if (category == "solid" || category == "region_procedural" ||
+        category == "stroke_procedural" || category == "gradient")
+      names.append(row.name);
+  }
+  return names;
+}
+
+QJsonArray styleParams(const TColorStyle& style) { return paramsOf(style); }
+
+QJsonArray styleColors(const TColorStyle& style) { return colorsOf(style); }
+
+QJsonObject describeTypes(const QJsonObject& params) {
+  return styleTypes(params);
+}
+
+QString admissionProblem(const TColorStyle* style, bool vectorPalette) {
+  if (!style) return "missing";
+  const Kind* row = findKind(style->getTagId());
+  if (!row) return "not_in_profile";
+  if (row->refusal) return row->refusal;
+  if (QString(row->category) == "texture") return "texture_not_document_owned";
+  if (!(row->palettes & (vectorPalette ? Vector : Raster)))
+    return "palette_kind";
+  if (!style->getGlobalName().empty() || !style->getOriginalName().empty())
+    return "linked";
+  return paramsProblem(*style);
+}
+
+bool admitsStyle(const TColorStyle* style, bool vectorPalette) {
+  return admissionProblem(style, vectorPalette).isEmpty();
+}
+
+QJsonObject styleRecord(const TColorStyle& style) {
+  const TPixel32 color = style.getMainColor();
+  QJsonObject record{{"name", QString::fromStdWString(style.getName())},
+                     {"color", QJsonArray{color.r, color.g, color.b, color.m}}};
+  if (style.getTagId() == 3) return record;
+  QJsonArray values;
+  for (const auto& param : paramsOf(style)) values.append(param.toObject().value("value"));
+  QJsonArray colors;
+  for (int index = 0; index < style.getColorParamCount(); ++index) {
+    const TPixel32 value = style.getColorParamValue(index);
+    colors.append(QJsonArray{value.r, value.g, value.b, value.m});
+  }
+  record.insert("tag", style.getTagId());
+  record.insert("params", values);
+  record.insert("colors", colors);
+  return record;
+}
+
+QJsonObject paletteRecord(TPalette* palette) {
+  QJsonArray styles;
+  for (int index = 0; index < palette->getStyleCount(); ++index) {
+    QJsonObject style = styleRecord(*palette->getStyle(index));
+    QJsonArray keys;
+    for (const auto& key : palette->getStyleAnimation(index)) {
+      QJsonObject value = styleRecord(*key.second.style);
+      value.insert("frame", key.first);
+      value.insert("timing", int(key.second.interpolation.timing));
+      value.insert("space", int(key.second.interpolation.space));
+      keys.append(value);
+    }
+    style.insert("keys", keys);
+    styles.append(style);
+  }
+  QJsonArray pages;
+  for (int index = 0; index < palette->getPageCount(); ++index) {
+    const TPalette::Page* page = palette->getPage(index);
+    QJsonArray ids;
+    for (int position = 0; position < page->getStyleCount(); ++position)
+      ids.append(page->getStyleId(position));
+    pages.append(QJsonObject{{"name", QString::fromStdWString(page->getName())},
+                             {"styles", ids}});
+  }
+  return QJsonObject{{"styles", styles}, {"pages", pages}};
+}
+
+QString paletteDigest(TPalette* palette) {
+  return "sha256:" +
+         QString::fromLatin1(
+             QCryptographicHash::hash(
+                 QJsonDocument(paletteRecord(palette))
+                     .toJson(QJsonDocument::Compact),
+                 QCryptographicHash::Sha256)
+                 .toHex());
+}
+
+std::vector<std::unique_ptr<TColorStyle>> canonicalStyles(
+    const Context& context, const std::vector<const TColorStyle*>& styles,
+    bool vectorPalette) {
+  PrivateDirectory scratch(context.scratchDirectory() + "/style-XXXXXX");
+  if (!scratch.isValid()) refuseRoundTrip("Cannot create a private folder.");
+  try {
+    TPaletteP palette(new TPalette());
+    std::vector<int> ids;
+    for (const TColorStyle* style : styles) {
+      std::unique_ptr<TColorStyle> copy(style->clone());
+      ids.push_back(palette->addStyle(copy.release()));
+      palette->getPage(0)->addStyle(ids.back());
+    }
+    const TPaletteP back = vectorPalette
+                               ? throughPli(scratch, palette)
+                               : throughTpl(scratch, palette);
+    std::vector<std::unique_ptr<TColorStyle>> result;
+    for (std::size_t index = 0; index < ids.size(); ++index) {
+      const TColorStyle* read = back->getStyle(ids[index]);
+      if (!read || read->getTagId() != styles[index]->getTagId())
+        refuseRoundTrip("The native palette reader changed a style's class.");
+      result.emplace_back(read->clone());
+      result.back()->setName(styles[index]->getName());
+      result.back()->setGlobalName(styles[index]->getGlobalName());
+      result.back()->setOriginalName(styles[index]->getOriginalName());
+    }
+    return result;
+  } catch (const Error&) {
+    throw;
+  } catch (const TException& error) {
+    refuseRoundTrip(QString::fromStdWString(error.getMessage()));
+  } catch (const std::exception& error) {
+    refuseRoundTrip(QString::fromLocal8Bit(error.what()));
+  }
 }
 
 }  // namespace PaletteTypes
 
 QJsonArray paletteTypeOperations() {
   QJsonArray tools;
-  QJsonObject properties{{"offset", range(0, kMaxTypes)},
-                         {"limit", range(1, kTypesPage)},
+  QJsonObject properties{{"offset", range(0, PaletteTypes::kMaxTypes)},
+                         {"limit", range(1, PaletteTypes::kTypesPage)},
                          {"palette", choice({"any", "vector", "toonz_raster"})}};
   tools.append(operation(
       "palette.style_types",
@@ -418,13 +637,14 @@ QJsonArray paletteTypeOperations() {
       "whether the worker admits it (styles-v1) with the reason when not. "
       "Reads no document.",
       properties, {}));
+  PaletteTypes::editCatalog(tools);
   return tools;
 }
 
-QJsonValue executePaletteTypes(Context&, const QString& method,
+QJsonValue executePaletteTypes(Context& context, const QString& method,
                                const QJsonObject& params) {
-  if (method == "palette.style_types") return styleTypes(params);
-  throw Error("method_not_found", "Unknown style type operation: " + method);
+  if (method == "palette.style_types") return PaletteTypes::describeTypes(params);
+  return PaletteTypes::executeEdit(context, method, params);
 }
 
 }  // namespace GroundzeroAutomation

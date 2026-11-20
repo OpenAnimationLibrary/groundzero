@@ -631,6 +631,36 @@
     }
    ]
   },
+  "pal_procedural": {
+   "extends": "vector_level",
+   "steps": [
+    {
+     "tool": "palette.create_style",
+     "args": {
+      "level_id": "$vlevel",
+      "name": "Fur",
+      "color": {
+       "r": 200,
+       "g": 30,
+       "b": 30,
+       "a": 255
+      },
+      "kind": "fur",
+      "params": [
+       {
+        "index": 0,
+        "native_name": "Angle",
+        "value": 40
+       }
+      ],
+      "colors": []
+     },
+     "save": {
+      "style": "style_id"
+     }
+    }
+   ]
+  },
   "pal_pages": {
    "extends": "pal_style",
    "steps": [
@@ -6237,6 +6267,105 @@
     "policy": "preserves",
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
    }
+  },
+  "palette.style.set_params": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_procedural",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "the parameters and colors of one procedural style",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "style_id": "$style",
+     "target": {
+      "kind": "static"
+     },
+     "params": [
+      {
+       "index": 1,
+       "native_name": "Size",
+       "value": 0.5
+      }
+     ],
+     "colors": []
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "target": {
+       "kind": "static"
+      },
+      "params": [
+       {
+        "index": 1,
+        "native_name": "Size",
+        "value": 7
+       }
+      ],
+      "colors": []
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "palette.style.replace_type": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "pal_procedural",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "the class of one style",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "palette.inspect",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "style_id": "$style",
+     "kind": "spray",
+     "params": [],
+     "colors": [],
+     "dry_run": false
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "style_id": "$style",
+      "kind": "fur",
+      "params": [],
+      "colors": [],
+      "dry_run": false
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "A repeat names the style's own class, which is refused (use palette.style.set_params); a dry run changes nothing and keeps the revision."
   },
   "project.create": {
    "group": "lifecycle",

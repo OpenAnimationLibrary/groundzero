@@ -39,13 +39,20 @@ void stylesBecomeSolid(Context&) {
   auto* linked      = new TSolidColorStyle(TPixel32::Green);
   linked->setGlobalName(L"-studio-linked");
   const int link   = palette->addStyle(linked);
+  TColorStyle* special = TColorStyle::create(1150);
+  special->setMainColor(TPixel32::Blue);
+  special->setName(L"Pencil");
+  const int line = palette->addStyle(special);
   auto* centerLine = new TCenterLineStrokeStyle(TPixel32::Blue, 0, 2.0);
-  centerLine->setName(L"Pencil");
-  const int line = palette->addStyle(centerLine);
-  for (int id : {plain, link, line}) palette->getPage(0)->addStyle(id);
-  const std::vector<int> replaced = admitImportStyles(palette);
+  const int procedural = palette->addStyle(centerLine);
+  for (int id : {plain, link, line, procedural})
+    palette->getPage(0)->addStyle(id);
+  const std::vector<int> replaced = admitImportStyles(palette, true);
   require(replaced == std::vector<int>({link, line}),
-          "Only the linked and the non-solid style are replaced");
+          "Only the linked and the unadmitted style are replaced");
+  require(typeid(*palette->getStyle(procedural)) ==
+              typeid(TCenterLineStrokeStyle),
+          "A procedural style of the profile is kept");
   for (int id : replaced) {
     const TColorStyle* style = palette->getStyle(id);
     require(typeid(*style) == typeid(TSolidColorStyle) &&
@@ -60,7 +67,8 @@ void stylesBecomeSolid(Context&) {
   QString detail;
   require(drawingProfileLimit(level, palette, detail).isEmpty(),
           "The admitted palette passes the profile");
-  require(admitImportStyles(palette).empty(), "Admission is idempotent");
+  require(admitImportStyles(palette, true).empty(),
+          "Admission is idempotent");
 }
 
 TXshSimpleLevel* vectorLevel(ToonzScene& scene, const std::wstring& name,
