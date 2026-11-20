@@ -118,6 +118,7 @@ function toolsetTool({ name, description, changes, errors }: ToolsetToolSpec): T
     : { type: "object" as const, additionalProperties: false, properties: {} };
   DECLARATIONS.set(name, {
     name,
+    description,
     toolset: "adapter",
     inputSchema,
     effects: sessionEffects(changes ? "session" : "read"),

@@ -77,10 +77,37 @@ const describe = {
     properties: { names: { type: "array", items: { type: "string" }, maxItems: 16 } },
   },
   annotations: { ...tool.annotations, readOnlyHint: true, destructiveHint: false },
-  outputSchema: outputSchema({ type: "object" }),
+  outputSchema: outputSchema({
+    type: "object",
+    additionalProperties: false,
+    required: ["tools"],
+    properties: {
+      tools: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            name: { type: "string" },
+            toolset: { type: "string" },
+            inputSchema: { type: "object" },
+            effects: { type: "object" },
+            errors: { type: "array" },
+            outputSchema: { type: "object" },
+          },
+        },
+      },
+    },
+  }),
   effects: sessionEffects("read"),
   errors: ["invalid_params", "unknown_tool"],
 };
+
+/** What the worker's tool.describe returns: no description. */
+function workerDeclarations(names: string[]) {
+  const { inputSchema } = tool;
+  return { tools: names.map((name) => ({ name, toolset: "core", inputSchema, ...declared })) };
+}
 
 async function session(strict = false) {
   const request = vi.fn(async (method: string, params: Record<string, unknown> = {}) => {
@@ -95,10 +122,7 @@ async function session(strict = false) {
         toolsets: [{ name: "core", description: "Core tools", tools: [tool.name, describe.name] }],
       };
     }
-    if (method === "tool.describe") {
-      const { inputSchema } = tool;
-      return { tools: [{ name: tool.name, toolset: "core", inputSchema, ...declared }] };
-    }
+    if (method === "tool.describe") return workerDeclarations(params["names"] as string[]);
     return { name: params["name"], revision: "next" };
   });
   const close = vi.fn();
@@ -120,58 +144,82 @@ test("advertises only tools implemented by the current native worker", async () 
   ]);
 });
 
-test("lists name, description, annotations and the input schema without length limits", async () => {
+test("lists name, description, annotations and a brief input schema", async () => {
   const { client, request } = await session();
   const [listed] = (await client.listTools()).tools;
-  const properties = { ...tool.inputSchema.properties, name: { type: "string" } };
-  expect(listed).toEqual({ ...tool, inputSchema: { ...tool.inputSchema, properties } });
+  const { additionalProperties: _closed, ...schema } = tool.inputSchema;
+  const properties = { ...schema.properties, name: { type: "string" } };
+  expect(listed).toEqual({ ...tool, inputSchema: { ...schema, properties } });
   const long = { name: "x".repeat(81), operation_id: "rename", expected_revision: "r1" };
   const refused = await client.callTool({ name: tool.name, arguments: long });
   expect(refused.structuredContent).toMatchObject({ error: { code: "INVALID_ARGUMENTS" } });
+  const extra = { name: "Shot", operation_id: "rename", expected_revision: "r1", note: "x" };
+  const unknown = await client.callTool({ name: tool.name, arguments: extra });
+  expect(unknown.structuredContent).toMatchObject({ error: { code: "INVALID_ARGUMENTS" } });
   expect(request).not.toHaveBeenCalledWith(tool.name, expect.anything());
 });
 
-test("a property named like a length limit stays listed", async () => {
-  const schema = {
-    type: "object",
-    properties: {
-      maxLength: { type: "string", maxLength: 4, enum: ["a"], default: "a" },
-      rows: { type: "array", items: { type: "string", minLength: 1 }, maxItems: 2 },
-    },
-  };
-  const request = vi.fn(async () => ({
-    protocol_version: 5,
-    tools: [{ ...tool, inputSchema: schema, ...declared, toolset: "core" }],
-    next_offset: null,
-    toolsets: [{ name: "core", description: "Core tools", tools: [tool.name] }],
-  }));
-  const client = await connected(createServer({ request, close: vi.fn() }, ["core"], () => {}));
-  const [listed] = (await client.listTools()).tools;
-  expect(listed?.inputSchema).toEqual({
-    type: "object",
-    properties: {
-      maxLength: { type: "string", enum: ["a"], default: "a" },
-      rows: { type: "array", items: { type: "string" }, maxItems: 2 },
-    },
-  });
-});
-
-test("describes native and toolset tools with the adapter's own error codes", async () => {
-  const { client, request } = await session();
+test("describes native and toolset tools whole, with the adapter's own error codes", async () => {
+  const { client, request } = await session(true);
   const names = [tool.name, "toolsets.list"];
   const result = await client.callTool({ name: describe.name, arguments: { names } });
+  expect(result.isError).not.toBe(true);
   expect(request).toHaveBeenLastCalledWith(describe.name, { names: [tool.name] });
   const tools = (result.structuredContent as { tools: Record<string, unknown>[] }).tools;
   expect(tools.map((entry) => entry["name"])).toEqual(names);
-  expect(tools[0]?.["errors"]).toEqual([...declared.errors, ...ADAPTER_ERRORS]);
-  expect(tools[0]?.["outputSchema"]).toEqual(declared.outputSchema);
-  expect(tools[0]?.["inputSchema"]).toEqual(tool.inputSchema);
-  expect(tools[1]?.["inputSchema"]).toEqual({
-    type: "object",
-    additionalProperties: false,
-    properties: {},
+  expect(tools[0]).toEqual({
+    name: tool.name,
+    description: tool.description,
+    toolset: "core",
+    inputSchema: tool.inputSchema,
+    ...declared,
+    errors: [...declared.errors, ...ADAPTER_ERRORS],
   });
-  expect(tools[1]?.["effects"]).toMatchObject({ class: "read", document: "none" });
+  expect(tools[1]).toMatchObject({
+    description: TOOLSET_TOOLS[0]?.description,
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    effects: { class: "read", document: "none" },
+  });
+});
+
+test("declares the description in the output schema of tool.describe", async () => {
+  const { client } = await session(true);
+  const args = { names: [describe.name] };
+  const result = await client.callTool({ name: describe.name, arguments: args });
+  expect(result.structuredContent).toMatchObject({
+    tools: [
+      {
+        description: describe.description,
+        outputSchema: {
+          oneOf: [{ properties: { tools: { items: { properties: { description: {} } } } } }, {}],
+        },
+      },
+    ],
+  });
+});
+
+test("lists a long description shortened and describes it whole", async () => {
+  const description = `Rename the private scene. ${"The new name must be unused. ".repeat(8)}`;
+  const request = vi.fn(async (method: string) => {
+    const entries = [
+      { ...tool, description, ...declared, toolset: "core" },
+      { ...describe, toolset: "core" },
+    ];
+    if (method === "tool.describe") return workerDeclarations([tool.name]);
+    return {
+      protocol_version: 5,
+      tools: entries,
+      next_offset: null,
+      toolsets: [{ name: "core", description: "Core tools", tools: [tool.name, describe.name] }],
+    };
+  });
+  const server = createServer({ request, close: vi.fn() }, ["core"], () => {}, true);
+  const client = await connected(server);
+  const [listed] = (await client.listTools()).tools;
+  expect(listed?.description).toBe("Rename the private scene. See tool.describe.");
+  const args = { names: [tool.name] };
+  const result = await client.callTool({ name: describe.name, arguments: args });
+  expect(result.structuredContent).toMatchObject({ tools: [{ name: tool.name, description }] });
 });
 
 test("returns a nonconforming result unchanged, flagged, with only its paths on stderr", async () => {
@@ -440,12 +488,10 @@ async function liveSession(mode: "inspect" | "edit") {
 }
 
 test.each(["inspect", "edit"] as const)(
-  "uses only the authenticated live catalog in %s mode",
+  "uses only the authenticated live catalog, listed whole, in %s mode",
   async (mode) => {
     const { client, request } = await liveSession(mode);
-    expect((await client.listTools()).tools.map((entry) => entry.name)).toEqual(
-      liveCatalog().map((entry) => entry.name),
-    );
+    expect((await client.listTools()).tools).toEqual(liveCatalog());
     expect(request).not.toHaveBeenCalled();
     const args = { operation_id: "shared-operation", expected_fingerprint: "a".repeat(64) };
     await client.callTool({ name: "live.animation.set_keys", arguments: args });

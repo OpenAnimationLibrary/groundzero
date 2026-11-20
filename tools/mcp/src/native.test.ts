@@ -504,14 +504,22 @@ test("keeps production reads revision-bound through actual MCP stdio", async () 
       }),
     );
     const catalog = await client.listTools();
-    for (const name of ["cast.list", "cast.usage", "scene.dependencies", "scene.validate"]) {
+    const names = ["cast.list", "cast.usage", "scene.dependencies", "scene.validate"];
+    const described = (await call(client, "tool.describe", { names }))["tools"] as unknown[];
+    for (const [index, name] of names.entries()) {
       const tool = catalog.tools.find((candidate) => candidate.name === name);
       expect(tool?.inputSchema).toMatchObject({
         required: ["document_id", "expected_revision"],
-        additionalProperties: false,
-        properties: { limit: { minimum: 1, maximum: 128 }, offset: { maximum: 4096 } },
+        properties: { limit: { type: "integer" }, offset: { type: "integer" } },
       });
       expect(tool?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+      expect(described[index]).toMatchObject({
+        name,
+        inputSchema: {
+          additionalProperties: false,
+          properties: { limit: { minimum: 1, maximum: 128 }, offset: { maximum: 4096 } },
+        },
+      });
     }
     await checkProductionReads(client, await productionScene(client));
   } finally {
@@ -668,9 +676,18 @@ test("drives a rig journey in the rigging toolset through actual MCP stdio", asy
     const evaluate = catalog.tools.find((tool) => tool.name === "rig.evaluate");
     expect(evaluate?.inputSchema).toMatchObject({
       required: ["document_id", "expected_revision", "object_ids", "frames"],
-      additionalProperties: false,
-      properties: { object_ids: { minItems: 1, maxItems: 64 }, frames: { maxItems: 64 } },
+      properties: { object_ids: { type: "array" }, frames: { type: "array" } },
     });
+    const described = await call(client, "tool.describe", { names: ["rig.evaluate"] });
+    expect(described["tools"]).toMatchObject([
+      {
+        description: expect.any(String),
+        inputSchema: {
+          additionalProperties: false,
+          properties: { object_ids: { minItems: 1, maxItems: 64 }, frames: { maxItems: 64 } },
+        },
+      },
+    ]);
     expect(evaluate?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     const parent = catalog.tools.find((tool) => tool.name === "object.parent");
     expect(parent?.inputSchema).toMatchObject({
