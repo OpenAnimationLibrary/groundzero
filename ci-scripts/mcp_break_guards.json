@@ -2869,5 +2869,18 @@
    }
   ],
   "native": true
+ },
+ {
+  "id": "live-by-hand-case-needs-three-routes",
+  "file": "ci-scripts/mcp_live.py",
+  "find": "        if tool in counts and set(digests) == {\"live\", \"editor\", \"detached\"}:",
+  "replace": "        if tool in counts:",
+  "why": "An advertised live edit counts as proven by hand only by an oracle case that holds the live, the editor's and the detached scene, all equal.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_live_by_hand.py"
+   }
+  ]
  }
 ]

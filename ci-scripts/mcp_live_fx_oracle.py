@@ -32,7 +32,7 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from mcp_live import confirm_process_group_exit
+from mcp_live import FX_TOOLS, confirm_process_group_exit, require_by_hand_cases
 from mcp_live_fx_canonical import sorted_internal
 from mcp_scene_access_cases import project_xml, scenes_xml
 from mcp_worker import Worker
@@ -280,6 +280,7 @@ def run_suite(arguments: argparse.Namespace, report: dict[str, Any]) -> None:
     failed = mismatched(report["oracle"])
     if failed:
         raise OracleMismatch(f"Routes differ from the detached tool in: {failed}")
+    report["by_hand_cases"] = require_by_hand_cases(FX_TOOLS, report["oracle"])
 
 
 def parse_arguments() -> argparse.Namespace:

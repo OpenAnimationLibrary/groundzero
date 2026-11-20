@@ -167,9 +167,55 @@ CORE_TOOLS = {
     "live.session.get",
     "live.session.set",
 }
+FX_TOOLS: tuple[str, ...] = (
+    "live.fx.parameter.set",
+    "live.fx.parameter.set_key",
+    "live.fx.connect",
+    "live.fx.disconnect",
+    "live.fx.terminal.set",
+    "live.fx.create",
+    "live.fx.delete",
+    "live.fx.output.select",
+    "live.fx.link.remove",
+)
+INTAKE_TOOLS: tuple[str, ...] = ("live.level.settings.set", "live.intake.import")
+# Advertised edits with no oracle case that compares the live tool, the editor's own command and
+# the detached tool by saved scene, each with its reason.
+BY_HAND_EXCEPTIONS: dict[str, str] = {
+    # The stage tree's next group id is a native counter that no undo and no new scene rewinds,
+    # so the editor's Group run after the live one saves the next id. The oracle compares the
+    # live and detached scenes; tests/mcp_live_objects_test.cpp (oneEntryAndThreeWays, case
+    # objects-group) compares the live and editor group stacks relative to their first id.
+    "live.object.group": "native group id counter; routes compared by relative group stacks",
+}
 # The document tools an editor lists with a granted folder (R-F1), as the journey's editor
 # does: an open, a save and a digest add no undo entry (R-O6), so there is nothing to undo.
 DOCUMENT_TOOLS = {"live.document.open", "live.document.save", "live.document.hash"}
+
+
+def require_by_hand_cases(tools: tuple[str, ...], cases: list[dict[str, Any]]) -> dict[str, int]:
+    """Require, for every live edit, a case whose live, editor and detached scenes are equal.
+
+    Args:
+        tools: The advertised live edits of one oracle.
+        cases: The oracle's results: the detached tool name and one digest per route.
+
+    Returns:
+        The number of such three-way cases per tool.
+    """
+    counts = dict.fromkeys(tools, 0)
+    for case in cases:
+        digests = case.get("digests", {})
+        tool = f"live.{case.get('tool')}"
+        if tool in counts and set(digests) == {"live", "editor", "detached"}:
+            counts[tool] += len(set(digests.values())) == 1
+    missing = sorted(tool for tool in tools if not counts[tool] and tool not in BY_HAND_EXCEPTIONS)
+    if missing:
+        raise AssertionError(f"No live, by-hand and detached case for {missing}")
+    stale = sorted(tool for tool in tools if counts[tool] and tool in BY_HAND_EXCEPTIONS)
+    if stale:
+        raise AssertionError(f"Listed as a by-hand exception but proven: {stale}")
+    return counts
 
 
 def validate_clients(sdk: dict[str, Any]) -> None:
@@ -195,22 +241,13 @@ def validate_clients(sdk: dict[str, Any]) -> None:
         "live.status",
         "live.inspect",
         "live.receipt",
-        "live.fx.parameter.set",
-        "live.fx.parameter.set_key",
-        "live.fx.connect",
-        "live.fx.disconnect",
-        "live.fx.terminal.set",
-        "live.fx.create",
-        "live.fx.delete",
-        "live.fx.output.select",
-        "live.fx.link.remove",
+        *FX_TOOLS,
         "live.history.undo",
         "live.history.redo",
         "live.session.get",
         "live.session.set",
         *SHEET_TOOLS,
-        "live.level.settings.set",
-        "live.intake.import",
+        *INTAKE_TOOLS,
         *DOCUMENT_TOOLS,
     }
     if tools - {"live.attach"} != expected:
@@ -379,6 +416,9 @@ def qualify(
                 raise AssertionError("Live GUI qualification failed; inspect native-output.txt")
             if report["sheet_oracle"]["status"] != "passed":
                 raise AssertionError(f"Live sheet oracle failed: {report['sheet_oracle']}")
+            report["by_hand_cases"] = require_by_hand_cases(
+                (*SHEET_TOOLS, *INTAKE_TOOLS), report["sheet_oracle"]["cases"]
+            )
             confirm_process_group_exit(state)
             validate_evidence(fixture, report, arguments.executable)
         finally:
