@@ -22,7 +22,9 @@ namespace GroundzeroAutomation {
 namespace Live {
 namespace {
 
-constexpr int MaxRuns    = 4096;
+// P-LS12: inspection reads about 1024 runs in 13 ms and 2048 in 22 ms of
+// its 25 ms budget on the reference machine; 1024 keeps the margin.
+constexpr int MaxRuns    = 1024;
 constexpr int LastRow    = 999999;
 constexpr int CheckEvery = 1024;
 
@@ -74,7 +76,7 @@ QJsonArray exposureRuns(SceneState& state, TXshColumn* column,
     if (!held.isEmpty()) {
       if (++reader.runs > MaxRuns)
         throw Error("resource_limit",
-                    "Live inspection exceeds 4096 exposure runs.");
+                    "Live inspection exceeds 1024 exposure runs.");
       result.append(runRecord(state, start, row - start, held));
     }
     held  = cell;

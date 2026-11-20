@@ -128,12 +128,39 @@ History history() {
   return {manager->getCurrentHistoryIndex(), manager->getHistoryCount()};
 }
 
+// The FX sets the writer saves in address order (TFxSet), as sorted lists.
+QString sortedFxSets(QString text) {
+  const auto dot = QRegularExpression::DotMatchesEverythingOption;
+  for (const char* set : {"terminal", "internal"}) {
+    const QRegularExpression block(
+        QString("<%1>(.*?)</%1>").arg(set), dot);
+    const QRegularExpression node("<fxnode>.*?</fxnode>", dot);
+    QString result;
+    int at = 0;
+    auto blocks = block.globalMatch(text);
+    while (blocks.hasNext()) {
+      const auto match = blocks.next();
+      QStringList nodes;
+      auto found = node.globalMatch(match.captured(1));
+      while (found.hasNext()) nodes.append(found.next().captured(0).simplified());
+      nodes.sort();
+      result += text.mid(at, match.capturedStart() - at) +
+                QString("<%1>%2</%1>").arg(set, nodes.join(""));
+      at = match.capturedEnd();
+    }
+    text = result + text.mid(at);
+  }
+  return text;
+}
+
 // The saved scene without its <history> element, save metadata that records
-// when the scene changed (ci-scripts/mcp_live_sheet_oracle.py drops it too).
+// when the scene changed, and with FX sets sorted
+// (ci-scripts/mcp_live_sheet_oracle.py compares the same way).
 QString savedDigest() {
   QString text = QString::fromUtf8(savedScene());
   text.remove(QRegularExpression("<history>.*</history>",
                                  QRegularExpression::DotMatchesEverythingOption));
+  text = sortedFxSets(text);
   return QString::fromLatin1(
       QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256)
           .toHex());
@@ -235,7 +262,7 @@ void oneEntryThreeWays(Session& session, const ThreeWayCase& edit) {
   if (!(result.value("changed").toBool() &&
         result.value("undo_entry_added").toBool() &&
         added.value("entries_added").toInt() == 1 &&
-        !added.value("entry_id").isNull() && history().count == at.count + 1))
+        !added.value("entry_id").isNull() && history().index == at.index + 1))
     throw std::runtime_error(
         (edit.tool + ": a live sheet edit was not exactly one owned history "
                      "entry: count " +

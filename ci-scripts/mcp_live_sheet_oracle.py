@@ -58,6 +58,15 @@ class OracleMismatch(AssertionError):
     """A route's saved scene differs from the detached tool's."""
 
 
+# FX sets the writer saves in pointer order (TFxSet), so their order is not scene content.
+UNORDERED_SETS = ("terminal", "internal")
+
+
+def _sorted_set(match: re.Match[str]) -> str:
+    nodes = sorted(re.findall(r"<fxnode>.*?</fxnode>", match.group(2), flags=re.S))
+    return f"<{match.group(1)}>{''.join(nodes)}</{match.group(1)}>"
+
+
 def canonical_scene(text: str) -> str:
     """Return a scene file's text without save metadata and with whitespace collapsed.
 
@@ -68,7 +77,10 @@ def canonical_scene(text: str) -> str:
         text = re.sub(rf"<{element}\b[^>]*>.*?</{element}>", f"<{element}/>", text, flags=re.S)
     for attribute in DROPPED_ATTRIBUTES:
         text = re.sub(rf'\s{attribute}="[^"]*"', "", text)
-    return re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\s+", " ", text).strip()
+    for element in UNORDERED_SETS:
+        text = re.sub(rf"<({element})>(.*?)</{element}>", _sorted_set, text, flags=re.S)
+    return text
 
 
 def scene_digest(path: Path) -> str:
@@ -86,11 +98,15 @@ def first_difference(left: Path, right: Path, context: int = 160) -> str:
     return f"{left.name}: ...{a[start:end]}...\n{right.name}: ...{b[start:end]}..."
 
 
-def make_project(case: Path) -> None:
-    """Add the project files the worker needs around the fixture's scenes and drawings."""
+def make_project(case: Path, inputs: Path) -> Path:
+    """Copy the case's scenes and drawings into a project under the worker's input root."""
+    project = inputs / PROJECT
+    shutil.copytree(case / "scenes", project / "scenes")
+    shutil.copytree(case / "drawings", project / "drawings")
     folders = {"drawings": "drawings", "scenes": "scenes", "extras": "extras", "outputs": "outputs"}
-    (case / f"{PROJECT}_otprj.xml").write_text(project_xml(folders), encoding="utf-8")
-    (case / "scenes" / "scenes.xml").write_text(scenes_xml(), encoding="utf-8")
+    (project / f"{PROJECT}_otprj.xml").write_text(project_xml(folders), encoding="utf-8")
+    (project / "scenes" / "scenes.xml").write_text(scenes_xml(), encoding="utf-8")
+    return project
 
 
 def call(worker: Worker, method: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -165,12 +181,13 @@ def resolve(value: Any, table: dict[str, dict[Any, str]]) -> Any:
 
 def detached_scene(executable: Path, case: Path, record: dict[str, Any], work: Path) -> Path:
     """Apply the case's input with the detached tool and return the saved scene file."""
-    make_project(case)
+    inputs = work / "inputs"
+    project = make_project(case, inputs)
     workspace = work / "workspace"
     workspace.mkdir(parents=True)
-    worker = Worker(executable, workspace, case, work / "worker.log")
+    worker = Worker(executable, workspace, inputs, work / "worker.log")
     try:
-        document = import_editable(worker, case / "scenes" / "before.tnz")
+        document = import_editable(worker, project / "scenes" / "before.tnz")
         summary = call(worker, "scene.summary", {"document_id": document})
         revision = summary["revision"]
         if record["tool"]:
@@ -182,7 +199,7 @@ def detached_scene(executable: Path, case: Path, record: dict[str, Any], work: P
             }
             call(worker, record["tool"], params)
             revision = call(worker, "scene.summary", {"document_id": document})["revision"]
-        target = work / "saved"
+        target = workspace / "saved"
         call(
             worker,
             "scene.save_copy",
@@ -195,10 +212,11 @@ def detached_scene(executable: Path, case: Path, record: dict[str, Any], work: P
         )
     finally:
         worker.close()
-    scenes = sorted(target.rglob("*.tnz"))
-    if len(scenes) != 1:
-        raise OracleMismatch(f"The detached save wrote {len(scenes)} scene files")
-    return scenes[0]
+    # A package holds its scene at the top and the imported source under provenance/.
+    scene = target / "scene.tnz"
+    if not scene.is_file():
+        raise OracleMismatch("The detached save wrote no scene.tnz")
+    return scene
 
 
 def verify_case(executable: Path, case: Path, work: Path) -> dict[str, Any]:

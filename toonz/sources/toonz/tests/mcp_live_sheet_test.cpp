@@ -189,11 +189,11 @@ void exposureRuns(LiveSheetTest::Session& session) {
     LiveSheetTest::rootSheet()->setCell(row, 2, TXshCell(level0, TFrameId(1)));
   require(column(session.inspect(), 2).value("exposures").toArray().size() == 1,
           "A 5000-row hold is not one run");
-  for (int row = 0; row < 4100; ++row)
+  for (int row = 0; row < 1100; ++row)
     LiveSheetTest::rootSheet()->setCell(
         row, 2, TXshCell(level0, TFrameId(1 + row % 2)));
   require(errorCode([&]() { session.inspect(); }) == "resource_limit",
-          "More than 4096 exposure runs did not refuse the inspection");
+          "More than 1024 exposure runs did not refuse the inspection");
   LiveSheetTest::rootSheet()->removeColumn(2);
 }
 

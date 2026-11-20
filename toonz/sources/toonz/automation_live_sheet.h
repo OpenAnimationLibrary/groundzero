@@ -45,7 +45,7 @@ struct SnapshotReader final {
   int runs = 0;
 };
 // columns[i] fields: exposures as runs {start, length, level_id, drawing_id}
-// (at most 4096 runs in the scene), name, kind, camstand_visible,
+// (at most 1024 runs in the scene), name, kind, camstand_visible,
 // preview_visible, opacity, color_filter_id, object_locked, group_stack and
 // fx_group_stack.
 QJsonObject sheetColumnFields(SceneState& state, TXsheet& sheet, int index,

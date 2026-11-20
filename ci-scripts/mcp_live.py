@@ -255,6 +255,27 @@ def confirm_process_group_exit(state: dict[str, Any]) -> None:
     raise AssertionError("The native parent exited but its original process group remains")
 
 
+def sheet_oracle(executable: Path, fixture: Path) -> dict[str, Any]:
+    """Compare the live sheet's three-way cases the fixture wrote, whatever else failed.
+
+    Args:
+        executable: The application whose worker applies the detached tools.
+        fixture: The retained live fixture folder.
+
+    Returns:
+        {"status": "passed", "cases": [...]} or {"status": "failed", "error": ...}.
+    """
+    try:
+        with tempfile.TemporaryDirectory(
+            prefix="gzs-", dir=None if os.name == "nt" else "/tmp"
+        ) as work:
+            # The worker compares canonical paths: /tmp is a link on macOS.
+            cases = verify_fixture(executable, fixture, Path(work).resolve())
+            return {"status": "passed", "cases": cases}
+    except (AssertionError, OSError, RuntimeError, ValueError) as error:
+        return {"status": "failed", "error": str(error)}
+
+
 def qualify(arguments: argparse.Namespace, report: dict[str, Any], session: Path) -> None:
     """Run the fixed asynchronous native suite and retain evidence after cleanup.
 
@@ -279,14 +300,15 @@ def qualify(arguments: argparse.Namespace, report: dict[str, Any], session: Path
                 runtime_state=state,
             )
             report["native_exit_code"] = result.returncode
+            # The three-way cases stand on their own: they are compared even when a later,
+            # unrelated native test fails, and the report keeps both outcomes.
+            report["sheet_oracle"] = sheet_oracle(arguments.executable, fixture)
             if result.returncode != 0:
                 raise AssertionError("Live GUI qualification failed; inspect native-output.txt")
+            if report["sheet_oracle"]["status"] != "passed":
+                raise AssertionError(f"Live sheet oracle failed: {report['sheet_oracle']}")
             confirm_process_group_exit(state)
             validate_evidence(fixture, report, arguments.executable)
-            with tempfile.TemporaryDirectory(
-                prefix="gzs-", dir=None if os.name == "nt" else "/tmp"
-            ) as work:
-                report["sheet_oracle"] = verify_fixture(arguments.executable, fixture, Path(work))
         finally:
             (arguments.output / "native-output.txt").write_bytes(state.get("output", b""))
             report["process_tree_stopped"] = state["safe_to_release"]

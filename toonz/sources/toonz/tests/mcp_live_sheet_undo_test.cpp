@@ -298,8 +298,9 @@ void runNativeLiveSheetTimingProbe(QJsonObject& probes) {
   auto* level    = sheet->getCell(0, 0).getSimpleLevel();
   std::vector<TXshCell> hold(4096, TXshCell(level, TFrameId(1)));
   QJsonObject measured;
-  // Inspection cost by exposure runs (AM-LS-1 allows 4096).
-  for (int runs : {256, 512, 1024, 2048, 4096}) {
+  // Inspection cost by exposure runs (AM-LS-1 allowed 4096; the limit is
+  // now 1024, so the larger counts record the refusal).
+  for (int runs : {256, 512, 1000, 2048}) {
     for (int row = 0; row < runs; ++row)
       sheet->setCell(row, 2, TXshCell(level, TFrameId(1 + row % 2)));
     LiveSheetTest::Session session;
@@ -311,7 +312,7 @@ void runNativeLiveSheetTimingProbe(QJsonObject& probes) {
     for (int column = 2; column < 18; ++column)
       sheet->setCells(0, column, 4096, hold.data());
   });
-  for (int row = 0; row < 4000; ++row)
+  for (int row = 0; row < 1000; ++row)
     sheet->setCell(row, 18, TXshCell(level, TFrameId(1 + row % 2)));
   {
     // The core reads 15 curves of every stage object into a 256-parameter

@@ -43,6 +43,17 @@ class SceneDigest(unittest.TestCase):
         held = SCENE.replace("0 2 <level id='1'/>0001", "0 3 <level id='1'/>0001")
         self.assertNotEqual(oracle.canonical_scene(SCENE), oracle.canonical_scene(held))
 
+    def test_fx_sets_compare_as_sets(self) -> None:
+        first = (
+            "<terminal> <fxnode> <A id='3'/> </fxnode> <fxnode> <A id='5'/> </fxnode> </terminal>"
+        )
+        second = (
+            "<terminal> <fxnode> <A id='5'/> </fxnode> <fxnode> <A id='3'/> </fxnode> </terminal>"
+        )
+        self.assertEqual(oracle.canonical_scene(first), oracle.canonical_scene(second))
+        other = second.replace("id='3'", "id='4'")
+        self.assertNotEqual(oracle.canonical_scene(first), oracle.canonical_scene(other))
+
     def test_references_resolve_to_detached_handles(self) -> None:
         table = {"$column": {2: "column_9"}, "$level": {"Art": "level_3"}, "$object": {}}
         value = {
