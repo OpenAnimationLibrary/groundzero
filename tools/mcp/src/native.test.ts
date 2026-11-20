@@ -717,8 +717,8 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   core: 94_380,
   assistants: 103_800,
   audio: 105_400,
-  brushes: 115_000,
-  "brush-presets": 110_600,
+  brushes: 106_200,
+  "brush-presets": 101_700,
   delivery: 101_800,
   "fx-finishing": 100_800,
   "fx-graph": 104_600,
@@ -729,7 +729,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   "shared-library": 107_500,
   sheet: 122_900,
   storyboard: 102_700,
-  styles: 108_500,
+  styles: 97_400,
   vector: 113_600,
 };
 // There is no whole-catalog budget: it only measured a client that loads every toolset at
