@@ -374,7 +374,7 @@ void compactCurvesStayCovered() {
   const QJsonArray curves = record.value("curves").toArray();
   require(curves.size() == 1 && curves.at(0).toObject().value("channel") == "x",
           "A plain channel has a full record, or a keyed one has none");
-  const QJsonArray keys = curves.at(0).toObject().value("keys").toArray();
+  const QJsonArray keys   = curves.at(0).toObject().value("keys").toArray();
   const QJsonObject plain = keys.at(0).toObject();
   bool defaultsLeftOut    = plain.contains("frame") && plain.contains("type") &&
                             plain.contains("value");
