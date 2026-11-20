@@ -54,6 +54,7 @@ set(HEADERS
     ../include/tools/brushpaintmode.h
     ../include/tools/brushpresetdata.h
     ../include/tools/vectorbrushbuilder.h
+    ../include/tools/toonzrasterbrushbuilder.h
     ../include/tools/widthprofile.h
     ../include/tools/gradienthandles.h
     ../include/tools/uniquestyle.h
@@ -151,6 +152,7 @@ set(SOURCES
     toonzvectorbrushtool.cpp
     brushpresetdata.cpp
     vectorbrushbuilder.cpp
+    toonzrasterbrushbuilder.cpp
     tooltimer.cpp
     inputstate.cpp
     track.cpp

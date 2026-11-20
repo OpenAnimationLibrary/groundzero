@@ -627,15 +627,6 @@ public:
 
 //=========================================================================================================
 
-double computeThickness(double pressure, const TDoublePairProperty &property) {
-  double t      = pressure * pressure * pressure;
-  double thick0 = property.getValue().first;
-  double thick1 = property.getValue().second;
-
-  if (thick1 < 0.0001) thick0 = thick1 = 0.0;
-  return (thick0 + (thick1 - thick0) * t);
-}
-
 }  // namespace
 
 //--------------------------------------------------------------------------------------------------
@@ -746,6 +737,7 @@ static void Smooth(std::vector<TThickPoint> &points, const int radius,
 
 ToonzRasterBrushTool::ToonzRasterBrushTool(std::string name, int targetType)
     : TTool(name)
+    , m_gesture(*this, TToolTimer::ticks())
     , m_rasThickness("Size", 1, 1000, 1, 5)
     , m_smooth("Smooth:", 0, 500, 0)
     , m_hardness("Hardness:", 0, 100, 100)
@@ -801,20 +793,6 @@ ToonzRasterBrushTool::ToonzRasterBrushTool(std::string name, int targetType)
   m_modifierEraser.setId("RasterEraser");
   m_modifierLockAlpha.setId("LockAlpha");
   m_smooth.setId("Smooth");
-
-  m_inputmanager.setHandler(this);
-  m_modifierLine               = new TModifierLine();
-  m_modifierTangents           = new TModifierTangents();
-  m_modifierAssistants         = new TModifierAssistants();
-  m_modifierSegmentation       = new TModifierSegmentation();
-  m_modifierSmoothSegmentation = new TModifierSegmentation(TPointD(1, 1), 3);
-  for (int i = 0; i < 3; ++i) m_modifierSmooth[i] = new TModifierSmooth();
-#ifndef NDEBUG
-  m_modifierTest = new TModifierTest();
-#endif
-
-  m_inputmanager.addModifier(
-      TInputModifierP(m_modifierAssistants.getPointer()));
 }
 
 //-------------------------------------------------------------------------------------------------------
@@ -1061,58 +1039,22 @@ void ToonzRasterBrushTool::onActivate() {
 //--------------------------------------------------------------------------------------------------
 
 void ToonzRasterBrushTool::onDeactivate() {
-  m_inputmanager.finishTracks();
-  m_enabled             = false;
-  m_workRas             = TRaster32P();
-  m_backupRas           = TRasterCM32P();
+  m_gesture.manager().finishTracks();
+  m_enabled = false;
+  m_gesture.releaseRasters();
   m_skipStrokeUntilDown = false;
 }
 
 //--------------------------------------------------------------------------------------------------
 
-bool ToonzRasterBrushTool::askRead(const TRect &rect) { return askWrite(rect); }
-
-//--------------------------------------------------------------------------------------------------
-
-bool ToonzRasterBrushTool::askWrite(const TRect &rect) {
-  if (rect.isEmpty()) return true;
-  m_painting.myPaint.strokeSegmentRect += rect;
-  updateWorkAndBackupRasters(rect);
-  m_painting.tileSaver->save(rect);
-  return true;
-}
-
-//---------------------------------------------------------------------------------------------------
-
 void ToonzRasterBrushTool::updateModifiers() {
-  int smoothRadius                = m_smooth.getValue();
-  m_modifierAssistants->magnetism = m_assistants.getValue() ? 1 : 0;
-  m_inputmanager.drawPreview      = false;  //! m_modifierAssistants->drawOnly;
-
-  m_modifierReplicate.clear();
-  if (m_assistants.getValue())
-    TReplicator::scanReplicators(this, nullptr, &m_modifierReplicate, false,
-                                 true, false, false, nullptr);
-
-  m_inputmanager.clearModifiers();
-  m_inputmanager.addModifier(TInputModifierP(m_modifierTangents.getPointer()));
-  if (smoothRadius > 0) {
-    m_inputmanager.addModifier(
-        TInputModifierP(m_modifierSmoothSegmentation.getPointer()));
-    for (int i = 0; i < 3; ++i) {
-      m_modifierSmooth[i]->radius = smoothRadius;
-      m_inputmanager.addModifier(
-          TInputModifierP(m_modifierSmooth[i].getPointer()));
-    }
-  }
-  m_inputmanager.addModifier(
-      TInputModifierP(m_modifierAssistants.getPointer()));
-#ifndef NDEBUG
-  m_inputmanager.addModifier(TInputModifierP(m_modifierTest.getPointer()));
-#endif
-  m_inputmanager.addModifiers(m_modifierReplicate);
-  m_inputmanager.addModifier(
-      TInputModifierP(m_modifierSegmentation.getPointer()));
+  ToonzRasterBrush::GestureSetup setup;
+  setup.smoothRadius = m_smooth.getValue();
+  setup.assistants   = m_assistants.getValue();
+  if (setup.assistants)
+    TReplicator::scanReplicators(this, nullptr, &setup.replicators, false, true,
+                                 false, false, nullptr);
+  m_gesture.setup(setup);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -1145,24 +1087,17 @@ void ToonzRasterBrushTool::handleMouseEvent(MouseEventType type,
     fixedPos = TPointD(tround(fixedPos.x), tround(fixedPos.y));
   }
   if (shift && type == ME_DOWN && e.button() == Qt::LeftButton &&
-      !m_painting.active) {
-    m_modifierAssistants->magnetism = 0;
-    m_inputmanager.clearModifiers();
-    m_inputmanager.addModifier(TInputModifierP(m_modifierLine.getPointer()));
-    m_inputmanager.addModifier(
-        TInputModifierP(m_modifierAssistants.getPointer()));
-    m_inputmanager.addModifiers(m_modifierReplicate);
-    m_inputmanager.addModifier(
-        TInputModifierP(m_modifierSegmentation.getPointer()));
-    m_inputmanager.drawPreview = true;
+      !m_gesture.active()) {
+    m_gesture.useStraightLine();
   }
+  TInputManager& inputmanager = m_gesture.manager();
 
-  if (alt != m_inputmanager.state.isKeyPressed(TKey::alt))
-    m_inputmanager.keyEvent(alt, TKey::alt, t, nullptr);
-  if (shift != m_inputmanager.state.isKeyPressed(TKey::shift))
-    m_inputmanager.keyEvent(shift, TKey::shift, t, nullptr);
-  if (control != m_inputmanager.state.isKeyPressed(TKey::control))
-    m_inputmanager.keyEvent(control, TKey::control, t, nullptr);
+  if (alt != inputmanager.state.isKeyPressed(TKey::alt))
+    inputmanager.keyEvent(alt, TKey::alt, t, nullptr);
+  if (shift != inputmanager.state.isKeyPressed(TKey::shift))
+    inputmanager.keyEvent(shift, TKey::shift, t, nullptr);
+  if (control != inputmanager.state.isKeyPressed(TKey::control))
+    inputmanager.keyEvent(control, TKey::control, t, nullptr);
 
   if (m_skipStrokeUntilDown) {
     if (type == ME_DOWN)
@@ -1173,16 +1108,16 @@ void ToonzRasterBrushTool::handleMouseEvent(MouseEventType type,
 
   if (type == ME_MOVE) {
     THoverList hovers(1, fixedPos);
-    m_inputmanager.hoverEvent(hovers);
+    inputmanager.hoverEvent(hovers);
   } else {
     int deviceId       = e.isTablet() ? 1 : 0;
     double defPressure = m_isMyPaintStyleSelected ? 0.5 : 1.0;
     bool hasPressure   = e.isTablet();
     double pressure    = hasPressure ? e.m_pressure : defPressure;
     bool final         = type == ME_UP;
-    m_inputmanager.trackEvent(deviceId, 0, fixedPos, pressure, TPointD(),
-                              hasPressure, false, final, t);
-    m_inputmanager.processTracks();
+    inputmanager.trackEvent(deviceId, 0, fixedPos, pressure, TPointD(),
+                            hasPressure, false, final, t);
+    inputmanager.processTracks();
   }
 }
 
@@ -1206,9 +1141,9 @@ void ToonzRasterBrushTool::mouseMove(const TPointD &pos, const TMouseEvent &e) {
 
 //--------------------------------------------------------------------------------------------------
 
-void ToonzRasterBrushTool::inputSetBusy(bool busy) {
+void ToonzRasterBrushTool::gestureBusy(bool busy) {
   if (m_skipStrokeUntilDown && busy) return;
-  if (m_painting.active == busy) return;
+  if (m_gesture.active() == busy) return;
 
   if (busy) {
     // begin painting
@@ -1221,22 +1156,24 @@ void ToonzRasterBrushTool::inputSetBusy(bool busy) {
     // todo: gestire autoenable
     if (!m_enabled) return;
 
-    m_painting.active = !!getImage(true);
-    if (!m_painting.active) m_painting.active = !!touchImage();
-    if (!m_painting.active) return;
+    m_gesture.setActive(!!getImage(true));
+    if (!m_gesture.active()) m_gesture.setActive(!!touchImage());
+    if (!m_gesture.active()) return;
+
+    ToonzRasterBrush::Start start;
 
     // nel caso che il colore corrente sia un cleanup/studiopalette color
     // oppure il colore di un colorfield
     updateCurrentStyle();
     if (TColorStyle *cs = app->getCurrentLevelStyle()) {
-      m_painting.styleId  = app->getCurrentLevelStyleIndex();
+      start.styleId       = app->getCurrentLevelStyleIndex();
       TRasterStyleFx *rfx = cs->getRasterStyleFx();
       if (!cs->isStrokeStyle() && (!rfx || !rfx->isInkStyle())) {
-        m_painting.active = false;
+        m_gesture.setActive(false);
         return;
       }
     } else {
-      m_painting.styleId = 1;
+      start.styleId = 1;
     }
 
     m_painting.frameId = getFrameId();
@@ -1249,65 +1186,29 @@ void ToonzRasterBrushTool::inputSetBusy(bool busy) {
     TToonzImageP ri(getImage(true));
     TRasterCM32P ras = ri ? ri->getRaster() : TRasterCM32P();
     if (!ras) {
-      m_painting.active = false;
+      m_gesture.setActive(false);
       return;
     }
+    start.image = ri;
 
-    m_painting.tileSet   = new TTileSetCM32(ras->getSize());
-    m_painting.tileSaver = new TTileSaverCM32(ras, m_painting.tileSet);
-    m_painting.affectedRect.empty();
     setWorkAndBackupImages();
 
     if (m_isMyPaintStyleSelected) {
-      // init myPaint drawing
-
-      m_painting.myPaint.isActive = true;
-      m_painting.myPaint.strokeSegmentRect.empty();
-
-      m_workRas->lock();
-
-      // prepare base brush
+      start.engine = ToonzRasterBrush::MyPaintEngine;
       if (TMyPaintBrushStyle *mypaintStyle =
               dynamic_cast<TMyPaintBrushStyle *>(app->getCurrentLevelStyle()))
-        m_painting.myPaint.baseBrush.fromBrush(mypaintStyle->getBrush());
-      else
-        m_painting.myPaint.baseBrush.fromDefaults();
-      double modifierSize = m_modifierSize.getValue() * log(2.0);
-      float baseSize      = m_painting.myPaint.baseBrush.getBaseValue(
-          MYPAINT_BRUSH_SETTING_RADIUS_LOGARITHMIC);
-      m_painting.myPaint.baseBrush.setBaseValue(
-          MYPAINT_BRUSH_SETTING_RADIUS_LOGARITHMIC, baseSize + modifierSize);
-
-      const bool presetEraser = m_painting.myPaint.baseBrush.getBaseValue(
-                                    MYPAINT_BRUSH_SETTING_ERASER) > 0.5f;
-      m_painting.myPaint.eraser = m_modifierEraser.getValue() || presetEraser;
-      m_painting.myPaint.eraserMode =
-          static_cast<MyPaintToonzEraserMode>(m_eraserMode.getIndex());
-
-      if (m_painting.myPaint.eraser) {
-        // Render the brush shape into the work raster. Eraser mappings are
-        // flattened because libmypaint cannot erase an empty coverage mask.
-        m_painting.myPaint.baseBrush.setBaseValue(MYPAINT_BRUSH_SETTING_ERASER,
-                                                  0.0f);
-        m_painting.myPaint.baseBrush.setBaseValue(
-            MYPAINT_BRUSH_SETTING_LOCK_ALPHA, 0.0f);
-        for (int i = 0; i < MYPAINT_BRUSH_INPUTS_COUNT; ++i) {
-          m_painting.myPaint.baseBrush.setMappingN(MYPAINT_BRUSH_SETTING_ERASER,
-                                                   (MyPaintBrushInput)i, 0);
-          m_painting.myPaint.baseBrush.setMappingN(
-              MYPAINT_BRUSH_SETTING_LOCK_ALPHA, (MyPaintBrushInput)i, 0);
-        }
-      }
+        start.styleBrush = &mypaintStyle->getBrush();
+      start.modifierSize   = m_modifierSize.getValue();
+      start.modifierEraser = m_modifierEraser.getValue();
+      start.eraserMode =
+          static_cast<ToonzRasterBrush::EraserMode>(m_eraserMode.getIndex());
     } else if (m_hardness.getValue() == 100 || m_pencil.getValue()) {
-      // init pencil drawing
-
-      m_painting.pencil.isActive   = true;
-      m_painting.pencil.realPencil = m_pencil.getValue();
+      start.engine     = ToonzRasterBrush::PencilEngine;
+      start.realPencil = m_pencil.getValue();
     } else {
-      // init blured brush drawing (regular drawing)
-
-      m_painting.blured.isActive = true;
+      start.engine = ToonzRasterBrush::BlurredEngine;
     }
+    m_gesture.begin(start);
 
   } else {
     commitPainting();
@@ -1316,143 +1217,32 @@ void ToonzRasterBrushTool::inputSetBusy(bool busy) {
 
 //--------------------------------------------------------------------------------------------------
 
-void ToonzRasterBrushTool::inputPaintTrackPoint(const TTrackPoint &point,
-                                                const TTrack &track,
-                                                bool firstTrack, bool preview) {
-  if (!m_painting.active || preview) return;
+ToonzRasterBrush::PointSettings ToonzRasterBrushTool::gestureSettings() {
+  ToonzRasterBrush::PointSettings settings;
+  settings.image     = TToonzImageP(getImage(true));
+  settings.offset    = getCenteredCursorPos(TPointD());
+  settings.minSize   = m_rasThickness.getValue().first;
+  settings.maxSize   = m_rasThickness.getValue().second;
+  settings.pressure  = m_pressure.getValue();
+  settings.drawOrder = (ToonzRasterBrush::DrawOrder)m_drawOrder.getIndex();
+  settings.lockAlpha = m_modifierLockAlpha.getValue();
+  settings.brushPad  = m_brushPad;
+  return settings;
+}
 
-  TToonzImageP ri(getImage(true));
-  TRasterCM32P ras = ri ? ri->getRaster() : TRasterCM32P();
-  if (!ras) return;
-  TPointD rasCenter     = convert(ras->getCenter());
-  TPointD fixedPosition = getCenteredCursorPos(point.position);
+//--------------------------------------------------------------------------------------------------
 
-  TRectD invalidateRect;
-  bool firstPoint = track.size() == track.pointsAdded;
-  bool lastPoint  = track.pointsAdded == 1 && track.finished();
+TToonzImageP ToonzRasterBrushTool::gestureSourceImage() {
+  return TToonzImageP(TImageP(getImage(false, 1)));
+}
 
-  // first point must be without handler, following points must be with handler
-  // other behaviour is possible bug and must be ignored
-  assert(firstPoint == !track.handler);
-  if (firstPoint != !track.handler) return;
+//--------------------------------------------------------------------------------------------------
 
-  double defPressure = m_painting.myPaint.isActive ? 0.5 : 1.0;
-  double pressure    = m_pressure.getValue() ? point.pressure : defPressure;
-
-  if (m_painting.myPaint.isActive) {
-    // mypaint case
-
-    // init brush
-    MyPaintStroke *handler;
-    if (firstPoint) {
-      handler = new MyPaintStroke(m_workRas, *this,
-                                  m_painting.myPaint.baseBrush, false);
-      handler->brush.beginStroke();
-      track.handler = handler;
-    }
-    handler = dynamic_cast<MyPaintStroke *>(track.handler.getPointer());
-    if (!handler) return;
-
-    // paint stroke
-    m_painting.myPaint.strokeSegmentRect.empty();
-    handler->brush.strokeTo(fixedPosition + rasCenter, pressure, point.tilt,
-                            point.time - track.previous().time);
-    if (lastPoint) handler->brush.endStroke();
-
-    // update affected area
-    TRect updateRect = m_painting.myPaint.strokeSegmentRect * ras->getBounds();
-    m_painting.affectedRect += updateRect;
-    if (!updateRect.isEmpty())
-      handler->brush.updateDrawing(
-          ras, m_backupRas, m_painting.myPaint.strokeSegmentRect,
-          m_painting.styleId, m_modifierLockAlpha.getValue(),
-          m_painting.myPaint.eraser, m_painting.myPaint.eraserMode);
-
-    // determine invalidate rect
-    invalidateRect += convert(m_painting.myPaint.strokeSegmentRect) - rasCenter;
-  } else if (m_painting.pencil.isActive) {
-    // pencil case
-
-    // Pencilモードでなく、Hardness=100 の場合のブラシサイズを1段階下げる
-    double thickness = computeThickness(pressure, m_rasThickness);
-    // if (!m_painting.pencil.realPencil && !m_modifierLine->getManager())
-    //   thickness -= 1.0;
-    TThickPoint thickPoint(fixedPosition + rasCenter, thickness);
-
-    // init brush
-    PencilStroke *handler;
-    if (firstPoint) {
-      DrawOrder drawOrder = (DrawOrder)m_drawOrder.getIndex();
-      handler             = new PencilStroke(
-          ras, BRUSH, NONE, m_painting.styleId, thickPoint,
-          drawOrder != OverAll, 0, m_modifierLockAlpha.getValue(),
-          !m_painting.pencil.realPencil, drawOrder == PaletteOrder);
-
-      // if the drawOrder mode = "Palette Order",
-      // get styleId list which is above the current style in the palette
-      if (drawOrder == PaletteOrder) {
-        QSet<int> aboveStyleIds;
-        getAboveStyleIdSet(m_painting.styleId, ri->getPalette(), aboveStyleIds);
-        handler->brush.setAboveStyleIds(aboveStyleIds);
-      }
-      track.handler = handler;
-    }
-    handler = dynamic_cast<PencilStroke *>(track.handler.getPointer());
-    if (!handler) return;
-
-    // paint stroke
-    if (!firstPoint) handler->brush.add(thickPoint);
-
-    // update affected area
-    TRect strokeRect = handler->brush.getLastRect() * ras->getBounds();
-    m_painting.tileSaver->save(strokeRect);
-    m_painting.affectedRect += strokeRect;
-    handler->brush.generateLastPieceOfStroke(m_painting.pencil.realPencil);
-
-    // determine invalidate rect
-    invalidateRect += convert(strokeRect) - rasCenter;
-  } else if (m_painting.blured.isActive) {
-    // blured brush case (aka regular brush)
-
-    double maxThick     = m_rasThickness.getValue().second;
-    DrawOrder drawOrder = (DrawOrder)m_drawOrder.getIndex();
-
-    // init brush
-    BluredStroke *handler;
-    if (firstPoint) {
-      handler = new BluredStroke(m_workRas, maxThick, m_brushPad, false);
-      // if the drawOrder mode = "Palette Order",
-      // get styleId list which is above the current style in the palette
-      if (drawOrder == PaletteOrder) {
-        QSet<int> aboveStyleIds;
-        getAboveStyleIdSet(m_painting.styleId, ri->getPalette(), aboveStyleIds);
-        handler->brush.setAboveStyleIds(aboveStyleIds);
-      }
-      track.handler = handler;
-    }
-    handler = dynamic_cast<BluredStroke *>(track.handler.getPointer());
-    if (!handler) return;
-
-    // paint stroke
-    double thickness = computeThickness(pressure, m_rasThickness);
-    TThickPoint thickPoint(fixedPosition + rasCenter, thickness);
-    TRect strokeRect(tfloor(thickPoint.x - maxThick - 0.999),
-                     tfloor(thickPoint.y - maxThick - 0.999),
-                     tceil(thickPoint.x + maxThick + 0.999),
-                     tceil(thickPoint.y + maxThick + 0.999));
-    strokeRect *= ras->getBounds();
-    m_painting.affectedRect += strokeRect;
-    updateWorkAndBackupRasters(m_painting.affectedRect);
-    m_painting.tileSaver->save(strokeRect);
-    handler->brush.addPoint(thickPoint, 1, !lastPoint);
-    handler->brush.updateDrawing(ras, m_backupRas, strokeRect,
-                                 m_painting.styleId, drawOrder,
-                                 m_modifierLockAlpha.getValue());
-
-    invalidateRect += convert(strokeRect) - rasCenter;
-  }
-
-  // invalidate rect
+void ToonzRasterBrushTool::gesturePainted(const TRectD& changed,
+                                          const TPointD& paintedAt,
+                                          const TPointD& position,
+                                          bool firstTrack) {
+  TRectD invalidateRect = changed;
   if (firstTrack) {
     // for the first track we will paint cursor circle
     // here we will invalidate rects for it
@@ -1461,9 +1251,8 @@ void ToonzRasterBrushTool::inputPaintTrackPoint(const TTrackPoint &point,
     TPointD thickOffset(thickness + 1, thickness + 1);
     invalidateRect +=
         TRectD(m_brushPos - thickOffset, m_brushPos + thickOffset);
-    invalidateRect +=
-        TRectD(fixedPosition - thickOffset, fixedPosition + thickOffset);
-    m_brushPos = m_mousePos = point.position;
+    invalidateRect += TRectD(paintedAt - thickOffset, paintedAt + thickOffset);
+    m_brushPos = m_mousePos = position;
   }
 
   if (!invalidateRect.isEmpty()) invalidate(invalidateRect.enlarge(20));
@@ -1472,8 +1261,8 @@ void ToonzRasterBrushTool::inputPaintTrackPoint(const TTrackPoint &point,
 //---------------------------------------------------------------------------------------------------------------
 
 // 明日はここをMyPaintのときにカーソルを消せるように修正する！！！！！！
-void ToonzRasterBrushTool::inputMouseMove(const TPointD &position,
-                                          const TInputState &state) {
+void ToonzRasterBrushTool::gestureHover(const TPointD& position,
+                                        const TInputState& state) {
   struct Locals {
     ToonzRasterBrushTool *m_this;
 
@@ -1553,7 +1342,7 @@ void ToonzRasterBrushTool::inputMouseMove(const TPointD &position,
 //-------------------------------------------------------------------------------------------------------------
 
 void ToonzRasterBrushTool::draw() {
-  m_inputmanager.draw();
+  m_gesture.manager().draw();
 
   /*--ショートカットでのツール切り替え時に赤点が描かれるのを防止する--*/
   if (m_minThick == 0 && m_maxThick == 0 &&
@@ -1633,12 +1422,10 @@ TPropertyGroup *ToonzRasterBrushTool::getProperties(int idx) {
 //----------------------------------------------------------------------------------------------------------
 
 void ToonzRasterBrushTool::commitPainting() {
-  if (!m_painting.active) return;
+  if (!m_gesture.active()) return;
 
-  if (m_painting.myPaint.isActive && m_workRas) m_workRas->unlock();
-
-  delete m_painting.tileSaver;
-  m_painting.tileSaver = nullptr;
+  TRect affectedRect;
+  TTileSetCM32* tileSet = m_gesture.takeTiles(affectedRect);
 
   TFrameId frameId =
       m_painting.frameId.isEmptyFrame() ? getCurrentFid() : m_painting.frameId;
@@ -1648,28 +1435,23 @@ void ToonzRasterBrushTool::commitPainting() {
       sl ? TToonzImageP(sl->getFrame(frameId, true)) : TToonzImageP();
   TRasterCM32P ras = ti ? ti->getRaster() : TRasterCM32P();
 
-  if (m_painting.tileSet && m_painting.tileSet->getTileCount() > 0 && ras &&
-      sl) {
-    TRasterCM32P subras = ras->extract(m_painting.affectedRect)->clone();
-    TUndoManager::manager()->add(new MyPaintBrushUndo(
-        m_painting.tileSet, sl, frameId, m_isFrameCreated, m_isLevelCreated,
-        subras, m_painting.affectedRect.getP00()));
+  if (tileSet && tileSet->getTileCount() > 0 && ras && sl) {
+    TRasterCM32P subras = ras->extract(affectedRect)->clone();
+    TUndoManager::manager()->add(
+        new MyPaintBrushUndo(tileSet, sl, frameId, m_isFrameCreated,
+                             m_isLevelCreated, subras, affectedRect.getP00()));
   } else {
-    delete m_painting.tileSet;
+    delete tileSet;
   }
-  m_painting.tileSet = nullptr;
 
   int tc = ToonzCheck::instance()->getChecks();
   if (tc & ToonzCheck::eGap || tc & ToonzCheck::eAutoclose) invalidate();
 
   if (ras && sl) ToolUtils::updateSaveBox(m_painting.level, frameId);
 
-  m_painting.frameId          = TFrameId();
-  m_painting.level            = TXshSimpleLevelP();
-  m_painting.myPaint.isActive = false;
-  m_painting.pencil.isActive  = false;
-  m_painting.blured.isActive  = false;
-  m_painting.active           = false;
+  m_painting.frameId = TFrameId();
+  m_painting.level   = TXshSimpleLevelP();
+  m_gesture.end();
 
   if (sl) notifyImageChanged(frameId, sl);
 }
@@ -1677,8 +1459,8 @@ void ToonzRasterBrushTool::commitPainting() {
 //----------------------------------------------------------------------------------------------------------
 
 void ToonzRasterBrushTool::onImageChanged() {
-  m_inputmanager.reset();
-  if (m_painting.active) {
+  m_gesture.manager().reset();
+  if (m_gesture.active()) {
     commitPainting();
     m_skipStrokeUntilDown = true;
   }
@@ -1689,71 +1471,7 @@ void ToonzRasterBrushTool::onImageChanged() {
 //----------------------------------------------------------------------------------------------------------
 
 void ToonzRasterBrushTool::setWorkAndBackupImages() {
-  TToonzImageP ti = (TToonzImageP)getImage(false, 1);
-  if (!ti) return;
-  TRasterP ras = ti->getRaster();
-  if (!ras) return;
-  TDimension dim = ras->getSize();
-
-  if (!m_workRas || m_workRas->getLx() < dim.lx || m_workRas->getLy() < dim.ly)
-    m_workRas = TRaster32P(dim);
-  if (!m_backupRas || m_backupRas->getLx() < dim.lx ||
-      m_backupRas->getLy() < dim.ly)
-    m_backupRas = TRasterCM32P(dim);
-
-  m_workBackupRect.empty();
-}
-
-//---------------------------------------------------------------------------------------------------
-
-void ToonzRasterBrushTool::updateWorkAndBackupRasters(const TRect &rect) {
-  TToonzImageP ti = TImageP(getImage(false, 1));
-  if (!ti) return;
-  TRasterCM32P ras = ti->getRaster();
-
-  // work and backup rect will additionaly enlarged to 1/8 of it size
-  // in each affected direction to predict future possible enlargements in this
-  // direction
-  const int denominator = 8;
-  TRect enlargedRect    = rect + m_workBackupRect;
-  int dx                = (enlargedRect.getLx() - 1) / denominator + 1;
-  int dy                = (enlargedRect.getLy() - 1) / denominator + 1;
-
-  if (m_workBackupRect.isEmpty()) {
-    enlargedRect.x0 -= dx;
-    enlargedRect.y0 -= dy;
-    enlargedRect.x1 += dx;
-    enlargedRect.y1 += dy;
-
-    enlargedRect *= ras->getBounds();
-    if (enlargedRect.isEmpty()) return;
-
-    if (m_painting.myPaint.isActive && m_painting.myPaint.eraser)
-      m_workRas->extract(enlargedRect)->clear();
-    else
-      m_workRas->extract(enlargedRect)->copy(ras->extract(enlargedRect));
-    m_backupRas->extract(enlargedRect)->copy(ras->extract(enlargedRect));
-  } else {
-    if (enlargedRect.x0 < m_workBackupRect.x0) enlargedRect.x0 -= dx;
-    if (enlargedRect.y0 < m_workBackupRect.y0) enlargedRect.y0 -= dy;
-    if (enlargedRect.x1 > m_workBackupRect.x1) enlargedRect.x1 += dx;
-    if (enlargedRect.y1 > m_workBackupRect.y1) enlargedRect.y1 += dy;
-
-    enlargedRect *= ras->getBounds();
-    if (enlargedRect.isEmpty()) return;
-
-    TRect lastRect     = m_workBackupRect * ras->getBounds();
-    QList<TRect> rects = ToolUtils::splitRect(enlargedRect, lastRect);
-    for (int i = 0; i < rects.size(); i++) {
-      if (m_painting.myPaint.isActive && m_painting.myPaint.eraser)
-        m_workRas->extract(rects[i])->clear();
-      else
-        m_workRas->extract(rects[i])->copy(ras->extract(rects[i]));
-      m_backupRas->extract(rects[i])->copy(ras->extract(rects[i]));
-    }
-  }
-
-  m_workBackupRect = enlargedRect;
+  m_gesture.prepareRasters((TToonzImageP)getImage(false, 1));
 }
 
 //------------------------------------------------------------------
@@ -2177,7 +1895,7 @@ bool ToonzRasterBrushTool::isPencilModeActive() {
 //------------------------------------------------------------------
 
 void ToonzRasterBrushTool::onColorStyleChanged() {
-  m_inputmanager.finishTracks();
+  m_gesture.manager().finishTracks();
   m_enabled = false;
 
   TTool::Application *app = getApplication();
