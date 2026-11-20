@@ -2037,5 +2037,69 @@
    }
   ],
   "native": true
+ },
+ {
+  "id": "live-settings-undo-restores-camera",
+  "file": "toonz/sources/toonz/automation_live_settings.cpp",
+  "find": "    if (m_fields & CameraField) *m_camera->getCamera() = image.camera;\n",
+  "replace": "",
+  "why": "Undo and redo of live.scene.settings restore the output camera exactly.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "oneEntryAndThreeWays"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "live-settings-undo-restores-background",
+  "file": "toonz/sources/toonz/automation_live_settings.cpp",
+  "find": "  if (change.backgroundChanged) fields |= BackgroundField;\n",
+  "replace": "",
+  "why": "The settings undo restores every field the edit wrote, the background included.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "oneEntryAndThreeWays"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "live-settings-windows-busy",
+  "file": "toonz/sources/toonz/automation_live_settings.cpp",
+  "find": "      QStringList{\"sub_xsheet_open\", \"scene_settings_open\",",
+  "replace": "      QStringList{\"sub_xsheet_open\",",
+  "why": "An open scene settings window, which writes every field from its widgets, refuses the live settings tools.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "busyWindows"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "live-settings-locked-camera",
+  "file": "toonz/sources/toonz/automation_live_settings.cpp",
+  "find": "  if (change.cameraChanged && change.camera->isLocked())",
+  "replace": "  if (change.cameraChanged && false)",
+  "why": "live.scene.settings refuses a locked output camera as the detached tool does.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "unchangedAndRefused"
+    ]
+   }
+  ]
  }
 ]

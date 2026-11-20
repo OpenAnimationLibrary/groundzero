@@ -17,7 +17,10 @@ export const LIVE_COLUMNS_TOOLS: readonly string[] = [
   "live.column.duplicate",
 ];
 
-export const LIVE_SETTINGS_TOOLS: readonly string[] = [];
+export const LIVE_SETTINGS_TOOLS: readonly string[] = [
+  "live.scene.settings",
+  "live.scene.output.set",
+];
 
 export const LIVE_OBJECTS_TOOLS: readonly string[] = [];
 

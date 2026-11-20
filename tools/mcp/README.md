@@ -1964,8 +1964,9 @@ the adapter and the live editor bridge add the rest.
   `live.cells.replace`, `live.cells.retime`, `live.cells.set`, `live.column.create`,
   `live.column.delete`, `live.column.duplicate`, `live.column.move`, `live.column.update`,
   `live.document.hash`, `live.document.open`, `live.document.save`, `live.fx.set_scalar_value`,
-  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`,
-  `live.session.set`, `live.stage.set_key_value`, `live.status`
+  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.receipt`,
+  `live.scene.output.set`, `live.scene.settings`, `live.session.get`, `live.session.set`,
+  `live.stage.set_key_value`, `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks

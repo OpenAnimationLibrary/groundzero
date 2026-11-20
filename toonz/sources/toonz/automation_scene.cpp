@@ -9,6 +9,7 @@
 #include "automation_projects.h"
 #include "automation_rig.h"
 #include "automation_scene_host.h"
+#include "automation_scene_settings.h"
 #include "automation_scene_shared.h"
 
 #include "tdoubleparam.h"
@@ -171,10 +172,7 @@ QJsonObject describeScene(Document& document, bool includeDrawings = true,
                                              : QJsonValue(document.project)}};
 }
 
-struct Settings {
-  int width, height;
-  double widthIn, heightIn, fps;
-};
+using Settings = SceneSettings;
 
 Settings readSettings(const QJsonObject& params, ToonzScene& scene) {
   TCamera* camera = scene.getCurrentCamera();
@@ -254,31 +252,48 @@ QJsonValue sceneSummary(Context& context, const QJsonObject& params) {
 
 }  // namespace
 
-QJsonValue SceneShared::updateSettings(Context& context,
-                                       const QJsonObject& params) {
-  Document& document      = getDocument(context, params);
-  const Settings settings = readSettings(params, *document.scene);
-  const Settings current  = readSettings({}, *document.scene);
-  const bool cameraChanged =
-      settings.width != current.width || settings.height != current.height ||
-      settings.widthIn != current.widthIn ||
-      settings.heightIn != current.heightIn || settings.fps != current.fps;
-  if (!cameraChanged && sameBackgroundColor(*document.scene, params))
-    return describeScene(document);
-  if (cameraChanged) {
-    TStageObject* camera = tree(document)->getStageObject(
-        tree(document)->getCurrentCameraId(), false);
-    requireEditable(document, camera);
-  }
+SettingsChange SceneShared::planSceneSettings(ToonzScene& scene,
+                                              const QJsonObject& params) {
+  SettingsChange change;
+  change.next               = readSettings(params, scene);
+  change.current            = readSettings({}, scene);
+  change.cameraChanged      = change.next.width != change.current.width ||
+                              change.next.height != change.current.height ||
+                              change.next.widthIn != change.current.widthIn ||
+                              change.next.heightIn != change.current.heightIn ||
+                              change.next.fps != change.current.fps;
+  change.backgroundChanged  = !sameBackgroundColor(scene, params);
+  TStageObjectTree* objects = scene.getXsheet()->getStageObjectTree();
+  change.camera = objects->getStageObject(objects->getCurrentCameraId(), false);
+  return change;
+}
+
+void SceneShared::requireSettingsTiming(ToonzScene& scene,
+                                        const SettingsChange& change) {
   // Native clip positions are rounded when the frame rate changes.
-  if (settings.fps != current.fps &&
-      automationSceneHasSoundClips(*document.scene))
+  if (change.next.fps != change.current.fps &&
+      automationSceneHasSoundClips(scene))
     throw Error("timing_conflict",
                 "Remove every sound clip before changing the frame rate.",
-                {{"frame_rate", current.fps}});
+                {{"frame_rate", change.current.fps}});
+}
+
+void SceneShared::applySceneSettings(ToonzScene& scene,
+                                     const SettingsChange& change,
+                                     const QJsonObject& params) {
+  if (change.cameraChanged) applySettings(scene, change.next);
+  applyBackgroundColor(scene, params);
+}
+
+QJsonValue SceneShared::updateSettings(Context& context,
+                                       const QJsonObject& params) {
+  Document& document          = getDocument(context, params);
+  const SettingsChange change = planSceneSettings(*document.scene, params);
+  if (!change.changed()) return describeScene(document);
+  if (change.cameraChanged) requireEditable(document, change.camera);
+  requireSettingsTiming(*document.scene, change);
   context.markMutationStarted();
-  if (cameraChanged) applySettings(*document.scene, settings);
-  applyBackgroundColor(*document.scene, params);
+  applySceneSettings(*document.scene, change, params);
   return describeScene(document);
 }
 
