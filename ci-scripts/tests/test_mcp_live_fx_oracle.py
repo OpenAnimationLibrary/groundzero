@@ -46,6 +46,21 @@ class SortedInternalTest(unittest.TestCase):
         changed = scene(first.replace("7", "8"), second, 4, 5, "")
         self.assertNotEqual(sorted_internal(written), sorted_internal(changed))
 
+    def test_an_effect_first_written_inside_a_port_is_the_same_effect(self) -> None:
+        blur = "<blur id='{n}'> <v> 20 </v> <fxId> Blur01 </fxId> </blur>"
+        glow = "<glow id='{n}'> <ports> <Source> {source} </Source> </ports> <fxId> Glow01 </fxId>"
+        inline = (
+            f"<internal><fxnode> {glow.format(n=3, source=blur.format(n=4))} </glow> </fxnode>"
+            " <fxnode> <blur id='4'/> </fxnode></internal>"
+        )
+        reference = "<blur id='3'/>"
+        apart = (
+            f"<internal><fxnode> {blur.format(n=3)} </fxnode>"
+            f" <fxnode> {glow.format(n=4, source=reference)} </glow> </fxnode></internal>"
+        )
+        self.assertEqual(sorted_internal(inline), sorted_internal(apart))
+        self.assertNotEqual(sorted_internal(inline), sorted_internal(apart.replace("20", "21")))
+
     def test_a_link_to_another_effect_still_differs(self) -> None:
         linked = scene(BLUR, TWIN, 4, 5, "")
         relinked = linked.replace("<paramsLinkedTo> <blur id='4'/>", "<paramsLinkedTo> <x id='9'/>")
