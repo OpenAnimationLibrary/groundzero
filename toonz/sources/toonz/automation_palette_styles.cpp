@@ -263,39 +263,28 @@ QJsonObject styleResult(TPalette* palette, int id, bool changed) {
           {"palette_digest", paletteDigest(palette)}};
 }
 
-// The value schemas stay loose on purpose: ranges, names and types are
-// checked by the handler against the style itself, and the whole listing of
-// tool schemas is held to a byte budget.
 QJsonObject paramEntrySchema() {
   const QJsonObject value{
-      {"oneOf", QJsonArray{QJsonObject{{"type", "boolean"}},
-                           QJsonObject{{"type", "number"}},
-                           QJsonObject{{"type", "string"}}}}};
+      {"oneOf",
+       QJsonArray{
+           QJsonObject{{"type", "boolean"}},
+           QJsonObject{{"type", "number"},
+                       {"minimum", -1.0e9},
+                       {"maximum", 1.0e9}},
+           QJsonObject{{"type", "string"}, {"minLength", 0}, {"maxLength", 128}}}}};
   return {{"type", "object"},
           {"additionalProperties", false},
           {"properties", QJsonObject{{"index", range(0, 63)},
-                                     {"native_name", typed("string")},
+                                     {"native_name", boundedNameSchema(128)},
                                      {"value", value}}},
           {"required", QJsonArray{"index", "native_name", "value"}}};
-}
-
-// Channel ranges are checked by the handler (color()), not repeated here.
-QJsonObject looseColorSchema() {
-  const QJsonObject channel = typed("integer");
-  return {{"type", "object"},
-          {"additionalProperties", false},
-          {"properties", QJsonObject{{"r", channel},
-                                     {"g", channel},
-                                     {"b", channel},
-                                     {"a", channel}}},
-          {"required", QJsonArray{"r", "g", "b", "a"}}};
 }
 
 QJsonObject colorEntrySchema() {
   return {{"type", "object"},
           {"additionalProperties", false},
           {"properties",
-           QJsonObject{{"index", range(0, 7)}, {"color", looseColorSchema()}}},
+           QJsonObject{{"index", range(0, 7)}, {"color", rgbaSchema()}}},
           {"required", QJsonArray{"index", "color"}}};
 }
 
@@ -494,7 +483,7 @@ QJsonObject createProcedural(Context& context, Document& document,
 }
 
 QJsonObject createInputProperties() {
-  return {{"kind", typed("string")},
+  return {{"kind", choice(creatableKindNames())},
           {"params", paramsSchema()},
           {"colors", colorsSchema()},
           {"page_index", range(0, kMaxPages - 1)}};
@@ -503,7 +492,7 @@ QJsonObject createInputProperties() {
 void editCatalog(QJsonArray& tools) {
   auto replace = target(false);
   replace.insert("style_id", range(1, kMaxStyles - 1));
-  replace.insert("kind", typed("string"));
+  replace.insert("kind", choice(creatableKindNames()));
   replace.insert("params", paramsSchema());
   replace.insert("colors", colorsSchema());
   const auto consequences = consequenceInputProperties(styleLossKinds());
@@ -537,7 +526,7 @@ void editCatalog(QJsonArray& tools) {
   texture.insert("path", QJsonObject{{"type", "string"},
                                      {"minLength", 1},
                                      {"maxLength", 4096}});
-  texture.insert("color", looseColorSchema());
+  texture.insert("color", rgbaSchema());
   texture.insert("params", boundedArray(paramEntrySchema(), 0, 10));
   tools.append(operation(
       "palette.texture_style.create",
@@ -553,11 +542,19 @@ void editCatalog(QJsonArray& tools) {
   properties.insert("style_id", range(1, kMaxStyles - 1));
   properties.insert(
       "target",
-      QJsonObject{{"type", "object"},
-                  {"additionalProperties", false},
-                  {"properties", QJsonObject{{"kind", choice({"static", "key"})},
-                                             {"frame", range(0, 999999)}}},
-                  {"required", QJsonArray{"kind"}}});
+      QJsonObject{
+          {"oneOf",
+           QJsonArray{QJsonObject{{"type", "object"},
+                                  {"additionalProperties", false},
+                                  {"properties",
+                                   QJsonObject{{"kind", choice({"static"})}}},
+                                  {"required", QJsonArray{"kind"}}},
+                      QJsonObject{{"type", "object"},
+                                  {"additionalProperties", false},
+                                  {"properties",
+                                   QJsonObject{{"kind", choice({"key"})},
+                                               {"frame", range(0, 999999)}}},
+                                  {"required", QJsonArray{"kind", "frame"}}}}}});
   properties.insert("params", paramsSchema());
   properties.insert("colors", colorsSchema());
   tools.append(operation(

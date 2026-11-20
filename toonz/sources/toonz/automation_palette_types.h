@@ -60,6 +60,8 @@ struct Kind final {
 const Kind* kindOfTag(int tag);
 /// The kind with this name, or null.
 const Kind* kindOfName(const QString& name);
+/// The names of the kinds palette.create_style takes.
+QStringList creatableKindNames();
 /// Whether a tool can create or change styles of this kind: admitted, and
 /// procedural (not solid, texture or gradient).
 bool isProcedural(const Kind& kind);

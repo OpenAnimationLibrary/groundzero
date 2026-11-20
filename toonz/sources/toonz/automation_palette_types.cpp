@@ -495,6 +495,17 @@ bool isProcedural(const Kind& kind) {
                            category == "stroke_procedural");
 }
 
+QStringList creatableKindNames() {
+  QStringList names;
+  for (const auto& row : kinds()) {
+    const QString category = row.category;
+    if (category == "solid" || category == "region_procedural" ||
+        category == "stroke_procedural" || category == "gradient")
+      names.append(row.name);
+  }
+  return names;
+}
+
 QJsonArray styleParams(const TColorStyle& style) { return paramsOf(style); }
 
 QJsonArray styleColors(const TColorStyle& style) { return colorsOf(style); }

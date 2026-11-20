@@ -260,8 +260,14 @@ def wrong_param_type_whole_batch(test: NativeAcceptance) -> None:
         "palette.style.set_params",
         test.write_params(document, request | {"style_id": 4096, "params": [good]}),
     )
-    huge = test.write_params(document, request | {"params": [{**good, "value": 1e12}]})
-    test.handler_failure("palette.style.set_params", huge, "invalid_params")
+    test.schema_failure(
+        "palette.style.set_params",
+        test.write_params(document, request | {"params": [{**good, "value": 1e12}]}),
+    )
+    test.schema_failure(
+        "palette.style.set_params",
+        test.write_params(document, request | {"params": [{**good, "native_name": ""}]}),
+    )
     changed = test.mutate("palette.style.set_params", document, **request, params=[good])
     test.assertTrue(changed["changed"])
     test.assertEqual(changed["params"][1]["value"], 0.25)
