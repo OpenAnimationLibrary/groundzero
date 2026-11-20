@@ -562,15 +562,17 @@ void restoreObject(TXsheet* sheet, const SavedContext& saved) {
 // where it is now; a target the route removed keeps the editor's fallback.
 void restoreContext(SceneState& state, const SavedContext& saved,
                     const ContextRemap& remap) {
-  TXsheet* sheet = rootSheet(state);
-  restoreFrame(saved, remap);
+  // In the editor's own coupling order: switching the column switches the
+  // current object, switching the frame resets the current level to the
+  // cell's; so column, frame, level, FX, and the object last.
+  TXsheet* sheet        = rootSheet(state);
   TColumnHandle* column = app()->getCurrentColumn();
   const int index       = saved.column
                               ? columnIndexOf(sheet, saved.column.getPointer())
                               : saved.columnIndex;
   if (index >= 0 && column->getColumnIndex() != index)
     column->setColumnIndex(index);
-  restoreObject(sheet, saved);
+  restoreFrame(saved, remap);
   TXshLevelHandle* level = app()->getCurrentLevel();
   if (!saved.level || levelPresent(sceneOf(state), saved.level.getPointer())) {
     if (level->getLevel() != saved.level.getPointer())
@@ -584,6 +586,7 @@ void restoreContext(SceneState& state, const SavedContext& saved,
       fx->setFx(saved.fx.getPointer(), false);
   } else if (fx->getFx() && !fxPresent(sheet, fx->getFx()))
     fx->setFx(nullptr, false);
+  restoreObject(sheet, saved);
 }
 
 }  // namespace

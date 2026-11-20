@@ -6,6 +6,7 @@
 #include <QStringList>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include "automation_live.h"
 #include "automation_live_core.h"
@@ -278,21 +279,26 @@ void editorContextHelpers() {
   TStageObject* peg  = tree->getStageObject(pegId, true);
   TXshColumn* column = sheet()->getColumn(0);
   TFx* fx            = column->getFx();
-  app->getCurrentObject()->setObjectId(pegId);
+  // In the order the core restores them: switching the column switches the
+  // current object, switching the frame resets the current level.
   app->getCurrentColumn()->setColumnIndex(0);
+  app->getCurrentFrame()->setFrame(4);
   app->getCurrentLevel()->setLevel(fixtureLevel());
   app->getCurrentFx()->setFx(fx, false);
-  app->getCurrentFrame()->setFrame(4);
+  app->getCurrentObject()->setObjectId(pegId);
   auto& state = session.state();
-  require(
-      Live::isCurrentObject(state, peg) &&
-          !Live::isCurrentObject(
-              state, tree->getStageObject(TStageObjectId::TableId, false)) &&
-          Live::isCurrentColumn(state, column) &&
-          Live::isCurrentLevel(state, fixtureLevel()) &&
-          Live::isCurrentFx(state, fx) && Live::isCurrentFrame(state, 4) &&
-          !Live::isCurrentFrame(state, 5),
-      "The isCurrent helpers do not name the person's context");
+  require(Live::isCurrentObject(state, peg) &&
+              !Live::isCurrentObject(
+                  state, tree->getStageObject(TStageObjectId::TableId, false)),
+          "isCurrentObject does not name the person's object");
+  require(Live::isCurrentColumn(state, column),
+          "isCurrentColumn does not name the person's column");
+  require(Live::isCurrentLevel(state, fixtureLevel()),
+          "isCurrentLevel does not name the person's level");
+  require(Live::isCurrentFx(state, fx),
+          "isCurrentFx does not name the person's FX");
+  require(Live::isCurrentFrame(state, 4) && !Live::isCurrentFrame(state, 5),
+          "isCurrentFrame does not name the person's frame");
   const QJsonObject kept =
       Live::withEditorContext(state, [](const Live::EditorContext& editor) {
         editor.object->setObjectId(TStageObjectId::TableId);
@@ -352,19 +358,25 @@ void editorContextHelpers() {
                        [&]() { levelChanged(); }),
       QObject::connect(app->getCurrentFx(), &TFxHandle::fxChanged,
                        [&]() { fxChanged(); })};
-  for (const ToonzScene* target :
-       {sceneOf(), static_cast<ToonzScene*>(nullptr)}) {
-    Live::notifyObjectChanged(target);
-    Live::notifyObjectSwitched(target);
-    Live::notifyColumnSwitched(target);
-    Live::notifyLevelChanged(target);
-    Live::notifyFxChanged(target);
+  // Each notifier fires its own signal once (the editor's own slots may
+  // switch other parts of the context in turn), and none for another scene.
+  const std::pair<void (*)(const ToonzScene*), Counter*> notifiers[] = {
+      {Live::notifyObjectChanged, &objectChanged},
+      {Live::notifyObjectSwitched, &objectSwitched},
+      {Live::notifyColumnSwitched, &columnSwitched},
+      {Live::notifyLevelChanged, &levelChanged},
+      {Live::notifyFxChanged, &fxChanged}};
+  bool once = true, silent = true;
+  for (const auto& notifier : notifiers) {
+    const int before = notifier.second->count;
+    notifier.first(nullptr);
+    silent &= notifier.second->count == before;
+    notifier.first(sceneOf());
+    once &= notifier.second->count == before + 1;
   }
   for (const auto& connection : connections) QObject::disconnect(connection);
-  require(objectChanged.count == 1 && objectSwitched.count == 1 &&
-              columnSwitched.count == 1 && levelChanged.count == 1 &&
-              fxChanged.count == 1,
-          "A context notifier did not fire exactly once for the current scene");
+  require(once && silent,
+          "A context notifier did not fire once for the current scene only");
 }
 
 bool panelVisible(const QString& type) {
