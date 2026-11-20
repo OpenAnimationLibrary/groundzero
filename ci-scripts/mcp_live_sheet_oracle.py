@@ -44,7 +44,18 @@ OBJECTS_TOOLS: tuple[str, ...] = ()
 
 CAMERA_TOOLS: tuple[str, ...] = ()
 
-SHEET_TOOLS = CELLS_TOOLS + COLUMNS_TOOLS + SETTINGS_TOOLS + OBJECTS_TOOLS + CAMERA_TOOLS
+CURVES_TOOLS: tuple[str, ...] = (
+    "live.animation.set_keys",
+    "live.animation.delete_keys",
+    "live.animation.move_keys",
+    "live.animation.duplicate_keys",
+    "live.animation.insert_breakdown",
+    "live.animation.set_cycle",
+)
+
+SHEET_TOOLS = (
+    CELLS_TOOLS + COLUMNS_TOOLS + SETTINGS_TOOLS + OBJECTS_TOOLS + CAMERA_TOOLS + CURVES_TOOLS
+)
 ORACLE_FOLDER = "sheet-oracle"
 PROJECT = "SheetOracle"
 TERMINAL = {"completed", "failed", "cancelled"}
