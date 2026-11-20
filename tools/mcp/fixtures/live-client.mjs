@@ -615,6 +615,22 @@ async function stopDuringCommit(context, report, slots) {
 
 // The last editor session is found through the per-user discovery directory, as the
 // panel's setup lines connect: --live-discover, then live.attach if several editors listen.
+// A quitting editor still answers status from its cached observations until its quit closes
+// the connection: the connector must report it gone within two seconds.
+async function unavailableSoon(slot, report) {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const response = await call(slot, "live.status", {}, report);
+    if (response.isError === true) {
+      assert.equal(response.structuredContent.error.code, "LIVE_UNAVAILABLE");
+      return;
+    }
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+  }
+  assert.fail("The live connector still answered two seconds after the editor shut down");
+}
+
 async function activeShutdown(context, report, slots, stoppedEdit) {
   const restarted = await phase("restart-discover");
   const client = await connect(context, "shutdown", { discover: true });
@@ -631,7 +647,7 @@ async function activeShutdown(context, report, slots, stoppedEdit) {
   report.handoff = await handoffJourney(journeyHelpers(report), context, client);
   const before = (await phase("snapshot")).native;
   assert.deepEqual((await phase("shutdown")).native, before);
-  await failure(client, "live.status", {}, "LIVE_UNAVAILABLE", report);
+  await unavailableSoon(client, report);
   await assert.rejects(readFile(context.session), { code: "ENOENT" });
   report.active_shutdown_observed = true;
 }
