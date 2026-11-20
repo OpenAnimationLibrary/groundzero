@@ -111,7 +111,7 @@ def _shot_rig(case: NativeAcceptance) -> tuple[str, dict[str, str]]:
     return document, rig
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def object_hierarchy_rename_group_round_trip(case: NativeAcceptance) -> None:
     """Rename and group a background, character and camera peg hierarchy, then reopen it."""
     document, rig = _shot_rig(case)
@@ -165,7 +165,7 @@ def _moving_art(case: NativeAcceptance) -> tuple[str, str, str]:
     return document, start, art
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def object_reparent_preserve_local_and_world(case: NativeAcceptance) -> None:
     """Reparent a moving column under preserve_local and preserve_world, exactly or by a bake."""
     document, start, art = _moving_art(case)
@@ -218,7 +218,7 @@ def object_reparent_preserve_local_and_world(case: NativeAcceptance) -> None:
     _same_renders(case, _reopen(case, document, "reparent"), renders)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def object_subtree_duplicate_and_independent_removal(case: NativeAcceptance) -> None:
     """Duplicate a peg hierarchy that shares its level, animate the copy, then remove it."""
     document = _scene(case, "Duplicate")
@@ -270,7 +270,7 @@ def object_subtree_duplicate_and_independent_removal(case: NativeAcceptance) -> 
     _same_renders(case, _reopen(case, document, "duplicate"), renders)
 
 
-@acceptance_case
+@acceptance_case(shared_worker=True)
 def object_delete_preflight_and_refusals(case: NativeAcceptance) -> None:
     """List a peg's dependents, refuse its deletion, then re-attach its children."""
     document = _scene(case, "Delete")

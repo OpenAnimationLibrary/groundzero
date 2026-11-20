@@ -195,9 +195,10 @@ void drawingCatalog(QJsonArray& tools) {
       properties, {"document_id", "level_id", "drawing_id", "format"}, true));
   tools.append(operation(
       "drawing.inspect",
-      "Load and describe one native drawing, with its content_digest (the "
+      "Load and describe one native drawing. It returns content_digest, the "
       "canonical drawing digest v1 a saved package records and its reopen "
-      "compares) and, for vector drawings, the gap tolerance in hundredths",
+      "compares, and for vector drawings gap_tolerance_centi, the gap "
+      "tolerance in hundredths.",
       target(), {"document_id", "level_id", "drawing_id"}));
   properties = target();
   properties.insert("destination_drawing_id", drawingIdentity());
