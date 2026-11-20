@@ -419,6 +419,16 @@
    "toolset": "brush-presets",
    "writes": false
   },
+  "brush.resource.inspect": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": false
+  },
+  "brush.resource.list": {
+   "origin": "worker",
+   "toolset": "brush-presets",
+   "writes": false
+  },
   "brush.stroke": {
    "origin": "worker",
    "toolset": "brushes",
@@ -2978,11 +2988,13 @@
   {
    "id": "brush.presets_inspection",
    "domain": "Vector drawing",
-   "outcome": "List and inspect the brush presets of a granted brush_presets root, read through the editor's own serializer, without changing it.",
+   "outcome": "List and inspect the brush presets of a granted brush_presets root and the brush resources of the library root, read through the editor's own serializer, without changing them.",
    "classification": "optional",
    "tools": [
     "brush.preset.inspect",
-    "brush.preset.list"
+    "brush.preset.list",
+    "brush.resource.inspect",
+    "brush.resource.list"
    ],
    "disposition": {
     "kind": "implemented"

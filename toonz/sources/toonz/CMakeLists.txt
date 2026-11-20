@@ -368,6 +368,7 @@ set(SOURCES
     automation_brush_assistance.cpp
     automation_brush_range.cpp
     automation_brush_preset.cpp
+    automation_brush_resource.cpp
     automation_vector_edit.cpp
     automation_vector_fill.cpp
     automation_vector_groups.cpp

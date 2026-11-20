@@ -74,6 +74,14 @@ FILES = {
 }
 
 
+# A small MyPaint brush in the file format the editor reads.
+MYPAINT_BRUSH = (
+    '{"comment": "a test pen", "group": "basic", "version": 3, "settings": '
+    '{"radius_logarithmic": {"base_value": 0.4, "inputs": {}}, '
+    '"opaque": {"base_value": 1.0, "inputs": {}}}}\n'
+)
+
+
 def stored(name: str) -> bytes:
     return FILES[name].encode()
 
@@ -155,3 +163,46 @@ def brush_preset_names_held_twice_need_an_occurrence(case: NativeAcceptance) -> 
     second = call(case, worker, "brush.preset.inspect", {**params, "occurrence": 2})
     case.assertEqual(second["occurrence"], 2)
     refuse(case, case.worker, "brush.preset.list", {"root": "brush_presets"}, "root_unavailable")
+
+
+@acceptance_case
+def brush_resources_list_and_inspect_with_their_presets(case: NativeAcceptance) -> None:
+    """List the library's brush resources and inspect one with the presets that name it.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    library = case.directory / "brush-library"
+    (library / "mypaint brushes" / "basic").mkdir(parents=True)
+    (library / "mypaint brushes" / "basic" / "pen.myb").write_text(MYPAINT_BRUSH)
+    (library / "textures").mkdir()
+    (library / "textures" / "paper.png").write_bytes(b"not decoded here")
+    (library / "textures" / "notes.txt").write_text("not a texture")
+    presets = preset_root(case, ("brush_vector.txt",))
+    before = tree_digest(library)
+    worker = shared_worker(case, {"library": library, "brush_presets": presets})
+    listed = call(case, worker, "brush.resource.list", {"root": "library"})
+    case.assertEqual(
+        [(row["kind"], row["path"]) for row in listed["resources"]],
+        [("mypaint_brush", "mypaint brushes/basic/pen.myb"), ("texture", "textures/paper.png")],
+    )
+    case.assertIsNone(listed["next_offset"])
+    pen = call(
+        case,
+        worker,
+        "brush.resource.inspect",
+        {"root": "library", "path": "mypaint brushes/basic/pen.myb"},
+    )
+    case.assertEqual(pen["summary"]["version"], 3)
+    case.assertEqual(pen["summary"]["settings"], 2)
+    case.assertRegex(pen["file_revision"], r"^sha256:[0-9a-f]{64}$")
+    case.assertEqual(pen["used_by"], [])
+    case.assertTrue(pen["used_by_complete"])
+    refuse(
+        case,
+        worker,
+        "brush.resource.inspect",
+        {"root": "library", "path": "textures/notes.txt"},
+        "invalid_path",
+    )
+    case.assertEqual(tree_digest(library), before)

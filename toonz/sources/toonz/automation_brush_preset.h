@@ -21,4 +21,12 @@ QJsonValue executeBrushPreset(Context& context, const QString& method,
 /// damaged record and whether the editor writes the file back byte for byte.
 QJsonObject brushPresetSummary(Context& context, const QString& engine);
 
+/// brush.resource.list and brush.resource.inspect, in the same toolset.
+QJsonArray brushResourceOperations();
+QJsonValue executeBrushResource(Context& context, const QString& method,
+                                const QJsonObject& params);
+/// The parse helper's side: version and setting count of the MyPaint brush
+/// <workspace>/input.myb.
+QJsonObject brushResourceSummary(Context& context);
+
 }  // namespace GroundzeroAutomation

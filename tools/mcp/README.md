@@ -959,7 +959,12 @@ name are all kept, in file order) and `record_digest`, paged with `offset` and `
 `brush.preset.inspect` returns one preset's typed `parameters`, its style snapshot and
 each resource it names, resolved inside the `library` root (`found`, `missing`,
 `outside_root`, `non_ascii_lossy`, `unreadable`); a name held by several presets needs
-`occurrence` (`name_conflict` otherwise). Nothing in the root is written.
+`occurrence` (`name_conflict` otherwise). `brush.resource.list` lists the brush
+resources of the `library` root where the editor looks for them (`mypaint brushes`,
+`textures`, `vector brushes`, `brushtips`), and `brush.resource.inspect` returns one
+resource's `file_revision`, a summary of a MyPaint brush parsed in the helper, and the
+presets that name it (`used_by`, with `used_by_complete` false when the presets root is
+missing or a preset file could not be read). Nothing in either root is written.
 
 `text.fonts` lists installed font families and styles on the worker host.
 `vector.text.create` creates one new drawing of editable native vector outlines,
@@ -2287,8 +2292,8 @@ the adapter and the live editor bridge add the rest.
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
-- `brush-presets` toolset (2):
-  `brush.preset.inspect`, `brush.preset.list`
+- `brush-presets` toolset (4):
+  `brush.preset.inspect`, `brush.preset.list`, `brush.resource.inspect`, `brush.resource.list`
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`

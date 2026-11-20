@@ -9605,6 +9605,157 @@
     ],
     "type": "object"
   },
+  "brush.resource.inspect": {
+    "additionalProperties": false,
+    "properties": {
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "kind": {
+        "enum": [
+          "mypaint_brush",
+          "texture",
+          "vector_brush",
+          "tip"
+        ],
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 4096,
+        "minLength": 1,
+        "type": "string"
+      },
+      "root": {
+        "enum": [
+          "library"
+        ],
+        "type": "string"
+      },
+      "summary": {
+        "type": "object"
+      },
+      "used_by": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "engine": {
+              "enum": [
+                "vector",
+                "toonz_raster",
+                "fullcolor"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 1024,
+              "minLength": 0,
+              "type": "string"
+            },
+            "occurrence": {
+              "maximum": 4096,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "engine",
+            "name",
+            "occurrence"
+          ],
+          "type": "object"
+        },
+        "maxItems": 12288,
+        "minItems": 0,
+        "type": "array"
+      },
+      "used_by_complete": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "file_revision",
+      "kind",
+      "path",
+      "root",
+      "summary",
+      "used_by",
+      "used_by_complete"
+    ],
+    "type": "object"
+  },
+  "brush.resource.list": {
+    "additionalProperties": false,
+    "properties": {
+      "next_offset": {
+        "oneOf": [
+          {
+            "maximum": 4096,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "resources": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "mypaint_brush",
+                "texture",
+                "vector_brush",
+                "tip"
+              ],
+              "type": "string"
+            },
+            "path": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "size": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "size"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "root": {
+        "enum": [
+          "library"
+        ],
+        "type": "string"
+      },
+      "total": {
+        "maximum": 4096,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "next_offset",
+      "resources",
+      "root",
+      "total"
+    ],
+    "type": "object"
+  },
   "brush.stroke": {
     "additionalProperties": false,
     "properties": {

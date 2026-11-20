@@ -181,8 +181,8 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "Sampled brush strokes, their preview, erasing and range strokes run "
        "through the editor's own brush engines with explicit settings."},
       {"brush-presets",
-       "Brush presets of a granted brush_presets root: the editor's preset "
-       "files and records read through the native serializer."},
+       "Brush presets of a granted brush_presets root and brush resources of "
+       "the library root, read through the editor's own serializer."},
       {"delivery",
        "Publication of completed render jobs into a granted output root: a "
        "preflight of every file and check, and a verified no-replace "
@@ -326,6 +326,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(vectorToolsetOperations(), executeDrawing, "vector");
   add(brushOperations(), executeBrush, "brushes");
   add(brushPresetOperations(), executeBrushPreset, "brush-presets");
+  add(brushResourceOperations(), executeBrushResource, "brush-presets");
   add(svgExportOperations(), executeSvgExport, "core");
   add(intakeOperations(), executeIntake, "intake");
   add(renderOperations(), executeRender, "core");

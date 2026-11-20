@@ -14,6 +14,7 @@ from unittest import mock
 
 from mcp_audio_model import constant, wav_file
 from mcp_brush_preset_cases import FILES as PRESET_FILES
+from mcp_brush_preset_cases import MYPAINT_BRUSH
 from mcp_library_cases import _build_library, _package_scene
 from mcp_lipsync_cases import DAT_CUES, dat_file
 from mcp_readonly_tree import Tree, snapshot, snapshot_named
@@ -67,6 +68,9 @@ def _shared_roots(case: NativeAcceptance) -> dict[str, Path]:
     library = case.directory / "library"
     package = _package_scene(case)
     _build_library(case, package, library)
+    brush = library / "mypaint brushes" / "basic"
+    brush.mkdir(parents=True)
+    (brush / "pen.myb").write_text(MYPAINT_BRUSH)
     presets = case.directory / "brush-presets"
     presets.mkdir()
     for name, text in PRESET_FILES.items():

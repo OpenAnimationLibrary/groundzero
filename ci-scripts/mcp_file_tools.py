@@ -459,6 +459,10 @@ SHARED_TOOLS = {
     "library.list": (),
     "library.inspect": (),
     "library.thumbnail": (),
+    "brush.preset.list": (),
+    "brush.preset.inspect": (),
+    "brush.resource.list": (),
+    "brush.resource.inspect": ("root", "path"),
 }
 HANDLE_TOOLS = {"artifact.read": ("artifact_id",)}
 PROJECT_TOOLS = {

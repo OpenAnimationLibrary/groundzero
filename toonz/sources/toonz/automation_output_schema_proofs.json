@@ -466,6 +466,33 @@
       "root"
     ]
   },
+  "brush.resource.inspect": {
+    "handler": "inspectResource",
+    "read": [
+      "engine",
+      "file_revision",
+      "kind",
+      "name",
+      "occurrence",
+      "path",
+      "root",
+      "summary",
+      "used_by",
+      "used_by_complete"
+    ]
+  },
+  "brush.resource.list": {
+    "handler": "listResources",
+    "read": [
+      "kind",
+      "next_offset",
+      "path",
+      "resources",
+      "root",
+      "size",
+      "total"
+    ]
+  },
   "brush.stroke": {
     "handler": "brushStroke",
     "read": [
