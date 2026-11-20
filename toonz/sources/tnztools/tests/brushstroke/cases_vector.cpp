@@ -267,6 +267,15 @@ void addOrderCases(std::vector<Case>& cases) {
                        paint(f, r, "zigzag");
                      }});
   }
+  cases.push_back({"vector_order_under_break", [](Fixture& f, Record& r) {
+                     vectorBrush(f);
+                     addLines(f);
+                     f.setStyle(4);
+                     f.setEnum("Draw Order", 1);
+                     f.setBool("Break", true);
+                     f.setNumber("Accuracy:", 100);
+                     paint(f, r, "zigzag");
+                   }});
   cases.push_back({"vector_two_strokes", [](Fixture& f, Record& r) {
                      vectorBrush(f);
                      paint(f, r, "curve");
