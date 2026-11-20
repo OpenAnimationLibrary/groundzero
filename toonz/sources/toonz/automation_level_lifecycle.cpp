@@ -47,9 +47,9 @@ public:
   UsageScan(TXshLevel* level, const std::set<TFrameId>* frames)
       : m_level(level), m_frames(frames) {}
 
-  LevelUsage run(Document& document) {
-    enqueue(document.scene->getXsheet(), nullptr);
-    TLevelSet* cast = document.scene->getLevelSet();
+  LevelUsage run(ToonzScene& scene) {
+    enqueue(scene.getXsheet(), nullptr);
+    TLevelSet* cast = scene.getLevelSet();
     for (int index = 0; index < cast->getLevelCount(); ++index)
       if (TXshChildLevel* child = cast->getLevel(index)->getChildLevel())
         enqueue(child->getXsheet(), child);
@@ -181,7 +181,7 @@ QJsonValue settingValue(const TXshSimpleLevel& level, const QString& name) {
 }
 
 // The reason a setting cannot be written now, or an empty string.
-QString settingRefusal(Document& document, const TXshSimpleLevel& level,
+QString settingRefusal(bool readOnlyDocument, const TXshSimpleLevel& level,
                        const QString& name, bool locked) {
   for (const SettingRule& rule : settingRules()) {
     if (name != rule.name) continue;
@@ -189,7 +189,7 @@ QString settingRefusal(Document& document, const TXshSimpleLevel& level,
       return rule.formats == 0 && level.getType() != PLI_XSHLEVEL
                  ? "linear_raster_only"
                  : "not_applicable_to_format";
-    if (document.readOnly) return "read_only_document";
+    if (readOnlyDocument) return "read_only_document";
     if (level.isReadOnly()) return "read_only_level";
     if (rule.needsClean && level.getProperties()->getDirtyFlag())
       return "unsaved_level";
@@ -209,7 +209,12 @@ bool LevelUsage::locked() const {
 
 LevelUsage scanLevelUsage(Document& document, TXshLevel* level,
                           const std::set<TFrameId>* frames) {
-  return UsageScan(level, frames).run(document);
+  return scanLevelUsage(*document.scene, level, frames);
+}
+
+LevelUsage scanLevelUsage(ToonzScene& scene, TXshLevel* level,
+                          const std::set<TFrameId>* frames) {
+  return UsageScan(level, frames).run(scene);
 }
 
 QJsonObject levelUsageJson(Document& document, const LevelUsage& usage) {
@@ -303,6 +308,11 @@ void requireEditableUsage(Document& document, const LevelUsage& usage) {
 
 QJsonObject levelSettingsReport(Document& document, TXshSimpleLevel* level,
                                 const LevelUsage& usage) {
+  return levelSettingsReport(level, usage, bool(document.readOnly));
+}
+
+QJsonObject levelSettingsReport(TXshSimpleLevel* level, const LevelUsage& usage,
+                                bool readOnlyDocument) {
   const LevelProperties& properties = *level->getProperties();
   const bool raster                 = level->getType() != PLI_XSHLEVEL;
   QJsonObject result{
@@ -317,7 +327,7 @@ QJsonObject levelSettingsReport(Document& document, TXshSimpleLevel* level,
   for (const SettingRule& rule : settingRules()) {
     const QString name = rule.name;
     const QString reason =
-        settingRefusal(document, *level, name, usage.locked());
+        settingRefusal(readOnlyDocument, *level, name, usage.locked());
     const bool applicable =
         reason != "not_applicable_to_format" && reason != "linear_raster_only";
     result.insert(
@@ -367,22 +377,6 @@ QJsonObject levelRecord(Document& document, TXshSimpleLevel* level) {
           {"format", formatName(*level)}};
 }
 
-int hookCount(const TXshSimpleLevel& level) {
-  int count = 0;
-  for (int index = 0; index < level.getHookSet()->getHookCount(); ++index)
-    if (level.getHookSet()->getHook(index)) ++count;
-  return count;
-}
-
-QJsonValue stageSize(const TXshSimpleLevel& level) {
-  if (level.getType() == PLI_XSHLEVEL) return QJsonValue();
-  const QJsonValue dpi = settingValue(level, "dpi");
-  const TDimension res = level.getProperties()->getImageRes();
-  if (dpi.toDouble() <= 0) return QJsonValue();
-  return QJsonObject{{"width", res.lx / dpi.toDouble()},
-                     {"height", res.ly / dpi.toDouble()}};
-}
-
 QString requestedName(Document& document, TXshSimpleLevel* level,
                       const QJsonObject& params) {
   if (!params.contains("name")) return QString();
@@ -395,10 +389,10 @@ QString requestedName(Document& document, TXshSimpleLevel* level,
   return name;
 }
 
-void requireSettingsAdmitted(Document& document, TXshSimpleLevel* level,
+void requireSettingsAdmitted(const TXshSimpleLevel* level,
                              const QJsonObject& settings) {
   for (auto entry = settings.begin(); entry != settings.end(); ++entry) {
-    const QString reason = settingRefusal(document, *level, entry.key(), false);
+    const QString reason = settingRefusal(false, *level, entry.key(), false);
     if (reason == "read_only_level")
       throw Error("locked", "The level is read-only.",
                   {{"setting", entry.key()}});
@@ -453,8 +447,10 @@ QStringList changedSettings(const TXshSimpleLevel& level,
   return changed;
 }
 
-void applySetting(TXshSimpleLevel& level, const QString& name,
-                  const QJsonValue& value) {
+}  // namespace
+
+void applyLevelSetting(TXshSimpleLevel& level, const QString& name,
+                       const QJsonValue& value) {
   LevelProperties& properties = *level.getProperties();
   if (name == "dpi") {
     properties.setDpiPolicy(LevelProperties::DP_CustomDpi);
@@ -473,6 +469,8 @@ void applySetting(TXshSimpleLevel& level, const QString& name,
   }
 }
 
+namespace {
+
 QJsonObject requestedSettings(const QJsonObject& params) {
   const QJsonObject settings = params.value("settings").toObject();
   if (settings.isEmpty())
@@ -488,34 +486,62 @@ QJsonArray topColumnIds(Document& document, const LevelUsage& usage) {
   return ids;
 }
 
-QJsonValue setLevelSettings(Context& context, const QJsonObject& params) {
-  Document& document         = getDocument(context, params);
-  const QJsonValue handle    = params.value("level_id");
-  TXshSimpleLevel* level     = lifecycleLevel(document, handle.toString());
+}  // namespace
+
+LevelSettingsPlan planLevelSettings(const TXshSimpleLevel& level,
+                                    const QJsonObject& params) {
   const QJsonObject settings = requestedSettings(params);
-  requireSettingsAdmitted(document, level, settings);
-  const QStringList cleared =
-      coupledClears(*level, settings, params.value("coupling").toString());
-  const QJsonObject target  = targetSettings(settings, cleared);
-  const QStringList changed = changedSettings(*level, target);
-  const LevelUsage usage    = scanLevelUsage(document, level);
-  if (!changed.isEmpty()) requireEditableUsage(document, usage);
+  requireSettingsAdmitted(&level, settings);
+  LevelSettingsPlan plan;
+  plan.cleared =
+      coupledClears(level, settings, params.value("coupling").toString());
+  plan.target  = targetSettings(settings, plan.cleared);
+  plan.changed = changedSettings(level, plan.target);
+  return plan;
+}
+
+int levelHookCount(const TXshSimpleLevel& level) {
+  int count = 0;
+  for (int index = 0; index < level.getHookSet()->getHookCount(); ++index)
+    if (level.getHookSet()->getHook(index)) ++count;
+  return count;
+}
+
+QJsonValue levelStageSize(const TXshSimpleLevel& level) {
+  if (level.getType() == PLI_XSHLEVEL) return QJsonValue();
+  const QJsonValue dpi = settingValue(level, "dpi");
+  const TDimension res = level.getProperties()->getImageRes();
+  if (dpi.toDouble() <= 0) return QJsonValue();
+  return QJsonObject{{"width", res.lx / dpi.toDouble()},
+                     {"height", res.ly / dpi.toDouble()}};
+}
+
+namespace {
+
+QJsonValue setLevelSettings(Context& context, const QJsonObject& params) {
+  Document& document           = getDocument(context, params);
+  const QJsonValue handle      = params.value("level_id");
+  TXshSimpleLevel* level       = lifecycleLevel(document, handle.toString());
+  const LevelSettingsPlan plan = planLevelSettings(*level, params);
+  const LevelUsage usage       = scanLevelUsage(document, level);
+  if (!plan.changed.isEmpty()) requireEditableUsage(document, usage);
   QJsonObject result{
       {"level_id", handle},
       {"settings_before", levelSettingsReport(document, level, usage)},
-      {"stage_size_in_before", stageSize(*level)},
-      {"changed", QJsonArray::fromStringList(changed)},
-      {"coupled_cleared",
-       cleared.isEmpty() ? QJsonValue() : QJsonValue(cleared.front())},
+      {"stage_size_in_before", levelStageSize(*level)},
+      {"changed", QJsonArray::fromStringList(plan.changed)},
+      {"coupled_cleared", plan.cleared.isEmpty()
+                              ? QJsonValue()
+                              : QJsonValue(plan.cleared.front())},
       {"exposures", usage.cells},
       {"columns", topColumnIds(document, usage)},
       {"hooks_moved_in_inches",
-       changed.contains("dpi") ? hookCount(*level) : 0}};
-  if (!changed.isEmpty()) context.markMutationStarted();
-  for (const QString& setting : changed)
-    applySetting(*level, setting, target.value(setting));
+       plan.changed.contains("dpi") ? levelHookCount(*level) : 0}};
+  if (!plan.changed.isEmpty()) context.markMutationStarted();
+  for (const QString& setting : plan.changed)
+    applyLevelSetting(*level, setting, plan.target.value(setting));
   result.insert("settings", levelSettingsReport(document, level, usage));
-  result.insert("stage_size_in_after", stageSize(*level));
+  result.insert("stage_size_in_after", levelStageSize(*level));
   result.insert("pixels_resampled", false);
   result.insert("camera_changed", false);
   return result;
@@ -628,7 +654,7 @@ QJsonValue duplicateLevel(Context& context, const QJsonObject& params) {
       {"source_level_id", params["level_id"]},
       {"settings_copied",
        QJsonArray::fromStringList(applicableSettings(*source))},
-      {"hooks_copied", hookCount(*result)},
+      {"hooks_copied", levelHookCount(*result)},
       {"palette", result->getPalette() ? "cloned" : "none"},
       {"cast_metadata",
        QJsonObject{{"cast_id", "new"},
