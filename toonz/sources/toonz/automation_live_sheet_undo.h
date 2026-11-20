@@ -88,6 +88,8 @@ private:
     std::vector<TDoubleKeyframe> keys;
     double defaultValue = 0;
     bool cycle          = false;
+    // The curve as it was, written back by the native whole-curve copy.
+    TDoubleParamP exact;
     bool operator==(const Image& other) const;
   };
   struct Entry final {

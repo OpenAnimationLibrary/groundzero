@@ -123,14 +123,15 @@ LiveCurveUndo::Image LiveCurveUndo::read(const TDoubleParam& curve) {
     image.keys.push_back(curve.getKeyframe(index));
   image.defaultValue = curve.getDefaultValue();
   image.cycle        = curve.isCycleEnabled();
+  image.exact        = new TDoubleParam(curve);
   return image;
 }
 
 void LiveCurveUndo::write(TDoubleParam& curve, const Image& image) {
-  curve.clearKeyframes();
-  for (const TDoubleKeyframe& key : image.keys) curve.setKeyframe(key);
-  curve.setDefaultValue(image.defaultValue);
-  if (curve.isCycleEnabled() != image.cycle) curve.enableCycle(image.cycle);
+  // The native whole-curve copy: every key setter gives a key the measure's
+  // current unit name, so keys written one by one would not be the image's
+  // (a key the person made by dragging has none).
+  curve.copy(image.exact.getPointer());
 }
 
 void LiveCurveUndo::addCurve(TDoubleParam* curve) {
