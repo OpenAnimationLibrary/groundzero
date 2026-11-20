@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { verifyLiveSecurity } from "#fixtures/live-security";
+import { levelSettingsJourney } from "#fixtures/live-intake";
 import { sessionJourney } from "#fixtures/live-session";
 import { undoJourney } from "#fixtures/live-undo";
 
@@ -17,6 +18,7 @@ const tools = [
   "live.history.redo",
   "live.history.undo",
   "live.inspect",
+  "live.level.settings.set",
   "live.receipt",
   "live.session.get",
   "live.session.set",
@@ -505,6 +507,7 @@ async function journey(context, report, slots) {
   assert(capabilities.fingerprint_exclusions.includes("palette_colors_and_animation"));
   await undoJourney(journeyHelpers(report), first, second);
   await sessionJourney(journeyHelpers(report), first, second);
+  await levelSettingsJourney(journeyHelpers(report), first, second);
   await stageJourney(first, second, report);
   await effectJourney(second, report, "Live default blur", 4, "blur");
   await effectJourney(second, report, "Live keyed blur", 8, "keyed_blur");

@@ -2,6 +2,7 @@
 #include "automation_build_identity.h"
 #include "automation_live_core.h"
 #include "automation_live_history.h"
+#include "automation_live_intake.h"
 #include "automation_live_protocol.h"
 #include "automation_live_security.h"
 #include "automation_live_state.h"
@@ -291,6 +292,8 @@ private:
       return historyStep(*m_scene, params, true);
     if (method == "live.session.set") return sessionSet(*m_scene, params);
     if (method == "live.document.save") return documentSave(*m_scene, params);
+    if (method == "live.level.settings.set")
+      return levelSettingsSet(*m_scene, params);
     throw Error("invalid_params", "The live write is not in the catalog.");
   }
 

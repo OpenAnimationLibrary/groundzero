@@ -851,6 +851,11 @@
    "toolset": "live",
    "writes": false
   },
+  "live.level.settings.set": {
+   "origin": "live_bridge",
+   "toolset": "live",
+   "writes": true
+  },
   "live.receipt": {
    "origin": "live_bridge",
    "toolset": "live",
@@ -1505,6 +1510,19 @@
    "classification": "optional",
    "tools": [
     "live.fx.set_scalar_value"
+   ],
+   "requires": "an editor launched with live automation in edit mode",
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "session.live_level_settings",
+   "domain": "Session and capability discovery",
+   "outcome": "Change a level's interpretation settings in the running editor as one undo step, with level.settings.set's coupling and dirty-level rules.",
+   "classification": "optional",
+   "tools": [
+    "live.level.settings.set"
    ],
    "requires": "an editor launched with live automation in edit mode",
    "disposition": {

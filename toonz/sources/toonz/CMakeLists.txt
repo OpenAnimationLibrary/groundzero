@@ -406,6 +406,7 @@ set(SOURCES
     automation_live_history.cpp
     automation_live_session.cpp
     automation_live_document.cpp
+    automation_live_intake.cpp
     automation_schema_check.cpp
     automation_live_security.cpp
     automation_live_security_posix.cpp
@@ -1427,6 +1428,7 @@ if(BUILD_UI_PORT_TESTS)
         tests/mcp_live_session_test.cpp tests/mcp_live_session_test.h
         tests/mcp_live_panel_test.cpp tests/mcp_live_panel_test.h
         tests/mcp_live_document_test.cpp tests/mcp_live_document_test.h
+        tests/mcp_live_intake_test.cpp tests/mcp_live_intake_test.h
         tests/mcp_live_lifecycle_test.cpp tests/mcp_live_lifecycle_test.h
         tests/mcp_live_disabled_test.cpp tests/mcp_live_disabled_test.h)
     target_sources(OpenToonz PRIVATE

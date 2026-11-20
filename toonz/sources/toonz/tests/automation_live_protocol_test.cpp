@@ -268,6 +268,34 @@ void documentToolNeedsRoot() {
           "live.document.save was not admitted with a granted folder");
 }
 
+// LI1: live.level.settings.set takes level.settings.set's settings object,
+// a coupling choice and nothing else; it is a write in every catalog.
+void levelSettingsSchemas() {
+  QJsonObject params{{"instance_id", instance},
+                     {"scene_epoch", "1"},
+                     {"operation_id", "00000000-0000-4000-8000-000000000041"},
+                     {"expected_fingerprint", QString(64, 'a')},
+                     {"level_id", "00000000-0000-4000-8000-0000000000aa"},
+                     {"settings", QJsonObject{{"premultiply", true}}},
+                     {"coupling", "clear_other"}};
+  validateParams("live.level.settings.set", params);
+  for (const QJsonObject& settings :
+       {QJsonObject{{"premultiply", 1}}, QJsonObject{{"dpi", 0}},
+        QJsonObject{{"subsampling", 1.5}}, QJsonObject{{"name", "x"}}}) {
+    QJsonObject wrong = params;
+    wrong.insert("settings", settings);
+    expectError([&]() { validateParams("live.level.settings.set", wrong); },
+                "invalid_params");
+  }
+  QJsonObject coupling = params;
+  coupling.insert("coupling", "both");
+  expectError([&]() { validateParams("live.level.settings.set", coupling); },
+              "invalid_params");
+  require(isWrite("live.level.settings.set") &&
+              !isFileTool("live.level.settings.set"),
+          "live.level.settings.set is not a write outside the file tools");
+}
+
 void fxSchemas() {
   QJsonObject params = write(3).value("params").toObject();
   for (const char* field : {"object_id", "channel", "frame"})
@@ -530,6 +558,7 @@ void runAutomationLiveProtocolTests() {
       {"stage schemas", schemas},
       {"FX schemas", fxSchemas},
       {"Session schemas", sessionSchemas},
+      {"Level settings schemas", levelSettingsSchemas},
       {"Document tool needs a root", documentToolNeedsRoot},
       {"plain schema roots", plainSchemaRoots},
       {"shared replay", sharedReplay},

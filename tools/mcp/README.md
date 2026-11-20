@@ -1774,8 +1774,9 @@ tools, as the panel's folder list does.
 
 Both permission modes advertise `live.status`, `live.inspect`,
 `live.stage.set_key_value`, `live.fx.set_scalar_value`, `live.receipt`,
-`live.capabilities`, `live.history.undo`, `live.history.redo`, `live.session.get` and
-`live.session.set`, and `live.document.save` when a folder is granted. Inspect mode rejects writes with `permission_denied`.
+`live.capabilities`, `live.history.undo`, `live.history.redo`, `live.session.get`,
+`live.session.set` and `live.level.settings.set`, and `live.document.save` when a folder
+is granted. Inspect mode rejects writes with `permission_denied`.
 Edit mode can change an existing camera/pegbar x, y, or rotation key, or the
 qualified native Blur scalar. A changed value creates one native undo entry;
 same-value edits preserve history. Use the returned schemas and editable-target
@@ -1820,6 +1821,17 @@ anything is written; an untitled scene is `unsupported_target`. The result gives
 `outcome` (`saved`, `partially_saved`, `not_saved`), `written`, `unchanged`, `failed`,
 `manifest_sha256`, `document` (`root`, `path` relative to it, `sha256`, `name`,
 `project`) and `dirty_after`. A save adds no undo step.
+
+`live.level.settings.set` changes a level's `dpi`, `premultiply`, `white_transparent`,
+`antialias_softness`, `subsampling` or `color_space_gamma` (handle from `live.inspect`,
+whose levels list these settings as `properties`) with `level.settings.set`'s rules:
+turning premultiply or white transparency on while the other is on needs `coupling`
+`clear_other`, and subsampling and gamma are refused (`unsupported_target`, reason
+`unsaved_level`) on a level with unsaved drawings, where the Level Settings popup skips
+them silently. The change is one history step made of the popup's own undo entries; the
+same settings again change nothing. The result gives `settings_before`, `settings`,
+`changed_settings`, `coupled_cleared`, the stage size before and after, `exposures` and
+up to 16 exposing root `columns`.
 
 `live.session.get` reads the frame, frame type, selection (by live handle; members that
 left the scene are counted as `gone`), current column, object, FX and level, onion skin
@@ -1915,8 +1927,9 @@ the adapter and the live editor bridge add the rest.
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
   `live.attach`, `live.capabilities`, `live.document.save`, `live.fx.set_scalar_value`,
-  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`,
-  `live.session.set`, `live.stage.set_key_value`, `live.status`
+  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.level.settings.set`,
+  `live.receipt`, `live.session.get`, `live.session.set`, `live.stage.set_key_value`,
+  `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks

@@ -2812,6 +2812,7 @@
   "live.history.redo": "The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check)",
   "live.history.undo": "The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check)",
   "live.session.get": "The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check)",
-  "live.session.set": "The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check)"
+  "live.session.set": "The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in tools/mcp/src/live.test.ts (not read by this check)",
+  "live.level.settings.set": "The live bridge tools are served by the editor, not the worker, so no acceptance case reaches them; its refusals are tested in the editor by tests/mcp_live_intake_test.cpp (run by ci-scripts/mcp_live.py)"
  }
 }

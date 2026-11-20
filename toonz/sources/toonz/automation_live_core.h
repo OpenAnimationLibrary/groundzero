@@ -61,6 +61,7 @@ QString levelHandle(SceneState& state, TXshLevel* level);
 TXshColumn* resolveColumn(SceneState& state, const QString& id);
 TStageObject* resolveObject(SceneState& state, const QString& id);
 TFx* resolveFx(SceneState& state, const QString& id);
+TXshLevel* resolveLevel(SceneState& state, const QString& id);
 // A digest of the qualified root snapshot with the history generation, the
 // document fingerprint's content; equal before and after a change that must
 // not touch the document.

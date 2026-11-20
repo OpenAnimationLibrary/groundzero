@@ -1,6 +1,7 @@
 #include "automation_live.h"
 #include "automation_live_core.h"
 #include "automation_live_history.h"
+#include "automation_live_intake.h"
 
 #include "tapp.h"
 #include "tdoubleparam.h"
@@ -448,11 +449,15 @@ QJsonArray levelsJson(SceneState& state, ReadBudget& budget) {
         type == PLI_XSHLEVEL || type == TZP_XSHLEVEL || type == OVL_XSHLEVEL;
     if (!supported)
       budget.unsupported("The root scene contains an unsupported level type.");
-    result.append(QJsonObject{{"level_id", state.levelId(level)},
-                              {"name", text(level->getName())},
-                              {"native_type", type},
-                              {"drawing_count", level->getFrameCount()},
-                              {"supported", supported}});
+    QJsonObject record{{"level_id", state.levelId(level)},
+                       {"name", text(level->getName())},
+                       {"native_type", type},
+                       {"drawing_count", level->getFrameCount()},
+                       {"supported", supported}};
+    // The intake domain's level settings (R-S3, AM-LI-2).
+    if (TXshSimpleLevel* simple = level->getSimpleLevel())
+      record.insert("properties", liveLevelProperties(*simple));
+    result.append(record);
   }
   return result;
 }
@@ -1339,6 +1344,10 @@ TStageObject* resolveObject(SceneState& state, const QString& id) {
 
 TFx* resolveFx(SceneState& state, const QString& id) {
   return resolve(state.effects, id);
+}
+
+TXshLevel* resolveLevel(SceneState& state, const QString& id) {
+  return resolve(state.levels, id);
 }
 
 QString documentDigest(SceneState& state) {

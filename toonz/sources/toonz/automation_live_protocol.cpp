@@ -382,6 +382,37 @@ QJsonObject documentSaveOperation() {
       true);
 }
 
+// live.level.settings.set (contract w4-live-fx, LI1): level.settings.set's
+// input without document_id, plus the common live write fields.
+QJsonObject levelSettingsOperation() {
+  const QJsonObject common = commonWrite();
+  const QJsonObject flag{{"type", "boolean"}};
+  return descriptor(
+      "live.level.settings.set",
+      "Change a level's interpretation settings in the open editor as one "
+      "undo step, with level.settings.set's fields and rules: premultiply "
+      "and white_transparent cannot both be on, and turning one on while the "
+      "other is on needs coupling clear_other; subsampling and gamma are "
+      "refused on a level with unsaved drawings. Edit mode only.",
+      {{"level_id", common.value("instance_id")},
+       {"settings",
+        objectOf({{"dpi", numberSchema(1, 2400)},
+                  {"premultiply", flag},
+                  {"white_transparent", flag},
+                  {"antialias_softness", numberSchema(0, 100, true)},
+                  {"subsampling", numberSchema(1, 100, true)},
+                  {"color_space_gamma", numberSchema(0.1, 10)}},
+                 {})},
+       {"coupling", choices({"none", "clear_other"})},
+       {"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")},
+       {"expected_fingerprint", common.value("expected_fingerprint")}},
+      {"level_id", "settings", "instance_id", "scene_epoch", "operation_id",
+       "expected_fingerprint"},
+      true);
+}
+
 QJsonArray operations(bool fileTools) {
   QJsonArray result = baseOperations();
   if (fileTools) result.append(documentSaveOperation());
@@ -415,14 +446,16 @@ QJsonArray baseOperations() {
                  "skin and open panels as information only; no tool acts on "
                  "them.",
                  {{"scene_epoch", patterned("^[0-9]+$")}}, {"scene_epoch"}),
-      sessionSetOperation()};
+      sessionSetOperation(),
+      levelSettingsOperation()};
 }
 
 bool isWrite(const QString& method) {
   return method == "live.stage.set_key_value" ||
          method == "live.fx.set_scalar_value" ||
          method == "live.history.undo" || method == "live.history.redo" ||
-         method == "live.session.set" || isFileTool(method);
+         method == "live.session.set" || method == "live.level.settings.set" ||
+         isFileTool(method);
 }
 
 bool isFileTool(const QString& method) {
