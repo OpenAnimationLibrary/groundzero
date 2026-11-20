@@ -191,6 +191,8 @@ def perspective_line_mirror_grid_reopen(case: NativeAcceptance) -> None:
     case.assertTrue(all(view["editable"] for view in read["objects"]))
     case.assertEqual([view["multiplier"] for view in read["objects"]], [None, None, 2, 8])
     case.assertEqual(case.preview(document), before, "A META edit changed the render")
+    vector = case.mutate("level.create", document, name="Ink", format="vector")["level_id"]
+    case.mutate("drawing.create", document, level_id=vector, drawing_id=DRAWING, format="vector")
     drawing = case.success("drawing.inspect", {"document_id": document, **target})
     case.assertEqual(drawing["content_digest"], read["content_digest"])
     saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "meta"))

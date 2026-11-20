@@ -1,5 +1,6 @@
 #include "automation.h"
 #include "automation_dispatch.h"
+#include "automation_drawing.h"
 #include "automation_drawing_digest.h"
 #include "automation_meta.h"
 #include "automation_meta_model.h"
@@ -426,6 +427,22 @@ void chainIsBounded(Dispatcher& dispatcher, const MetaFixture& fixture) {
           "A mirror with one point twice was admitted");
 }
 
+// The asset budget counts a META drawing by the bytes its file holds, so a
+// drawing near the 64 KiB bound is counted near it.
+void metaDrawingsCountTheirFileSize() {
+  TMetaObjectP object(new TMetaObject("metaBudgetTestType"));
+  object->data()["note"].setString(std::string(60000, 'm'));
+  const std::vector<TMetaObjectP> objects{object};
+  const int bytes = Meta::serializedBytes(objects);
+  require(bytes > 60000 && bytes <= Meta::MaxDrawingBytes,
+          "The serialized size misses the object data");
+  require(automationImageBytes(Meta::drawingOf(objects)) ==
+              AutomationDrawingOverheadBytes + bytes,
+          "The asset budget does not count a META drawing's file size");
+  require(automationImageBytes(Meta::drawingOf({})) ==
+              AutomationDrawingOverheadBytes + Meta::serializedBytes({}),
+          "An empty META drawing is not counted");
+}
 
 }  // namespace
 
@@ -436,6 +453,7 @@ void runAutomationMetaTests(Context& context) {
   metaDigestIsCanonical();
   metaRoundTripIsAFixedPoint(context);
   builtObjectsAreEditable();
+  metaDrawingsCountTheirFileSize();
   MetaFixture fixture = metaFixture(context, dispatcher);
   foreignObjectsArePreserved(dispatcher, fixture);
   chainIsBounded(dispatcher, fixture);

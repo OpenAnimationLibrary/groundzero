@@ -322,6 +322,25 @@ def _vector(f: Fixture) -> list[Call]:
     ]
 
 
+def _assistants(f: Fixture) -> list[Call]:
+    current = f.revision(f.document)
+    return [
+        Call("meta", _drawing(f, "meta_level", expected_revision=current)),
+        Call("stale revision", _drawing(f, "meta_level", expected_revision="0"), "stale_revision"),
+        Call("vector", _drawing(f, "arm_level", expected_revision=current), "unsupported_type"),
+        Call(
+            "missing drawing",
+            _doc(
+                f,
+                level_id=f.ids["meta_level"],
+                drawing_id=MISSING_DRAWING,
+                expected_revision=current,
+            ),
+            "missing_drawing",
+        ),
+    ]
+
+
 def _select(f: Fixture) -> list[Call]:
     query = {"mode": "nearest_centerline", "x": 8, "y": -5, "max_distance": 100}
     params = _drawing(f, "arm_level", coordinate_space="drawing_native", query=query)
@@ -892,6 +911,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "fx.catalog": _no_arguments,
     "column.kinds": _no_arguments,
     "assistants.types": _no_arguments,
+    "assistants.inspect": _assistants,
     "fx.graph": _per_document,
     "fx.graph.delta": _delta,
     "fx.parameter.get": _parameter,
