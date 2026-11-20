@@ -239,22 +239,12 @@ def _pixels(test: NativeAcceptance, document: str, target: dict[str, Any]) -> di
 
 
 def _assert_pixels(
-    test: NativeAcceptance,
-    image_format: str,
-    source: dict[str, Any],
-    restored: dict[str, Any],
+    test: NativeAcceptance, source: dict[str, Any], restored: dict[str, Any]
 ) -> None:
+    """Native save, export and import keep every pixel exactly, alpha included."""
     test.assertEqual(restored["row_order"], source["row_order"])
     test.assertEqual(restored["channels"], source["channels"])
-    if image_format == "toonzRaster":
-        test.assertEqual(restored["pixels"], source["pixels"])
-        return
-    for before, after in zip(source["pixels"], restored["pixels"], strict=True):
-        test.assertEqual(after["a"], before["a"])
-        # Native PNG straight-alpha encoding can change premultiplied RGB by one byte.
-        tolerance = 0 if before["a"] in (0, 255) else 1
-        for channel in ("r", "g", "b"):
-            test.assertAlmostEqual(after[channel], before[channel], delta=tolerance)
+    test.assertEqual(restored["pixels"], source["pixels"])
 
 
 def _assert_png_dpi(test: NativeAcceptance, path: Path) -> None:
@@ -290,7 +280,7 @@ def _png_roundtrip(test: NativeAcceptance, document: str, target: dict[str, Any]
         "drawing_id": {"number": 9, "suffix": "c"},
     }
     test.mutate("raster.import_png", document, **imported, path=exported["path"], dpi=DPI)
-    _assert_pixels(test, "rgba8", source, _pixels(test, document, imported))
+    _assert_pixels(test, source, _pixels(test, document, imported))
     description = test.success("drawing.inspect", {"document_id": document, **imported})
     test.assertEqual(description["dpi"], [DPI, DPI])
 
@@ -312,7 +302,7 @@ def _raster_roundtrip(test: NativeAcceptance, image_format: str) -> None:
     original = _pixels(test, document, target)
     test.assertEqual(original["pixels"], pixels)
     other, restored = _reopen(test, document, image_format)
-    _assert_pixels(test, image_format, original, _pixels(test, other, restored))
+    _assert_pixels(test, original, _pixels(test, other, restored))
     description = test.success("drawing.inspect", {"document_id": other, **restored})
     test.assertEqual(description["dpi"], [DPI, DPI])
     test.assertEqual((description["width"], description["height"]), (3, 2))
@@ -481,7 +471,6 @@ def _drawing_number_roundtrip(test: NativeAcceptance, image_format: str, maximum
         else:
             _assert_pixels(
                 test,
-                image_format,
                 _pixels(test, document, target),
                 _pixels(test, other, reopened_target),
             )

@@ -80,6 +80,7 @@
 #include "automation_text.h"
 #include "automation_vector_opacity.h"
 #include "tests/automation_animation_test.h"
+#include "tests/automation_png_alpha_test.h"
 #endif
 
 #ifdef _WIN32
@@ -755,6 +756,7 @@ int domainTestResult(Context& context) {
     runAutomationFxFinishingTests(context);
     runAutomationFxPreflightTests(context);
     runAutomationGroupTests(context);
+    runAutomationPngAlphaTests(context);
     runAutomationVectorOpacityTests(context);
     runAutomationAnimationTests();
     runAutomationPathTests(context);

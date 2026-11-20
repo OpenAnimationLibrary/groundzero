@@ -927,5 +927,23 @@
         ]
       }
     ]
+  },
+  {
+    "id": "png-writer-rounds-unpremultiply",
+    "file": "toonz/sources/image/png/tiio_png.cpp",
+    "find": "      if (m_matte && depix.m != 0) unpremultiply(depix);",
+    "replace": "      if (m_matte && depix.m != 0) depremult(depix);",
+    "why": "A PNG save keeps every premultiplied pixel exactly (M11).",
+    "native": true,
+    "tests": [
+      {
+        "kind": "acceptance",
+        "names": [
+          "rgba_drawing_data_survives_native_roundtrip",
+          "drawing_digest_is_recorded_and_read_back_by_every_loader",
+          "native_domain_regressions"
+        ]
+      }
+    ]
   }
 ]

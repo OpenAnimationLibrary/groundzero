@@ -4,6 +4,7 @@
 #define _CRT_SECURE_NO_DEPRECATE 1
 #endif
 
+#include <algorithm>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -617,6 +618,26 @@ void Tiio::PngWriterProperties::updateTranslation() {
 
 //=========================================================
 
+namespace {
+
+// PNG stores straight alpha. The reader's premult() rounds to nearest, so
+// dividing with rounding here gives back every premultiplied channel up to
+// its alpha exactly; depremult() truncates, which made each save darken
+// semi-transparent pixels by up to one step. A channel above its alpha has
+// no straight form and is stored as 255.
+void unpremultiply(TPixel32& pix) {
+  const int alpha     = pix.m;
+  const auto straight = [alpha](int channel) {
+    return TPixel32::Channel(
+        std::min((channel * 255 + alpha / 2) / alpha, 255));
+  };
+  pix.r = straight(pix.r);
+  pix.g = straight(pix.g);
+  pix.b = straight(pix.b);
+}
+
+}  // namespace
+
 class PngWriter final : public Tiio::Writer {
   png_structp m_png_ptr;
   png_infop m_info_ptr;
@@ -791,7 +812,7 @@ public:
       }
 
       TPixel32 depix = *pix;
-      if (m_matte && depix.m != 0) depremult(depix);
+      if (m_matte && depix.m != 0) unpremultiply(depix);
 
       if (m_matte) {
 #if defined(TNZ_MACHINE_CHANNEL_ORDER_MRGB)
