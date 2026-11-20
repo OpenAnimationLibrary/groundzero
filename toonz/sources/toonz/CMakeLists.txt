@@ -225,6 +225,7 @@ set(HEADERS
     automation_vector_opacity.h
     automation_brush.h
     automation_brush_engine.h
+    automation_brush_common.h
     automation_vector_regions.h
     automation_dispatch.h
     automation_effects.h
@@ -360,6 +361,9 @@ set(SOURCES
     automation_raster.cpp
     automation_brush.cpp
     automation_brush_vector.cpp
+    automation_brush_common.cpp
+    automation_brush_erase.cpp
+    automation_brush_raster.cpp
     automation_vector_edit.cpp
     automation_vector_fill.cpp
     automation_vector_groups.cpp

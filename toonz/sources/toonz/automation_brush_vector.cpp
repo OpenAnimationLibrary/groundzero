@@ -2,6 +2,7 @@
 
 #include "tools/brushpaintmode.h"
 #include "tools/vectorbrushbuilder.h"
+#include "tools/vectoreraserbuilder.h"
 
 #include "tstroke.h"
 
@@ -168,6 +169,58 @@ VectorOutcome paintVector(const TVectorImageP& image, const Gesture& gesture,
     if (!before.count(id)) outcome.addedIds.push_back(id);
   }
   return outcome;
+}
+
+namespace {
+
+// Counts what an erase replaces; the strokes stay the image's.
+class CountRecord final : public VectorEraser::Record {
+public:
+  VectorEraseCounts counts;
+  void oldStroke(int, VIStroke*) override { ++counts.removed; }
+  void newStroke(int, VIStroke*) override { ++counts.pieces; }
+};
+
+VectorEraser::Options eraserOptions(int selectiveStyle) {
+  VectorEraser::Options options;
+  options.selective = selectiveStyle > 0;
+  options.styleId   = selectiveStyle;
+  return options;
+}
+
+}  // namespace
+
+VectorEraseCounts eraseVector(const TVectorImageP& image,
+                              const Gesture& gesture, double radius,
+                              double pixelSize, int selectiveStyle,
+                              const Deadline& deadline) {
+  const VectorEraser::Options options = eraserOptions(selectiveStyle);
+  CountRecord record;
+  QString problem;
+  VectorEraser::Gesture eraser;
+  const auto& samples = gesture.samples;
+  eraser.start(image, samples.front().position, pixelSize);
+  // The tool erases at every sample but the release.
+  for (size_t i = 0; i + 1 < samples.size(); ++i) {
+    if (eraser.erase(image, samples[i].position, radius, pixelSize, options,
+                     record, problem) == VectorEraser::Gesture::Refused)
+      throw Error("unsupported_geometry",
+                  "The native eraser refused a stroke: " + problem,
+                  {{"reason", "eraser_refused"}, {"sample", int(i)}});
+    deadline.check();
+  }
+  eraser.finish(image, record);
+  return record.counts;
+}
+
+VectorEraseCounts eraseVectorArea(const TVectorImageP& image,
+                                  const std::vector<TPointD>& polygon,
+                                  bool invert, int selectiveStyle) {
+  const TStroke outline = areaOutline(polygon);
+  CountRecord record;
+  VectorEraser::eraseArea(image, outline, invert, eraserOptions(selectiveStyle),
+                          record);
+  return record.counts;
 }
 
 }  // namespace BrushEngine

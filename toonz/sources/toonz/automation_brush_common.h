@@ -1,0 +1,91 @@
+#pragma once
+
+#include "automation.h"
+#include "automation_brush_engine.h"
+
+#include "timage.h"
+#include "traster.h"
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QString>
+#include <QStringList>
+
+#include <vector>
+
+class TPalette;
+class TXshSimpleLevel;
+
+namespace GroundzeroAutomation {
+
+/// What the brushes toolset's tools share: schema pieces, request parsing,
+/// digests and the measure of a raster change. The tools themselves are in
+/// automation_brush.cpp (stroke, preview), automation_brush_erase.cpp and
+/// automation_brush_range.cpp.
+namespace BrushTool {
+
+using Handler = QJsonObject (*)(Context&, Document&, const QJsonObject&);
+
+QJsonObject numberRange(double minimum, double maximum);
+QJsonObject strictObject(const QJsonObject& properties,
+                         const QStringList& required);
+/// A {min, max} pair of numbers, or of integers.
+QJsonObject minMax(double minimum, double maximum, bool integers = false);
+QJsonObject fittingSchema();
+/// Gesture samples {x, y, t_ms}, with optional pressure.
+QJsonObject samplesSchema(bool pressure);
+/// A closed polygon of 3 to 1024 points {x, y}.
+QJsonObject polygonSchema();
+QJsonObject selectiveStyleSchema();
+
+QString jsonDigest(const QJsonObject& object);
+/// The request without its document, revision and operation.
+QString inputsDigest(QJsonObject params);
+/// The engine and the build it ran in: what a determinism claim is about.
+QString engineVersion(const QString& engine);
+
+/// Throws: Error stale_revision unless expected_revision is current.
+void requireRevision(const Document& document, const QJsonObject& params);
+/// Throws: Error unsupported_type with the engine and the drawing's format
+/// unless the engine paints that format.
+void requireEngineFormat(const QString& engine, const QString& format);
+
+/// The samples of a gesture; times never decrease, and with
+/// `pressureInput` "samples" every sample has pressure, with "none" none.
+BrushEngine::Gesture parseGesture(const QJsonArray& values,
+                                  const QString& pressureInput);
+/// Refuse a gesture whose path at the segmentation `step` would pass the
+/// generated point budget, before any engine runs.
+void preflightPoints(const BrushEngine::Gesture& gesture, double step,
+                     int multiplier);
+/// The polygon of an area erase: finite points, three of them distinct.
+std::vector<TPointD> parsePolygon(const QJsonArray& values);
+/// 0 for null (every style), else a style of `palette`.
+int selectiveStyle(const QJsonValue& value, TPalette* palette);
+
+/// What a raster engine changed: the bounding rectangle of the pixels that
+/// differ, their count, and whether the savebox moved.
+struct RasterChange final {
+  TRect rect;
+  qint64 pixels       = 0;
+  bool saveboxChanged = false;
+  QString digest;  //!< of the changed rectangle's pixels after the change
+  bool changed() const { return pixels > 0 || saveboxChanged; }
+};
+RasterChange rasterChange(const TImageP& before, const TImageP& after);
+/// {changed_rect, changed_pixels, engine_version}.
+QJsonObject rasterJson(const RasterChange& change, const QString& engine);
+QString rasterOutputDigest(const QString& engine, const RasterChange& change);
+
+/// The vector bounds a published drawing must keep (strokes, control points,
+/// PLI radii of the strokes with `ids`).
+void requireVectorBounds(const TVectorImage& image, const std::vector<int>& ids,
+                         TPalette* palette);
+double cameraDpi(Document& document);
+
+void eraseCatalog(QJsonArray& tools);
+QJsonObject brushErase(Context& context, Document& document,
+                       const QJsonObject& params);
+
+}  // namespace BrushTool
+}  // namespace GroundzeroAutomation

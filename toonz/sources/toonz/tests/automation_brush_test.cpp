@@ -9,8 +9,13 @@
 #include "tvectorimage.h"
 #include "toonz/tcamera.h"
 #include "toonz/toonzscene.h"
+#include "toonz/ttileset.h"
 #include "toonz/txshsimplelevel.h"
+#include "tools/toolutils.h"
+#include "tools/toonzrasterbrushbuilder.h"
 #include "tools/vectorbrushbuilder.h"
+#include "trop.h"
+#include "ttoonzimage.h"
 
 #include <cmath>
 #include <functional>
@@ -290,27 +295,321 @@ void budgetRefusal(const Fixture& f) {
           "stale preview");
 }
 
-void engineMismatch(Context& context, Document& document) {
+QJsonObject eraseParams(const Fixture& f, int drawing,
+                        const QJsonObject& eraser) {
+  return {{"document_id", f.document.id},
+          {"expected_revision", f.document.revisionText()},
+          {"operation_id", "erase-test"},
+          {"level_id", f.levelId},
+          {"drawing_id", drawingId(drawing)},
+          {"sharing", "all_exposures"},
+          {"eraser", eraser}};
+}
+
+QJsonArray box(double x0, double y0, double x1, double y1) {
+  return {QJsonObject{{"x", x0}, {"y", y0}}, QJsonObject{{"x", x1}, {"y", y0}},
+          QJsonObject{{"x", x1}, {"y", y1}}, QJsonObject{{"x", x0}, {"y", y1}}};
+}
+
+QJsonArray verticalLine(double x, double y0, double y1) {
+  QJsonArray samples;
+  for (int i = 0; i <= 12; ++i)
+    samples.append(QJsonObject{
+        {"x", x}, {"y", y0 + (y1 - y0) * i / 12.0}, {"t_ms", 4.0 * i}});
+  return samples;
+}
+
+int addStyle(const Fixture& f, int red);
+
+void vectorErasers(const Fixture& f) {
+  const int other = addStyle(f, 120);
+  const QJsonObject normal{{"engine", "vector"},
+                           {"mode", "normal"},
+                           {"coordinate_space", "drawing_native"},
+                           {"size", 20},
+                           {"selective_style_id", other},
+                           {"samples", verticalLine(0, -10, 50)},
+                           {"fitting", QJsonObject{{"pixel_size", 1}}},
+                           {"geometry_policy", "native_pli_roundtrip"}};
+  auto result = call(f.context, "brush.erase", eraseParams(f, 1, normal));
+  require(!f.context.mutationStarted() &&
+              result.value("vector").toObject().value("strokes_removed") == 0,
+          "a selective erase of another style changed the drawing");
+  QJsonObject all = normal;
+  all.insert("selective_style_id", QJsonValue());
+  result = call(f.context, "brush.erase", eraseParams(f, 1, all));
+  const QJsonObject cut = result.value("vector").toObject();
+  require(f.context.mutationStarted() &&
+              cut.value("strokes_removed").toInt() == 1 &&
+              cut.value("strokes_split").toInt() >= 1,
+          "the eraser did not cut the stroke");
+  require(digestOf(f, 1) == result.value("content_digest").toString(),
+          "the erased drawing was not published");
+  const QJsonObject area{{"engine", "vector"},
+                         {"mode", "area"},
+                         {"coordinate_space", "drawing_native"},
+                         {"polygon", box(-80, -20, 80, 50)},
+                         {"invert", false},
+                         {"selective_style_id", QJsonValue()},
+                         {"geometry_policy", "native_pli_roundtrip"}};
+  result = call(f.context, "brush.erase", eraseParams(f, 2, area));
+  require(result.value("vector").toObject().value("stroke_count_after") == 0,
+          "the area eraser left the stroke inside it");
+  QJsonObject flat = area;
+  flat.insert("polygon", QJsonArray{QJsonObject{{"x", 1}, {"y", 1}},
+                                    QJsonObject{{"x", 1}, {"y", 1}},
+                                    QJsonObject{{"x", 2}, {"y", 2}}});
+  rejects(f, "brush.erase", eraseParams(f, 1, flat), "unsupported_geometry",
+          "degenerate polygon");
+  QJsonObject absent = area;
+  absent.insert("selective_style_id", 4000);
+  rejects(f, "brush.erase", eraseParams(f, 1, absent), "unsupported_style",
+          "absent selective style");
+}
+
+void toonzRasterErasers(const Fixture& f, int style, int another) {
+  QJsonObject hard{{"engine", "toonz_raster"},
+                   {"mode", "normal"},
+                   {"coordinate_space", "raster_pixels_lower_left"},
+                   {"size", 9},
+                   {"hardness", 100},
+                   {"pencil", false},
+                   {"target", "lines"},
+                   {"selective_style_id", another},
+                   {"samples", verticalLine(30, 10, 50)}};
+  auto result = call(f.context, "brush.erase", eraseParams(f, 2, hard));
+  require(result.value("raster").toObject().value("changed_pixels").toInt() > 0,
+          "the hard eraser erased nothing of its style");
+  QJsonObject soft = hard;
+  soft.insert("hardness", 40);
+  soft.insert("selective_style_id", style);
+  soft.insert("target", "lines_and_areas");
+  soft.insert("samples", verticalLine(20, 5, 40));
+  result = call(f.context, "brush.erase", eraseParams(f, 2, soft));
+  require(result.value("raster").toObject().value("changed_pixels").toInt() > 0,
+          "the soft eraser erased nothing");
+  const QJsonObject area{{"engine", "toonz_raster"},
+                         {"mode", "area"},
+                         {"coordinate_space", "raster_pixels_lower_left"},
+                         {"polygon", box(1, 1, 3, 3)},
+                         {"invert", true},
+                         {"pencil", true},
+                         {"target", "lines_and_areas"},
+                         {"selective_style_id", QJsonValue()}};
+  result = call(f.context, "brush.erase", eraseParams(f, 2, area));
+  require(f.context.mutationStarted(), "the inverted area erased nothing");
+  result = call(f.context, "brush.erase", eraseParams(f, 2, area));
+  require(!f.context.mutationStarted() &&
+              result.value("raster").toObject().value("changed_pixels") == 0,
+          "erasing an empty drawing again changed it");
+}
+
+void fullColorErasers(const Fixture& f) {
+  const QJsonObject normal{{"engine", "fullcolor"},
+                           {"mode", "normal"},
+                           {"coordinate_space", "raster_pixels_lower_left"},
+                           {"size", 8},
+                           {"hardness", 100},
+                           {"opacity", 100},
+                           {"samples", verticalLine(30, 10, 50)}};
+  auto result = call(f.context, "brush.erase", eraseParams(f, 1, normal));
+  require(result.value("raster").toObject().value("changed_pixels").toInt() > 0,
+          "the raster eraser erased nothing");
+  const QJsonObject area{{"engine", "fullcolor"},
+                         {"mode", "area"},
+                         {"coordinate_space", "raster_pixels_lower_left"},
+                         {"polygon", box(0, 0, 20, 64)},
+                         {"invert", false}};
+  result = call(f.context, "brush.erase", eraseParams(f, 2, area));
+  require(result.value("raster").toObject().value("changed_pixels").toInt() > 0,
+          "the raster area eraser erased nothing");
+}
+
+Fixture rasterFixture(Context& context, Document& document,
+                      const QString& format) {
   const auto created    = executeScene(context, "level.create",
                                        {{"document_id", document.id},
-                                        {"name", "Paper"},
-                                        {"format", "toonzRaster"}})
+                                        {"name", "Paper " + format},
+                                        {"format", format}})
                               .toObject();
   const QString levelId = created.value("level_id").toString();
-  context.resetMutationStarted();
-  executeDrawing(context, "drawing.create",
-                 {{"document_id", document.id},
-                  {"level_id", levelId},
-                  {"drawing_id", drawingId(1)},
-                  {"format", "toonzRaster"},
-                  {"width", 64},
-                  {"height", 64},
-                  {"dpi", 72}});
-  Fixture f{context, document, levelId,
-            document.level(levelId)->getSimpleLevel()};
-  QJsonObject params = strokeParams(f, 1);
-  rejects(f, "brush.stroke", params, "unsupported_type",
+  for (int number : {1, 2}) {
+    context.resetMutationStarted();
+    executeDrawing(context, "drawing.create",
+                   {{"document_id", document.id},
+                    {"level_id", levelId},
+                    {"drawing_id", drawingId(number)},
+                    {"format", format},
+                    {"width", 64},
+                    {"height", 64},
+                    {"dpi", 72}});
+  }
+  return {context, document, levelId,
+          document.level(levelId)->getSimpleLevel()};
+}
+
+int addStyle(const Fixture& f, int red) {
+  f.context.resetMutationStarted();
+  return executeDrawing(
+             f.context, "palette.create_style",
+             {{"document_id", f.document.id},
+              {"level_id", f.levelId},
+              {"name", QString("Ink %1").arg(red)},
+              {"color",
+               QJsonObject{{"r", red}, {"g", 0}, {"b", 0}, {"a", 255}}}})
+      .toObject()
+      .value("style_id")
+      .toInt();
+}
+
+QJsonArray rasterLine(double y, double x0, double x1) {
+  QJsonArray samples;
+  for (int i = 0; i <= 10; ++i)
+    samples.append(QJsonObject{
+        {"x", x0 + (x1 - x0) * i / 10.0}, {"y", y}, {"t_ms", 5.0 * i}});
+  return samples;
+}
+
+QJsonObject rasterParams(const Fixture& f, int drawing,
+                         const QJsonObject& brush, const QJsonArray& samples) {
+  QJsonObject params = strokeParams(f, drawing);
+  params.insert("brush", brush);
+  params.insert("samples", samples);
+  params.insert("pressure_input", "none");
+  return params;
+}
+
+QJsonObject toonzBrush(int style, int hardness, bool pencil) {
+  return {{"engine", "toonz_raster"},
+          {"coordinate_space", "raster_pixels_lower_left"},
+          {"style_id", style},
+          {"size", QJsonObject{{"min", 3}, {"max", 5}}},
+          {"hardness", hardness},
+          {"smooth", 0},
+          {"pencil", pencil},
+          {"pressure_sensitivity", false},
+          {"draw_order", "over_all"},
+          {"lock_alpha", false}};
+}
+
+QJsonObject fullColorBrush() {
+  return {{"engine", "fullcolor"},
+          {"coordinate_space", "raster_pixels_lower_left"},
+          {"color", QJsonObject{{"r", 20}, {"g", 90}, {"b", 200}, {"a", 255}}},
+          {"size", QJsonObject{{"min", 3}, {"max", 7}}},
+          {"hardness", 80},
+          {"opacity", QJsonObject{{"min", 100}, {"max", 100}}},
+          {"pressure_sensitivity", false},
+          {"lock_alpha", false},
+          {"tip", QJsonObject{{"kind", "round"}}}};
+}
+
+// The Toonz raster builder called directly with the tool's cursor centring
+// (half a pixel on an even raster) and Pencil rounding.
+class ToonzDirect final : public ToonzRasterBrush::GestureOwner {
+public:
+  ToonzRasterBrush::Start start;
+  ToonzRasterBrush::PointSettings point;
+  ToonzRasterBrush::Gesture gesture;
+  ToonzDirect() : gesture(*this, 0) {}
+  ToonzRasterBrush::PointSettings gestureSettings() override { return point; }
+  TToonzImageP gestureSourceImage() override { return point.image; }
+  void gestureBusy(bool busy) override {
+    if (busy) {
+      gesture.setActive(true);
+      gesture.prepareRasters(point.image);
+      gesture.begin(start);
+      return;
+    }
+    TRect affected;
+    delete gesture.takeTiles(affected);
+    gesture.end();
+  }
+};
+
+QString toonzDirectDigest(const Fixture& f, int style,
+                          const QJsonArray& samples) {
+  TToonzImageP image(f.level->getFrame(TFrameId(2), false)->cloneImage());
+  ToonzDirect direct;
+  direct.point.image      = image;
+  direct.point.offset     = TPointD(-0.5, -0.5);
+  direct.point.minSize    = 3;
+  direct.point.maxSize    = 5;
+  direct.point.pressure   = false;
+  direct.point.brushPad   = ToolUtils::getBrushPad(5, 1.0);
+  direct.start.image      = image;
+  direct.start.styleId    = style;
+  direct.start.engine     = ToonzRasterBrush::PencilEngine;
+  direct.start.realPencil = true;
+  ToonzRasterBrush::GestureSetup setup;
+  setup.assistants = false;
+  direct.gesture.setup(setup);
+  const TPointD center = image->getRaster()->getCenterD();
+  for (int i = 0; i < samples.size(); ++i) {
+    const QJsonObject s = samples.at(i).toObject();
+    const TPointD p =
+        TPointD(s.value("x").toDouble(), s.value("y").toDouble()) - center;
+    direct.gesture.manager().trackEvent(
+        0, 0, TPointD(std::round(p.x - 0.5), std::round(p.y - 0.5)), 1.0,
+        TPointD(), false, false, i + 1 == samples.size(),
+        1000000000 +
+            TTimerTicks(std::llround(s.value("t_ms").toDouble() * 1e6)));
+    direct.gesture.manager().processTracks();
+  }
+  TRect savebox;
+  TRop::computeBBox(image->getRaster(), savebox);
+  image->setSavebox(savebox);
+  return drawingContentDigest(TImageP(image.getPointer()));
+}
+
+void toonzRasterStrokes(Context& context, Document& document) {
+  const Fixture f   = rasterFixture(context, document, "toonzRaster");
+  const int style   = addStyle(f, 200);
+  const int another = addStyle(f, 40);
+  rejects(f, "brush.stroke", strokeParams(f, 1), "unsupported_type",
           "vector engine on a raster drawing");
+  const QJsonArray line = rasterLine(20.5, 8, 56);
+  const QString direct  = toonzDirectDigest(f, style, line);
+  const auto pencil =
+      call(context, "brush.stroke",
+           rasterParams(f, 2, toonzBrush(style, 100, true), line));
+  require(pencil.value("content_digest").toString() == direct,
+          "the Toonz raster stroke differs from the builder's");
+  const QJsonObject raster = pencil.value("raster").toObject();
+  require(raster.value("changed_pixels").toInt() > 0, "pencil painted nothing");
+  require(raster.value("changed_rect").toObject().value("y").toInt() >= 17,
+          "the stroke is not where the samples are");
+  // Hardness below 100, Smooth and Palette Order: paths no tool test runs
+  // without an application.
+  QJsonObject soft = toonzBrush(another, 40, false);
+  soft.insert("smooth", 6);
+  soft.insert("draw_order", "palette_order");
+  const auto blurred = call(context, "brush.stroke",
+                            rasterParams(f, 2, soft, rasterLine(30, 8, 56)));
+  require(
+      blurred.value("raster").toObject().value("changed_pixels").toInt() > 0,
+      "the soft brush painted nothing");
+  require(digestOf(f, 2) == blurred.value("content_digest").toString(),
+          "the soft stroke was not published");
+  QJsonObject mypaintless = toonzBrush(4000, 100, true);
+  rejects(f, "brush.stroke", rasterParams(f, 1, mypaintless, line),
+          "unsupported_style", "absent raster style");
+  toonzRasterErasers(f, style, another);
+}
+
+void fullColorStrokes(Context& context, Document& document) {
+  const Fixture f       = rasterFixture(context, document, "rgba8");
+  const QJsonArray line = rasterLine(32, 6, 58);
+  const auto first =
+      call(context, "brush.stroke", rasterParams(f, 1, fullColorBrush(), line));
+  const auto second =
+      call(context, "brush.stroke", rasterParams(f, 2, fullColorBrush(), line));
+  require(first.value("raster").toObject().value("changed_pixels").toInt() > 0,
+          "the raster brush painted nothing");
+  require(first.value("output_digest") == second.value("output_digest") &&
+              first.value("content_digest") == second.value("content_digest"),
+          "the raster brush is not repeatable");
+  fullColorErasers(f);
 }
 
 }  // namespace
@@ -322,7 +621,9 @@ void runAutomationBrushTests(Context& context) {
   budgetRefusal(f);
   strokeMatchesBuilder(f);
   repeatIsDeterministic(f);
-  engineMismatch(context, document);
+  vectorErasers(f);
+  toonzRasterStrokes(context, document);
+  fullColorStrokes(context, document);
   context.removeDocument(document.id);
 }
 

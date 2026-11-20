@@ -254,6 +254,7 @@
       "vector.opacity.set",
       "vector.opacity.profile.set",
       "brush.stroke",
+      "brush.erase",
       "raster.patch",
       "drawing.renumber"
      ]

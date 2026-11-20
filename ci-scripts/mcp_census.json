@@ -396,6 +396,11 @@
    "toolset": "core",
    "writes": false
   },
+  "brush.erase": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": true
+  },
   "brush.stroke": {
    "origin": "worker",
    "toolset": "brushes",
@@ -2934,9 +2939,10 @@
   {
    "id": "vector.brush_strokes",
    "domain": "Vector drawing",
-   "outcome": "Draw deterministic sampled brush strokes through the editor's own vector brush engine, with a preview of the engine's output.",
+   "outcome": "Draw deterministic sampled brush strokes and erase through the editor's own vector, Toonz raster and full-colour brush and eraser engines, with a preview of the engine's output.",
    "classification": "exposed",
    "tools": [
+    "brush.erase",
     "brush.stroke",
     "brush.stroke.preview"
    ],

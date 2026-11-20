@@ -3095,5 +3095,38 @@
     ]
    }
   ]
+ },
+ {
+  "id": "brush-erase-nothing-keeps-revision",
+  "file": "toonz/sources/toonz/automation_brush_erase.cpp",
+  "find": "  if (run.changed()) {",
+  "replace": "  if (true) {",
+  "why": "An erase that erases nothing publishes nothing and keeps the revision.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_erase_engines_and_modes",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-toonz-raster-centres-the-cursor",
+  "file": "toonz/sources/toonz/automation_brush_raster.cpp",
+  "find": "  return TPointD(raster->getLx() % 2 == 0 ? -0.5 : 0.0,",
+  "replace": "  return TPointD(0.0 * raster->getLx(),",
+  "why": "The Toonz raster engines get the pointer centred on a pixel as the tool centres it.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

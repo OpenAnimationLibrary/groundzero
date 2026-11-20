@@ -2,6 +2,10 @@
 
 #include "automation.h"
 #include "tgeometry.h"
+#include "tpixel.h"
+#include "trasterimage.h"
+#include "tstroke.h"
+#include "ttoonzimage.h"
 #include "tvectorimage.h"
 #include "tools/inputmanager.h"
 #include "tools/modifiers/modifierassistants.h"
@@ -122,6 +126,95 @@ VectorOutcome paintVector(const TVectorImageP& image, const Gesture& gesture,
                           const VectorSettings& settings,
                           const Assistance& assistance,
                           const Deadline& deadline);
+
+/// The Toonz raster Brush options of one request, in the tool's units.
+struct ToonzRasterSettings final {
+  int styleId      = 1;
+  double minSize   = 1.0;
+  double maxSize   = 1.0;
+  double hardness  = 100.0;
+  int smoothRadius = 0;
+  bool pencil      = false;
+  bool pressure    = false;
+  int drawOrder    = 0;  // ToonzRasterBrush::DrawOrder
+  bool lockAlpha   = false;
+};
+
+/// The raster (full-colour) Brush options, without a MyPaint style or tip.
+struct FullColorSettings final {
+  TPixel32 color    = TPixel32::Black;
+  int minSize       = 1;
+  int maxSize       = 1;
+  double hardness   = 100.0;
+  double minOpacity = 100.0;
+  double maxOpacity = 100.0;
+  bool pressure     = false;
+  bool lockAlpha    = false;
+};
+
+/// Paint one gesture, its samples in raster pixels from the lower-left
+/// corner, into a Toonz raster or RGBA8 drawing. The Toonz raster savebox is
+/// then the bounding box of what is drawn, as the tool leaves it with the
+/// default preference. Returns the generated point count.
+int paintToonzRaster(const TToonzImageP& image, const Gesture& gesture,
+                     const ToonzRasterSettings& settings,
+                     const Assistance& assistance, const Deadline& deadline);
+int paintFullColor(const TRasterImageP& image, const Gesture& gesture,
+                   const FullColorSettings& settings,
+                   const Assistance& assistance, const Deadline& deadline);
+
+/// The vector Eraser's Normal mode: a disc of `radius` dragged along the
+/// samples, throttled by `pixelSize` as the tool throttles by the viewer's.
+struct VectorEraseCounts final {
+  int removed = 0;  //!< strokes the eraser took out, whole or cut
+  int pieces  = 0;  //!< pieces of cut strokes it left
+};
+VectorEraseCounts eraseVector(const TVectorImageP& image,
+                              const Gesture& gesture, double radius,
+                              double pixelSize, int selectiveStyle,
+                              const Deadline& deadline);
+/// The vector Eraser's Polyline mode: the strokes inside the closed polygon,
+/// or with `invert` those outside it.
+VectorEraseCounts eraseVectorArea(const TVectorImageP& image,
+                                  const std::vector<TPointD>& polygon,
+                                  bool invert, int selectiveStyle);
+
+/// Selective erasing names its style; 0 erases every style.
+struct ToonzEraserSettings final {
+  int size           = 10;
+  double hardness    = 100.0;
+  bool pencil        = false;
+  int target         = 0;  // ToonzRasterEraser::Target
+  int selectiveStyle = 0;
+};
+struct FullColorEraserSettings final {
+  int size        = 10;
+  double hardness = 100.0;
+  double opacity  = 100.0;
+};
+void eraseToonzRaster(const TToonzImageP& image, const Gesture& gesture,
+                      const ToonzEraserSettings& settings,
+                      const Deadline& deadline);
+void eraseFullColor(const TRasterImageP& image, const Gesture& gesture,
+                    const FullColorEraserSettings& settings,
+                    const Deadline& deadline);
+
+struct ToonzAreaSettings final {
+  bool invert        = false;
+  bool pencil        = false;
+  int target         = 0;
+  int selectiveStyle = 0;
+};
+/// The raster erasers' Polyline mode, the polygon in raster pixels from the
+/// lower-left corner.
+void eraseToonzRasterArea(const TToonzImageP& image,
+                          const std::vector<TPointD>& polygon,
+                          const ToonzAreaSettings& settings);
+void eraseFullColorArea(const TRasterImageP& image,
+                        const std::vector<TPointD>& polygon, bool invert);
+
+/// The closed outline the erasers' Polyline mode makes of a polygon.
+TStroke areaOutline(const std::vector<TPointD>& polygon);
 
 }  // namespace BrushEngine
 }  // namespace GroundzeroAutomation
