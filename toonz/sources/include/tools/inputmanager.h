@@ -156,7 +156,9 @@ public:
 
 
 public:
-  TInputManager();
+  //! \b ticks is the time before the first event: later events may not be
+  //! earlier. The editor's tools start at the tool timer.
+  explicit TInputManager(TTimerTicks ticks = TToolTimer::ticks());
 
 private:
   inline TTimerTicks fixTicks(TTimerTicks ticks) {

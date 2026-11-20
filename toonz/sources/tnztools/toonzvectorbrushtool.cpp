@@ -10,6 +10,7 @@
 #include "tools/replicator.h"
 #include "tools/artlayer.h"
 #include "tools/vectorpaintclip.h"
+#include "tools/vectorbrushbuilder.h"
 #include "bluredbrush.h"
 
 // TnzQt includes
@@ -113,262 +114,11 @@ TEnv::StringVar V_VectorBrushPreset("VectorBrushPreset", "<custom>");
 const double SNAPPING_LOW    = 5.0;
 const double SNAPPING_MEDIUM = 25.0;
 const double SNAPPING_HIGH   = 100.0;
-//-------------------------------------------------------------------
-//
-// (Da mettere in libreria) : funzioni che spezzano una stroke
-// nei suoi punti angolosi. Lo facciamo specialmente per limitare
-// i problemi di fill.
-//
-//-------------------------------------------------------------------
-
-//
-// Split a stroke in n+1 parts, according to n parameter values
-// Input:
-//      stroke            = stroke to split
-//      parameterValues[] = vector of parameters where I want to split the
-//      stroke
-//                          assert: 0<a[0]<a[1]<...<a[n-1]<1
-// Output:
-//      strokes[]         = the split strokes
-//
-// note: stroke is unchanged
-//
-
-static void split(TStroke *stroke, const std::vector<double> &parameterValues,
-                  std::vector<TStroke *> &strokes) {
-  TThickPoint p2;
-  std::vector<TThickPoint> points;
-  TThickPoint lastPoint = stroke->getControlPoint(0);
-  int n                 = parameterValues.size();
-  int chunk;
-  double t;
-  int last_chunk = -1, startPoint = 0;
-  double lastLocT = 0;
-
-  for (int i = 0; i < n; i++) {
-    points.push_back(lastPoint);  // Add first point of the stroke
-    double w =
-        parameterValues[i];  // Global parameter. along the stroke 0<=w<=1
-    stroke->getChunkAndT(w, chunk,
-                         t);  // t: local parameter in the chunk-th quadratic
-
-    if (i == 0)
-      startPoint = 1;
-    else {
-      int indexAfterLastT =
-          stroke->getControlPointIndexAfterParameter(parameterValues[i - 1]);
-      startPoint = indexAfterLastT;
-      if ((indexAfterLastT & 1) && lastLocT != 1) startPoint++;
-    }
-    int endPoint = 2 * chunk + 1;
-    if (lastLocT != 1 && i > 0) {
-      if (last_chunk != chunk || t == 1)
-        points.push_back(p2);  // If the last local t is not an extreme
-                               // add the point p2
-    }
-
-    for (int j = startPoint; j < endPoint; j++)
-      points.push_back(stroke->getControlPoint(j));
-
-    TThickPoint p, A, B, C;
-    p       = stroke->getPoint(w);
-    C       = stroke->getControlPoint(2 * chunk + 2);
-    B       = stroke->getControlPoint(2 * chunk + 1);
-    A       = stroke->getControlPoint(2 * chunk);
-    p.thick = A.thick;
-
-    if (last_chunk != chunk) {
-      TThickPoint p1 = (1 - t) * A + t * B;
-      points.push_back(p1);
-      p.thick = p1.thick;
-    } else {
-      if (t != 1) {
-        // If the i-th cut point belong to the same chunk of the (i-1)-th cut
-        // point.
-        double tInters  = lastLocT / t;
-        TThickPoint p11 = (1 - t) * A + t * B;
-        TThickPoint p1  = (1 - tInters) * p11 + tInters * p;
-        points.push_back(p1);
-        p.thick = p1.thick;
-      }
-    }
-
-    points.push_back(p);
-
-    if (t != 1) p2 = (1 - t) * B + t * C;
-
-    assert(points.size() & 1);
-
-    // Add new stroke
-    TStroke *strokeAdd = new TStroke(points);
-    strokeAdd->setStyle(stroke->getStyle());
-    strokeAdd->outlineOptions() = stroke->outlineOptions();
-    strokes.push_back(strokeAdd);
-
-    lastPoint  = p;
-    last_chunk = chunk;
-    lastLocT   = t;
-    points.clear();
-  }
-  // Add end stroke
-  points.push_back(lastPoint);
-
-  if (lastLocT != 1) points.push_back(p2);
-
-  startPoint =
-      stroke->getControlPointIndexAfterParameter(parameterValues[n - 1]);
-  if ((stroke->getControlPointIndexAfterParameter(parameterValues[n - 1]) &
-       1) &&
-      lastLocT != 1)
-    startPoint++;
-  for (int j = startPoint; j < stroke->getControlPointCount(); j++)
-    points.push_back(stroke->getControlPoint(j));
-
-  assert(points.size() & 1);
-  TStroke *strokeAdd = new TStroke(points);
-  strokeAdd->setStyle(stroke->getStyle());
-  strokeAdd->outlineOptions() = stroke->outlineOptions();
-  strokes.push_back(strokeAdd);
-  points.clear();
-}
-
-// Compute Parametric Curve Curvature
-// By Formula:
-// k(t)=(|p'(t) x p''(t)|)/Norm2(p')^3
-// p(t) is parametric curve
-// Input:
-//      dp  = First Derivate.
-//      ddp = Second Derivate
-// Output:
-//      return curvature value.
-//      Note: if the curve is a single point (that's dp=0) or it is a straight
-//      line (that's ddp=0) return 0
-
-static double curvature(TPointD dp, TPointD ddp) {
-  if (dp == TPointD(0, 0))
-    return 0;
-  else
-    return fabs(cross(dp, ddp) / pow(norm2(dp), 1.5));
-}
-
-// Find the max curvature points of a stroke.
-// Input:
-//      stroke.
-//      angoloLim =  Value (radians) of the Corner between two tangent vector.
-//                   Up this value the two corner can be considered angular.
-//      curvMaxLim = Value of the max curvature.
-//                   Up this value the point can be considered a max curvature
-//                   point.
-// Output:
-//      parameterValues = vector of max curvature parameter points
-
-static void findMaxCurvPoints(TStroke *stroke, const float &angoloLim,
-                              const float &curvMaxLim,
-                              std::vector<double> &parameterValues) {
-  TPointD tg1, tg2;  // Tangent vectors
-
-  TPointD dp, ddp;  // First and Second derivate.
-
-  parameterValues.clear();
-  int cpn = stroke ? stroke->getControlPointCount() : 0;
-  for (int j = 2; j < cpn; j += 2) {
-    TPointD p0 = stroke->getControlPoint(j - 2);
-    TPointD p1 = stroke->getControlPoint(j - 1);
-    TPointD p2 = stroke->getControlPoint(j);
-
-    TPointD q = p1 - (p0 + p2) * 0.5;
-
-    // Search corner point
-    if (j > 2) {
-      tg2 = -p0 + p2 + 2 * q;  // Tangent vector to this chunk at t=0
-      double prod_scal =
-          tg2 * tg1;  // Inner product between tangent vectors at t=0.
-      assert(tg1 != TPointD(0, 0) || tg2 != TPointD(0, 0));
-      // Compute corner between two tangent vectors
-      double angolo =
-          acos(prod_scal / (pow(norm2(tg2), 0.5) * pow(norm2(tg1), 0.5)));
-
-      // Add corner point
-      if (angolo > angoloLim) {
-        double w = getWfromChunkAndT(stroke, (UINT)(0.5 * (j - 2)),
-                                     0);  //  transform lacal t to global t
-        parameterValues.push_back(w);
-      }
-    }
-    tg1 = -p0 + p2 - 2 * q;  // Tangent vector to this chunk at t=1
-
-    // End search corner point
-
-    // Search max curvature point
-    // Value of t where the curvature function has got an extreme.
-    // (Point where first derivate is null)
-    double estremo_int = 0;
-    double t           = -1;
-    if (q != TPointD(0, 0)) {
-      t = 0.25 *
-          (2 * q.x * q.x + 2 * q.y * q.y - q.x * p0.x + q.x * p2.x -
-           q.y * p0.y + q.y * p2.y) /
-          (q.x * q.x + q.y * q.y);
-
-      dp  = -p0 + p2 + 2 * q - 4 * t * q;  // First derivate of the curve
-      ddp = -4 * q;                        // Second derivate of the curve
-      estremo_int = curvature(dp, ddp);
-
-      double h    = 0.01;
-      dp          = -p0 + p2 + 2 * q - 4 * (t + h) * q;
-      double c_dx = curvature(dp, ddp);
-      dp          = -p0 + p2 + 2 * q - 4 * (t - h) * q;
-      double c_sx = curvature(dp, ddp);
-      // Check the point is a max and not a minimum
-      if (estremo_int < c_dx && estremo_int < c_sx) {
-        estremo_int = 0;
-      }
-    }
-    double curv_max = estremo_int;
-
-    // Compute curvature at the extreme of interval [0,1]
-    // Compute curvature at t=0 (Left extreme)
-    dp                = -p0 + p2 + 2 * q;
-    double estremo_sx = curvature(dp, ddp);
-
-    // Compute curvature at t=1 (Right extreme)
-    dp                = -p0 + p2 - 2 * q;
-    double estremo_dx = curvature(dp, ddp);
-
-    // Compare curvature at the extreme of interval [0,1] with the internal
-    // value
-    double t_ext;
-    if (estremo_sx >= estremo_dx)
-      t_ext = 0;
-    else
-      t_ext = 1;
-    double maxEstremi = std::max(estremo_dx, estremo_sx);
-    if (maxEstremi > estremo_int) {
-      t        = t_ext;
-      curv_max = maxEstremi;
-    }
-
-    // Add max curvature point
-    if (t >= 0 && t <= 1 && curv_max > curvMaxLim) {
-      double w = getWfromChunkAndT(stroke, (UINT)(0.5 * (j - 2)),
-                                   t);  // transform local t to global t
-      parameterValues.push_back(w);
-    }
-    // End search max curvature point
-  }
-  // Delete duplicate of parameterValues
-  // Because some max cuvature point can coincide with the corner point
-  if ((int)parameterValues.size() > 1) {
-    std::sort(parameterValues.begin(), parameterValues.end());
-    parameterValues.erase(
-        std::unique(parameterValues.begin(), parameterValues.end()),
-        parameterValues.end());
-  }
-}
-
 namespace {
 
-enum DrawOrder { OverAll = 0, UnderAll, PaletteOrder };
+using VectorBrush::closeOpenStroke;
+using VectorBrush::DrawOrder;
+using VectorBrush::paintShapeProblem;
 
 // A stroke may generate many frames while holding recursive image locks.
 // Report each failure once, after the outer gesture has released its locks.
@@ -399,312 +149,7 @@ bool writableDrawing(TTool::Application *app, TXshSimpleLevel *level) {
   return true;
 }
 
-void getAboveStyleIdSet(int styleId, TPaletteP palette,
-                        QSet<int> &aboveStyles) {
-  if (!palette) return;
-  for (int p = 0; p < palette->getPageCount(); p++) {
-    TPalette::Page *page = palette->getPage(p);
-    for (int s = 0; s < page->getStyleCount(); s++) {
-      int tmpId = page->getStyleId(s);
-      if (tmpId == styleId) return;
-      if (tmpId != 0) aboveStyles.insert(tmpId);
-    }
-  }
-}
 }  // namespace
-
-// Close with one logical seam, not an extra connector with two attachments.
-// OT stores the seam twice internally; its Control Point Editor presents and
-// edits those coincident endpoints as one point when the stroke is a self-loop.
-// Input smoothing and the Accuracy fit have already processed these points.
-static void closeOpenStroke(TStroke *stroke) {
-  if (!stroke) return;
-  if (stroke->getControlPointCount() < 3) return;
-  if (stroke->getLength() == 0.0) {
-    stroke->setSelfLoop(true);
-    return;
-  }
-  // The editor exposes one anchor per pair of quadratic segments. Supply at
-  // least four anchors by exact subdivision, retaining the fitted shape.
-  while (stroke->getChunkCount() < 8) {
-    const int oldCount = stroke->getChunkCount();
-    int longest        = 0;
-    for (int i = 1; i < oldCount; ++i)
-      if (stroke->getChunk(i)->getLength() >
-          stroke->getChunk(longest)->getLength())
-        longest = i;
-    const double w0 = stroke->getParameterAtControlPoint(2 * longest);
-    const double w1 = stroke->getParameterAtControlPoint(2 * longest + 2);
-    stroke->insertControlPoints((w0 + w1) * 0.5);
-    if (stroke->getChunkCount() == oldCount) break;
-  }
-  const int count = stroke->getControlPointCount();
-  // Adjacent quadratics share the midpoint of their handles for continuous
-  // position and thickness derivatives. Only the common endpoint moves.
-  const TThickPoint joint =
-      (stroke->getControlPoint(1) + stroke->getControlPoint(count - 2)) * 0.5;
-  stroke->setControlPoint(0, joint);
-  stroke->setControlPoint(count - 1, joint);
-  stroke->setSelfLoop(true);
-}
-
-static TVectorImageP cloneWithEnteredGroup(const TVectorImageP &image) {
-  return image->cloneWithGroupContext();
-}
-
-// Snapshot the opt-in operation so split strokes, group membership, fills and
-// draw order are restored together. The ordinary brush keeps its existing undo.
-class UndoVectorAutoOptions final : public TToolUndo {
-  TVectorImageP m_before, m_after;
-
-  void restore(const TVectorImageP &snapshot) const {
-    m_level->setFrame(m_frameId, cloneWithEnteredGroup(snapshot));
-    TTool::Application *app = TTool::getApplication();
-    if (app) {
-      TSelection *selection = app->getCurrentSelection()->getSelection();
-      if (selection) selection->selectNone();
-      app->getCurrentXsheet()->notifyXsheetChanged();
-    }
-    notifyImageChanged();
-  }
-
-public:
-  UndoVectorAutoOptions(TXshSimpleLevel *level, const TFrameId &fid,
-                        bool createdFrame, bool createdLevel,
-                        const TVectorImageP &before, const TVectorImageP &after)
-      : TToolUndo(level, fid, createdFrame, createdLevel)
-      , m_before(before)
-      , m_after(after) {}
-
-  void undo() const override {
-    restore(m_before);
-    removeLevelAndFrameIfNeeded();
-    notifyImageChanged();
-  }
-  void redo() const override {
-    insertLevelAndFrameIfNeeded();
-    restore(m_after);
-  }
-  int getSize() const override {
-    size_t size = sizeof(*this);
-    for (const TVectorImageP &image : {m_before, m_after}) {
-      for (int i = 0; i < image->getStrokeCount(); ++i)
-        size += sizeof(TStroke) + image->getStroke(i)->getControlPointCount() *
-                                      sizeof(TThickPoint);
-      size += image->getRegionCount() * sizeof(TRegion);
-    }
-    return (int)std::min(size, (size_t)(std::numeric_limits<int>::max)());
-  }
-  QString getToolName() override { return QString("Vector Brush Tool"); }
-  int getHistoryType() override { return HistoryType::BrushTool; }
-};
-
-static void addStrokeWithAutoOptions(TTool::Application *application,
-                                     const TVectorImageP &vi, TStroke *stroke,
-                                     DrawOrder drawOrder, bool breakAngles,
-                                     bool autoFill, bool frameCreated,
-                                     bool levelCreated, TXshSimpleLevel *level,
-                                     const TFrameId &fid) {
-  TVectorImageP before = cloneWithEnteredGroup(vi);
-
-  // Remember the entered-group path using existing strokes. group() can
-  // rearrange strokes, so indices are not stable across the operation.
-  std::vector<int> enteredGroups;
-  while (vi->isInsideGroup() > 0) {
-    int index = vi->exitGroup();
-    enteredGroups.push_back(vi->getStroke(index)->getId());
-  }
-  for (auto i = enteredGroups.rbegin(); i != enteredGroups.rend(); ++i)
-    vi->enterGroup(vi->getStrokeIndexById(*i));
-
-  std::vector<double> corners;
-  std::vector<TStroke *> pieces;
-  if (breakAngles) findMaxCurvPoints(stroke, 1, 0.8, corners);
-  if (!corners.empty())
-    split(stroke, corners, pieces);
-  else
-    pieces.push_back(new TStroke(*stroke));
-
-  std::vector<int> ids;
-  QSet<int> aboveStyles;
-  if (drawOrder == PaletteOrder)
-    getAboveStyleIdSet(stroke->getStyle(), vi->getPalette(), aboveStyles);
-  for (TStroke *piece : pieces) {
-    TStroke *added = new TStroke(*piece);
-    if (drawOrder == PaletteOrder)
-      vi->addStrokeBelow(added, aboveStyles, false);
-    else
-      vi->addStroke(added, false, drawOrder == UnderAll);
-    ids.push_back(added->getId());
-    delete piece;
-  }
-
-  // Pieces of a single stroke share a style and are inserted contiguously.
-  int index = vi->getStrokeCount();
-  for (int id : ids) index = std::min(index, vi->getStrokeIndexById(id));
-  vi->group(index, (int)ids.size());
-  index = vi->getStrokeIndexById(ids.front());
-  // Follow the Geometry Tool convention: leave the current group before
-  // entering the newly grouped stroke for an isolated fill.
-  while (vi->isInsideGroup() > 0) vi->exitGroup();
-  if (autoFill && stroke->isSelfLoop() && vi->enterGroup(index)) {
-    vi->selectFill(stroke->getBBox().enlarge(1, 1), 0, stroke->getStyle(),
-                   false, true, false);
-    vi->exitGroup();
-  }
-  for (auto i = enteredGroups.rbegin(); i != enteredGroups.rend(); ++i)
-    vi->enterGroup(vi->getStrokeIndexById(*i));
-
-  vi->findRegions();
-  TUndoManager::manager()->add(
-      new UndoVectorAutoOptions(level, fid, frameCreated, levelCreated, before,
-                                cloneWithEnteredGroup(vi)));
-  application->getCurrentTool()->getTool()->notifyImageChanged(fid, level);
-}
-
-//-------------------------------------------------------------------
-//
-// Paint Fills and Paint Behind (the "Paint:" option)
-//
-//-------------------------------------------------------------------
-
-// The largest thickness of the control points of a stroke: 0 for Colour Art.
-static double strokeThickness(const TStroke &stroke) {
-  double thick = 0.0;
-  for (int i = 0; i < stroke.getControlPointCount(); ++i)
-    thick = std::max(thick, std::fabs(stroke.getControlPoint(i).thick));
-  return thick;
-}
-
-// Index of a stroke that bounds the region, or -1 if there is none (a region
-// made only of autoclose edges).
-static int regionStrokeIndex(const TVectorImage &vi, const TRegion &region) {
-  const int count = (int)vi.getStrokeCount();
-  for (UINT i = 0; i < region.getEdgeCount(); ++i) {
-    const TEdge *edge = region.getEdge(i);
-    if (!edge || !edge->m_s) continue;
-    if (edge->m_index >= 0 && edge->m_index < count &&
-        vi.getStroke(edge->m_index) == edge->m_s)
-      return edge->m_index;
-    const int index = vi.getStrokeIndex(edge->m_s);
-    if (index >= 0) return index;
-  }
-  return -1;
-}
-
-// Fills with style the regions of the group of the closed outline stroke at
-// shapeIndex whose inside lies within that outline; with onlyUnfilled the
-// regions that already have a fill keep it. As Convert Brush Strokes to
-// Outline Shapes does, each region is tested at one of its internal points
-// against a polygon sampled along the outline. The nonzero winding rule
-// counts the places where the outline overlaps itself (where the two ends of
-// a closed brush stroke meet) as inside.
-static void fillShapeRegions(TVectorImage &vi, int shapeIndex, int style,
-                             bool onlyUnfilled) {
-  if (shapeIndex < 0 || shapeIndex >= (int)vi.getStrokeCount()) return;
-  const TStroke &outline = *vi.getStroke(shapeIndex);
-
-  const int samples = std::max(64, 8 * outline.getChunkCount());
-  std::vector<TPointD> polygon;
-  polygon.reserve(samples);
-  for (int i = 0; i < samples; ++i)
-    polygon.push_back(outline.getPoint((double)i / samples));
-
-  auto winding = [&polygon](const TPointD &p) {
-    int w = 0;
-    for (size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
-      const TPointD &a = polygon[j], &b = polygon[i];
-      // > 0 when p is on the left of the edge a -> b
-      const double side = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y);
-      if (a.y <= p.y) {
-        if (b.y > p.y && side > 0) ++w;
-      } else if (b.y <= p.y && side < 0)
-        --w;
-    }
-    return w;
-  };
-
-  const TRectD bbox = outline.getBBox();
-  std::vector<TRegion *> regions;
-  for (UINT i = 0; i < vi.getRegionCount(); ++i)
-    regions.push_back(vi.getRegion(i));
-  while (!regions.empty()) {
-    TRegion *region = regions.back();
-    regions.pop_back();
-    if (!region || !bbox.overlaps(region->getBBox())) continue;
-    for (UINT i = 0; i < region->getSubregionCount(); ++i)
-      regions.push_back(region->getSubregion(i));
-    if (onlyUnfilled && region->getStyle() != 0) continue;
-    // Only the regions of the shape's own group: the others are not touched
-    const int strokeIndex = regionStrokeIndex(vi, *region);
-    if (strokeIndex < 0 || !vi.sameGroup(strokeIndex, shapeIndex)) continue;
-    TPointD p;
-    if (region->getInternalPoint(p) && winding(p) != 0) region->setStyle(style);
-  }
-}
-
-// Adds shape (vi takes it) where the paint mode says, among the strokes of
-// the group being edited, or of the whole drawing. Returns its index.
-static int placePaintShape(TVectorImage &vi, TStroke *shape,
-                           BrushPaintMode::Mode mode) {
-  const int count = (int)vi.getStrokeCount();
-  int begin = 0, end = count;
-  if (vi.isInsideGroup() > 0) {
-    begin = end = -1;
-    for (int i = 0; i < count; ++i)
-      if (vi.isEnteredGroupStroke(i)) {
-        if (begin < 0) begin = i;
-        end = i + 1;
-      }
-    if (begin < 0) begin = 0, end = count;
-  }
-
-  std::vector<double> thicknesses;
-  thicknesses.reserve(end - begin);
-  for (int i = begin; i < end; ++i)
-    thicknesses.push_back(strokeThickness(*vi.getStroke(i)));
-  const int wanted = begin + BrushPaintMode::insertionIndex(thicknesses, mode);
-
-  // Added on top first (of the group being edited, if any) as the Brush does,
-  // then moved down as Arrange > Send Back does. A place inside another group
-  // is not allowed: the nearest place below it is taken, or the nearest one
-  // above if there is none below in the group being edited.
-  const int shapeId = shape->getId();
-  vi.addStroke(shape, false);
-  vi.findRegions();
-  const int from = vi.getStrokeIndexById(shapeId);
-  if (from < 0) return -1;
-  if (wanted >= begin && wanted < from) {
-    int target = -1;
-    for (int t = wanted; t >= begin && target < 0; --t)
-      if (vi.canMoveStrokes(from, 1, t)) target = t;
-    for (int t = wanted + 1; t < from && target < 0; ++t)
-      if (vi.canMoveStrokes(from, 1, t)) target = t;
-    if (target >= 0) vi.moveStrokes(from, 1, target);
-  }
-  return vi.getStrokeIndexById(shapeId);
-}
-
-// Paint Fills and Paint Behind: the stroke is replaced by the closed outline
-// shape it draws (the shape of Convert Brush Strokes to Outline Shapes, which
-// follows the width of every control point), filled with its style and placed
-// below the Line Art or at the bottom of the drawing. One undo step, like the
-// Auto Group option.
-// Unsupported paint never falls back to an unrestricted Normal stroke.
-static QString paintShapeProblem(const TVectorImageP &image,
-                                 const TStroke &stroke) {
-  if (!(strokeThickness(stroke) > 1e-6))
-    return QObject::tr("This Paint mode requires a brush with nonzero width.");
-  auto *palette = image ? image->getPalette() : nullptr;
-  auto *style = palette && stroke.getStyle() >= 0 &&
-      stroke.getStyle() < palette->getStyleCount()
-          ? palette->getStyle(stroke.getStyle()) : nullptr;
-  if (!style || !style->isRegionStyle())
-    return QObject::tr("The current style cannot fill a vector paint shape. Select a fill-capable style.");
-  if (stroke.getOpacity() != 1.0 || !stroke.getOpacityProfile().empty())
-    return QObject::tr("A paint guide must have full stroke opacity. Its palette color may be transparent. Choose a guide without a stroke opacity envelope.");
-  return {};
-}
 
 static QPainterPath currentSelectionArea(TXshSimpleLevel *level,
     const TVectorImageP &image, bool sameAreaOnAllDrawings) {
@@ -720,246 +165,6 @@ static QPainterPath currentSelectionArea(TXshSimpleLevel *level,
     if (!found) return {};
   }
   return VectorPaintClip::selectionArea(image, sameAreaOnAllDrawings);
-}
-
-static bool addPaintModeShape(TTool::Application *application,
-                              const TVectorImageP &vi, const TStroke &stroke,
-                              BrushPaintMode::Mode mode, bool frameCreated,
-                              bool levelCreated, TXshSimpleLevel *level,
-                              const TFrameId &fid,
-                              const QPainterPath *selectionArea = nullptr) {
-  if (!BrushPaintMode::makesShape(mode)) return false;
-  const QString problem = paintShapeProblem(vi, stroke);
-  if (!problem.isEmpty()) { paintWarning(problem); return true; }
-
-  if (mode == BrushPaintMode::MODE_PAINT_INSIDE ||
-      mode == BrushPaintMode::MODE_PAINT_SELECTION) {
-    const QPainterPath mask = selectionArea ? *selectionArea
-        : mode == BrushPaintMode::MODE_PAINT_INSIDE
-        ? VectorPaintClip::inside(vi, stroke.getPoint(0))
-        : VectorPaintClip::selectionArea(vi);
-    if (mask.isEmpty()) {
-      paintWarning(mode == BrushPaintMode::MODE_PAINT_INSIDE
-          ? QObject::tr("Start Paint Inside in an editable filled region.")
-          : QObject::tr("Select strokes or closed shapes with the Selection tool, then return to Brush to use Paint Selection."));
-      return true; // an empty constraint never paints freely
-    }
-    const QPainterPath clipped = VectorPaintClip::outline(stroke).intersected(mask);
-    if (clipped.isEmpty()) return true;
-    const auto polygons = clipped.toSubpathPolygons();
-    // Build an independent paint object before inserting it. Grouping newly
-    // added strokes in the live image wraps their inherited ancestors in a
-    // new outer group, moving them out of the group the artist is editing.
-    TVectorImageP paint = new TVectorImage;
-    paint->setPalette(vi->getPalette());
-    int firstIndex = -1, count = 0;
-    for (const QPolygonF &polygon : polygons) {
-      if (polygon.size() < 3) continue;
-      std::vector<TThickPoint> points;
-      for (const QPointF &point : polygon) {
-        TThickPoint p(point.x(), point.y(), 0);
-        if (!points.empty()) points.push_back((points.back() + p) * .5);
-        points.push_back(p);
-      }
-      if (points.back() != points.front()) {
-        points.push_back((points.back() + points.front()) * .5);
-        points.push_back(points.front());
-      }
-      auto *contour = new TStroke(points);
-      contour->setStyle(stroke.getStyle()); contour->setSelfLoop(true);
-      const int id = contour->getId();
-      paint->addStroke(contour, false);
-      if (firstIndex < 0) firstIndex = paint->getStrokeIndexById(id);
-      ++count;
-    }
-    if (!count) return true;
-    // All clipping contours form one independent paint object, so holes do
-    // not fill and intersections do not recolor pre-existing regions.
-    paint->group(firstIndex, count);
-    paint->findRegions();
-    std::vector<TRegion *> regions;
-    for (UINT i = 0; i < paint->getRegionCount(); ++i) regions.push_back(paint->getRegion(i));
-    while (!regions.empty()) {
-      auto *region = regions.back(); regions.pop_back();
-      for (UINT i = 0; i < region->getSubregionCount(); ++i) regions.push_back(region->getSubregion(i));
-      const int index = regionStrokeIndex(*paint, *region);
-      if (index < 0 || !paint->sameGroup(index, firstIndex)) continue;
-      TPointD point;
-      region->setStyle(region->getInternalPoint(point) && clipped.contains(QPointF(point.x, point.y))
-                           ? stroke.getStyle() : 0);
-    }
-    TVectorImageP before = cloneWithEnteredGroup(vi);
-    // This overload uses the entered group itself, even when its last object
-    // is a more deeply nested sibling. It retains the prepared region fills
-    // and inserts above that group's artwork without crossing outer layers.
-    vi->mergeImage(std::vector<const TVectorImage *>{paint.getPointer()});
-    TUndoManager::manager()->add(new UndoVectorAutoOptions(level, fid, frameCreated,
-        levelCreated, before, cloneWithEnteredGroup(vi)));
-    application->getCurrentTool()->getTool()->notifyImageChanged(fid, level);
-    return true;
-  }
-
-  std::unique_ptr<TStroke> shape;
-  if (stroke.getLength() > 0.0) {
-    // A closed stroke (Snap or Auto Close) paints its ring: the outline of the
-    // same stroke left open, whose two ends meet.
-    TStroke openStroke(stroke);
-    openStroke.setSelfLoop(false);
-    shape.reset(ContourOutline::makeOutlineStroke(openStroke));
-    if (shape) {
-      const TRectD box = shape->getBBox();
-      if (!(box.getLx() > 0.0 && box.getLy() > 0.0)) shape.reset();
-    }
-  }
-  // Nothing to paint, and nothing to undo unless the frame was just created
-  if (!shape && !frameCreated && !levelCreated) return true;
-
-  TVectorImageP before = cloneWithEnteredGroup(vi);
-  if (shape) {
-    const int index = placePaintShape(*vi, shape.release(), mode);
-    vi->findRegions();
-    fillShapeRegions(*vi, index, stroke.getStyle(),
-                     mode == BrushPaintMode::MODE_PAINT_BEHIND);
-  }
-  TUndoManager::manager()->add(
-      new UndoVectorAutoOptions(level, fid, frameCreated, levelCreated, before,
-                                cloneWithEnteredGroup(vi)));
-  application->getCurrentTool()->getTool()->notifyImageChanged(fid, level);
-  return true;
-}
-
-static void addStroke(TTool::Application *application, const TVectorImageP &vi,
-                      TStroke *stroke, DrawOrder drawOrder,
-                      BrushPaintMode::Mode paintMode, bool breakAngles,
-                      bool autoGroup, bool autoFill, bool frameCreated,
-                      bool levelCreated, TXshSimpleLevel *sLevel = NULL,
-                      TFrameId fid = TFrameId::NO_FRAME,
-                      const QPainterPath *selectionArea = nullptr) {
-  QMutexLocker lock(vi->getMutex());
-
-  if (application->getCurrentObject()->isSpline()) {
-    application->getCurrentXsheet()->notifyXsheetChanged();
-    return;
-  }
-
-  std::vector<double> corners;
-  std::vector<TStroke *> strokes;
-
-  const float angoloLim =
-      1;  // Value (radians) of the Corner between two tangent vector.
-          // Up this value the two corner can be considered angular.
-  const float curvMaxLim = 0.8;  // Value of the max curvature.
-  // Up this value the point can be considered a max curvature point.
-
-  findMaxCurvPoints(stroke, angoloLim, curvMaxLim, corners);
-  TXshSimpleLevel *sl;
-  if (!sLevel) {
-    sl = application->getCurrentLevel()->getSimpleLevel();
-  } else {
-    sl = sLevel;
-  }
-  if (!writableDrawing(application, sl)) return;
-  const TFrameId id = fid != TFrameId::NO_FRAME ? fid
-      : application->getCurrentTool()->getTool()->getCurrentFid();
-  // Paint Fills and Paint Behind replace the stroke with its filled shape,
-  // whatever the Draw Order, Break, Auto Group and Auto Fill options say
-  if (BrushPaintMode::makesShape(paintMode) &&
-      addPaintModeShape(application, vi, *stroke, paintMode, frameCreated,
-                        levelCreated, sl, id, selectionArea))
-    return;
-  if (autoGroup) {
-    addStrokeWithAutoOptions(application, vi, stroke, drawOrder, breakAngles,
-                             autoFill, frameCreated, levelCreated, sl, id);
-    return;
-  }
-  if (!corners.empty()) {
-    if (breakAngles)
-      split(stroke, corners, strokes);
-    else
-      strokes.push_back(new TStroke(*stroke));
-
-    int n = strokes.size();
-
-    TUndoManager::manager()->beginBlock();
-    for (int i = 0; i < n; i++) {
-      std::vector<TFilledRegionInf> *fillInformation =
-          new std::vector<TFilledRegionInf>;
-      ImageUtils::getFillingInformationOverlappingArea(vi, *fillInformation,
-                                                       stroke->getBBox());
-      TStroke *str = new TStroke(*strokes[i]);
-      switch (drawOrder) { 
-      default:
-      case OverAll:
-        vi->addStroke(str, true, false);
-        break;
-      case UnderAll:
-        vi->addStroke(str, true, false);
-        break;
-      case PaletteOrder:
-        QSet<int> aboveStyles;
-        getAboveStyleIdSet(str->getStyle(), vi->getPalette(), aboveStyles);
-        vi->addStrokeBelow(str, aboveStyles);
-        break;
-      }
-      // Undo removes later splits before retiring the drawing; redo creates it
-      // first.
-      TUndoManager::manager()->add(
-          new UndoPencil(str, fillInformation, sl, id, i == 0 && frameCreated,
-                         i == 0 && levelCreated, autoGroup, autoFill));
-    }
-    TUndoManager::manager()->endBlock();
-  } else {
-    std::vector<TFilledRegionInf> *fillInformation =
-        new std::vector<TFilledRegionInf>;
-    ImageUtils::getFillingInformationOverlappingArea(vi, *fillInformation,
-                                                     stroke->getBBox());
-    TStroke *str = new TStroke(*stroke);
-    switch (drawOrder) {
-    default:
-    case OverAll:
-      vi->addStroke(str, true, false);
-      break;
-    case UnderAll:
-      vi->addStroke(str, true, true);
-      break;
-    case PaletteOrder:
-      QSet<int> aboveStyles;
-      getAboveStyleIdSet(str->getStyle(), vi->getPalette(), aboveStyles);
-      vi->addStrokeBelow(str, aboveStyles);
-      break;
-    }
-
-    TUndoManager::manager()->add(new UndoPencil(str, fillInformation, sl, id,
-                                                frameCreated, levelCreated,
-                                                autoGroup, autoFill));
-  }
-
-  if (autoGroup && stroke->isSelfLoop()) {
-    int index = vi->getStrokeCount() - 1;
-    vi->group(index, 1);
-    if (autoFill) {
-      // to avoid filling other strokes, I enter into the new stroke group
-      int currentGroup = vi->exitGroup();
-      vi->enterGroup(index);
-      vi->selectFill(stroke->getBBox().enlarge(1, 1), 0, stroke->getStyle(),
-                     false, true, false);
-      if (currentGroup != -1)
-        vi->enterGroup(currentGroup);
-      else
-        vi->exitGroup();
-    }
-  }
-
-  // Update regions. It will call roundStroke() in
-  // TVectorImage::Imp::findIntersections().
-  // roundStroke() will slightly modify all the stroke positions.
-  // It is needed to update information for Fill Check.
-  vi->findRegions();
-
-  for (int k = 0; k < (int)strokes.size(); k++) delete strokes[k];
-  strokes.clear();
-
-  application->getCurrentTool()->getTool()->notifyImageChanged(id, sl);
 }
 
 //-------------------------------------------------------------------
@@ -978,6 +183,25 @@ namespace {
 
 //-------------------------------------------------------------------
 
+// Passes on to the editor what an insertion reports.
+class EditorInsertSink final : public VectorBrush::InsertSink {
+  TTool::Application* m_application;
+
+public:
+  explicit EditorInsertSink(TTool::Application* application)
+      : m_application(application) {}
+  void addUndo(TUndo* undo) override { TUndoManager::manager()->add(undo); }
+  void beginUndoBlock() override { TUndoManager::manager()->beginBlock(); }
+  void endUndoBlock() override { TUndoManager::manager()->endBlock(); }
+  void imageChanged(const TFrameId& fid, TXshSimpleLevel* level) override {
+    m_application->getCurrentTool()->getTool()->notifyImageChanged(fid, level);
+  }
+  void warning(const QString& message) override { paintWarning(message); }
+};
+
+// Resolves what an insertion needs from the editor: no stroke is inserted
+// while a motion path is edited or in a drawing that cannot be written; the
+// level and the drawing default to the current ones.
 bool addStrokeToImage(TTool::Application *application, const TVectorImageP &vi,
                       TStroke *stroke, DrawOrder drawOrder,
                       BrushPaintMode::Mode paintMode, bool breakAngles,
@@ -988,26 +212,29 @@ bool addStrokeToImage(TTool::Application *application, const TVectorImageP &vi,
   if (!vi || !stroke) return false;
   QMutexLocker lock(vi->getMutex());
   const int before = vi->getStrokeCount();
-  addStroke(application, vi.getPointer(), stroke, drawOrder, paintMode,
-            breakAngles, autoGroup, autoFill, frameCreated, levelCreated,
-            sLevel, id, selectionArea);
-  // la notifica viene gia fatta da addStroke!
-  // getApplication()->getCurrentTool()->getTool()->notifyImageChanged();
+  if (application->getCurrentObject()->isSpline()) {
+    application->getCurrentXsheet()->notifyXsheetChanged();
+    return false;
+  }
+  TXshSimpleLevel* sl =
+      sLevel ? sLevel : application->getCurrentLevel()->getSimpleLevel();
+  if (!writableDrawing(application, sl)) return false;
+  const TFrameId fid =
+      id != TFrameId::NO_FRAME
+          ? id
+          : application->getCurrentTool()->getTool()->getCurrentFid();
+  VectorBrush::InsertOptions options;
+  options.drawOrder     = drawOrder;
+  options.paintMode     = paintMode;
+  options.breakAngles   = breakAngles;
+  options.autoGroup     = autoGroup;
+  options.autoFill      = autoFill;
+  options.frameCreated  = frameCreated;
+  options.levelCreated  = levelCreated;
+  options.selectionArea = selectionArea;
+  EditorInsertSink sink(application);
+  VectorBrush::insertStroke(vi, stroke, options, sl, fid, sink);
   return int(vi->getStrokeCount()) > before;
-}
-
-//=========================================================================================================
-
-double computeThickness(double pressure, const TDoublePairProperty &property,
-                        bool enablePressure, bool isPath ) {
-  // Colour Art strokes, like motion paths, have no thickness
-  if (isPath || ArtLayer::target() == ArtLayer::TARGET_COLOUR_ART) return 0.0;
-  if (!enablePressure) return property.getValue().second * 0.5;
-  double t      = pressure * pressure * pressure;
-  double thick0 = property.getValue().first;
-  double thick1 = property.getValue().second;
-  if (thick1 < 0.0001) thick0 = thick1 = 0.0;
-  return (thick0 + (thick1 - thick0) * t) * 0.5;  
 }
 
 }  // namespace
@@ -1040,6 +267,7 @@ ToonzVectorBrushTool::ToonzVectorBrushTool(std::string name, int targetType)
     , m_autoClose("Auto Close", false)
     , m_autoGroup("Auto Group", false)
     , m_autoFill("Auto Fill", false)
+    , m_gesture(*this, TToolTimer::ticks())
     , m_styleId()
     , m_minThick()
     , m_maxThick()
@@ -1058,6 +286,8 @@ ToonzVectorBrushTool::ToonzVectorBrushTool(std::string name, int targetType)
     , m_presetsLoaded()
     , m_firstFrameRange(true)
     , m_propertyUpdating() {
+  m_gesture.setAssistantSource(
+      std::make_shared<TModifierAssistants::ToolSource>(this));
   bind(targetType);
 
   m_thickness.setNonLinearSlider();
@@ -1136,22 +366,6 @@ ToonzVectorBrushTool::ToonzVectorBrushTool(std::string name, int targetType)
   m_autoClose.setId("AutoClose");
   m_autoGroup.setId("AutoGroup");
   m_autoFill.setId("Autofill");
-
-  m_inputmanager.setHandler(this);
-  m_modifierLine               = new TModifierLine();
-  m_modifierTangents           = new TModifierTangents();
-  m_modifierAssistants         = new TModifierAssistants();
-  m_modifierSegmentation       = new TModifierSegmentation();
-  m_modifierSmoothSegmentation = new TModifierSegmentation(TPointD(1, 1), 3);
-  for(int i = 0; i < 3; ++i)
-    m_modifierSmooth[i]        = new TModifierSmooth();
-  m_modifierSimplify           = new TModifierSimplify();
-#ifndef NDEBUG
-  m_modifierTest = new TModifierTest();
-#endif
-
-  m_inputmanager.addModifier(
-      TInputModifierP(m_modifierAssistants.getPointer()));
 }
 
 //-------------------------------------------------------------------------------------------------------
@@ -1254,9 +468,9 @@ void ToonzVectorBrushTool::onActivate() {
 
 void ToonzVectorBrushTool::onImageChanged() {
   if (m_active) m_skipStrokeUntilDown = true;
-  m_inputmanager.reset();
+  m_gesture.manager().reset();
   m_active = false;
-  m_tracks.clear();
+  m_gesture.tracks().clear();
 }
 
 //-----------------------------------------------------------------------------
@@ -1267,16 +481,15 @@ void ToonzVectorBrushTool::onDeactivate() {
    * ---*/
 
   // End current stroke.
-  m_inputmanager.finishTracks();
+  m_gesture.manager().finishTracks();
   resetFrameRange();
   m_skipStrokeUntilDown = false;
 }
 
 //--------------------------------------------------------------------------------------------------
 
-void ToonzVectorBrushTool::inputMouseMove(
-  const TPointD &position, const TInputState &state )
-{
+void ToonzVectorBrushTool::gestureHover(const TPointD& position,
+                                        const TInputState& state) {
   struct Locals {
     ToonzVectorBrushTool *m_this;
 
@@ -1359,7 +572,7 @@ void ToonzVectorBrushTool::copyStrokes(StrokeList &dst, const StrokeList &src) {
 
 //--------------------------------------------------------------------------------------------------
 
-void ToonzVectorBrushTool::inputSetBusy(bool busy) {
+void ToonzVectorBrushTool::gestureBusy(bool busy) {
   PaintWarningScope warningScope;
   if (m_active == busy) return;
   
@@ -1368,8 +581,8 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
     // begin painting //////////////////////////
     
     m_styleId = 0;
-    m_bypassAutoClose = m_inputmanager.state.isKeyPressed(TKey::shift);
-    m_tracks.clear();
+    m_bypassAutoClose = m_gesture.manager().state.isKeyPressed(TKey::shift);
+    m_gesture.tracks().clear();
     m_trailSelection      = TrailCycle::Selection();
     m_trailCanStamp       = false;
     m_trailGesturePalette = TPaletteP();
@@ -1443,7 +656,7 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
   struct Cleanup {
     ToonzVectorBrushTool &owner;
     inline ~Cleanup() {
-      owner.m_tracks.clear();
+      owner.m_gesture.tracks().clear();
       owner.m_trailSelection      = TrailCycle::Selection();
       owner.m_trailCanStamp       = false;
       owner.m_trailGesturePalette = TPaletteP();
@@ -1451,20 +664,17 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
     }
   } cleanup = {*this};
 
-  // remove empty tracks
-  for(TrackList::iterator i = m_tracks.begin(); i != m_tracks.end(); )
-    if (i->isEmpty()) i = m_tracks.erase(i); else ++i;
-  
-  if (m_tracks.empty())
-    return;
-  
+  m_gesture.removeEmptyTracks();
+  TrackList& tracks = m_gesture.tracks();
+  if (tracks.empty()) return;
+
   // make motion path (if need)
     
   if (m_isPath) {
     double error = 20.0 * m_pixelSize;
 
-    m_tracks.resize(1);
-    TStroke *stroke = m_tracks.front().makeStroke(error);
+    tracks.resize(1);
+    TStroke* stroke = tracks.front().makeStroke(error);
 
     TVectorImageP vi = getImage(true);
     if (!vi) return;
@@ -1499,65 +709,23 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
   if (!vi) return;
   QMutexLocker lock(vi->getMutex());
   TTool::Application *app = TTool::getApplication();
-  
+
   // prepare strokes
-    
-  StrokeList strokes;
-  strokes.reserve(m_tracks.size());
-  for(TrackList::iterator i = m_tracks.begin(); i != m_tracks.end(); ++i) {
-    StrokeGenerator &track = *i;
-    
-    track.filterPoints();
-    double error = 30.0/(1 + 0.5 * m_accuracy.getValue())*m_pixelSize;
-    TStroke *stroke = track.makeStroke(error);
-    bool isClickStamp = false;
 
-    // Promote only newly drawn point-like Trails, not ordinary brush dots,
-    // motion paths, Frame Range endpoints, or any nonzero-length drag.
-    if (m_trailCanStamp && !m_frameRange.getIndex() &&
-        stroke->getLength() == 0.0) {
-      std::vector<TThickPoint> points;
-      stroke->getControlPoints(points);
-      std::array<TThickPoint, 5> carrier;
-      if (TrailStamp::makeClickCarrier(points, carrier)) {
-        stroke->reshape(carrier.data(), int(carrier.size()));
-        // Snap can flag a stationary click as self-snapped. The carrier must
-        // remain open; closing it would remove its directional extent.
-        track.setLoop(false);
-        isClickStamp = true;
-      }
-    }
-
-    stroke->setStyle(m_styleId);
-    ArtLayer::applyTarget(*stroke);
-
-    TStroke::OutlineOptions &options = stroke->outlineOptions();
-    options.m_capStyle   = m_capStyle.getIndex();
-    options.m_joinStyle  = m_joinStyle.getIndex();
-    options.m_miterUpper = m_miterJoinLimit.getValue();
-    if (m_trailSelection.active) {
-      options.m_patternFrameOffset = m_trailSelection.offset;
-      options.m_patternFrameStep   = m_trailSelection.step;
-    }
-
-    if ( stroke->getControlPointCount() == 3
-      && stroke->getControlPoint(0) != stroke->getControlPoint(2) )
-                                        // gli stroke con solo 1 chunk vengono
-                                        // fatti dal tape tool...e devono venir
-                                        // riconosciuti come speciali di
-                                        // autoclose proprio dal fatto che
-                                        // hanno 1 solo chunk.
-      stroke->insertControlPoints(0.5);
-
-    // Keep the single-click carrier open even when Auto Close is enabled.
-    if (!isClickStamp) {
-      if ((!m_frameRange.getIndex() || autoCloseEnabled()) && track.getLoop())
-        stroke->setSelfLoop(true);
-      if (autoCloseEnabled()) closeOpenStroke(stroke);
-    }
-
-    strokes.push_back(stroke);
-  }
+  VectorBrush::FitOptions fit;
+  fit.accuracy        = m_accuracy.getValue();
+  fit.styleId         = m_styleId;
+  fit.artTarget       = ArtLayer::target();
+  fit.capStyle        = m_capStyle.getIndex();
+  fit.joinStyle       = m_joinStyle.getIndex();
+  fit.miterLimit      = m_miterJoinLimit.getValue();
+  fit.trailClickStamp = m_trailCanStamp && !m_frameRange.getIndex();
+  fit.trailActive     = m_trailSelection.active;
+  fit.trailOffset     = m_trailSelection.offset;
+  fit.trailStep       = m_trailSelection.step;
+  fit.loopWhenSnapped = !m_frameRange.getIndex() || autoCloseEnabled();
+  fit.autoClose       = autoCloseEnabled();
+  StrokeList strokes  = m_gesture.makeStrokes(fit);
 
   // add stroke to image
   
@@ -1567,8 +735,8 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
       // remember strokes for first srame
       copyStrokes(m_firstStrokes, strokes);
       m_firstFrameId = getFrameId();
-      m_rangeTracks  = m_tracks;
-      
+      m_rangeTracks  = tracks;
+
       if (app) {
         m_col        = app->getCurrentColumn()->getColumnIndex();
         m_firstFrame = app->getCurrentFrame()->getFrame();
@@ -1584,7 +752,7 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
       // painted of first frame again, so
       // just replace the remembered strokes for first frame
       copyStrokes(m_firstStrokes, strokes);
-      m_rangeTracks = m_tracks;
+      m_rangeTracks = tracks;
     } else {
       // paint frame range strokes
       TFrameId currentId = getFrameId();
@@ -1608,8 +776,8 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
                               currentPaintMode());
         TUndoManager::manager()->endBlock();
       }
-      
-      if (m_inputmanager.state.isKeyPressed(TInputState::Key::control)) {
+
+      if (m_gesture.manager().state.isKeyPressed(TInputState::Key::control)) {
         if (app && m_firstFrameId > currentId) {
           if (app->getCurrentFrame()->isEditingScene()) {
             app->getCurrentColumn()->setColumnIndex(curCol);
@@ -1621,7 +789,7 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
         
         resetFrameRange();
         copyStrokes(m_firstStrokes, strokes);
-        m_rangeTracks     = m_tracks;
+        m_rangeTracks     = tracks;
         m_firstFrameId    = currentId;
         m_firstFrameRange = false;
       } else {
@@ -1686,62 +854,35 @@ void ToonzVectorBrushTool::inputSetBusy(bool busy) {
 
 //--------------------------------------------------------------------------------------------------
 
-void ToonzVectorBrushTool::inputPaintTracks(const TTrackList &tracks) {
-  if (tracks.empty()) return;
-  if (m_inputmanager.state.isKeyPressed(TKey::shift)) m_bypassAutoClose = true;
+VectorBrush::PointSettings ToonzVectorBrushTool::gestureSettings() const {
+  VectorBrush::PointSettings settings;
+  settings.minSize     = m_thickness.getValue().first;
+  settings.maxSize     = m_thickness.getValue().second;
+  settings.pressure    = m_pressure.getValue();
+  settings.artTarget   = ArtLayer::target();
+  settings.motionPath  = m_isPath;
+  settings.selfSnapped = m_snappedSelf;
+  return settings;
+}
 
-  TRectD invalidateRect;
+//--------------------------------------------------------------------------------------------------
 
-  size_t count = m_isPath ? 1 : tracks.size();
-  // Fluid Width: the speed history is kept per track, point by point, in step
-  // with the stroke generators (a new stroke starts with empty m_tracks).
-  const bool fluid = m_fluidActive && !m_isPath;
-  if (m_tracks.empty()) m_fluidFilters.clear();
-  m_tracks.resize(count);
-  if (fluid) m_fluidFilters.resize(count);
-  const double fluidUnit = m_pixelSize > 1e-9 ? m_pixelSize : 1.0;
-  for(size_t i = 0; i < count; ++i) {
-    const TTrack &track = *tracks[i];
-    StrokeGenerator &gen = m_tracks[i];
-    
-    while(track.pointsRemoved) {
-      gen.pop();
-      if (fluid) m_fluidFilters[i].pop();
-      --track.pointsRemoved;
-    }
-    
-    while(track.pointsAdded) {
-      const TTrackPoint &p = track.current();
-      double t = computeThickness(p.pressure, m_thickness, m_pressure.getValue(), m_isPath);
-      // thinner where the pen moves fast; speed is measured in screen pixels
-      if (fluid)
-        t *=
-            m_fluidFilters[i].push(p.time, p.length / fluidUnit, m_fluidParams);
-      gen.add(TThickPoint(p.position, t * Stage::inch / m_cameraDpi), 0);
-      --track.pointsAdded;
-    }
-    
-    bool loop = m_snappedSelf
-            && track.fixedFinished()
-            && !track.empty()
-            && areAlmostEqual(track.front().position, track.back().position);
-    gen.setLoop(loop);
-    
-    invalidateRect += gen.getLastModifiedRegion();
-    if (!i) {
-      TPointD halfThick(m_maxThick * 0.5, m_maxThick * 0.5);
-      invalidateRect += TRectD(m_brushPos - halfThick, m_brushPos + halfThick);
-      m_brushPos = m_mousePos = track.current().position;
-      invalidateRect += TRectD(m_brushPos - halfThick, m_brushPos + halfThick);
-    }
-  }
-  
-  if (!invalidateRect.isEmpty()) {
-    if (m_isPath) {
-      if (getViewer()) getViewer()->GLInvalidateRect(invalidateRect);
-    } else {
-      invalidate(invalidateRect.enlarge(10));
-    }
+void ToonzVectorBrushTool::gesturePainted(const TRectD& changed,
+                                          const TPointD& position) {
+  if (m_gesture.manager().state.isKeyPressed(TKey::shift))
+    m_bypassAutoClose = true;
+
+  TRectD invalidateRect = changed;
+  TPointD halfThick(m_maxThick * 0.5, m_maxThick * 0.5);
+  invalidateRect += TRectD(m_brushPos - halfThick, m_brushPos + halfThick);
+  m_brushPos = m_mousePos = position;
+  invalidateRect += TRectD(m_brushPos - halfThick, m_brushPos + halfThick);
+
+  if (invalidateRect.isEmpty()) return;
+  if (m_isPath) {
+    if (getViewer()) getViewer()->GLInvalidateRect(invalidateRect);
+  } else {
+    invalidate(invalidateRect.enlarge(10));
   }
 }
 
@@ -1750,35 +891,17 @@ void ToonzVectorBrushTool::inputPaintTracks(const TTrackList &tracks) {
 void ToonzVectorBrushTool::updateModifiers() {
   m_pixelSize = getPixelSize();
   m_cameraDpi = getApplication()->getCurrentScene()->getScene()->getCurrentCamera()->getDpi().x;
-  int smoothRadius = (int)round(m_smooth.getValue());
-  m_modifierAssistants->magnetism = m_assistants.getValue() ? 1 : 0;
-  m_fluidParams                   = FluidWidth::Params(m_fluidWidth.getValue());
-  m_fluidActive                   = m_fluidWidth.getValue() > 0;
-  m_modifierSegmentation->setStep(TPointD(m_pixelSize, m_pixelSize));
-  m_modifierSmoothSegmentation->setStep(TPointD(2*m_pixelSize, 2*m_pixelSize));
-  m_modifierSimplify->step = 2*m_pixelSize;
-  m_inputmanager.drawPreview = false;
 
-  m_modifierReplicate.clear();
-  if (m_assistants.getValue())
-    TReplicator::scanReplicators(this, nullptr, &m_modifierReplicate, false, true, false, false, nullptr);
-  
-  m_inputmanager.clearModifiers();
-  m_inputmanager.addModifier(TInputModifierP(m_modifierTangents.getPointer()));
-  if (smoothRadius > 0) {
-    m_inputmanager.addModifier(TInputModifierP(m_modifierSmoothSegmentation.getPointer()));
-    for(int i = 0; i < 3; ++i) {
-      m_modifierSmooth[i]->radius = smoothRadius;
-      m_inputmanager.addModifier(TInputModifierP(m_modifierSmooth[i].getPointer()));
-    }
-  }
-  m_inputmanager.addModifier(TInputModifierP(m_modifierAssistants.getPointer()));
-#ifndef NDEBUG
-  m_inputmanager.addModifier(TInputModifierP(m_modifierTest.getPointer()));
-#endif
-  m_inputmanager.addModifiers(m_modifierReplicate);
-  m_inputmanager.addModifier(TInputModifierP(m_modifierSegmentation.getPointer()));
-  m_inputmanager.addModifier(TInputModifierP(m_modifierSimplify.getPointer()));
+  VectorBrush::GestureSetup setup;
+  setup.pixelSize    = m_pixelSize;
+  setup.cameraDpi    = m_cameraDpi;
+  setup.smoothRadius = (int)round(m_smooth.getValue());
+  setup.assistants   = m_assistants.getValue();
+  setup.fluidWidth   = m_fluidWidth.getValue();
+  if (setup.assistants)
+    TReplicator::scanReplicators(this, nullptr, &setup.replicators, false, true,
+                                 false, false, nullptr);
+  m_gesture.setup(setup);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -1838,24 +961,16 @@ void ToonzVectorBrushTool::handleMouseEvent(MouseEventType type,
 
   if (shift && !m_autoClose.getValue() && type == ME_DOWN &&
       e.button() == Qt::LeftButton && !m_active) {
-    m_modifierAssistants->magnetism = 0;
-    // A straight line has only its two end points, so it keeps one width.
-    m_fluidActive = false;
-    m_inputmanager.clearModifiers();
-    m_inputmanager.addModifier(TInputModifierP(m_modifierLine.getPointer()));
-    m_inputmanager.addModifier(TInputModifierP(m_modifierAssistants.getPointer()));
-    m_inputmanager.addModifiers(m_modifierReplicate);
-    m_inputmanager.addModifier(TInputModifierP(m_modifierSegmentation.getPointer()));
-    m_inputmanager.addModifier(TInputModifierP(m_modifierSimplify.getPointer()));
-    m_inputmanager.drawPreview = true;
+    m_gesture.useStraightLine();
   }
+  TInputManager& inputmanager = m_gesture.manager();
 
-  if (alt != m_inputmanager.state.isKeyPressed(TKey::alt))
-    m_inputmanager.keyEvent(alt, TKey::alt, t, nullptr);
-  if (shift != m_inputmanager.state.isKeyPressed(TKey::shift))
-    m_inputmanager.keyEvent(shift, TKey::shift, t, nullptr);
-  if (control != m_inputmanager.state.isKeyPressed(TKey::control))
-    m_inputmanager.keyEvent(control, TKey::control, t, nullptr);
+  if (alt != inputmanager.state.isKeyPressed(TKey::alt))
+    inputmanager.keyEvent(alt, TKey::alt, t, nullptr);
+  if (shift != inputmanager.state.isKeyPressed(TKey::shift))
+    inputmanager.keyEvent(shift, TKey::shift, t, nullptr);
+  if (control != inputmanager.state.isKeyPressed(TKey::control))
+    inputmanager.keyEvent(control, TKey::control, t, nullptr);
 
   if (m_skipStrokeUntilDown) {
     if (type == ME_DOWN)
@@ -1877,7 +992,7 @@ void ToonzVectorBrushTool::handleMouseEvent(MouseEventType type,
   if (type == ME_MOVE) {
     qApp->processEvents(QEventLoop::ExcludeUserInputEvents);
     THoverList hovers(1, snappedPos);
-    m_inputmanager.hoverEvent(hovers);
+    inputmanager.hoverEvent(hovers);
   } else
   if (pickerMode) {
     if (type == ME_DOWN) getViewer()->doPickGuideStroke(pos);
@@ -1886,9 +1001,9 @@ void ToonzVectorBrushTool::handleMouseEvent(MouseEventType type,
     bool   hasPressure = e.isTablet();
     double pressure    = hasPressure ? e.m_pressure : 1.0;
     bool   final       = type == ME_UP;
-    m_inputmanager.trackEvent(
-      deviceId, 0, snappedPos, pressure, TPointD(), hasPressure, false, final, t);
-    m_inputmanager.processTracks();
+    inputmanager.trackEvent(deviceId, 0, snappedPos, pressure, TPointD(),
+                            hasPressure, false, final, t);
+    inputmanager.processTracks();
   }
 }
 
@@ -2164,8 +1279,9 @@ void ToonzVectorBrushTool::snap(const TPointD &pos, bool snapEnabled, bool withS
       }
     
       // finally snap to first point of track (self snap)
-      if (withSelfSnap && !m_tracks.empty() && !m_tracks.front().isEmpty()) {
-        TPointD p = m_tracks.front().getFirstPoint();
+      TrackList& tracks = m_gesture.tracks();
+      if (withSelfSnap && !tracks.empty() && !tracks.front().isEmpty()) {
+        TPointD p = tracks.front().getFirstPoint();
         double d2 = tdistance2(pos, p);
         if (d2 < minDistance2) {
           m_snappedSelf = true;
@@ -2202,7 +1318,8 @@ void ToonzVectorBrushTool::snap(const TPointD &pos, bool snapEnabled, bool withS
 
 void ToonzVectorBrushTool::draw() {
   m_pixelSize = getPixelSize();
-  m_inputmanager.draw();
+  m_gesture.setPixelSize(m_pixelSize);
+  m_gesture.manager().draw();
 
   for (TrackList::iterator i = m_rangeTracks.begin(); i != m_rangeTracks.end();
        ++i) {
@@ -2224,7 +1341,8 @@ void ToonzVectorBrushTool::draw() {
 
   // draw track
   tglColor(m_currentColor);
-  for(TrackList::iterator i = m_tracks.begin(); i != m_tracks.end(); ++i)
+  TrackList& tracks = m_gesture.tracks();
+  for (TrackList::iterator i = tracks.begin(); i != tracks.end(); ++i)
     i->drawAllFragments();
   
   // draw snapping
@@ -2794,357 +1912,3 @@ bool ToonzVectorBrushTool::isPencilModeActive() { return false; }
 
 ToonzVectorBrushTool vectorPencil("T_Brush",
                                   TTool::Vectors | TTool::EmptyTarget);
-
-//*******************************************************************************
-//    Brush Data implementation
-//*******************************************************************************
-
-VectorBrushData::VectorBrushData()
-    : m_name()
-    , m_min(0.0)
-    , m_max(0.0)
-    , m_acc(0.0)
-    , m_smooth(0.0)
-    , m_drawOrder(PaletteOrder)
-    , m_breakAngles(false)
-    , m_pressure(false)
-    , m_cap(0)
-    , m_join(0)
-    , m_miter(0)
-    , m_fluidWidth(0)
-    , m_paintMode(BrushPaintMode::MODE_NORMAL)
-    , m_styleInfoVersion(0)
-    , m_hasVectorStyle(false)
-    , m_vectorStyleTagId(0)
-    , m_vectorStyleName("")
-    , m_hasTexture(false)
-    , m_texturePath("")
-    , m_textureScale(1.0)
-    , m_textureRotation(0.0)
-    , m_textureDispX(0.0)
-    , m_textureDispY(0.0)
-    , m_textureContrast(1.0)
-    , m_textureType(1)
-    , m_textureIsPattern(false)
-    , m_hasStyleSnapshot(false)
-    , m_snapshotStyleTagId(0)
-    , m_snapshotBrushIdName("")
-    , m_snapshotFilePath("") {}
-
-//----------------------------------------------------------------------------------------------------------
-
-VectorBrushData::VectorBrushData(const std::wstring &name)
-    : m_name(name)
-    , m_min(0.0)
-    , m_max(0.0)
-    , m_acc(0.0)
-    , m_smooth(0.0)
-    , m_drawOrder(PaletteOrder)
-    , m_breakAngles(false)
-    , m_pressure(false)
-    , m_cap(0)
-    , m_join(0)
-    , m_miter(0)
-    , m_fluidWidth(0)
-    , m_paintMode(BrushPaintMode::MODE_NORMAL)
-    , m_styleInfoVersion(0)
-    , m_hasVectorStyle(false)
-    , m_vectorStyleTagId(0)
-    , m_vectorStyleName("")
-    , m_hasTexture(false)
-    , m_texturePath("")
-    , m_textureScale(1.0)
-    , m_textureRotation(0.0)
-    , m_textureDispX(0.0)
-    , m_textureDispY(0.0)
-    , m_textureContrast(1.0)
-    , m_textureType(1)
-    , m_textureIsPattern(false)
-    , m_hasStyleSnapshot(false)
-    , m_snapshotStyleTagId(0)
-    , m_snapshotBrushIdName("")
-    , m_snapshotFilePath("") {}
-
-//----------------------------------------------------------------------------------------------------------
-
-void VectorBrushData::saveData(TOStream &os) {
-  os.openChild("Name");
-  os << m_name;
-  os.closeChild();
-  os.openChild("Thickness");
-  os << m_min << m_max;
-  os.closeChild();
-  os.openChild("Accuracy");
-  os << m_acc;
-  os.closeChild();
-  os.openChild("Smooth");
-  os << m_smooth;
-  os.closeChild();
-  os.openChild("Draw_Order");
-  os << m_drawOrder;
-  os.closeChild();
-  os.openChild("Break_Sharp_Angles");
-  os << (int)m_breakAngles;
-  os.closeChild();
-  os.openChild("Pressure_Sensitivity");
-  os << (int)m_pressure;
-  os.closeChild();
-  os.openChild("Cap");
-  os << m_cap;
-  os.closeChild();
-  os.openChild("Join");
-  os << m_join;
-  os.closeChild();
-  os.openChild("Miter");
-  os << m_miter;
-  os.closeChild();
-  // Only written when used: presets without Fluid Width stay as they were
-  // (and builds that do not know the tag skip it).
-  if (m_fluidWidth > 0) {
-    os.openChild("Fluid_Width");
-    os << m_fluidWidth;
-    os.closeChild();
-  }
-  // Only written when not Normal, for the same reasons
-  const BrushPaintMode::Mode paintMode =
-      BrushPaintMode::modeFromIndex(m_paintMode);
-  if (paintMode != BrushPaintMode::MODE_NORMAL) {
-    os.openChild("Paint_Mode");
-    os << std::string(BrushPaintMode::toString(paintMode));
-    os.closeChild();
-  }
-  // Style snapshot (version 2 = generic)
-  os.openChild("StyleInfoVersion");
-  os << 2;
-  os.closeChild();
-  // Legacy fields (kept for backward compatibility)
-  os.openChild("HasVectorStyle");
-  os << (int)m_hasVectorStyle;
-  os.closeChild();
-  if (m_hasVectorStyle) {
-    os.openChild("VectorStyleTagId");
-    os << m_vectorStyleTagId;
-    os.closeChild();
-    os.openChild("VectorStyleName");
-    os << m_vectorStyleName;
-    os.closeChild();
-  }
-  os.openChild("HasTexture");
-  os << (int)m_hasTexture;
-  os.closeChild();
-  if (m_hasTexture) {
-    os.openChild("TexturePath");
-    os << m_texturePath;
-    os.closeChild();
-    os.openChild("TextureScale");
-    os << m_textureScale;
-    os.closeChild();
-    os.openChild("TextureRotation");
-    os << m_textureRotation;
-    os.closeChild();
-    os.openChild("TextureDispX");
-    os << m_textureDispX;
-    os.closeChild();
-    os.openChild("TextureDispY");
-    os << m_textureDispY;
-    os.closeChild();
-    os.openChild("TextureContrast");
-    os << m_textureContrast;
-    os.closeChild();
-    os.openChild("TextureType");
-    os << m_textureType;
-    os.closeChild();
-    os.openChild("TextureIsPattern");
-    os << (int)m_textureIsPattern;
-    os.closeChild();
-  }
-  // Generic style snapshot (version >= 2)
-  os.openChild("StyleSnapshot");
-  os << (int)m_hasStyleSnapshot;
-  os.closeChild();
-  if (m_hasStyleSnapshot) {
-    os.openChild("SnapshotTagId");
-    os << m_snapshotStyleTagId;
-    os.closeChild();
-    os.openChild("SnapshotBrushId");
-    os << m_snapshotBrushIdName;
-    os.closeChild();
-    os.openChild("SnapshotFile");
-    os << m_snapshotFilePath;
-    os.closeChild();
-    os.openChild("SnapshotParamCount");
-    os << (int)m_snapshotParams.size();
-    os.closeChild();
-    for (const auto &param : m_snapshotParams) {
-      os.openChild("SNP");
-      os << param.first << param.second;
-      os.closeChild();
-    }
-  }
-}
-
-//----------------------------------------------------------------------------------------------------------
-
-void VectorBrushData::loadData(TIStream &is) {
-  std::string tagName;
-  int val;
-
-  // The preset manager reads every preset into the same object, and the tag
-  // below is absent when Fluid Width is off, so start from the default.
-  m_fluidWidth = 0;
-  // The same for the paint mode, absent when Normal (and in older presets).
-  m_paintMode = BrushPaintMode::MODE_NORMAL;
-
-  while (is.matchTag(tagName)) {
-    if (tagName == "Name")
-      is >> m_name, is.matchEndTag();
-    else if (tagName == "Thickness")
-      is >> m_min >> m_max, is.matchEndTag();
-    else if (tagName == "Accuracy")
-      is >> m_acc, is.matchEndTag();
-    else if (tagName == "Smooth")
-      is >> m_smooth, is.matchEndTag();
-    else if (tagName == "Draw_Order")
-      is >> m_drawOrder, is.matchEndTag();
-    else if (tagName == "Break_Sharp_Angles")
-      is >> val, m_breakAngles = val, is.matchEndTag();
-    else if (tagName == "Pressure_Sensitivity")
-      is >> val, m_pressure = val, is.matchEndTag();
-    else if (tagName == "Cap")
-      is >> m_cap, is.matchEndTag();
-    else if (tagName == "Join")
-      is >> m_join, is.matchEndTag();
-    else if (tagName == "Miter")
-      is >> m_miter, is.matchEndTag();
-    else if (tagName == "Fluid_Width")
-      is >> m_fluidWidth, is.matchEndTag();
-    else if (tagName == "Paint_Mode") {
-      std::string mode;
-      is >> mode, is.matchEndTag();
-      m_paintMode = BrushPaintMode::fromString(mode);
-    }
-    // Style snapshot fields
-    else if (tagName == "StyleInfoVersion")
-      is >> m_styleInfoVersion, is.matchEndTag();
-    else if (tagName == "HasVectorStyle")
-      is >> val, m_hasVectorStyle = val, is.matchEndTag();
-    else if (tagName == "VectorStyleTagId")
-      is >> m_vectorStyleTagId, is.matchEndTag();
-    else if (tagName == "VectorStyleName")
-      is >> m_vectorStyleName, is.matchEndTag();
-    else if (tagName == "HasTexture")
-      is >> val, m_hasTexture = val, is.matchEndTag();
-    else if (tagName == "TexturePath")
-      is >> m_texturePath, is.matchEndTag();
-    else if (tagName == "TextureScale")
-      is >> m_textureScale, is.matchEndTag();
-    else if (tagName == "TextureRotation")
-      is >> m_textureRotation, is.matchEndTag();
-    else if (tagName == "TextureDispX")
-      is >> m_textureDispX, is.matchEndTag();
-    else if (tagName == "TextureDispY")
-      is >> m_textureDispY, is.matchEndTag();
-    else if (tagName == "TextureContrast")
-      is >> m_textureContrast, is.matchEndTag();
-    else if (tagName == "TextureType")
-      is >> m_textureType, is.matchEndTag();
-    else if (tagName == "TextureIsPattern")
-      is >> val, m_textureIsPattern = val, is.matchEndTag();
-    // Generic style snapshot (version >= 2)
-    else if (tagName == "StyleSnapshot")
-      is >> val, m_hasStyleSnapshot = val, is.matchEndTag();
-    else if (tagName == "SnapshotTagId")
-      is >> m_snapshotStyleTagId, is.matchEndTag();
-    else if (tagName == "SnapshotBrushId")
-      is >> m_snapshotBrushIdName, is.matchEndTag();
-    else if (tagName == "SnapshotFile")
-      is >> m_snapshotFilePath, is.matchEndTag();
-    else if (tagName == "SnapshotParamCount")
-      is >> val, is.matchEndTag();
-    else if (tagName == "SNP") {
-      int idx;
-      double dval;
-      is >> idx >> dval;
-      m_snapshotParams.push_back({idx, dval});
-      is.matchEndTag();
-    }
-    else
-      is.skipCurrentTag();
-  }
-}
-
-//----------------------------------------------------------------------------------------------------------
-
-PERSIST_IDENTIFIER(VectorBrushData, "VectorBrushData");
-
-//*******************************************************************************
-//    Brush Preset Manager implementation
-//*******************************************************************************
-
-void VectorBrushPresetManager::load(const TFilePath &fp) {
-  m_fp = fp;
-
-  std::string tagName;
-  VectorBrushData data;
-
-  TIStream is(m_fp);
-  try {
-    while (is.matchTag(tagName)) {
-      if (tagName == "version") {
-        VersionNumber version;
-        is >> version.first >> version.second;
-
-        is.setVersion(version);
-        is.matchEndTag();
-      } else if (tagName == "brushes") {
-        while (is.matchTag(tagName)) {
-          if (tagName == "brush") {
-            is >> data, m_presets.insert(data);
-            is.matchEndTag();
-          } else
-            is.skipCurrentTag();
-        }
-
-        is.matchEndTag();
-      } else
-        is.skipCurrentTag();
-    }
-  } catch (...) {
-  }
-}
-
-//------------------------------------------------------------------
-
-void VectorBrushPresetManager::save() {
-  TOStream os(m_fp);
-
-  os.openChild("version");
-  os << 1 << 21;
-  os.closeChild();
-
-  os.openChild("brushes");
-
-  std::set<VectorBrushData>::iterator it, end = m_presets.end();
-  for (it = m_presets.begin(); it != end; ++it) {
-    os.openChild("brush");
-    os << (TPersist &)*it;
-    os.closeChild();
-  }
-
-  os.closeChild();
-}
-
-//------------------------------------------------------------------
-
-void VectorBrushPresetManager::addPreset(const VectorBrushData &data) {
-  m_presets.erase(data);  // Overwriting insertion
-  m_presets.insert(data);
-  save();
-}
-
-//------------------------------------------------------------------
-
-void VectorBrushPresetManager::removePreset(const std::wstring &name) {
-  m_presets.erase(VectorBrushData(name));
-  save();
-}

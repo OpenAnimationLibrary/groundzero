@@ -6,6 +6,7 @@
 #include "tools/tool.h"
 #include "tools/cursors.h"
 #include "tools/artlayer.h"
+#include "tools/vectoreraserbuilder.h"
 
 // TnzQt includes
 #include "toonzqt/imageutils.h"
@@ -67,10 +68,6 @@ namespace {
 
 //-----------------------------------------------------------------------------
 
-const double minDistance2 = 16.0;  // 4 pixels
-
-//-----------------------------------------------------------------------------
-
 void mapToVector(const std::map<int, VIStroke *> &theMap,
                  std::vector<int> &theVect) {
   assert(theMap.size() == theVect.size());
@@ -83,7 +80,8 @@ void mapToVector(const std::map<int, VIStroke *> &theMap,
 
 //-----------------------------------------------------------------------------
 
-class UndoEraser final : public ToolUtils::TToolUndo {
+class UndoEraser final : public ToolUtils::TToolUndo,
+                         public VectorEraser::Record {
   std::vector<TFilledRegionInf> m_oldFillInformation, m_newFillInformation;
 
   int m_row;
@@ -120,6 +118,13 @@ public:
       deleteVIStroke(it->second);
     for (it = m_newStrokes.begin(); it != m_newStrokes.end(); ++it)
       deleteVIStroke(it->second);
+  }
+
+  void oldStroke(int index, VIStroke* stroke) override {
+    addOldStroke(index, stroke);
+  }
+  void newStroke(int index, VIStroke* stroke) override {
+    addNewStroke(index, stroke);
   }
 
   void addOldStroke(int index, VIStroke *stroke) {
@@ -306,7 +311,7 @@ private:
   TBoolProperty m_invertOption;
   TBoolProperty m_multi;
 
-  double m_pointSize, m_distance2;
+  double m_pointSize;
 
   TPointD m_mousePos,  //!< Current mouse position.
       m_oldMousePos,   //!< Previous mouse position.
@@ -314,7 +319,8 @@ private:
       m_firstPos;      //!< First point inserted either in m_track or m_polyline
                        //! (depending on selected erase mode).
   UndoEraser *m_undo;
-  std::vector<int> m_indexes;
+  VectorEraser::Gesture m_gesture;
+  VectorEraser::Options eraseOptions() const;
 
   TRectD m_selectingRect, m_firstRect;
 
@@ -544,101 +550,43 @@ void EraserTool::resetMulti() {
 
 //-----------------------------------------------------------------------------
 
-void EraserTool::startErase(TVectorImageP vi, const TPointD &pos) {
-  UINT size = vi->getStrokeCount();
-  m_indexes.resize(size);
-  for (UINT i = 0; i < size; i++) m_indexes[i] = i;
+VectorEraser::Options EraserTool::eraseOptions() const {
+  VectorEraser::Options options;
+  options.selective = m_selective.getValue();
+  options.styleId   = TTool::getApplication()->getCurrentLevelStyleIndex();
+  options.artTarget = ArtLayer::target();
+  return options;
+}
 
+//-----------------------------------------------------------------------------
+
+void EraserTool::startErase(TVectorImageP vi, const TPointD& pos) {
   if (m_undo) {
     delete m_undo;
     m_undo = nullptr;
   }
   TXshSimpleLevel *level =
       TTool::getApplication()->getCurrentLevel()->getSimpleLevel();
-  m_undo        = new UndoEraser(level, getCurrentFid());
-  m_oldMousePos = pos;
-  m_distance2   = minDistance2 * getPixelSize() * getPixelSize();
+  m_undo = new UndoEraser(level, getCurrentFid());
+  m_gesture.start(vi, pos, getPixelSize());
   erase(vi, pos);
 }
 
 //-----------------------------------------------------------------------------
 
 void EraserTool::erase(TVectorImageP vi, const TPointD &pos) {
-  m_distance2 += tdistance2(m_oldMousePos, pos);
-  if (m_distance2 < minDistance2 * getPixelSize() * getPixelSize()) return;
-  m_distance2 = 0;
-  m_oldMousePos = pos;
-  const TRectD outer(pos.x - m_pointSize, pos.y - m_pointSize,
-                     pos.x + m_pointSize, pos.y + m_pointSize);
-  if (!outer.overlaps(vi->getBBox())) { invalidate(); return; }
-  const double innerRadius = m_pointSize * M_SQRT1_2;
-  const TRectD inner(pos.x - innerRadius, pos.y - innerRadius,
-                     pos.x + innerRadius, pos.y + innerRadius);
-  const double radius2 = sq(m_pointSize);
-  const int style = TTool::getApplication()->getCurrentLevelStyleIndex();
-  struct Edit { int index; std::vector<DoublePair> ranges; };
-  std::vector<Edit> edits;
-  QMutexLocker lock(vi->getMutex());
-  const ArtLayer::Filter filter(*vi);
-  // Plan the whole sample before deleting even a fully covered stroke. A
-  // later closed-stroke split may exceed the native opacity-envelope limit.
-  try {
-    for (int i = 0; i < vi->getStrokeCount(); ++i) {
-      const TStroke *stroke = vi->getStroke(i);
-      if (!vi->inCurrentGroup(i) || !filter.isEditable(i) ||
-          (m_selective.getValue() && stroke->getStyle() != style) ||
-          !outer.overlaps(stroke->getBBox())) continue;
-      if (inner.contains(stroke->getBBox())) { edits.push_back({i, {}}); continue; }
-      std::vector<double> intersections;
-      intersect(*stroke, pos, m_pointSize, intersections);
-      if (intersections.empty()) {
-        if (tdistance2(stroke->getPoint(0), pos) < radius2 &&
-            tdistance2(stroke->getPoint(1), pos) < radius2)
-          edits.push_back({i, {}});
-        continue;
-      }
-      if ((stroke->isSelfLoop() && (intersections.size() & 1)) ||
-          (intersections.size() == 2 && intersections[0] == intersections[1])) continue;
-      std::vector<DoublePair> ranges;
-      if (intersections.size() == 1) {
-        const double cut = intersections.front();
-        if (tdistance2(stroke->getPoint(0), pos) < radius2) {
-          if (cut < 1.) ranges.emplace_back(cut, 1.);
-        } else if (cut > 0.) ranges.emplace_back(0., cut);
-      } else {
-        if (tdistance2(stroke->getPoint(0), pos) > radius2) {
-          if (intersections.front() == 0.) intersections.erase(intersections.begin());
-          else intersections.insert(intersections.begin(), 0.);
-        }
-        if (!intersections.empty() && intersections.back() != 1.) intersections.push_back(1.);
-        for (size_t j = 0; j + 1 < intersections.size(); j += 2)
-          if (intersections[j] < intersections[j + 1])
-            ranges.emplace_back(intersections[j], intersections[j + 1]);
-      }
-      if (!ranges.empty()) vi->validateStrokeSplit(i, ranges);
-      edits.push_back({i, std::move(ranges)});
-    }
-  } catch (const std::exception &error) {
-    DVGui::warning(QString::fromUtf8(error.what()));
-    return;
+  QString problem;
+  switch (m_gesture.erase(vi, pos, m_pointSize, getPixelSize(), eraseOptions(),
+                          *m_undo, problem)) {
+  case VectorEraser::Gesture::Throttled:
+    break;
+  case VectorEraser::Gesture::Erased:
+    invalidate();
+    break;
+  case VectorEraser::Gesture::Refused:
+    DVGui::warning(problem);
+    break;
   }
-  // Descending indices keep the original index map valid throughout commit.
-  for (auto edit = edits.rbegin(); edit != edits.rend(); ++edit) {
-    const int i = edit->index;
-    if (m_indexes[i] != -1) m_undo->addOldStroke(m_indexes[i], vi->getVIStroke(i));
-    if (edit->ranges.empty()) {
-      vi->removeStrokes(std::vector<int>{i}, true, true);
-      m_indexes.erase(m_indexes.begin() + i);
-    } else {
-      const int oldCount = vi->getStrokeCount();
-      vi->splitStroke(i, edit->ranges);
-      const int added = vi->getStrokeCount() - oldCount + 1;
-      m_indexes[i] = -1;
-      m_indexes.insert(m_indexes.begin() + i, added - 1, -1);
-    }
-  }
-
-  invalidate();
 }
 
 //-----------------------------------------------------------------------------
@@ -646,9 +594,6 @@ void EraserTool::erase(TVectorImageP vi, const TPointD &pos) {
 void EraserTool::erase(TVectorImageP vi, TRectD &rect) {
   if (rect.x0 > rect.x1) std::swap(rect.x1, rect.x0);
   if (rect.y0 > rect.y1) std::swap(rect.y1, rect.y0);
-  int i     = 0;
-  int index = TTool::getApplication()->getCurrentLevelStyleIndex();
-  std::vector<int> eraseStrokes;
 
   TXshSimpleLevel *level =
       TTool::getApplication()->getCurrentLevel()->getSimpleLevel();
@@ -658,27 +603,8 @@ void EraserTool::erase(TVectorImageP vi, TRectD &rect) {
     m_undo = nullptr;
   }
   m_undo = new UndoEraser(level, getCurrentFid());
-  ArtLayer::Filter artFilter(*vi);
-  for (i = 0; i < (int)vi->getStrokeCount(); i++) {
-    if (!vi->inCurrentGroup(i)) continue;
-    TStroke *stroke = vi->getStroke(i);
-    if (!artFilter.isEditable(i)) continue;
-    if (!m_invertOption.getValue()) {
-      if ((!m_selective.getValue() || stroke->getStyle() == index) &&
-          rect.contains(stroke->getBBox())) {
-        m_undo->addOldStroke(i, vi->getVIStroke(i));
-        eraseStrokes.push_back(i);
-      }
-    } else {
-      if ((!m_selective.getValue() || stroke->getStyle() == index) &&
-          !rect.contains(stroke->getBBox())) {
-        m_undo->addOldStroke(i, vi->getVIStroke(i));
-        eraseStrokes.push_back(i);
-      }
-    }
-  }
-  for (i = (int)eraseStrokes.size() - 1; i >= 0; i--)
-    vi->deleteStroke(eraseStrokes[i]);
+  VectorEraser::eraseRect(vi, rect, m_invertOption.getValue(), eraseOptions(),
+                          *m_undo);
   TUndoManager::manager()->add(m_undo);
   m_undo = nullptr;
   invalidate();
@@ -697,13 +623,7 @@ void EraserTool::stopErase(TVectorImageP vi) {
     return;
   }
 
-  UINT size = m_indexes.size();
-
-  assert(size == vi->getStrokeCount());
-  UINT i = 0;
-  for (; i < size; i++) {
-    if (m_indexes[i] == -1) m_undo->addNewStroke(i, vi->getVIStroke(i));
-  }
+  m_gesture.finish(vi, *m_undo);
   TUndoManager::manager()->add(m_undo);
   m_undo   = nullptr;
   m_active = false;
@@ -1374,13 +1294,6 @@ void EraserTool::eraseSegments(const TVectorImageP vi, TStroke *eraseStroke) {
         All strokes are erased at the end.*/
 void EraserTool::eraseRegion(const TVectorImageP vi, TStroke *stroke) {
   if (!vi || !stroke) return;
-  TVectorImage eraseImg;
-  TStroke *eraseStroke = new TStroke(*stroke);
-  eraseImg.addStroke(eraseStroke);
-  eraseImg.findRegions();
-  int strokeIndex, regionIndex, colorStyle;
-  colorStyle = TTool::getApplication()->getCurrentLevelStyleIndex();
-  std::vector<int> eraseStrokes;
 
   TXshSimpleLevel *level =
       TTool::getApplication()->getCurrentLevel()->getSimpleLevel();
@@ -1390,52 +1303,8 @@ void EraserTool::eraseRegion(const TVectorImageP vi, TStroke *stroke) {
     m_undo = nullptr;
   }
   m_undo = new UndoEraser(level, getCurrentFid());
-
-  ArtLayer::Filter artFilter(*vi);
-  if (!m_invertOption.getValue()) {
-    for (strokeIndex = 0; strokeIndex < (int)vi->getStrokeCount();
-         strokeIndex++) {
-      if (!vi->inCurrentGroup(strokeIndex)) continue;
-      TStroke *currentStroke = vi->getStroke(strokeIndex);
-      if (!artFilter.isEditable(strokeIndex)) continue;
-      for (regionIndex = 0; regionIndex < (int)eraseImg.getRegionCount();
-           regionIndex++) {
-        TRegion *region = eraseImg.getRegion(regionIndex);
-        if ((!m_selective.getValue() ||
-             (m_selective.getValue() &&
-              currentStroke->getStyle() == colorStyle)) &&
-            region->contains(*currentStroke, true)) {
-          eraseStrokes.push_back(strokeIndex);
-          m_undo->addOldStroke(strokeIndex, vi->getVIStroke(strokeIndex));
-        }
-      }
-    }
-  } else {
-    for (strokeIndex = 0; strokeIndex < (int)vi->getStrokeCount();
-         strokeIndex++) {
-      TStroke *currentStroke = vi->getStroke(strokeIndex);
-      if (!artFilter.isEditable(strokeIndex)) continue;
-      bool eraseIt = false;
-      for (regionIndex = 0; regionIndex < (int)eraseImg.getRegionCount();
-           regionIndex++) {
-        TRegion *region = eraseImg.getRegion(regionIndex);
-        if (!m_selective.getValue() ||
-            (m_selective.getValue() && currentStroke->getStyle() == colorStyle))
-          eraseIt = true;
-        if (region->contains(*currentStroke, true)) {
-          eraseIt = false;
-          break;
-        }
-      }
-      if (eraseIt) {
-        m_undo->addOldStroke(strokeIndex, vi->getVIStroke(strokeIndex));
-        eraseStrokes.push_back(strokeIndex);
-      }
-    }
-  }
-  int i;
-  for (i = (int)eraseStrokes.size() - 1; i >= 0; i--)
-    vi->deleteStroke(eraseStrokes[i]);
+  VectorEraser::eraseArea(vi, *stroke, m_invertOption.getValue(),
+                          eraseOptions(), *m_undo);
   TUndoManager::manager()->add(m_undo);
   m_undo = nullptr;
 }
