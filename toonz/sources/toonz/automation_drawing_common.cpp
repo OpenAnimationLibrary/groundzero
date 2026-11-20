@@ -1,8 +1,10 @@
 #include "automation_drawing_common.h"
 #include "automation_audio.h"
 #include "automation_files.h"
+#include "automation_meta_model.h"
 #include "automation_vector_opacity.h"
 
+#include "tmetaimage.h"
 #include "tpalette.h"
 #include "trasterimage.h"
 #include "tstroke.h"
@@ -425,6 +427,9 @@ qint64 automationImageBytes(const TImageP& image) {
   if (!image)
     throw Error("asset_unavailable",
                 "Cannot estimate a missing native drawing");
+  if (dynamic_cast<const TMetaImage*>(image.getPointer()))
+    return AutomationDrawingOverheadBytes +
+           Meta::serializedBytes(Meta::objectsOf(image));
   imageFormat(image);
   if (const TRasterP raster = image->raster())
     return automationRasterBytes(raster->getLx(), raster->getLy());

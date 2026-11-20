@@ -27,7 +27,8 @@ constexpr qint64 SharedParseMemoryBytes = 1024LL * 1024 * 1024;
 //
 // Args:
 //   context: Worker owning the private runtime directory for the copy.
-//   kind: studio_palette, template, pose_set or pose_thumbnail:<index>.
+//   kind: studio_palette, pli_palette, template, pose_set or
+//   pose_thumbnail:<index>.
 //   bytes: The hashed file bytes.
 //   failureCode: Code for an unparseable file: unsupported_palette or
 //   invalid_library_item.

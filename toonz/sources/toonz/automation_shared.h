@@ -4,6 +4,8 @@
 #include "automation_files.h"
 
 #include <QFileInfo>
+#include <QHash>
+#include <QSet>
 #include <QVector>
 
 #include <functional>
@@ -121,9 +123,66 @@ QJsonObject sharedDescriptor(const QString& name, const QString& description,
 QJsonObject sharedIntegerSchema(int minimum, int maximum);
 QJsonObject sharedRevisionSchema(const QString& prefix);
 
+// Where one studio palette id was found.
+struct StudioPaletteMatch final {
+  QString role;
+  QString path;
+  qint64 size = 0;
+};
+
+// The .tpl files of the palette roots whose native id is one of the searched
+// ids, at most 16 per id, and why the scan may have missed some.
+struct StudioPaletteSearch final {
+  QHash<QString, QVector<StudioPaletteMatch>> matches;
+  // Sorted completeness reasons; empty when every entry was scanned.
+  QStringList reasons;
+  int directories = 0, files = 0;
+  qint64 bytes = 0;
+
+  bool complete() const { return reasons.isEmpty(); }
+  // The completeness object of studio_palette.find.
+  QJsonObject completeness() const;
+};
+
+// Scan every configured palette root once for several palette ids, within
+// the shared scan bounds, never following links or writing a path cache.
+//
+// Throws:
+//   Error: root_unavailable when no palette root is configured or one of
+//   them is unavailable.
+StudioPaletteSearch findStudioPalettes(const Context& context,
+                                       const QSet<QString>& paletteIds);
+
+// Whether a string is a native palette id this worker admits.
+bool validPaletteId(const QString& paletteId);
+
+// One studio palette read from a pinned revision and parsed in the helper.
+struct StudioPaletteSource final {
+  QString role;
+  QString path;
+  QString revision;
+  QJsonObject summary;
+};
+
+// Read and parse the studio palette at a root-relative path whose bytes must
+// hash to expectedRevision when it is not empty.
+//
+// Throws:
+//   Error: root errors, invalid_path, not_found, path_denied,
+//   revision_conflict (scope shared_file), resource_limit and
+//   unsupported_palette for a file the helper cannot parse.
+StudioPaletteSource readStudioPalette(Context& context, const QString& role,
+                                      const QString& path,
+                                      const QString& expectedRevision);
+
 QJsonArray studioPaletteOperations();
 QJsonValue executeStudioPalette(Context& context, const QString& method,
                                 const QJsonObject& params);
+// shared.consumers and the additive studio palette writes (library-palettes
+// slice 3): studio_palette.publish, .import and .folder.create.
+QJsonArray studioWriteOperations();
+QJsonValue executeStudioWrite(Context& context, const QString& method,
+                              const QJsonObject& params);
 QJsonArray libraryOperations();
 QJsonValue executeLibrary(Context& context, const QString& method,
                           const QJsonObject& params);
@@ -136,6 +195,7 @@ QJsonValue executeShared(Context& context, const QString& method,
 
 #ifdef BUILD_UI_PORT_TESTS
 void runAutomationSharedTests(Context& context);
+void runAutomationStudioWriteTests(Context& context);
 #endif
 
 }  // namespace GroundzeroAutomation

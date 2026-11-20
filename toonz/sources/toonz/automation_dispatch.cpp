@@ -11,6 +11,7 @@
 #include "automation_gradient.h"
 #include "automation_path.h"
 #include "automation_audio.h"
+#include "automation_brush.h"
 #include "automation_hook.h"
 #include "automation_delivery.h"
 #include "automation_import.h"
@@ -23,8 +24,11 @@
 #include "automation_rig.h"
 #include "automation_scene_host.h"
 #include "automation_shared.h"
+#include "automation_color_model.h"
+#include "automation_palette_links.h"
 #include "automation_storyboard.h"
 #include "automation_lipsync.h"
+#include "automation_meta.h"
 #include "automation_runtime.h"
 
 #include "texception.h"
@@ -41,6 +45,25 @@
 
 namespace GroundzeroAutomation {
 namespace {
+
+// The tools of a catalog that are (or are not) vector drawing writes, which
+// the vector toolset lists instead of core (vectorWriteTools).
+QJsonArray selectVectorWrites(const QJsonArray& tools, bool wanted) {
+  QJsonArray result;
+  for (const QJsonValue& tool : tools)
+    if (vectorWriteTools().contains(tool.toObject().value("name").toString()) ==
+        wanted)
+      result.append(tool);
+  return result;
+}
+
+QJsonArray vectorWritesOf(const QJsonArray& tools) {
+  return selectVectorWrites(tools, true);
+}
+
+QJsonArray withoutVectorWrites(const QJsonArray& tools) {
+  return selectVectorWrites(tools, false);
+}
 
 constexpr int MaximumCapabilityPage   = 64;
 constexpr int MaximumCapabilityOffset = 4096;
@@ -179,8 +202,17 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "Palette styles beyond solid colors: the style class catalog, "
        "procedural and texture styles, class replacement and remap, and style "
        "animation keys."},
+      {"raster",
+       "Raster artwork: fill from a point or of a mask, and clearing of "
+       "masked pixels, on rgba8 and Toonz raster drawings."},
       {"fx-graph",
        "FX schematic structure: groups, group names and node placement."},
+      {"brushes",
+       "Sampled brush strokes, their preview, erasing and range strokes run "
+       "through the editor's own brush engines with explicit settings."},
+      {"assistants",
+       "Assistant and replicator objects of META drawings: their types, "
+       "inspection, ordered edits and replication preview."},
       {"delivery",
        "Publication of completed render jobs into a granted output root: a "
        "preflight of every file and check, and a verified no-replace "
@@ -320,10 +352,13 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(fxOperations(), executeFx, "core");
   add(fxRecipeOperations(), executeFx, "fx-finishing");
   add(fxGraphOperations(), executeFx, "fx-graph");
-  add(drawingOperations(), executeDrawing, "core");
+  add(withoutVectorWrites(drawingOperations()), executeDrawing, "core");
+  add(vectorWritesOf(drawingOperations()), executeDrawing, "vector");
   add(vectorToolsetOperations(), executeDrawing, "vector");
   add(styleKeyOperations(), executeStyleKeys, "styles");
   add(gradientOperations(), executeGradient, "styles");
+  add(brushOperations(), executeBrush, "brushes");
+  add(rasterToolsetOperations(), executeDrawing, "raster");
   add(svgExportOperations(), executeSvgExport, "core");
   add(intakeOperations(), executeIntake, "intake");
   add(renderOperations(), executeRender, "core");
@@ -331,16 +366,20 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(jobOperations(), executeJobs, "core");
   add(persistenceOperations(), executePersistence, "core");
   add(deliveryOperations(), executeDelivery, "delivery");
+  add(assistantsOperations(), executeAssistants, "assistants");
   add(importOperations(), executeImport, "core");
   add(journalOperations(), executeJournal, "core");
   add(productionOperations(), executeProduction, "core");
   add(sceneCheckOperations(), executeSceneCheck, "core");
-  add(textOperations(), executeText, "core");
+  add(withoutVectorWrites(textOperations()), executeText, "core");
+  add(vectorWritesOf(textOperations()), executeText, "vector");
   add(pathOperations(), executePath, "core");
   add(audioOperations(), executeAudio, "audio");
   add(rigOperations(), executeRig, "rigging");
   add(hookOperations(), executeHook, "rigging");
   add(sharedOperations(), executeShared, "shared-library");
+  add(paletteLinkOperations(), executePaletteLinks, "shared-library");
+  add(colorModelOperations(), executeColorModel, "shared-library");
   add(storyboardOperations(), executeStoryboard, "storyboard");
   add(lipsyncOperations(), executeLipsync, "lipsync");
   add(

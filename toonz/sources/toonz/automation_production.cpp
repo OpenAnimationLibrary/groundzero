@@ -118,6 +118,8 @@ QString levelFormat(TXshLevel* level) {
     return "rgba8";
   case TZP_XSHLEVEL:
     return "toonzRaster";
+  case META_XSHLEVEL:
+    return "meta";
   default:
     return "unsupported";
   }
@@ -345,6 +347,8 @@ QString castKind(Report& report, TXshLevel* level) {
     return "raster";
   case TZP_XSHLEVEL:
     return "toonz_raster";
+  case META_XSHLEVEL:
+    return "meta";
   default:
     return "unknown";
   }

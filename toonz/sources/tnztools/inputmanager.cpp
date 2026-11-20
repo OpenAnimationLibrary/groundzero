@@ -227,16 +227,13 @@ TInputHandler::inputPaintTracks(const TTrackList &tracks) {
 //    TInputManager implementation
 //*****************************************************************************************
 
-
-TInputManager::TInputManager():
-  m_lastTicks(TToolTimer::ticks()),
-  m_handler(),
-  m_tracks(1),
-  m_hovers(1),
-  m_started(),
-  drawPreview()
-{ }
-
+TInputManager::TInputManager(TTimerTicks ticks)
+    : m_lastTicks(ticks)
+    , m_handler()
+    , m_tracks(1)
+    , m_hovers(1)
+    , m_started()
+    , drawPreview() {}
 
 void
 TInputManager::paintTracks() {

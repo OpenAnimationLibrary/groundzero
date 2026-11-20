@@ -27,6 +27,7 @@
   "details.plan_digest",
   "details.reason",
   "details.releasable",
+  "details.required_gap_tolerance_centi",
   "details.scope",
   "details.slice",
   "details.stage",
@@ -74,6 +75,20 @@
     "tool": "level.create",
     "property": "format",
     "value": "vector"
+   }
+  },
+  {
+   "id": "tlv",
+   "tokens": [
+    "TLV"
+   ],
+   "role": "storage of Toonz raster levels in saved packages; refused by image intake",
+   "state": "supported",
+   "evidence": {
+    "kind": "enum",
+    "tool": "level.create",
+    "property": "format",
+    "value": "toonzRaster"
    }
   },
   {
@@ -347,6 +362,26 @@
    "toolset": "core",
    "writes": true
   },
+  "assistants.edit": {
+   "origin": "worker",
+   "toolset": "assistants",
+   "writes": true
+  },
+  "assistants.inspect": {
+   "origin": "worker",
+   "toolset": "assistants",
+   "writes": false
+  },
+  "assistants.preview": {
+   "origin": "worker",
+   "toolset": "assistants",
+   "writes": false
+  },
+  "assistants.types": {
+   "origin": "worker",
+   "toolset": "assistants",
+   "writes": false
+  },
   "audio.clip.place": {
    "origin": "worker",
    "toolset": "audio",
@@ -396,6 +431,31 @@
    "origin": "worker",
    "toolset": "core",
    "writes": false
+  },
+  "brush.erase": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": true
+  },
+  "brush.erase.raster": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": true
+  },
+  "brush.stroke": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": true
+  },
+  "brush.stroke.range": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": true
+  },
+  "brush.stroke.raster": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": true
   },
   "camera.create": {
    "origin": "worker",
@@ -546,6 +606,11 @@
    "origin": "worker",
    "toolset": "core",
    "writes": false
+  },
+  "drawing.merge": {
+   "origin": "worker",
+   "toolset": "sheet",
+   "writes": true
   },
   "drawing.remove": {
    "origin": "worker",
@@ -751,6 +816,11 @@
    "origin": "worker",
    "toolset": "core",
    "writes": false
+  },
+  "level.canvas.resize": {
+   "origin": "worker",
+   "toolset": "sheet",
+   "writes": true
   },
   "level.create": {
    "origin": "worker",
@@ -1217,6 +1287,26 @@
    "toolset": "core",
    "writes": true
   },
+  "palette.color_model.inspect": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": false
+  },
+  "palette.color_model.remove": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "palette.color_model.repick": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "palette.color_model.set": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
   "palette.create_style": {
    "origin": "worker",
    "toolset": "core",
@@ -1247,6 +1337,21 @@
    "toolset": "styles",
    "writes": true
   },
+  "palette.link.set": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "palette.link.update": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "palette.links": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": false
+  },
   "palette.page.create": {
    "origin": "worker",
    "toolset": "core",
@@ -1272,9 +1377,19 @@
    "toolset": "core",
    "writes": false
   },
+  "palette.reference_colors.apply": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
   "palette.rename_style": {
    "origin": "worker",
    "toolset": "core",
+   "writes": true
+  },
+  "palette.studio.load": {
+   "origin": "worker",
+   "toolset": "shared-library",
    "writes": true
   },
   "palette.style.move": {
@@ -1317,9 +1432,24 @@
    "toolset": "core",
    "writes": false
   },
+  "raster.area.clear": {
+   "origin": "worker",
+   "toolset": "raster",
+   "writes": true
+  },
+  "raster.area.copy": {
+   "origin": "worker",
+   "toolset": "raster",
+   "writes": true
+  },
   "raster.export_png": {
    "origin": "worker",
    "toolset": "core",
+   "writes": true
+  },
+  "raster.fill": {
+   "origin": "worker",
+   "toolset": "raster",
    "writes": true
   },
   "raster.import_png": {
@@ -1477,6 +1607,11 @@
    "toolset": "core",
    "writes": false
   },
+  "shared.consumers": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": false
+  },
   "shared.roots": {
    "origin": "worker",
    "toolset": "shared-library",
@@ -1502,10 +1637,30 @@
    "toolset": "storyboard",
    "writes": false
   },
+  "studio_palette.delete": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
   "studio_palette.find": {
    "origin": "worker",
    "toolset": "shared-library",
    "writes": false
+  },
+  "studio_palette.folder.create": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.folder.delete": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.import": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
   },
   "studio_palette.inspect": {
    "origin": "worker",
@@ -1516,6 +1671,31 @@
    "origin": "worker",
    "toolset": "shared-library",
    "writes": false
+  },
+  "studio_palette.move": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.preview": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": false
+  },
+  "studio_palette.publish": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.reference_colors.apply": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.update": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
   },
   "text.fonts": {
    "origin": "worker",
@@ -1544,7 +1724,7 @@
   },
   "vector.edit": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   },
   "vector.export_svg": {
@@ -1554,17 +1734,22 @@
   },
   "vector.fill": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
+   "writes": true
+  },
+  "vector.gap_tolerance.set": {
+   "origin": "worker",
+   "toolset": "vector",
    "writes": true
   },
   "vector.group.create": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   },
   "vector.group.remove": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   },
   "vector.inspect": {
@@ -1579,17 +1764,27 @@
   },
   "vector.opacity.profile.set": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   },
   "vector.opacity.set": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   },
   "vector.order.move": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
+   "writes": true
+  },
+  "vector.regions": {
+   "origin": "worker",
+   "toolset": "vector",
+   "writes": false
+  },
+  "vector.role.set": {
+   "origin": "worker",
+   "toolset": "vector",
    "writes": true
   },
   "vector.select": {
@@ -1607,6 +1802,11 @@
    "toolset": "vector",
    "writes": true
   },
+  "vector.strokes.copy": {
+   "origin": "worker",
+   "toolset": "vector",
+   "writes": true
+  },
   "vector.structure": {
    "origin": "worker",
    "toolset": "core",
@@ -1614,12 +1814,12 @@
   },
   "vector.text.create": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   },
   "vector.transform": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   }
  },
@@ -2259,11 +2459,12 @@
    "id": "level.canvas_resize",
    "domain": "Levels, cast and drawings",
    "outcome": "Change a level's canvas size or resolution, a pixel transformation distinct from its interpretation settings.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "level.canvas.resize"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
+    "kind": "implemented"
    }
   },
   {
@@ -2281,11 +2482,28 @@
    "id": "drawing.reorder_merge_replace",
    "domain": "Levels, cast and drawings",
    "outcome": "Reorder, merge or replace drawings while preserving suffixes and exposures.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "drawing.merge",
+    "drawing.renumber"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "drawing.assistants_and_replicators",
+   "domain": "Levels, cast and drawings",
+   "outcome": "List, create, inspect, edit and preview the assistant and replicator objects of META drawings as drawing content.",
+   "classification": "exposed",
+   "tools": [
+    "assistants.types",
+    "assistants.inspect",
+    "assistants.edit",
+    "assistants.preview"
+   ],
+   "disposition": {
+    "kind": "implemented"
    }
   },
   {
@@ -2883,22 +3101,23 @@
   {
    "id": "vector.fill_region",
    "domain": "Vector drawing",
-   "outcome": "Assign a style to the closed region containing a point.",
+   "outcome": "Assign a style to the closed region containing a point, or to regions, areas and strokes named by handle, point or area under an explicit policy, with a plan of what changes and paint removal that keeps strokes.",
    "classification": "exposed",
    "tools": [
-    "vector.fill"
+    "vector.fill",
+    "vector.regions"
    ],
    "disposition": {
     "kind": "implemented"
    }
   },
   {
-   "id": "vector.transform_drawing",
+   "id": "vector.gap_closure",
    "domain": "Vector drawing",
-   "outcome": "Apply an affine transform to a whole drawing with an explicit thickness rule.",
+   "outcome": "Set a drawing's gap-closure tolerance with the editor's Maximum Gap sequence and a plan of the regions it creates and loses.",
    "classification": "exposed",
    "tools": [
-    "vector.transform"
+    "vector.gap_tolerance.set"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2913,20 +3132,6 @@
     "vector.opacity.inspect",
     "vector.opacity.set",
     "vector.opacity.profile.set"
-   ],
-   "disposition": {
-    "kind": "implemented"
-   }
-  },
-  {
-   "id": "vector.groups_and_order",
-   "domain": "Vector drawing",
-   "outcome": "Group adjacent strokes, ungroup them and reorder strokes or groups.",
-   "classification": "exposed",
-   "tools": [
-    "vector.group.create",
-    "vector.group.remove",
-    "vector.order.move"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2997,7 +3202,23 @@
   {
    "id": "vector.brush_strokes",
    "domain": "Vector drawing",
-   "outcome": "Draw deterministic sampled brush and eraser strokes with brush presets.",
+   "outcome": "Draw deterministic sampled brush strokes and erase through the editor's own vector, Toonz raster and full-colour brush and eraser engines, with a dry run of the engine's output.",
+   "classification": "exposed",
+   "tools": [
+    "brush.erase",
+    "brush.erase.raster",
+    "brush.stroke",
+    "brush.stroke.range",
+    "brush.stroke.raster"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "brush.presets_and_resources",
+   "domain": "Vector drawing",
+   "outcome": "Inspect, create, update, import and apply brush presets and brush resources in a granted shared root.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {
@@ -3008,7 +3229,7 @@
   {
    "id": "vector.gradient_styles",
    "domain": "Vector drawing",
-   "outcome": "Edit linear and radial gradient styles and give one region its own copy of a shared style.",
+   "outcome": "Edit gradient styles and animate styles.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {
@@ -3128,11 +3349,14 @@
    "id": "raster.tools_and_selections",
    "domain": "Raster artwork and palettes",
    "outcome": "Paint, erase, fill and transform raster areas with selections and masks.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "raster.area.clear",
+    "raster.area.copy",
+    "raster.fill"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
+    "kind": "implemented"
    }
   },
   {
@@ -3653,6 +3877,69 @@
    }
   },
   {
+   "id": "library.studio_palettes_in_documents",
+   "domain": "Production assets and timing",
+   "outcome": "Load or merge studio palettes into level palettes with on, off or no links, inspect and update linked colors, and apply reference colors.",
+   "classification": "exposed",
+   "tools": [
+    "palette.links",
+    "palette.studio.load",
+    "palette.link.set",
+    "palette.link.update",
+    "palette.reference_colors.apply"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "library.publish_studio_palettes",
+   "domain": "Production assets and timing",
+   "outcome": "Publish or import new studio palettes and create folders in a granted root without overwriting, and list the known consumers of a palette id.",
+   "classification": "exposed",
+   "tools": [
+    "shared.consumers",
+    "studio_palette.publish",
+    "studio_palette.import",
+    "studio_palette.folder.create"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "library.studio_palette_lifecycle",
+   "domain": "Production assets and timing",
+   "outcome": "Preview, then update, recolor, move or delete a studio palette in place, with recovery copies, plan digests and known consumers, and remove empty folders.",
+   "classification": "exposed",
+   "tools": [
+    "studio_palette.preview",
+    "studio_palette.update",
+    "studio_palette.reference_colors.apply",
+    "studio_palette.move",
+    "studio_palette.delete",
+    "studio_palette.folder.delete"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "palette.color_models",
+   "domain": "Raster artwork and palettes",
+   "outcome": "Attach a PNG colour model to a level palette, pick its colours, re-pick them, remove it, and keep it through package save and reopen.",
+   "classification": "exposed",
+   "tools": [
+    "palette.color_model.inspect",
+    "palette.color_model.set",
+    "palette.color_model.repick",
+    "palette.color_model.remove"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "audio.wider_formats",
    "domain": "Production assets and timing",
    "outcome": "Accept AIFC, extensible WAV, 32-bit integer PCM and 32-bit AIFF, which are refused today.",
@@ -3909,6 +4196,45 @@
     "kind": "implemented"
    },
    "requires": "an editor connected to live automation in edit mode with a granted folder"
+  },
+  {
+   "id": "vector.transform_drawing",
+   "domain": "Vector drawing",
+   "outcome": "Apply an affine transform to a drawing or a subset of its strokes about a pivot, in image or stage space, with an explicit thickness rule, optionally into a duplicate the chosen cells show.",
+   "classification": "exposed",
+   "tools": [
+    "vector.transform"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "vector.art_roles",
+   "domain": "Vector drawing",
+   "outcome": "Make strokes Colour Art or Line Art, move Line Art to Underlay or Overlay, or add Colour Art copies, with every shifted role and lost paint previewed; viewer-only role hiding is editor view state and not offered.",
+   "classification": "exposed",
+   "tools": [
+    "vector.role.set"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "vector.groups_and_order",
+   "domain": "Vector drawing",
+   "outcome": "Group strokes and whole groups, ungroup and reorder them at any depth up to 8 inside nested groups, and copy flat groups with their paint into the same or another drawing.",
+   "classification": "exposed",
+   "tools": [
+    "vector.group.create",
+    "vector.group.remove",
+    "vector.order.move",
+    "vector.strokes.copy"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
   }
  ]
 }

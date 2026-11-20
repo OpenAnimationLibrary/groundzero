@@ -11,8 +11,11 @@
 #include "automation_drawing_digest.h"
 #include "automation_fx.h"
 #include "automation_macro.h"
+#include "automation_meta_model.h"
 #include "automation_sheet_record.h"
+#include "automation_color_model.h"
 #include "automation_package.h"
+#include "automation_palette_links.h"
 #include "automation_projects.h"
 #include "automation_root_publish.h"
 #include "automation_scene_host.h"
@@ -54,6 +57,15 @@
 
 namespace GroundzeroAutomation {
 namespace {
+
+// The persistence profile of a level: META levels have their own (no
+// palette, objects instead of artwork); every other level the drawing one.
+void validateLevelProfile(TXshSimpleLevel* level) {
+  if (Meta::isMetaLevel(level))
+    Meta::validateLevel(level);
+  else
+    validateDrawingProfile(level);
+}
 
 constexpr int MaxLevels   = 256;
 constexpr int MaxDrawings = 4096;
@@ -183,8 +195,9 @@ QJsonArray frameManifest(TXshSimpleLevel& level) {
 
 QJsonObject styleManifest(const TColorStyle& style) {
   const TPixel32 color = style.getMainColor();
-  return {{"name", QString::fromStdWString(style.getName())},
-          {"color", QJsonArray{color.r, color.g, color.b, color.m}}};
+  return withStyleLinkManifest(
+      style, {{"name", QString::fromStdWString(style.getName())},
+              {"color", QJsonArray{color.r, color.g, color.b, color.m}}});
 }
 
 QJsonValue paletteManifest(TXshSimpleLevel& level) {
@@ -213,7 +226,10 @@ QJsonValue paletteManifest(TXshSimpleLevel& level) {
     pages.append(QJsonObject{{"name", QString::fromStdWString(page->getName())},
                              {"styles", ids}});
   }
-  return QJsonObject{{"styles", styles}, {"pages", pages}};
+  QJsonObject manifest{{"styles", styles}, {"pages", pages}};
+  const QJsonValue model = colorModelManifest(level);
+  if (!model.isNull()) manifest.insert("color_model", model);
+  return manifest;
 }
 
 TPointD frameDpi(TXshSimpleLevel& level) {
@@ -225,7 +241,7 @@ TPointD frameDpi(TXshSimpleLevel& level) {
 }
 
 QJsonObject rasterManifest(TXshSimpleLevel& level) {
-  if (level.getType() == PLI_XSHLEVEL) return {};
+  if (level.getType() == PLI_XSHLEVEL || Meta::isMetaLevel(&level)) return {};
   const LevelProperties* properties = level.getProperties();
   const TPointD imageDpi            = properties->getImageDpi();
   const TPointD effectiveDpi =
@@ -308,7 +324,10 @@ QJsonArray writeLevels(const Context& context, ToonzScene& scene,
     const QString relative = packageLevelPath(index, level->getType());
     const QString file     = QDir(directory).absoluteFilePath(relative);
     step                   = {"level", relative};
-    writeLevel(*level, file, frameRate, drawn);
+    {
+      ColorModelPackageCopy model(*level, directory, index);
+      writeLevel(*level, file, frameRate, drawn);
+    }
     packageFault(context, "package:level", step);
     const QJsonValue hooks = writeAutomationHooks(*level, file);
     if (level->getType() == TZP_XSHLEVEL)
@@ -356,7 +375,8 @@ public:
           "$scenefolder/" + packageLevelPath(entry.index, level->getType());
       level->setPath(TFilePath(path.toStdWString()), true);
       *level->getProperties() = entry.properties;
-      if (level->getType() != PLI_XSHLEVEL) {
+      if (level->getType() != PLI_XSHLEVEL &&
+          level->getType() != META_XSHLEVEL) {
         const TPointD dpi =
             entry.properties.getDpiPolicy() == LevelProperties::DP_CustomDpi
                 ? entry.properties.getDpi()
@@ -551,7 +571,9 @@ TXshSimpleLevel* findSavedLevel(ToonzScene& scene, const QJsonObject& entry) {
 void restoreSavedRaster(TXshSimpleLevel& level, TLevelReaderP& reader,
                         const std::vector<TFrameId>& frames,
                         const QJsonObject& entry) {
-  if (level.getType() == PLI_XSHLEVEL || frames.empty()) return;
+  if (level.getType() == PLI_XSHLEVEL || Meta::isMetaLevel(&level) ||
+      frames.empty())
+    return;
   const TImageInfo* imageInfo = reader->getImageInfo(frames.front());
   if (!imageInfo)
     throw Error("invalid_package",
@@ -595,7 +617,7 @@ void reopenLevel(ToonzScene& scene, const QJsonObject& entry) {
     throw Error("invalid_package",
                 "The reopened drawing IDs differ from their source.");
   readAutomationHooks(scene, *level, entry.value("hooks_sha256"));
-  validateDrawingProfile(level);
+  validateLevelProfile(level);
   requireReopenedDrawings(*level, entry);
   if (paletteManifest(*level) != entry.value("palette"))
     throw Error("invalid_package",
@@ -1354,8 +1376,10 @@ QString packageLevelPath(int index, int type) {
   if (type == PLI_XSHLEVEL) return prefix + ".pli";
   if (type == TZP_XSHLEVEL) return prefix + ".tlv";
   if (type == OVL_XSHLEVEL) return prefix + "..png";
-  throw Error("unsupported_level",
-              "Only vector, Toonz raster, and RGBA drawings can be saved.");
+  if (type == META_XSHLEVEL) return prefix + ".tzm";
+  throw Error(
+      "unsupported_level",
+      "Only vector, Toonz raster, RGBA and META drawings can be saved.");
 }
 
 void validateAutomationScene(ToonzScene& scene) {
@@ -1373,7 +1397,7 @@ void validateAutomationScene(ToonzScene& scene) {
     if (!level)
       throw Error("unsupported_level",
                   "The scene contains an unsupported level type.");
-    validateDrawingProfile(level);
+    validateLevelProfile(level);
     if (level->getFrameCount() == 0)
       throw Error("empty_level",
                   "Create a drawing in each level before saving or rendering.");

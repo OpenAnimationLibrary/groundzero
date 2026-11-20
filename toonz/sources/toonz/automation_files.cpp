@@ -2,6 +2,7 @@
 #include "automation.h"
 #include "automation_journal.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -23,6 +24,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -916,5 +918,120 @@ void publishStaged(Context& context, const QString& staged, const QString& path,
                            "be flushed to disk.",
                            "flush", QString(), true);
 }
+
+#ifdef _WIN32
+
+ReplaceResult replaceApproved(const QString&, const QString&, const QString&,
+                              const QString&) {
+  // No pinned, link-refusing in-place replace is built for Windows yet.
+  return ReplaceResult::Unsupported;
+}
+
+#else
+
+namespace {
+
+class Descriptor final {
+  int m_fd;
+
+public:
+  explicit Descriptor(int fd) : m_fd(fd) {}
+  ~Descriptor() {
+    if (m_fd >= 0) ::close(m_fd);
+  }
+  Descriptor(const Descriptor&)            = delete;
+  Descriptor& operator=(const Descriptor&) = delete;
+  int get() const { return m_fd; }
+  bool valid() const { return m_fd >= 0; }
+};
+
+QString sha256Of(int descriptor) {
+  QCryptographicHash hash(QCryptographicHash::Sha256);
+  char buffer[64 * 1024];
+  if (::lseek(descriptor, 0, SEEK_SET) != 0) return QString();
+  for (;;) {
+    const ssize_t read = ::read(descriptor, buffer, sizeof(buffer));
+    if (read < 0) return QString();
+    if (read == 0) break;
+    hash.addData(buffer, int(read));
+  }
+  return "sha256:" + QString::fromLatin1(hash.result().toHex());
+}
+
+// A copy of an open file under a new name in a pinned directory, flushed.
+bool copyTo(int source, int directory, const QString& name) {
+  Descriptor target(createExclusive(directory, name));
+  if (!target.valid() || ::lseek(source, 0, SEEK_SET) != 0) return false;
+  char buffer[64 * 1024];
+  for (;;) {
+    const ssize_t read = ::read(source, buffer, sizeof(buffer));
+    if (read < 0) return false;
+    if (read == 0) break;
+    for (ssize_t done = 0; done < read;) {
+      const ssize_t wrote = ::write(target.get(), buffer + done, read - done);
+      if (wrote <= 0) return false;
+      done += wrote;
+    }
+  }
+  return flushDescriptor(target.get(), true);
+}
+
+}  // namespace
+
+ReplaceResult replaceApproved(const QString& staged, const QString& path,
+                              const QString& recovery,
+                              const QString& expectedSha256) {
+  const QFileInfo target(path), copy(recovery), source(staged);
+  if (target.absolutePath() != source.absolutePath())
+    return ReplaceResult::Failed;
+  Descriptor directory(pinDirectory(target.absolutePath()));
+  Descriptor recoveryDirectory(pinDirectory(copy.absolutePath()));
+  if (!directory.valid() || !recoveryDirectory.valid())
+    return ReplaceResult::Failed;
+#ifdef BUILD_UI_PORT_TESTS
+  firePathSwap("pinned", path);
+#endif
+  const QByteArray name = QFile::encodeName(target.fileName());
+  Descriptor current(::openat(directory.get(), name.constData(),
+                              O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
+  if (!current.valid()) {
+    if (errno == ELOOP) redirected();
+    return errno == ENOENT ? ReplaceResult::Missing : ReplaceResult::Failed;
+  }
+  struct stat status{};
+  if (fstat(current.get(), &status) != 0 || !S_ISREG(status.st_mode))
+    return ReplaceResult::Failed;
+  // Another writer that takes the same lock waits; the lock ends with the
+  // descriptor.
+  if (flock(current.get(), LOCK_EX | LOCK_NB) != 0)
+    return ReplaceResult::TargetChanged;
+  if (sha256Of(current.get()) != expectedSha256)
+    return ReplaceResult::TargetChanged;
+  const QByteArray recoveryName = QFile::encodeName(copy.fileName());
+  const bool linked =
+      ::linkat(directory.get(), name.constData(), recoveryDirectory.get(),
+               recoveryName.constData(), 0) == 0;
+  if (!linked &&
+      !copyTo(current.get(), recoveryDirectory.get(), copy.fileName()))
+    return ReplaceResult::Failed;
+  // The link is of the name: it must still be the file that was hashed.
+  FileIdentity kept;
+  if (!identityAt(recoveryDirectory.get(), copy.fileName(), &kept))
+    return ReplaceResult::Failed;
+  if (linked && (kept.device != qint64(status.st_dev) ||
+                 kept.inode != qint64(status.st_ino))) {
+    ::unlinkat(recoveryDirectory.get(), recoveryName.constData(), 0);
+    return ReplaceResult::TargetChanged;
+  }
+  if (!fullSync(recoveryDirectory.get())) return ReplaceResult::Failed;
+  if (::renameat(directory.get(),
+                 QFile::encodeName(source.fileName()).constData(),
+                 directory.get(), name.constData()) != 0)
+    return ReplaceResult::Failed;
+  return fullSync(directory.get()) ? ReplaceResult::Replaced
+                                   : ReplaceResult::Failed;
+}
+
+#endif
 
 }  // namespace GroundzeroAutomation

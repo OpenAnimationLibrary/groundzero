@@ -33,6 +33,75 @@ TModifierAssistants::Interpolator::interpolate(double index) {
 
 
 //*****************************************************************************************
+//    TModifierAssistants sources implementation
+//*****************************************************************************************
+
+
+TModifierAssistants::Source::~Source() { }
+
+
+bool
+TModifierAssistants::ToolSource::scanAssistants(
+  const TPointD *positions,
+  int positionsCount,
+  TGuidelineList *outGuidelines,
+  bool draw,
+  bool enabledOnly,
+  bool markEnabled,
+  bool drawGuidelines ) const
+{
+  return TAssistant::scanAssistants(
+    m_tool,
+    positions,
+    positionsCount,
+    outGuidelines,
+    draw,
+    enabledOnly,
+    markEnabled,
+    drawGuidelines,
+    nullptr );
+}
+
+
+bool
+TModifierAssistants::ToolSource::getTrackToScreen(TAffine &trackToScreen) const {
+  if (TTool *tool = m_tool)
+  if (TToolViewer *viewer = tool->getViewer()) {
+    trackToScreen = tool->getMatrix();
+    if (tool->getToolType() & TTool::LevelTool)
+      if (TObjectHandle *objHandle = TTool::getApplication()->getCurrentObject())
+        if (!objHandle->isSpline())
+          trackToScreen *= TScale(viewer->getDpiScale().x, viewer->getDpiScale().y);
+    trackToScreen *= viewer->get3dViewMatrix().get2d();
+    return true;
+  }
+  return false;
+}
+
+
+bool
+TModifierAssistants::FixedSource::scanAssistants(
+  const TPointD *positions,
+  int positionsCount,
+  TGuidelineList *outGuidelines,
+  bool,
+  bool enabledOnly,
+  bool,
+  bool ) const
+{
+  return TAssistant::scanAssistants(
+    sources, positions, positionsCount, outGuidelines, enabledOnly );
+}
+
+
+bool
+TModifierAssistants::FixedSource::getTrackToScreen(TAffine &outTrackToScreen) const {
+  outTrackToScreen = trackToScreen;
+  return true;
+}
+
+
+//*****************************************************************************************
 //    TModifierAssistants implementation
 //*****************************************************************************************
 
@@ -51,18 +120,26 @@ TModifierAssistants::scanAssistants(
   bool enabledOnly,
   bool drawGuidelines ) const
 {
+  if (source)
+    return source->scanAssistants(
+      positions, positionsCount, outGuidelines,
+      draw, enabledOnly, magnetism > 0, drawGuidelines );
   if (TInputManager *manager = getManager())
   if (TInputHandler *handler = manager->getHandler())
-    return TAssistant::scanAssistants(
-      handler->inputGetTool(),
-      positions,
-      positionsCount,          
-      outGuidelines,
-      draw,
-      enabledOnly,
-      magnetism > 0,
-      drawGuidelines,
-      nullptr );
+    return ToolSource(handler->inputGetTool()).scanAssistants(
+      positions, positionsCount, outGuidelines,
+      draw, enabledOnly, magnetism > 0, drawGuidelines );
+  return false;
+}
+
+
+bool
+TModifierAssistants::getTrackToScreen(TAffine &trackToScreen) const {
+  if (source)
+    return source->getTrackToScreen(trackToScreen);
+  if (TInputManager *manager = getManager())
+  if (TInputHandler *handler = manager->getHandler())
+    return ToolSource(handler->inputGetTool()).getTrackToScreen(trackToScreen);
   return false;
 }
 
@@ -104,17 +181,9 @@ TModifierAssistants::modifyTrack(
   bool fixed = subTrack.fixedSize() || intr->guidelines.size() <= 1;
 
   // select guideline
+  TAffine trackToScreen;
   if (!fixed)
-  if (TInputManager *manager = getManager())
-  if (TInputHandler *handler = manager->getHandler())
-  if (TTool *tool = handler->inputGetTool())
-  if (TToolViewer *viewer = tool->getViewer()) {
-    TAffine trackToScreen = tool->getMatrix();
-    if (tool->getToolType() & TTool::LevelTool)
-      if (TObjectHandle *objHandle = TTool::getApplication()->getCurrentObject())
-        if (!objHandle->isSpline())
-          trackToScreen *= TScale(viewer->getDpiScale().x, viewer->getDpiScale().y);
-    trackToScreen *= viewer->get3dViewMatrix().get2d();
+  if (getTrackToScreen(trackToScreen)) {
     TGuidelineP guideline = TGuideline::findBest(intr->guidelines, track, trackToScreen, fixed);
     if (guideline != intr->guidelines.front())
       for(int i = 1; i < (int)intr->guidelines.size(); ++i)

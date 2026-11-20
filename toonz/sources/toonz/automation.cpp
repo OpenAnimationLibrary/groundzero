@@ -75,6 +75,7 @@
 #ifdef BUILD_UI_PORT_TESTS
 #include "automation_production.h"
 #include "automation_assistance.h"
+#include "automation_meta.h"
 #include "automation_macro.h"
 #include "automation_path.h"
 #include "automation_audio.h"
@@ -83,7 +84,10 @@
 #include "automation_storyboard.h"
 #include "automation_lipsync.h"
 #include "automation_text.h"
+#include "automation_brush.h"
 #include "automation_vector_opacity.h"
+#include "automation_vector_fill.h"
+#include "automation_vector_groups.h"
 #include "automation_vector_regions.h"
 #include "automation_style_keys.h"
 #include "automation_gradient.h"
@@ -819,6 +823,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationFxPreflightTests(context); }},
       {"AutomationGroupTests",
        [&context] { runAutomationGroupTests(context); }},
+      {"AutomationNestedGroupProbeTests",
+       [&context] { runAutomationNestedGroupProbeTests(context); }},
       {"AutomationPngAlphaTests",
        [&context] { runAutomationPngAlphaTests(context); }},
       {"AutomationVectorOpacityTests",
@@ -833,6 +839,10 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationGradientTests(context); }},
       {"AutomationVectorGeometryTests",
        [&context] { runAutomationVectorGeometryTests(context); }},
+      {"AutomationVectorFillTests",
+       [&context] { runAutomationVectorFillTests(context); }},
+      {"AutomationRasterTests",
+       [&context] { runAutomationRasterTests(context); }},
       {"AutomationAnimationTests", [] { runAutomationAnimationTests(); }},
       {"AutomationPathTests", [&context] { runAutomationPathTests(context); }},
       {"AutomationAudioTests",
@@ -849,9 +859,12 @@ int domainTestResult(Context& context) {
       {"AutomationProductionTests",
        [&context] { runAutomationProductionTests(context); }},
       {"AutomationAssistanceTests", [] { runAutomationAssistanceTests(); }},
+      {"AutomationMetaTests", [&context] { runAutomationMetaTests(context); }},
       {"AutomationMacroTests",
        [&context] { runAutomationMacroTests(context); }},
       {"AutomationTextTests", [&context] { runAutomationTextTests(context); }},
+      {"AutomationBrushTests",
+       [&context] { runAutomationBrushTests(context); }},
       {"AutomationMediaProcessTests",
        [&context] { runAutomationMediaProcessTests(context); }},
       {"AutomationSceneHostTests",

@@ -192,6 +192,8 @@ class DVAPI Filter {
 
 public:
   explicit Filter(const TVectorImage &image);
+  //! For  target in place of the current one.
+  Filter(const TVectorImage& image, Target target);
 
   //! Returns false if the stroke at \b index has the role of another target.
   bool isEditable(int index) const;

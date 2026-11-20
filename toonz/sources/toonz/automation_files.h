@@ -248,6 +248,34 @@ enum class ListResult { Listed, Failed, TooMany };
 ListResult listApprovedDirectory(const QString& directory,
                                  QVector<EntryInfo>& entries, int maximum = 0);
 
+enum class ReplaceResult {
+  Replaced,
+  Missing,
+  TargetChanged,
+  Unsupported,
+  Failed
+};
+
+// Replace the existing regular file at an approved path with a staged file
+// in the same folder, keeping the replaced bytes at an approved recovery
+// path (N-F1 of the drawing-tools contract).
+//
+// Both folders are pinned as for openApprovedFile. The target is opened
+// without following a link, locked (flock, exclusive, not waiting) and
+// hashed: a lock held elsewhere or a hash other than `expectedSha256`
+// ("sha256:<hex>") is TargetChanged, an absent target Missing, and nothing
+// is changed. The recovery name is then created, never replaced, as a hard
+// link to the target or, across volumes, as a flushed copy; the staged file
+// is renamed over the target and the folder flushed. Unsupported where the
+// platform has no such replace (Windows, for now); Failed for every other
+// failure, with the target unchanged unless the final rename happened.
+//
+// Throws:
+//   Error: path_denied when a component of either path was redirected.
+ReplaceResult replaceApproved(const QString& staged, const QString& path,
+                              const QString& recovery,
+                              const QString& expectedSha256);
+
 #ifdef BUILD_UI_PORT_TESTS
 // Test-only: the next time `stage` is reached with a path at or below `path`
 // (stages: validated, after a path is approved; pinned, after its directory is

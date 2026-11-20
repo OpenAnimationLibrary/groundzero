@@ -715,24 +715,26 @@ test("drives a rig journey in the rigging toolset through actual MCP stdio", asy
 // Each listing is what `--toolsets <name>` loads: the toolset with core.
 const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   core: 94_380,
+  assistants: 103_800,
   audio: 105_400,
+  brushes: 115_000,
   delivery: 101_800,
   "fx-finishing": 100_800,
   "fx-graph": 104_600,
   intake: 102_800,
   lipsync: 103_300,
+  raster: 108_900,
   rigging: 114_700,
-  "shared-library": 103_900,
+  "shared-library": 107_500,
   sheet: 122_900,
   storyboard: 102_700,
   styles: 113_600,
-  vector: 104_700,
+  vector: 113_600,
 };
-// The c704d6ce1 average (146,898 bytes over 209 tools, 703) plus 10 %, the same headroom the
-// toolset budgets have; 703 itself left none, so any tool richer than the average failed it.
-const AVERAGE_TOOL_BUDGET_BYTES = 775;
-// No single tool's entry may exceed this, which catches one bloated tool that the average
-// hides: the largest entry on c704d6ce1 (animation.set_keys, 2,963 bytes) plus 10 %.
+// There is no whole-catalog budget: it only measured a client that loads every toolset at
+// once, and it pushed tools to hide their input schemas. What clients load is held by the
+// core budget, the toolset budgets above and this ceiling on one tool's entry: the largest
+// entry on c704d6ce1 (animation.set_keys, 2,963 bytes) plus 10 %.
 const TOOL_ENTRY_BUDGET_BYTES = 3_260;
 
 interface Listing {
@@ -789,11 +791,6 @@ test("keeps every toolset's tools/list within its byte budget and free of declar
     expect(bytes, `toolset ${name}`).toBeLessThanOrEqual(TOOLSET_BUDGET_BYTES[name] ?? 0);
   }
 }, 120_000);
-
-test("keeps the whole catalog within the average byte budget of a tool", async () => {
-  const all = await listing("all");
-  expect(all.bytes / all.tools.length).toBeLessThanOrEqual(AVERAGE_TOOL_BUDGET_BYTES);
-});
 
 test("keeps every tool's listing entry within the ceiling of one tool", async () => {
   const all = await listing("all");
