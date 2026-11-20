@@ -287,6 +287,19 @@ QJsonArray vectorToolsetOperations() {
   return tools;
 }
 
+const QSet<QString>& vectorWriteTools() {
+  static const QSet<QString> names{"vector.edit",
+                                   "vector.fill",
+                                   "vector.transform",
+                                   "vector.opacity.set",
+                                   "vector.opacity.profile.set",
+                                   "vector.group.create",
+                                   "vector.group.remove",
+                                   "vector.order.move",
+                                   "vector.text.create"};
+  return names;
+}
+
 QJsonValue executeDrawing(Context& context, const QString& method,
                           const QJsonObject& params) {
   auto& document = context.document(requiredString(params, "document_id"));

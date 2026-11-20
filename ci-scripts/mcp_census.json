@@ -1669,7 +1669,7 @@
   },
   "vector.edit": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   },
   "vector.export_svg": {
@@ -1679,7 +1679,7 @@
   },
   "vector.fill": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   },
   "vector.gap_tolerance.set": {
@@ -1689,12 +1689,12 @@
   },
   "vector.group.create": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   },
   "vector.group.remove": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   },
   "vector.inspect": {
@@ -1709,23 +1709,28 @@
   },
   "vector.opacity.profile.set": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   },
   "vector.opacity.set": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   },
   "vector.order.move": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "vector",
    "writes": true
   },
   "vector.regions": {
    "origin": "worker",
    "toolset": "vector",
    "writes": false
+  },
+  "vector.role.set": {
+   "origin": "worker",
+   "toolset": "vector",
+   "writes": true
   },
   "vector.select": {
    "origin": "worker",
@@ -1742,6 +1747,11 @@
    "toolset": "vector",
    "writes": true
   },
+  "vector.strokes.copy": {
+   "origin": "worker",
+   "toolset": "vector",
+   "writes": true
+  },
   "vector.structure": {
    "origin": "worker",
    "toolset": "core",
@@ -1749,20 +1759,10 @@
   },
   "vector.text.create": {
    "origin": "worker",
-   "toolset": "core",
-   "writes": true
-  },
-  "vector.transform": {
-   "origin": "worker",
-   "toolset": "core",
-   "writes": true
-  },
-  "vector.role.set": {
-   "origin": "worker",
    "toolset": "vector",
    "writes": true
   },
-  "vector.strokes.copy": {
+  "vector.transform": {
    "origin": "worker",
    "toolset": "vector",
    "writes": true

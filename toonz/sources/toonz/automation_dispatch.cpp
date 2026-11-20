@@ -43,6 +43,25 @@
 namespace GroundzeroAutomation {
 namespace {
 
+// The tools of a catalog that are (or are not) vector drawing writes, which
+// the vector toolset lists instead of core (vectorWriteTools).
+QJsonArray selectVectorWrites(const QJsonArray& tools, bool wanted) {
+  QJsonArray result;
+  for (const QJsonValue& tool : tools)
+    if (vectorWriteTools().contains(tool.toObject().value("name").toString()) ==
+        wanted)
+      result.append(tool);
+  return result;
+}
+
+QJsonArray vectorWritesOf(const QJsonArray& tools) {
+  return selectVectorWrites(tools, true);
+}
+
+QJsonArray withoutVectorWrites(const QJsonArray& tools) {
+  return selectVectorWrites(tools, false);
+}
+
 constexpr int MaximumCapabilityPage   = 64;
 constexpr int MaximumCapabilityOffset = 4096;
 constexpr int DefaultCapabilityPage   = 16;
@@ -326,7 +345,8 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(fxOperations(), executeFx, "core");
   add(fxRecipeOperations(), executeFx, "fx-finishing");
   add(fxGraphOperations(), executeFx, "fx-graph");
-  add(drawingOperations(), executeDrawing, "core");
+  add(withoutVectorWrites(drawingOperations()), executeDrawing, "core");
+  add(vectorWritesOf(drawingOperations()), executeDrawing, "vector");
   add(vectorToolsetOperations(), executeDrawing, "vector");
   add(brushOperations(), executeBrush, "brushes");
   add(rasterToolsetOperations(), executeDrawing, "raster");
@@ -342,7 +362,8 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(journalOperations(), executeJournal, "core");
   add(productionOperations(), executeProduction, "core");
   add(sceneCheckOperations(), executeSceneCheck, "core");
-  add(textOperations(), executeText, "core");
+  add(withoutVectorWrites(textOperations()), executeText, "core");
+  add(vectorWritesOf(textOperations()), executeText, "vector");
   add(pathOperations(), executePath, "core");
   add(audioOperations(), executeAudio, "audio");
   add(rigOperations(), executeRig, "rigging");

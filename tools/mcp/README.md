@@ -2561,7 +2561,7 @@ exits, and a new instance requires fresh inspection. Use the editor's visible
 Every tool a session can advertise. Worker tools belong to the toolset named here;
 the adapter and the live editor bridge add the rest.
 
-- `core` toolset (131):
+- `core` toolset (122):
   `animation.channels`, `animation.copy_curve`, `animation.delete_keys`,
   `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.keys`,
   `animation.move_keys`, `animation.retime_curve`, `animation.sample`, `animation.set_cycle`,
@@ -2589,10 +2589,8 @@ the adapter and the live editor bridge add the rest.
   `scene.import_plan`, `scene.inventory`, `scene.open`, `scene.open_read_only`,
   `scene.package_info`, `scene.save_copy`, `scene.save_preflight`, `scene.settings`,
   `scene.source_status`, `scene.summary`, `scene.validate`, `text.fonts`, `tool.describe`,
-  `vector.edit`, `vector.export_svg`, `vector.fill`, `vector.group.create`,
-  `vector.group.remove`, `vector.inspect`, `vector.opacity.inspect`,
-  `vector.opacity.profile.set`, `vector.opacity.set`, `vector.order.move`, `vector.select`,
-  `vector.structure`, `vector.text.create`, `vector.transform`
+  `vector.export_svg`, `vector.inspect`, `vector.opacity.inspect`, `vector.select`,
+  `vector.structure`
 - `assistants` toolset (4):
   `assistants.edit`, `assistants.inspect`, `assistants.preview`, `assistants.types`
 - `audio` toolset (8):
@@ -2635,9 +2633,11 @@ the adapter and the live editor bridge add the rest.
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`
-- `vector` toolset (6):
-  `vector.gap_tolerance.set`, `vector.regions`, `vector.role.set`, `vector.shape.add`,
-  `vector.stroke.edit`, `vector.strokes.copy`
+- `vector` toolset (15):
+  `vector.edit`, `vector.fill`, `vector.gap_tolerance.set`, `vector.group.create`,
+  `vector.group.remove`, `vector.opacity.profile.set`, `vector.opacity.set`,
+  `vector.order.move`, `vector.regions`, `vector.role.set`, `vector.shape.add`,
+  `vector.stroke.edit`, `vector.strokes.copy`, `vector.text.create`, `vector.transform`
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
