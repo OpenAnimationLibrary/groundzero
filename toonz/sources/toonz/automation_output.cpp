@@ -1,4 +1,5 @@
 #include "automation_scene_host.h"
+#include "automation_scene_settings.h"
 #include "automation_scene_shared.h"
 
 #include "toutputproperties.h"
@@ -192,30 +193,6 @@ QJsonValue inspectProperties(Context& context, const QJsonObject& params) {
 
 // ------------------------------------------------------------ output set
 
-struct OutputBlock {
-  int first, last, step, shrink, bpp, aspect;
-  double ratio;
-  TPixel32 color;
-};
-
-OutputBlock readBlock(TOutputProperties& output) {
-  OutputBlock block{};
-  output.getRange(block.first, block.last, block.step);
-  block.shrink = output.getRenderSettings().m_shrinkX;
-  block.bpp    = output.getRenderSettings().m_bpp;
-  block.aspect = output.getAspectMode();
-  block.ratio  = output.getAspectRatio();
-  block.color  = output.getAspectColor();
-  return block;
-}
-
-bool sameBlock(const OutputBlock& left, const OutputBlock& right) {
-  return left.first == right.first && left.last == right.last &&
-         left.step == right.step && left.shrink == right.shrink &&
-         left.bpp == right.bpp && left.aspect == right.aspect &&
-         left.ratio == right.ratio && left.color == right.color;
-}
-
 void readRange(const QJsonObject& settings, OutputBlock& block) {
   if (!settings.contains("range")) return;
   const QJsonObject range = settings.value("range").toObject();
@@ -255,17 +232,6 @@ OutputBlock nextBlock(const QJsonObject& settings, OutputBlock block) {
   return block;
 }
 
-void writeBlock(TOutputProperties& output, const OutputBlock& block) {
-  output.setRange(block.first, block.last, block.step);
-  TRenderSettings render = output.getRenderSettings();
-  render.m_shrinkX = render.m_shrinkY = block.shrink;
-  render.m_bpp                        = block.bpp;
-  output.setRenderSettings(render);
-  output.setAspectMode(block.aspect);
-  output.setAspectRatio(block.ratio);
-  output.setAspectColor(block.color);
-}
-
 void requireSomething(const QJsonObject& params) {
   if (params.value("settings").toObject().isEmpty() &&
       !params.contains("sync_color_settings") &&
@@ -277,54 +243,13 @@ void requireSomething(const QJsonObject& params) {
 }
 
 QJsonValue setOutput(Context& context, const QJsonObject& params) {
-  Document& document = getDocument(context, params);
-  requireSomething(params);
-  TSceneProperties& properties = *document.scene->getProperties();
-  const QJsonArray applyTo     = params.value("apply_to").toArray();
-  const bool toOutput          = applyTo.contains("output");
-  const bool toPreview         = applyTo.contains("preview");
-  if (applyTo.size() != int(toOutput) + int(toPreview))
-    throw Error("invalid_params", "Name each block once.",
-                {{"reason", "apply_to"}});
-  if (params.contains("sync_color_settings") && !toPreview)
-    throw Error("invalid_params",
-                "sync_color_settings is the preview block's flag.",
-                {{"reason", "sync_color_settings"}});
-  const QJsonObject settings      = params.value("settings").toObject();
-  TOutputProperties* output       = properties.getOutputProperties();
-  TOutputProperties* preview      = properties.getPreviewProperties();
-  const OutputBlock outputBefore  = readBlock(*output);
-  const OutputBlock previewBefore = readBlock(*preview);
-  const OutputBlock outputAfter =
-      toOutput ? nextBlock(settings, outputBefore) : outputBefore;
-  const OutputBlock previewAfter =
-      toPreview ? nextBlock(settings, previewBefore) : previewBefore;
-  const bool sync = params.value("sync_color_settings")
-                        .toBool(preview->isColorSettingsSynced());
-  const bool filters =
-      params.value("column_filters_on_render")
-          .toBool(properties.isColumnColorFilterOnRenderEnabled());
-  QJsonArray changed;
-  if (!sameBlock(outputBefore, outputAfter)) changed.append("output");
-  if (!sameBlock(previewBefore, previewAfter)) changed.append("preview");
-  if (sync != preview->isColorSettingsSynced())
-    changed.append("sync_color_settings");
-  if (filters != properties.isColumnColorFilterOnRenderEnabled())
-    changed.append("column_filters_on_render");
-  if (!changed.isEmpty()) {
+  Document& document        = getDocument(context, params);
+  const OutputChange change = planOutput(*document.scene, params);
+  if (!change.changed.isEmpty()) {
     context.markMutationStarted();
-    writeBlock(*output, outputAfter);
-    writeBlock(*preview, previewAfter);
-    preview->syncColorSettings(sync);
-    properties.enableColumnColorFilterOnRender(filters);
+    applyOutput(*document.scene, change);
   }
-  const int frames = document.scene->getFrameCount();
-  return QJsonObject{{"output", outputRecord(*output, frames)},
-                     {"preview", outputRecord(*preview, frames)},
-                     {"sync_color_settings", preview->isColorSettingsSynced()},
-                     {"column_filters_on_render",
-                      properties.isColumnColorFilterOnRenderEnabled()},
-                     {"changed_fields", changed}};
+  return describeOutput(*document.scene, change.changed);
 }
 
 // ------------------------------------------------------------ guides set
@@ -457,6 +382,94 @@ bool sameBackgroundColor(ToonzScene& scene, const QJsonObject& params) {
   return !params.contains("background_color") ||
          readColor(params.value("background_color").toObject()) ==
              scene.getProperties()->getBgColor();
+}
+
+bool OutputBlock::operator==(const OutputBlock& other) const {
+  return first == other.first && last == other.last && step == other.step &&
+         shrink == other.shrink && bpp == other.bpp && aspect == other.aspect &&
+         ratio == other.ratio && color == other.color;
+}
+
+OutputBlock readOutputBlock(TOutputProperties& output) {
+  OutputBlock block;
+  output.getRange(block.first, block.last, block.step);
+  block.shrink = output.getRenderSettings().m_shrinkX;
+  block.bpp    = output.getRenderSettings().m_bpp;
+  block.aspect = output.getAspectMode();
+  block.ratio  = output.getAspectRatio();
+  block.color  = output.getAspectColor();
+  return block;
+}
+
+void writeOutputBlock(TOutputProperties& output, const OutputBlock& block) {
+  output.setRange(block.first, block.last, block.step);
+  TRenderSettings render = output.getRenderSettings();
+  render.m_shrinkX = render.m_shrinkY = block.shrink;
+  render.m_bpp                        = block.bpp;
+  output.setRenderSettings(render);
+  output.setAspectMode(block.aspect);
+  output.setAspectRatio(block.ratio);
+  output.setAspectColor(block.color);
+}
+
+OutputChange planOutput(ToonzScene& scene, const QJsonObject& params) {
+  requireSomething(params);
+  TSceneProperties& properties = *scene.getProperties();
+  const QJsonArray applyTo     = params.value("apply_to").toArray();
+  const bool toOutput          = applyTo.contains("output");
+  const bool toPreview         = applyTo.contains("preview");
+  if (applyTo.size() != int(toOutput) + int(toPreview))
+    throw Error("invalid_params", "Name each block once.",
+                {{"reason", "apply_to"}});
+  if (params.contains("sync_color_settings") && !toPreview)
+    throw Error("invalid_params",
+                "sync_color_settings is the preview block's flag.",
+                {{"reason", "sync_color_settings"}});
+  const QJsonObject settings = params.value("settings").toObject();
+  TOutputProperties* preview = properties.getPreviewProperties();
+  OutputChange change;
+  change.outputBefore  = readOutputBlock(*properties.getOutputProperties());
+  change.previewBefore = readOutputBlock(*preview);
+  change.outputAfter =
+      toOutput ? nextBlock(settings, change.outputBefore) : change.outputBefore;
+  change.previewAfter = toPreview ? nextBlock(settings, change.previewBefore)
+                                  : change.previewBefore;
+  change.syncBefore   = preview->isColorSettingsSynced();
+  change.syncAfter =
+      params.value("sync_color_settings").toBool(change.syncBefore);
+  change.filtersBefore = properties.isColumnColorFilterOnRenderEnabled();
+  change.filtersAfter =
+      params.value("column_filters_on_render").toBool(change.filtersBefore);
+  if (!(change.outputBefore == change.outputAfter))
+    change.changed.append("output");
+  if (!(change.previewBefore == change.previewAfter))
+    change.changed.append("preview");
+  if (change.syncAfter != change.syncBefore)
+    change.changed.append("sync_color_settings");
+  if (change.filtersAfter != change.filtersBefore)
+    change.changed.append("column_filters_on_render");
+  return change;
+}
+
+void applyOutput(ToonzScene& scene, const OutputChange& change) {
+  TSceneProperties& properties = *scene.getProperties();
+  writeOutputBlock(*properties.getOutputProperties(), change.outputAfter);
+  writeOutputBlock(*properties.getPreviewProperties(), change.previewAfter);
+  properties.getPreviewProperties()->syncColorSettings(change.syncAfter);
+  properties.enableColumnColorFilterOnRender(change.filtersAfter);
+}
+
+QJsonObject describeOutput(ToonzScene& scene, const QJsonArray& changed) {
+  TSceneProperties& properties = *scene.getProperties();
+  TOutputProperties* output    = properties.getOutputProperties();
+  TOutputProperties* preview   = properties.getPreviewProperties();
+  const int frames             = scene.getFrameCount();
+  return QJsonObject{{"output", outputRecord(*output, frames)},
+                     {"preview", outputRecord(*preview, frames)},
+                     {"sync_color_settings", preview->isColorSettingsSynced()},
+                     {"column_filters_on_render",
+                      properties.isColumnColorFilterOnRenderEnabled()},
+                     {"changed_fields", changed}};
 }
 
 void addOutputOperations(QJsonArray& catalog) {
