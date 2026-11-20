@@ -18,6 +18,7 @@ void runNativeLiveColumnsTests();   // tests/mcp_live_columns_test.cpp   S3
 void runNativeLiveSettingsTests();  // tests/mcp_live_settings_test.cpp  S4
 void runNativeLiveObjectsTests();   // tests/mcp_live_objects_test.cpp   S5
 void runNativeLiveCameraTests();    // tests/mcp_live_camera_test.cpp    S6
+void runNativeLiveCurvesTests();    // tests/mcp_live_curves_test.cpp    S7
 
 // S1's three-way baseline (tests/mcp_live_sheet_oracle_test.cpp).
 void runNativeLiveSheetOracleTests();
@@ -36,3 +37,4 @@ LivePhases liveColumnsPhases();
 LivePhases liveSettingsPhases();
 LivePhases liveObjectsPhases();
 LivePhases liveCameraPhases();
+LivePhases liveCurvesPhases();

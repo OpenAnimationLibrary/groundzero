@@ -2538,5 +2538,101 @@
    }
   ],
   "native": true
+ },
+ {
+  "id": "live-curves-function-sheet-drag",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "  if (functionSheetPresses && functionSheetPresses->held())",
+  "replace": "  if (functionSheetPresses && false)",
+  "why": "A live curve edit waits while the person drags in the function spreadsheet, whose drag tools hold KeyframeSetters with no undo block.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "busy"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-curves-lock",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "  if (locked) throw Error(\"locked\", \"Unlock the target before modifying it.\");",
+  "replace": "  (void)locked;",
+  "why": "A live curve edit refuses a locked object or column, as the detached tools do.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "refusals"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-curves-path-position",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "  if (channel.native == TStageObject::T_Path)\n    throw Error(\"unsupported_target\",",
+  "replace": "  if (false)\n    throw Error(\"unsupported_target\",",
+  "why": "Motion paths are outside the live snapshot (R-S3), so path_position is refused live.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "refusals"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-curves-receipt-cap",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "constexpr int ResultListBytes   = 1536;",
+  "replace": "constexpr int ResultListBytes   = 1 << 20;",
+  "why": "A live curve result stays a receipt of at most 4096 bytes (R-T3); the curve's keys are cut to fit.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "receiptIsBounded"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-curves-undo-image",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "    applyAnimationKeys(plan);\n    undo->captureAfter();",
+  "replace": "    undo->captureAfter();\n    applyAnimationKeys(plan);",
+  "why": "LiveCurveUndo's after image is taken after the change, so redo gives the edited curve back exactly.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "generatedEdits",
+     "threeWays"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "animation-keys-cycle-policy",
+  "file": "toonz/sources/toonz/automation_animation_keys.cpp",
+  "find": "             ? CyclePolicy::Allow\n             : CyclePolicy::Refuse;",
+  "replace": "             ? CyclePolicy::Refuse\n             : CyclePolicy::Refuse;",
+  "why": "Stage base channels admit cyclic curves in the split key service, as before the split.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "cyclic_curves_sample_edit_and_reopen"
+    ]
+   }
+  ]
  }
 ]

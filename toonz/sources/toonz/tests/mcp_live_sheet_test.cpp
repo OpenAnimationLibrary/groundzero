@@ -511,7 +511,7 @@ void runNativeLiveSheetTests() {
   for (const auto& domain :
        {runNativeLiveCellsTests, runNativeLiveColumnsTests,
         runNativeLiveSettingsTests, runNativeLiveObjectsTests,
-        runNativeLiveCameraTests}) {
+        runNativeLiveCameraTests, runNativeLiveCurvesTests}) {
     fresh();
     domain();
   }
@@ -528,7 +528,7 @@ LivePhases liveSheetPhases() {
   LivePhases phases;
   for (const auto& domain :
        {liveCellsPhases, liveColumnsPhases, liveSettingsPhases,
-        liveObjectsPhases, liveCameraPhases})
+        liveObjectsPhases, liveCameraPhases, liveCurvesPhases})
     for (auto& entry : domain()) {
       require(!phases.count(entry.first), "Two sheet slices share a phase");
       phases.insert(entry);

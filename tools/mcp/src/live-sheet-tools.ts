@@ -40,6 +40,15 @@ export const LIVE_CAMERA_TOOLS: readonly string[] = [
   "live.camera.remove",
 ];
 
+export const LIVE_CURVES_TOOLS: readonly string[] = [
+  "live.animation.set_keys",
+  "live.animation.delete_keys",
+  "live.animation.move_keys",
+  "live.animation.duplicate_keys",
+  "live.animation.insert_breakdown",
+  "live.animation.set_cycle",
+];
+
 /** Every live sheet tool, in slice order. */
 export const LIVE_SHEET_TOOLS: readonly string[] = [
   ...LIVE_CELLS_TOOLS,
@@ -47,4 +56,5 @@ export const LIVE_SHEET_TOOLS: readonly string[] = [
   ...LIVE_SETTINGS_TOOLS,
   ...LIVE_OBJECTS_TOOLS,
   ...LIVE_CAMERA_TOOLS,
+  ...LIVE_CURVES_TOOLS,
 ];

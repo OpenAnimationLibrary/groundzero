@@ -816,6 +816,36 @@
    "toolset": "lipsync",
    "writes": false
   },
+  "live.animation.delete_keys": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.animation.duplicate_keys": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.animation.insert_breakdown": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.animation.move_keys": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.animation.set_cycle": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.animation.set_keys": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
   "live.attach": {
    "origin": "live_bridge",
    "toolset": "live",
@@ -2422,7 +2452,9 @@
    "classification": "exposed",
    "tools": [
     "animation.set_keys",
-    "animation.delete_keys"
+    "animation.delete_keys",
+    "live.animation.set_keys",
+    "live.animation.delete_keys"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2434,7 +2466,8 @@
    "outcome": "Insert a breakdown key into a segment, as the editor's Set Breakdown Key, keeping every other key and segment unchanged.",
    "classification": "exposed",
    "tools": [
-    "animation.insert_breakdown"
+    "animation.insert_breakdown",
+    "live.animation.insert_breakdown"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2447,7 +2480,9 @@
    "classification": "exposed",
    "tools": [
     "animation.move_keys",
-    "animation.duplicate_keys"
+    "animation.duplicate_keys",
+    "live.animation.move_keys",
+    "live.animation.duplicate_keys"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2459,7 +2494,8 @@
    "outcome": "Turn a stage channel's cycle on or off and read, sample, edit, copy, retime, save and reopen cyclic curves.",
    "classification": "exposed",
    "tools": [
-    "animation.set_cycle"
+    "animation.set_cycle",
+    "live.animation.set_cycle"
    ],
    "disposition": {
     "kind": "implemented"

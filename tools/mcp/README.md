@@ -2017,13 +2017,15 @@ the adapter and the live editor bridge add the rest.
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
-  `live.attach`, `live.camera.create`, `live.camera.duplicate`, `live.camera.remove`,
-  `live.camera.select`, `live.camera.update`, `live.capabilities`, `live.cells.insert`,
-  `live.cells.remove`, `live.cells.replace`, `live.cells.retime`, `live.cells.set`,
-  `live.column.create`, `live.column.delete`, `live.column.duplicate`, `live.column.move`,
-  `live.column.update`, `live.document.hash`, `live.document.open`, `live.document.save`,
-  `live.fx.connect`, `live.fx.create`, `live.fx.delete`, `live.fx.disconnect`,
-  `live.fx.link.remove`, `live.fx.output.select`, `live.fx.parameter.set`,
+  `live.animation.delete_keys`, `live.animation.duplicate_keys`,
+  `live.animation.insert_breakdown`, `live.animation.move_keys`, `live.animation.set_cycle`,
+  `live.animation.set_keys`, `live.attach`, `live.camera.create`, `live.camera.duplicate`,
+  `live.camera.remove`, `live.camera.select`, `live.camera.update`, `live.capabilities`,
+  `live.cells.insert`, `live.cells.remove`, `live.cells.replace`, `live.cells.retime`,
+  `live.cells.set`, `live.column.create`, `live.column.delete`, `live.column.duplicate`,
+  `live.column.move`, `live.column.update`, `live.document.hash`, `live.document.open`,
+  `live.document.save`, `live.fx.connect`, `live.fx.create`, `live.fx.delete`,
+  `live.fx.disconnect`, `live.fx.link.remove`, `live.fx.output.select`, `live.fx.parameter.set`,
   `live.fx.parameter.set_key`, `live.fx.terminal.set`, `live.history.redo`, `live.history.undo`,
   `live.inspect`, `live.intake.import`, `live.level.settings.set`, `live.object.create`,
   `live.object.delete`, `live.object.group`, `live.object.handles.set`, `live.object.parent`,

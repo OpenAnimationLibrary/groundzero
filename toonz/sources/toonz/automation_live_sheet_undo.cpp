@@ -25,6 +25,7 @@ void notifySheet(ToonzScene* scene, TXsheet* sheet, unsigned notifications) {
     app->getCurrentScene()->notifySceneChanged(notifications & SceneDirty);
   else if (notifications & SceneDirty)
     app->getCurrentScene()->setDirtyFlag(true);
+  if (notifications & ObjectChanged) notifyObjectChanged(scene);
 }
 
 SheetUndo::SheetUndo(const QString& domain, const QString& label,

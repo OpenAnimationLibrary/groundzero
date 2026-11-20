@@ -10,6 +10,7 @@
 //   settingsTools()  automation_live_settings.cpp  S4
 //   objectsTools()   automation_live_objects.cpp   S5
 //   cameraTools()    automation_live_camera.cpp    S6
+//   curvesTools()    automation_live_curves.cpp    S7
 // The base gives every tool the same admission (runSheetTool), input
 // projection (R-T2), result fields (R-T3) and domain busy reasons (R-O3).
 // The shared rules themselves are the core's (automation_live_core.h,
@@ -107,6 +108,7 @@ QList<SheetTool> columnsTools();
 QList<SheetTool> settingsTools();
 QList<SheetTool> objectsTools();
 QList<SheetTool> cameraTools();
+QList<SheetTool> curvesTools();
 
 // Every sheet tool, in slice order.
 const QList<SheetTool>& sheetTools();

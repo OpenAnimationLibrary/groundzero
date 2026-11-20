@@ -200,6 +200,7 @@ endif()
 set(HEADERS
     automation.h
     automation_animation.h
+    automation_animation_keys.h
     automation_animation_targets.h
     automation_build_identity.h
     automation_jobs.h
@@ -331,6 +332,7 @@ set(SOURCES
     automation_effects.cpp
     automation_grants.cpp
     automation_animation.cpp
+    automation_animation_keys.cpp
     automation_animation_targets.cpp
     automation_path.cpp
     automation_audio.cpp
@@ -422,6 +424,7 @@ set(SOURCES
     automation_live_camera.cpp
     automation_live_fx.cpp
     automation_live_intake.cpp
+    automation_live_curves.cpp
     automation_schema_check.cpp
     automation_live_security.cpp
     automation_live_security_posix.cpp
@@ -1463,7 +1466,7 @@ if(BUILD_UI_PORT_TESTS)
         tests/mcp_live_sheet_undo_test.cpp tests/mcp_live_sheet_oracle_test.cpp
         tests/mcp_live_cells_test.cpp tests/mcp_live_columns_test.cpp
         tests/mcp_live_settings_test.cpp tests/mcp_live_objects_test.cpp
-        tests/mcp_live_camera_test.cpp)
+        tests/mcp_live_camera_test.cpp tests/mcp_live_curves_test.cpp)
     target_sources(OpenToonz PRIVATE
         mcpliveintegrationtest.cpp mcpliveintegrationtest.h
         tests/mcp_live_security_fixture.cpp tests/mcp_live_security_fixture.h)

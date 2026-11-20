@@ -39,6 +39,7 @@ enum SheetSignal : unsigned {
   SceneDirty    = 1u << 2,  // TSceneHandle::setDirtyFlag(true)
   FrameCount    = 1u << 3,  // TXsheet::updateFrameCount
   FxChanged     = 1u << 4,  // TFxHandle::notifyFxChanged
+  ObjectChanged = 1u << 5,  // the core's notifyObjectChanged(scene)
 };
 void notifySheet(ToonzScene* scene, TXsheet* sheet, unsigned notifications);
 

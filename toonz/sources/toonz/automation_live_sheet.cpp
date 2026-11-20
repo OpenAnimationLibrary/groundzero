@@ -87,7 +87,7 @@ const QList<SheetTool>& sheetTools() {
     QList<SheetTool> result;
     for (const QList<SheetTool>& domain :
          {cellsTools(), columnsTools(), settingsTools(), objectsTools(),
-          cameraTools()})
+          cameraTools(), curvesTools()})
       result.append(domain);
     return result;
   }();
