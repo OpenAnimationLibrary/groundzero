@@ -2106,8 +2106,9 @@ bool IoCmd::saveScene(const TFilePath &path, int flags) {
   SaveInProgressGuard saveGuard;
   if (!saveGuard.acquired()) return false;
 
-  // Automatically remove unused levels
-  if (!saveSubxsheet && !isAutosave &&
+  // Automatically remove unused levels. A non-interactive save (live
+  // automation) only saves: the removal is an edit with its own undo entry.
+  if (!saveSubxsheet && !isAutosave && !transitionQuiet() &&
       Preferences::instance()->isAutoRemoveUnusedLevelsEnabled()) {
     if (LevelCmd::removeUnusedLevelsFromCast(false) && !quiet)
       DVGui::info(
