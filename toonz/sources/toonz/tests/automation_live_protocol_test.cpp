@@ -186,11 +186,9 @@ void plainSchemaRoots() {
   for (const QJsonValue& tool : tools)
     names.append(tool.toObject().value("name").toString());
   names.sort();
-  require(names == QStringList({"live.capabilities", "live.fx.set_scalar_value",
-                                "live.history.redo", "live.history.undo",
-                                "live.inspect", "live.receipt",
-                                "live.session.get", "live.session.set",
-                                "live.stage.set_key_value", "live.status"}),
+  QStringList qualified = coreToolNames(false) + domainToolNames();
+  qualified.sort();
+  require(names == qualified && qualified.removeDuplicates() == 0,
           "The live catalog is not the qualified tool set");
   for (const QJsonValue& tool : tools) {
     const QJsonObject schema = tool.toObject().value("inputSchema").toObject();

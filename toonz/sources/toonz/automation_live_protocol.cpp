@@ -18,6 +18,25 @@ namespace {
 
 const QString liveAdvice = " Inspect the live capabilities and retry.";
 
+DomainCatalog domainCatalog = nullptr;
+
+const QJsonArray& domainOperations() {
+  static const QJsonArray none;
+  return domainCatalog ? domainCatalog() : none;
+}
+
+bool isDomainWrite(const QString& method) {
+  for (const QJsonValue& item : domainOperations()) {
+    const QJsonObject entry = item.toObject();
+    if (entry.value("name") == method)
+      return !entry.value("annotations")
+                  .toObject()
+                  .value("readOnlyHint")
+                  .toBool(true);
+  }
+  return false;
+}
+
 void invalid(const QString& message) {
   throw Error("invalid_params", message + liveAdvice);
 }
@@ -411,11 +430,35 @@ QJsonObject documentOpenOperation() {
        {"path", stringSchema(1024)},
        {"expected_sha256", patterned("^[0-9a-f]{64}$")},
        {"unsaved_policy",
-        choices({"save_scene", "save_all", "cancel_if_dirty"})},
+        choices({"save_scene", "save_all", "cancel_if_dirty", "ask_person"})},
        {"project_policy", choices({"refuse", "switch"})}},
       {"instance_id", "scene_epoch", "operation_id", "expected_fingerprint",
        "source", "unsaved_policy"},
       true);
+}
+
+void setDomainCatalog(DomainCatalog catalog) { domainCatalog = catalog; }
+
+QStringList coreToolNames(bool fileTools) {
+  QStringList names{"live.capabilities",
+                    "live.fx.set_scalar_value",
+                    "live.history.redo",
+                    "live.history.undo",
+                    "live.inspect",
+                    "live.receipt",
+                    "live.session.get",
+                    "live.session.set",
+                    "live.stage.set_key_value",
+                    "live.status"};
+  if (fileTools) names << "live.document.open" << "live.document.save";
+  return names;
+}
+
+QStringList domainToolNames() {
+  QStringList names;
+  for (const QJsonValue& item : domainOperations())
+    names.append(item.toObject().value("name").toString());
+  return names;
 }
 
 QJsonArray operations(bool fileTools) {
@@ -424,6 +467,7 @@ QJsonArray operations(bool fileTools) {
     result.append(documentSaveOperation());
     result.append(documentOpenOperation());
   }
+  for (const QJsonValue& item : domainOperations()) result.append(item);
   return result;
 }
 
@@ -461,7 +505,8 @@ bool isWrite(const QString& method) {
   return method == "live.stage.set_key_value" ||
          method == "live.fx.set_scalar_value" ||
          method == "live.history.undo" || method == "live.history.redo" ||
-         method == "live.session.set" || isFileTool(method);
+         method == "live.session.set" || isFileTool(method) ||
+         isDomainWrite(method);
 }
 
 bool isFileTool(const QString& method) {
