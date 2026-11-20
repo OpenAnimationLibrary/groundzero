@@ -5,6 +5,7 @@
 #include "automation_live_history.h"
 #include "automation_live_sheet_undo.h"
 #include "automation_path.h"
+#include "automation_object.h"
 #include "automation_rig.h"
 #include "automation_scene_shared.h"
 #include "columncommand.h"
@@ -12,7 +13,6 @@
 #include "tapp.h"
 #include "tfx.h"
 #include "toonz/fxdag.h"
-#include "toonz/poselibrary.h"
 #include "toonz/sceneproperties.h"
 #include "toonz/tcolumnfxset.h"
 #include "toonz/toonzscene.h"
@@ -357,42 +357,6 @@ SheetOutcome updateColumn(SceneState& state, const QJsonObject& params) {
 
 // ---------------------------------------------------------------- delete
 
-// SEAM(w4-objects e62f4001e, "Split the object tools' checks from their
-// documents"): the detached removability check on a scene. This base has only
-// its Document form. Until merge it refuses what that check refuses, and a
-// child on any hook handle (the detached check admits one whose new parent
-// has the hook). At merge the body becomes
-// `automationRequireRemovable(*sceneOf(state), names, object);` with the
-// objects branch's LiveNames.
-void requireRemovable(SceneState& state, TStageObject& object) {
-  ToonzScene& scene        = *sceneOf(state);
-  const TStageObjectId id  = object.getId();
-  const PoseLibrary* poses = scene.getPoseLibrary();
-  bool posed               = false;
-  if (poses) {
-    for (const auto& entry : poses->getBase()) posed |= entry.m_objectId == id;
-    for (int index = 0; index < poses->getPoseCount(); ++index)
-      for (const auto& entry : poses->getPose(index).m_entries)
-        posed |= entry.m_objectId == id;
-  }
-  if (posed)
-    throw Error("has_dependents", "Pose entries name this object.",
-                {{"reason", "pose_entries"}});
-  TStageObject* parent = rootSheet(state)->getStageObjectTree()->getStageObject(
-      object.getParent(), false);
-  for (TStageObject* child : automationChildren(object)) {
-    requireAutomationUnlocked(scene, *child);
-    if (parent && parent->getId().isColumn() && child->getId().isPegbar())
-      throw Error("has_dependents",
-                  "A pegbar child cannot move under a column parent.");
-    if (automationHookNumber(child->getParentHandle()))
-      throw Error("has_dependents",
-                  "A child uses a hook its new parent may not have.",
-                  {{"reason", "hook_handle"},
-                   {"object_id", objectHandle(state, child)}});
-  }
-}
-
 // Live deletes level columns only: a sound column's delete also changes the
 // cast and sound signals the contract's notifications leave out.
 void requireLiveDeletable(TXshColumn* column, TStageObject* object) {
@@ -483,7 +447,8 @@ SheetOutcome deleteColumn(SceneState& state, const QJsonObject& params) {
   TFx* fx                 = column->getFx();
   const ColumnNames names = liveNames(state);
   requireColumnDeletePolicies(*sheet, object, fx, params, names);
-  requireRemovable(state, *object);
+  LiveNames objectNames(state);
+  automationRequireRemovable(*sceneOf(state), objectNames, *object);
   const std::vector<int> frames = automationReportFrames(params);
   std::vector<Reattached> children;
   for (TStageObject* child : columnChildren(*sheet, object))

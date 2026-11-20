@@ -16,6 +16,7 @@
 // automation_live_history.h); this file never restates them.
 
 #include "automation.h"
+#include "automation_rig.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -136,6 +137,17 @@ QStringList sheetBusyReasonNames();
 // observation_serial and history.
 QJsonObject runSheetTool(SceneState& state, const QString& method,
                          const QJsonObject& params);
+
+// Live handles in the detached checks' results and refusals.
+class LiveNames final : public AutomationNames {
+public:
+  explicit LiveNames(SceneState& state) : m_state(state) {}
+  QString object(TStageObject* object) override;
+  QString level(TXshLevel* level) override;
+
+private:
+  SceneState& m_state;
+};
 
 // R-C3, the scope half: throws native_error when a snapshot taken after the
 // edit differs from the one before outside the edit's declared scope.

@@ -195,6 +195,14 @@ QString firstDifference(const QJsonValue& left, const QJsonValue& right,
 
 }  // namespace
 
+QString LiveNames::object(TStageObject* object) {
+  return objectHandle(m_state, object);
+}
+
+QString LiveNames::level(TXshLevel* level) {
+  return levelHandle(m_state, level);
+}
+
 void requireOutsideUnchanged(
     const QJsonObject& before, const QJsonObject& after,
     const std::function<QJsonObject(QJsonObject)>& outside) {

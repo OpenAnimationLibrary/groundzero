@@ -42,21 +42,6 @@ constexpr int MaxLiveObjects = 128;
 // The forward, undo and redo notifications of the stage object tools.
 constexpr unsigned ObjectSignals = XsheetChanged | SceneDirty;
 
-// Live handles in the detached checks' results and refusals.
-class LiveNames final : public AutomationNames {
-public:
-  explicit LiveNames(SceneState& state) : m_state(state) {}
-  QString object(TStageObject* object) override {
-    return objectHandle(m_state, object);
-  }
-  QString level(TXshLevel* level) override {
-    return levelHandle(m_state, level);
-  }
-
-private:
-  SceneState& m_state;
-};
-
 // Center and offset of one stage object before and after (modelled on
 // ResetCenterAndOffsetUndo, tstageobjectcmd.cpp). The object is found by id
 // in the sheet it was edited in, as the editor's stage object undos do.
