@@ -42,7 +42,13 @@ SETTINGS_TOOLS: tuple[str, ...] = ()
 
 OBJECTS_TOOLS: tuple[str, ...] = ()
 
-CAMERA_TOOLS: tuple[str, ...] = ()
+CAMERA_TOOLS: tuple[str, ...] = (
+    "live.camera.create",
+    "live.camera.update",
+    "live.camera.select",
+    "live.camera.duplicate",
+    "live.camera.remove",
+)
 
 SHEET_TOOLS = CELLS_TOOLS + COLUMNS_TOOLS + SETTINGS_TOOLS + OBJECTS_TOOLS + CAMERA_TOOLS
 ORACLE_FOLDER = "sheet-oracle"

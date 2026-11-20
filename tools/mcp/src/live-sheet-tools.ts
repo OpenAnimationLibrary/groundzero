@@ -9,7 +9,13 @@ export const LIVE_SETTINGS_TOOLS: readonly string[] = [];
 
 export const LIVE_OBJECTS_TOOLS: readonly string[] = [];
 
-export const LIVE_CAMERA_TOOLS: readonly string[] = [];
+export const LIVE_CAMERA_TOOLS: readonly string[] = [
+  "live.camera.create",
+  "live.camera.update",
+  "live.camera.select",
+  "live.camera.duplicate",
+  "live.camera.remove",
+];
 
 /** Every live sheet tool, in slice order. */
 export const LIVE_SHEET_TOOLS: readonly string[] = [

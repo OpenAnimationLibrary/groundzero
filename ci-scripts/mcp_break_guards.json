@@ -940,5 +940,101 @@
         "pattern": "test_mcp_live_sheet_oracle.py"
       }
     ]
+  },
+  {
+    "id": "live-camera-remove-undo-ids",
+    "file": "toonz/sources/toonz/automation_live_camera.cpp",
+    "find": "      if (!entry || entry->id != object->getId()) leaving.push_back(object);",
+    "replace": "      if (!entry) leaving.push_back(object);",
+    "why": "Undo of a live camera remove puts every renumbered camera back under its old id.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "removeUndoIsExact"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-camera-remove-undo-links",
+    "file": "toonz/sources/toonz/automation_live_camera.cpp",
+    "find": "      if (entry.object->getParent() != parent) entry.object->setParent(parent);",
+    "replace": "      if (false) entry.object->setParent(parent);",
+    "why": "Undo of a live camera remove gives the removed camera's children their parent back.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "removeUndoIsExact"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-camera-remove-undo-names",
+    "file": "toonz/sources/toonz/automation_live_camera.cpp",
+    "find": "      if (rawName(*entry.object) != entry.name)",
+    "replace": "      if (false)",
+    "why": "Undo of a live camera remove takes back the names compactCameraIds stored.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "removeUndoIsExact"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-camera-roles-undo-preview",
+    "file": "toonz/sources/toonz/automation_live_camera.cpp",
+    "find": "    tree->setCurrentPreviewCameraId(roles.preview);",
+    "replace": "",
+    "why": "Undo of a live camera select restores the preview role as well as the output role.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "oneEntryAndThreeWays"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-camera-update-undo-camera",
+    "file": "toonz/sources/toonz/automation_live_camera.cpp",
+    "find": "    *m_camera->getCamera() = image.camera;",
+    "replace": "",
+    "why": "Undo of a live camera update restores the whole TCamera.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "oneEntryAndThreeWays"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-camera-settings-busy",
+    "file": "toonz/sources/toonz/automation_live_camera.cpp",
+    "find": "      QStringList{\"sub_xsheet_open\", \"schematic_drag\", \"camera_settings_open\"};",
+    "replace": "      QStringList{\"sub_xsheet_open\", \"schematic_drag\"};",
+    "why": "An open Camera Settings window, which writes every field with no undo, refuses every live camera tool.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "busyWithCameraSettings"
+        ]
+      }
+    ],
+    "native": true
   }
 ]

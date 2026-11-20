@@ -1673,9 +1673,10 @@ the adapter and the live editor bridge add the rest.
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
-  `live.attach`, `live.capabilities`, `live.fx.set_scalar_value`, `live.history.redo`,
-  `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`, `live.session.set`,
-  `live.stage.set_key_value`, `live.status`
+  `live.attach`, `live.camera.create`, `live.camera.duplicate`, `live.camera.remove`,
+  `live.camera.select`, `live.camera.update`, `live.capabilities`, `live.fx.set_scalar_value`,
+  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`,
+  `live.session.set`, `live.stage.set_key_value`, `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks
