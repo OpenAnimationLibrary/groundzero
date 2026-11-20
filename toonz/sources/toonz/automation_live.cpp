@@ -1,6 +1,7 @@
 #include "automation_live.h"
 #include "automation_build_identity.h"
 #include "automation_live_core.h"
+#include "automation_live_domains.h"
 #include "automation_live_history.h"
 #include "automation_live_protocol.h"
 #include "automation_live_security.h"
@@ -289,6 +290,7 @@ private:
     if (method == "live.history.redo")
       return historyStep(*m_scene, params, true);
     if (method == "live.session.set") return sessionSet(*m_scene, params);
+    if (isDomainTool(method)) return runDomainTool(*m_scene, method, params);
     throw Error("invalid_params", "The live write is not in the catalog.");
   }
 

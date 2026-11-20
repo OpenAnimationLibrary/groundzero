@@ -396,6 +396,16 @@ set(SOURCES
     automation_live_scene.cpp
     automation_live_history.cpp
     automation_live_session.cpp
+    automation_live_domains.cpp
+    automation_live_sheet.cpp
+    automation_live_sheet_guards.cpp
+    automation_live_sheet_snapshot.cpp
+    automation_live_sheet_undo.cpp
+    automation_live_cells.cpp
+    automation_live_columns.cpp
+    automation_live_settings.cpp
+    automation_live_objects.cpp
+    automation_live_camera.cpp
     automation_schema_check.cpp
     automation_live_security.cpp
     automation_live_security_posix.cpp

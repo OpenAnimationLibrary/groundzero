@@ -21,6 +21,14 @@ QByteArray frameMessage(const QJsonObject& value, int maximumBytes);
 void validateRequest(const QJsonObject& request);
 void validateParams(const QString& method, const QJsonObject& params);
 bool isWrite(const QString& method);
+// The live domains' descriptors (W4 item 5 seam). The provider runs without
+// the GUI, so the editor, the connector and the protocol tests see one catalog;
+// it is set once during static initialization (automation_live_domains.cpp).
+using DomainCatalog = const QJsonArray& (*)();
+void setDomainCatalog(DomainCatalog catalog);
+// R-T2: the live identity, epoch, operation and fingerprint properties every
+// live write adds to its projected detached input.
+QJsonObject liveWriteProperties();
 QJsonObject capabilities(const QString& mode);
 QJsonObject liveError(const Error& error);
 // The bridge label and build identity this process presents to its peer.

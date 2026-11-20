@@ -1,4 +1,5 @@
 import { WorkerError, isObject } from "#mcp/errors";
+import { LIVE_SHEET_TOOLS } from "#mcp/live-sheet-tools";
 
 export const LIVE_REQUEST_BYTES = 64 * 1024;
 export const LIVE_RESPONSE_BYTES = 1024 * 1024;
@@ -19,6 +20,7 @@ export const LIVE_TOOL_NAMES = new Set([
   "live.history.redo",
   "live.session.get",
   "live.session.set",
+  ...LIVE_SHEET_TOOLS,
 ]);
 
 /** Live tools the adapter answers itself under --live-discover. */

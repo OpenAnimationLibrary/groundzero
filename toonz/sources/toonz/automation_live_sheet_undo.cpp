@@ -1,0 +1,188 @@
+#include "automation_live_sheet_undo.h"
+
+#include "tapp.h"
+#include "toonz/tfxhandle.h"
+#include "toonz/toonzscene.h"
+#include "toonz/tscenehandle.h"
+#include "toonz/tstageobjecttree.h"
+#include "toonz/txsheet.h"
+#include "toonz/txsheethandle.h"
+
+namespace GroundzeroAutomation {
+namespace Live {
+
+void notifySheet(ToonzScene* scene, TXsheet* sheet, unsigned notifications) {
+  if (notifications & FrameCount) sheet->updateFrameCount();
+  auto* app = TApp::instance();
+  if (app->getCurrentScene()->getScene() != scene) return;
+  if (notifications & FxChanged) app->getCurrentFx()->notifyFxChanged();
+  if (notifications & XsheetChanged)
+    app->getCurrentXsheet()->notifyXsheetChanged();
+  if (notifications & SceneChanged)
+    app->getCurrentScene()->notifySceneChanged(notifications & SceneDirty);
+  else if (notifications & SceneDirty)
+    app->getCurrentScene()->setDirtyFlag(true);
+}
+
+SheetUndo::SheetUndo(const QString& domain, const QString& label,
+                     ToonzScene* scene, TXsheet* sheet, unsigned notifications)
+    : LiveUndo(domain, label, TSceneHandle::retainScene(scene))
+    , m_scene(scene)
+    , m_sheet(sheet)
+    , m_notifications(notifications) {}
+
+void SheetUndo::notify() const {
+  notifySheet(m_scene, m_sheet, m_notifications);
+}
+
+// ---------------------------------------------------------------- curves
+
+namespace {
+
+bool sameKey(const TDoubleKeyframe& left, const TDoubleKeyframe& right) {
+  return left.m_type == right.m_type && left.m_prevType == right.m_prevType &&
+         left.m_frame == right.m_frame && left.m_value == right.m_value &&
+         left.m_isKeyframe == right.m_isKeyframe &&
+         left.m_step == right.m_step && left.m_speedIn == right.m_speedIn &&
+         left.m_speedOut == right.m_speedOut &&
+         left.m_linkedHandles == right.m_linkedHandles &&
+         left.m_expressionText == right.m_expressionText &&
+         left.m_fileParams.m_path == right.m_fileParams.m_path &&
+         left.m_fileParams.m_fieldIndex == right.m_fileParams.m_fieldIndex &&
+         left.m_unitName == right.m_unitName &&
+         left.m_similarShapeOffset == right.m_similarShapeOffset;
+}
+
+}  // namespace
+
+bool LiveCurveUndo::Image::operator==(const Image& other) const {
+  if (defaultValue != other.defaultValue || cycle != other.cycle ||
+      keys.size() != other.keys.size())
+    return false;
+  for (size_t index = 0; index < keys.size(); ++index)
+    if (!sameKey(keys[index], other.keys[index])) return false;
+  return true;
+}
+
+LiveCurveUndo::Image LiveCurveUndo::read(const TDoubleParam& curve) {
+  Image image;
+  for (int index = 0; index < curve.getKeyframeCount(); ++index)
+    image.keys.push_back(curve.getKeyframe(index));
+  image.defaultValue = curve.getDefaultValue();
+  image.cycle        = curve.isCycleEnabled();
+  return image;
+}
+
+void LiveCurveUndo::write(TDoubleParam& curve, const Image& image) {
+  curve.clearKeyframes();
+  for (const TDoubleKeyframe& key : image.keys) curve.setKeyframe(key);
+  curve.setDefaultValue(image.defaultValue);
+  if (curve.isCycleEnabled() != image.cycle) curve.enableCycle(image.cycle);
+}
+
+void LiveCurveUndo::addCurve(TDoubleParam* curve) {
+  for (const Entry& entry : m_curves)
+    if (entry.curve.getPointer() == curve) return;
+  m_curves.push_back({curve, read(*curve), {}});
+}
+
+void LiveCurveUndo::captureAfter() {
+  for (Entry& entry : m_curves) entry.after = read(*entry.curve);
+}
+
+bool LiveCurveUndo::changed() const {
+  for (const Entry& entry : m_curves)
+    if (!(entry.before == entry.after)) return true;
+  return false;
+}
+
+void LiveCurveUndo::undo() const {
+  for (auto it = m_curves.rbegin(); it != m_curves.rend(); ++it)
+    write(*it->curve, it->before);
+  notify();
+}
+
+void LiveCurveUndo::redo() const {
+  for (const Entry& entry : m_curves) write(*entry.curve, entry.after);
+  notify();
+}
+
+// --------------------------------------------------------- stage objects
+
+LiveStageObjectInsertUndo::LiveStageObjectInsertUndo(
+    const QString& domain, const QString& label, ToonzScene* scene,
+    TXsheet* sheet, unsigned notifications, TStageObject* created)
+    : SheetUndo(domain, label, scene, sheet, notifications)
+    , m_object(created)
+    , m_parent(created->getParent())
+    , m_parentHandle(created->getParentHandle()) {}
+
+void LiveStageObjectInsertUndo::undo() const {
+  sheet()->getStageObjectTree()->removeStageObject(m_object->getId());
+  notify();
+}
+
+void LiveStageObjectInsertUndo::redo() const {
+  sheet()->getStageObjectTree()->insertStageObject(m_object.getPointer());
+  m_object->setParent(m_parent);
+  m_object->setParentHandle(m_parentHandle);
+  notify();
+}
+
+// ---------------------------------------------------------- group stacks
+
+bool LiveGroupStackUndo::Image::operator==(const Image& other) const {
+  return ids == other.ids && names == other.names && selector == other.selector;
+}
+
+// The open group is the editor's m_groupSelector: one below the stack top,
+// or below the group getEditingGroupId() names.
+LiveGroupStackUndo::Image LiveGroupStackUndo::read(TStageObject& object) {
+  Image image;
+  image.ids         = object.getGroupIdStack();
+  image.names       = object.getGroupNameStack();
+  const int editing = object.getEditingGroupId();
+  image.selector =
+      editing < 0 ? image.ids.size() - 1 : image.ids.indexOf(editing) - 1;
+  return image;
+}
+
+void LiveGroupStackUndo::write(TStageObject& object, const Image& image) {
+  object.removeFromAllGroup();
+  for (int position = 0; position < image.ids.size(); ++position)
+    object.setGroupId(image.ids.at(position), position);
+  for (int position = 0; position < image.names.size(); ++position)
+    object.setGroupName(image.names.at(position), position);
+  for (int open = image.ids.size() - 1; open > image.selector; --open)
+    object.editGroup();
+}
+
+void LiveGroupStackUndo::addObject(TStageObject* object) {
+  for (const Entry& entry : m_objects)
+    if (entry.object.getPointer() == object) return;
+  m_objects.push_back({object, read(*object), {}});
+}
+
+void LiveGroupStackUndo::captureAfter() {
+  for (Entry& entry : m_objects) entry.after = read(*entry.object);
+}
+
+bool LiveGroupStackUndo::changed() const {
+  for (const Entry& entry : m_objects)
+    if (!(entry.before == entry.after)) return true;
+  return false;
+}
+
+void LiveGroupStackUndo::undo() const {
+  for (auto it = m_objects.rbegin(); it != m_objects.rend(); ++it)
+    write(*it->object, it->before);
+  notify();
+}
+
+void LiveGroupStackUndo::redo() const {
+  for (const Entry& entry : m_objects) write(*entry.object, entry.after);
+  notify();
+}
+
+}  // namespace Live
+}  // namespace GroundzeroAutomation

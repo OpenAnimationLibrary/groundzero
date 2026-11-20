@@ -17,6 +17,25 @@ namespace {
 
 const QString liveAdvice = " Inspect the live capabilities and retry.";
 
+DomainCatalog domainCatalog = nullptr;
+
+const QJsonArray& domainOperations() {
+  static const QJsonArray none;
+  return domainCatalog ? domainCatalog() : none;
+}
+
+bool isDomainWrite(const QString& method) {
+  for (const QJsonValue& item : domainOperations()) {
+    const QJsonObject entry = item.toObject();
+    if (entry.value("name") == method)
+      return !entry.value("annotations")
+                  .toObject()
+                  .value("readOnlyHint")
+                  .toBool(true);
+  }
+  return false;
+}
+
 void invalid(const QString& message) {
   throw Error("invalid_params", message + liveAdvice);
 }
@@ -363,8 +382,12 @@ QJsonObject limits() {
           {"receipt_storage_bytes", 8 * 1024 * 1024}};
 }
 
+void setDomainCatalog(DomainCatalog catalog) { domainCatalog = catalog; }
+
+QJsonObject liveWriteProperties() { return commonWrite(); }
+
 QJsonArray operations() {
-  return {
+  QJsonArray result{
       descriptor("live.status",
                  "Read cached editor admission and scene identity.", {}, {}),
       descriptor("live.inspect",
@@ -391,13 +414,15 @@ QJsonArray operations() {
                  "them.",
                  {{"scene_epoch", patterned("^[0-9]+$")}}, {"scene_epoch"}),
       sessionSetOperation()};
+  for (const QJsonValue& item : domainOperations()) result.append(item);
+  return result;
 }
 
 bool isWrite(const QString& method) {
   return method == "live.stage.set_key_value" ||
          method == "live.fx.set_scalar_value" ||
          method == "live.history.undo" || method == "live.history.redo" ||
-         method == "live.session.set";
+         method == "live.session.set" || isDomainWrite(method);
 }
 
 void validateRequest(const QJsonObject& request) {

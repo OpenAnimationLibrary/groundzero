@@ -1,6 +1,7 @@
 #include "automation_live.h"
 #include "automation_live_core.h"
 #include "automation_live_history.h"
+#include "automation_live_sheet.h"
 
 #include "tapp.h"
 #include "tdoubleparam.h"
@@ -90,7 +91,6 @@ struct ReadBudget final {
   QElapsedTimer timer;
   int parameters = 0;
   int keys       = 0;
-  int cells      = 0;
   std::map<TParam*, int> owners;
   QJsonArray reasons;
   ReadBudget() { timer.start(); }
@@ -159,12 +159,17 @@ QJsonObject curveJson(TDoubleParam* curve, ReadBudget& budget) {
   ++budget.owners[curve];
   budget.keys += curve->getKeyframeCount();
   limit(budget.keys > MaxKeys, "Live inspection exceeds 4096 curve keys.");
+  // `supported` is the scalar tools' simple-key profile for this curve; the
+  // scene leaves the qualified profile only for keys no detached tool reads
+  // (AM-LS-2) or a cycle.
   bool supported = !curve->isCycleEnabled();
+  bool readable  = supported;
   QJsonArray keys;
   for (int index = 0; index < curve->getKeyframeCount(); ++index) {
     budget.check();
     const auto& key = curve->getKeyframe(index);
     supported &= simpleKey(key);
+    readable &= readableKey(key);
     keys.append(keyJson(key));
   }
   QJsonObject result{{"type", "double"},
@@ -181,7 +186,7 @@ QJsonObject curveJson(TDoubleParam* curve, ReadBudget& budget) {
   if (curve->getValueRange(minimum, maximum, step))
     result["range"] =
         QJsonArray{finite(minimum), finite(maximum), finite(step)};
-  if (!supported)
+  if (!readable)
     budget.unsupported("A curve has unsupported interpolation or cycling.");
   return result;
 }
@@ -452,32 +457,19 @@ QJsonArray levelsJson(SceneState& state, ReadBudget& budget) {
   return result;
 }
 
-QJsonArray exposures(SceneState& state, int column, ReadBudget& budget) {
-  auto* cells = state.sheet->getColumn(column)->getCellColumn();
-  if (!cells) return {};
-  int first = 0, last = -1;
-  cells->getRange(first, last);
-  limit(first < 0 || last > 999999 || qint64(last) - first + 1 > 4096,
-        "A live column exposure span exceeds 4096 rows.");
-  QJsonArray result;
-  for (int row = first; row <= last; ++row) {
-    budget.check();
-    const auto& cell = cells->getCell(row);
-    if (cell.isEmpty()) continue;
-    limit(++budget.cells > 4096,
-          "Live inspection exceeds 4096 occupied exposures.");
-    result.append(QJsonObject{
-        {"frame", row},
-        {"level_id", state.levelId(cell.m_level.getPointer())},
-        {"drawing_id", QJsonObject{{"number", cell.m_frameId.getNumber()},
-                                   {"suffix", cell.m_frameId.getLetter()}}}});
-  }
-  return result;
+SnapshotReader sheetReader(ReadBudget& budget) {
+  SnapshotReader reader;
+  reader.check       = [&budget]() { budget.check(); };
+  reader.unsupported = [&budget](const QString& reason) {
+    budget.unsupported(reason);
+  };
+  return reader;
 }
 
 QJsonArray columnsJson(SceneState& state, ReadBudget& budget) {
   limit(state.sheet->getColumnCount() > 64,
         "Live inspection exceeds 64 root columns.");
+  SnapshotReader reader = sheetReader(budget);
   QJsonArray result;
   for (int index = 0; index < state.sheet->getColumnCount(); ++index) {
     budget.check();
@@ -485,11 +477,16 @@ QJsonArray columnsJson(SceneState& state, ReadBudget& budget) {
     if (!column) continue;
     if (!column->getLevelColumn() && !column->getZeraryFxColumn())
       budget.unsupported("A root column has an unsupported native type.");
-    result.append(QJsonObject{{"index", index},
-                              {"column_id", state.columnId(column)},
-                              {"locked", column->isLocked()},
-                              {"visible", column->isPreviewVisible()},
-                              {"exposures", exposures(state, index, budget)}});
+    // Exposures and the sheet domain's column fields (AM-LS-1, R-S3).
+    QJsonObject record{{"index", index},
+                       {"column_id", state.columnId(column)},
+                       {"locked", column->isLocked()},
+                       {"visible", column->isPreviewVisible()}};
+    const QJsonObject fields =
+        sheetColumnFields(state, *state.sheet, index, reader);
+    for (auto it = fields.begin(); it != fields.end(); ++it)
+      record.insert(it.key(), it.value());
+    result.append(record);
   }
   return result;
 }
@@ -543,17 +540,22 @@ QJsonObject stageJson(SceneState& state, TStageObject* object,
   const QString kind = id.isCamera()   ? "camera"
                        : id.isPegbar() ? "pegbar"
                                        : "other";
-  return {{"object_id", state.objectId(object)},
-          {"kind", kind},
-          {"name", text(object->getName())},
-          {"parent_id", state.objectId(parent)},
-          {"locked", object->isLocked()},
-          {"camera", cameraProperties(object->getCamera())},
-          {"center", point(center)},
-          {"offset", point(offset)},
-          {"handle", text(object->getHandle())},
-          {"parent_handle", text(object->getParentHandle())},
-          {"curves", curves}};
+  QJsonObject result{{"object_id", state.objectId(object)},
+                     {"kind", kind},
+                     {"name", text(object->getName())},
+                     {"parent_id", state.objectId(parent)},
+                     {"locked", object->isLocked()},
+                     {"camera", cameraProperties(object->getCamera())},
+                     {"center", point(center)},
+                     {"offset", point(offset)},
+                     {"handle", text(object->getHandle())},
+                     {"parent_handle", text(object->getParentHandle())},
+                     {"curves", curves}};
+  // Group stack, cycle and full camera of the sheet domain (R-S3).
+  const QJsonObject fields = sheetStageFields(*object);
+  for (auto it = fields.begin(); it != fields.end(); ++it)
+    result.insert(it.key(), it.value());
+  return result;
 }
 
 QJsonArray stagesJson(SceneState& state, ReadBudget& budget) {
@@ -724,6 +726,7 @@ Snapshot snapshot(SceneState& state) {
                           {"columns", columnsJson(state, budget)},
                           {"stage_objects", stagesJson(state, budget)},
                           {"fx", effectsJson(state, budget)}};
+  addSheetSections(state, result.value);
   result.reasons       = budget.reasons;
   result.owners        = std::move(budget.owners);
   result.qualification = result.value;
@@ -831,8 +834,23 @@ bool editableStage(TStageObject* object) {
          (object->getId().isCamera() || object->getId().isPegbar());
 }
 
+// The scalar tools' own key profile (AM-LS-2): every key simple, no cycle.
+bool scalarCurve(TDoubleParam* curve) {
+  if (curve->isCycleEnabled()) return false;
+  for (int index = 0; index < curve->getKeyframeCount(); ++index)
+    if (!simpleKey(curve->getKeyframe(index))) return false;
+  return true;
+}
+
+void requireScalarCurve(TDoubleParam* curve) {
+  if (!scalarCurve(curve))
+    throw Error("unsupported_target",
+                "The target curve has keys outside the scalar edit profile.");
+}
+
 bool editableCurve(const Snapshot& data, TDoubleParam* curve) {
-  return curve && !curve->isEditorLocked() && uniqueOwner(data, curve);
+  return curve && !curve->isEditorLocked() && uniqueOwner(data, curve) &&
+         scalarCurve(curve);
 }
 
 struct CurveFields final {
@@ -1197,6 +1215,7 @@ QJsonObject editStage(SceneState& state, const QJsonObject& params) {
     throw Error("invalid_params",
                 "The stage channel requires its explicit native unit.");
   auto* curve        = object->getParam(valueChannel.native);
+  requireScalarCurve(curve);
   const double value = newValue(params, curve, 1000000);
   const int index    = existingKey(curve, params);
   const auto before  = snapshot(state);
@@ -1225,6 +1244,7 @@ QJsonObject editStage(SceneState& state, const QJsonObject& params) {
 QJsonObject editFx(SceneState& state, const QJsonObject& params) {
   requireWritable(state, params);
   auto* curve        = fxCurve(state, params);
+  requireScalarCurve(curve);
   const int index    = fxKey(curve, params);
   const double value = newValue(params, curve, 10000);
   if (value < 0)
@@ -1315,6 +1335,16 @@ TStageObject* resolveObject(SceneState& state, const QString& id) {
 
 TFx* resolveFx(SceneState& state, const QString& id) {
   return resolve(state.effects, id);
+}
+
+TXshLevel* resolveLevel(SceneState& state, const QString& id) {
+  return resolve(state.levels, id);
+}
+
+QJsonObject snapshotValue(SceneState& state) { return snapshot(state).value; }
+
+QJsonArray qualificationReasons(SceneState& state) {
+  return snapshot(state).reasons;
 }
 
 QString documentDigest(SceneState& state) {
