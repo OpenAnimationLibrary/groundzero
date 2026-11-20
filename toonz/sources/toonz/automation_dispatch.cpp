@@ -24,6 +24,7 @@
 #include "automation_shared.h"
 #include "automation_storyboard.h"
 #include "automation_lipsync.h"
+#include "automation_meta.h"
 #include "automation_runtime.h"
 
 #include "texception.h"
@@ -179,6 +180,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"brushes",
        "Sampled brush strokes, their preview, erasing and range strokes run "
        "through the editor's own brush engines with explicit settings."},
+      {"assistants",
+       "Assistant and replicator objects of META drawings: their types, "
+       "inspection, ordered edits and replication preview."},
       {"delivery",
        "Publication of completed render jobs into a granted output root: a "
        "preflight of every file and check, and a verified no-replace "
@@ -328,6 +332,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(jobOperations(), executeJobs, "core");
   add(persistenceOperations(), executePersistence, "core");
   add(deliveryOperations(), executeDelivery, "delivery");
+  add(assistantsOperations(), executeAssistants, "assistants");
   add(importOperations(), executeImport, "core");
   add(journalOperations(), executeJournal, "core");
   add(productionOperations(), executeProduction, "core");

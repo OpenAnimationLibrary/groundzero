@@ -337,6 +337,93 @@
     "handler": "submitNeural",
     "read": []
   },
+  "assistants.edit": {
+    "handler": "editObjects",
+    "read": [
+      "chain_multiplier",
+      "changed",
+      "content_digest",
+      "editable",
+      "enabled",
+      "family",
+      "index",
+      "multiplier",
+      "name",
+      "object_digest",
+      "objects",
+      "points",
+      "preserved_fields",
+      "properties",
+      "type",
+      "value",
+      "x",
+      "y"
+    ]
+  },
+  "assistants.inspect": {
+    "handler": "inspectObjects",
+    "read": [
+      "chain_multiplier",
+      "content_digest",
+      "coordinate_space",
+      "editable",
+      "enabled",
+      "exposures",
+      "family",
+      "index",
+      "multiplier",
+      "name",
+      "object_count",
+      "object_digest",
+      "objects",
+      "points",
+      "preserved_fields",
+      "properties",
+      "sharing",
+      "type",
+      "value",
+      "x",
+      "y"
+    ]
+  },
+  "assistants.preview": {
+    "handler": "previewObjects",
+    "read": [
+      "content_digest",
+      "copies",
+      "guides",
+      "magnetism",
+      "nearest",
+      "object_index",
+      "points",
+      "points_total",
+      "replicator_path",
+      "sample",
+      "x",
+      "y"
+    ]
+  },
+  "assistants.types": {
+    "handler": "listTypes",
+    "read": [
+      "creatable",
+      "default",
+      "default_x",
+      "default_y",
+      "family",
+      "items",
+      "maximum",
+      "minimum",
+      "multiplier_limit",
+      "name",
+      "points",
+      "profile",
+      "properties",
+      "refusal",
+      "type",
+      "types"
+    ]
+  },
   "audio.clip.place": {
     "handler": "placeClip",
     "read": []

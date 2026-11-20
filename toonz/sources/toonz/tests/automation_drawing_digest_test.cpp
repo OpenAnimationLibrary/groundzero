@@ -164,6 +164,25 @@ void rasterDigests() {
           "Different formats share a digest");
 }
 
+// The vector and RGBA8 records are pinned to the digests they had before the
+// META form joined the digest, so adding a form keeps every existing record.
+void existingDigestsArePinned(TPalette* palette) {
+  TRaster32P pixels(4, 3);
+  pixels->fill(TPixel32(10, 20, 30, 255));
+  TRasterImageP fullcolor(pixels);
+  const QString vector = digestOf(drawing(palette));
+  const QString rgba   = drawingContentDigest(fullcolor);
+  if (vector !=
+          "sha256:3c0571a05a252396edec0a9b60131b4a3ba3b1f8c5070b09e1ea3"
+          "2459cdb5893" ||
+      rgba !=
+          "sha256:d31dea0b4ff4d1eea629aa6794e38e81c7c8b9ece37296f06f798f0"
+          "fa2baba84")
+    throw std::runtime_error(
+        ("Existing digests changed: vector " + vector + ", rgba8 " + rgba)
+            .toStdString());
+}
+
 // Float colours above their alpha are limited to it; valid pixels stay.
 void coloursAreLimitedToAlpha() {
   TRaster32P pixels(3, 1);
@@ -237,6 +256,7 @@ void runAutomationDrawingDigestTests(Context& context) {
   vectorDigestCoversTheRecord(palette);
   canonicalDrawingKeepsItsDigest(context, palette);
   rasterDigests();
+  existingDigestsArePinned(palette);
   coloursAreLimitedToAlpha();
   reopenedDrawingsAreChecked(
       *document.level(level.value("level_id").toString())->getSimpleLevel(),

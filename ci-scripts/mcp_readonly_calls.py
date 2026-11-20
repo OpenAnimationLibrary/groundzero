@@ -23,6 +23,7 @@ SECTIONS = ("sheets", "columns", "stage_objects")
 DRAWING_TOOLS = frozenset(
     {
         "drawing.inspect",
+        "assistants.inspect",
         "vector.inspect",
         "vector.structure",
         "vector.opacity.inspect",
@@ -331,6 +332,44 @@ def _regions(f: Fixture) -> list[Call]:
         Call("stale revision", {**params, "expected_revision": "0"}, "stale_revision"),
         Call("point without a point", {**params, "query": "point"}, "invalid_params"),
         Call("raster", _drawing(f, "rgba_level", **current), "unsupported_type"),
+    ]
+
+
+def _assistants(f: Fixture) -> list[Call]:
+    current = f.revision(f.document)
+    return [
+        Call("meta", _drawing(f, "meta_level", expected_revision=current)),
+        Call("stale revision", _drawing(f, "meta_level", expected_revision="0"), "stale_revision"),
+        Call("vector", _drawing(f, "arm_level", expected_revision=current), "unsupported_type"),
+        Call(
+            "missing drawing",
+            _doc(
+                f,
+                level_id=f.ids["meta_level"],
+                drawing_id=MISSING_DRAWING,
+                expected_revision=current,
+            ),
+            "missing_drawing",
+        ),
+    ]
+
+
+def _assistant_preview(f: Fixture) -> list[Call]:
+    current = f.revision(f.document)
+    shape = {"coordinate_space": "drawing_native", "guide_samples": [{"x": 1, "y": 2}]}
+    line = {**shape, "polyline": [{"x": 0, "y": 0}, {"x": 5, "y": 5}]}
+    return [
+        Call("meta", _drawing(f, "meta_level", expected_revision=current, **line)),
+        Call(
+            "stale revision",
+            _drawing(f, "meta_level", expected_revision="0", **line),
+            "stale_revision",
+        ),
+        Call(
+            "vector",
+            _drawing(f, "arm_level", expected_revision=current, **line),
+            "unsupported_type",
+        ),
     ]
 
 
@@ -704,6 +743,10 @@ def _ro_levels_with_drawings(f: Fixture, document: str) -> list[Call]:
     return _ro_per_level("drawing.inspect", f, document)
 
 
+def _ro_assistants(f: Fixture, document: str) -> list[Call]:
+    return _ro_per_level("assistants.inspect", f, document, expected_revision="0")
+
+
 def _ro_palettes(f: Fixture, document: str) -> list[Call]:
     return _ro_per_level("palette.inspect", f, document)
 
@@ -857,6 +900,7 @@ READ_ONLY_CALLS: dict[str, Callable[[Fixture, str], list[Call]]] = {
     "scene.source_status": _ro_source_status,
     "column.cells": _ro_cells,
     "drawing.inspect": _ro_levels_with_drawings,
+    "assistants.inspect": _ro_assistants,
     "palette.inspect": _ro_palettes,
     "palette.pages": _ro_palettes,
     "fx.parameter.get": _ro_parameters,
@@ -903,6 +947,9 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "animation.sample": _sample,
     "fx.catalog": _no_arguments,
     "column.kinds": _no_arguments,
+    "assistants.types": _no_arguments,
+    "assistants.inspect": _assistants,
+    "assistants.preview": _assistant_preview,
     "fx.graph": _per_document,
     "fx.graph.delta": _delta,
     "fx.parameter.get": _parameter,

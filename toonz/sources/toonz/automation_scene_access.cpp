@@ -997,6 +997,7 @@ const QSet<QString>& forwardedTools() {
                                       "scene.source_status",
                                       "column.cells",
                                       "drawing.inspect",
+                                      "assistants.inspect",
                                       "palette.inspect",
                                       "palette.pages",
                                       "fx.parameter.get",
@@ -1016,9 +1017,9 @@ const QSet<QString>& forwardedTools() {
 // Reads that decode drawings: a changed level file refuses them.
 const QSet<QString>& decodingTools() {
   static const QSet<QString> tools = {
-      "drawing.inspect",    "vector.inspect",
-      "vector.structure",   "vector.opacity.inspect",
-      "raster.read_pixels", "drawing.analysis.submit"};
+      "drawing.inspect",        "vector.inspect",     "vector.structure",
+      "vector.opacity.inspect", "raster.read_pixels", "drawing.analysis.submit",
+      "assistants.inspect"};
   return tools;
 }
 

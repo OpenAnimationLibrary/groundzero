@@ -1340,6 +1340,32 @@
      }
     }
    ]
+  },
+  "meta_drawing": {
+   "extends": "scene",
+   "steps": [
+    {
+     "tool": "level.create",
+     "args": {
+      "name": "M",
+      "format": "meta"
+     },
+     "save": {
+      "mlevel": "level_id"
+     }
+    },
+    {
+     "tool": "drawing.create",
+     "args": {
+      "level_id": "$mlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "format": "meta"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -9226,6 +9252,84 @@
     },
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
    }
+  },
+  "assistants.edit": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "meta_drawing",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "objects of one META drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "assistants.inspect",
+     "args": {
+      "level_id": "$mlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$mlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "coordinate_space": "drawing_native",
+     "operations": [
+      {
+       "op": "add",
+       "at_index": 0,
+       "type": "assistantLine",
+       "enabled": true,
+       "points": [
+        {
+         "name": "a",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "name": "b",
+         "x": 40,
+         "y": 10
+        }
+       ],
+       "properties": []
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$mlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "coordinate_space": "drawing_native",
+      "operations": [
+       {
+        "op": "add",
+        "at_index": 0,
+        "type": "replicatorJitter",
+        "enabled": true,
+        "points": [],
+        "properties": []
+       }
+      ]
+     },
+     "code": "unsupported_kind"
+    }
+   ],
+   "no_noop": "Every operation adds an object or names one by its revision-scoped object_digest, so no fixed argument set repeats exactly; assistant_edits_refuse_before_changing proves that an exact no-op keeps the revision."
   }
  },
  "known_violations": []

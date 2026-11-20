@@ -1286,6 +1286,56 @@
    }
   },
   {
+   "id": "meta_object",
+   "name": "Assistant or replicator object of a META drawing",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "assistants.inspect",
+      "assistants.types",
+      "assistants.preview"
+     ]
+    },
+    "create": {
+     "tools": [
+      "assistants.edit"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "assistants.edit"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "assistants.edit"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "assistants.edit"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "assistants.edit"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_meta_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_meta_cases.py"
+    }
+   }
+  },
+  {
    "id": "lipsync_analysis",
    "name": "Lip-sync analysis",
    "cells": {

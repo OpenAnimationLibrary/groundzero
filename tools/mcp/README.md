@@ -1016,6 +1016,47 @@ fields are in each property's description (`tool.describe`) and the worker check
 every one (`invalid_params` with the path). The same request gives the same output on the same build and
 platform (`determinism` `same_build_and_platform`); no claim is made across platforms.
 
+The `assistants` toolset handles the perspective assistants and stroke replicators of
+META levels (`.tzm`, the editor's "Assistants Level") as drawing content, not as a
+viewer overlay. `assistants.types` lists the types this build registers (line,
+vanishing point, ellipse, fisheye and perspective assistants; mirror, grid, affine,
+star and jitter replicators) with their named points, default positions and typed
+properties with ranges and defaults; the jitter replicator seeds from a process-wide
+counter, so it is listed with refusal `nondeterministic` and never created.
+`level.create` and `drawing.create` take format `meta` (no palette, size or DPI; no
+level setting applies). `assistants.inspect` reads a META drawing's objects in order,
+each with `index` and `object_digest` (a reference valid only while that object is
+unchanged), type, family, enabled, points in drawing space, properties, the copies a
+replicator emits, whether the worker can edit it and how many fields it keeps without
+understanding them; `chain_multiplier` counts the copies the replicators emit together,
+skipping one that would pass 256 as the editor does. `assistants.edit` applies up to 32
+`add`, `update`, `remove` and `move` operations, all or nothing; references are checked
+against the drawing before the batch (`stale_target` names the current digest), and
+`at_index` and `to_index` count the list as it stands when the operation runs. It
+refuses an unknown or uncreatable type (`unsupported_kind`), a value outside its
+property's range (the editor would drop the whole drawing when loading it), coincident
+defining points or a flat grid cell (`unsupported_geometry`), more than 256 emitted
+copies, 64 objects or 64 KiB (`resource_limit`), and edits of objects it does not
+understand (`unsupported_content`), which it keeps and can only move or remove. Objects
+are stored as their `.tzm` file reopens them (numbers with 12 significant digits), so a
+saved package reopens to the same `content_digest`. META columns are never rendered: an
+edit does not change a render. `drawing.clone`, `drawing.renumber`, `drawing.remove`,
+`level.rename`, `level.duplicate` (an independent copy of the objects) and `level.remove`
+take META levels; `cast.list` reports them as kind and format `meta`, and
+`level.settings.set` refuses them, since no level setting applies. A `.tzm` file of a
+read-only user scene is checked by the parse helper before the editor's reader sees it
+(at most 4 MiB, nesting 16, 4096 frames and 64 objects per frame; finite numbers only;
+type `tzm`, version 0; no `\u` escapes, which the editor's reader decodes wrongly; and,
+for registered types, values the editor's loader would not drop the drawing for). A file
+that fails is reported as content row `unsupported_meta` and is never loaded or rewritten;
+`assistants.inspect` reads META drawings of read-only documents through their scene host.
+`assistants.preview` applies a META drawing's replicators to a polyline (at most 4096
+points and 65536 points in all copies) and its assistants' guidelines to up to 64 sample
+points, with each object's own geometry and no editor tool: copies come in the editor's
+order, each with `replicator_path`, the indices of the replicators that made it; a
+replicator past 256 copies is skipped as the editor skips it, and disabled or uneditable
+objects take no part. It returns points, not strokes.
+
 `text.fonts` lists installed font families and styles on the worker host.
 `vector.text.create` creates one new drawing of editable native vector outlines,
 using the application's plain-text layout and converter. Supply an exact installed
@@ -2362,6 +2403,8 @@ the adapter and the live editor bridge add the rest.
   `vector.group.remove`, `vector.inspect`, `vector.opacity.inspect`,
   `vector.opacity.profile.set`, `vector.opacity.set`, `vector.order.move`, `vector.select`,
   `vector.structure`, `vector.text.create`, `vector.transform`
+- `assistants` toolset (4):
+  `assistants.edit`, `assistants.inspect`, `assistants.preview`, `assistants.types`
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`

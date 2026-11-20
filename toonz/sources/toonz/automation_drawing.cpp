@@ -7,6 +7,7 @@
 #include "automation_level_lifecycle.h"
 #include "automation_vector_geometry.h"
 #include "automation_vector_fill.h"
+#include "automation_meta_model.h"
 #include "automation_vector_opacity.h"
 
 #include "trasterimage.h"
@@ -35,10 +36,19 @@ TImageP emptyVector(TXshSimpleLevel* level, const QJsonObject& params) {
   return TVectorImageP(new TVectorImage);
 }
 
+TImageP emptyMeta(TXshSimpleLevel* level, const QJsonObject& params) {
+  if (!Meta::isMetaLevel(level)) invalid("META drawings require a META level");
+  if (params.contains("width") || params.contains("height") ||
+      params.contains("dpi"))
+    invalid("META drawings do not accept raster dimensions or DPI");
+  return Meta::drawingOf({});
+}
+
 TImageP emptyImage(Context& context, TXshSimpleLevel* level,
                    const QJsonObject& params) {
   const QString format = requiredString(params, "format");
   if (format == "vector") return emptyVector(level, params);
+  if (format == "meta") return emptyMeta(level, params);
   if ((format != "rgba8" || level->getType() != OVL_XSHLEVEL) &&
       (format != "toonzRaster" || level->getType() != TZP_XSHLEVEL))
     invalid("Drawing format must match the native level type");
@@ -82,6 +92,10 @@ QJsonObject createDrawing(Context& context, Document& document,
   if (level->getFrameCount() >= 4096)
     throw Error("resource_limit", "Level already has 4096 drawings");
   const auto image = emptyImage(context, level, params);
+  if (Meta::isMetaLevel(level)) {
+    Meta::publishDrawing(context, level, frame, image);
+    return Meta::drawingSummary(level, frame);
+  }
   publish(context, level, frame, image);
   return imageSummary(level, frame);
 }
@@ -97,10 +111,16 @@ QJsonObject cloneDrawing(Context& context, Document& document,
   if (level->getFrameCount() >= 4096)
     throw Error("resource_limit", "Level already has 4096 drawings");
   const auto image = imageFor(level, source);
-  imageFormat(image);
+  const bool meta  = Meta::isMetaLevel(level);
+  if (!meta) imageFormat(image);
   requireAssetGrowth(*document.scene, automationImageBytes(image), 1);
-  publish(context, level, destination, TImageP(image->cloneImage()));
-  auto result = imageSummary(level, destination);
+  if (meta)
+    Meta::publishDrawing(context, level, destination,
+                         TImageP(image->cloneImage()));
+  else
+    publish(context, level, destination, TImageP(image->cloneImage()));
+  auto result = meta ? Meta::drawingSummary(level, destination)
+                     : imageSummary(level, destination);
   result.insert("source_hook_keys_not_copied",
                 automationHookKeys(*level, source));
   return result;
@@ -182,7 +202,8 @@ QJsonObject exposurePolicy() {
 
 void drawingCatalog(QJsonArray& tools) {
   auto properties = target();
-  properties.insert("format", choice({"vector", "rgba8", "toonzRaster"}));
+  properties.insert("format",
+                    choice({"vector", "rgba8", "toonzRaster", "meta"}));
   properties.insert("width", range(1, 8192));
   properties.insert("height", range(1, 8192));
   properties.insert(
@@ -193,7 +214,8 @@ void drawingCatalog(QJsonArray& tools) {
       "Create an empty native drawing in an existing level. format vector "
       "takes drawing numbers 1..65535 and no width, height or dpi; rgba8 and "
       "toonzRaster take numbers up to 999999 and require width, height and "
-      "dpi.",
+      "dpi; meta makes an empty META drawing of a META level and takes no "
+      "width, height or dpi.",
       properties, {"document_id", "level_id", "drawing_id", "format"}, true));
   tools.append(operation(
       "drawing.inspect",
@@ -225,7 +247,8 @@ QJsonObject inspectDrawing(Context&, Document& document,
                            const QJsonObject& params) {
   auto* level      = simpleLevel(document, params);
   const auto frame = frameId(params);
-  auto result      = imageSummary(level, frame);
+  auto result = Meta::isMetaLevel(level) ? Meta::drawingSummary(level, frame)
+                                         : imageSummary(level, frame);
   const auto image = imageFor(level, frame);
   result.insert("content_digest", drawingContentDigest(image));
   if (const TVectorImageP vector = image)
