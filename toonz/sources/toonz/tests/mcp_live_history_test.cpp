@@ -555,8 +555,9 @@ struct Notifications final {
   }
 };
 
-// ARC-08 #3 (part): the edit, its agent undo and its agent redo each notify
-// the editor's xsheet and scene once.
+// ARC-08 #3 (part): the edit, its agent undo and its agent redo each send
+// the notifications the editor's own key commands send (keyframeselection.cpp,
+// AM-LS-1-S7-1): xsheetChanged once and no sceneChanged.
 void notificationRoundTrip() {
   Session session;
   TUndoManager::manager()->reset();
@@ -564,14 +565,16 @@ void notificationRoundTrip() {
   {
     Notifications seen;
     entry = entryOf(agentEdit(session, cameraValue() + 2));
-    require(seen.xsheet == 1 && seen.scene == 1,
-            "A live edit did not notify xsheet and scene once");
+    require(seen.xsheet == 1 && seen.scene == 0,
+            "A live key edit did not notify the xsheet once and the scene "
+            "not at all");
   }
   for (const bool redo : {false, true}) {
     Notifications seen;
     session.step(entry, session.status().value("token").toString(), redo);
-    require(seen.xsheet == 1 && seen.scene == 1,
-            "An agent undo or redo did not notify xsheet and scene once");
+    require(seen.xsheet == 1 && seen.scene == 0,
+            "An agent undo or redo of a key edit did not notify the xsheet "
+            "once and the scene not at all");
   }
 }
 

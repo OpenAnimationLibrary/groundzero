@@ -140,11 +140,12 @@ async function effectKeys(io, first, second) {
     }),
     "OUT_OF_RANGE",
   );
+  // set_cycle stays on stage channels: its schema has no fx_id, so the client refuses it.
   await io.failure(
     second,
     "live.animation.set_cycle",
     effectChannel(await io.inspect(second), { enabled: true }),
-    "invalid_params",
+    "INVALID_ARGUMENTS",
   );
   const stale = effectChannel(await io.inspect(second), { frames: [47], frame_offset: 1 });
   await io.phase("curves-person-fx-edit");
