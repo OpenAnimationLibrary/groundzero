@@ -9,7 +9,11 @@ export const LIVE_CELLS_TOOLS: readonly string[] = [
   "live.cells.retime",
 ];
 
-export const LIVE_COLUMNS_TOOLS: readonly string[] = [];
+export const LIVE_COLUMNS_TOOLS: readonly string[] = [
+  "live.column.create",
+  "live.column.move",
+  "live.column.update",
+];
 
 export const LIVE_SETTINGS_TOOLS: readonly string[] = [];
 

@@ -42,7 +42,11 @@ CELLS_TOOLS: tuple[str, ...] = (
     "live.cells.retime",
 )
 
-COLUMNS_TOOLS: tuple[str, ...] = ()
+COLUMNS_TOOLS: tuple[str, ...] = (
+    "live.column.create",
+    "live.column.move",
+    "live.column.update",
+)
 
 SETTINGS_TOOLS: tuple[str, ...] = ()
 

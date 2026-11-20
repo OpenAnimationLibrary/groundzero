@@ -1601,6 +1601,14 @@ open cell rename field or a drag in the Xsheet or Timeline makes them `gui_busy`
 visibility, opacity, color filter, lock and group stacks, and adds `scene_properties` and
 `camera_roles`.
 
+Live column tools: `live.column.create`, `live.column.move` and `live.column.update` take
+the detached tools' input in the same way and return their results. Each is one undo step,
+also for the column flags, opacity and filter, which the editor itself changes without
+undo. `live.column.move` names at most 16 columns; a root sheet holds at most 64 columns.
+A column the person moved since the read makes a queued edit `stale_target`; it is never
+redirected. An open column settings window or a drag in the Xsheet or Timeline makes them
+`gui_busy`. Live column delete and duplicate are not available yet.
+
 `live.session.get` reads the frame, frame type, selection (by live handle; members that
 left the scene are counted as `gone`), current column, object, FX and level, onion skin
 and open panels, with a `session_token`. `live.session.set` sets the frame or a `none`,
@@ -1689,9 +1697,10 @@ the adapter and the live editor bridge add the rest.
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
   `live.attach`, `live.capabilities`, `live.cells.insert`, `live.cells.remove`,
-  `live.cells.replace`, `live.cells.retime`, `live.cells.set`, `live.fx.set_scalar_value`,
-  `live.history.redo`, `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`,
-  `live.session.set`, `live.stage.set_key_value`, `live.status`
+  `live.cells.replace`, `live.cells.retime`, `live.cells.set`, `live.column.create`,
+  `live.column.move`, `live.column.update`, `live.fx.set_scalar_value`, `live.history.redo`,
+  `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`, `live.session.set`,
+  `live.stage.set_key_value`, `live.status`
 <!-- tool-index:end -->
 
 ## Repository checks
