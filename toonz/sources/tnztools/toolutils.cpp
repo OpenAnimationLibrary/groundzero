@@ -1062,15 +1062,22 @@ int ToolUtils::UndoModifyListStroke::getSize() const {
 //=============================================================================================
 
 ToolUtils::UndoPencil::UndoPencil(
-    TStroke *stroke, std::vector<TFilledRegionInf> *fillInformation,
-    TXshSimpleLevel *level, const TFrameId &frameId, bool createdFrame,
+    TStroke* stroke, std::vector<TFilledRegionInf>* fillInformation,
+    TXshSimpleLevel* level, const TFrameId& frameId, bool createdFrame,
     bool createdLevel, bool autogroup, bool autofill)
     : TToolUndo(level, frameId, createdFrame, createdLevel, 0)
     , m_strokeId(stroke->getId())
     , m_fillInformation(fillInformation)
+    , m_placedStroke(nullptr)
+    , m_placedIndex(-1)
     , m_autogroup(autogroup)
     , m_autofill(autofill) {
-  m_stroke = new TStroke(*stroke);
+  m_stroke            = new TStroke(*stroke);
+  TVectorImageP image = level ? level->getFrame(frameId, false) : TImageP();
+  const int index     = image ? image->getStrokeIndexById(m_strokeId) : -1;
+  if (index < 0) return;
+  m_placedStroke = cloneVIStroke(image->getVIStroke(index));
+  m_placedIndex  = index;
 }
 
 //-----------------------------------------------------------------------------
@@ -1078,6 +1085,7 @@ ToolUtils::UndoPencil::UndoPencil(
 ToolUtils::UndoPencil::~UndoPencil() {
   delete m_fillInformation;
   delete m_stroke;
+  if (m_placedStroke) deleteVIStroke(m_placedStroke);
 }
 
 //-----------------------------------------------------------------------------
@@ -1140,13 +1148,21 @@ void ToolUtils::UndoPencil::redo() const {
   if (!image) return;
 
   QMutexLocker sl(image->getMutex());
-  TStroke *stroke = new TStroke(*m_stroke);
-  stroke->setId(m_strokeId);
-  image->addStroke(stroke);
+  TStroke* stroke;
+  int index;
+  if (m_placedStroke && m_placedIndex <= (int)image->getStrokeCount()) {
+    index = m_placedIndex;
+    image->insertStrokeAt(cloneVIStroke(m_placedStroke), index);
+    stroke = image->getStroke(index);
+  } else {
+    stroke = new TStroke(*m_stroke);
+    stroke->setId(m_strokeId);
+    image->addStroke(stroke);
+    index = image->getStrokeCount() - 1;
+  }
   if (image->isComputedRegionAlmostOnce()) image->findRegions();
 
   if (m_autogroup && stroke->isSelfLoop()) {
-    int index = image->getStrokeCount() - 1;
     image->group(index, 1);
     if (m_autofill) {
       // to avoid filling other strokes, I enter into the new stroke group
