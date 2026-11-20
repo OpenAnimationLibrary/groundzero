@@ -1340,6 +1340,99 @@
      }
     }
    ]
+  },
+  "vec_merge": {
+   "extends": "vec",
+   "steps": [
+    {
+     "tool": "drawing.create",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 2,
+       "suffix": ""
+      },
+      "format": "vector"
+     }
+    },
+    {
+     "tool": "vector.edit",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 2,
+       "suffix": ""
+      },
+      "coordinate_space": "drawing_native",
+      "sharing": "all_exposures",
+      "edits": [
+       {
+        "action": "add",
+        "style_id": 1,
+        "closed": true,
+        "points": [
+         {
+          "x": 17,
+          "y": -3,
+          "thickness": 1
+         },
+         {
+          "x": 20,
+          "y": -3,
+          "thickness": 1
+         },
+         {
+          "x": 23,
+          "y": -3,
+          "thickness": 1
+         },
+         {
+          "x": 23,
+          "y": 0,
+          "thickness": 1
+         },
+         {
+          "x": 23,
+          "y": 3,
+          "thickness": 1
+         },
+         {
+          "x": 20,
+          "y": 3,
+          "thickness": 1
+         },
+         {
+          "x": 17,
+          "y": 3,
+          "thickness": 1
+         },
+         {
+          "x": 17,
+          "y": 0,
+          "thickness": 1
+         },
+         {
+          "x": 17,
+          "y": -3,
+          "thickness": 1
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "tool": "drawing.create",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 3,
+       "suffix": ""
+      },
+      "format": "vector"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -3598,6 +3691,92 @@
     }
    ],
    "tool": "drawing.renumber"
+  },
+  "drawing.merge": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vec_merge",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "strokes and paint of the destination drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "mode": "over",
+     "sources": [
+      {
+       "level_id": "$vlevel",
+       "drawing_id": {
+        "number": 2,
+        "suffix": ""
+       }
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "mode": "over",
+      "sources": [
+       {
+        "level_id": "$vlevel",
+        "drawing_id": {
+         "number": 1,
+         "suffix": ""
+        }
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "mode": "over",
+     "sources": [
+      {
+       "level_id": "$vlevel",
+       "drawing_id": {
+        "number": 3,
+        "suffix": ""
+       }
+      }
+     ]
+    },
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
   },
   "fx.connect": {
    "group": "fx",

@@ -1,12 +1,21 @@
 #include "automation_level_lifecycle.h"
 
+#include "automation_consequences.h"
 #include "automation_drawing.h"
+#include "automation_drawing_common.h"
+#include "automation_drawing_digest.h"
 #include "automation_hook.h"
 #include "automation_scene_shared.h"
+#include "automation_vector_regions.h"
 
 #include "tgeometry.h"
+#include "tcolorstyles.h"
 #include "timage.h"
 #include "tpalette.h"
+#include "trasterimage.h"
+#include "trop.h"
+#include "tstroke.h"
+#include "tvectorimage.h"
 #include "toonz/hook.h"
 #include "toonz/sceneproperties.h"
 
@@ -863,6 +872,350 @@ QJsonObject handleSchema() {
 
 QJsonObject nameSchema() { return boundedNameSchema(128); }
 
+// ------------------------------------------------------------ drawing.merge
+
+constexpr int MaxMergeSources = 16;
+
+struct MergeSource final {
+  TXshSimpleLevel* level;
+  TFrameId frame;
+  TImageP image;
+};
+
+struct MergeRequest final {
+  TXshSimpleLevel* level;
+  TFrameId frame;
+  TImageP image;
+  QString format;
+  QString mode;
+  std::vector<MergeSource> sources;
+  std::map<int, int> styleMap;
+};
+
+[[noreturn]] void refuseMergeFormat(const QString& format) {
+  if (format == "toonzRaster")
+    throw Error("unsupported_type",
+                "Toonz raster drawings are not merged: the native Merge Tlv "
+                "Levels renumbers frames and loses suffixes.",
+                {{"reason", "toonz_raster_merge"}});
+  throw Error("unsupported_type",
+              "Every source must have the destination's format: vector with "
+              "vector, rgba8 with rgba8.",
+              {{"reason", "format_differs"}, {"format", format}});
+}
+
+MergeSource mergeSource(Document& document, const QJsonObject& entry) {
+  TXshSimpleLevel* level = DrawingCommon::simpleLevel(document, entry);
+  const TFrameId frame   = DrawingCommon::frameId(entry);
+  return {level, frame, DrawingCommon::imageFor(level, frame)};
+}
+
+std::map<int, int> mergeStyleMap(const QJsonObject& params) {
+  std::map<int, int> map;
+  for (const QJsonValue& value : params.value("style_map").toArray()) {
+    const QJsonObject entry = value.toObject();
+    const int from          = entry.value("from").toInt();
+    if (!map.emplace(from, entry.value("to").toInt()).second)
+      invalidParams("A style appears more than once in style_map.",
+                    "duplicate_style");
+  }
+  return map;
+}
+
+void requireMergeSources(const MergeRequest& request) {
+  std::set<std::pair<TXshSimpleLevel*, TFrameId>> seen;
+  bool otherLevel = false;
+  for (const MergeSource& source : request.sources) {
+    if (source.level == request.level && source.frame == request.frame)
+      invalidParams("A source is the destination drawing itself.",
+                    "same_drawing");
+    if (!seen.emplace(source.level, source.frame).second)
+      invalidParams("A source drawing is listed more than once.",
+                    "duplicate_source");
+    const QString format = DrawingCommon::imageFormat(source.image);
+    if (format != request.format) refuseMergeFormat(format);
+    otherLevel = otherLevel || source.level != request.level;
+  }
+  if (request.mode == "replace" && request.sources.size() != 1)
+    invalidParams("replace takes exactly one source.", "replace_one_source");
+  if (!request.styleMap.empty() && (!otherLevel || request.format != "vector"))
+    invalidParams("style_map applies only to vector sources of another level.",
+                  "style_map_unused");
+}
+
+MergeRequest mergeRequest(Document& document, const QJsonObject& params) {
+  DrawingCommon::sharing(params);
+  MergeRequest request;
+  request.level  = DrawingCommon::simpleLevel(document, params);
+  request.frame  = DrawingCommon::frameId(params);
+  request.image  = DrawingCommon::imageFor(request.level, request.frame);
+  request.format = DrawingCommon::imageFormat(request.image);
+  if (request.format == "toonzRaster") refuseMergeFormat(request.format);
+  request.mode = params.value("mode").toString();
+  if (request.mode != "over" && request.mode != "under" &&
+      request.mode != "replace")
+    invalidParams("mode must be over, under or replace.", "mode");
+  const QJsonArray sources = params.value("sources").toArray();
+  if (sources.isEmpty() || sources.size() > MaxMergeSources)
+    invalidParams("Name 1 to 16 sources.", "source_count");
+  for (const QJsonValue& value : sources)
+    request.sources.push_back(mergeSource(document, value.toObject()));
+  request.styleMap = mergeStyleMap(params);
+  requireMergeSources(request);
+  if (request.level->isReadOnly())
+    throw Error("locked", "The destination level is read-only.");
+  const std::set<TFrameId> one{request.frame};
+  requireEditableUsage(document, scanLevelUsage(document, request.level, &one));
+  return request;
+}
+
+// Every style a source of another level uses (strokes and region paint)
+// maps through style_map, or keeps its id, to an existing destination style
+// of the right kind.
+std::map<int, int> sourceStyleTable(const MergeRequest& request,
+                                    const MergeSource& source) {
+  const TVectorImageP image = source.image;
+  std::set<int> used;
+  image->getUsedStyles(used);
+  std::set<int> strokeStyles;
+  for (UINT index = 0; index < image->getStrokeCount(); ++index)
+    strokeStyles.insert(image->getStroke(index)->getStyle());
+  const bool foreign = source.level != request.level;
+  TPalette* palette  = DrawingCommon::paletteFor(request.level);
+  std::map<int, int> table{{0, 0}};
+  QJsonArray missing;
+  for (int style : used) {
+    const auto mapped = request.styleMap.find(style);
+    const int target =
+        foreign && mapped != request.styleMap.end() ? mapped->second : style;
+    TColorStyle* found =
+        target < palette->getStyleCount() ? palette->getStyle(target) : nullptr;
+    const bool fits =
+        found && (!strokeStyles.count(style) || found->isStrokeStyle());
+    if (!fits && missing.size() < MaxUsageRows)
+      missing.append(QJsonObject{{"style_id", style}, {"to", target}});
+    table[style] = target;
+  }
+  if (!missing.isEmpty())
+    throw Error("unsupported_style",
+                "Map every style of the source to an existing destination "
+                "style of the same kind with style_map.",
+                {{"reason", "missing_in_destination"}, {"styles", missing}});
+  return table;
+}
+
+std::map<int, int> identityStyleTable(const TVectorImage& image) {
+  std::set<int> used;
+  image.getUsedStyles(used);
+  std::map<int, int> table{{0, 0}};
+  for (int style : used) table[style] = style;
+  return table;
+}
+
+// A copy of the source whose styles are already the destination's.
+TVectorImageP mappedSource(const MergeRequest& request,
+                           const MergeSource& source) {
+  TVectorImageP copy(TVectorImageP(source.image)->cloneImage());
+  TVectorImageP mapped(new TVectorImage);
+  mapped->setPalette(DrawingCommon::paletteFor(request.level));
+  mapped->mergeImage(copy, TAffine(), sourceStyleTable(request, source));
+  return mapped;
+}
+
+// Over: each source in list order goes above the result so far; under: each
+// goes below it; replace: the copy of the one source.
+TVectorImageP mergedVector(const MergeRequest& request,
+                           VectorBase::PlanRequest& plan) {
+  const TVectorImageP original = request.image;
+  TVectorImageP result(original->cloneImage());
+  if (request.mode == "replace") {
+    plan.strokesRemoved = int(original->getStrokeCount());
+    for (UINT index = 0; index < original->getStrokeCount(); ++index)
+      plan.touchedIds.insert(original->getStroke(index)->getId());
+    result = new TVectorImage;
+    result->setPalette(DrawingCommon::paletteFor(request.level));
+  }
+  for (const MergeSource& source : request.sources) {
+    TVectorImageP mapped = mappedSource(request, source);
+    for (UINT index = 0; index < mapped->getStrokeCount(); ++index) {
+      plan.touchedIds.insert(mapped->getStroke(index)->getId());
+      plan.roleRequestedIds.insert(mapped->getStroke(index)->getId());
+    }
+    plan.strokesAdded += int(mapped->getStrokeCount());
+    if (request.mode == "under") {
+      mapped->mergeImage(result, TAffine(), identityStyleTable(*result));
+      result = mapped;
+    } else {
+      result->mergeImage(mapped, TAffine(), identityStyleTable(*mapped));
+    }
+  }
+  result->findRegions();
+  return result;
+}
+
+void requireMergedBounds(const TVectorImage& image) {
+  if (image.getStrokeCount() > DrawingCommon::kMaxStrokes)
+    throw Error("resource_limit", "The merged drawing exceeds 4096 strokes.",
+                {{"bound", "strokes_per_drawing"}});
+  int points = 0;
+  for (UINT index = 0; index < image.getStrokeCount(); ++index)
+    points += image.getStroke(index)->getControlPointCount();
+  if (points > 32768)
+    throw Error("resource_limit",
+                "The merged drawing exceeds 32768 control points.",
+                {{"bound", "control_points_per_drawing"}});
+}
+
+TRasterImageP rasterOf(const TImageP& image) { return TRasterImageP(image); }
+
+void requireSameGrid(const TRasterImageP& destination,
+                     const TRasterImageP& source) {
+  double dx = 0, dy = 0, sx = 0, sy = 0;
+  destination->getDpi(dx, dy);
+  source->getDpi(sx, sy);
+  if (destination->getRaster()->getSize() != source->getRaster()->getSize() ||
+      dx != sx || dy != sy || destination->getOffset() != source->getOffset())
+    throw Error("unsupported_target",
+                "rgba8 sources must have the destination's width, height, "
+                "DPI and offset.",
+                {{"reason", "raster_geometry_differs"}});
+}
+
+TImageP mergedRaster(const MergeRequest& request) {
+  const TRasterImageP destination = rasterOf(request.image);
+  TRasterImageP result            = TImageP(destination->cloneImage());
+  for (const MergeSource& source : request.sources) {
+    const TRasterImageP layer = rasterOf(source.image);
+    requireSameGrid(destination, layer);
+    if (request.mode == "replace") {
+      result->getRaster()->copy(layer->getRaster());
+    } else if (request.mode == "over") {
+      TRop::over(result->getRaster(), layer->getRaster());
+    } else {
+      TRasterP below = layer->getRaster()->clone();
+      TRop::over(below, result->getRaster());
+      result->getRaster()->copy(below);
+    }
+  }
+  result->setSavebox(result->getRaster()->getBounds());
+  return TImageP(result.getPointer());
+}
+
+QJsonObject mergeResult(const MergeRequest& request, bool changed, bool dryRun,
+                        const TImageP& image) {
+  return {{"level_id", QJsonValue()},
+          {"drawing_id", drawingId(request.frame)},
+          {"format", request.format},
+          {"changed", changed},
+          {"dry_run", dryRun},
+          {"content_digest", drawingContentDigest(image)},
+          {"sources_merged", int(request.sources.size())},
+          {"exposures_unchanged", true},
+          {"scope", "detached"},
+          {"sharing", "all_exposures"},
+          {"undo_available", false}};
+}
+
+QJsonObject mergeVector(Context& context, const MergeRequest& request,
+                        const ConsequenceRequest& consequences) {
+  VectorBase::PlanRequest planRequest;
+  const TVectorImageP original = request.image;
+  const TVectorImageP merged   = mergedVector(request, planRequest);
+  requireMergedBounds(*merged);
+  TPalette* palette = DrawingCommon::paletteFor(request.level);
+  const auto canonical =
+      VectorBase::canonicalVector(context, merged, palette, request.frame);
+  const auto plan =
+      VectorBase::vectorPlan(*original, *canonical.image, planRequest);
+  const bool changed =
+      drawingContentDigest(TImageP(canonical.image.getPointer())) !=
+      drawingContentDigest(request.image);
+  const bool publish = changed && !consequences.dryRun;
+  if (publish) requireAcceptedPlan(plan.plan, consequences);
+  if (publish)
+    DrawingCommon::publish(context, request.level, request.frame, canonical);
+  const TImageP shown =
+      publish ? TImageP(canonical.image.getPointer()) : request.image;
+  QJsonObject result =
+      mergeResult(request, publish, consequences.dryRun, shown);
+  result.insert("topology_digest",
+                publish ? plan.topologyAfter : plan.topologyBefore);
+  result.insert("plan", plan.plan.reported);
+  result.insert("plan_digest", plan.plan.digest);
+  result.insert("stroke_count", int(TVectorImageP(shown)->getStrokeCount()));
+  result.insert("geometry_indices_invalidated", publish);
+  return result;
+}
+
+QJsonObject mergeRgba(Context& context, const MergeRequest& request,
+                      const ConsequenceRequest& consequences) {
+  const TImageP merged = mergedRaster(request);
+  const bool changed =
+      drawingContentDigest(merged) != drawingContentDigest(request.image);
+  const bool publish = changed && !consequences.dryRun;
+  if (!consequences.planDigest.isEmpty() ||
+      !consequences.acceptLosses.isEmpty())
+    invalidParams("rgba8 merges have no plan to quote or accept.", "no_plan");
+  if (publish)
+    DrawingCommon::publish(context, request.level, request.frame, merged);
+  QJsonObject result = mergeResult(request, publish, consequences.dryRun,
+                                   publish ? merged : request.image);
+  result.insert("topology_digest", QJsonValue());
+  result.insert("plan", QJsonValue());
+  result.insert("plan_digest", QJsonValue());
+  result.insert("stroke_count", 0);
+  result.insert("geometry_indices_invalidated", false);
+  return result;
+}
+
+QJsonValue mergeDrawings(Context& context, const QJsonObject& params) {
+  Document& document = getDocument(context, params);
+  const auto consequences =
+      consequenceRequest(params, VectorBase::vectorLossKinds());
+  const MergeRequest request = mergeRequest(document, params);
+  QJsonObject result         = request.format == "vector"
+                                   ? mergeVector(context, request, consequences)
+                                   : mergeRgba(context, request, consequences);
+  result.insert("level_id", params.value("level_id"));
+  return result;
+}
+
+QJsonObject mergeSourceSchema() {
+  return {{"type", "object"},
+          {"additionalProperties", false},
+          {"properties",
+           QJsonObject{{"level_id", handleSchema()},
+                       {"drawing_id", DrawingCommon::drawingIdentity()}}},
+          {"required", QJsonArray{"level_id", "drawing_id"}}};
+}
+
+QJsonObject styleMapSchema() {
+  const QJsonObject entry{
+      {"type", "object"},
+      {"additionalProperties", false},
+      {"properties", QJsonObject{{"from", integerSchema(0, 4095)},
+                                 {"to", integerSchema(0, 4095)}}},
+      {"required", QJsonArray{"from", "to"}}};
+  return DrawingCommon::boundedArray(entry, 0, 256);
+}
+
+QJsonObject mergeProperties() {
+  QJsonObject properties{
+      {"document_id", textSchema()},
+      {"level_id", handleSchema()},
+      {"drawing_id", DrawingCommon::drawingIdentity()},
+      {"sharing", enumSchema({"all_exposures"})},
+      {"sources",
+       DrawingCommon::boundedArray(mergeSourceSchema(), 1, MaxMergeSources)},
+      {"mode", enumSchema({"over", "under", "replace"})},
+      {"style_map", styleMapSchema()}};
+  const QJsonObject consequences =
+      consequenceInputProperties(VectorBase::vectorLossKinds());
+  for (auto it = consequences.begin(); it != consequences.end(); ++it)
+    properties.insert(it.key(), it.value());
+  return properties;
+}
+
 }  // namespace
 
 QJsonArray levelLifecycleOperations() {
@@ -910,6 +1263,20 @@ QJsonArray levelLifecycleOperations() {
        {"replacement_level_id", handleSchema()},
        {"allow_type_change", QJsonObject{{"type", "boolean"}}}},
       {"document_id", "level_id", "exposure_policy"}, true));
+  catalog.append(operation(
+      "drawing.merge",
+      "Merge drawings into one drawing of the same format, keeping its id, "
+      "suffix, hooks and exposures. mode over puts each source in list order "
+      "above the result so far, under puts each below it, replace takes one "
+      "source's content. Vector strokes keep groups and paint, through the "
+      "plan protocol (dry_run, plan_digest, accept_losses); styles of another "
+      "level's sources map through style_map or keep their ids. rgba8 "
+      "sources must share the destination's size, DPI and offset and are "
+      "composited premultiplied; they have no plan. Toonz raster is refused. "
+      "Sources and palettes never change.",
+      mergeProperties(),
+      {"document_id", "level_id", "drawing_id", "sharing", "sources", "mode"},
+      true));
   return catalog;
 }
 
@@ -919,7 +1286,8 @@ QJsonValue executeLevelLifecycle(Context& context, const QString& method,
       {"level.settings.set", setLevelSettings},
       {"level.rename", renameLevel},
       {"level.duplicate", duplicateLevel},
-      {"level.remove", removeLevel}};
+      {"level.remove", removeLevel},
+      {"drawing.merge", mergeDrawings}};
   const auto handler = handlers.find(method);
   if (handler == handlers.end())
     throw Error("unknown_method", "Unknown level operation: " + method);

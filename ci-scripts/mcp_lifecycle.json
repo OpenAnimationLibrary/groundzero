@@ -254,7 +254,8 @@
       "vector.opacity.set",
       "vector.opacity.profile.set",
       "raster.patch",
-      "drawing.renumber"
+      "drawing.renumber",
+      "drawing.merge"
      ]
     },
     "duplicate": {
@@ -263,8 +264,9 @@
      ]
     },
     "reorder": {
-     "disposition": "planned",
-     "outcome": "drawing.reorder_merge_replace"
+     "tools": [
+      "drawing.renumber"
+     ]
     },
     "remove": {
      "tools": [

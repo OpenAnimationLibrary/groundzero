@@ -1010,9 +1010,27 @@ editor, and its handle stops resolving. `drawing.remove` takes the same kind of 
 `{kind: "remap", drawing_id}` naming another drawing of the same level; the result lists
 the exposures it rewrote and their columns. In short: `cells.clear` keeps
 frame numbers and `cells.remove` shifts them; `drawing.renumber` renames drawings and moves
-their exposures, while showing other drawings at some frames is `cells.replace`;
+their exposures (`exposures: "follow"`, the default), while `exposures: "stay"` reorders: the
+mapping must be a permutation of existing ids (`invalid_params`, reason `not_permutation`),
+the artwork and hooks move among those ids and every cell keeps its id, so the sheet shows
+the moved artwork (`exposures_now_showing_moved_artwork`), as the Level Strip drag does;
+showing other drawings at some frames is `cells.replace`;
 `level.remove` removes a cast entry, never a file; `level.duplicate` and `drawing.clone`
 copy, while repeated exposures share one level.
+
+`drawing.merge` (toolset `sheet`) merges up to 16 source drawings into one destination
+drawing of the same format and never changes the destination's id, suffix, hooks or
+exposures, the sources or any palette. `mode` `over` puts each source, in list order, above
+the result so far; `under` puts each below it; `replace` (exactly one source) replaces the
+content with a copy of the source's. Vector merges keep groups and paint and answer the
+plan protocol of `vector.edit` (`dry_run`, `plan_digest`, `accept_losses`); a source of
+another level keeps its style ids or maps them with `style_map` to existing destination
+styles, and a style that would be missing is `unsupported_style` (reason
+`missing_in_destination`, the styles listed). rgba8 sources must have the destination's
+size, DPI and offset (`unsupported_target`, reason `raster_geometry_differs`) and are
+composited with the native premultiplied over; they have no plan (`plan`, `plan_digest` and
+`topology_digest` are null). Toonz raster is refused (`unsupported_type`, reason
+`toonz_raster_merge`), because the editor's Merge Tlv Levels renumbers and loses suffixes.
 
 `scene.save_copy` writes a new package directory containing `scene.tnz`, its
 artwork, and a hash manifest. It checks every saved drawing through the native
@@ -2077,12 +2095,12 @@ the adapter and the live editor bridge add the rest.
 - `shared-library` toolset (7):
   `library.inspect`, `library.list`, `library.thumbnail`, `shared.roots`, `studio_palette.find`,
   `studio_palette.inspect`, `studio_palette.list`
-- `sheet` toolset (22):
+- `sheet` toolset (23):
   `camera.create`, `camera.duplicate`, `camera.list`, `camera.remove`, `camera.select`,
   `cells.clear`, `cells.copy`, `cells.insert`, `cells.remove`, `cells.replace`, `cells.retime`,
-  `cells.set`, `column.duplicate`, `column.kinds`, `column.move`, `level.duplicate`,
-  `level.remove`, `level.rename`, `level.settings.set`, `scene.guides.set`, `scene.output.set`,
-  `scene.properties.inspect`
+  `cells.set`, `column.duplicate`, `column.kinds`, `column.move`, `drawing.merge`,
+  `level.duplicate`, `level.remove`, `level.rename`, `level.settings.set`, `scene.guides.set`,
+  `scene.output.set`, `scene.properties.inspect`
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`

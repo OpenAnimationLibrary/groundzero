@@ -546,6 +546,11 @@
    "toolset": "core",
    "writes": false
   },
+  "drawing.merge": {
+   "origin": "worker",
+   "toolset": "sheet",
+   "writes": true
+  },
   "drawing.remove": {
    "origin": "worker",
    "toolset": "core",
@@ -2245,11 +2250,13 @@
    "id": "drawing.reorder_merge_replace",
    "domain": "Levels, cast and drawings",
    "outcome": "Reorder, merge or replace drawings while preserving suffixes and exposures.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "drawing.merge",
+    "drawing.renumber"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
+    "kind": "implemented"
    }
   },
   {

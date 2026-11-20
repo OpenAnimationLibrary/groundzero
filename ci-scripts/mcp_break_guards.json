@@ -3044,5 +3044,69 @@
     ]
    }
   ]
+ },
+ {
+  "id": "renumber-stay-requires-permutation",
+  "file": "toonz/sources/toonz/automation_drawing_renumber.cpp",
+  "find": "  if (!follow) requirePermutation(mapping);\n",
+  "replace": "",
+  "why": "A reorder (exposures stay) must be a permutation of existing ids.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "renumber_versus_reorder"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "renumber-stay-keeps-cells",
+  "file": "toonz/sources/toonz/automation_drawing_renumber.cpp",
+  "find": "    if (cellsFollow && !exposure.column->setCell(exposure.row, exposure.cell))",
+  "replace": "    if (!exposure.column->setCell(exposure.row, exposure.cell))",
+  "why": "A reorder keeps every cell's drawing id.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "renumber_versus_reorder"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "merge-rgba-same-grid",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "find": "    requireSameGrid(destination, layer);\n",
+  "replace": "",
+  "why": "rgba8 sources must share the destination's size, DPI and offset.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "drawing_merge_refusals_change_nothing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "merge-foreign-styles-mapped",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "find": "  if (!missing.isEmpty())\n    throw Error(\"unsupported_style\",",
+  "replace": "  if (false)\n    throw Error(\"unsupported_style\",",
+  "why": "A foreign source's styles must exist in the destination palette.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "drawing_merge_vector_over_under_replace_keeps_identity"
+    ]
+   }
+  ]
  }
 ]

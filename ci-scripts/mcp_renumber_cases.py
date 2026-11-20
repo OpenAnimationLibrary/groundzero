@@ -394,3 +394,142 @@ def check_renumber_import_preserves_source(test: NativeAcceptance) -> None:
     test.assertEqual(cells["cells"][0]["drawing_id"], destination)
     _save(test, document, "renumber-import")
     test.assertEqual(test.fixture.read_bytes(), original)
+
+
+ORDER = [{"number": number, "suffix": ""} for number in (1, 2, 3)]
+COLOURS = [
+    {"r": 200, "g": 20, "b": 20, "a": 255},
+    {"r": 20, "g": 200, "b": 20, "a": 255},
+    {"r": 20, "g": 20, "b": 200, "a": 255},
+]
+HOOKS = [(0.1, 0.2), (0.3, -0.4), (-0.5, 0.25)]
+SQUARE = {**RECTANGLE, "width": 4, "height": 4}
+
+
+def _ordered_scene(test: NativeAcceptance) -> tuple[str, str, str]:
+    """Three RGBA drawings of distinct colours with a hook each, exposed once in order."""
+    document = test.create("Reorder")
+    level = test.mutate("level.create", document, name="Ordered", format="rgba8")["level_id"]
+    column = test.mutate("column.create", document, name="Order")["column_id"]
+    for index, (frame, colour) in enumerate(zip(ORDER, COLOURS, strict=True)):
+        target = {"level_id": level, "drawing_id": frame}
+        test.mutate(
+            "drawing.create", document, **target, format="rgba8", width=4, height=4, dpi=120
+        )
+        test.mutate(
+            "raster.patch",
+            document,
+            **target,
+            **SQUARE,
+            sharing="all_exposures",
+            pixels=[colour] * 16,
+        )
+        test.mutate(
+            "column.expose", document, column_id=column, **target, start_frame=index, length=1
+        )
+    test.mutate(
+        "hook.set",
+        document,
+        level_id=level,
+        hook_number=1,
+        unit="inch",
+        positions=[
+            {"drawing_id": frame, "a": {"x": x, "y": y}}
+            for frame, (x, y) in zip(ORDER, HOOKS, strict=True)
+        ],
+        coordinate_policy="native_roundtrip",
+        max_coordinate_error_inch=1e-4,
+    )
+    return document, level, column
+
+
+def _order_state(test: NativeAcceptance, document: str, level: str, column: str) -> dict:
+    cells = test.success(
+        "column.cells",
+        {"document_id": document, "column_id": column, "start_frame": 0, "length": 3},
+    )
+    hooks = test.success(
+        "hook.inspect",
+        {"document_id": document, "expected_revision": test.revisions[document], "level_id": level},
+    )
+    keys = {
+        (key["drawing_id"]["number"]): (round(key["a"]["x"], 4), round(key["a"]["y"], 4))
+        for key in hooks["hooks"][0]["keys"]
+    }
+    pixels = [
+        test.success(
+            "raster.read_pixels",
+            {"document_id": document, "level_id": level, "drawing_id": frame, **RECTANGLE},
+        )["pixels"][0]
+        for frame in ORDER
+    ]
+    return {
+        "cells": [cell["drawing_id"] for cell in cells["cells"]],
+        "hooks": [keys[frame["number"]] for frame in ORDER],
+        "pixels": pixels,
+    }
+
+
+@acceptance_case
+def renumber_versus_reorder(test: NativeAcceptance) -> None:
+    """Renumber moves exposures with the artwork; reorder keeps cells and moves the artwork.
+
+    The same cycle (1 to 2, 2 to 3, 3 to 1) with exposures follow and with exposures stay:
+    follow renames every cell, so the sheet shows what it showed; stay is the filmstrip
+    drag, so every cell keeps its id and shows the artwork (and hook) moved to that id.
+
+    Args:
+        test: The running native acceptance case.
+    """
+    cycle = [_mapping(ORDER[index], ORDER[(index + 1) % 3]) for index in range(3)]
+    params = {"sharing": "all_exposures", "mapping": cycle}
+    shifted = [2, 0, 1]
+    document, level, column = _ordered_scene(test)
+    before = _order_state(test, document, level, column)
+    test.assertEqual(before["cells"], ORDER)
+    rendered = [decode_png(test.preview(document))]
+    follow = test.mutate("drawing.renumber", document, level_id=level, **params)
+    test.assertEqual(follow["exposures_mode"], "follow")
+    test.assertEqual(
+        (follow["exposures_updated"], follow["exposures_now_showing_moved_artwork"]), (3, 0)
+    )
+    after = _order_state(test, document, level, column)
+    test.assertEqual(after["cells"], [ORDER[1], ORDER[2], ORDER[0]])
+    test.assertEqual(after["pixels"], [before["pixels"][index] for index in shifted])
+    test.assertEqual(after["hooks"], [before["hooks"][index] for index in shifted])
+    test.assertEqual(decode_png(test.preview(document)), rendered[0])
+
+    document, level, column = _ordered_scene(test)
+    not_cycle = {**params, "mapping": cycle[:2]}
+    refused = test.handler_failure(
+        "drawing.renumber",
+        test.write_params(document, {"level_id": level, **not_cycle, "exposures": "stay"}),
+        "invalid_params",
+    )
+    test.assertEqual(refused["details"]["reason"], "not_permutation")
+    stay = test.mutate("drawing.renumber", document, level_id=level, **params, exposures="stay")
+    test.assertEqual(stay["exposures_mode"], "stay")
+    test.assertEqual(stay["drawings_renumbered"], 3)
+    test.assertEqual(
+        (stay["exposures_updated"], stay["exposures_now_showing_moved_artwork"]), (0, 3)
+    )
+    after = _order_state(test, document, level, column)
+    test.assertEqual(after["cells"], ORDER, "a reorder keeps every cell's id")
+    test.assertEqual(after["pixels"], [before["pixels"][index] for index in shifted])
+    test.assertEqual(after["hooks"], [before["hooks"][index] for index in shifted])
+    package = _save(test, document, "reorder")
+    reopened, reopened_level = _open(test, package)
+    summary = test.success("scene.summary", {"document_id": reopened})
+    test.assertEqual(
+        _order_state(test, reopened, reopened_level, summary["columns"][0]["column_id"]), after
+    )
+    preview = decode_png(test.preview(reopened))
+    test.assertNotEqual(preview, rendered[0], "the reordered sheet shows the moved artwork")
+    _width, _height, pixels = preview
+    test.assertEqual(pixels[16 * 32 + 16], tuple(COLOURS[2].values()))
+    test.mutate("column.update", document, column_id=column, locked=True)
+    test.handler_failure(
+        "drawing.renumber",
+        test.write_params(document, {"level_id": level, **params, "exposures": "stay"}),
+        "locked",
+    )
