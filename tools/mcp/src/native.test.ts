@@ -704,50 +704,90 @@ test("drives a rig journey in the rigging toolset through actual MCP stdio", asy
   }
 }, 30_000);
 
-// tools/list before the effect declarations, plus 5 %: growth past it is a decision.
-const LISTING_BUDGET_BYTES = { core: 94_380, all: 126_036 };
+// What a client pays for is what it loads, so the listing is budgeted per toolset and per
+// tool, not as one total. The former whole-catalog total (126,036 bytes) was set before the
+// 65 W4 tools existed and every milestone adds tools by design: a fixed total would be raised
+// each time and measure nothing. Instead: `core` keeps its absolute budget (tools/list before
+// the effect declarations, plus 5 %); every other toolset has its own absolute budget (its
+// size when set, plus about 10 %), so a new toolset needs a budget of its own and an existing
+// one cannot grow unnoticed; and the whole catalog is held to an average size per tool, so a
+// new tool wordier than today's average fails.
+// Each listing is what `--toolsets <name>` loads: the toolset with core.
+const TOOLSET_BUDGET_BYTES: Record<string, number> = {
+  core: 94_380,
+  audio: 105_400,
+  delivery: 101_800,
+  "fx-finishing": 100_800,
+  "fx-graph": 104_600,
+  intake: 102_800,
+  lipsync: 103_300,
+  rigging: 114_700,
+  "shared-library": 103_900,
+  sheet: 122_900,
+  storyboard: 102_700,
+};
+// 146,898 bytes over 209 tools when set, rounded up.
+const AVERAGE_TOOL_BUDGET_BYTES = 703;
 
-test.each(["core", "all"] as const)(
-  "keeps the %s tools/list within its byte budget and free of declarations",
-  async (toolsets) => {
-    const executable = process.env["GROUNDZERO_EXECUTABLE"];
-    if (!executable) throw new Error("test:native requires GROUNDZERO_EXECUTABLE");
-    const workspace = await realpath(await mkdtemp(join(tmpdir(), "groundzero-mcp-listing-")));
-    const client = new Client({ name: "groundzero-listing-test", version: "1.0.0" });
-    try {
-      await client.connect(
-        new StdioClientTransport({
-          command: process.execPath,
-          args: [
-            fileURLToPath(new URL("../dist/cli.js", import.meta.url)),
-            "--executable",
-            executable,
-            "--workspace",
-            workspace,
-            "--toolsets",
-            toolsets,
-          ],
-          env: environment(),
-          stderr: "inherit",
-        }),
-      );
-      const { tools } = await client.listTools();
-      for (const tool of tools) {
-        expect(Object.keys(tool).sort()).toEqual([
-          "annotations",
-          "description",
-          "inputSchema",
-          "name",
-        ]);
-      }
-      const bytes = Buffer.byteLength(JSON.stringify({ tools }));
-      expect(bytes).toBeLessThanOrEqual(LISTING_BUDGET_BYTES[toolsets]);
-    } finally {
-      await client.close();
-      await rm(workspace, { recursive: true, force: true });
-    }
-  },
-);
+interface Listing {
+  tools: Awaited<ReturnType<Client["listTools"]>>["tools"];
+  bytes: number;
+  toolsets: string[];
+}
+
+/** The tools/list of a detached session started with `--toolsets <toolsets>`. */
+async function listing(toolsets: string): Promise<Listing> {
+  const executable = process.env["GROUNDZERO_EXECUTABLE"];
+  if (!executable) throw new Error("test:native requires GROUNDZERO_EXECUTABLE");
+  const workspace = await realpath(await mkdtemp(join(tmpdir(), "groundzero-mcp-listing-")));
+  const client = new Client({ name: "groundzero-listing-test", version: "1.0.0" });
+  try {
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [
+          fileURLToPath(new URL("../dist/cli.js", import.meta.url)),
+          "--executable",
+          executable,
+          "--workspace",
+          workspace,
+          "--toolsets",
+          toolsets,
+        ],
+        env: environment(),
+        stderr: "inherit",
+      }),
+    );
+    const { tools } = await client.listTools();
+    const listed = await client.callTool({ name: "toolsets.list", arguments: {} });
+    const sets = (listed.structuredContent as { toolsets: { name: string }[] }).toolsets;
+    return {
+      tools,
+      bytes: Buffer.byteLength(JSON.stringify({ tools })),
+      toolsets: sets.map((set) => set.name).filter((name) => name !== "starter"),
+    };
+  } finally {
+    await client.close();
+    await rm(workspace, { recursive: true, force: true });
+  }
+}
+
+test("keeps every toolset's tools/list within its byte budget and free of declarations", async () => {
+  const all = await listing("all");
+  for (const tool of all.tools) {
+    expect(Object.keys(tool).sort()).toEqual(["annotations", "description", "inputSchema", "name"]);
+  }
+  expect(all.toolsets.sort()).toEqual(Object.keys(TOOLSET_BUDGET_BYTES).sort());
+  for (const name of all.toolsets) {
+    const { bytes } = await listing(name);
+    expect(bytes, `toolset ${name}`).toBeLessThanOrEqual(TOOLSET_BUDGET_BYTES[name] ?? 0);
+  }
+}, 120_000);
+
+test("keeps the whole catalog within the average byte budget of a tool", async () => {
+  const all = await listing("all");
+  expect(all.bytes / all.tools.length).toBeLessThanOrEqual(AVERAGE_TOOL_BUDGET_BYTES);
+});
 
 type ListedTool = Awaited<ReturnType<Client["listTools"]>>["tools"][number];
 
