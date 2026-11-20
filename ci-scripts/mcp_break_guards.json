@@ -3179,5 +3179,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "files-replace-checks-the-target",
+  "file": "toonz/sources/toonz/automation_files.cpp",
+  "find": "  if (sha256Of(current.get()) != expectedSha256)",
+  "replace": "  if (false)",
+  "why": "An in-place replace refuses a target whose bytes are not the expected ones.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]
