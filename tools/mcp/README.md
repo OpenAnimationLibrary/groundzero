@@ -942,12 +942,49 @@ carries the `content_digest` of its strokes, unchanged wherever the span moves (
 group writes below return the same spans). Spans
 expire when the document revision changes; native stroke IDs are not persistent
 across reopening PLI files. `vector.group.create`, `vector.group.remove`, and
-`vector.order.move` edit flat groups at the root context. They require explicit
-`all_exposures` ownership and reject nested drawings, partial groups, destinations
-inside another group, and edits that would change painted boundaries. A move's
-`before_index` refers to the original order; the stroke count means the front/end.
-Exact no-ops preserve the revision. These detached tools do not change editor
-selection or create native undo entries.
+`vector.order.move` edit the children of one container: `parent_depth` 0 (the
+default) is the drawing root, and `k` names the group at depth `k` that holds
+`first_index`. A child is a whole child group or one of the container's own strokes;
+a root group over whole groups nests them. Writes inside a group are built from the
+editor's own root calls (ungroup the ancestors, act, regroup them), checked against
+the expected tree and order, and leave groups at most 8 deep (`write_depth_limit`).
+They require explicit `all_exposures` ownership and refuse, with
+`unsupported_grouping` and `details.reason`, a range that is not whole children
+(`partial_group`, with `container_depth` to send), a group of every child of its
+container (`single_child_group`), a result whose container's own strokes are not one
+run (`interleaved_strokes`), a destination outside the container (`cross_group_move`)
+or inside another group (`split_destination`), and a change of painted boundaries
+(`painted_boundary`); deeper results are `resource_limit` with `depth_limit`. A
+drawing an editor move left with a split group or interleaved strokes reports them
+in `unsupported_reasons` and refuses writes. A move's `before_index` refers to the
+original order; the stroke count means the front/end. Exact no-ops preserve the
+revision. An entered group (`inside_group_depth`) comes back after a write by its
+member strokes: the same group, else its nearest surviving ancestor, else the root,
+as `entered_context` reports. These detached tools do not change editor selection or
+create native undo entries.
+
+The `vector` toolset adds `vector.role.set` and `vector.strokes.copy`. Art roles are
+derived, never stored: Colour Art is a stroke with radius 0 everywhere (renders skip
+it, fills keep its regions), and Line Art below the first or above the last Colour Art
+stroke is Underlay or Overlay once Line Art lies between two Colour Art strokes.
+`vector.role.set` makes `stroke_indices` or a `selection_id` Colour Art, makes Colour
+Art Line Art with a `width` (`uniform_radius`, or `profile` radii by normalized arc
+position, never below 0.05), moves complete flat groups or ungrouped Line Art below
+the first or above the last Colour Art stroke, or adds the editor's Colour Art copies
+of every Line Art stroke below everything. Its plan follows the rules of `vector.edit`:
+the targets' own role and visibility are requested; other strokes' shifted roles,
+region changes and new coverage need the plan accepted. The native copies remove the
+regions their originals bound, so copying painted art needs `painted_region_lost`
+accepted. Viewer-only role hiding is editor view state; no tool offers it.
+`vector.strokes.copy` copies complete flat groups or ungrouped strokes, with their
+groups, outline, width, opacity and paint, to the top, the bottom or a root boundary
+of the same or another vector drawing, optionally offset; from another level every
+used style must map to an existing destination style (`style_map` or the same id),
+and the palette never changes. `vector.transform` also takes a `pivot`, `space:
+stage` with a `stage_reference` (the matrix acts on the stage around that exposure's
+placement, `other_exposure_placements_differ` counts exposures placed elsewhere), a
+stroke subset (whose region changes need the plan accepted), and `sharing:
+duplicate_for_cells`, which transforms a new drawing that the listed cells then show.
 
 The `brushes` toolset (`--toolsets brushes`) replays a gesture through the editor's
 own brush and eraser engines. `brush.stroke` takes one gesture, `samples` of `{x, y,
@@ -2438,9 +2475,9 @@ the adapter and the live editor bridge add the rest.
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`
-- `vector` toolset (4):
-  `vector.gap_tolerance.set`, `vector.regions`, `vector.shape.add`,
-  `vector.stroke.edit`
+- `vector` toolset (6):
+  `vector.gap_tolerance.set`, `vector.regions`, `vector.role.set`, `vector.shape.add`,
+  `vector.stroke.edit`, `vector.strokes.copy`
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:

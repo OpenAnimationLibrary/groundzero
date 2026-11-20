@@ -3662,5 +3662,137 @@
     ]
    }
   ]
+ },
+ {
+  "id": "role-set-plan-accepted",
+  "file": "toonz/sources/toonz/automation_vector_roles.cpp",
+  "find": "  requireAcceptedPlan(plan.plan, request);",
+  "replace": "",
+  "why": "A role write with unrequested consequences needs its plan quoted.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "role_change_hiding_or_topology_needs_plan",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "role-set-flat-targets",
+  "file": "toonz/sources/toonz/automation_vector_roles.cpp",
+  "find": "  requireFlatTargets(structure, write.targets);",
+  "replace": "",
+  "why": "Role writes refuse nested and entered content.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "strokes-copy-own-regions",
+  "file": "toonz/sources/toonz/automation_vector_roles.cpp",
+  "find": "  if (ownRegions(*candidate, plan.before, plan.count, {}) != copied)",
+  "replace": "  if (false)",
+  "why": "A copy whose own regions differ from the source's is refused before publish.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "flat_group_copy_keeps_membership_and_paint"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "strokes-copy-split-destination",
+  "file": "toonz/sources/toonz/automation_vector_roles.cpp",
+  "find": "  if (!rootBoundary(rootUnits(structure), plan.before))",
+  "replace": "  if (false)",
+  "why": "A paste destination inside a group is refused.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "flat_group_copy_keeps_membership_and_paint",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "transform-subset-plan-accepted",
+  "file": "toonz/sources/toonz/automation_vector_transform.cpp",
+  "find": "  if (!request.subset.empty()) requireAcceptedPlan(plan.plan, consequences);",
+  "replace": "",
+  "why": "A subset transform that loses paint needs its plan quoted.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "transform_options"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "group-create-new-group-own-run",
+  "file": "toonz/sources/toonz/automation_vector_groups.cpp",
+  "find": "  requireOwnRun(taken);",
+  "replace": "",
+  "why": "A new group whose own strokes are not one run would be reordered natively.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "nested_group_writes_agree_with_the_model"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "group-write-painted-topology",
+  "file": "toonz/sources/toonz/automation_vector_groups.cpp",
+  "find": "  if (paintedTopology(candidate) != topology)",
+  "replace": "  if (false)",
+  "why": "Group writes that change painted boundaries are refused.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "vector_groups_reject_partial_boundaries",
+     "depth_ladder_edit_inside_after_fresh_reopen",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "group-write-entered-context",
+  "file": "toonz/sources/toonz/automation_vector_groups.cpp",
+  "find": "  const auto restored = restoreEnteredContext(canonical.image, entered);",
+  "replace": "  const QJsonObject restored{{\"before_depth\", entered.depth}, {\"after_depth\", 0}, {\"restored\", \"root\"}};",
+  "why": "An entered group comes back after a write.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

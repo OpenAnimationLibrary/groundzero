@@ -224,6 +224,7 @@ set(HEADERS
     automation_meta.h
     automation_meta_model.h
     automation_vector_groups.h
+    automation_vector_roles.h
     automation_vector_opacity.h
     automation_brush.h
     automation_brush_engine.h
@@ -375,6 +376,7 @@ set(SOURCES
     automation_vector_edit.cpp
     automation_vector_fill.cpp
     automation_vector_groups.cpp
+    automation_vector_roles.cpp
     automation_vector_opacity.cpp
     automation_vector_regions.cpp
     automation_vector_geometry.cpp
@@ -1457,6 +1459,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_fx_preflight_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_fx_admission_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_group_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_nested_group_probe_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_production_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_check_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_sheet_record_test.cpp)

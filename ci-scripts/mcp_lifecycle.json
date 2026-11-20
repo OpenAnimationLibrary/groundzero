@@ -1528,6 +1528,109 @@
      "reason": "a published file is not tracked after publication"
     }
    }
+  },
+  {
+   "id": "vector_stroke",
+   "name": "Vector stroke",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "vector.inspect",
+      "vector.select",
+      "vector.opacity.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "vector.edit"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "vector.edit",
+      "vector.transform",
+      "vector.fill",
+      "vector.opacity.set",
+      "vector.opacity.profile.set",
+      "vector.role.set"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "vector.strokes.copy"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "vector.order.move",
+      "vector.role.set"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "vector.edit"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_group_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_group_cases.py"
+    }
+   }
+  },
+  {
+   "id": "vector_group",
+   "name": "Vector stroke group",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "vector.structure"
+     ]
+    },
+    "create": {
+     "tools": [
+      "vector.group.create"
+     ]
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "a group is ungrouped and grouped again"
+    },
+    "duplicate": {
+     "tools": [
+      "vector.strokes.copy"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "vector.order.move"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "vector.group.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_group_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_group_cases.py"
+    }
+   }
   }
  ],
  "outside": {

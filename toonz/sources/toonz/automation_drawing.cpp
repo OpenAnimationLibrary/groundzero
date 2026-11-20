@@ -9,6 +9,7 @@
 #include "automation_vector_fill.h"
 #include "automation_meta_model.h"
 #include "automation_vector_opacity.h"
+#include "automation_vector_roles.h"
 
 #include "trasterimage.h"
 #include "ttoonzimage.h"
@@ -282,6 +283,7 @@ QJsonArray vectorToolsetOperations() {
   QJsonArray tools;
   vectorGeometryCatalog(tools);
   for (const auto& tool : vectorFillToolsetOperations()) tools.append(tool);
+  vectorRolesCatalog(tools);
   return tools;
 }
 
@@ -301,6 +303,7 @@ QJsonValue executeDrawing(Context& context, const QString& method,
     addVectorSelectionHandlers(result);
     addVectorGroupHandlers(result);
     addVectorGeometryHandlers(result);
+    addVectorRolesHandlers(result);
     addPaletteHandlers(result);
     addRasterHandlers(result);
     return result;

@@ -1642,6 +1642,16 @@
    "origin": "worker",
    "toolset": "core",
    "writes": true
+  },
+  "vector.role.set": {
+   "origin": "worker",
+   "toolset": "vector",
+   "writes": true
+  },
+  "vector.strokes.copy": {
+   "origin": "worker",
+   "toolset": "vector",
+   "writes": true
   }
  },
  "outcomes": [
@@ -3956,6 +3966,45 @@
     "kind": "implemented"
    },
    "requires": "an editor connected to live automation in edit mode with a granted folder"
+  },
+  {
+   "id": "vector.transform_drawing",
+   "domain": "Vector drawing",
+   "outcome": "Apply an affine transform to a drawing or a subset of its strokes about a pivot, in image or stage space, with an explicit thickness rule, optionally into a duplicate the chosen cells show.",
+   "classification": "exposed",
+   "tools": [
+    "vector.transform"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "vector.art_roles",
+   "domain": "Vector drawing",
+   "outcome": "Make strokes Colour Art or Line Art, move Line Art to Underlay or Overlay, or add Colour Art copies, with every shifted role and lost paint previewed; viewer-only role hiding is editor view state and not offered.",
+   "classification": "exposed",
+   "tools": [
+    "vector.role.set"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "vector.groups_and_order",
+   "domain": "Vector drawing",
+   "outcome": "Group strokes and whole groups, ungroup and reorder them at any depth up to 8 inside nested groups, and copy flat groups with their paint into the same or another drawing.",
+   "classification": "exposed",
+   "tools": [
+    "vector.group.create",
+    "vector.group.remove",
+    "vector.order.move",
+    "vector.strokes.copy"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
   }
  ]
 }

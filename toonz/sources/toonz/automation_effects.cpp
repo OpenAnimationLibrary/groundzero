@@ -30,11 +30,11 @@ const ToolEffects kAdd{"document_write", "writes", {}, "none", {}, false};
 // overwrites, no FX graph change, dry run offered.
 const ToolEffects kEditPlanned{
     "document_write", "writes", {}, "none", {}, true, false, true};
-const ToolEffects kEditFromFile{"document_write", "writes", {"reads_roots"},
-                                "none",           {},       true};
 // Additive, no FX graph change, dry run offered.
 const ToolEffects kAddPlanned{
     "document_write", "writes", {}, "none", {}, false, false, true};
+const ToolEffects kEditFromFile{"document_write", "writes", {"reads_roots"},
+                                "none",           {},       true};
 // Writes that can change the FX graph (see ToolEffects::fxGraph).
 const ToolEffects kFxEdit{
     "document_write", "writes", {}, "none", {}, true, true};
@@ -653,7 +653,8 @@ const QHash<QString, Declaration>& declarations() {
          "unsupported_geometry", "unsupported_grouping", "unsupported_type"}}},
       {"vector.group.create",
        {kEdit, {"not_found", "unsupported_grouping", "unsupported_type"}}},
-      {"vector.group.remove", {kEdit, {"not_found"}}},
+      {"vector.group.remove",
+       {kEdit, {"not_found", "unsupported_grouping", "unsupported_type"}}},
       {"vector.inspect",
        {kInspect,
         {"asset_unavailable", "not_found", "resource_limit", "source_changed",
@@ -663,11 +664,18 @@ const QHash<QString, Declaration>& declarations() {
       {"vector.opacity.profile.set",
        {kEdit, {"stale_selection", "unknown_selection"}}},
       {"vector.opacity.set", {kEdit, {"stale_selection", "unknown_selection"}}},
-      {"vector.order.move", {kEdit, {"unsupported_grouping"}}},
+      {"vector.order.move",
+       {kEdit, {"not_found", "unsupported_grouping", "unsupported_type"}}},
       {"vector.regions",
        {kInspect,
         {"invalid_handle", "not_found", "resource_limit", "stale_revision",
          "unsupported_geometry", "unsupported_grouping", "unsupported_type"}}},
+      {"vector.role.set",
+       {kEditPlanned,
+        {"asset_unavailable", "locked", "losses_not_accepted", "not_found",
+         "plan_changed", "stale_selection", "unknown_selection",
+         "unsupported_geometry", "unsupported_grouping", "unsupported_style",
+         "unsupported_target", "unsupported_type"}}},
       {"vector.select",
        {kInspect,
         {"not_found", "resource_limit", "revision_conflict",
@@ -681,6 +689,11 @@ const QHash<QString, Declaration>& declarations() {
         {"locked", "losses_not_accepted", "not_found", "plan_changed",
          "unsupported_geometry", "unsupported_grouping", "unsupported_style",
          "unsupported_type"}}},
+      {"vector.strokes.copy",
+       {kAddPlanned,
+        {"asset_unavailable", "locked", "losses_not_accepted", "not_found",
+         "plan_changed", "unsupported_geometry", "unsupported_grouping",
+         "unsupported_style", "unsupported_target", "unsupported_type"}}},
       {"vector.structure", {kInspect, {"not_found", "unsupported_type"}}},
       {"vector.text.create",
        {kEditPlanned,
@@ -689,8 +702,10 @@ const QHash<QString, Declaration>& declarations() {
          "stale_target", "unsupported_format", "unsupported_grouping",
          "unsupported_outline", "unsupported_target", "unsupported_type"}}},
       {"vector.transform",
-       {kEdit,
-        {"unsupported_geometry", "unsupported_transform", "unsupported_type"}}},
+       {kEditPlanned,
+        {"already_exists", "locked", "losses_not_accepted", "plan_changed",
+         "stale_selection", "unknown_selection", "unsupported_geometry",
+         "unsupported_grouping", "unsupported_transform", "unsupported_type"}}},
   };
   return table;
 }

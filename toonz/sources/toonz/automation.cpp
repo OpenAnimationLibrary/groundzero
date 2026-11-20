@@ -87,6 +87,7 @@
 #include "automation_brush.h"
 #include "automation_vector_opacity.h"
 #include "automation_vector_fill.h"
+#include "automation_vector_groups.h"
 #include "automation_vector_regions.h"
 #include "automation_vector_geometry.h"
 #include "automation_drawing_digest.h"
@@ -820,6 +821,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationFxPreflightTests(context); }},
       {"AutomationGroupTests",
        [&context] { runAutomationGroupTests(context); }},
+      {"AutomationNestedGroupProbeTests",
+       [&context] { runAutomationNestedGroupProbeTests(context); }},
       {"AutomationPngAlphaTests",
        [&context] { runAutomationPngAlphaTests(context); }},
       {"AutomationVectorOpacityTests",
