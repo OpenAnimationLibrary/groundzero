@@ -14,6 +14,7 @@
 #include "automation_meta_model.h"
 #include "automation_sheet_record.h"
 #include "automation_package.h"
+#include "automation_palette_links.h"
 #include "automation_projects.h"
 #include "automation_root_publish.h"
 #include "automation_scene_host.h"
@@ -193,8 +194,9 @@ QJsonArray frameManifest(TXshSimpleLevel& level) {
 
 QJsonObject styleManifest(const TColorStyle& style) {
   const TPixel32 color = style.getMainColor();
-  return {{"name", QString::fromStdWString(style.getName())},
-          {"color", QJsonArray{color.r, color.g, color.b, color.m}}};
+  return withStyleLinkManifest(
+      style, {{"name", QString::fromStdWString(style.getName())},
+              {"color", QJsonArray{color.r, color.g, color.b, color.m}}});
 }
 
 QJsonValue paletteManifest(TXshSimpleLevel& level) {

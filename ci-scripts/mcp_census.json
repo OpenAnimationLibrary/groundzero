@@ -1263,6 +1263,21 @@
    "toolset": "core",
    "writes": false
   },
+  "palette.link.set": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "palette.link.update": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "palette.links": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": false
+  },
   "palette.page.create": {
    "origin": "worker",
    "toolset": "core",
@@ -1288,9 +1303,19 @@
    "toolset": "core",
    "writes": false
   },
+  "palette.reference_colors.apply": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
   "palette.rename_style": {
    "origin": "worker",
    "toolset": "core",
+   "writes": true
+  },
+  "palette.studio.load": {
+   "origin": "worker",
+   "toolset": "shared-library",
    "writes": true
   },
   "palette.style.move": {
@@ -1488,6 +1513,11 @@
    "toolset": "core",
    "writes": false
   },
+  "shared.consumers": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": false
+  },
   "shared.roots": {
    "origin": "worker",
    "toolset": "shared-library",
@@ -1513,10 +1543,30 @@
    "toolset": "storyboard",
    "writes": false
   },
+  "studio_palette.delete": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
   "studio_palette.find": {
    "origin": "worker",
    "toolset": "shared-library",
    "writes": false
+  },
+  "studio_palette.folder.create": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.folder.delete": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.import": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
   },
   "studio_palette.inspect": {
    "origin": "worker",
@@ -1527,6 +1577,31 @@
    "origin": "worker",
    "toolset": "shared-library",
    "writes": false
+  },
+  "studio_palette.move": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.preview": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": false
+  },
+  "studio_palette.publish": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.reference_colors.apply": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "studio_palette.update": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
   },
   "text.fonts": {
    "origin": "worker",
@@ -3704,6 +3779,54 @@
     "library.list",
     "library.inspect",
     "library.thumbnail"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "library.studio_palettes_in_documents",
+   "domain": "Production assets and timing",
+   "outcome": "Load or merge studio palettes into level palettes with on, off or no links, inspect and update linked colors, and apply reference colors.",
+   "classification": "exposed",
+   "tools": [
+    "palette.links",
+    "palette.studio.load",
+    "palette.link.set",
+    "palette.link.update",
+    "palette.reference_colors.apply"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "library.publish_studio_palettes",
+   "domain": "Production assets and timing",
+   "outcome": "Publish or import new studio palettes and create folders in a granted root without overwriting, and list the known consumers of a palette id.",
+   "classification": "exposed",
+   "tools": [
+    "shared.consumers",
+    "studio_palette.publish",
+    "studio_palette.import",
+    "studio_palette.folder.create"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "library.studio_palette_lifecycle",
+   "domain": "Production assets and timing",
+   "outcome": "Preview, then update, recolor, move or delete a studio palette in place, with recovery copies, plan digests and known consumers, and remove empty folders.",
+   "classification": "exposed",
+   "tools": [
+    "studio_palette.preview",
+    "studio_palette.update",
+    "studio_palette.reference_colors.apply",
+    "studio_palette.move",
+    "studio_palette.delete",
+    "studio_palette.folder.delete"
    ],
    "disposition": {
     "kind": "implemented"

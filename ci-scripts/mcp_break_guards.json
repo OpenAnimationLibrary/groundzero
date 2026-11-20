@@ -3794,5 +3794,198 @@
     ]
    }
   ]
+ },
+ {
+  "id": "palette-load-rebinds-links",
+  "file": "toonz/sources/toonz/automation_palette_links.cpp",
+  "find": "        (prefix + paletteId + '-' + QString::number(sourceId)).toStdWString());",
+  "replace": "        style.getGlobalName());",
+  "why": "Every style a load links names the pinned palette, so no foreign link is copied in (PRD-09 F8).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_merge_links_round_trip"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "palette-link-on-refuses-animated",
+  "file": "toonz/sources/toonz/automation_palette_links.cpp",
+  "find": "  if (state == \"on\" && palette->getKeyframeCount(id) > 0)",
+  "replace": "  if (false)",
+  "why": "Linking an animated style on would let the editor replace its keys on load.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "palette-reference-colors-keep-alpha",
+  "file": "toonz/sources/toonz/automation_palette_links.cpp",
+  "find": "                         rgb.value(\"b\").toInt(), style.getMainColor().m);",
+  "replace": "                         rgb.value(\"b\").toInt(), 255);",
+  "why": "Reference colors keep each style's alpha.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "reference_colors_keep_ids_and_alpha"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "palette-link-on-requires-unique-id",
+  "file": "toonz/sources/toonz/automation_palette_links.cpp",
+  "find": "  if (!pinned || !search.complete())",
+  "replace": "  if (false)",
+  "why": "An on link must name exactly the pinned file in a complete scan.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_load_refusals_change_nothing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-publish-rebinds-styles",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "find": "    style->setGlobalName(own.toStdWString());",
+  "replace": "",
+  "why": "A published or imported studio palette's styles name its own new id (D-LP-3).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_publish_rebinds_and_never_overwrites"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-write-takes-the-lock",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "find": "  if (create(holder)) return;",
+  "replace": "  m_held = false;\n  return;",
+  "why": "Shared writes take the root's lock and honour another holder (D-LP-4).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_writes_need_the_write_grant_and_the_lock",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-write-needs-write-grant",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "find": "  if (!context.sharedRoots.value(role).writable)",
+  "replace": "  if (false)",
+  "why": "A shared root is written only with --shared-write.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_writes_need_the_write_grant_and_the_lock"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-write-collision-folds-case",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "find": "  if (!taken.contains(foldedName(stem + extension))) return stem;",
+  "replace": "  return stem;",
+  "why": "A new name never equals an existing one after case folding.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_publish_rebinds_and_never_overwrites"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-lifecycle-plan-digest",
+  "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
+  "find": "  if (digest != requiredString(params, \"plan_digest\"))",
+  "replace": "  if (false)",
+  "why": "An in-place shared write commits only the previewed plan (D-LP-5).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_update_replaces_with_recovery"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-lifecycle-keeps-recovery",
+  "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
+  "find": "  if (!hardLink(plan.absolute, kept) && !QFile::copy(plan.absolute, kept))",
+  "replace": "  if (false)",
+  "why": "A replace keeps the previous bytes in recovery.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_update_replaces_with_recovery"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-delete-known-consumers",
+  "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
+  "find": "  if (known > 0 && requiredString(request, \"on_known_consumers\") == \"reject\")",
+  "replace": "  if (false)",
+  "why": "Deleting a referenced shared palette is refused unless the caller proceeds (DRW-11 F1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_delete_respects_known_consumers"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-move-never-overwrites",
+  "file": "toonz/sources/toonz/automation_studio_lifecycle.cpp",
+  "find": "  if (!caseOnly && sharedFolderNames(destinationDir).contains(foldedName(name)))",
+  "replace": "  if (false)",
+  "why": "A move never takes an existing or case-folded name.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_move_keeps_ids_and_never_overwrites"
+    ]
+   }
+  ]
  }
 ]

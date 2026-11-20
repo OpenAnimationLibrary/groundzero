@@ -1481,6 +1481,78 @@ runs past 10 seconds or exceeds 1 GiB of memory is stopped; the call returns
 available. A file the native parser rejects returns the same code with
 `details.cause: "rejected"`. Each parse adds about half a second.
 
+Five `shared-library` tools bring studio palettes into level palettes and manage
+the native links of level styles; they change only the document, never a shared
+file. `palette.studio.load` takes a pinned source (`root`, `path`,
+`expected_file_revision`; a changed file returns `revision_conflict` with
+`details.scope: "shared_file"`) and a `mode`: `merge` appends the source's styles
+and pages as the editor's Merge does (a page named `colors` takes the palette's
+file name), `replace` assigns them by style id as Load into Current Palette does
+and is refused when the level palette has more styles than the source or either
+palette is animated. `link: "on"` binds every copied style to the source as
+`+<palette id>-<style id>` (the editor refreshes such styles whenever it loads the
+level, and the id must name exactly the pinned file in a complete scan of the
+palette roots, otherwise `duplicate_identity`), `off` as `-<palette id>-<style
+id>`, and `none` makes an isolated copy without link names. Sources must hold
+only native solid styles and are never cleanup palettes. `palette.links` reports
+each style's link and resolves up to 16 palette ids per page against the roots
+(`resolved`, `missing`, `duplicate`, `style_missing`, `source_not_solid`,
+`root_unavailable`, `scan_incomplete`, `unreadable`), with the source color and
+whether it differs. `palette.link.set` switches styles `on`, `off` or `none`
+(animated styles cannot be switched on); `palette.link.update` copies the colors
+of linked styles from pinned sources, every linked palette id pinned exactly
+once. `palette.reference_colors.apply` sets the RGB of unlinked solid styles in
+one step and keeps their ids and alpha. `palette.update_style` refuses a style
+linked `on` and marks an `off` copy as edited; `palette.clone_style` makes an
+unlinked copy. Saved packages keep link names, original names and the edited
+flag.
+
+Three tools add files to a studio palette root and never replace one; they need
+the role granted with `--shared-write` (otherwise `path_denied` with
+`details.reason: "write_not_granted"`) and the `file` grant.
+`studio_palette.publish` writes a document level palette and
+`studio_palette.import` a `.tpl` palette or a vector `.pli` level's palette
+(from the workspace or an input root) as `<folder>/<name>.tpl` with a new palette
+id `<unix seconds>_<19 random digits>`; every style becomes a source style of
+that id and any link it had is reported in `dropped_links`. Only solid,
+unanimated, non-cleanup palettes are written. `on_collision: "reject"` refuses an
+existing or case-folded name with `already_exists`; `suffix` counts up trailing
+digits as the editor does (`Hero` becomes `Hero2`). The file is written natively
+in a `.gz-stage-*` folder beside the target, reloaded by the parse helper and
+compared, then moved to a name that did not exist. `studio_palette.folder.create`
+makes one folder; an existing folder of that name returns `created: false`. Each
+write holds `<root>/.groundzero.lock` (created exclusively) while it commits;
+another holder returns `locked` with `details.kind: "shared_lock"` and the
+holder, and a lock is reclaimed only when it names this host and a process that
+no longer runs. `shared.consumers` lists the open documents whose styles link
+to a palette id (or, for `kind: "library_item"`, scene files that record an
+item id) and scans the shared roots, the workspace and the input roots for
+`.tpl` files that link to it; its completeness is always `partial`, because
+unopened scenes elsewhere and `.pli` palettes are not seen.
+
+In-place studio palette writes are previewed first. `studio_palette.preview`
+takes a `request` (`operation` plus the write's own arguments) and returns the
+`plan` (targets with current and planned revisions, the recovery entry, style
+changes, the known consumers with their digest, required acknowledgements and
+warnings) and its `plan_digest`; it changes nothing and refuses whatever the
+write would refuse. `studio_palette.update` replaces a studio palette with a
+level palette, keeping its id (every style becomes a source style of it) and
+refusing a level palette with fewer styles; `studio_palette.reference_colors.apply`
+sets the RGB of the file's own solid styles and keeps alpha;
+`studio_palette.move` renames or moves a palette or folder within its root
+(`expected_revision` is the file's `sha256:` or the folder's `tree:` revision,
+which a preview with a wrong value reports as the `revision` detail) and never
+replaces a name; `studio_palette.delete` moves the file into recovery and, with
+`on_known_consumers: "reject"`, refuses a palette that open documents or scanned
+files link to (`in_use`). Each takes `write_policy: "write_through"` and the
+preview's `plan_digest`; a plan that no longer holds returns `revision_conflict`
+with `details.scope: "plan"`. Replaced and deleted bytes are kept as
+`.groundzero-recovery/<UTC>-<op8>/<path>.gzrecovery` in the root, never purged
+by the worker and invisible to palette listings. A running editor that holds the
+palette in memory can still overwrite the change when it saves.
+`studio_palette.folder.delete` removes an empty folder (only the .DS_Store,
+Thumbs.db or desktop.ini files of the system may be in it), never `Global Palettes`.
+
 User scenes open read-only in the `core` toolset. `project.list` lists the read
 roots (the workspace and each `--input-root`) and the native projects under them,
 at most depth 4, 20,000 entries and 10 seconds per call, paged at 64. A folder is
@@ -2463,9 +2535,14 @@ the adapter and the live editor bridge add the rest.
   `object.group`, `object.group.rename`, `object.groups`, `object.handles.set`,
   `object.pivot.set`, `object.rename`, `object.ungroup`, `offset_layer.create`,
   `offset_layer.delete`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.inspect`
-- `shared-library` toolset (7):
-  `library.inspect`, `library.list`, `library.thumbnail`, `shared.roots`, `studio_palette.find`,
-  `studio_palette.inspect`, `studio_palette.list`
+- `shared-library` toolset (22):
+  `library.inspect`, `library.list`, `library.thumbnail`, `palette.link.set`,
+  `palette.link.update`, `palette.links`, `palette.reference_colors.apply`,
+  `palette.studio.load`, `shared.consumers`, `shared.roots`, `studio_palette.delete`,
+  `studio_palette.find`, `studio_palette.folder.create`, `studio_palette.folder.delete`,
+  `studio_palette.import`, `studio_palette.inspect`, `studio_palette.list`,
+  `studio_palette.move`, `studio_palette.preview`, `studio_palette.publish`,
+  `studio_palette.reference_colors.apply`, `studio_palette.update`
 - `sheet` toolset (22):
   `camera.create`, `camera.duplicate`, `camera.list`, `camera.remove`, `camera.select`,
   `cells.clear`, `cells.copy`, `cells.insert`, `cells.remove`, `cells.replace`, `cells.retime`,

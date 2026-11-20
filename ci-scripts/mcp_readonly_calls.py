@@ -63,7 +63,8 @@ class Call:
 
 def _string(schema: dict[str, Any]) -> str:
     pattern = schema.get("pattern", ".*")
-    for candidate in ("x", "0", "", "package:" + "0" * 64, "plan:" + "0" * 64, f"fxgroup_{ZERO}"):
+    candidates = ("x", "0", "", "package:" + "0" * 64, "plan:" + "0" * 64, f"fxgroup_{ZERO}")
+    for candidate in (*candidates, "x.tpl", "sha256:" + "0" * 64):
         if len(candidate) >= schema.get("minLength", 0) and re.fullmatch(pattern, candidate):
             return candidate
     raise ValueError(f"No sample string for {schema}")
@@ -428,6 +429,15 @@ def _pages(f: Fixture) -> list[Call]:
     return _palette_pages(f)
 
 
+def _links(f: Fixture) -> list[Call]:
+    return [
+        Call("vector", _pinned(f, level_id=f.ids["arm_level"], limit=2)),
+        Call("toonz raster", _pinned(f, level_id=f.ids["toonz_level"])),
+        Call("rgba", _pinned(f, level_id=f.ids["rgba_level"]), "unsupported_type"),
+        Call("stale", _stale(f, level_id=f.ids["arm_level"]), "revision_conflict"),
+    ]
+
+
 def _pixels(f: Fixture) -> list[Call]:
     return [
         Call("toonz raster", _drawing(f, "toonz_level", **RECTANGLE)),
@@ -638,6 +648,47 @@ def _studio_inspect(_f: Fixture) -> list[Call]:
     ]
 
 
+def _consumers(_f: Fixture) -> list[Call]:
+    palette = {"kind": "studio_palette", "palette_id": "1700000000_1234567890123456789"}
+    return [
+        Call("palette id", {"target": palette}),
+        Call("library item", {"target": {"kind": "library_item", "item_id": "rig-1"}}),
+        Call("both ids", {"target": {**palette, "item_id": "rig-1"}}, "invalid_params"),
+    ]
+
+
+def _studio_preview(_f: Fixture) -> list[Call]:
+    warm = {"root": "studio_palettes", "path": "Global Palettes/Warm.tpl"}
+    stale = {**warm, "expected_file_revision": "sha256:" + "0" * 64}
+    return [
+        Call(
+            "move to a stale revision",
+            {
+                "request": {
+                    "operation": "studio_palette.move",
+                    **warm,
+                    "destination_folder": "",
+                    "new_name": "Moved.tpl",
+                    "expected_revision": "sha256:" + "0" * 64,
+                }
+            },
+            EITHER,
+        ),
+        Call(
+            "delete",
+            {
+                "request": {
+                    "operation": "studio_palette.delete",
+                    **stale,
+                    "on_known_consumers": "reject",
+                }
+            },
+            EITHER,
+        ),
+        Call("unknown operation", {"request": {"operation": "nothing"}}, SCHEMA),
+    ]
+
+
 def _studio_find(_f: Fixture) -> list[Call]:
     return [
         Call("two roots", {"palette_id": "1700000000_1234567890123456789"}),
@@ -749,6 +800,10 @@ def _ro_assistants(f: Fixture, document: str) -> list[Call]:
 
 def _ro_palettes(f: Fixture, document: str) -> list[Call]:
     return _ro_per_level("palette.inspect", f, document)
+
+
+def _ro_links(f: Fixture, document: str) -> list[Call]:
+    return _ro_per_level("palette.links", f, document, expected_revision="0")
 
 
 def _ro_vectors(f: Fixture, document: str) -> list[Call]:
@@ -903,6 +958,7 @@ READ_ONLY_CALLS: dict[str, Callable[[Fixture, str], list[Call]]] = {
     "assistants.inspect": _ro_assistants,
     "palette.inspect": _ro_palettes,
     "palette.pages": _ro_palettes,
+    "palette.links": _ro_links,
     "fx.parameter.get": _ro_parameters,
     "animation.channels": _ro_channels,
     "animation.keys": _ro_keys,
@@ -962,6 +1018,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "vector.structure": _structure,
     "palette.inspect": _palette,
     "palette.pages": _pages,
+    "palette.links": _links,
     "raster.read_pixels": _pixels,
     "render.capabilities": _no_arguments,
     "render.preflight": _preflight,
@@ -997,6 +1054,8 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "studio_palette.list": _studio_list,
     "studio_palette.inspect": _studio_inspect,
     "studio_palette.find": _studio_find,
+    "shared.consumers": _consumers,
+    "studio_palette.preview": _studio_preview,
     "library.list": _library_list,
     "library.inspect": _library_inspect,
     "library.thumbnail": _library_thumbnail,

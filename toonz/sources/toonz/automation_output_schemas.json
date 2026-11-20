@@ -51378,6 +51378,750 @@
     ],
     "type": "object"
   },
+  "palette.link.set": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "type": "boolean"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "change": {
+                    "enum": [
+                      "palette_styles",
+                      "palette_links",
+                      "color_model",
+                      "structure",
+                      "poses"
+                    ],
+                    "type": "string"
+                  },
+                  "exposures": {
+                    "const": "all_exposures_of_listed_levels"
+                  },
+                  "level_ids": {
+                    "items": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 256,
+                    "minItems": 0,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "level_ids",
+                  "change",
+                  "exposures"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      },
+      "styles": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "previous_state": {
+              "enum": [
+                "on",
+                "off",
+                "none"
+              ],
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "on",
+                "off",
+                "none"
+              ],
+              "type": "string"
+            },
+            "style_id": {
+              "maximum": 4095,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "style_id",
+            "previous_state",
+            "state"
+          ],
+          "type": "object"
+        },
+        "maxItems": 128,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "operation_id",
+      "level_id",
+      "styles",
+      "changed",
+      "effects"
+    ],
+    "type": "object"
+  },
+  "palette.link.update": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "type": "boolean"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "change": {
+                    "enum": [
+                      "palette_styles",
+                      "palette_links",
+                      "color_model",
+                      "structure",
+                      "poses"
+                    ],
+                    "type": "string"
+                  },
+                  "exposures": {
+                    "const": "all_exposures_of_listed_levels"
+                  },
+                  "level_ids": {
+                    "items": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 256,
+                    "minItems": 0,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "level_ids",
+                  "change",
+                  "exposures"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      },
+      "sources": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "file_revision": {
+              "maxLength": 71,
+              "minLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "palette_id": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[0-9A-Za-z_]{1,64}$",
+              "type": "string"
+            },
+            "path": {
+              "maxLength": 1024,
+              "minLength": 5,
+              "pattern": "^(?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?/){0,15}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?\\.tpl$",
+              "type": "string"
+            },
+            "root": {
+              "enum": [
+                "studio_palettes",
+                "project_palettes"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "palette_id",
+            "root",
+            "path",
+            "file_revision"
+          ],
+          "type": "object"
+        },
+        "maxItems": 16,
+        "minItems": 1,
+        "type": "array"
+      },
+      "unchanged_style_ids": {
+        "items": {
+          "maximum": 4095,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxItems": 1024,
+        "minItems": 0,
+        "type": "array"
+      },
+      "updated": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "after": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "b": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "g": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "r": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "r",
+                "g",
+                "b",
+                "a"
+              ],
+              "type": "object"
+            },
+            "before": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "b": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "g": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "r": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "r",
+                "g",
+                "b",
+                "a"
+              ],
+              "type": "object"
+            },
+            "palette_id": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[0-9A-Za-z_]{1,64}$",
+              "type": "string"
+            },
+            "source_style_id": {
+              "maximum": 4095,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style_id": {
+              "maximum": 4095,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "style_id",
+            "palette_id",
+            "source_style_id",
+            "before",
+            "after"
+          ],
+          "type": "object"
+        },
+        "maxItems": 1024,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "operation_id",
+      "level_id",
+      "updated",
+      "unchanged_style_ids",
+      "sources",
+      "changed",
+      "effects"
+    ],
+    "type": "object"
+  },
+  "palette.links": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "editor_load_behavior": {
+        "const": "on_links_refresh_from_source_when_editor_loads_level"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "linked_style_count": {
+        "maximum": 4096,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "locked": {
+        "type": "boolean"
+      },
+      "next_offset": {
+        "oneOf": [
+          {
+            "maximum": 4096,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      },
+      "style_count": {
+        "maximum": 4096,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "styles": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "a": {
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "b": {
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "g": {
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "r": {
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "r",
+                    "g",
+                    "b",
+                    "a"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "keyframe_count": {
+              "maximum": 4096,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "link": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "edited": {
+                      "type": "boolean"
+                    },
+                    "global_name": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "original_name": {
+                      "oneOf": [
+                        {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "palette_id": {
+                      "oneOf": [
+                        {
+                          "maxLength": 64,
+                          "minLength": 1,
+                          "pattern": "^[0-9A-Za-z_]{1,64}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source_style_id": {
+                      "oneOf": [
+                        {
+                          "maximum": 4095,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "state": {
+                      "enum": [
+                        "source",
+                        "on",
+                        "off",
+                        "malformed"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "global_name",
+                    "state",
+                    "palette_id",
+                    "source_style_id",
+                    "original_name",
+                    "edited"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "name": {
+              "maxLength": 128,
+              "minLength": 0,
+              "type": "string"
+            },
+            "source": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "differs": {
+                      "oneOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "file_revision": {
+                      "oneOf": [
+                        {
+                          "maxLength": 71,
+                          "minLength": 71,
+                          "pattern": "^sha256:[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "path": {
+                      "oneOf": [
+                        {
+                          "maxLength": 1024,
+                          "minLength": 5,
+                          "pattern": "^(?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?/){0,15}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?\\.tpl$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "root": {
+                      "oneOf": [
+                        {
+                          "enum": [
+                            "studio_palettes",
+                            "project_palettes"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source_color": {
+                      "oneOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "a": {
+                              "maximum": 255,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "b": {
+                              "maximum": 255,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "g": {
+                              "maximum": 255,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "r": {
+                              "maximum": 255,
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "r",
+                            "g",
+                            "b",
+                            "a"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source_name": {
+                      "oneOf": [
+                        {
+                          "maxLength": 128,
+                          "minLength": 0,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "enum": [
+                        "resolved",
+                        "missing",
+                        "duplicate",
+                        "style_missing",
+                        "source_not_solid",
+                        "root_unavailable",
+                        "scan_incomplete",
+                        "unreadable"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "root",
+                    "path",
+                    "file_revision",
+                    "source_name",
+                    "source_color",
+                    "differs"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "style_id": {
+              "maximum": 4095,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "style_id",
+            "name",
+            "color",
+            "keyframe_count",
+            "link",
+            "source"
+          ],
+          "type": "object"
+        },
+        "maxItems": 128,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "level_id",
+      "locked",
+      "style_count",
+      "linked_style_count",
+      "styles",
+      "next_offset",
+      "editor_load_behavior"
+    ],
+    "type": "object"
+  },
   "palette.page.create": {
     "additionalProperties": false,
     "properties": {
@@ -51775,6 +52519,132 @@
     ],
     "type": "object"
   },
+  "palette.reference_colors.apply": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "type": "boolean"
+      },
+      "changed_style_ids": {
+        "items": {
+          "maximum": 4095,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxItems": 1024,
+        "minItems": 0,
+        "type": "array"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "change": {
+                    "enum": [
+                      "palette_styles",
+                      "palette_links",
+                      "color_model",
+                      "structure",
+                      "poses"
+                    ],
+                    "type": "string"
+                  },
+                  "exposures": {
+                    "const": "all_exposures_of_listed_levels"
+                  },
+                  "level_ids": {
+                    "items": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 256,
+                    "minItems": 0,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "level_ids",
+                  "change",
+                  "exposures"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      },
+      "unchanged_style_ids": {
+        "items": {
+          "maximum": 4095,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxItems": 1024,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "operation_id",
+      "level_id",
+      "changed_style_ids",
+      "unchanged_style_ids",
+      "changed",
+      "effects"
+    ],
+    "type": "object"
+  },
   "palette.rename_style": {
     "additionalProperties": false,
     "properties": {
@@ -51918,6 +52788,220 @@
       "operation_id",
       "revision",
       "style_id"
+    ],
+    "type": "object"
+  },
+  "palette.studio.load": {
+    "additionalProperties": false,
+    "properties": {
+      "added_page_indices": {
+        "items": {
+          "maximum": 127,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maxItems": 128,
+        "minItems": 0,
+        "type": "array"
+      },
+      "changed": {
+        "type": "boolean"
+      },
+      "changed_style_ids": {
+        "items": {
+          "maximum": 4095,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "change": {
+                    "enum": [
+                      "palette_styles",
+                      "palette_links",
+                      "color_model",
+                      "structure",
+                      "poses"
+                    ],
+                    "type": "string"
+                  },
+                  "exposures": {
+                    "const": "all_exposures_of_listed_levels"
+                  },
+                  "level_ids": {
+                    "items": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 256,
+                    "minItems": 0,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "level_ids",
+                  "change",
+                  "exposures"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "link": {
+        "enum": [
+          "on",
+          "off",
+          "none"
+        ],
+        "type": "string"
+      },
+      "mode": {
+        "enum": [
+          "merge",
+          "replace"
+        ],
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      },
+      "source": {
+        "additionalProperties": false,
+        "properties": {
+          "file_revision": {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "palette_id": {
+            "oneOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[0-9A-Za-z_]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "path": {
+            "maxLength": 1024,
+            "minLength": 5,
+            "pattern": "^(?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?/){0,15}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?\\.tpl$",
+            "type": "string"
+          },
+          "root": {
+            "enum": [
+              "studio_palettes",
+              "project_palettes"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "root",
+          "path",
+          "palette_id",
+          "file_revision"
+        ],
+        "type": "object"
+      },
+      "style_map": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "source_style_id": {
+              "maximum": 4095,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style_id": {
+              "maximum": 4095,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "source_style_id",
+            "style_id"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "operation_id",
+      "level_id",
+      "source",
+      "mode",
+      "link",
+      "style_map",
+      "added_page_indices",
+      "changed_style_ids",
+      "changed",
+      "effects"
     ],
     "type": "object"
   },
@@ -65911,6 +66995,250 @@
     ],
     "type": "object"
   },
+  "shared.consumers": {
+    "additionalProperties": false,
+    "properties": {
+      "completeness": {
+        "additionalProperties": false,
+        "properties": {
+          "reasons": {
+            "items": {
+              "enum": [
+                "entry_limit",
+                "depth_limit",
+                "file_limit",
+                "byte_limit",
+                "time_limit",
+                "row_limit",
+                "unreadable_entries",
+                "oversized_files",
+                "symlinks_skipped",
+                "changed_during_scan",
+                "pli_palettes_not_scanned",
+                "unopened_scenes_outside_scanned_roots",
+                "unconfigured_projects",
+                "other_machines"
+              ],
+              "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 0,
+            "type": "array"
+          },
+          "scanned": {
+            "additionalProperties": false,
+            "properties": {
+              "bytes_read": {
+                "maximum": 1099511627776,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "directories": {
+                "maximum": 1000000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "files_read": {
+                "maximum": 1000000,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "directories",
+              "files_read",
+              "bytes_read"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "complete",
+              "partial"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "reasons",
+          "scanned"
+        ],
+        "type": "object"
+      },
+      "consumers_digest": {
+        "maxLength": 74,
+        "minLength": 74,
+        "pattern": "^consumers:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "files": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "file_kind": {
+              "enum": [
+                "level_palette",
+                "studio_palette",
+                "scene",
+                "pose_set"
+              ],
+              "type": "string"
+            },
+            "occurrences": {
+              "maximum": 4096,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "path": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "relationship": {
+              "enum": [
+                "link_on",
+                "link_off",
+                "library_origin_recorded"
+              ],
+              "type": "string"
+            },
+            "scope": {
+              "enum": [
+                "studio_palettes",
+                "project_palettes",
+                "library",
+                "workspace",
+                "input_root"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "scope",
+            "path",
+            "file_kind",
+            "relationship",
+            "occurrences"
+          ],
+          "type": "object"
+        },
+        "maxItems": 512,
+        "minItems": 0,
+        "type": "array"
+      },
+      "open_documents": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "document_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "level_id": {
+              "oneOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "relationship": {
+              "enum": [
+                "link_on",
+                "link_off",
+                "library_snapshot",
+                "library_local_copy"
+              ],
+              "type": "string"
+            },
+            "revision": {
+              "maxLength": 20,
+              "minLength": 1,
+              "pattern": "^(0|[1-9][0-9]*)$",
+              "type": "string"
+            },
+            "style_ids": {
+              "items": {
+                "maximum": 4095,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "maxItems": 128,
+              "minItems": 0,
+              "type": "array"
+            }
+          },
+          "required": [
+            "document_id",
+            "revision",
+            "level_id",
+            "style_ids",
+            "relationship"
+          ],
+          "type": "object"
+        },
+        "maxItems": 512,
+        "minItems": 0,
+        "type": "array"
+      },
+      "target": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "studio_palette"
+              },
+              "palette_id": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[0-9A-Za-z_]{1,64}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "palette_id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "item_id": {
+                "maxLength": 256,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]{1,256}$",
+                "type": "string"
+              },
+              "kind": {
+                "const": "library_item"
+              }
+            },
+            "required": [
+              "kind",
+              "item_id"
+            ],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "required": [
+      "target",
+      "consumers_digest",
+      "open_documents",
+      "files",
+      "completeness"
+    ],
+    "type": "object"
+  },
   "shared.roots": {
     "additionalProperties": false,
     "properties": {
@@ -66532,6 +67860,230 @@
     ],
     "type": "object"
   },
+  "studio_palette.delete": {
+    "additionalProperties": false,
+    "properties": {
+      "consumers_digest": {
+        "maxLength": 74,
+        "minLength": 74,
+        "pattern": "^consumers:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "null"
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "file_revision"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "created",
+                    "replaced",
+                    "moved",
+                    "moved_to_recovery",
+                    "directory_created",
+                    "directory_removed"
+                  ],
+                  "type": "string"
+                },
+                "destination": {
+                  "oneOf": [
+                    {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "previous_file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "action",
+                "previous_file_revision",
+                "file_revision",
+                "destination"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "file_revision": {
+        "oneOf": [
+          {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "palette_id": {
+        "oneOf": [
+          {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[0-9A-Za-z_]{1,64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "path": {
+        "maxLength": 1024,
+        "minLength": 0,
+        "type": "string"
+      },
+      "plan_digest": {
+        "maxLength": 69,
+        "minLength": 69,
+        "pattern": "^plan:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "previous_revision": {
+        "maxLength": 71,
+        "minLength": 69,
+        "type": "string"
+      },
+      "recovery_path": {
+        "maxLength": 1024,
+        "minLength": 0,
+        "type": "string"
+      },
+      "root": {
+        "enum": [
+          "studio_palettes",
+          "project_palettes"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "operation_id",
+      "root",
+      "path",
+      "palette_id",
+      "previous_revision",
+      "file_revision",
+      "consumers_digest",
+      "plan_digest",
+      "effects",
+      "recovery_path"
+    ],
+    "type": "object"
+  },
   "studio_palette.find": {
     "additionalProperties": false,
     "properties": {
@@ -66650,6 +68202,529 @@
       "matches",
       "unique",
       "completeness"
+    ],
+    "type": "object"
+  },
+  "studio_palette.folder.create": {
+    "additionalProperties": false,
+    "properties": {
+      "created": {
+        "type": "boolean"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "null"
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "created",
+                    "replaced",
+                    "moved",
+                    "moved_to_recovery",
+                    "directory_created",
+                    "directory_removed"
+                  ],
+                  "type": "string"
+                },
+                "destination": {
+                  "oneOf": [
+                    {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "previous_file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "action",
+                "previous_file_revision",
+                "file_revision",
+                "destination"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "pattern": "^[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?(?:/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?){0,15}$",
+        "type": "string"
+      },
+      "root": {
+        "enum": [
+          "studio_palettes",
+          "project_palettes"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "operation_id",
+      "root",
+      "path",
+      "created",
+      "effects"
+    ],
+    "type": "object"
+  },
+  "studio_palette.folder.delete": {
+    "additionalProperties": false,
+    "properties": {
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "null"
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "file_revision"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "created",
+                    "replaced",
+                    "moved",
+                    "moved_to_recovery",
+                    "directory_created",
+                    "directory_removed"
+                  ],
+                  "type": "string"
+                },
+                "destination": {
+                  "oneOf": [
+                    {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "previous_file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "action",
+                "previous_file_revision",
+                "file_revision",
+                "destination"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "pattern": "^[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?(?:/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?){0,15}$",
+        "type": "string"
+      },
+      "removed": {
+        "type": "boolean"
+      },
+      "root": {
+        "enum": [
+          "studio_palettes",
+          "project_palettes"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "operation_id",
+      "root",
+      "path",
+      "removed",
+      "effects"
+    ],
+    "type": "object"
+  },
+  "studio_palette.import": {
+    "additionalProperties": false,
+    "properties": {
+      "dropped_links": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "global_name": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "style_id": {
+              "maximum": 4095,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "style_id",
+            "global_name"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "null"
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "created",
+                    "replaced",
+                    "moved",
+                    "moved_to_recovery",
+                    "directory_created",
+                    "directory_removed"
+                  ],
+                  "type": "string"
+                },
+                "destination": {
+                  "oneOf": [
+                    {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "previous_file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "action",
+                "previous_file_revision",
+                "file_revision",
+                "destination"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "palette_id": {
+        "maxLength": 64,
+        "minLength": 1,
+        "pattern": "^[0-9A-Za-z_]{1,64}$",
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 1024,
+        "minLength": 5,
+        "pattern": "^(?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?/){0,15}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?\\.tpl$",
+        "type": "string"
+      },
+      "root": {
+        "enum": [
+          "studio_palettes",
+          "project_palettes"
+        ],
+        "type": "string"
+      },
+      "source": {
+        "additionalProperties": false,
+        "properties": {
+          "file_revision": {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "tpl",
+              "pli"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "format",
+          "file_revision"
+        ],
+        "type": "object"
+      },
+      "style_count": {
+        "maximum": 4096,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "operation_id",
+      "source",
+      "root",
+      "path",
+      "palette_id",
+      "file_revision",
+      "style_count",
+      "dropped_links",
+      "effects"
     ],
     "type": "object"
   },
@@ -67107,6 +69182,1251 @@
       "entries",
       "next_offset",
       "skipped"
+    ],
+    "type": "object"
+  },
+  "studio_palette.move": {
+    "additionalProperties": false,
+    "properties": {
+      "consumers_digest": {
+        "maxLength": 74,
+        "minLength": 74,
+        "pattern": "^consumers:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "destination": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "pattern": "^[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?(?:/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?){0,15}$",
+        "type": "string"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "null"
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "file_revision"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "created",
+                    "replaced",
+                    "moved",
+                    "moved_to_recovery",
+                    "directory_created",
+                    "directory_removed"
+                  ],
+                  "type": "string"
+                },
+                "destination": {
+                  "oneOf": [
+                    {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "previous_file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "action",
+                "previous_file_revision",
+                "file_revision",
+                "destination"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "file_revision": {
+        "oneOf": [
+          {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "palette_id": {
+        "oneOf": [
+          {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[0-9A-Za-z_]{1,64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "path": {
+        "maxLength": 1024,
+        "minLength": 0,
+        "type": "string"
+      },
+      "plan_digest": {
+        "maxLength": 69,
+        "minLength": 69,
+        "pattern": "^plan:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "previous_revision": {
+        "maxLength": 71,
+        "minLength": 69,
+        "type": "string"
+      },
+      "root": {
+        "enum": [
+          "studio_palettes",
+          "project_palettes"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "operation_id",
+      "root",
+      "path",
+      "palette_id",
+      "previous_revision",
+      "file_revision",
+      "consumers_digest",
+      "plan_digest",
+      "effects",
+      "destination"
+    ],
+    "type": "object"
+  },
+  "studio_palette.preview": {
+    "additionalProperties": false,
+    "properties": {
+      "plan": {
+        "additionalProperties": false,
+        "properties": {
+          "consumers": {
+            "additionalProperties": false,
+            "properties": {
+              "completeness": {
+                "additionalProperties": false,
+                "properties": {
+                  "reasons": {
+                    "items": {
+                      "enum": [
+                        "entry_limit",
+                        "depth_limit",
+                        "file_limit",
+                        "byte_limit",
+                        "time_limit",
+                        "row_limit",
+                        "unreadable_entries",
+                        "oversized_files",
+                        "symlinks_skipped",
+                        "changed_during_scan",
+                        "pli_palettes_not_scanned",
+                        "unopened_scenes_outside_scanned_roots",
+                        "unconfigured_projects",
+                        "other_machines"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 16,
+                    "minItems": 0,
+                    "type": "array"
+                  },
+                  "scanned": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "bytes_read": {
+                        "maximum": 1099511627776,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "directories": {
+                        "maximum": 1000000,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "files_read": {
+                        "maximum": 1000000,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "directories",
+                      "files_read",
+                      "bytes_read"
+                    ],
+                    "type": "object"
+                  },
+                  "status": {
+                    "enum": [
+                      "complete",
+                      "partial"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "status",
+                  "reasons",
+                  "scanned"
+                ],
+                "type": "object"
+              },
+              "consumers_digest": {
+                "maxLength": 74,
+                "minLength": 74,
+                "pattern": "^consumers:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "known_files": {
+                "maximum": 1000000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "known_open_documents": {
+                "maximum": 1000000,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "consumers_digest",
+              "known_open_documents",
+              "known_files",
+              "completeness"
+            ],
+            "type": "object"
+          },
+          "operation": {
+            "enum": [
+              "studio_palette.update",
+              "studio_palette.reference_colors.apply",
+              "studio_palette.move",
+              "studio_palette.delete"
+            ],
+            "type": "string"
+          },
+          "palette_id": {
+            "oneOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[0-9A-Za-z_]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "file_revision"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          },
+          "requires": {
+            "additionalProperties": false,
+            "properties": {
+              "known_consumers_decision": {
+                "type": "boolean"
+              },
+              "write_policy": {
+                "const": "write_through"
+              }
+            },
+            "required": [
+              "write_policy",
+              "known_consumers_decision"
+            ],
+            "type": "object"
+          },
+          "style_changes": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "added": {
+                    "items": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "maxItems": 4096,
+                    "minItems": 0,
+                    "type": "array"
+                  },
+                  "changed": {
+                    "items": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "maxItems": 4096,
+                    "minItems": 0,
+                    "type": "array"
+                  },
+                  "removed": {
+                    "items": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "maxItems": 0,
+                    "minItems": 0,
+                    "type": "array"
+                  },
+                  "type_changed": {
+                    "items": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "maxItems": 4096,
+                    "minItems": 0,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "changed",
+                  "added",
+                  "type_changed",
+                  "removed"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "targets": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "replace",
+                    "move",
+                    "move_to_recovery",
+                    "create",
+                    "remove_directory"
+                  ],
+                  "type": "string"
+                },
+                "current_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 69,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "destination": {
+                  "oneOf": [
+                    {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "planned_file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "action",
+                "current_revision",
+                "planned_file_revision",
+                "destination"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 1,
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 32,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "operation",
+          "targets",
+          "recovery",
+          "palette_id",
+          "style_changes",
+          "consumers",
+          "requires",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "plan_digest": {
+        "maxLength": 69,
+        "minLength": 69,
+        "pattern": "^plan:[0-9a-f]{64}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "plan",
+      "plan_digest"
+    ],
+    "type": "object"
+  },
+  "studio_palette.publish": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "dropped_links": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "global_name": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "style_id": {
+              "maximum": 4095,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "style_id",
+            "global_name"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "null"
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "created",
+                    "replaced",
+                    "moved",
+                    "moved_to_recovery",
+                    "directory_created",
+                    "directory_removed"
+                  ],
+                  "type": "string"
+                },
+                "destination": {
+                  "oneOf": [
+                    {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "previous_file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "action",
+                "previous_file_revision",
+                "file_revision",
+                "destination"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "palette_id": {
+        "maxLength": 64,
+        "minLength": 1,
+        "pattern": "^[0-9A-Za-z_]{1,64}$",
+        "type": "string"
+      },
+      "path": {
+        "maxLength": 1024,
+        "minLength": 5,
+        "pattern": "^(?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?/){0,15}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ](?:[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]{0,118}[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f. ])?\\.tpl$",
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      },
+      "root": {
+        "enum": [
+          "studio_palettes",
+          "project_palettes"
+        ],
+        "type": "string"
+      },
+      "style_count": {
+        "maximum": 4096,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "operation_id",
+      "root",
+      "path",
+      "palette_id",
+      "file_revision",
+      "style_count",
+      "dropped_links",
+      "effects"
+    ],
+    "type": "object"
+  },
+  "studio_palette.reference_colors.apply": {
+    "additionalProperties": false,
+    "properties": {
+      "changed_style_ids": {
+        "items": {
+          "maximum": 4095,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxItems": 1024,
+        "minItems": 0,
+        "type": "array"
+      },
+      "consumers_digest": {
+        "maxLength": 74,
+        "minLength": 74,
+        "pattern": "^consumers:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "null"
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "file_revision"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "created",
+                    "replaced",
+                    "moved",
+                    "moved_to_recovery",
+                    "directory_created",
+                    "directory_removed"
+                  ],
+                  "type": "string"
+                },
+                "destination": {
+                  "oneOf": [
+                    {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "previous_file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "action",
+                "previous_file_revision",
+                "file_revision",
+                "destination"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "file_revision": {
+        "oneOf": [
+          {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "palette_id": {
+        "oneOf": [
+          {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[0-9A-Za-z_]{1,64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "path": {
+        "maxLength": 1024,
+        "minLength": 0,
+        "type": "string"
+      },
+      "plan_digest": {
+        "maxLength": 69,
+        "minLength": 69,
+        "pattern": "^plan:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "previous_revision": {
+        "maxLength": 71,
+        "minLength": 69,
+        "type": "string"
+      },
+      "root": {
+        "enum": [
+          "studio_palettes",
+          "project_palettes"
+        ],
+        "type": "string"
+      },
+      "unchanged_style_ids": {
+        "items": {
+          "maximum": 4095,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxItems": 1024,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "operation_id",
+      "root",
+      "path",
+      "palette_id",
+      "previous_revision",
+      "file_revision",
+      "consumers_digest",
+      "plan_digest",
+      "effects",
+      "changed_style_ids",
+      "unchanged_style_ids"
+    ],
+    "type": "object"
+  },
+  "studio_palette.update": {
+    "additionalProperties": false,
+    "properties": {
+      "consumers_digest": {
+        "maxLength": 74,
+        "minLength": 74,
+        "pattern": "^consumers:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "null"
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "file_revision"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "created",
+                    "replaced",
+                    "moved",
+                    "moved_to_recovery",
+                    "directory_created",
+                    "directory_removed"
+                  ],
+                  "type": "string"
+                },
+                "destination": {
+                  "oneOf": [
+                    {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "previous_file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 71,
+                      "minLength": 71,
+                      "pattern": "^sha256:[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "root": {
+                  "enum": [
+                    "studio_palettes",
+                    "project_palettes",
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "action",
+                "previous_file_revision",
+                "file_revision",
+                "destination"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "shared_files",
+          "recovery",
+          "native_undo"
+        ],
+        "type": "object"
+      },
+      "file_revision": {
+        "oneOf": [
+          {
+            "maxLength": 71,
+            "minLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "palette_id": {
+        "oneOf": [
+          {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[0-9A-Za-z_]{1,64}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "path": {
+        "maxLength": 1024,
+        "minLength": 0,
+        "type": "string"
+      },
+      "plan_digest": {
+        "maxLength": 69,
+        "minLength": 69,
+        "pattern": "^plan:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "previous_revision": {
+        "maxLength": 71,
+        "minLength": 69,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      },
+      "root": {
+        "enum": [
+          "studio_palettes",
+          "project_palettes"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "operation_id",
+      "root",
+      "path",
+      "palette_id",
+      "previous_revision",
+      "file_revision",
+      "consumers_digest",
+      "plan_digest",
+      "effects"
     ],
     "type": "object"
   },
