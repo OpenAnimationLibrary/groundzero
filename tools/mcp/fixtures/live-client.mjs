@@ -14,7 +14,8 @@ import { levelSettingsJourney } from "#fixtures/live-intake";
 import { sessionJourney } from "#fixtures/live-session";
 import { sheetJourney } from "#fixtures/live-sheet";
 import { liveEditorCatalog } from "#mcp/live-protocol";
-import { undoJourney } from "#fixtures/live-undo";
+import { liveToolset } from "#mcp/live-toolsets";
+import { queuedBesidePerson, undoJourney } from "#fixtures/live-undo";
 
 // The exact catalog of an editor that granted a folder, as the journey's editor does.
 const tools = liveEditorCatalog(true);
@@ -61,7 +62,8 @@ function options() {
   return values;
 }
 
-async function connect(context, label, discover = false) {
+// `toolsets` starts the adapter with --toolsets: the catalog is then those toolsets' tools.
+async function connect(context, label, { discover = false, toolsets } = {}) {
   const client = new Client(
     { name: `groundzero-live-${label}`, version: "1.0.0" },
     { versionNegotiation: { mode: { pin: "2026-07-28" } } },
@@ -73,6 +75,7 @@ async function connect(context, label, discover = false) {
       "--executable",
       context.executable,
       ...(discover ? ["--live-discover"] : ["--live-session", context.session]),
+      ...(toolsets ? ["--toolsets", toolsets.join(",")] : []),
     ],
     env: { ...process.env },
     stderr: "inherit",
@@ -83,8 +86,10 @@ async function connect(context, label, discover = false) {
     const catalog = await client.listTools();
     assert.equal(catalog.nextCursor, undefined);
     const listed = catalog.tools.map((tool) => tool.name).sort();
-    if (discover) assert.deepEqual(listed, [...tools, "live.attach"].sort());
-    else assert.deepEqual(listed, tools);
+    const enabled = tools.filter((name) => !toolsets || toolsets.includes(liveToolset(name)));
+    if (discover) assert.deepEqual(listed, [...enabled, "live.attach"].sort());
+    else assert.deepEqual(listed, enabled);
+    slot.listed = listed;
     return slot;
   } catch (error) {
     await client.close();
@@ -486,6 +491,7 @@ function journeyHelpers(report) {
     stage,
     edit,
     roundTrip: (slot, tool, before, result) => roundTrip(slot, tool, before, result, report),
+    call: (slot, name, args) => call(slot, name, args, report),
     inspect: (slot) => inspect(slot, report),
     success: (slot, name, args) => success(slot, name, args, report),
     failure: (slot, name, args, code) => failure(slot, name, args, code, report),
@@ -507,6 +513,8 @@ async function journey(context, report, slots) {
   assert(capabilities.fingerprint_exclusions.includes("palette_colors_and_animation"));
   await undoJourney(journeyHelpers(report), first, second);
   await sessionJourney(journeyHelpers(report), first, second);
+  await queuedBesidePerson(journeyHelpers(report), first, second);
+  report.queued_beside_person_observed = true;
   await stageJourney(first, second, report);
   await blurParameters(journeyHelpers(report), second);
   await restrictionsPreserveRedo(second, report);
@@ -526,6 +534,7 @@ async function journey(context, report, slots) {
   await sheetJourney(journeyHelpers(report), partner, second);
   await levelSettingsJourney(journeyHelpers(report), partner, second);
   await close(partner, report);
+  await coreToolsetClient(context, report, slots);
   await sceneRetirement(second, report);
   const before = (await phase("snapshot")).native;
   const stopped = (await phase("stop")).native;
@@ -534,6 +543,24 @@ async function journey(context, report, slots) {
   await close(second, report);
   const stoppedEdit = await stopDuringCommit(context, report, slots);
   await activeShutdown(context, report, slots, stoppedEdit);
+}
+
+// A client started with --toolsets core lists the core live tools only (connect compares the
+// list) and is refused every other advertised tool by the adapter, before the editor sees it.
+async function coreToolsetClient(context, report, slots) {
+  const client = await connect(context, "core-toolset", { toolsets: ["core"] });
+  slots.push(client);
+  report.clients = slots.length;
+  const hidden = tools.filter((name) => liveToolset(name) !== "core");
+  assert(hidden.includes("live.cells.set") && !client.listed.includes("live.cells.set"));
+  const status = await success(client, "live.status", {}, report);
+  const before = (await phase("snapshot")).native;
+  for (const name of hidden) {
+    await failure(client, name, { scene_epoch: status.scene_epoch }, "TOOLSET_DISABLED", report);
+  }
+  assert.deepEqual((await phase("snapshot")).native, before);
+  report.core_toolset_refusals = hidden.length;
+  await close(client, report);
 }
 
 async function connectPair(context, report, slots) {
@@ -545,6 +572,7 @@ async function connectPair(context, report, slots) {
   for (const result of results) {
     if (result.status === "rejected") throw result.reason;
   }
+  report.catalog = slots[0].listed;
   report.concurrent_connections_observed = true;
 }
 
@@ -589,7 +617,7 @@ async function stopDuringCommit(context, report, slots) {
 // panel's setup lines connect: --live-discover, then live.attach if several editors listen.
 async function activeShutdown(context, report, slots, stoppedEdit) {
   const restarted = await phase("restart-discover");
-  const client = await connect(context, "shutdown", true);
+  const client = await connect(context, "shutdown", { discover: true });
   slots.push(client);
   report.clients = slots.length;
   const status = await success(client, "live.status", {}, report);

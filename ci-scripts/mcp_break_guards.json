@@ -2882,5 +2882,49 @@
     "pattern": "test_mcp_live_by_hand.py"
    }
   ]
+ },
+ {
+  "id": "live-sheet-document-fresh",
+  "file": "toonz/sources/toonz/automation_live_sheet.cpp",
+  "find": "                {{\"reasons\", QJsonArray::fromStringList(busy)}});\n  requireDocumentFresh(state, params);\n}",
+  "replace": "                {{\"reasons\", QJsonArray::fromStringList(busy)}});\n}",
+  "why": "A sheet change a client read before the person's edit, or before another client's change, is stale_target and alters nothing; of two changes queued from one document exactly one applies.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "live-undo.mjs::queuedBesidePerson"
+    ]
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-toolsets-refuse-disabled",
+  "file": "tools/mcp/src/toolsets.ts",
+  "find": "    if (owner === undefined || this.enabled.has(owner)) return;",
+  "replace": "    if (owner === undefined || owner !== \"\") return;",
+  "why": "A live client started with --toolsets core is refused every advertised tool outside core as TOOLSET_DISABLED, in the real editor too.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "live-client.mjs::coreToolsetClient"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "live-catalog-advertised-exactly",
+  "file": "ci-scripts/mcp_live.py",
+  "find": "    if set(sdk.get(\"catalog\", [])) != expected:",
+  "replace": "    if not set(sdk.get(\"catalog\", [])) >= expected:",
+  "why": "The live catalog the editor advertises is exactly the qualified edits: a tool outside them fails the journey.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_live_by_hand.py"
+   }
+  ]
  }
 ]

@@ -144,6 +144,7 @@ def validate_evidence(fixture: Path, report: dict[str, Any], executable: Path) -
         raise AssertionError("Live SDK and independent native observations must both pass")
     report["build_digest"] = validate_build(fixture, sdk, executable)
     validate_clients(sdk)
+    validate_catalog(sdk)
     validate_phases(native)
     validate_handoff(sdk, native)
     if native.get("sdk_exit_code") != 0 or native.get("sdk_exit_status") != "normal":
@@ -219,38 +220,44 @@ def require_by_hand_cases(tools: tuple[str, ...], cases: list[dict[str, Any]]) -
 
 
 def validate_clients(sdk: dict[str, Any]) -> None:
-    """Require actual client closure and both Stop/shutdown lifecycle observations.
+    """Require actual client closure and the lifecycle and ownership observations.
 
     Args:
         sdk: Evidence written by the official SDK journey process.
     """
-    if sdk.get("clients") != 5 or sdk.get("clients_closed") != 5:
-        raise AssertionError("All five sequential SDK clients must close their transports")
+    if sdk.get("clients") != 6 or sdk.get("clients_closed") != 6:
+        raise AssertionError("All six sequential SDK clients must close their transports")
     if sdk.get("concurrent_clients") != 2:
         raise AssertionError("The live service must be exercised by two concurrent SDK clients")
     for key in (
         "active_shutdown_observed",
         "stop_during_commit_observed",
         "concurrent_connections_observed",
+        "queued_beside_person_observed",
     ):
         if sdk.get(key) is not True:
             raise AssertionError(f"The SDK journey did not observe {key}")
-    tools = {call["tool"] for call in sdk["calls"]}
+    if not sdk.get("core_toolset_refusals"):
+        raise AssertionError("No --toolsets core client was refused the tools outside core")
+
+
+def validate_catalog(sdk: dict[str, Any]) -> None:
+    """Require the advertised catalog to be exactly the qualified edits, each one exercised.
+
+    Args:
+        sdk: Evidence written by the official SDK journey process.
+    """
     expected = {
-        "live.capabilities",
-        "live.status",
-        "live.inspect",
-        "live.receipt",
+        *CORE_TOOLS,
         *FX_TOOLS,
-        "live.history.undo",
-        "live.history.redo",
-        "live.session.get",
-        "live.session.set",
         *SHEET_TOOLS,
         *INTAKE_TOOLS,
         *DOCUMENT_TOOLS,
     }
-    if tools - {"live.attach"} != expected:
+    if set(sdk.get("catalog", [])) != expected:
+        raise AssertionError("The editor must advertise the exact live catalog")
+    succeeded = {call["tool"] for call in sdk["calls"] if "error" not in call["result"]}
+    if succeeded - {"live.attach"} != expected:
         raise AssertionError("The SDK journey must exercise the exact live catalog")
     # W4 exit: every advertised domain edit is applied, then undone and redone by the agent
     # with the document compared before and after.

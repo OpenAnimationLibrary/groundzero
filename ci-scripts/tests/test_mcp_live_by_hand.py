@@ -1,15 +1,24 @@
-"""Every advertised live edit needs a case equal three ways: live, by hand and detached."""
+"""The W4 exit checks of the live journey: by-hand cases and the exact catalog."""
 
 from __future__ import annotations
 
 import sys
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mcp_live
-from mcp_live import require_by_hand_cases
+from mcp_live import (
+    CORE_TOOLS,
+    DOCUMENT_TOOLS,
+    FX_TOOLS,
+    INTAKE_TOOLS,
+    SHEET_TOOLS,
+    require_by_hand_cases,
+    validate_catalog,
+)
 
 
 def case(tool: str, **digests: str) -> dict[str, object]:
@@ -42,6 +51,44 @@ class ByHandCasesTest(unittest.TestCase):
             proven = [case("cells.set", live="a", editor="a", detached="a")]
             with self.assertRaisesRegex(AssertionError, "exception but proven"):
                 require_by_hand_cases(("live.cells.set",), proven)
+
+
+def journey() -> dict[str, Any]:
+    catalog = sorted({*CORE_TOOLS, *FX_TOOLS, *SHEET_TOOLS, *INTAKE_TOOLS, *DOCUMENT_TOOLS})
+    edits = sorted({*FX_TOOLS, *SHEET_TOOLS, *INTAKE_TOOLS})
+    calls = [{"tool": tool, "result": {"state": "completed"}} for tool in catalog]
+    return {"catalog": catalog, "calls": calls, "round_trips": edits}
+
+
+class ExactCatalogTest(unittest.TestCase):
+    def test_the_qualified_catalog_exercised_and_round_tripped_passes(self) -> None:
+        validate_catalog(journey())
+
+    def test_an_advertised_tool_outside_the_qualified_edits_fails(self) -> None:
+        sdk = journey()
+        sdk["catalog"] = [*sdk["catalog"], "live.cells.paint"]
+        with self.assertRaisesRegex(AssertionError, "advertise the exact live catalog"):
+            validate_catalog(sdk)
+
+    def test_a_qualified_edit_the_editor_does_not_advertise_fails(self) -> None:
+        sdk = journey()
+        sdk["catalog"] = [tool for tool in sdk["catalog"] if tool != "live.cells.set"]
+        with self.assertRaisesRegex(AssertionError, "advertise the exact live catalog"):
+            validate_catalog(sdk)
+
+    def test_a_tool_that_was_only_refused_is_not_exercised(self) -> None:
+        sdk = journey()
+        for call in sdk["calls"]:
+            if call["tool"] == "live.cells.set":
+                call["result"] = {"error": {"code": "TOOLSET_DISABLED"}}
+        with self.assertRaisesRegex(AssertionError, "exercise the exact live catalog"):
+            validate_catalog(sdk)
+
+    def test_an_edit_without_a_round_trip_fails(self) -> None:
+        sdk = journey()
+        sdk["round_trips"].remove("live.fx.output.select")
+        with self.assertRaisesRegex(AssertionError, "live.fx.output.select"):
+            validate_catalog(sdk)
 
 
 if __name__ == "__main__":

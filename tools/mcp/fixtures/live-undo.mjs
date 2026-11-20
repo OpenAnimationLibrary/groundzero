@@ -104,3 +104,66 @@ export async function undoJourney(io, first, second) {
     "scene_changed",
   );
 }
+
+// One change a client holds ready: read from a fresh inspection, not yet sent.
+async function queued(io, client, kind, value) {
+  const snapshot = await fresh(io, client);
+  const target = io.stage(snapshot, kind);
+  const request = io.edit(snapshot, target, value);
+  return { client, kind, value, tool: target.tool, request };
+}
+
+/** A person edits while two clients hold queued changes (W4 exit journey).
+ *
+ * Both clients read the scene and prepare a change. The person's edit lands first, so both
+ * queued changes are stale and alter nothing. Queued again from one fresh document and sent
+ * together, exactly one applies and the other, read before it, is stale; that client reads
+ * again and applies. The person's Undo then steps back over both agent entries and their own.
+ *
+ * Args:
+ *   io: phase, inspect, call, success, failure, stage and edit helpers bound to the report.
+ *   first: The SDK client that queues a camera key.
+ *   second: The SDK client that queues a pegbar key.
+ */
+export async function queuedBesidePerson(io, first, second) {
+  const start = (await io.phase("snapshot")).native;
+  const both = async () => [
+    await queued(io, first, "camera", start.camera_x.keys[1][1] + 11),
+    await queued(io, second, "pegbar", start.peg_x.keys[1][1] + 12),
+  ];
+  const early = await both();
+  const edited = (await io.phase("human-stage-edit")).native;
+  assert.notDeepEqual(edited.peg_x, start.peg_x);
+  assert.equal(edited.history_count, start.history_count + 1);
+  await Promise.all(
+    early.map(({ client, tool, request }) => io.failure(client, tool, request, "stale_target")),
+  );
+  const kept = (await io.phase("snapshot")).native;
+  assert.deepEqual(kept, edited, "A stale queued change altered the person's work");
+  const late = await both();
+  const answers = await Promise.all(
+    late.map(({ client, tool, request }) => io.call(client, tool, request)),
+  );
+  const refused = answers.filter((answer) => answer.isError === true);
+  assert.equal(refused.length, 1, "Of two changes read from one document exactly one applies");
+  assert.equal(refused[0].structuredContent.error.code, "stale_target");
+  const loser = late[answers.indexOf(refused[0])];
+  const applied = (await io.phase("snapshot")).native;
+  assert.equal(applied.history_count, edited.history_count + 1);
+  const untouched = loser.kind === "camera" ? "camera_x" : "peg_x";
+  assert.deepEqual(applied[untouched], edited[untouched]);
+  const again = await queued(io, loser.client, loser.kind, loser.value);
+  await io.success(again.client, again.tool, again.request);
+  const done = (await io.phase("snapshot")).native;
+  assert.equal(done.history_count, edited.history_count + 2);
+  assert.equal(done.camera_x.keys[1][1], start.camera_x.keys[1][1] + 11);
+  assert.equal(done.peg_x.keys[1][1], start.peg_x.keys[1][1] + 12);
+  await io.phase("human-undo");
+  assert.deepEqual((await io.phase("human-undo")).native.peg_x, edited.peg_x);
+  const back = (await io.phase("human-undo")).native;
+  assert.deepEqual(back.camera_x, start.camera_x);
+  assert.deepEqual(back.peg_x, start.peg_x);
+  await io.phase("history-reset");
+  const retired = { scene_epoch: again.request.scene_epoch };
+  await io.failure(first, "live.inspect", retired, "scene_changed");
+}
