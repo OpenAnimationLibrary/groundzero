@@ -182,13 +182,14 @@ def fx_key_on_a_non_animatable_parameter_is_refused(case: NativeAcceptance) -> N
             case.assertEqual((current["value"], current["keyframes"]), (value, []))
 
 
-# The editor's names for new effects (FX string table, `stuff/config/current.txt`): spaces and
-# other characters that cannot appear in an XML tag are dropped, then a two-digit count.
+# The editor's fxIds for new effects (FX string table, `stuff/config/current.txt`): spaces and
+# other characters that cannot appear in an XML tag are dropped, then a two-digit count. The
+# name is the fxId unless the effect names itself (a color card is "ColorCardFx").
 EDITOR_NAMES = (
-    ("STD_glowFx", "Glow01"),
-    ("STD_glowFx", "Glow02"),
-    ("STD_erodeDilateFx", "ErodeDilate01"),
-    ("colorCardFx", "ColorCard01"),
+    ("STD_glowFx", "Glow01", "Glow01"),
+    ("STD_glowFx", "Glow02", "Glow02"),
+    ("STD_erodeDilateFx", "ErodeDilate01", "ErodeDilate01"),
+    ("colorCardFx", "ColorCardFx", "ColorCard01"),
 )
 
 
@@ -198,9 +199,9 @@ def fx_new_effects_take_the_editors_default_names(case: NativeAcceptance) -> Non
     ("Glow02", not the type's "STDglowFx02"), for a plain effect, one whose table name has a
     character a tag cannot hold, and a generator; the reopened scene keeps them."""
     document = case.create("Editor names")
-    for kind, expected in EDITOR_NAMES:
+    for kind, name, _ in EDITOR_NAMES:
         created = case.mutate("fx.create", document, type=kind)
-        case.assertEqual(created["name"], expected, created)
+        case.assertEqual(created["name"], name, created)
     saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "names"))
     scenes = [
         path
@@ -209,13 +210,13 @@ def fx_new_effects_take_the_editors_default_names(case: NativeAcceptance) -> Non
     ]
     case.assertEqual(len(scenes), 1, scenes)
     text = " ".join(scenes[0].read_text(encoding="utf-8").split())
-    for _, expected in EDITOR_NAMES:
-        case.assertIn(f"<fxId> {expected} </fxId>", text)
-    case.assertNotRegex(text, r"<fxId> STD\w+ </fxId>")
+    for _, name, fx_id in EDITOR_NAMES:
+        case.assertIn(f"<name> {name} </name> <fxId> {fx_id} </fxId>", text)
+    case.assertNotRegex(text, r"<fxId> (STD\w+|colorCardFx\d+) </fxId>")
     reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
     graph = case.success("fx.graph", {"document_id": reopened})
     names = {effect["name"] for effect in graph["effects"]}
-    case.assertLessEqual({expected for _, expected in EDITOR_NAMES}, names)
+    case.assertLessEqual({name for _, name, _ in EDITOR_NAMES}, names)
 
 
 REFUSED_OPERATION = "refused-connect"
