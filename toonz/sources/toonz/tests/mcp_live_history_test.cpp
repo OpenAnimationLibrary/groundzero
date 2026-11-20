@@ -655,6 +655,20 @@ void subXsheetRefusesWrites() {
   close();
 }
 
+// R-S4: structural edits retire every handle; the handle budget counts live
+// handles only, so an epoch survives many more re-inspections than the
+// budget would allow if retired handles counted.
+void retiredHandlesFreeTheBudget() {
+  Session session;
+  TUndoManager::manager()->reset();
+  for (int round = 0; round < 80; ++round) {
+    sheet()->insertColumn(0);
+    session.inspect();
+    sheet()->removeColumn(0);
+    session.inspect();
+  }
+}
+
 // R-S2 with qualification: the document fingerprint check refuses a scene
 // that has constructs the live snapshot does not qualify.
 void documentFreshRefusesUnsupported() {
@@ -756,6 +770,7 @@ void runNativeLiveHistoryTests() {
   named("subXsheetRefusesWrites", subXsheetRefusesWrites);
   named("documentFreshRefusesUnsupported", documentFreshRefusesUnsupported);
   named("throwAfterChangeIsPartial", throwAfterChangeIsPartial);
+  named("retiredHandlesFreeTheBudget", retiredHandlesFreeTheBudget);
   TUndoManager::manager()->reset();
   if (!failures.isEmpty())
     throw std::runtime_error(failures.join("; ").toStdString());

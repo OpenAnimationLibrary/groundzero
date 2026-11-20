@@ -289,6 +289,8 @@ public:
     levels.clear();
     columns.clear();
     observed.clear();
+    // R-S4: the budget bounds the handles that exist, not those retired.
+    issued = 0;
     ++serial;
   }
   QString objectId(TStageObject* value) {
