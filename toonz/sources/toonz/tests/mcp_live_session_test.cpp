@@ -28,6 +28,12 @@
 #include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
 #include "toonzqt/tselectionhandle.h"
+#include "toonz/tcolumnfx.h"
+#include "toonz/tcolumnhandle.h"
+#include "toonz/tfxhandle.h"
+#include "toonz/tobjecthandle.h"
+#include "toonz/tstageobjectcmd.h"
+#include "toonz/txshlevelhandle.h"
 
 namespace {
 
@@ -43,6 +49,10 @@ void require(bool condition, const char* message) {
 QString operation(int value) {
   return "00000000-0000-4000-8000-" +
          QString::number(value, 16).rightJustified(12, '0');
+}
+
+ToonzScene* sceneOf() {
+  return TApp::instance()->getCurrentScene()->getScene();
 }
 
 TXsheet* sheet() {
@@ -249,6 +259,114 @@ void temporaryContextRestored() {
       "A route that changed the person's selection passed");
 }
 
+struct Counter final {
+  int count = 0;
+  void operator()() { ++count; }
+};
+
+// R-X2, R-X5, R-C4: the core's context helpers. A route gets the editor's
+// handles and the person's context is put back, followed to where its
+// targets are now; a deleted target keeps the editor's fallback and is
+// reported; renumbering follows; the notifiers fire once for the current
+// scene only.
+void editorContextHelpers() {
+  Session session;
+  session.epoch();
+  auto* app          = TApp::instance();
+  auto* tree         = sheet()->getStageObjectTree();
+  const auto pegId   = TStageObjectId::PegbarId(7);
+  TStageObject* peg  = tree->getStageObject(pegId, true);
+  TXshColumn* column = sheet()->getColumn(0);
+  TFx* fx            = column->getFx();
+  app->getCurrentObject()->setObjectId(pegId);
+  app->getCurrentColumn()->setColumnIndex(0);
+  app->getCurrentLevel()->setLevel(fixtureLevel());
+  app->getCurrentFx()->setFx(fx, false);
+  app->getCurrentFrame()->setFrame(4);
+  auto& state = session.state();
+  require(
+      Live::isCurrentObject(state, peg) &&
+          !Live::isCurrentObject(
+              state, tree->getStageObject(TStageObjectId::TableId, false)) &&
+          Live::isCurrentColumn(state, column) &&
+          Live::isCurrentLevel(state, fixtureLevel()) &&
+          Live::isCurrentFx(state, fx) && Live::isCurrentFrame(state, 4) &&
+          !Live::isCurrentFrame(state, 5),
+      "The isCurrent helpers do not name the person's context");
+  const QJsonObject kept =
+      Live::withEditorContext(state, [](const Live::EditorContext& editor) {
+        editor.object->setObjectId(TStageObjectId::TableId);
+        editor.column->setColumnIndex(1);
+        editor.frame->setFrame(9);
+        editor.level->setLevel(nullptr);
+        editor.fx->setFx(nullptr, false);
+        return Live::ContextRemap{};
+      });
+  require(kept.isEmpty() && app->getCurrentObject()->getObjectId() == pegId &&
+              app->getCurrentColumn()->getColumnIndex() == 0 &&
+              app->getCurrentFrame()->getFrame() == 4 &&
+              app->getCurrentLevel()->getLevel() == fixtureLevel() &&
+              app->getCurrentFx()->getFx() == fx,
+          "withEditorContext did not put the person's context back");
+  const QJsonObject shifted =
+      Live::withEditorContext(state, [](const Live::EditorContext&) {
+        Live::ContextRemap remap;
+        remap.rowsAt    = 2;
+        remap.rowsDelta = 3;
+        return remap;
+      });
+  require(shifted.isEmpty() && app->getCurrentFrame()->getFrame() == 7,
+          "The person's frame did not follow inserted rows");
+  Live::ContextRemap renumber;
+  renumber.objects[pegId] = TStageObjectId::PegbarId(8);
+  Live::followContext(sceneOf(), renumber);
+  require(app->getCurrentObject()->getObjectId() == TStageObjectId::PegbarId(8),
+          "followContext did not follow a renumbered object");
+  Live::followContext(nullptr, renumber);
+  app->getCurrentObject()->setObjectId(pegId);
+  const QString pegHandle = Live::objectHandle(state, peg);
+  const QJsonObject reset =
+      Live::withEditorContext(state, [&](const Live::EditorContext& editor) {
+        TStageObjectCmd::deleteSelection({pegId}, {}, {}, editor.xsheet,
+                                         editor.object, editor.fx, true);
+        return Live::ContextRemap{};
+      });
+  const QJsonObject object = reset.value("object_id").toObject();
+  require(object.value("before") == pegHandle &&
+              object.value("reason") == "editor_fallback" &&
+              app->getCurrentObject()->getObjectId() == TStageObjectId::TableId,
+          "A deleted current object was not reported as the editor's fallback");
+  TUndoManager::manager()->undo();
+  Counter objectChanged, objectSwitched, columnSwitched, levelChanged,
+      fxChanged;
+  const QMetaObject::Connection connections[] = {
+      QObject::connect(app->getCurrentObject(), &TObjectHandle::objectChanged,
+                       [&](bool) { objectChanged(); }),
+      QObject::connect(app->getCurrentObject(), &TObjectHandle::objectSwitched,
+                       [&]() { objectSwitched(); }),
+      QObject::connect(app->getCurrentColumn(),
+                       &TColumnHandle::columnIndexSwitched,
+                       [&]() { columnSwitched(); }),
+      QObject::connect(app->getCurrentLevel(),
+                       &TXshLevelHandle::xshLevelChanged,
+                       [&]() { levelChanged(); }),
+      QObject::connect(app->getCurrentFx(), &TFxHandle::fxChanged,
+                       [&]() { fxChanged(); })};
+  for (const ToonzScene* target :
+       {sceneOf(), static_cast<ToonzScene*>(nullptr)}) {
+    Live::notifyObjectChanged(target);
+    Live::notifyObjectSwitched(target);
+    Live::notifyColumnSwitched(target);
+    Live::notifyLevelChanged(target);
+    Live::notifyFxChanged(target);
+  }
+  for (const auto& connection : connections) QObject::disconnect(connection);
+  require(objectChanged.count == 1 && objectSwitched.count == 1 &&
+              columnSwitched.count == 1 && levelChanged.count == 1 &&
+              fxChanged.count == 1,
+          "A context notifier did not fire exactly once for the current scene");
+}
+
 bool panelVisible(const QString& type) {
   for (TPanel* panel :
        TApp::instance()->getMainWindow()->findChildren<TPanel*>())
@@ -369,6 +487,7 @@ void runNativeLiveSessionTests() {
   named("setFrameAndSelection", setFrameAndSelection);
   named("staleSessionToken", staleSessionToken);
   named("temporaryContextRestored", temporaryContextRestored);
+  named("editorContextHelpers", editorContextHelpers);
   named("deletedMemberNotActionable", deletedMemberNotActionable);
   named("presentationAndRoomsKeepDocument", presentationAndRoomsKeepDocument);
   TApp::instance()->getCurrentSelection()->setSelection(nullptr);

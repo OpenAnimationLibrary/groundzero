@@ -26,6 +26,13 @@
 #include "toonz/tscenehandle.h"
 #include "toonz/tstageobjecttree.h"
 #include "toonz/txsheet.h"
+#include "toonz/txsheethandle.h"
+#include "toonz/fxdag.h"
+#include "toonz/levelset.h"
+#include "toonz/tcolumnfxset.h"
+#include "toonz/txshcolumn.h"
+#include "toonz/tcolumnfx.h"
+#include "toonz/toonzscene.h"
 #include "toonz/txshlevelhandle.h"
 #include "toonzqt/fxselection.h"
 #include "toonzqt/tselectionhandle.h"
@@ -36,6 +43,7 @@
 #include <QJsonDocument>
 #include <QMainWindow>
 
+#include <algorithm>
 #include <functional>
 #include <set>
 #include <typeinfo>
@@ -434,6 +442,271 @@ void withTemporarySelection(SceneState& state, TSelection* temporary,
     throw Error("native_error",
                 "The person's selection changed while the route held a "
                 "temporary one.");
+}
+
+namespace {
+
+// What the person's context is, by live handle (frame as a number).
+QJsonObject contextIds(SceneState& state) {
+  QJsonObject result = currentJson(state);
+  result.insert("frame", app()->getCurrentFrame()->getFrame());
+  return result;
+}
+
+bool currentScene(const ToonzScene* scene) {
+  return scene && app()->getCurrentScene()->getScene() == scene;
+}
+
+}  // namespace
+
+namespace {
+
+// The person's context as the editor holds it, kept alive while a route runs.
+struct SavedContext final {
+  TFrameHandle::FrameType frameType;
+  int frame;
+  TFrameId fid;
+  TXshColumnP column;
+  int columnIndex;
+  TStageObjectP object;
+  TStageObjectId objectId;
+  TXshLevelP level;
+  TFxP fx;
+  TSelection* selection;
+  QJsonObject ids;
+};
+
+SavedContext saveContext(SceneState& state) {
+  TFrameHandle* frame           = app()->getCurrentFrame();
+  TXsheet* sheet                = rootSheet(state);
+  const int columnIndex         = app()->getCurrentColumn()->getColumnIndex();
+  const TStageObjectId objectId = app()->getCurrentObject()->getObjectId();
+  return {frame->getFrameType(),
+          frame->getFrame(),
+          frame->getFid(),
+          columnIndex >= 0 && columnIndex < sheet->getColumnCount()
+              ? sheet->getColumn(columnIndex)
+              : nullptr,
+          columnIndex,
+          sheet->getStageObjectTree()->getStageObject(objectId, false),
+          objectId,
+          app()->getCurrentLevel()->getLevel(),
+          app()->getCurrentFx()->getFx(),
+          app()->getCurrentSelection()->getSelection(),
+          contextIds(state)};
+}
+
+int columnIndexOf(TXsheet* sheet, const TXshColumn* column) {
+  for (int index = 0; index < sheet->getColumnCount(); ++index)
+    if (sheet->getColumn(index) == column) return index;
+  return -1;
+}
+
+bool levelPresent(ToonzScene* scene, TXshLevel* level) {
+  std::vector<TXshLevel*> levels;
+  scene->getLevelSet()->listLevels(levels);
+  return std::find(levels.begin(), levels.end(), level) != levels.end();
+}
+
+bool fxPresent(TXsheet* sheet, TFx* fx) {
+  FxDag* graph = sheet->getFxDag();
+  if (graph->getInternalFxs()->containsFx(fx) || fx == graph->getXsheetFx())
+    return true;
+  for (int index = 0; index < graph->getOutputFxCount(); ++index)
+    if (graph->getOutputFx(index) == fx) return true;
+  for (int index = 0; index < sheet->getColumnCount(); ++index)
+    if (sheet->getColumn(index) && sheet->getColumn(index)->getFx() == fx)
+      return true;
+  return false;
+}
+
+int followRows(int frame, const ContextRemap& remap) {
+  if (remap.rowsAt < 0 || frame < remap.rowsAt) return frame;
+  return std::max(remap.rowsAt, frame + remap.rowsDelta);
+}
+
+void restoreFrame(const SavedContext& saved, const ContextRemap& remap) {
+  TFrameHandle* frame = app()->getCurrentFrame();
+  if (saved.frameType == TFrameHandle::LevelFrame) {
+    if (frame->getFrameType() != saved.frameType ||
+        frame->getFid() != saved.fid)
+      frame->setFid(saved.fid);
+    return;
+  }
+  const int wanted = followRows(saved.frame, remap);
+  if (frame->getFrameType() != saved.frameType || frame->getFrame() != wanted)
+    frame->setFrame(wanted);
+}
+
+// The object the person had, followed to its id now; a removed one falls
+// back to the table, as the editor's own delete does (R-X5).
+void restoreObject(TXsheet* sheet, const SavedContext& saved) {
+  TObjectHandle* object = app()->getCurrentObject();
+  auto* tree            = sheet->getStageObjectTree();
+  if (saved.object && tree->getStageObject(saved.object->getId(), false) ==
+                          saved.object.getPointer()) {
+    if (object->getObjectId() != saved.object->getId())
+      object->setObjectId(saved.object->getId());
+    return;
+  }
+  if (!saved.object) {
+    if (object->getObjectId() != saved.objectId)
+      object->setObjectId(saved.objectId);
+    return;
+  }
+  if (!tree->getStageObject(object->getObjectId(), false))
+    object->setObjectId(TStageObjectId::TableId);
+}
+
+// Put back every part of the context whose target still exists, followed to
+// where it is now; a target the route removed keeps the editor's fallback.
+void restoreContext(SceneState& state, const SavedContext& saved,
+                    const ContextRemap& remap) {
+  TXsheet* sheet = rootSheet(state);
+  restoreFrame(saved, remap);
+  TColumnHandle* column = app()->getCurrentColumn();
+  const int index       = saved.column
+                              ? columnIndexOf(sheet, saved.column.getPointer())
+                              : saved.columnIndex;
+  if (index >= 0 && column->getColumnIndex() != index)
+    column->setColumnIndex(index);
+  restoreObject(sheet, saved);
+  TXshLevelHandle* level = app()->getCurrentLevel();
+  if (!saved.level || levelPresent(sceneOf(state), saved.level.getPointer())) {
+    if (level->getLevel() != saved.level.getPointer())
+      level->setLevel(saved.level.getPointer());
+  } else if (level->getLevel() &&
+             !levelPresent(sceneOf(state), level->getLevel()))
+    level->setLevel(nullptr);
+  TFxHandle* fx = app()->getCurrentFx();
+  if (!saved.fx || fxPresent(sheet, saved.fx.getPointer())) {
+    if (fx->getFx() != saved.fx.getPointer())
+      fx->setFx(saved.fx.getPointer(), false);
+  } else if (fx->getFx() && !fxPresent(sheet, fx->getFx()))
+    fx->setFx(nullptr, false);
+}
+
+}  // namespace
+
+QJsonObject withEditorContext(
+    SceneState& state,
+    const std::function<ContextRemap(const EditorContext&)>& route,
+    TSelection* temporary) {
+  const SavedContext saved    = saveContext(state);
+  TSelectionHandle* selection = app()->getCurrentSelection();
+  selection->pushSelection();
+  if (temporary) selection->setSelection(temporary);
+  ContextRemap remap;
+  try {
+    remap = route({app()->getCurrentXsheet(), app()->getCurrentObject(),
+                   app()->getCurrentColumn(), app()->getCurrentFrame(),
+                   app()->getCurrentLevel(), app()->getCurrentFx()});
+  } catch (...) {
+    selection->setSelection(nullptr);
+    selection->popSelection();
+    restoreContext(state, saved, remap);
+    throw;
+  }
+  selection->setSelection(nullptr);
+  selection->popSelection();
+  restoreContext(state, saved, remap);
+  const QJsonObject after = contextIds(state);
+  QJsonObject reset;
+  for (const char* field : {"object_id", "column_id", "level_id", "fx_id"})
+    if (after.value(field) != saved.ids.value(field))
+      reset.insert(field, QJsonObject{{"before", saved.ids.value(field)},
+                                      {"after", after.value(field)},
+                                      {"reason", "editor_fallback"}});
+  if (after.value("frame").toInt() != followRows(saved.frame, remap) &&
+      saved.frameType != TFrameHandle::LevelFrame)
+    reset.insert("frame", QJsonObject{{"before", saved.ids.value("frame")},
+                                      {"after", after.value("frame")},
+                                      {"reason", "not_restored"}});
+  if (reset.contains("frame") || selection->getSelection() != saved.selection)
+    throw Error("native_error",
+                "The person's frame or selection could not be restored after "
+                "a native route.",
+                {{"context_reset", reset}});
+  return reset;
+}
+
+void followContext(const ToonzScene* scene, const ContextRemap& remap) {
+  if (!currentScene(scene)) return;
+  TObjectHandle* object = app()->getCurrentObject();
+  const auto moved      = remap.objects.find(object->getObjectId());
+  if (moved != remap.objects.end())
+    object->setObjectId(moved->second == TStageObjectId::NoneId
+                            ? TStageObjectId::TableId
+                            : moved->second);
+  TColumnHandle* column = app()->getCurrentColumn();
+  const auto shifted    = remap.columns.find(column->getColumnIndex());
+  if (shifted != remap.columns.end() && shifted->second >= 0)
+    column->setColumnIndex(shifted->second);
+  TFrameHandle* frame = app()->getCurrentFrame();
+  if (frame->isEditingScene()) {
+    const int wanted = followRows(frame->getFrame(), remap);
+    if (wanted != frame->getFrame()) frame->setFrame(wanted);
+  }
+  TXshLevelHandle* level = app()->getCurrentLevel();
+  const auto replaced    = remap.levels.find(level->getLevel());
+  if (replaced != remap.levels.end()) level->setLevel(replaced->second);
+  TFxHandle* fx      = app()->getCurrentFx();
+  const auto swapped = remap.effects.find(fx->getFx());
+  if (swapped != remap.effects.end()) fx->setFx(swapped->second, false);
+}
+
+bool isCurrentObject(SceneState& state, const TStageObject* object) {
+  TXsheet* sheet = rootSheet(state);
+  return object && sheet &&
+         sheet->getStageObjectTree()->getStageObject(
+             app()->getCurrentObject()->getObjectId(), false) == object;
+}
+
+bool isCurrentColumn(SceneState& state, const TXshColumn* column) {
+  TXsheet* sheet  = rootSheet(state);
+  const int index = app()->getCurrentColumn()->getColumnIndex();
+  return column && sheet && index >= 0 && index < sheet->getColumnCount() &&
+         sheet->getColumn(index) == column;
+}
+
+bool isCurrentLevel(SceneState& state, const TXshLevel* level) {
+  return level && currentScene(sceneOf(state)) &&
+         app()->getCurrentLevel()->getLevel() == level;
+}
+
+bool isCurrentFx(SceneState& state, const TFx* fx) {
+  if (!fx || !currentScene(sceneOf(state))) return false;
+  TFx* current = app()->getCurrentFx()->getFx();
+  if (current == fx) return true;
+  auto* wrapper = dynamic_cast<TZeraryColumnFx*>(current);
+  return wrapper && wrapper->getZeraryFx() == fx;
+}
+
+bool isCurrentFrame(SceneState& state, int frame) {
+  return currentScene(sceneOf(state)) &&
+         app()->getCurrentFrame()->getFrame() == frame;
+}
+
+void notifyObjectSwitched(const ToonzScene* scene) {
+  if (currentScene(scene)) app()->getCurrentObject()->notifyObjectIdSwitched();
+}
+
+void notifyObjectChanged(const ToonzScene* scene) {
+  if (currentScene(scene))
+    app()->getCurrentObject()->notifyObjectIdChanged(false);
+}
+
+void notifyColumnSwitched(const ToonzScene* scene) {
+  if (currentScene(scene))
+    app()->getCurrentColumn()->notifyColumnIndexSwitched();
+}
+
+void notifyLevelChanged(const ToonzScene* scene) {
+  if (currentScene(scene)) app()->getCurrentLevel()->notifyLevelChange();
+}
+
+void notifyFxChanged(const ToonzScene* scene) {
+  if (currentScene(scene)) app()->getCurrentFx()->notifyFxChanged();
 }
 
 /// Read the person's session as information; no tool acts on it.
