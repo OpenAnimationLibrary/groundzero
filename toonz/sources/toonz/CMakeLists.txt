@@ -68,6 +68,7 @@ set(MOC_HEADERS
     layerheaderpanel.h
     levelcreatepopup.h
     levelsettingspopup.h
+    levelsettingsundo.h
     linesfadepopup.h
     lipsyncpopup.h
     autolipsyncpopup.h
@@ -518,6 +519,7 @@ set(SOURCES
     layerheaderpanel.cpp
     levelcreatepopup.cpp
     levelsettingspopup.cpp
+    levelsettingsundo.cpp
     lipsyncpopup.cpp
     autolipsyncpopup.cpp
     magpiefileimportpopup.cpp
