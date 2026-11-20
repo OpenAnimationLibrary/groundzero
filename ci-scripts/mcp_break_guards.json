@@ -3044,5 +3044,125 @@
     ]
    }
   ]
+ },
+ {
+  "id": "vector-fill-states-the-gap-tolerance",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "    requireStatedGap(params, *drawing.image);\n",
+  "replace": "",
+  "why": "A batch fill under a gap tolerance other than the drawing's stored one is refused, so a fill never closes a gap it was not told about.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "gap_closure_never_beyond_stated_tolerance",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-refuses-boundary-points",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "  if (!facts.boundary.empty() && policy.onBoundary == \"refuse\")\n",
+  "replace": "",
+  "why": "A point inside a stroke's outline is refused when on_boundary is refuse.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "ambiguous_open_and_incompatible_fill_outcomes",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-refuses-overlapping-groups",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "  if (!facts.overlapping.empty() && policy.onOverlap == \"refuse\")\n",
+  "replace": "",
+  "why": "A point held by regions of two groups is refused when on_overlap is refuse.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "ambiguous_open_and_incompatible_fill_outcomes",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-empty-only-skips-paint",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "      if (policy.emptyOnly) applyEmptyOnly(selection, topology);\n",
+  "replace": "",
+  "why": "Empty-only leaves painted regions and styled strokes alone and counts them.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fill_targets_and_policies",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-checks-style-kind",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "  requireStyleKind(policy, palette);\n",
+  "replace": "",
+  "why": "Style 0 on strokes and a style of the wrong kind are refused before anything changes.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "ambiguous_open_and_incompatible_fill_outcomes",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-needs-an-accepted-plan",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "  requireAcceptedPlan(plan.plan, request);\n  publish(context, drawing.level, drawing.frame, canonical);\n  QJsonObject result{{\"changed\", true}, {\"dry_run\", false}};",
+  "replace": "",
+  "why": "A fill whose plan has an unrequested consequence is applied only with its plan digest and accepted kinds.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "ambiguous_open_and_incompatible_fill_outcomes",
+     "overlapping_group_fill_hides_the_lower_stroke_as_the_batch_renderer",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "vector-fill-region-requests-its-own-paint",
+  "file": "toonz/sources/toonz/automation_vector_fill.cpp",
+  "find": "    request.restyleRequestedKeys.insert(topology.row(row).key);\n",
+  "replace": "",
+  "why": "The regions a fill restyles are requested; without them every fill would need accept_losses.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fill_targets_and_policies",
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

@@ -8559,6 +8559,65 @@
    ],
    "success": null,
    "unexercised": "the success path needs a worker started with a granted output root, which the matrix worker is not; mcp_delivery_cases.py publishes"
+  },
+  "vector.gap_tolerance.set": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vec",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "the gap-closure tolerance of a vector drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "gap_tolerance_centi": 300
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "gap_tolerance_centi": 0
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "gap_tolerance_centi": 115
+    },
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
   }
  },
  "known_violations": []

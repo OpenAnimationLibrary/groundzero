@@ -322,6 +322,18 @@ def _vector(f: Fixture) -> list[Call]:
     ]
 
 
+def _regions(f: Fixture) -> list[Call]:
+    current = {"expected_revision": f.revision(f.document), "query": "all", "limit": 8}
+    params = _drawing(f, "arm_level", **current)
+    return [
+        Call("all", params),
+        Call("unfilled", {**params, "query": "unfilled"}),
+        Call("stale revision", {**params, "expected_revision": "0"}, "stale_revision"),
+        Call("point without a point", {**params, "query": "point"}, "invalid_params"),
+        Call("raster", _drawing(f, "rgba_level", **current), "unsupported_type"),
+    ]
+
+
 def _select(f: Fixture) -> list[Call]:
     query = {"mode": "nearest_centerline", "x": 8, "y": -5, "max_distance": 100}
     params = _drawing(f, "arm_level", coordinate_space="drawing_native", query=query)
@@ -899,6 +911,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "vector.inspect": _vector,
     "vector.select": _select,
     "vector.opacity.inspect": _opacity,
+    "vector.regions": _regions,
     "vector.structure": _structure,
     "palette.inspect": _palette,
     "palette.pages": _pages,

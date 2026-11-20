@@ -66656,9 +66656,129 @@
       "changed": {
         "type": "boolean"
       },
+      "content_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
       "document_id": {
         "maxLength": 65536,
         "minLength": 0,
+        "type": "string"
+      },
+      "drawing_id": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "suffix": {
+            "maxLength": 8,
+            "minLength": 0,
+            "pattern": "^[a-z]{0,8}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "suffix"
+        ],
+        "type": "object"
+      },
+      "dry_run": {
+        "type": "boolean"
+      },
+      "filled": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "areas",
+                "lines",
+                "lines_and_areas"
+              ],
+              "type": "string"
+            },
+            "previous_style_ids": {
+              "items": {
+                "maximum": 4095,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 64,
+              "type": "array"
+            },
+            "region_ids": {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              "maxItems": 64,
+              "type": "array"
+            },
+            "regions_total": {
+              "maximum": 4096,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "skipped_not_empty": {
+              "maximum": 8192,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "stroke_indices": {
+              "items": {
+                "maximum": 4095,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 64,
+              "type": "array"
+            },
+            "strokes_total": {
+              "maximum": 4096,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "target": {
+              "enum": [
+                "point",
+                "region_id",
+                "area"
+              ],
+              "type": "string"
+            },
+            "truncated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "target",
+            "kind",
+            "region_ids",
+            "previous_style_ids",
+            "regions_total",
+            "stroke_indices",
+            "strokes_total",
+            "truncated",
+            "skipped_not_empty"
+          ],
+          "type": "object"
+        },
+        "maxItems": 128,
+        "minItems": 1,
+        "type": "array"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]+$",
         "type": "string"
       },
       "operation_id": {
@@ -66666,10 +66786,655 @@
         "minLength": 0,
         "type": "string"
       },
+      "plan": {
+        "additionalProperties": false,
+        "properties": {
+          "covered_by_fill": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "basis": {
+                  "enum": [
+                    "bbox_overlap"
+                  ],
+                  "type": "string"
+                },
+                "index_after": {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "region": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "x1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x0",
+                        "y0",
+                        "x1",
+                        "y1"
+                      ],
+                      "type": "object"
+                    },
+                    "depth": {
+                      "maximum": 16,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "group_first_index": {
+                      "oneOf": [
+                        {
+                          "maximum": 4095,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "internal_point": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "type": "object"
+                    },
+                    "region_id": {
+                      "oneOf": [
+                        {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "pattern": "^[A-Za-z0-9_-]+$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "style_id": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "region_id",
+                    "style_id",
+                    "bbox",
+                    "internal_point",
+                    "group_first_index",
+                    "depth"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "index_after",
+                "region",
+                "basis"
+              ],
+              "type": "object"
+            },
+            "maxItems": 256,
+            "minItems": 0,
+            "type": "array"
+          },
+          "regions": {
+            "additionalProperties": false,
+            "properties": {
+              "after": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "before": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "created": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "x1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x0",
+                        "y0",
+                        "x1",
+                        "y1"
+                      ],
+                      "type": "object"
+                    },
+                    "depth": {
+                      "maximum": 16,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "group_first_index": {
+                      "oneOf": [
+                        {
+                          "maximum": 4095,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "internal_point": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "type": "object"
+                    },
+                    "region_id": {
+                      "oneOf": [
+                        {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "pattern": "^[A-Za-z0-9_-]+$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "style_id": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "region_id",
+                    "style_id",
+                    "bbox",
+                    "internal_point",
+                    "group_first_index",
+                    "depth"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 256,
+                "minItems": 0,
+                "type": "array"
+              },
+              "kept": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "lost": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "x1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x0",
+                        "y0",
+                        "x1",
+                        "y1"
+                      ],
+                      "type": "object"
+                    },
+                    "depth": {
+                      "maximum": 16,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "group_first_index": {
+                      "oneOf": [
+                        {
+                          "maximum": 4095,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "internal_point": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "type": "object"
+                    },
+                    "region_id": {
+                      "oneOf": [
+                        {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "pattern": "^[A-Za-z0-9_-]+$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "style_id": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "region_id",
+                    "style_id",
+                    "bbox",
+                    "internal_point",
+                    "group_first_index",
+                    "depth"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 256,
+                "minItems": 0,
+                "type": "array"
+              },
+              "painted_lost": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "restyled": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "x1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x0",
+                        "y0",
+                        "x1",
+                        "y1"
+                      ],
+                      "type": "object"
+                    },
+                    "depth": {
+                      "maximum": 16,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "group_first_index": {
+                      "oneOf": [
+                        {
+                          "maximum": 4095,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "internal_point": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "type": "object"
+                    },
+                    "region_id": {
+                      "oneOf": [
+                        {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "pattern": "^[A-Za-z0-9_-]+$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "style_after": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "style_before": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "style_id": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "region_id",
+                    "style_id",
+                    "bbox",
+                    "internal_point",
+                    "group_first_index",
+                    "depth",
+                    "style_before",
+                    "style_after"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 256,
+                "minItems": 0,
+                "type": "array"
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "before",
+              "after",
+              "kept",
+              "restyled",
+              "lost",
+              "created",
+              "painted_lost",
+              "truncated"
+            ],
+            "type": "object"
+          },
+          "render_visibility": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "change": {
+                  "enum": [
+                    "hidden",
+                    "revealed"
+                  ],
+                  "type": "string"
+                },
+                "index_after": {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "requested": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "index_after",
+                "change",
+                "requested"
+              ],
+              "type": "object"
+            },
+            "maxItems": 256,
+            "minItems": 0,
+            "type": "array"
+          },
+          "requested": {
+            "additionalProperties": false,
+            "properties": {
+              "regions_restyled": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "strokes_added": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "strokes_changed": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "strokes_removed": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "strokes_added",
+              "strokes_removed",
+              "strokes_changed",
+              "regions_restyled"
+            ],
+            "type": "object"
+          },
+          "roles": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "after": {
+                  "enum": [
+                    "line_art",
+                    "colour_art",
+                    "underlay",
+                    "overlay"
+                  ],
+                  "type": "string"
+                },
+                "before": {
+                  "enum": [
+                    "line_art",
+                    "colour_art",
+                    "underlay",
+                    "overlay",
+                    "absent"
+                  ],
+                  "type": "string"
+                },
+                "index_after": {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "requested": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "index_after",
+                "before",
+                "after",
+                "requested"
+              ],
+              "type": "object"
+            },
+            "maxItems": 256,
+            "minItems": 0,
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "unrequested": {
+            "items": {
+              "enum": [
+                "painted_region_lost",
+                "painted_region_restyled",
+                "stroke_hidden",
+                "stroke_revealed",
+                "role_shift",
+                "other_group_regions_changed",
+                "newly_covered"
+              ],
+              "type": "string"
+            },
+            "maxItems": 7,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "requested",
+          "regions",
+          "roles",
+          "render_visibility",
+          "covered_by_fill",
+          "unrequested",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "plan_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
       "previous_style_id": {
-        "maximum": 1.7976931348623157e+308,
-        "minimum": -1.7976931348623157e+308,
-        "type": "number"
+        "maximum": 4095,
+        "minimum": 0,
+        "type": "integer"
       },
       "revision": {
         "maxLength": 65536,
@@ -66677,23 +67442,809 @@
         "type": "string"
       },
       "sharing": {
-        "maxLength": 65536,
-        "minLength": 0,
+        "enum": [
+          "all_exposures"
+        ],
         "type": "string"
       },
+      "skipped_not_empty": {
+        "maximum": 1000000,
+        "minimum": 0,
+        "type": "integer"
+      },
       "style_id": {
-        "maximum": 1.7976931348623157e+308,
-        "minimum": -1.7976931348623157e+308,
-        "type": "number"
+        "maximum": 4095,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "topology_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "changed",
+      "dry_run",
+      "document_id",
+      "operation_id",
+      "revision",
+      "sharing",
+      "style_id",
+      "level_id",
+      "drawing_id",
+      "content_digest",
+      "topology_digest",
+      "plan",
+      "plan_digest",
+      "skipped_not_empty",
+      "filled"
+    ],
+    "type": "object"
+  },
+  "vector.gap_tolerance.set": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "type": "boolean"
+      },
+      "content_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "type": "string"
+      },
+      "drawing_id": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "suffix": {
+            "maxLength": 8,
+            "minLength": 0,
+            "pattern": "^[a-z]{0,8}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "suffix"
+        ],
+        "type": "object"
+      },
+      "dry_run": {
+        "type": "boolean"
+      },
+      "gap_tolerance_centi": {
+        "maximum": 1000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "gap_tolerance_centi_before": {
+        "maximum": 1000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "geometry_indices_invalidated": {
+        "type": "boolean"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "plan": {
+        "additionalProperties": false,
+        "properties": {
+          "covered_by_fill": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "basis": {
+                  "enum": [
+                    "bbox_overlap"
+                  ],
+                  "type": "string"
+                },
+                "index_after": {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "region": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "x1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x0",
+                        "y0",
+                        "x1",
+                        "y1"
+                      ],
+                      "type": "object"
+                    },
+                    "depth": {
+                      "maximum": 16,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "group_first_index": {
+                      "oneOf": [
+                        {
+                          "maximum": 4095,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "internal_point": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "type": "object"
+                    },
+                    "region_id": {
+                      "oneOf": [
+                        {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "pattern": "^[A-Za-z0-9_-]+$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "style_id": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "region_id",
+                    "style_id",
+                    "bbox",
+                    "internal_point",
+                    "group_first_index",
+                    "depth"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "index_after",
+                "region",
+                "basis"
+              ],
+              "type": "object"
+            },
+            "maxItems": 256,
+            "minItems": 0,
+            "type": "array"
+          },
+          "regions": {
+            "additionalProperties": false,
+            "properties": {
+              "after": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "before": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "created": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "x1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x0",
+                        "y0",
+                        "x1",
+                        "y1"
+                      ],
+                      "type": "object"
+                    },
+                    "depth": {
+                      "maximum": 16,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "group_first_index": {
+                      "oneOf": [
+                        {
+                          "maximum": 4095,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "internal_point": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "type": "object"
+                    },
+                    "region_id": {
+                      "oneOf": [
+                        {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "pattern": "^[A-Za-z0-9_-]+$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "style_id": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "region_id",
+                    "style_id",
+                    "bbox",
+                    "internal_point",
+                    "group_first_index",
+                    "depth"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 256,
+                "minItems": 0,
+                "type": "array"
+              },
+              "kept": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "lost": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "x1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x0",
+                        "y0",
+                        "x1",
+                        "y1"
+                      ],
+                      "type": "object"
+                    },
+                    "depth": {
+                      "maximum": 16,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "group_first_index": {
+                      "oneOf": [
+                        {
+                          "maximum": 4095,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "internal_point": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "type": "object"
+                    },
+                    "region_id": {
+                      "oneOf": [
+                        {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "pattern": "^[A-Za-z0-9_-]+$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "style_id": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "region_id",
+                    "style_id",
+                    "bbox",
+                    "internal_point",
+                    "group_first_index",
+                    "depth"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 256,
+                "minItems": 0,
+                "type": "array"
+              },
+              "painted_lost": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "restyled": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "x1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y0": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y1": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x0",
+                        "y0",
+                        "x1",
+                        "y1"
+                      ],
+                      "type": "object"
+                    },
+                    "depth": {
+                      "maximum": 16,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "group_first_index": {
+                      "oneOf": [
+                        {
+                          "maximum": 4095,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "internal_point": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 32768,
+                          "minimum": -32768,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "type": "object"
+                    },
+                    "region_id": {
+                      "oneOf": [
+                        {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "pattern": "^[A-Za-z0-9_-]+$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "style_after": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "style_before": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "style_id": {
+                      "maximum": 4095,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "region_id",
+                    "style_id",
+                    "bbox",
+                    "internal_point",
+                    "group_first_index",
+                    "depth",
+                    "style_before",
+                    "style_after"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 256,
+                "minItems": 0,
+                "type": "array"
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "before",
+              "after",
+              "kept",
+              "restyled",
+              "lost",
+              "created",
+              "painted_lost",
+              "truncated"
+            ],
+            "type": "object"
+          },
+          "render_visibility": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "change": {
+                  "enum": [
+                    "hidden",
+                    "revealed"
+                  ],
+                  "type": "string"
+                },
+                "index_after": {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "requested": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "index_after",
+                "change",
+                "requested"
+              ],
+              "type": "object"
+            },
+            "maxItems": 256,
+            "minItems": 0,
+            "type": "array"
+          },
+          "requested": {
+            "additionalProperties": false,
+            "properties": {
+              "regions_restyled": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "strokes_added": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "strokes_changed": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "strokes_removed": {
+                "maximum": 4096,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "strokes_added",
+              "strokes_removed",
+              "strokes_changed",
+              "regions_restyled"
+            ],
+            "type": "object"
+          },
+          "roles": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "after": {
+                  "enum": [
+                    "line_art",
+                    "colour_art",
+                    "underlay",
+                    "overlay"
+                  ],
+                  "type": "string"
+                },
+                "before": {
+                  "enum": [
+                    "line_art",
+                    "colour_art",
+                    "underlay",
+                    "overlay",
+                    "absent"
+                  ],
+                  "type": "string"
+                },
+                "index_after": {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "requested": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "index_after",
+                "before",
+                "after",
+                "requested"
+              ],
+              "type": "object"
+            },
+            "maxItems": 256,
+            "minItems": 0,
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "unrequested": {
+            "items": {
+              "enum": [
+                "painted_region_lost",
+                "painted_region_restyled",
+                "stroke_hidden",
+                "stroke_revealed",
+                "role_shift",
+                "other_group_regions_changed",
+                "newly_covered"
+              ],
+              "type": "string"
+            },
+            "maxItems": 7,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "requested",
+          "regions",
+          "roles",
+          "render_visibility",
+          "covered_by_fill",
+          "unrequested",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "plan_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 80,
+        "minLength": 1,
+        "type": "string"
+      },
+      "scope": {
+        "enum": [
+          "detached"
+        ],
+        "type": "string"
+      },
+      "sharing": {
+        "enum": [
+          "all_exposures"
+        ],
+        "type": "string"
+      },
+      "stroke_count": {
+        "maximum": 4096,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "topology_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "undo_available": {
+        "const": false
       }
     },
     "required": [
       "document_id",
-      "operation_id",
-      "previous_style_id",
       "revision",
+      "operation_id",
+      "changed",
+      "dry_run",
+      "level_id",
+      "drawing_id",
+      "content_digest",
+      "topology_digest",
+      "plan",
+      "plan_digest",
+      "stroke_count",
+      "geometry_indices_invalidated",
+      "scope",
       "sharing",
-      "style_id"
+      "undo_available",
+      "gap_tolerance_centi_before",
+      "gap_tolerance_centi"
     ],
     "type": "object"
   },
@@ -67627,6 +69178,342 @@
       "sharing",
       "stroke_count",
       "undo_available"
+    ],
+    "type": "object"
+  },
+  "vector.regions": {
+    "additionalProperties": false,
+    "properties": {
+      "built_on": {
+        "enum": [
+          "detached_clone"
+        ],
+        "type": "string"
+      },
+      "content_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "type": "string"
+      },
+      "drawing_id": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "suffix": {
+            "maxLength": 8,
+            "minLength": 0,
+            "pattern": "^[a-z]{0,8}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "suffix"
+        ],
+        "type": "object"
+      },
+      "gap_tolerance_centi": {
+        "maximum": 1000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "type": "string"
+      },
+      "next_offset": {
+        "oneOf": [
+          {
+            "maximum": 4096,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "point": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "containing_innermost_first": {
+                "items": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "type": "string"
+                },
+                "maxItems": 17,
+                "minItems": 0,
+                "type": "array"
+              },
+              "on_boundary_stroke_indices": {
+                "items": {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "maxItems": 64,
+                "minItems": 0,
+                "type": "array"
+              },
+              "outcome": {
+                "enum": [
+                  "region",
+                  "on_boundary",
+                  "overlapping_groups",
+                  "outside_all_regions",
+                  "open_contour"
+                ],
+                "type": "string"
+              },
+              "overlapping_groups": {
+                "items": {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "maxItems": 64,
+                "minItems": 0,
+                "type": "array"
+              },
+              "required_gap_tolerance_centi": {
+                "oneOf": [
+                  {
+                    "maximum": 1000000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "target_region_id": {
+                "oneOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "containing_innermost_first",
+              "target_region_id",
+              "on_boundary_stroke_indices",
+              "overlapping_groups",
+              "outcome",
+              "required_gap_tolerance_centi"
+            ],
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "region_count": {
+        "maximum": 4096,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "regions": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "bbox": {
+              "additionalProperties": false,
+              "properties": {
+                "x0": {
+                  "maximum": 32768,
+                  "minimum": -32768,
+                  "type": "number"
+                },
+                "x1": {
+                  "maximum": 32768,
+                  "minimum": -32768,
+                  "type": "number"
+                },
+                "y0": {
+                  "maximum": 32768,
+                  "minimum": -32768,
+                  "type": "number"
+                },
+                "y1": {
+                  "maximum": 32768,
+                  "minimum": -32768,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x0",
+                "y0",
+                "x1",
+                "y1"
+              ],
+              "type": "object"
+            },
+            "boundary_stroke_indices": {
+              "items": {
+                "maximum": 4095,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 64,
+              "minItems": 0,
+              "type": "array"
+            },
+            "boundary_truncated": {
+              "type": "boolean"
+            },
+            "child_count": {
+              "maximum": 4096,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "depth": {
+              "maximum": 16,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "gap_closed": {
+              "type": "boolean"
+            },
+            "group_count": {
+              "oneOf": [
+                {
+                  "maximum": 4096,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "group_first_index": {
+              "oneOf": [
+                {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "internal_point": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "maximum": 32768,
+                  "minimum": -32768,
+                  "type": "number"
+                },
+                "y": {
+                  "maximum": 32768,
+                  "minimum": -32768,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "type": "object"
+            },
+            "parent_region_id": {
+              "oneOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "region_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "style_id": {
+              "maximum": 4095,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "region_id",
+            "parent_region_id",
+            "depth",
+            "group_first_index",
+            "group_count",
+            "style_id",
+            "bbox",
+            "internal_point",
+            "boundary_stroke_indices",
+            "boundary_truncated",
+            "gap_closed",
+            "child_count"
+          ],
+          "type": "object"
+        },
+        "maxItems": 128,
+        "minItems": 0,
+        "type": "array"
+      },
+      "revision": {
+        "maxLength": 80,
+        "minLength": 1,
+        "type": "string"
+      },
+      "topology_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "level_id",
+      "drawing_id",
+      "topology_digest",
+      "content_digest",
+      "gap_tolerance_centi",
+      "region_count",
+      "built_on",
+      "regions",
+      "point",
+      "next_offset"
     ],
     "type": "object"
   },

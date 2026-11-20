@@ -330,6 +330,8 @@ QString domainToolset(const QString& name) {
   if (name.startsWith("fx.group.") || name.startsWith("fx.link.") ||
       name == "fx.layout.set" || name == "fx.port_group.set")
     return "fx-graph";
+  if (name == "vector.regions" || name == "vector.gap_tolerance.set")
+    return "vector";
   static const QSet<QString> sheet{
       "column.move",      "column.duplicate", "column.kinds",
       "camera.list",      "camera.create",    "camera.duplicate",

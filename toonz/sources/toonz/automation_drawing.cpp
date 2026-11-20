@@ -5,6 +5,7 @@
 #include "automation_drawing_digest.h"
 #include "automation_hook.h"
 #include "automation_level_lifecycle.h"
+#include "automation_vector_fill.h"
 #include "automation_vector_opacity.h"
 
 #include "trasterimage.h"
@@ -254,6 +255,7 @@ QJsonArray drawingOperations() {
 // vector.role.set, vector.strokes.copy) and its handlers in executeDrawing.
 QJsonArray vectorToolsetOperations() {
   QJsonArray tools;
+  for (const auto& tool : vectorFillToolsetOperations()) tools.append(tool);
   return tools;
 }
 

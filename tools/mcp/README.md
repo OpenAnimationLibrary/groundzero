@@ -721,6 +721,38 @@ region or changing an existing stroke's role is refused with `losses_not_accepte
 also carry the drawing's `content_digest` and `topology_digest` (region boundaries
 and the shape of the strokes that bound them; fills, opacity and palette edits keep it).
 
+`vector.regions` reads a vector drawing's native regions on a detached clone as
+`region_id` handles: nesting (`parent_region_id`, `depth`), group, style, bounds,
+an internal point, boundary stroke indices and whether a gap closure forms the region.
+`query` is `all`, `unfilled`, `style` (`style_id`), `area` (a `rect` or a simple
+`polygon`, with `include_nested`) or `point`; a point query also resolves the point:
+the regions that hold it innermost first, the strokes whose outline holds it, the groups
+whose regions overlap there and an `outcome` of `region`, `on_boundary`,
+`overlapping_groups`, `outside_all_regions` or `open_contour` (with
+`required_gap_tolerance_centi`, the least tolerance that would enclose the point, found
+on clones and never applied). A handle is bound to the drawing's `topology_digest` and
+dies with its boundaries (`stale_handle`, `details.reason` `boundary_changed`,
+`other_drawing` or `evicted`; `invalid_handle` for an id the worker never issued); fills,
+palette edits and edits of other drawings keep it. At most 1024 handles stay valid per
+document.
+
+`vector.fill` keeps its `x`, `y` form (the native topmost region) and adds `targets`
+(up to 128 of `{point}`, `{region_id}` or `{area}`) with `kind` (`areas`, `lines` or
+`lines_and_areas`), `empty_only`, `include_nested` (needed with an area), `on_overlap`
+(`refuse` or `topmost`), `on_boundary` (`refuse` or `region`) and the drawing's stored
+`gap_tolerance_centi`. Every target is resolved on one clone before anything changes, so
+a stale handle, an ambiguous point (`unsupported_target`, `details.reason` `on_boundary`
+or `overlapping_groups`, with the point's resolution), a point in no region (`not_found`;
+`details.required_gap_tolerance_centi` for an open contour), a style of the wrong kind
+(`unsupported_style`) or a locked drawing refuses the whole batch and names the failing
+`target_index`. A fill never changes the gap tolerance: another value than the stored one
+is `stale_target` (`details.reason` `gap_tolerance`). Style 0 removes paint from regions
+and never touches strokes. The result lists what each target filled (`filled`) and
+returns the plan; `dry_run` and `accept_losses` work as for `vector.edit` (paint over
+another group's stroke is `newly_covered`). `vector.gap_tolerance.set` changes the
+tolerance in hundredths with the editor's Maximum Gap sequence and returns the regions it
+created and lost; losing a painted region needs the plan accepted.
+
 `vector.structure` reports stroke order and native group spans, including nested
 groups, with at most 4096 strokes/groups, depth 16, and 1 MiB of metadata. Each span
 carries the `content_digest` of its strokes, unchanged wherever the span moves (the
@@ -2086,6 +2118,8 @@ the adapter and the live editor bridge add the rest.
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`
+- `vector` toolset (2):
+  `vector.gap_tolerance.set`, `vector.regions`
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:

@@ -1531,6 +1531,11 @@
    "toolset": "core",
    "writes": true
   },
+  "vector.gap_tolerance.set": {
+   "origin": "worker",
+   "toolset": "vector",
+   "writes": true
+  },
   "vector.group.create": {
    "origin": "worker",
    "toolset": "core",
@@ -1565,6 +1570,11 @@
    "origin": "worker",
    "toolset": "core",
    "writes": true
+  },
+  "vector.regions": {
+   "origin": "worker",
+   "toolset": "vector",
+   "writes": false
   },
   "vector.select": {
    "origin": "worker",
@@ -2847,10 +2857,23 @@
   {
    "id": "vector.fill_region",
    "domain": "Vector drawing",
-   "outcome": "Assign a style to the closed region containing a point.",
+   "outcome": "Assign a style to the closed region containing a point, or to regions, areas and strokes named by handle, point or area under an explicit policy, with a plan of what changes and paint removal that keeps strokes.",
    "classification": "exposed",
    "tools": [
-    "vector.fill"
+    "vector.fill",
+    "vector.regions"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "vector.gap_closure",
+   "domain": "Vector drawing",
+   "outcome": "Set a drawing's gap-closure tolerance with the editor's Maximum Gap sequence and a plan of the regions it creates and loses.",
+   "classification": "exposed",
+   "tools": [
+    "vector.gap_tolerance.set"
    ],
    "disposition": {
     "kind": "implemented"
