@@ -821,6 +821,31 @@
    "toolset": "live",
    "writes": false
   },
+  "live.camera.create": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.camera.duplicate": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.camera.remove": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.camera.select": {
+   "origin": "live_bridge",
+   "toolset": "sheet",
+   "writes": true
+  },
+  "live.camera.update": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
   "live.capabilities": {
    "origin": "live_bridge",
    "toolset": "live",
@@ -2274,7 +2299,8 @@
    "classification": "exposed",
    "tools": [
     "camera.inspect",
-    "camera.update"
+    "camera.update",
+    "live.camera.update"
    ],
    "disposition": {
     "kind": "implemented"
@@ -2435,7 +2461,11 @@
     "camera.create",
     "camera.duplicate",
     "camera.select",
-    "camera.remove"
+    "camera.remove",
+    "live.camera.create",
+    "live.camera.select",
+    "live.camera.duplicate",
+    "live.camera.remove"
    ],
    "disposition": {
     "kind": "implemented"
