@@ -23,6 +23,8 @@ void validateParams(const QString& method, const QJsonObject& params);
 bool isWrite(const QString& method);
 // Tools that read or write files inside granted roots (R-F1).
 bool isFileTool(const QString& method);
+// The live FX domain's writes (automation_live_fx.cpp).
+bool isFxTool(const QString& method);
 QJsonObject capabilities(const QString& mode, bool fileTools = false);
 QJsonObject liveError(const Error& error);
 // The bridge label and build identity this process presents to its peer.

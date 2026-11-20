@@ -1,6 +1,7 @@
 #include "automation_live.h"
 #include "automation_build_identity.h"
 #include "automation_live_core.h"
+#include "automation_live_fx.h"
 #include "automation_live_history.h"
 #include "automation_live_protocol.h"
 #include "automation_live_security.h"
@@ -284,7 +285,7 @@ private:
   QJsonObject dispatchWrite(const QString& method, const QJsonObject& params) {
     if (method == "live.stage.set_key_value")
       return editStage(*m_scene, params);
-    if (method == "live.fx.set_scalar_value") return editFx(*m_scene, params);
+    if (isFxTool(method)) return runFxTool(*m_scene, method, params);
     if (method == "live.history.undo")
       return historyStep(*m_scene, params, false);
     if (method == "live.history.redo")

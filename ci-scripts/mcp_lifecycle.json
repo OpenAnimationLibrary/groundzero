@@ -614,7 +614,8 @@
     "create": {
      "tools": [
       "fx.create",
-      "fx.macro.create"
+      "fx.macro.create",
+      "live.fx.create"
      ]
     },
     "modify": {
@@ -627,7 +628,13 @@
       "fx.disconnect",
       "fx.terminal.set",
       "fx.output.select",
-      "live.fx.set_scalar_value",
+      "live.fx.parameter.set",
+      "live.fx.parameter.set_key",
+      "live.fx.connect",
+      "live.fx.disconnect",
+      "live.fx.terminal.set",
+      "live.fx.output.select",
+      "live.fx.link.remove",
       "fx.layout.set",
       "fx.link.add",
       "fx.link.remove",
@@ -646,7 +653,8 @@
     "remove": {
      "tools": [
       "fx.delete",
-      "fx.macro.expand"
+      "fx.macro.expand",
+      "live.fx.delete"
      ]
     },
     "persist": {

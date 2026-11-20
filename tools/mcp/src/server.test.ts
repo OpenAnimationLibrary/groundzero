@@ -357,7 +357,6 @@ function liveCatalog() {
     "live.status",
     "live.inspect",
     "live.stage.set_key_value",
-    "live.fx.set_scalar_value",
     "live.receipt",
     "live.capabilities",
   ].map((name) => ({

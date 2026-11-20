@@ -1,5 +1,6 @@
 #include "automation_live.h"
 #include "automation_live_core.h"
+#include "automation_live_fx.h"
 #include "automation_live_history.h"
 
 #include "tapp.h"
@@ -597,13 +598,6 @@ std::set<TFx*> graphMembers(SceneState& state) {
   return result;
 }
 
-bool builtin(TFx* fx) {
-  static const std::set<std::string> types{
-      "colorCardFx",          "overFx",     "STD_iwa_LinearGradientFx",
-      "STD_radialGradientFx", "STD_blurFx", "STD_glowFx"};
-  return fx && types.count(fx->getFxType());
-}
-
 QJsonObject parameterJson(TParam* param, ReadBudget& budget, int depth);
 
 QJsonObject parameterGroup(TParamSet* group, ReadBudget& budget, int depth) {
@@ -678,11 +672,11 @@ QJsonObject fxJson(SceneState& state, TFx* fx, ReadBudget& budget,
   if (!native)
     throw Error("unsupported_target", "An FX wrapper has no native effect.");
   auto* graph          = state.sheet->getFxDag();
-  const bool supported = structuralFx(fx, native, graph) || builtin(native);
+  // AM-LF-3: the shared detached profile, linked groups included.
+  const bool supported =
+      structuralFx(fx, native, graph) || fxTypeAdmitted(native);
   if (!supported)
     budget.unsupported("The root graph contains an unsupported FX type.");
-  if (native->getLinkedFx() != native)
-    budget.unsupported("The root graph contains linked FX parameters.");
   if (fx->getAttributes()->hasGlobalControl())
     budget.unsupported(
         "The root graph contains an unsupported global FX control.");
@@ -699,6 +693,9 @@ QJsonObject fxJson(SceneState& state, TFx* fx, ReadBudget& budget,
       {"terminal", graph->getTerminalFxs()->containsFx(fx)},
       {"current_output", graph->getCurrentOutputFx() == fx}};
   if (supported) result["parameters"] = fxParameters(native, budget);
+  const QJsonObject fields = fxSnapshotFields(state, fx);
+  for (auto it = fields.begin(); it != fields.end(); ++it)
+    result.insert(it.key(), it.value());
   return result;
 }
 
@@ -822,10 +819,6 @@ QJsonObject stageTarget(const QString& id, const Channel& value) {
 
 QJsonObject documentTarget() { return {{"kind", "document"}}; }
 
-QJsonObject fxTarget(const QString& id) {
-  return {{"fx_id", id}, {"parameter", "value"}, {"unit", "fxLength_native"}};
-}
-
 bool uniqueOwner(const Snapshot& data, TDoubleParam* curve) {
   const auto owner = data.owners.find(curve);
   return owner != data.owners.end() && owner->second == 1;
@@ -840,25 +833,13 @@ bool editableCurve(const Snapshot& data, TDoubleParam* curve) {
   return curve && !curve->isEditorLocked() && uniqueOwner(data, curve);
 }
 
-struct CurveFields final {
-  QString collection, identity, curves, field;
-};
-
-const CurveFields& curveFields(bool fx) {
-  static const CurveFields effect{"fx", "fx_id", "parameters", "name"};
-  static const CurveFields stage{"stage_objects", "object_id", "curves",
-                                 "channel"};
-  return fx ? effect : stage;
-}
-
 QJsonObject targetCurve(const Snapshot& data, const QString& id,
-                        const QString& field, bool fx) {
-  const auto& fields = curveFields(fx);
-  for (const auto& item : data.value.value(fields.collection).toArray()) {
+                        const QString& channel) {
+  for (const auto& item : data.value.value("stage_objects").toArray()) {
     const auto owner = item.toObject();
-    if (owner.value(fields.identity).toString() != id) continue;
-    for (const auto& curve : owner.value(fields.curves).toArray())
-      if (curve.toObject().value(fields.field).toString() == field)
+    if (owner.value("object_id").toString() != id) continue;
+    for (const auto& curve : owner.value("curves").toArray())
+      if (curve.toObject().value("channel").toString() == channel)
         return curve.toObject();
   }
   throw Error("unsupported_target",
@@ -877,32 +858,11 @@ QJsonArray editableStages(SceneState& state, const Snapshot& data) {
       target["tool"]    = "live.stage.set_key_value";
       target["minimum"] = -1000000;
       target["maximum"] = 1000000;
-      target["curve"]   = targetCurve(data, entry.first, value.name, false);
+      target["curve"]   = targetCurve(data, entry.first, value.name);
       target["expected_fingerprint"] =
           issue(state, data, stageTarget(entry.first, value), curve);
       result.append(target);
     }
-  }
-  return result;
-}
-
-QJsonArray editableEffects(SceneState& state, const Snapshot& data) {
-  QJsonArray result;
-  for (const auto& entry : state.effects) {
-    auto* fx = parameterFx(entry.second.getPointer());
-    if (!fx || fx->getFxType() != "STD_blurFx") continue;
-    auto* curve =
-        dynamic_cast<TDoubleParam*>(fx->getParams()->getParam("value"));
-    if (!editableCurve(data, curve)) continue;
-    auto target        = fxTarget(entry.first);
-    target["tool"]     = "live.fx.set_scalar_value";
-    target["minimum"]  = 0;
-    target["maximum"]  = 10000;
-    target["curve"]    = targetCurve(data, entry.first, "value", true);
-    target["location"] = curve->getKeyframeCount() ? "existing_key" : "default";
-    target["expected_fingerprint"] =
-        issue(state, data, fxTarget(entry.first), curve);
-    result.append(target);
   }
   return result;
 }
@@ -950,37 +910,6 @@ int existingKey(TDoubleParam* curve, const QJsonObject& params) {
               "Live edits require an existing key at the exact frame.");
 }
 
-TDoubleParam* fxCurve(SceneState& state, const QJsonObject& params) {
-  auto* owner = resolve(state.effects, requiredString(params, "fx_id"));
-  if (!graphMembers(state).count(owner))
-    throw Error("target_deleted",
-                "The FX no longer belongs to the root graph.");
-  auto* fx = parameterFx(owner);
-  if (!fx || fx->getFxType() != "STD_blurFx" ||
-      requiredString(params, "parameter") != "value")
-    throw Error("unsupported_target",
-                "Live scalar FX edits support only STD_blurFx.value.");
-  if (requiredString(params, "unit") != "fxLength_native")
-    throw Error("invalid_params", "Blur value requires fxLength_native units.");
-  auto* curve = dynamic_cast<TDoubleParam*>(fx->getParams()->getParam("value"));
-  if (!curve)
-    throw Error("unsupported_target",
-                "Blur value is not a native double parameter.");
-  return curve;
-}
-
-int fxKey(TDoubleParam* curve, const QJsonObject& params) {
-  const QString location = requiredString(params, "location");
-  if (location == "existing_key") return existingKey(curve, params);
-  if (location != "default")
-    throw Error("invalid_params",
-                "FX location must be default or existing_key.");
-  if (curve->getKeyframeCount() || params.contains("frame"))
-    throw Error("unsupported_target",
-                "Default edits require an unkeyed curve and no frame.");
-  return -1;
-}
-
 TStageObject* stageObject(SceneState& state, const QJsonObject& params) {
   auto* object = resolve(state.objects, requiredString(params, "object_id"));
   const auto* owned =
@@ -995,10 +924,9 @@ TStageObject* stageObject(SceneState& state, const QJsonObject& params) {
   return object;
 }
 
-void notifyNative(ToonzScene* scene, bool fx) {
+void notifyNative(ToonzScene* scene) {
   auto* app = TApp::instance();
   if (app->getCurrentScene()->getScene() != scene) return;
-  if (fx) app->getCurrentFx()->notifyFxChanged();
   app->getCurrentXsheet()->notifyXsheetChanged();
   app->getCurrentScene()->notifySceneChanged();
 }
@@ -1008,7 +936,6 @@ class ScalarUndo final : public LiveUndo {
   TDoubleKeyframe m_before, m_after;
   int m_index;
   ToonzScene* m_scene;
-  bool m_fx;
 
   void setScalar(double value) const {
     if (m_index < 0) {
@@ -1025,17 +952,15 @@ class ScalarUndo final : public LiveUndo {
 
   void restore(const TDoubleKeyframe& key) const {
     setScalar(key.m_value);
-    notifyNative(m_scene, m_fx);
+    notifyNative(m_scene);
   }
 
 public:
-  ScalarUndo(TDoubleParam* curve, int index, ToonzScene* scene, bool fx)
-      : LiveUndo(fx ? "fx" : "stage", fx ? "Blur Value" : "Stage Key",
-                 TSceneHandle::retainScene(scene))
+  ScalarUndo(TDoubleParam* curve, int index, ToonzScene* scene)
+      : LiveUndo("stage", "Stage Key", TSceneHandle::retainScene(scene))
       , m_curve(curve)
       , m_index(index)
-      , m_scene(scene)
-      , m_fx(fx) {
+      , m_scene(scene) {
     if (index < 0) {
       m_before.m_prevType = TDoubleKeyframe::None;
       m_before.m_value    = curve->getDefaultValue();
@@ -1079,7 +1004,6 @@ QJsonObject commitScalar(SceneState& state, const Snapshot& before,
     result["history"] = unchangedHistory(state);
     return result;
   }
-  const bool fx = target.contains("fx_id");
   ReadBudget checkBudget;
   auto expected = curveJson(curve, checkBudget);
   if (index < 0)
@@ -1091,11 +1015,10 @@ QJsonObject commitScalar(SceneState& state, const Snapshot& before,
     keys[index]      = key;
     expected["keys"] = keys;
   }
-  const CommitLabel label{fx ? "fx" : "stage",
-                          edit.value("operation_id").toString(),
-                          fx ? "Blur Value" : "Stage Key"};
+  const CommitLabel label{"stage", edit.value("operation_id").toString(),
+                          "Stage Key"};
   result["history"] = commitUndo(state, label, [&]() {
-    auto undo = std::make_unique<ScalarUndo>(curve, index, state.scene, fx);
+    auto undo = std::make_unique<ScalarUndo>(curve, index, state.scene);
     undo->setValue(value);
     undo->apply();
     verifyCommitOwner(state);
@@ -1110,7 +1033,7 @@ QJsonObject commitScalar(SceneState& state, const Snapshot& before,
     return std::unique_ptr<LiveUndo>(std::move(undo));
   });
   verifyCommitOwner(state);
-  notifyNative(state.scene, fx);
+  notifyNative(state.scene);
   verifyCommitOwner(state);
   const auto after = snapshot(state);
   observe(state, after);
@@ -1170,11 +1093,7 @@ QJsonObject inspectScene(SceneState& state, const QJsonObject& params) {
       issue(state, data, documentTarget(), nullptr);
   result["history"] = historyStatus(state);
   QJsonArray targets;
-  if (data.reasons.isEmpty()) {
-    targets = editableStages(state, data);
-    for (const auto& target : editableEffects(state, data))
-      targets.append(target);
-  }
+  if (data.reasons.isEmpty()) targets = editableStages(state, data);
   result["editable_targets"] = targets;
   limit(
       QJsonDocument(result).toJson(QJsonDocument::Compact).size() > 1024 * 1024,
@@ -1213,36 +1132,6 @@ QJsonObject editStage(SceneState& state, const QJsonObject& params) {
   for (auto it = target.begin(); it != target.end(); ++it)
     result[it.key()] = it.value();
   result["frame"] = params.value("frame");
-  return result;
-}
-
-/// Change an unshared native Blur default or existing scalar key with undo.
-/// Args:
-///   state: The service's GUI-thread registry and mutation marker.
-///   params: Validated target, location, value, unit, epoch and fingerprint.
-/// Returns:
-///   Exact before/after values and fingerprints, including unchanged outcomes.
-QJsonObject editFx(SceneState& state, const QJsonObject& params) {
-  requireWritable(state, params);
-  auto* curve        = fxCurve(state, params);
-  const int index    = fxKey(curve, params);
-  const double value = newValue(params, curve, 10000);
-  if (value < 0)
-    throw Error("invalid_params", "Blur value cannot be negative.");
-  const auto before = snapshot(state);
-  if (!uniqueOwner(before, curve))
-    throw Error("unsupported_target",
-                "The target curve has shared native owners.");
-  const auto target = fxTarget(requiredString(params, "fx_id"));
-  requireFresh(state, before, target, curve, params);
-  auto result = commitScalar(state, before, target, curve,
-                             {{"key_index", index},
-                              {"value", value},
-                              {"operation_id", params.value("operation_id")}});
-  for (auto it = target.begin(); it != target.end(); ++it)
-    result[it.key()] = it.value();
-  result["location"] = params.value("location");
-  if (index >= 0) result["frame"] = params.value("frame");
   return result;
 }
 

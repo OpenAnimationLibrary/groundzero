@@ -205,6 +205,8 @@ set(HEADERS
     automation_journal.h
     automation_fx_profile.h
     automation_fx_journal.h
+    automation_fx_parameter.h
+    automation_live_fx.h
     automation_path.h
     automation_audio.h
     automation_rig.h
@@ -405,6 +407,7 @@ set(SOURCES
     automation_live_history.cpp
     automation_live_session.cpp
     automation_live_document.cpp
+    automation_live_fx.cpp
     automation_schema_check.cpp
     automation_live_security.cpp
     automation_live_security_posix.cpp
@@ -1426,7 +1429,8 @@ if(BUILD_UI_PORT_TESTS)
         tests/mcp_live_panel_test.cpp tests/mcp_live_panel_test.h
         tests/mcp_live_document_test.cpp tests/mcp_live_document_test.h
         tests/mcp_live_lifecycle_test.cpp tests/mcp_live_lifecycle_test.h
-        tests/mcp_live_disabled_test.cpp tests/mcp_live_disabled_test.h)
+        tests/mcp_live_disabled_test.cpp tests/mcp_live_disabled_test.h
+        tests/mcp_live_fx_test.cpp tests/mcp_live_fx_test.h)
     target_sources(OpenToonz PRIVATE
         mcpliveintegrationtest.cpp mcpliveintegrationtest.h
         tests/mcp_live_security_fixture.cpp tests/mcp_live_security_fixture.h)

@@ -21,7 +21,15 @@ import { setTimeout as delay } from "node:timers/promises";
 const protocol = "groundzero-live-v2";
 const catalog = [
   "live.capabilities",
-  "live.fx.set_scalar_value",
+  "live.fx.connect",
+  "live.fx.create",
+  "live.fx.delete",
+  "live.fx.disconnect",
+  "live.fx.link.remove",
+  "live.fx.output.select",
+  "live.fx.parameter.set",
+  "live.fx.parameter.set_key",
+  "live.fx.terminal.set",
   "live.inspect",
   "live.receipt",
   "live.stage.set_key_value",

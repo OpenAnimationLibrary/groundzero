@@ -8,7 +8,6 @@ export const LIVE_CORE_TOOLS = new Set([
   "live.status",
   "live.inspect",
   "live.stage.set_key_value",
-  "live.fx.set_scalar_value",
   "live.receipt",
   "live.capabilities",
 ]);
@@ -20,6 +19,15 @@ export const LIVE_TOOL_NAMES = new Set([
   "live.session.get",
   "live.session.set",
   "live.document.save",
+  "live.fx.parameter.set",
+  "live.fx.parameter.set_key",
+  "live.fx.connect",
+  "live.fx.disconnect",
+  "live.fx.terminal.set",
+  "live.fx.create",
+  "live.fx.delete",
+  "live.fx.output.select",
+  "live.fx.link.remove",
 ]);
 
 /** Live tools the adapter answers itself under --live-discover. */

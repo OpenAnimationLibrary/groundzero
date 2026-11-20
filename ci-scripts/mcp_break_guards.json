@@ -1719,5 +1719,89 @@
    }
   ],
   "native": true
+ },
+ {
+  "id": "live-fx-connect-keeps-terminal",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "    if (restore) {",
+  "replace": "    if (false) {",
+  "why": "A live connect from a source whose only output was its Xsheet link keeps that link, as fx.connect does (D-LF-3).",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-silent-refusal",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "    routes.requireApplied(wiring.port->getFx() == wiring.source);",
+  "replace": "    routes.requireApplied(true);",
+  "why": "A connect route that changes nothing is a native_error silent_refusal, never a success (D-LF-17).",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-delete-no-bridge",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "      if (!links.empty()) {",
+  "replace": "      if (false) {",
+  "why": "A live delete removes the input links first so the editor bridges no consumer, as fx.delete does (D-LF-3).",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-document-fresh",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "  requireDocumentFresh(state, params);\n}",
+  "replace": "}",
+  "why": "Every live FX write refuses a stale document fingerprint before any change (R-S1, R-S2).",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-current-output",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "  if (rootSheet(state)->getFxDag()->getCurrentOutputFx() == fx.getPointer())",
+  "replace": "  if (false)",
+  "why": "Deleting the current output is refused: undo does not make it current again (D-LF-11, P-LF-3).",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
+ },
+ {
+  "id": "live-fx-profile-v2",
+  "file": "toonz/sources/toonz/automation_live_scene.cpp",
+  "find": "structuralFx(fx, native, graph) || fxTypeAdmitted(native);",
+  "replace": "structuralFx(fx, native, graph);",
+  "why": "Live inspection admits the shared detached FX profile (AM-LF-3); with six types the profile cases are refused.",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ],
+  "native": true
  }
 ]

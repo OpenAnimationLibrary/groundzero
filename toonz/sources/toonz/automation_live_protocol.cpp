@@ -222,17 +222,93 @@ QJsonObject stageOperation() {
       {"object_id", "channel", "frame", "value", "unit"});
 }
 
-QJsonObject fxOperation() {
-  return writeDescriptor(
-      "live.fx.set_scalar_value",
-      "frame is required with location existing_key and refused with default.",
-      {{"fx_id", stringSchema()},
-       {"parameter", choices({"value"})},
-       {"location", choices({"default", "existing_key"})},
-       {"frame", numberSchema(0, 999999, true)},
-       {"value", numberSchema(0, 10000)},
-       {"unit", choices({"fxLength_native"})}},
-      {"fx_id", "parameter", "location", "value", "unit"});
+// A live FX write (W4 live FX contract): the detached fx.* tool's input
+// without document_id and expected_revision, plus the live write fields
+// (R-T2).
+QJsonObject fxWrite(const QString& name, const QString& description,
+                    QJsonObject properties, QJsonArray required,
+                    bool destructive = false) {
+  const QJsonObject common = commonWrite();
+  for (auto it = common.constBegin(); it != common.constEnd(); ++it) {
+    properties.insert(it.key(), it.value());
+    required.append(it.key());
+  }
+  QJsonObject result =
+      descriptor(name, description, properties, required, true);
+  QJsonObject hints        = result.value("annotations").toObject();
+  hints["destructiveHint"] = destructive;
+  result["annotations"]    = hints;
+  return result;
+}
+
+QJsonObject fxValue() {
+  return {{"description",
+           "A JSON value matching the parameter's descriptor (number, "
+           "integer, boolean, or an array of numbers for a composite), "
+           "checked as fx.parameter.set checks it."}};
+}
+
+QJsonArray fxOperations() {
+  const QString uuid =
+      "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
+  const QJsonObject fx{{"fx_id", patterned(uuid)}};
+  QJsonObject parameter      = fx;
+  parameter["parameter"]     = stringSchema();
+  parameter["value"]         = fxValue();
+  QJsonObject key            = parameter;
+  key["frame"]               = numberSchema(0, 999999, true);
+  QJsonObject port           = fx;
+  port["port"]               = stringSchema();
+  QJsonObject connection     = port;
+  connection["source_fx_id"] = patterned(uuid);
+  QJsonObject terminal       = fx;
+  terminal["enabled"]        = QJsonObject{{"type", "boolean"}};
+  QJsonObject creation{{"type", QJsonObject{{"type", "string"},
+                                            {"minLength", 1},
+                                            {"maxLength", 64},
+                                            {"pattern", "^[A-Za-z0-9_]+$"}}},
+                       {"name", stringSchema(256)},
+                       {"frame_count", numberSchema(1, 10000, true)}};
+  return {
+      fxWrite("live.fx.parameter.set",
+              "Set an unanimated parameter of an admitted effect in the open "
+              "editor as one undo step; same checks and result as "
+              "fx.parameter.set.",
+              parameter, {"fx_id", "parameter", "value"}),
+      fxWrite("live.fx.parameter.set_key",
+              "Set one linear key with step 1 on every channel of an "
+              "animatable parameter at frame, as one undo step; same rules as "
+              "fx.parameter.set_key, whatever the editor's key preferences.",
+              key, {"fx_id", "parameter", "value", "frame"}),
+      fxWrite("live.fx.connect",
+              "Connect a named input port to a source effect in the open "
+              "editor as one undo step; never changes a terminal link.",
+              connection, {"fx_id", "port", "source_fx_id"}),
+      fxWrite("live.fx.disconnect",
+              "Disconnect an effect's named input port in the open editor as "
+              "one undo step.",
+              port, {"fx_id", "port"}),
+      fxWrite("live.fx.terminal.set",
+              "Connect or disconnect an effect from the Xsheet composite in "
+              "the open editor as one undo step.",
+              terminal, {"fx_id", "enabled"}),
+      fxWrite("live.fx.create",
+              "Create a disconnected admitted effect or generator column in "
+              "the open editor as one undo step; output nodes are not created "
+              "live.",
+              creation, {"type"}),
+      fxWrite("live.fx.delete",
+              "Delete an effect and its edges in the open editor as one undo "
+              "step; consumers are left disconnected, never bridged.",
+              fx, {"fx_id"}, true),
+      fxWrite("live.fx.output.select",
+              "Make an output node the scene's current output in the open "
+              "editor as one undo step.",
+              fx, {"fx_id"}),
+      fxWrite("live.fx.link.remove",
+              "Give an effect its own copy of its linked parameters in the "
+              "open editor as one undo step; values and keys stay equal.",
+              fx, {"fx_id"})};
 }
 
 QJsonObject historyOperation(const QString& name, const QString& rule) {
@@ -297,9 +373,6 @@ QJsonObject sessionSetOperation() {
 }
 
 void checkConditionalParams(const QString& method, const QJsonObject& params) {
-  if (method == "live.fx.set_scalar_value" &&
-      params.contains("frame") != (params.value("location") == "existing_key"))
-    invalid("frame is required only for an existing FX key.");
   if (method == "live.stage.set_key_value") {
     const QString unit =
         params.value("channel") == "rotation" ? "degree" : "inch";
@@ -389,14 +462,13 @@ QJsonArray operations(bool fileTools) {
 }
 
 QJsonArray baseOperations() {
-  return {
+  QJsonArray result{
       descriptor("live.status",
                  "Read cached editor admission and scene identity.", {}, {}),
       descriptor("live.inspect",
                  "Inspect bounded native metadata and qualified edit targets.",
                  {{"scene_epoch", patterned("^[0-9]+$")}}, {"scene_epoch"}),
       stageOperation(),
-      fxOperation(),
       descriptor("live.receipt",
                  "Read an app-owned operation receipt without native access.",
                  {{"operation_id", commonWrite().value("operation_id")}},
@@ -416,13 +488,20 @@ QJsonArray baseOperations() {
                  "them.",
                  {{"scene_epoch", patterned("^[0-9]+$")}}, {"scene_epoch"}),
       sessionSetOperation()};
+  for (const QJsonValue& item : fxOperations()) result.append(item);
+  return result;
+}
+
+bool isFxTool(const QString& method) {
+  for (const QJsonValue& item : fxOperations())
+    if (item.toObject().value("name") == method) return true;
+  return false;
 }
 
 bool isWrite(const QString& method) {
   return method == "live.stage.set_key_value" ||
-         method == "live.fx.set_scalar_value" ||
          method == "live.history.undo" || method == "live.history.redo" ||
-         method == "live.session.set" || isFileTool(method);
+         method == "live.session.set" || isFileTool(method) || isFxTool(method);
 }
 
 bool isFileTool(const QString& method) {

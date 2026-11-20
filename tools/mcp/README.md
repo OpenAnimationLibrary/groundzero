@@ -1773,12 +1773,11 @@ folder. `--automation-live-root DIR` (repeatable) grants a folder for the live f
 tools, as the panel's folder list does.
 
 Both permission modes advertise `live.status`, `live.inspect`,
-`live.stage.set_key_value`, `live.fx.set_scalar_value`, `live.receipt`,
-`live.capabilities`, `live.history.undo`, `live.history.redo`, `live.session.get` and
-`live.session.set`, and `live.document.save` when a folder is granted. Inspect mode rejects writes with `permission_denied`.
-Edit mode can change an existing camera/pegbar x, y, or rotation key, or the
-qualified native Blur scalar. A changed value creates one native undo entry;
-same-value edits preserve history. Use the returned schemas and editable-target
+`live.stage.set_key_value`, `live.receipt`, `live.capabilities`, `live.history.undo`,
+`live.history.redo`, `live.session.get`, `live.session.set`, the live FX tools below, and
+`live.document.save` when a folder is granted. Inspect mode rejects writes with `permission_denied`.
+Edit mode can change an existing camera/pegbar x, y, or rotation key. A changed value
+creates one native undo entry; same-value edits preserve history. Use the returned schemas and editable-target
 fingerprints rather than detached revision fields. Fingerprints cover qualified
 target dependencies; pixels, palette content, and asset bytes are excluded.
 
@@ -1810,6 +1809,28 @@ The person's own Undo and Redo work on agent steps as on any other, also after t
 session ends. A route that processes events during a commit is refused (`gui_busy`,
 reason `event_loop_during_commit`). While the person is inside a sub-xsheet every live
 write is `gui_busy` (`sub_xsheet_open`).
+
+The live FX tools are the detached FX tools of the same name run in the open editor:
+`live.fx.parameter.set`, `live.fx.parameter.set_key`, `live.fx.connect`,
+`live.fx.disconnect`, `live.fx.terminal.set`, `live.fx.create`, `live.fx.delete`,
+`live.fx.output.select` and `live.fx.link.remove`. Each takes the detached tool's
+arguments without `document_id` and `expected_revision`, plus `instance_id`,
+`scene_epoch`, `operation_id` and the document's `expected_fingerprint`, with effect
+handles from `live.inspect`. It refuses what the detached tool refuses, with the same
+codes and details, before anything changes, and returns the detached result's fields
+with the live ones and a `graph_delta` (the W3 delta format without revisions, cut to
+fit the 4096-byte receipt: compare `entries` with `total_entries`). Each edit is one
+history step, the person's Undo restores it exactly, and the saved scene equals the
+detached tool's and the editor's own command's. A key is linear with step 1 whatever
+the editor's keyframe preferences. Connecting a source whose only output was its
+Xsheet link keeps that link; deleting an effect leaves its consumers disconnected.
+Live inspection admits the detached FX profile, linked effects included: each effect
+reports `linked_group_id` (`fxlink_` and the handle of the group's first member in
+sheet order, or null) and its dynamic `port_groups`. Not live: output creation and
+deletion of the current output (`unsupported_target`, reasons
+`output_creation_not_live` and `current_output`), and unlinking a generator
+(`generator_unlink_undo`). A drag in the FX Schematic or a held button in FX Settings
+is `gui_busy` (`fx_schematic_drag`, `fx_settings_drag`).
 
 With at least one granted folder the catalog adds `live.document.save` (`mode`:
 `scene_only` or `save_all`, with the document's `expected_fingerprint`). It saves the
@@ -1914,7 +1935,9 @@ the adapter and the live editor bridge add the rest.
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:
-  `live.attach`, `live.capabilities`, `live.document.save`, `live.fx.set_scalar_value`,
+  `live.attach`, `live.capabilities`, `live.document.save`, `live.fx.connect`, `live.fx.create`,
+  `live.fx.delete`, `live.fx.disconnect`, `live.fx.link.remove`, `live.fx.output.select`,
+  `live.fx.parameter.set`, `live.fx.parameter.set_key`, `live.fx.terminal.set`,
   `live.history.redo`, `live.history.undo`, `live.inspect`, `live.receipt`, `live.session.get`,
   `live.session.set`, `live.stage.set_key_value`, `live.status`
 <!-- tool-index:end -->

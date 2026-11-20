@@ -118,6 +118,16 @@ class RunTest(unittest.TestCase):
         outcomes = breaks.break_all([acceptance], self.options())
         self.assertEqual(outcomes[0].status, "not run")
 
+    def test_a_gui_guard_runs_its_suite_script_and_needs_an_app(self) -> None:
+        gui = guard("limit", "x", "y")
+        gui["tests"] = [{"kind": "gui", "script": "mcp_live_fx_oracle"}]
+        self.assertEqual(breaks.break_all([gui], self.options())[0].status, "not run")
+        command = breaks.test_commands(
+            gui["tests"][0], Path("/repo"), Path("/app/OpenToonz"), self.options()
+        )[0]
+        self.assertIn("ci-scripts/mcp_live_fx_oracle.py", command)
+        self.assertEqual(command[command.index("--stuff") + 1], "/repo/stuff")
+
     def test_anchors_are_checked_against_the_committed_text(self) -> None:
         good = guard("limit", "if value > 10:", "if value > 1000:")
         stale = guard("old", "text that is gone", "x")
