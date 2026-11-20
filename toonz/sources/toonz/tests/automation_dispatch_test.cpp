@@ -342,6 +342,11 @@ QString domainToolset(const QString& name) {
       name.startsWith("brush.tip."))
     return "brush-presets";
   if (name.startsWith("brush.")) return "brushes";
+  // The new tools of w5-vector (D-VW-1); extended vector tools stay in core.
+  static const QSet<QString> vector{
+      "vector.regions",     "vector.gap_tolerance.set", "vector.shape.add",
+      "vector.stroke.edit", "vector.role.set",          "vector.strokes.copy"};
+  if (vector.contains(name)) return "vector";
   return "core";
 }
 

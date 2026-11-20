@@ -868,6 +868,42 @@ region or changing an existing stroke's role is refused with `losses_not_accepte
 also carry the drawing's `content_digest` and `topology_digest` (region boundaries
 and the shape of the strokes that bound them; fills, opacity and palette edits keep it).
 
+`vector.edit` also takes an `outline` (`cap` butt, round or projecting; `join` miter,
+round or bevel; `miter_lower`, `miter_upper`) on `add` (default round, round, 0, 4) and
+`update` (default: kept), and the action `set_width` with a `width` of `uniform_radius`
+or a `profile` of 2 to 256 `{position, radius}` knots: absolute radii at normalized arc
+positions, mapped onto the control points by the editor's width-profile arithmetic.
+Opacity and its envelope are left as they are. Line Art never goes below a radius of
+0.05 and a Colour Art stroke refuses `set_width` (`unsupported_target`,
+`colour_art_width`), so a width write never changes a role. A closed stroke needs the
+same radius at positions 0 and 1. `vector.inspect` returns each stroke's `outline` and
+`length`, with `include_width` its `width_samples` (position and radius at every
+control point), and in its summary the drawing's `gap_tolerance_centi` and
+`viewer_role_hiding: editor_view_state_not_in_documents` (hidden roles are view state of
+the editor, never part of a document). When `vector.export_svg` refuses an opacity
+envelope, `details.owner_tool` names the conversion tool planned to write rasterized SVG
+with a loss report (conversion.svg_export).
+
+The `vector` toolset adds two writes with the same plan, `dry_run`, `plan_digest` and
+`accept_losses` rules. `vector.shape.add` appends a rectangle (`width`, `height`),
+ellipse (`radius_x`, `radius_y`) or regular polygon (`radius`, `sides` 3 to 64) as one
+closed native stroke built by the Geometric tool's own builders, rotated by
+`rotation_degrees` about its `center`, with an explicit `winding`, `outline`, stroke
+`style_id` and `role` (`colour_art` takes radius 0, `line_art` at least 0.05).
+`auto_group` makes the stroke its own group, and `fill_style_id` (which needs
+`auto_group`) paints its region as the tool's Auto Fill does; the result names the new
+stroke, its pivot and start point and the filled region's handle. `vector.stroke.edit`
+makes one structural edit: `split` a stroke at up to 64 normalized arc `positions` (a
+closed stroke opens at the first one), `join` two stroke ends (`first`, `second`,
+`smooth: false`, `keep_properties_of` names the stroke whose style and outline the
+result keeps; a smooth join is refused because the native one changes nothing), `close`
+an open stroke on itself or `reverse` its direction. Strokes of different groups are not
+joined (`unsupported_grouping`, `cross_group_join`), and strokes of nested or entered
+groups are not edited (`nested_content`). The result gives the resulting indices, a full
+`index_map` from every previous index, the group, how `opacity` (`kept`, `sliced`,
+`concatenated`, `reversed`, `folded_into_profile`), `width` and outline travelled, and
+for `close` how far the end points moved. Fills follow the native colour transfer.
+
 `vector.structure` reports stroke order and native group spans, including nested
 groups, with at most 4096 strokes/groups, depth 16, and 1 MiB of metadata. Each span
 carries the `content_digest` of its strokes, unchanged wherever the span moves (the
@@ -2358,6 +2394,8 @@ the adapter and the live editor bridge add the rest.
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`
+- `vector` toolset (2):
+  `vector.shape.add`, `vector.stroke.edit`
 - Adapter:
   `toolsets.disable`, `toolsets.enable`, `toolsets.list`
 - Live editor bridge:

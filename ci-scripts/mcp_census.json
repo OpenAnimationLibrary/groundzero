@@ -26,6 +26,7 @@
   "details.missing",
   "details.native_binding",
   "details.next",
+  "details.owner_tool",
   "details.plan_digest",
   "details.reason",
   "details.releasable",
@@ -1654,6 +1655,16 @@
    "toolset": "core",
    "writes": false
   },
+  "vector.shape.add": {
+   "origin": "worker",
+   "toolset": "vector",
+   "writes": true
+  },
+  "vector.stroke.edit": {
+   "origin": "worker",
+   "toolset": "vector",
+   "writes": true
+  },
   "vector.structure": {
    "origin": "worker",
    "toolset": "core",
@@ -2996,12 +3007,49 @@
   {
    "id": "vector.region_tools",
    "domain": "Vector drawing",
-   "outcome": "Select by region, split, join, align, distribute and deform strokes.",
+   "outcome": "Select by region, align, distribute and deform strokes.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {
     "kind": "planned",
     "milestone": "W5"
+   }
+  },
+  {
+   "id": "vector.shapes",
+   "domain": "Vector drawing",
+   "outcome": "Add rectangles, ellipses and regular polygons as editable native strokes with a declared pivot, rotation, winding, cap, join, art role, group and fill.",
+   "classification": "exposed",
+   "tools": [
+    "vector.shape.add"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "vector.stroke_structure",
+   "domain": "Vector drawing",
+   "outcome": "Split, join, close and reverse strokes, keeping or stating how fills, groups, width, opacity and outline travel.",
+   "classification": "exposed",
+   "tools": [
+    "vector.stroke.edit"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "vector.width_profiles",
+   "domain": "Vector drawing",
+   "outcome": "Set and read stroke width as a radius by normalized arc position, separate from opacity, without changing a stroke's art role.",
+   "classification": "exposed",
+   "tools": [
+    "vector.edit",
+    "vector.inspect"
+   ],
+   "disposition": {
+    "kind": "implemented"
    }
   },
   {

@@ -8795,6 +8795,148 @@
     "file": "${workspace}/export.svg"
    }
   },
+  "vector.shape.add": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vec_empty",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "adds a native shape stroke to a vector drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "vector.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "shape": {
+      "kind": "rectangle",
+      "width": 20,
+      "height": 10,
+      "center": {
+       "x": 0,
+       "y": 0
+      },
+      "rotation_degrees": 0
+     },
+     "role": "line_art",
+     "radius": 1,
+     "style_id": 1,
+     "outline": {
+      "cap": "round",
+      "join": "round",
+      "miter_lower": 0,
+      "miter_upper": 4
+     },
+     "winding": "counterclockwise",
+     "auto_group": true,
+     "fill_style_id": 1
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "shape": {
+       "kind": "polygon",
+       "radius": 5,
+       "width": 3,
+       "center": {
+        "x": 0,
+        "y": 0
+       },
+       "rotation_degrees": 0
+      },
+      "role": "line_art",
+      "radius": 1,
+      "style_id": 1,
+      "outline": {
+       "cap": "round",
+       "join": "round",
+       "miter_lower": 0,
+       "miter_upper": 4
+      },
+      "winding": "counterclockwise",
+      "auto_group": true,
+      "fill_style_id": 1
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "Every applied call adds a stroke, so a repeat with a new operation_id adds another; a dry run keeps the revision."
+  },
+  "vector.stroke.edit": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "vec",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "splits, joins, closes or reverses strokes of a vector drawing",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "vector.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "sharing": "all_exposures",
+     "operation": "split",
+     "index": 0,
+     "positions": [
+      0.25,
+      0.75
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "sharing": "all_exposures",
+      "operation": "split",
+      "index": 0
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "Every operation changes the strokes: reversing twice is two changes and there is no no-op form."
+  },
   "package.remove": {
    "group": "lifecycle",
    "kind": "file",

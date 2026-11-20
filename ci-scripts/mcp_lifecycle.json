@@ -1290,7 +1290,8 @@
     },
     "create": {
      "tools": [
-      "vector.edit"
+      "vector.edit",
+      "vector.shape.add"
      ]
     },
     "modify": {
@@ -1299,7 +1300,8 @@
       "vector.transform",
       "vector.fill",
       "vector.opacity.set",
-      "vector.opacity.profile.set"
+      "vector.opacity.profile.set",
+      "vector.stroke.edit"
      ]
     },
     "duplicate": {
