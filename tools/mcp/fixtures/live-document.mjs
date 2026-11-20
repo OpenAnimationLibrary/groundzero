@@ -8,7 +8,8 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 // The handoff of a saved draft to the live editor (contract w4-live-core, item 14; J16): the
 // detached server builds a scene and saves a package inside the folder the person granted, the
 // live client opens it by the package's own digest, the person edits, the agent's earlier
-// fingerprint is refused, and after a new inspection its next edit is applied.
+// fingerprint is refused, and after a new inspection its next edit is applied. The other tools
+// that need a granted folder then run once each on the opened scene: an import, a save, a digest.
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const BUILT_KEYS = [
@@ -133,6 +134,8 @@ async function openPackage(io, client, root, built) {
   assert.match(opened.resources.manifest_sha256, SHA256);
   const native = (await io.phase("handoff-open")).handoff;
   assert.equal(native.scene_sha256, built.sha256, "The editor holds another scene file");
+  assert.equal(native.untitled, false);
+  assert.equal(native.project_current, true);
   assert.equal(native.dirty, false);
   assert.equal(native.history_count, 0);
   assert.deepEqual(native.camera_x_keys, BUILT_KEYS);
@@ -161,15 +164,135 @@ async function detachedBesideDirtyScene(io, client, server, fresh) {
   assert.equal(after.document.dirty, true);
 }
 
-/** Build a package detached, open it live, and edit after the person did.
+// The level named seq as a new inspection shows it: its drawing count, or null without the
+// level, and the cells that expose it as [start, drawing number].
+async function exposedSequence(io, client) {
+  const snapshot = await io.inspect(client);
+  const level = snapshot.levels.find((item) => item.name === "seq");
+  const cells = snapshot.columns
+    .flatMap((column) => column.exposures)
+    .filter((cell) => level && cell.level_id === level.level_id)
+    .map((cell) => [cell.start, cell.drawing_id.number]);
+  return { snapshot, drawings: level ? level.drawing_count : null, cells };
+}
+
+// live.intake.import: the two-frame PNG sequence the runner put under src/ becomes a linked
+// level in a new column, as one step the agent undoes and redoes; a folder outside is refused.
+async function importSequence(io, client, root) {
+  const before = await io.inspect(client);
+  const request = (fields) => ({
+    ...write(before),
+    root,
+    source_directory: "src",
+    sequence_prefix: "seq",
+    sequence_extension: "png",
+    name: "seq",
+    storage: "link",
+    on_existing: "refuse",
+    dpi_policy: "value",
+    dpi: 120,
+    on_gap: "refuse",
+    exposure: "new_column",
+    start_frame: 0,
+    ...fields,
+  });
+  await io.failure(
+    client,
+    "live.intake.import",
+    request({ source_directory: ".." }),
+    "path_denied",
+  );
+  const imported = await io.success(client, "live.intake.import", request({}));
+  assert.equal(imported.outcome, "created", JSON.stringify(imported));
+  assert.equal(imported.name, "seq");
+  assert.equal(imported.storage, "link");
+  assert.equal(imported.drawings, 2);
+  assert.equal(imported.dpi, 120);
+  assert.equal(imported.copied_files, null);
+  assert.equal(imported.files_kept_on_undo, false);
+  assert.equal(imported.changed, true);
+  assert.equal(imported.undo_entry_added, true);
+  assert.equal(imported.exposure.start_frame, 0);
+  assert.equal(imported.exposure.length, 2);
+  assert.equal(imported.history.entries_added, 1);
+  const exposed = await exposedSequence(io, client);
+  assert.equal(exposed.drawings, 2);
+  assert.deepEqual(exposed.cells, [
+    [0, 1],
+    [1, 2],
+  ]);
+  // The sheet had no column: the editor leaves an empty one behind on undo, so the document
+  // is compared by the level and its cells, not as a whole (io.roundTrip).
+  const step = async (tool, snapshot) =>
+    io.success(client, tool, {
+      instance_id: snapshot.instance_id,
+      scene_epoch: snapshot.scene_epoch,
+      operation_id: randomUUID(),
+      entry_id: imported.history.entry_id,
+      history_token: snapshot.history.token,
+    });
+  await step("live.history.undo", exposed.snapshot);
+  const undone = await exposedSequence(io, client);
+  assert.deepEqual([undone.drawings, undone.cells], [null, []]);
+  await step("live.history.redo", undone.snapshot);
+  const redone = await exposedSequence(io, client);
+  assert.deepEqual([redone.drawings, redone.cells], [exposed.drawings, exposed.cells]);
+}
+
+// live.document.save and live.document.hash: scene_only writes the opened scene file in place
+// and leaves the scene clean; the digest the save reports is the one the hash tool computes and
+// the one of the file the editor holds; paths that leave the folder are refused or denied.
+async function saveAndHash(io, client, root, built) {
+  const before = await io.inspect(client);
+  await io.failure(
+    client,
+    "live.document.save",
+    { ...write(before), mode: "save_as", root, path: "../outside.tnz" },
+    "permission_denied",
+  );
+  const saved = await io.success(client, "live.document.save", {
+    ...write(before),
+    mode: "scene_only",
+  });
+  assert.equal(saved.outcome, "saved", JSON.stringify(saved));
+  assert.equal(saved.state, "completed");
+  assert.equal(saved.written, 1);
+  assert.equal(saved.failed, 0);
+  assert.deepEqual(saved.failures, []);
+  assert.equal(saved.dirty_after, false);
+  assert.match(saved.manifest_sha256, SHA256);
+  assert.equal(saved.document.root, root);
+  assert.equal(saved.document.path, built.path);
+  assert.match(saved.document.sha256, SHA256);
+  assert.notEqual(saved.document.sha256, built.sha256);
+  const hashed = await io.success(client, "live.document.hash", {
+    files: [
+      { root, path: built.path },
+      { root, path: "../outside.tnz" },
+    ],
+  });
+  const [scene, outside] = hashed.files;
+  assert.equal(scene.content_sha256, saved.document.sha256);
+  assert(["computed", "cached"].includes(scene.hash_state), scene.hash_state);
+  assert(scene.size > 0);
+  assert.equal(outside.hash_state, "denied");
+  assert.equal(outside.content_sha256, null);
+  const native = (await io.phase("handoff-reinspect")).handoff;
+  assert.equal(native.scene_sha256, saved.document.sha256);
+  assert.equal(native.dirty, false);
+  assert.equal(native.levels, 1);
+  return saved.document.sha256;
+}
+
+/** Build a package detached, open it live, edit after the person did, import, save and hash.
  *
  * Args:
  *   io: phase, inspect, stage, edit, success and failure helpers bound to the report.
  *   context: The adapter and executable paths and the folder the editor granted.
  *   client: The live SDK client.
  * Returns:
- *   The package's scene digest, the detached tools that built it, and the camera keys the
- *   editor held at the end.
+ *   The package's scene digest, the detached tools that built it, the camera keys the editor
+ *   held at the end and the digest of the scene file the live save wrote.
  */
 export async function handoffJourney(io, context, client) {
   const root = basename(context.root);
@@ -194,7 +317,13 @@ export async function handoffJourney(io, context, client) {
     const final = (await io.phase("handoff-reinspect")).handoff;
     assert.deepEqual(final.camera_x_keys, [BUILT_KEYS[0], [10, 3]]);
     assert.equal(final.history_count, 2);
-    return { package_sha256: built.sha256, detached: server.used, final_keys: final.camera_x_keys };
+    await importSequence(io, client, root);
+    return {
+      package_sha256: built.sha256,
+      detached: server.used,
+      final_keys: final.camera_x_keys,
+      saved_sha256: await saveAndHash(io, client, root, built),
+    };
   } finally {
     await server.close();
   }

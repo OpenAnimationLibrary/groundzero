@@ -171,14 +171,14 @@ CORE_TOOLS = {
 }
 # The journey scene has one output node and no linked effects, so these two change nothing in
 # it; their undo and redo are proven in the editor by tests/mcp_live_fx_test.cpp.
-ROUND_TRIP_ELSEWHERE = {"live.fx.output.select", "live.fx.link.remove"}
-# The tools an editor lists only with a granted folder (R-F1); the journey's editor grants one.
-FILE_TOOLS = {
-    "live.document.open",
-    "live.document.save",
-    "live.document.hash",
-    "live.intake.import",
-}
+# The import runs on the handoff scene, whose sheet has no column: there the editor leaves an
+# empty column behind when the import is undone, so the whole document cannot be compared. The
+# journey compares the level and its cells; tests/mcp_live_intake_test.cpp proves undo and redo
+# on a sheet with columns (importUndoRemovesLevel).
+ROUND_TRIP_ELSEWHERE = {"live.fx.output.select", "live.fx.link.remove", "live.intake.import"}
+# The document tools an editor lists with a granted folder (R-F1), as the journey's editor
+# does: an open, a save and a digest add no undo entry (R-O6), so there is nothing to undo.
+DOCUMENT_TOOLS = {"live.document.open", "live.document.save", "live.document.hash"}
 
 
 def validate_clients(sdk: dict[str, Any]) -> None:
@@ -219,12 +219,15 @@ def validate_clients(sdk: dict[str, Any]) -> None:
         "live.session.set",
         *SHEET_TOOLS,
         "live.level.settings.set",
+        "live.intake.import",
+        *DOCUMENT_TOOLS,
     }
-    if tools - {"live.attach"} - FILE_TOOLS != expected or "live.document.open" not in tools:
+    if tools - {"live.attach"} != expected:
         raise AssertionError("The SDK journey must exercise the exact live catalog")
     # W4 exit: every advertised domain edit is applied, then undone and redone by the agent
     # with the document compared before and after.
-    unproven = expected - CORE_TOOLS - ROUND_TRIP_ELSEWHERE - set(sdk.get("round_trips", []))
+    unproven = expected - CORE_TOOLS - DOCUMENT_TOOLS - ROUND_TRIP_ELSEWHERE
+    unproven -= set(sdk.get("round_trips", []))
     if unproven:
         raise AssertionError(f"No agent undo and redo round trip for {sorted(unproven)}")
 
@@ -302,8 +305,11 @@ def validate_handoff(sdk: dict[str, Any], native: dict[str, Any]) -> None:
     opened = seen.get("handoff-open", {})
     if opened.get("scene_sha256") != handoff["package_sha256"] or opened.get("dirty") is not False:
         raise AssertionError("The editor did not hold the unchanged handoff package after the open")
-    if seen.get("handoff-reinspect", {}).get("camera_x_keys") != handoff["final_keys"]:
+    final = seen.get("handoff-reinspect", {})
+    if final.get("camera_x_keys") != handoff["final_keys"]:
         raise AssertionError("The editor does not hold the agent's edit made after the person's")
+    if final.get("scene_sha256") != handoff.get("saved_sha256") or final.get("dirty") is not False:
+        raise AssertionError("The editor does not hold the scene file the live save wrote")
 
 
 def confirm_process_group_exit(state: dict[str, Any]) -> None:
