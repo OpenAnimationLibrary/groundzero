@@ -940,5 +940,85 @@
         "pattern": "test_mcp_live_sheet_oracle.py"
       }
     ]
+  },
+  {
+    "id": "live-objects-notify-once",
+    "file": "toonz/sources/toonz/automation_live_objects.cpp",
+    "find": "  requireScope(state, before, scope, true);\n  notifyObjects(state, ObjectSignals);",
+    "replace": "  requireScope(state, before, scope, true);",
+    "why": "A live object edit notifies the editor once (R-C4).",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "oneEntryAndThreeWays"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-objects-no-change-no-entry",
+    "file": "toonz/sources/toonz/automation_live_objects.cpp",
+    "find": "  if (!plan.changed) return {unchangedHistory(state), describe};\n",
+    "replace": "",
+    "why": "An edit that changes nothing adds no history entry (R-U4).",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "unchangedEditsAddNothing"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-objects-compensation-in-block",
+    "file": "toonz/sources/toonz/automation_live_objects.cpp",
+    "find": "    TUndoManager::manager()->add(curves.release());",
+    "replace": "    curves.reset();",
+    "why": "A preserve_world reparent's curve rewrite is undone with its SetParentUndo, in the same entry.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "oneEntryAndThreeWays"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-objects-pivot-undo-restores",
+    "file": "toonz/sources/toonz/automation_live_objects.cpp",
+    "find": "  void undo() const override { write(m_before); }",
+    "replace": "  void undo() const override { write(m_after); }",
+    "why": "Undo of a live pivot restores the exact center and offset.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "oneEntryAndThreeWays"
+        ]
+      }
+    ],
+    "native": true
+  },
+  {
+    "id": "live-objects-delete-waits-on-core",
+    "file": "toonz/sources/toonz/automation_live_objects.cpp",
+    "find": "constexpr bool CurrentObjectFallback = GZ_LIVE_CORE_CONTEXT_HELPERS;",
+    "replace": "constexpr bool CurrentObjectFallback = true;",
+    "why": "live.object.delete is refused until the core's current-object fallback (R-X5) is used.",
+    "tests": [
+      {
+        "kind": "live",
+        "names": [
+          "deleteRefusedUntilCoreHelper"
+        ]
+      }
+    ],
+    "native": true
   }
 ]
