@@ -396,6 +396,16 @@
    "toolset": "core",
    "writes": false
   },
+  "brush.stroke": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": true
+  },
+  "brush.stroke.preview": {
+   "origin": "worker",
+   "toolset": "brushes",
+   "writes": false
+  },
   "camera.create": {
    "origin": "worker",
    "toolset": "sheet",
@@ -2924,7 +2934,20 @@
   {
    "id": "vector.brush_strokes",
    "domain": "Vector drawing",
-   "outcome": "Draw deterministic sampled brush and eraser strokes with brush presets.",
+   "outcome": "Draw deterministic sampled brush strokes through the editor's own vector brush engine, with a preview of the engine's output.",
+   "classification": "exposed",
+   "tools": [
+    "brush.stroke",
+    "brush.stroke.preview"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "brush.presets_and_resources",
+   "domain": "Vector drawing",
+   "outcome": "Inspect, create, update, import and apply brush presets and brush resources in a granted shared root.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {

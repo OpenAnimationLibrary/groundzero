@@ -8889,6 +8889,381 @@
     ],
     "type": "object"
   },
+  "brush.stroke": {
+    "additionalProperties": false,
+    "properties": {
+      "assistance": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "oneOf": [
+              {
+                "maxLength": 71,
+                "minLength": 71,
+                "pattern": "^sha256:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "enum": [
+              "off",
+              "inline"
+            ],
+            "type": "string"
+          },
+          "multiplier": {
+            "maximum": 32,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "mode",
+          "multiplier"
+        ],
+        "type": "object"
+      },
+      "content_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "determinism": {
+        "enum": [
+          "same_build_and_platform",
+          "not_claimed"
+        ],
+        "type": "string"
+      },
+      "document_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "drawing_id": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "maximum": 999999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "suffix": {
+            "maxLength": 8,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "suffix"
+        ],
+        "type": "object"
+      },
+      "engine": {
+        "enum": [
+          "vector"
+        ],
+        "type": "string"
+      },
+      "generated_point_count": {
+        "maximum": 262144,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "inputs_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "output_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "raster": {
+        "type": "null"
+      },
+      "revision": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "sharing": {
+        "enum": [
+          "all_exposures"
+        ],
+        "type": "string"
+      },
+      "vector": {
+        "additionalProperties": false,
+        "properties": {
+          "camera_dpi": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "fit_error": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "max_quantization_error": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "pixel_size": {
+            "maximum": 64,
+            "minimum": 0.05,
+            "type": "number"
+          },
+          "regions_filled": {
+            "maximum": 65536,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stroke_count_after": {
+            "maximum": 4096,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "strokes_added": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bbox": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "x0": {
+                      "type": "number"
+                    },
+                    "x1": {
+                      "type": "number"
+                    },
+                    "y0": {
+                      "type": "number"
+                    },
+                    "y1": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x0",
+                    "x1",
+                    "y0",
+                    "y1"
+                  ],
+                  "type": "object"
+                },
+                "closed": {
+                  "type": "boolean"
+                },
+                "control_point_count": {
+                  "maximum": 32767,
+                  "minimum": 3,
+                  "type": "integer"
+                },
+                "index": {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "kind": {
+                  "enum": [
+                    "centerline",
+                    "fill_shape"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "bbox",
+                "closed",
+                "control_point_count",
+                "index",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "maxItems": 256,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "camera_dpi",
+          "fit_error",
+          "max_quantization_error",
+          "pixel_size",
+          "regions_filled",
+          "stroke_count_after",
+          "strokes_added"
+        ],
+        "type": "object"
+      },
+      "warnings": {
+        "items": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 32,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "assistance",
+      "content_digest",
+      "determinism",
+      "document_id",
+      "drawing_id",
+      "engine",
+      "generated_point_count",
+      "inputs_digest",
+      "level_id",
+      "operation_id",
+      "output_digest",
+      "raster",
+      "revision",
+      "sharing",
+      "vector",
+      "warnings"
+    ],
+    "type": "object"
+  },
+  "brush.stroke.preview": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "engine": {
+        "enum": [
+          "vector"
+        ],
+        "type": "string"
+      },
+      "generated_point_count": {
+        "maximum": 262144,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "inputs_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "output_digest": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "raster": {
+        "type": "null"
+      },
+      "revision": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "strokes": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "closed": {
+              "type": "boolean"
+            },
+            "control_points": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "thickness": {
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "thickness",
+                  "x",
+                  "y"
+                ],
+                "type": "object"
+              },
+              "maxItems": 32767,
+              "minItems": 3,
+              "type": "array"
+            },
+            "kind": {
+              "enum": [
+                "centerline",
+                "fill_shape"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "closed",
+            "control_points",
+            "kind"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "warnings": {
+        "items": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 32,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "document_id",
+      "engine",
+      "generated_point_count",
+      "inputs_digest",
+      "output_digest",
+      "raster",
+      "revision",
+      "strokes",
+      "warnings"
+    ],
+    "type": "object"
+  },
   "camera.create": {
     "additionalProperties": false,
     "properties": {

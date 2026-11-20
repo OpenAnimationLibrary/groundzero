@@ -223,6 +223,8 @@ set(HEADERS
     automation_drawing_inspection.h
     automation_vector_groups.h
     automation_vector_opacity.h
+    automation_brush.h
+    automation_brush_engine.h
     automation_vector_regions.h
     automation_dispatch.h
     automation_effects.h
@@ -356,6 +358,8 @@ set(SOURCES
     automation_drawing_renumber.cpp
     automation_palette.cpp
     automation_raster.cpp
+    automation_brush.cpp
+    automation_brush_vector.cpp
     automation_vector_edit.cpp
     automation_vector_fill.cpp
     automation_vector_groups.cpp
@@ -1462,6 +1466,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_assistance_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_macro_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_text_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_brush_test.cpp)
     target_sources(OpenToonz PRIVATE
         tests/automation_animation_test.cpp tests/automation_animation_test.h
         tests/automation_animation_targets_test.cpp)

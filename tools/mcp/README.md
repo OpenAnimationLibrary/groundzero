@@ -734,6 +734,27 @@ inside another group, and edits that would change painted boundaries. A move's
 Exact no-ops preserve the revision. These detached tools do not change editor
 selection or create native undo entries.
 
+The `brushes` toolset (`--toolsets brushes`) replays a gesture through the editor's
+own brush engine. `brush.stroke` takes one gesture, `samples` of `{x, y, t_ms,
+pressure?}` (1 to 8192, times in milliseconds that never decrease; `pressure_input`
+says whether every sample carries pressure or none does), and every brush option
+explicitly; nothing comes from a viewer, a preference or the current tool. The vector
+engine works in `drawing_native` units: `size` in camera pixels (scaled by the scene
+camera's DPI, as the Brush does), `accuracy`, `smooth`, `fluid_width`, `cap`, `join`,
+`miter_limit`, `paint_mode` (`normal`, `paint_fills`, `paint_behind`), `draw_order`,
+`auto_close`, `auto_fill`, `auto_group`, `art_layer`, and `fitting.pixel_size`, which
+stands in for the viewer's pixel size (segmentation step and fit error). One request
+is one gesture and one revision: the engine runs on a copy, the result is published
+after the PLI round trip, and nothing changes on a refusal (decreasing times, missing
+or unexpected pressure, a style that cannot draw or fill, an engine that does not match
+the drawing, more than 262144 generated points, the 10 s deadline). The result lists
+the strokes added, `content_digest`, `inputs_digest` (the request without document,
+revision and operation) and `output_digest` (what the engine made);
+`brush.stroke.preview` runs the same request on a copy and returns the strokes and the
+same `output_digest`, and a stale `expected_revision` is `stale_revision`. The same
+request gives the same output on the same build and platform (`determinism`
+`same_build_and_platform`); no claim is made across platforms.
+
 `text.fonts` lists installed font families and styles on the worker host.
 `vector.text.create` creates one new drawing of editable native vector outlines,
 using the application's plain-text layout and converter. Supply an exact installed
@@ -2058,6 +2079,8 @@ the adapter and the live editor bridge add the rest.
 - `audio` toolset (8):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
   `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
+- `brushes` toolset (2):
+  `brush.stroke`, `brush.stroke.preview`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
 - `fx-finishing` toolset (1):

@@ -369,6 +369,63 @@
     "handler": "mixdown",
     "read": []
   },
+  "brush.stroke": {
+    "handler": "brushStroke",
+    "read": [
+      "assistance",
+      "bbox",
+      "camera_dpi",
+      "closed",
+      "content_digest",
+      "control_point_count",
+      "determinism",
+      "drawing_id",
+      "engine",
+      "fingerprint",
+      "fit_error",
+      "generated_point_count",
+      "index",
+      "inputs_digest",
+      "kind",
+      "level_id",
+      "max_quantization_error",
+      "mode",
+      "multiplier",
+      "number",
+      "output_digest",
+      "pixel_size",
+      "raster",
+      "regions_filled",
+      "sharing",
+      "stroke_count_after",
+      "strokes_added",
+      "suffix",
+      "vector",
+      "warnings",
+      "x0",
+      "x1",
+      "y0",
+      "y1"
+    ]
+  },
+  "brush.stroke.preview": {
+    "handler": "previewStroke",
+    "read": [
+      "closed",
+      "control_points",
+      "engine",
+      "generated_point_count",
+      "inputs_digest",
+      "kind",
+      "output_digest",
+      "raster",
+      "strokes",
+      "thickness",
+      "warnings",
+      "x",
+      "y"
+    ]
+  },
   "camera.create": {
     "handler": "createCamera",
     "read": []

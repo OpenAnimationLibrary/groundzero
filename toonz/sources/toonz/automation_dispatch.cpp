@@ -9,6 +9,7 @@
 #include "automation_text.h"
 #include "automation_path.h"
 #include "automation_audio.h"
+#include "automation_brush.h"
 #include "automation_hook.h"
 #include "automation_delivery.h"
 #include "automation_import.h"
@@ -175,6 +176,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "split and join, art roles and stroke copy between drawings."},
       {"fx-graph",
        "FX schematic structure: groups, group names and node placement."},
+      {"brushes",
+       "Sampled brush strokes, their preview, erasing and range strokes run "
+       "through the editor's own brush engines with explicit settings."},
       {"delivery",
        "Publication of completed render jobs into a granted output root: a "
        "preflight of every file and check, and a verified no-replace "
@@ -314,6 +318,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(fxGraphOperations(), executeFx, "fx-graph");
   add(drawingOperations(), executeDrawing, "core");
   add(vectorToolsetOperations(), executeDrawing, "vector");
+  add(brushOperations(), executeBrush, "brushes");
   add(svgExportOperations(), executeSvgExport, "core");
   add(intakeOperations(), executeIntake, "intake");
   add(renderOperations(), executeRender, "core");

@@ -338,6 +338,7 @@ QString domainToolset(const QString& name) {
       "level.rename",     "level.duplicate",  "level.remove"};
   if (name.startsWith("cells.") || sheet.contains(name)) return "sheet";
   if (name.startsWith("intake.")) return "intake";
+  if (name.startsWith("brush.")) return "brushes";
   return "core";
 }
 
