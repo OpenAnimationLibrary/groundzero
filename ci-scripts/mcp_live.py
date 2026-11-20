@@ -156,22 +156,17 @@ def validate_evidence(fixture: Path, report: dict[str, Any], executable: Path) -
     report["native_phases"] = native["phases"]
 
 
-# The live core's own tools: reads, receipts, history and session steps, and the scalar stage
-# edit whose undo and redo the undo journey proves beside a person.
+# The live core's own tools: reads, receipts, history and session steps.
 CORE_TOOLS = {
     "live.capabilities",
     "live.status",
     "live.inspect",
     "live.receipt",
-    "live.stage.set_key_value",
     "live.history.undo",
     "live.history.redo",
     "live.session.get",
     "live.session.set",
 }
-# The journey scene has one output node and no linked effects, so these two change nothing in
-# it; their undo and redo are proven in the editor by tests/mcp_live_fx_test.cpp.
-ROUND_TRIP_ELSEWHERE = {"live.fx.output.select", "live.fx.link.remove"}
 # The document tools an editor lists with a granted folder (R-F1), as the journey's editor
 # does: an open, a save and a digest add no undo entry (R-O6), so there is nothing to undo.
 DOCUMENT_TOOLS = {"live.document.open", "live.document.save", "live.document.hash"}
@@ -222,7 +217,7 @@ def validate_clients(sdk: dict[str, Any]) -> None:
         raise AssertionError("The SDK journey must exercise the exact live catalog")
     # W4 exit: every advertised domain edit is applied, then undone and redone by the agent
     # with the document compared before and after.
-    unproven = expected - CORE_TOOLS - DOCUMENT_TOOLS - ROUND_TRIP_ELSEWHERE
+    unproven = expected - CORE_TOOLS - DOCUMENT_TOOLS
     unproven -= set(sdk.get("round_trips", []))
     if unproven:
         raise AssertionError(f"No agent undo and redo round trip for {sorted(unproven)}")
@@ -244,6 +239,7 @@ def validate_phases(native: dict[str, Any]) -> None:
         "person-frame",
         "peg-reinsert",
         "fx-reinsert",
+        "fx-output-and-linked-pair",
         "fx-suppressed-edit",
         "fx-parameter-replace",
         "camera-size-edit",

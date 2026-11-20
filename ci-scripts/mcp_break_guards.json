@@ -2853,5 +2853,21 @@
    }
   ],
   "native": true
+ },
+ {
+  "id": "live-fx-output-undo-restores",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "find": "  void undo() const override { apply(m_before); }\n  void redo() const override { apply(m_after); }",
+  "replace": "  void undo() const override {}\n  void redo() const override { apply(m_after); }",
+  "why": "The agent's undo of live.fx.output.select restores the person's output choice; the journey compares the document after the agent's undo and redo of every advertised edit.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "live-fx.mjs::outputAndLink"
+    ]
+   }
+  ],
+  "native": true
  }
 ]

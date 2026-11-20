@@ -69,8 +69,8 @@ export async function blurParameters(io, client) {
   }
 }
 
-// Wiring, creation and deletion, each one undo step the person reverses; output choice and
-// unlink of an unlinked effect change nothing.
+// Wiring, creation, deletion, output choice and unlink, each one undo step the person reverses;
+// choosing the current output and unlinking an unlinked effect change nothing.
 export async function fxGraph(io, client) {
   const name = (snapshot, label) => effect(snapshot, label).fx_id;
   const terminal = await editThenUndo(io, client, "live.fx.terminal.set", (s) => ({
@@ -94,7 +94,32 @@ export async function fxGraph(io, client) {
   await editThenUndo(io, client, "live.fx.delete", (s) => ({ fx_id: name(s, "Live glow") }));
   await io.phase("human-undo");
   await fxUnchanged(io, client);
+  await outputAndLink(io, client, name);
   await disconnectAfterConnect(io, client, name);
+}
+
+// The person adds a second output node and a linked pair of Blurs, so the output choice and
+// the unlink change the document: each is one undo step the agent and the person reverse.
+async function outputAndLink(io, client, name) {
+  await io.phase("fx-output-and-linked-pair");
+  const linked = (await io.inspect(client)).fx.filter((item) => item.linked_group_id !== null);
+  assert.deepEqual(linked.map((item) => item.name).sort(), [
+    "Live linked blur",
+    "Live linked blur twin",
+  ]);
+  const second = (snapshot) => name(snapshot, "Live second output");
+  const selected = await editThenUndo(io, client, "live.fx.output.select", (s) => ({
+    fx_id: second(s),
+  }));
+  assert.notEqual(selected.graph_delta, null);
+  const restored = await io.inspect(client);
+  assert.notEqual(restored.fx.find((item) => item.current_output).fx_id, second(restored));
+  const unlinked = await editThenUndo(io, client, "live.fx.link.remove", (s) => ({
+    fx_id: name(s, "Live linked blur twin"),
+  }));
+  assert.notEqual(unlinked.graph_delta, null);
+  const relinked = (await io.inspect(client)).fx.filter((item) => item.linked_group_id !== null);
+  assert.equal(relinked.length, 2);
 }
 
 async function fxUnchanged(io, client) {

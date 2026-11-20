@@ -952,6 +952,8 @@ void writeProbes() {
 
 void runNativeLiveCurvesFxTests() {
   probes = {};
+  busyGestures();
+  std::cout << "mcp-live-curves-fx busy gestures PASS" << std::endl;
   buildEffectScene();
   generatedEdits();
   std::cout << "mcp-live-curves-fx generated edits PASS" << std::endl;
@@ -975,8 +977,6 @@ void runNativeLiveCurvesFxTests() {
   buildEffectScene();
   profileRefused();
   lockedMemberColumn();
-  busyGestures();
-  buildEffectScene();
   writeProbes();
   std::cout << "mcp-live-curves-fx-native: PASS" << std::endl;
 }

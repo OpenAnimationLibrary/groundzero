@@ -434,7 +434,8 @@ const CONTENT = [
   "scene_properties",
   "camera_roles",
 ];
-const HANDLE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// A linked group is named by its first member's handle (fxlink_<handle>).
+const HANDLE = /^(fxlink_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function content(snapshot) {
   const order = new Map();

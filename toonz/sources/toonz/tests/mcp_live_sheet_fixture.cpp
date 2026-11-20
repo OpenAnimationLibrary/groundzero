@@ -427,6 +427,9 @@ std::vector<FxGesture> fxGestures() {
 
 void closeFxGesturePanels() {
   QWidget* main = TApp::instance()->getMainWindow();
+  if (auto* viewer =
+          qobject_cast<SchematicViewer*>(visibleNamed("SchematicViewer")))
+    viewer->setStageSchematicViewed(true);
   for (const char* name : {"SchematicViewer", "FxSettings", "FunctionViewer"})
     if (QWidget* widget = visibleNamed(name))
       if (widget->window() != main) widget->window()->close();

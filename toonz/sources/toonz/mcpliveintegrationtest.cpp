@@ -44,6 +44,8 @@
 #include "tfx.h"
 #include "toonz/doubleparamcmd.h"
 #include "toonz/fxdag.h"
+#include "toonz/tcolumnfx.h"
+#include "toonz/txsheethandle.h"
 #include "toonz/levelset.h"
 #include "toonz/preferences.h"
 #include "toonz/tcamera.h"
@@ -479,6 +481,22 @@ private:
     effects->addFx(m_blur.getPointer());
   }
 
+  // The person's second output node and a linked pair of Blurs: what the
+  // output choice and the unlink of the SDK journey change.
+  void addOutputAndLinkedPair() {
+    std::unique_ptr<TPersist> created(TPersist::create("Toonz_outputFx"));
+    auto* output = dynamic_cast<TOutputFx*>(created.get());
+    require(output, "Native output factory is unavailable");
+    created.release();
+    output->setName(L"Live second output");
+    auto* graph = m_scene->getXsheet()->getFxDag();
+    graph->assignUniqueId(output);
+    graph->addOutputFx(output);
+    const TFxP blur = makeBlur(m_scene, L"Live linked blur");
+    makeBlur(m_scene, L"Live linked blur twin")->linkParams(blur.getPointer());
+    TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
+  }
+
   void suppressedFxEdit() {
     auto* container = m_blur->getParams();
     auto* observer = container->getParamObserver();
@@ -596,6 +614,7 @@ private:
          []() { TApp::instance()->getCurrentFrame()->setFrame(4); }},
         {"peg-reinsert", [this]() { reinsertPeg(); }},
         {"fx-reinsert", [this]() { reinsertFx(); }},
+        {"fx-output-and-linked-pair", [this]() { addOutputAndLinkedPair(); }},
         {"fx-suppressed-edit", [this]() { suppressedFxEdit(); }},
         {"fx-parameter-replace", [this]() { replaceFxParameter(); }},
         {"camera-size-edit", [this]() { resizeCamera(); }},
