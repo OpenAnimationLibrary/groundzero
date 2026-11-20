@@ -19,6 +19,7 @@ import { JobLedger } from "#mcp/jobs-ledger";
 import type { WorkerLoss } from "#mcp/jobs-ledger";
 import { validLiveCatalog } from "#mcp/live-protocol";
 import type { LiveHello } from "#mcp/live-protocol";
+import { liveToolsetState } from "#mcp/live-toolsets";
 import { ToolsetState, parseToolsets, toolsetDeclaration } from "#mcp/toolsets";
 
 export interface NativeApi {
@@ -183,7 +184,7 @@ export function createServer(
   let loading: Promise<Catalog> | undefined;
   const load = () =>
     (loading ??= discover(worker, toolsets, domains)
-      .then((state) => compile(state.all(), state))
+      .then((state) => compile(state.all(), state, false))
       .catch((error: unknown) => {
         const failure = catalogFailure(error);
         unavailable(failure);
@@ -192,11 +193,13 @@ export function createServer(
   return serverWithTools(worker, load, { live: false, strict });
 }
 
-/** Expose only the authenticated editor's live catalog.
+/** Expose the authenticated editor's live catalog, narrowed to the selected toolsets.
  *
  * Args:
  *   connection: Native connector whose closure leaves the editor running.
  *   hello: Authenticated native hello containing the active permission mode.
+ *   strict: Refuse results outside their output schema.
+ *   toolsets: Toolsets listed besides core; "all" lists every live tool.
  * Returns:
  *   An MCP server with no detached-worker tools or fallback.
  */
@@ -204,12 +207,13 @@ export async function createLiveServer(
   connection: NativeApi,
   hello: LiveHello,
   strict = false,
+  toolsets: string[] = ["all"],
 ): Promise<Server> {
   const tools = await catalog(hello.tools, false);
   if (!validLiveCatalog(tools.map((tool) => tool.name))) {
     throw new WorkerError("INVALID_CATALOG", "Expected a known live editor catalog");
   }
-  const compiled = compile(tools);
+  const compiled = liveCatalog(tools, toolsets);
   return serverWithTools(connection, async () => compiled, { live: true, strict });
 }
 
@@ -253,12 +257,15 @@ const UNATTACHED_STATUS: Tool = {
 class DiscoverSession implements NativeApi {
   private connection: LiveConnectionLike | undefined;
   private refusal: WorkerError | undefined;
-  catalog: Catalog = compile([UNATTACHED_STATUS, ATTACH_TOOL]);
+  catalog: Catalog;
 
   constructor(
     private readonly launch: (instanceId?: string) => LiveConnectionLike,
     private readonly changed: () => Promise<void>,
-  ) {}
+    private readonly toolsets: string[],
+  ) {
+    this.catalog = liveCatalog([UNATTACHED_STATUS, ATTACH_TOOL], toolsets);
+  }
 
   async attach(instanceId?: string): Promise<Record<string, unknown>> {
     const next = this.launch(instanceId);
@@ -278,7 +285,7 @@ class DiscoverSession implements NativeApi {
     this.connection?.close();
     this.connection = next;
     this.refusal = undefined;
-    this.catalog = compile([...tools, ATTACH_TOOL]);
+    this.catalog = liveCatalog([...tools, ATTACH_TOOL], this.toolsets);
     await this.changed();
     return {
       instance_id: hello.instanceId,
@@ -321,17 +328,20 @@ export interface LiveConnectionLike {
  * Args:
  *   launch: Starts the native connector, for one chosen instance or to find the only one.
  *   strict: Refuse results outside their output schema (tests).
+ *   toolsets: Toolsets listed besides core; "all" lists every live tool.
  * Returns:
  *   An MCP server that announces its new catalog after each attach.
  */
 export async function createDiscoverServer(
   launch: (instanceId?: string) => LiveConnectionLike,
   strict = false,
+  toolsets: string[] = ["all"],
 ): Promise<Server> {
   let server: Server | undefined;
-  const session = new DiscoverSession(launch, async () => {
+  const changed = async () => {
     await server?.sendToolListChanged().catch(() => undefined);
-  });
+  };
+  const session = new DiscoverSession(launch, changed, toolsets);
   try {
     await session.attach();
   } catch (error) {
@@ -352,12 +362,19 @@ interface Compiled {
 }
 
 interface Catalog {
-  tools: Tool[];
+  /** Which tools the session lists and may call. */
+  toolsets: ToolsetState;
+  /** The detached session's toolsets, which its toolset tools switch; none in live mode. */
   state: ToolsetState | undefined;
   validators: Map<string, Compiled>;
 }
 
-function compile(tools: Tool[], state?: ToolsetState): Catalog {
+/** A live catalog: the whole catalog is validated, the selected toolsets are listed. */
+function liveCatalog(tools: Tool[], toolsets: string[]): Catalog {
+  return compile(tools, liveToolsetState(tools, toolsets), true);
+}
+
+function compile(tools: Tool[], toolsets: ToolsetState, live: boolean): Catalog {
   const validators = new Map(
     tools.map((tool) => [
       tool.name,
@@ -370,7 +387,7 @@ function compile(tools: Tool[], state?: ToolsetState): Catalog {
       },
     ]),
   );
-  return { tools, state, validators };
+  return { toolsets, state: live ? undefined : toolsets, validators };
 }
 
 function catalogFailure(error: unknown): WorkerError {
@@ -452,18 +469,18 @@ function serverWithTools(worker: NativeApi, load: () => Promise<Catalog>, mode: 
   server.onclose = () => worker.close();
   const ledger = new JobLedger();
   server.setRequestHandler("tools/list", async () => {
-    const { tools, state } = await listedCatalog(load);
-    return { tools: (state ? state.visible() : tools).map(listed) };
+    const { toolsets, state } = await listedCatalog(load);
+    return { tools: (state ? state.visible() : toolsets.enabledTools()).map(listed) };
   });
   server.setRequestHandler("tools/call", async (request, context) => {
     let result: CallToolResult;
     try {
       boundedResult({ content: [] }, context.mcpReq.id);
-      const { state, validators } = await load();
+      const { toolsets, state, validators } = await load();
       const name = request.params.name;
       const compiled = validators.get(name);
       if (!compiled) throw new WorkerError("UNKNOWN_TOOL", `Unknown tool: ${name}`);
-      state?.requireEnabled(name);
+      toolsets.requireEnabled(name);
       const args = await validArguments(compiled.input, request.params.arguments ?? {});
       const call = { state, worker, ledger, name, args, signal: context.mcpReq.signal };
       result = await conformingResult(

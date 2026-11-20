@@ -175,8 +175,42 @@ test("selects the trusted non-GUI connector without reading a session grant", as
   const path = await workspace();
   const session = join(path, "session-native-will-validate.json");
   expect(await parseOptions(["--executable", process.execPath, "--live-session", session])).toEqual(
-    { executable: await realpath(process.execPath), liveSession: session, strictResults: false },
+    {
+      executable: await realpath(process.execPath),
+      liveSession: session,
+      toolsets: ["all"],
+      strictResults: false,
+    },
   );
+});
+
+test("live attachment lists every toolset by default and accepts a toolset list", async () => {
+  const path = await workspace();
+  const live = ["--executable", process.execPath, "--live-session", join(path, "session")];
+  await expect(parseOptions(live)).resolves.toMatchObject({ toolsets: ["all"] });
+  await expect(parseOptions([...live, "--toolsets", "core"])).resolves.toMatchObject({
+    toolsets: ["core"],
+  });
+  const discover = ["--executable", process.execPath, "--live-discover", "--toolsets"];
+  await expect(parseOptions([...discover, "sheet,rigging"])).resolves.toMatchObject({
+    liveSession: undefined,
+    toolsets: ["sheet", "rigging"],
+  });
+});
+
+test("live attachment refuses unknown, malformed and repeated toolset lists", async () => {
+  const path = await workspace();
+  const live = ["--executable", process.execPath, "--live-session", join(path, "session")];
+  await expect(parseOptions([...live, "--toolsets", "sheet,audio"])).rejects.toMatchObject({
+    code: "UNKNOWN_TOOLSET",
+    message: "Unknown toolset: audio",
+  });
+  await expect(parseOptions([...live, "--toolsets", "Sheet"])).rejects.toThrow(
+    "--toolsets must be a comma-separated list of distinct toolset names, or all",
+  );
+  await expect(
+    parseOptions([...live, "--toolsets", "sheet", "--toolsets", "rigging"]),
+  ).rejects.toThrow("Specify --toolsets at most once");
 });
 
 test.each(["--workspace", "--input-root", "--media-tools", "--shared-root", "--shared-write"])(
@@ -231,22 +265,12 @@ test.each(["", "audio,", "Audio", "audio,audio", "audio rigging", "../core"])(
   },
 );
 
-test("rejects repeated toolset lists and toolsets for the live editor", async () => {
+test("rejects repeated toolset lists", async () => {
   const path = await workspace();
   const base = ["--executable", process.execPath, "--workspace", path];
   await expect(
     parseOptions([...base, "--toolsets", "audio", "--toolsets", "rigging"]),
   ).rejects.toThrow("--toolsets");
-  await expect(
-    parseOptions([
-      "--executable",
-      process.execPath,
-      "--live-session",
-      join(path, "session"),
-      "--toolsets",
-      "audio",
-    ]),
-  ).rejects.toThrow("toolsets");
 });
 
 test("grants explicit shared roots read-only unless a write role is named", async () => {

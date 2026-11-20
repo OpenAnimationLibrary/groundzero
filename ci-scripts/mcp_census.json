@@ -848,7 +848,7 @@
   },
   "live.attach": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": false
   },
   "live.camera.create": {
@@ -878,7 +878,7 @@
   },
   "live.capabilities": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": false
   },
   "live.cells.insert": {
@@ -933,87 +933,87 @@
   },
   "live.document.hash": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": false
   },
   "live.document.open": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": true
   },
   "live.document.save": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": true
   },
   "live.fx.connect": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": true
   },
   "live.fx.create": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": true
   },
   "live.fx.delete": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": true
   },
   "live.fx.disconnect": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": true
   },
   "live.fx.link.remove": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "fx-graph",
    "writes": true
   },
   "live.fx.output.select": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": true
   },
   "live.fx.parameter.set": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": true
   },
   "live.fx.parameter.set_key": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": true
   },
   "live.fx.terminal.set": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": true
   },
   "live.history.redo": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": true
   },
   "live.history.undo": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": true
   },
   "live.inspect": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": false
   },
   "live.intake.import": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "intake",
    "writes": true
   },
   "live.level.settings.set": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "sheet",
    "writes": true
   },
   "live.object.create": {
@@ -1053,7 +1053,7 @@
   },
   "live.receipt": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": false
   },
   "live.scene.output.set": {
@@ -1068,17 +1068,17 @@
   },
   "live.session.get": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": false
   },
   "live.session.set": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": true
   },
   "live.status": {
    "origin": "live_bridge",
-   "toolset": "live",
+   "toolset": "core",
    "writes": false
   },
   "motion_path.create": {
