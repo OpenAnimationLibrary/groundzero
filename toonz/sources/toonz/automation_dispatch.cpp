@@ -1,4 +1,5 @@
 #include "automation_dispatch.h"
+#include "automation_conversion.h"
 #include "automation_effects.h"
 #include "automation_grants.h"
 #include "automation_production.h"
@@ -76,8 +77,8 @@ constexpr qint64 maximumReceiptBytes = 64 * 1024 * 1024;
 // memoryReceipts limit, past which the oldest it holds are dropped.
 constexpr int MaximumMemoryReceipts  = 2048;
 constexpr qint64 maximumResultBytes  = 8 * 1024 * 1024 - 1024;
-// One reserved first cancellation per retained job: two lanes of 32.
-constexpr int maximumControlReceipts = 2 * JobsPerLane;
+// One reserved first cancellation per retained job: three lanes of 32.
+constexpr int maximumControlReceipts = 3 * JobsPerLane;
 constexpr qint64 maximumControlBytes = 16 * 1024;
 // The error envelope of every outputSchema bounds messages to 2048 characters.
 constexpr int maximumErrorMessage   = 2048;
@@ -114,16 +115,19 @@ Error boundedControlError(const Error& error, const QString& operationId,
        {"diagnostic_truncated", true}});
 }
 
-// The effect class of a writing tool: publication when it writes outside the
-// worker's private folders, job when it starts a job, memory otherwise.
+// The effect class of a writing tool: job when it starts a job, publication
+// when it writes outside the worker's private folders, memory otherwise.
 QString effectClass(const QJsonObject& descriptor) {
   const QJsonObject effects = descriptor.value("effects").toObject();
   const QJsonArray files    = effects.value("files").toArray();
+  // A job that publishes when it ends (conversion.svg_export) is journalled
+  // as the job it starts; its record names what it published.
+  if (effects.value("job") == "starts") return "job";
   if (files.contains("writes_caller_path") ||
       files.contains("writes_shared_roots") ||
       files.contains("writes_output_roots"))
     return "publication";
-  return effects.value("job") == "starts" ? "job" : "memory";
+  return "memory";
 }
 
 QJsonObject asObject(const QJsonValue& value) {
@@ -222,7 +226,10 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"delivery",
        "Publication of completed render jobs into a granted output root: a "
        "preflight of every file and check, and a verified no-replace "
-       "publication with its delivery.json manifest."}};
+       "publication with its delivery.json manifest."},
+      {"conversion",
+       "Vectorize and rasterize levels as cancellable jobs in helper "
+       "processes, with staged, verified output published as a new level."}};
   return descriptions;
 }
 
@@ -378,6 +385,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(jobOperations(), executeJobs, "core");
   add(persistenceOperations(), executePersistence, "core");
   add(deliveryOperations(), executeDelivery, "delivery");
+  add(conversionOperations(), executeConversion, "conversion");
   add(assistantsOperations(), executeAssistants, "assistants");
   add(importOperations(), executeImport, "core");
   add(journalOperations(), executeJournal, "core");

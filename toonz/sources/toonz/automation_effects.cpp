@@ -47,6 +47,12 @@ const ToolEffects kImport{
     "none",           {},       false};
 const ToolEffects kExport{"document_write", "reads", {"writes_caller_path"},
                           "none",           {},      false};
+const ToolEffects kConvert{"job_start",           "reads",
+                           {"writes_private"},    "starts",
+                           {"conversion_helper"}, false};
+const ToolEffects kConvertFiles{
+    "job_start",           "reads", {"reads_roots", "writes_private"}, "starts",
+    {"conversion_helper"}, false};
 
 // The animation key writes also address effect channels (fx_id), which
 // answer the FX profile's refusals.
@@ -257,6 +263,65 @@ const QHash<QString, Declaration>& declarations() {
          "unsupported_geometry", "unsupported_kind", "unsupported_style",
          "unsupported_type"}}},
       {"camera.create", {kAdd, {"name_conflict", "unsupported_target"}}},
+      {"cleanup.preview",
+       {kConvertFiles,
+        {"conversion_busy", "scene_host_failed", "invalid_asset",
+         "invalid_handle", "invalid_path", "io_error", "job_discarded",
+         "missing_drawing", "path_denied", "source_changed", "unknown_job",
+         "unsupported_containment", "unsupported_format",
+         "unsupported_precision", "unsupported_type"}}},
+      {"cleanup.submit",
+       {kConvertFiles,
+        {"conversion_busy", "scene_host_failed", "invalid_asset",
+         "invalid_handle", "invalid_path", "io_error", "job_discarded",
+         "missing_drawing", "path_denied", "source_changed", "unknown_job",
+         "unsupported_containment", "unsupported_format",
+         "unsupported_precision", "unsupported_type"}}},
+      {"conversion.capabilities",
+       {ToolEffects{"read", "none", {}, "none", {"parse_helper"}, false}, {}}},
+      {"conversion.publish",
+       {ToolEffects{
+            "document_write", "writes", {"reads_private"}, "none", {}, false},
+        {"invalid_artifact", "job_discarded", "locked", "missing_drawing",
+         "name_conflict", "result_unavailable", "source_changed",
+         "unsupported_target", "unsupported_type"}}},
+      {"conversion.rasterize",
+       {kConvert,
+        {"conversion_busy", "scene_host_failed", "invalid_handle", "io_error",
+         "job_discarded", "missing_drawing", "render_unavailable",
+         "source_changed", "unknown_job", "unsupported_containment",
+         "unsupported_type"}}},
+      {"conversion.svg_export",
+       {ToolEffects{"job_start",
+                    "reads",
+                    {"writes_private", "writes_caller_path"},
+                    "starts",
+                    {"conversion_helper"},
+                    false},
+        {"already_exists", "conversion_busy", "scene_host_failed",
+         "invalid_handle", "invalid_path", "io_error", "job_discarded",
+         "missing_drawing", "missing_parent", "path_denied",
+         "render_unavailable", "source_changed", "unknown_job",
+         "unsupported_containment", "unsupported_type"}}},
+      {"conversion.svg_import",
+       {kConvertFiles,
+        {"conversion_busy", "invalid_asset", "io_error", "path_denied",
+         "invalid_path", "resource_limit", "unsupported_containment",
+         "unsupported_content", "unsupported_drawing_id", "unsupported_type"}}},
+      {"conversion.to_toonz_raster",
+       {kConvertFiles,
+        {"conversion_busy", "scene_host_failed", "invalid_asset",
+         "invalid_handle", "invalid_path", "io_error", "job_discarded",
+         "missing_drawing", "path_denied", "source_changed", "unknown_job",
+         "unsupported_containment", "unsupported_format",
+         "unsupported_precision", "unsupported_type"}}},
+      {"conversion.vectorize",
+       {kConvertFiles,
+        {"conversion_busy", "scene_host_failed", "invalid_asset",
+         "invalid_handle", "invalid_path", "io_error", "job_discarded",
+         "missing_drawing", "path_denied", "source_changed", "unknown_job",
+         "unsupported_containment", "unsupported_drawing_id",
+         "unsupported_format", "unsupported_precision", "unsupported_type"}}},
       {"camera.duplicate", {kAdd, {"name_conflict", "unsupported_target"}}},
       {"camera.inspect", {kInspect, {"unsupported_target"}}},
       {"camera.list", {kInspect, {"stale_revision", "unsupported_target"}}},
@@ -1288,7 +1353,7 @@ QJsonObject effectsSchema() {
       "reads_private",       "writes_private",     "writes_caller_path",
       "writes_shared_roots", "reads_output_roots", "writes_output_roots"};
   const QStringList processes{"parse_helper", "media_tools", "neural_helper",
-                              "scene_host"};
+                              "scene_host", "conversion_helper"};
   const QStringList grants{"inspect", "draft",        "file",
                            "job",     "live_inspect", "live_edit"};
   return strictObject(

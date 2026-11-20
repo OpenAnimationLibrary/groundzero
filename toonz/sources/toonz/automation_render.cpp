@@ -9,6 +9,7 @@
 #include "automation_neural.h"
 #include "automation_ownership.h"
 #include "automation_scene_host.h"
+#include "automation_conversion.h"
 #include "automation_render_profile.h"
 #include "automation_runtime.h"
 #include "stdfx/neuralstyleworker.h"
@@ -1935,6 +1936,7 @@ static QJsonValue readImageArtifact(Context& context, const RenderJob& job,
 
 static QJsonValue artifactRead(Context& context, const QString& id) {
   if (const auto review = readReviewArtifact(context, id)) return *review;
+  if (const auto preview = readConversionArtifact(context, id)) return *preview;
   JobRegistry& registry = jobRegistry(context);
   for (const auto& entry : registry.jobs()) {
     const auto* job = dynamic_cast<const RenderJob*>(entry.get());

@@ -975,6 +975,18 @@
       "sheet_path"
     ]
   },
+  "cleanup.preview": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
+  },
+  "cleanup.submit": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
+  },
   "column.cells": {
     "handler": "inspectCells",
     "read": []
@@ -1029,6 +1041,110 @@
   "column.update": {
     "handler": "updateColumn",
     "read": []
+  },
+  "conversion.capabilities": {
+    "handler": "capabilities",
+    "read": [
+      "available",
+      "cleanup_fixed",
+      "contained",
+      "deadline_ms_max",
+      "default",
+      "editor_range",
+      "field_guides",
+      "gl_required",
+      "graphics",
+      "helper",
+      "holes",
+      "kind",
+      "known_losses",
+      "limits",
+      "maximum",
+      "memory_bytes",
+      "minimum",
+      "mode",
+      "modes",
+      "name",
+      "native_default",
+      "native_mapping",
+      "omitted_native_features",
+      "output_format",
+      "palette_behavior",
+      "parameters",
+      "precision",
+      "rasterize_background",
+      "rgba8",
+      "scan_formats",
+      "see",
+      "sha256",
+      "slice",
+      "source_formats",
+      "tool",
+      "toonz_raster",
+      "transparent_qualified",
+      "unavailable_reason",
+      "unit",
+      "usable",
+      "vector"
+    ]
+  },
+  "conversion.publish": {
+    "handler": "publish",
+    "read": [
+      "atomic",
+      "cells",
+      "changed",
+      "columns",
+      "document_id",
+      "drawings",
+      "exposures_retargeted",
+      "files",
+      "format",
+      "job_id",
+      "level",
+      "level_id",
+      "name",
+      "number",
+      "omitted_drawings",
+      "operation_id",
+      "publication_manifest",
+      "revision",
+      "sha256",
+      "size_bytes",
+      "source_level_changed_since_snapshot",
+      "suffix",
+      "verified"
+    ]
+  },
+  "conversion.rasterize": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
+  },
+  "conversion.svg_export": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
+  },
+  "conversion.svg_import": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
+  },
+  "conversion.to_toonz_raster": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
+  },
+  "conversion.vectorize": {
+    "handler": "submit",
+    "read": [
+      "document_id"
+    ]
   },
   "delivery.preflight": {
     "handler": "preflight",
@@ -2346,16 +2462,76 @@
   "job.result": {
     "handler": "result",
     "read": [
+      "added",
       "adopted_documents",
+      "affine",
+      "alpha",
+      "angle_degrees",
+      "antialias_applied",
       "artifacts",
+      "autocenter",
+      "background",
+      "code",
+      "color",
+      "complete",
+      "content_digest",
+      "control_points",
       "count",
+      "discarded",
+      "dpi",
+      "drawing",
+      "drawing_id",
+      "elapsed_ms",
+      "empty_output",
+      "failure",
+      "format",
+      "gl_used",
+      "height",
+      "helper",
+      "ink_pixels",
+      "input_sha256",
       "job",
+      "job_id",
+      "kind",
       "levels",
+      "losses",
       "losses_applied",
+      "message",
+      "name",
+      "next_offset",
+      "number",
+      "offset",
+      "outcome",
+      "output",
+      "output_center_px",
+      "output_format",
       "package_bytes",
       "package_id",
+      "palette",
+      "peak_memory_bytes",
       "plan_digest",
-      "source_copy"
+      "preserved",
+      "preview_artifact_id",
+      "reasons",
+      "registration",
+      "requested",
+      "rows",
+      "settings_sha256",
+      "sha256",
+      "source",
+      "source_center_px",
+      "source_copy",
+      "source_revision",
+      "staged",
+      "staged_files",
+      "status",
+      "strokes",
+      "styles",
+      "succeeded",
+      "suffix",
+      "summary",
+      "total_rows",
+      "width"
     ]
   },
   "job.status": {

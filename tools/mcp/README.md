@@ -398,6 +398,96 @@ folder, role, frame, size_bytes, sha256, media_type}`, `not_included` and `total
 `not_included` names what a delivery never holds: the render snapshot
 (`private_to_job`), the scene package (`publish_with_scene_save_copy`), audio
 (`renders_are_video_only`) and the job records (`in_the_journal`).
+
+The `conversion` toolset converts levels as jobs on their own lane (one active
+conversion job, 32 retained, busy answer `conversion_busy`, beside the render and
+analysis lanes; start the adapter with `--toolsets conversion`). A job never changes
+the document: at submission the worker writes a snapshot of the source drawings into a
+private job folder, a helper process (this executable with `--conversion-helper
+convert`, at most 2 GiB and `deadline_ms`, 10 s to 600 s, default 300 s) converts the
+snapshot with the native converters and writes a staged level, and a second, fresh
+helper (`--conversion-helper verify`) decodes every staged drawing, checks it against
+the document profile and records each file's SHA-256 and each drawing's
+`content_digest`. Only then is the job `completed`. A helper ends with its worker,
+contained launch or not.
+
+- `conversion.capabilities` lists each mode (`centerline`, `outline`,
+  `rasterize_rgba8`, `rasterize_toonz_raster`) with its parameters (kind, bounds,
+  editor default, unit, native mapping), formats, whether it needs OpenGL, palette
+  behaviour and known losses, plus limits and the converters left out.
+- `conversion.vectorize` (RGBA or Toonz raster source) and `conversion.rasterize`
+  (vector source; `output_format` `rgba8` or `toonzRaster`, `camera {width, height,
+  dpi}`, `antialias`; RGBA needs `background`: `{kind: opaque, color}` or `{kind:
+  transparent}`, whose edges are stored with straight alpha) take `source` `{kind:
+  level, level_id, drawings?}` (at most 256 drawings) or `{kind: job_input, job_id}`
+  (the earlier job's snapshot again, other settings on identical bytes) and
+  `on_drawing_failure` (`fail_job` or `continue`). Every vectorizer setting is
+  required; no default is applied. Drawing ids are kept exactly, suffixes included; a
+  Toonz raster source's palette is cloned with its style ids. `job.result` returns a
+  `summary` (settings and input digests, palette, background, whether OpenGL was used,
+  helper time and peak memory, staged files) and one row per drawing (outcome,
+  failure, losses, output counts, size, DPI and `content_digest`, source facts).
+- `conversion.publish` adds a completed job's output as a new level named `name`; it
+  re-hashes every staged file and each decoded drawing against what the verify helper
+  recorded (`invalid_artifact` otherwise). `exposures: retarget_source_exposures`
+  rewrites every cell showing the source level to the new level with the same drawing
+  id, only when the source still has the snapshot's content (`source_changed`), every
+  exposed drawing was converted (`missing_drawing`) and no exposing column is locked
+  (`locked`). `failed_drawings: refuse` refuses a job with failed drawings; `omit`
+  publishes the rest and lists them. A job publishes any number of times until
+  `job.discard` releases it.
+
+- Every tool that takes a `level` source also takes `{kind: read_only_level,
+  source_document_id, level_id, drawings?}`: a level of a user scene opened with
+  `scene.open_read_only`, whose scene host checks the scene's source files and writes
+  the snapshot; the record's `inputs.source_fingerprint` names them. Its result is
+  published into an editable document; it cannot retarget exposures.
+- `conversion.vectorize`, `cleanup.*` and `conversion.to_toonz_raster` also take
+  `source {kind: files, files: [{path, drawing}], source_dpi?}`: up to 256 8-bit PNG
+  or single-page TIFF scans in input roots (at most 256 MiB, 12,000 pixels a side and 67,108,864 pixels
+  each; 16,777,216 for vectorize). Each is copied into the job folder and hashed, and a
+  bounded header reader refuses deep (`unsupported_precision`), palette
+  (`unsupported_format`), oversized (`resource_limit`) or broken (`invalid_asset`) files
+  before any decoder runs; a scan without a DPI needs `source_dpi`.
+- `cleanup.submit` cleans scans or RGBA drawings into a staged level: Toonz raster with
+  `line_processing` `greyscale` or `color` (the Toonz palette of the job's cleanup
+  palette: `black` and up to 7 `colors`), RGBA with `none`. `settings` hold the camera
+  (`width_px`, `height_px`, `width_inch`; output DPI 10 to 2400, source DPI within 16
+  times of it), `rotate`, `flip_x`, `flip_y`, `offset_x`, `offset_y`, `sharpness`,
+  `despeckling`, `antialias` (`standard`, `none`, `morphological` with
+  `morphological_intensity`), `autocenter` (`none`, or `field_guide` with one of the
+  nine shipped guides, embedded and pinned by digest, `peg_side` and `on_failure`) and
+  `on_empty_drawing`. Every setting is captured in the job and lives only in its helper,
+  so jobs cannot mix settings; closest field, auto-adjust and the transparency check are
+  fixed and listed by `conversion.capabilities`. Each row carries a `registration`:
+  the affine from source to output pixels, its angle, the source and output centres,
+  `empty_output` and the autocenter outcome.
+- `cleanup.preview` does the same for at most 4 drawings with `view` `processed` or
+  `camera_test`, stages no level and gives each row a `preview_artifact_id` that
+  `artifact.read` returns as a PNG of at most 1024 pixels a side.
+- `conversion.to_toonz_raster` converts RGBA line drawings or scans to an unpainted Toonz
+  raster level with the native converter: `antialias` (`keep`, or `add` and `remove`
+  with `antialias_value`), `color_tolerance`, `autoclose` and `dpi`.
+
+- `conversion.svg_import` converts up to 64 SVG files (`source {kind: files, files}`)
+  into a staged vector level. Before the native reader runs, an XML pre-scan of each
+  copy (at most 8 MiB, 100,000 elements, 64 levels, an svg root) refuses ids, units and
+  rgb() colours longer than the reader's buffers (`invalid_asset`) and lists what the
+  reader drops: gradients, text, images, masks, clip paths, patterns, style sheets,
+  hidden elements, percentages, paint servers, references, filters and group hierarchy.
+  `on_unsupported_content: refuse` answers `unsupported_content` with the file and its
+  losses; `import_with_report` imports and lists them in each row's `losses`.
+- `conversion.svg_export` writes one SVG per vector drawing (`stroke_mode`,
+  `opacity_raster_scale` 1 to 16) and, once a fresh helper has checked every file, moves
+  them in one step into `output_directory`, a new directory in the workspace whose
+  parent exists (`already_exists`, `missing_parent`); the record's `outputs.directory`
+  names it. Strokes with an opacity envelope are written as images by the native writer
+  (OpenGL) and counted in the drawing's `losses`.
+
+A cancelled job (`job.cancel` kills its helper: `termination.forced_processes`
+`["conversion_helper"]`), a job past its deadline and a failed one stage nothing;
+`failure.code` is `conversion_failed` with `failure.cause` `crashed`, `memory`,
+`rejected`, `unverified` or `native`.
 `ci-scripts/mcp_delivery_verify.py DIR [--manifest-sha256 X] [--ffprobe PATH]`
 checks a delivery with the standard library alone.
 
@@ -2781,6 +2871,10 @@ the adapter and the live editor bridge add the rest.
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`
+- `conversion` toolset (9):
+  `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
+  `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,
+  `conversion.to_toonz_raster`, `conversion.vectorize`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
 - `fx-finishing` toolset (1):

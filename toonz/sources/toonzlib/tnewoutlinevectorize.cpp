@@ -612,6 +612,16 @@ void ::PolylineReader<RanIt>::closeContainer() {
 
 namespace {
 
+// Whether a style of the palette's pages already has this main colour; the
+// drawings of a level share one palette, so their colours repeat.
+bool hasStyleOfColor(const TPalette* palette, const TPixel32& color) {
+  for (int id = 1; id < palette->getStyleCount(); ++id)
+    if (palette->getStylePage(id) &&
+        palette->getStyle(id)->getMainColor() == color)
+      return true;
+  return false;
+}
+
 void discretizeColors(TRaster32P &ras, TPalette *palette, int nColors,
                       TPixel32 transparentColor) {
   // Extract the palette
@@ -621,7 +631,8 @@ void discretizeColors(TRaster32P &ras, TPalette *palette, int nColors,
                                 // constructor
 
   std::set<TPixel32>::const_iterator it = colors.begin();
-  for (; it != colors.end(); ++it) palette->getPage(0)->addStyle(*it);
+  for (; it != colors.end(); ++it)
+    if (!hasStyleOfColor(palette, *it)) palette->getPage(0)->addStyle(*it);
 
   // Flatten ras to the specified palette
   TPixel32 *pix, *line, *lineEnd;

@@ -1292,6 +1292,23 @@ SceneHost* hostForRequest(Context& context, const QJsonObject& params) {
 
 }  // namespace
 
+QJsonObject snapshotHostLevel(Context& context, const QString& documentId,
+                              const QJsonObject& request) {
+  Document& document = context.document(documentId);
+  if (!document.readOnly)
+    throw Error("invalid_params",
+                "source_document_id names an editable document; use a level "
+                "source for it.",
+                {{"field", "source.source_document_id"}});
+  SceneHost* host = hostForDocument(context, documentId);
+  if (!host)
+    throw Error("scene_host_failed",
+                "The read-only document has no scene host.",
+                {{"document_id", documentId}});
+  return forward(context, *host, "scene_host.level_snapshot", request)
+      .toObject();
+}
+
 // Every host's input is closed first, so all of them end together within one
 // budget; any still running is then killed, again together.
 SceneHostRegistry::~SceneHostRegistry() {

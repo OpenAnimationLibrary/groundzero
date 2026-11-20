@@ -183,9 +183,10 @@ def _no_logs_name(case: NativeAcceptance, marker: str, started: float) -> None:
 
 
 def _journal_names_only_admitted_paths(case: NativeAcceptance, marker: str) -> None:
-    """The journal keeps the results of admitted calls, the targets of admitted
-    publications, the places packages were registered or staged and the admitted
-    packages an open reads (its pin), paths included, and nothing of a refused call."""
+    """The journal keeps the results of admitted calls, the jobs they started (whose
+    record holds the admitted request), the targets of admitted publications, the places
+    packages were registered or staged and the admitted packages an open reads (its pin),
+    paths included, and nothing of a refused call."""
     for segment in case.directory.glob("**/.groundzero/journal/seg-*.jsonl"):
         for line in segment.read_bytes().splitlines():
             if marker.encode() not in line:
@@ -196,6 +197,7 @@ def _journal_names_only_admitted_paths(case: NativeAcceptance, marker: str) -> N
                 kind,
                 {
                     ("outcome", "completed"),
+                    ("job", None),
                     ("intent", None),
                     ("package", None),
                     ("stage", None),

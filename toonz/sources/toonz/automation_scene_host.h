@@ -90,6 +90,17 @@ QString sourceFingerprint(const QStringList& revisions,
 QStringList changedSourcePins(const std::vector<SourcePin>& pins);
 // Throws source_changed when any pin differs from the file on disk.
 void requireUnchangedSources(const std::vector<SourcePin>& pins);
+
+// Ask the scene host of a read-only document to write a level's drawings
+// into `request.folder` as a conversion snapshot (writeLevelSnapshot), after
+// checking its source files; returns the snapshot's format, drawings and the
+// document's source fingerprint.
+//
+// Throws:
+//   Error: invalid_params for an editable document, scene_host_failed,
+//     source_changed, invalid_handle, missing_drawing, unsupported_type.
+QJsonObject snapshotHostLevel(Context& context, const QString& documentId,
+                              const QJsonObject& request);
 // scene.source_status of a read-only document in its host.
 QJsonObject sourceStatus(Document& document);
 // Throws source_changed when a file of that level changed since open.

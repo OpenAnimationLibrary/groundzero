@@ -1105,6 +1105,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "palette.color_model.inspect": _color_model,
     "raster.read_pixels": _pixels,
     "render.capabilities": _no_arguments,
+    "conversion.capabilities": _no_arguments,
     "render.preflight": _preflight,
     "runtime.inspect": _runtime,
     "tool.describe": _describe,

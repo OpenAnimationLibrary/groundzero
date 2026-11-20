@@ -19,8 +19,11 @@ namespace {
 
 const QStringList& jobKinds() {
   static const QStringList kinds{
-      "render_preview", "render_sequence", "neural_preview", "drawing_analysis",
-      "scene_check",    "intake_import",   "scene_import",   "image_review"};
+      "render_preview",   "render_sequence", "neural_preview",
+      "drawing_analysis", "scene_check",     "intake_import",
+      "scene_import",     "image_review",    "vectorize",
+      "rasterize",        "cleanup_preview", "cleanup",
+      "to_toonz_raster",  "svg_import",      "svg_export"};
   return kinds;
 }
 
@@ -155,6 +158,7 @@ QJsonValue listJobs(Context& context, const QJsonObject& params) {
       {"worker", workerIdentity(context)},
       {"limits", QJsonObject{{"retained_render_jobs", JobsPerLane},
                              {"retained_analysis_jobs", JobsPerLane},
+                             {"retained_conversion_jobs", JobsPerLane},
                              {"active_per_lane", 1}}}};
 }
 
@@ -189,7 +193,8 @@ namespace {
 
 bool jobsSettled(const Context& context) {
   return !context.jobs || (context.jobs->active(JobLane::Render).isEmpty() &&
-                           context.jobs->active(JobLane::Analysis).isEmpty());
+                           context.jobs->active(JobLane::Analysis).isEmpty() &&
+                           context.jobs->active(JobLane::Conversion).isEmpty());
 }
 
 }  // namespace
@@ -421,7 +426,15 @@ JobRegistry& jobRegistry(Context& context) {
 }
 
 QString laneText(JobLane lane) {
-  return lane == JobLane::Render ? "render" : "analysis";
+  switch (lane) {
+  case JobLane::Render:
+    return "render";
+  case JobLane::Analysis:
+    return "analysis";
+  case JobLane::Conversion:
+    return "conversion";
+  }
+  return "render";
 }
 
 QJsonObject workerIdentity(Context& context) {
@@ -581,17 +594,20 @@ void journalDiscard(Context& context, const QString& id,
       {{"job_id", id}, {"operation_id", operation}, {"record", record}});
 }
 
+QJsonObject retainedByLane(Context& context) {
+  return {{"render", retainedJobs(context, JobLane::Render)},
+          {"analysis", retainedJobs(context, JobLane::Analysis)},
+          {"conversion", retainedJobs(context, JobLane::Conversion)}};
+}
+
 QJsonObject discardResult(Context& context, const QJsonObject& record,
                           qint64 freedBytes) {
-  return {
-      {"job_id", record.value("job_id")},
-      {"kind", record.value("kind")},
-      {"final_status", record.value("status")},
-      {"discarded", true},
-      {"freed_bytes", double(freedBytes)},
-      {"retained_jobs",
-       QJsonObject{{"render", retainedJobs(context, JobLane::Render)},
-                   {"analysis", retainedJobs(context, JobLane::Analysis)}}}};
+  return {{"job_id", record.value("job_id")},
+          {"kind", record.value("kind")},
+          {"final_status", record.value("status")},
+          {"discarded", true},
+          {"freed_bytes", double(freedBytes)},
+          {"retained_jobs", retainedByLane(context)}};
 }
 
 // job.discard of a job this process runs: refused while it runs; otherwise
@@ -733,10 +749,7 @@ QJsonObject recordHostDiscard(Context& context, const QString& id,
   record.insert("terminal", true);
   jobRegistry(context).discard(id, discardedDetails(context, record), {});
   journalDiscard(context, id, record);
-  result.insert(
-      "retained_jobs",
-      QJsonObject{{"render", retainedJobs(context, JobLane::Render)},
-                  {"analysis", retainedJobs(context, JobLane::Analysis)}});
+  result.insert("retained_jobs", retainedByLane(context));
   return result;
 }
 

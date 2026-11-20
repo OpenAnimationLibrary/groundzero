@@ -97,7 +97,11 @@ export const EFFECTS_SCHEMA = {
       9,
     ),
     job: choice(["none", "starts", "controls", "reads"]),
-    processes: list(choice(["parse_helper", "media_tools", "neural_helper", "scene_host"]), 0, 4),
+    processes: list(
+      choice(["parse_helper", "media_tools", "neural_helper", "scene_host", "conversion_helper"]),
+      0,
+      4,
+    ),
     overwrites: { type: "boolean" },
     undo: choice(["none", "one_native_undo_entry"]),
     no_op: choice(["revision_kept", "not_applicable"]),

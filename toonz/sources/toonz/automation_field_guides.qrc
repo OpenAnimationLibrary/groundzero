@@ -1,0 +1,13 @@
+<RCC>
+  <qresource prefix="/automation/fdg">
+    <file alias="fld_10_4mm_acme.fdg">../../../stuff/config/fdg/fld_10_4mm_acme.fdg</file>
+    <file alias="fld_12_4mm_acme.fdg">../../../stuff/config/fdg/fld_12_4mm_acme.fdg</file>
+    <file alias="fld_12_acme.fdg">../../../stuff/config/fdg/fld_12_acme.fdg</file>
+    <file alias="fld_12_oxbry.fdg">../../../stuff/config/fdg/fld_12_oxbry.fdg</file>
+    <file alias="fld_15_4mm_acme.fdg">../../../stuff/config/fdg/fld_15_4mm_acme.fdg</file>
+    <file alias="fld_16_acme.fdg">../../../stuff/config/fdg/fld_16_acme.fdg</file>
+    <file alias="fld_16_oxbry.fdg">../../../stuff/config/fdg/fld_16_oxbry.fdg</file>
+    <file alias="jpn_cel_film.fdg">../../../stuff/config/fdg/jpn_cel_film.fdg</file>
+    <file alias="jpn_cel_tv.fdg">../../../stuff/config/fdg/jpn_cel_tv.fdg</file>
+  </qresource>
+</RCC>

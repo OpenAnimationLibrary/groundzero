@@ -4705,5 +4705,133 @@
     ]
    }
   ]
+ },
+ {
+  "id": "conversion-skips-verification",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  startVerify();",
+  "replace": "  end(State::Completed, QJsonValue());",
+  "why": "A conversion job completes only after a fresh helper verified its staged output.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "conversion_cancel_and_helper_faults_publish_nothing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "conversion-publish-skips-staged-rehash",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  if (folderFiles(folder) != job.stagedFiles())",
+  "replace": "  if (false)",
+  "why": "Publication re-hashes every staged file against the verified digests.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "conversion_publish_checks_the_source_and_the_name"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "conversion-retarget-ignores-source-change",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "    if (!image || drawingContentDigest(image) != drawing.digest)",
+  "replace": "    if (!image)",
+  "why": "Retargeting needs the source level's content to equal the snapshot's.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "conversion_publish_checks_the_source_and_the_name"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "conversion-retarget-ignores-missing-drawings",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  if (retarget) requireExposedPublished(usage, published);",
+  "replace": "",
+  "why": "Retargeting refuses when an exposed drawing was not converted.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "conversion_publish_checks_the_source_and_the_name"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "svg-import-skips-prescan",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "    const SvgScan scan = scanSvg(copy);",
+  "replace": "    const SvgScan scan;",
+  "why": "The pre-scan names what the native SVG reader drops before it runs.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "svg_import_reports_what_the_reader_drops"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cleanup-preview-publishes",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  if (job->request().kind == \"cleanup_preview\")\n    throw",
+  "replace": "  if (false)\n    throw",
+  "why": "A cleanup preview stages no level and is never published.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "cleanup_preview_registers_peg_holes"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "svg-export-ignores-existing-directory",
+  "file": "toonz/sources/toonz/automation_conversion.cpp",
+  "find": "  if (target.exists() || target.isSymLink())",
+  "replace": "  if (false)",
+  "why": "An SVG export never publishes over an existing directory.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "svg_export_publishes_verified_files"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "read-only-source-accepts-editable",
+  "file": "toonz/sources/toonz/automation_scene_access.cpp",
+  "find": "  if (!document.readOnly)\n    throw Error(\"invalid_params\",\n                \"source_document_id",
+  "replace": "  if (false)\n    throw Error(\"invalid_params\",\n                \"source_document_id",
+  "why": "A read_only_level source names a read-only document.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "read_only_levels_convert_through_their_scene_host"
+    ]
+   }
+  ]
  }
 ]
