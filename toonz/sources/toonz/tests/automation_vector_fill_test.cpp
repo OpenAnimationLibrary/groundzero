@@ -601,24 +601,19 @@ void overlapPolicies(Context& context) {
   const auto expected = replay(fixture.image());
   require(expected->fill(TPointD(75, 75), style) >= 0,
           "Native overlap fill failed");
-  // Paint in the upper group now hides the lower group's stroke: the plan
-  // says so and the call has to accept it.
-  const auto topmost  = fillTargets(fixture, style, target, policy("areas"));
-  const Error covered = refusal(context, "vector.fill", topmost);
-  require(covered.code == "losses_not_accepted" &&
-              covered.details.value("missing").toArray() ==
-                  QJsonArray{"newly_covered"} &&
-              covered.details.value("plan")
-                      .toObject()
-                      .value("covered_by_fill")
-                      .toArray()
-                      .size() == 1 &&
-              fixture.digest() == before,
-          "Covering another group's stroke was not refused with its plan");
-  call(context, "vector.fill",
-       withFields(topmost,
-                  {{"plan_digest", covered.details.value("plan_digest")},
-                   {"accept_losses", QJsonArray{"newly_covered"}}}));
+  // Paint in the upper group hides the lower group's stroke: the plan lists
+  // it as the fill's own consequence and the call needs no acceptance.
+  const auto done = call(context, "vector.fill",
+                         fillTargets(fixture, style, target, policy("areas")));
+  require(
+      done.value("plan").toObject().value("covered_by_fill").toArray().size() ==
+              1 &&
+          done.value("plan")
+              .toObject()
+              .value("unrequested")
+              .toArray()
+              .isEmpty(),
+      "Covering another group's stroke was not listed as the fill's own");
   require(styleMap(fixture.image()) == styleMap(expected),
           "topmost does not fill what the native fill fills");
   context.removeDocument(fixture.document->id);

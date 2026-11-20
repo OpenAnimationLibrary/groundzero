@@ -339,7 +339,7 @@ def _overlapping_groups(case: NativeAcceptance, document: str, target: dict) -> 
 
 
 def _overlap_outcomes(case: NativeAcceptance, document: str) -> None:
-    """Two groups whose regions overlap: refuse by default, topmost needs the covering accepted."""
+    """Two groups whose regions overlap: refuse by default, topmost lists what it covers."""
     target = _drawing(case, document, "Overlap")
     paint = _style(case, document, target["level_id"], RED)
     _overlapping_groups(case, document, target)
@@ -350,18 +350,15 @@ def _overlap_outcomes(case: NativeAcceptance, document: str) -> None:
     request = _fill_params(target, paint, [_point(0, 0)], on_overlap="refuse")
     error = _refused(case, document, request, "unsupported_target")
     case.assertEqual(error["details"]["reason"], "overlapping_groups")
-    topmost = _fill_params(target, paint, [_point(0, 0)])
-    covered = _refused(case, document, topmost, "losses_not_accepted")
-    case.assertEqual(covered["details"]["missing"], ["newly_covered"])
-    case.assertEqual(len(covered["details"]["plan"]["covered_by_fill"]), 1)
+    dry = case.mutate(
+        "vector.fill", document, **_fill_params(target, paint, [_point(0, 0)]), dry_run=True
+    )
+    case.assertEqual(len(dry["plan"]["covered_by_fill"]), 1, "the hidden stroke is listed")
+    case.assertEqual(dry["plan"]["unrequested"], [], "paint covering a stroke is the fill's own")
     case.assertEqual(_digest(case, document, target), before)
-    accepted = {
-        **topmost,
-        "plan_digest": covered["details"]["plan_digest"],
-        "accept_losses": ["newly_covered"],
-    }
-    done = case.mutate("vector.fill", document, **accepted)
+    done = case.mutate("vector.fill", document, **_fill_params(target, paint, [_point(0, 0)]))
     case.assertEqual(done["filled"][0]["regions_total"], 1)
+    case.assertEqual(done["plan_digest"], dry["plan_digest"])
 
 
 @acceptance_case
@@ -502,12 +499,7 @@ def overlapping_group_fill_hides_the_lower_stroke_as_the_batch_renderer(
     _overlapping_groups(case, document, target)
     paint = _style(case, document, target["level_id"], RED)
     request = _fill_params(target, paint, [_point(0, 0)])
-    covered = _refused(case, document, request, "losses_not_accepted")
-    accepted = {
-        "plan_digest": covered["details"]["plan_digest"],
-        "accept_losses": ["newly_covered"],
-    }
-    case.mutate("vector.fill", document, **request, **accepted)
+    case.mutate("vector.fill", document, **request)
     scene, worker, _package = _rendered(case, document, "overlap")
     case.assertEqual(_pixel_at(worker, 0, 0), tuple(RED.values()), "the upper group's paint")
     case.assertEqual(_pixel_at(worker, 2, 0), tuple(RED.values()), "the lower stroke is covered")

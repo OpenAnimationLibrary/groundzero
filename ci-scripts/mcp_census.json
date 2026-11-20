@@ -26,6 +26,7 @@
   "details.plan_digest",
   "details.reason",
   "details.releasable",
+  "details.required_gap_tolerance_centi",
   "details.scope",
   "details.slice",
   "details.stage",

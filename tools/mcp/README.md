@@ -748,8 +748,8 @@ or `overlapping_groups`, with the point's resolution), a point in no region (`no
 `target_index`. A fill never changes the gap tolerance: another value than the stored one
 is `stale_target` (`details.reason` `gap_tolerance`). Style 0 removes paint from regions
 and never touches strokes. The result lists what each target filled (`filled`) and
-returns the plan; `dry_run` and `accept_losses` work as for `vector.edit` (paint over
-another group's stroke is `newly_covered`). `vector.gap_tolerance.set` changes the
+returns the plan; `dry_run` and `accept_losses` work as for `vector.edit` (strokes of
+another group that the new paint covers are listed in `covered_by_fill`). `vector.gap_tolerance.set` changes the
 tolerance in hundredths with the editor's Maximum Gap sequence and returns the regions it
 created and lost; losing a painted region needs the plan accepted.
 
@@ -774,9 +774,32 @@ operation does not overwrite drawings or add exposures. It rejects font fallback
 missing or bitmap-only glyphs, and outlines whose native regions cannot be classified.
 Text is bounded to 1024 UTF-16 units and 32 lines, plus the drawing geometry limits.
 The result includes resolved font runs, bounds and a source recipe; saved PLI contains
-ordinary strokes, groups and style references, not a semantic text object. Keep the
-recipe separately for later regeneration. These detached tools have been qualified
-on macOS ARM64; installed fonts and accepted outlines can differ on other hosts.
+ordinary strokes, groups and style references, not a semantic text object. These
+detached tools have been qualified on macOS ARM64; installed fonts and accepted
+outlines can differ on other hosts.
+
+`vector.text.create` options: `format` `markdown` lays the text out as GitHub-flavoured
+Markdown (no HTML, resources never loaded) on the same layout: every run must be a face
+of the selected family, so bold and italic work; code is refused (`font_fallback`,
+`details.reason` `code_font`) and images are refused (`unsupported_outline`,
+`markdown_image`); `preserve_line_breaks` keeps the source line breaks.
+`markdown_elements` counts what the Markdown became. `orientation` `vertical` is the
+formatted layout's lines turned a quarter turn (`vertical_layout` `rotated_lines`); the
+interactive tool's stacked vertical mode is not offered. `y_axis` states the conversion
+from the layout's downward Y to the drawing's upward Y with its matrix. `placement`
+`append_group` adds the outlines to an existing drawing as one flat group on top, also
+for a single stroke, and returns the plan of the change (strokes newly covered by the
+text are `newly_covered` and need `plan_digest` and `accept_losses` like any plan);
+`dry_run` returns the plan and changes nothing. The result's `owned` is the drawing, or
+the appended group, with its `content_digest`: `replace` regenerates it, and needs the
+digest the target has now (`current_content_digest`, else `stale_target`
+`content_changed`) and the digest the earlier result returned
+(`generated_content_digest`). A result the artist has changed since is refused
+(`unsupported_target`, `modified_since_generated`) under `refuse_if_modified` and
+replaced, with `replaced_modified_content` reported, under `replace_modified`. `text.fonts`
+reports `capabilities`: the formats and orientations offered, vector outlines as the only
+target, Toonz raster text not offered, and full-colour text as a separate raster-composite
+capability that is not offered and is not Type-tool parity.
 
 Palette pages can be inspected, created, renamed, reordered, and removed when
 empty. A palette admits up to 128 pages; page zero and transparent style zero

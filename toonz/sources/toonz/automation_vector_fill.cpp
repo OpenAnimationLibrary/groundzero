@@ -740,6 +740,17 @@ void merge(QJsonObject& into, const QJsonObject& fields) {
     into.insert(it.key(), it.value());
 }
 
+// A fill only restyles regions, so the strokes its paint newly covers are the
+// fill's own consequence: they stay listed in covered_by_fill and are not
+// asked for again (AM-VF-4). The digest is taken over the plan as reported.
+VectorBase::VectorPlan ownCoverage(VectorBase::VectorPlan plan) {
+  if (!plan.plan.unrequested.removeAll("newly_covered")) return plan;
+  plan.plan.reported.insert("unrequested",
+                            QJsonArray::fromStringList(plan.plan.unrequested));
+  plan.plan.digest = planDigest(plan.plan.reported);
+  return plan;
+}
+
 // Paint the clone, make it canonical, compare it with the document's drawing
 // and, unless this is a dry run, publish it once the plan is accepted.
 QJsonObject writeFill(Context& context, Topology& topology,
@@ -757,8 +768,8 @@ QJsonObject writeFill(Context& context, Topology& topology,
   paint(topology, change, policy.styleId);
   const auto canonical = VectorBase::canonicalVector(
       context, topology.set.clone, paletteFor(drawing.level), drawing.frame);
-  const auto plan =
-      VectorBase::vectorPlan(*drawing.image, *canonical.image, planRequest);
+  const auto plan = ownCoverage(
+      VectorBase::vectorPlan(*drawing.image, *canonical.image, planRequest));
   if (request.dryRun) {
     QJsonObject result{{"changed", false}, {"dry_run", true}};
     merge(result, planFields(drawing.asImage(), false, plan));
