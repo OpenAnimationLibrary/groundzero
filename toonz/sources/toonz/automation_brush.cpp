@@ -564,7 +564,10 @@ void strokeCatalog(QJsonArray& tools) {
       "with a colour; samples {x, y, t_ms, pressure?} are raster pixels from "
       "the lower-left corner with nondecreasing times, and every option is "
       "explicit. One request is one gesture and one revision; dry_run "
-      "returns what the write would give and changes nothing.",
+      "returns what the write would give and changes nothing. As in the "
+      "editor, toonz_raster lock_alpha keeps every tone, so paint without "
+      "ink stays as it is, but the stroke's last dab still sets the ink id "
+      "of pixels it covers there.",
       strokeProperties(true), required, true));
 }
 

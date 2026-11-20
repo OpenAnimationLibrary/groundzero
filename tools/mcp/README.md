@@ -1159,6 +1159,10 @@ The brush's `engine` must match the drawing:
   corner, the pointer position the editor would have had; the Toonz raster engine
   centres it on a pixel as the tool does. A Toonz raster drawing's savebox becomes
   the bounding box of what it holds, as the editor's default preference leaves it.
+  Toonz raster `lock_alpha` behaves as the editor's Lock Alpha: no tone changes, so
+  paint without ink looks the same, yet the stroke's last dab still writes the brush
+  style's ink id (at full tone, invisible) into the pixels it covers, and
+  `changed_pixels` counts them.
 
 `brush.erase` (vector) and `brush.erase.raster` (`toonz_raster`, `fullcolor`) take the
 eraser's `engine` and `mode`: `normal` drags a round eraser of the tool's `size` along `samples`, erasing at
