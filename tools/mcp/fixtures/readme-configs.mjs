@@ -54,10 +54,15 @@ function tomlAssignments(text) {
 
 function codexConfig(text) {
   const assignments = tomlAssignments(text);
-  allowedKeys(Object.fromEntries(assignments), ["command", "args", "tool_timeout_sec"], "Codex");
+  allowedKeys(
+    Object.fromEntries(assignments),
+    ["command", "args", "startup_timeout_sec", "tool_timeout_sec"],
+    "Codex",
+  );
   return {
     command: assignments.get("command"),
     args: assignments.get("args"),
+    startupTimeoutSec: assignments.get("startup_timeout_sec"),
     toolTimeoutSec: assignments.get("tool_timeout_sec"),
   };
 }

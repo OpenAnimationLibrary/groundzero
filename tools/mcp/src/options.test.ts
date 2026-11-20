@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   chmod,
+  lstat,
   mkdir,
   mkdtemp,
   realpath,
@@ -12,7 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
-import { parseOptions } from "#mcp/options";
+import type { LaunchEnvironment } from "#mcp/locate";
+import { parseOptions, resolveLaunch } from "#mcp/options";
 import { workerArguments } from "#mcp/worker";
 
 const FULL_AUTHORITY = ["--grants", "draft,file,inspect,job", "--domains", "all"];
@@ -118,9 +120,20 @@ test.skipIf(process.platform === "win32")("rejects non-executable media tools", 
   ).rejects.toThrow("Invalid --media-tools directory");
 });
 
-test("requires explicit executable and workspace grants", async () => {
-  await expect(parseOptions([])).rejects.toThrow("Usage:");
-  await expect(parseOptions(["--executable", "relative"])).rejects.toThrow();
+/** A machine with no installed application and an empty home folder. */
+async function bareMachine(): Promise<LaunchEnvironment> {
+  const home = await workspace();
+  return { env: {}, platform: process.platform, home, adapterFile: join(home, "cli.js") };
+}
+
+test("names what to set when no application is given or found", async () => {
+  const machine = await bareMachine();
+  await expect(parseOptions([], machine)).rejects.toThrow(
+    /GroundZero application not found[\s\S]*GROUNDZERO_EXECUTABLE[\s\S]*--executable/u,
+  );
+  await expect(parseOptions(["--executable", "relative"], machine)).rejects.toThrow(
+    "--executable names no usable application: relative is not an absolute path",
+  );
 });
 
 test("canonicalizes executable and deduplicates explicit input roots", async () => {
@@ -141,7 +154,7 @@ test("canonicalizes executable and deduplicates explicit input roots", async () 
     inputRoots: [path],
     grants: ["draft", "file", "inspect", "job"],
     domains: ["all"],
-    toolsets: ["core"],
+    toolsets: ["starter"],
     strictResults: false,
   });
 });
@@ -213,27 +226,51 @@ test("live attachment refuses unknown, malformed and repeated toolset lists", as
   ).rejects.toThrow("Specify --toolsets at most once");
 });
 
-test.each(["--workspace", "--input-root", "--media-tools", "--shared-root", "--shared-write"])(
-  "rejects detached grants with live attachment: %s",
-  async (flag) => {
-    const path = await workspace();
-    await expect(
-      parseOptions([
-        "--executable",
-        process.execPath,
-        "--live-session",
-        join(path, "session.json"),
-        flag,
-        path,
-      ]),
-    ).rejects.toThrow("cannot be combined");
-  },
-);
+test("live attachment refuses the starter view, which belongs to detached core", async () => {
+  const path = await workspace();
+  const live = ["--executable", process.execPath, "--live-session", join(path, "session")];
+  await expect(parseOptions([...live, "--toolsets", "starter"])).rejects.toMatchObject({
+    code: "UNKNOWN_TOOLSET",
+    message: "Unknown toolset: starter",
+  });
+  const discover = ["--executable", process.execPath, "--live-discover"];
+  await expect(parseOptions([...discover, "--toolsets", "sheet,starter"])).rejects.toMatchObject({
+    code: "UNKNOWN_TOOLSET",
+  });
+});
+
+test.each([
+  "--folder",
+  "--workspace",
+  "--input-root",
+  "--media-tools",
+  "--shared-root",
+  "--shared-write",
+])("rejects detached grants with live attachment: %s", async (flag) => {
+  const path = await workspace();
+  await expect(
+    parseOptions([
+      "--executable",
+      process.execPath,
+      "--live-session",
+      join(path, "session.json"),
+      flag,
+      path,
+    ]),
+  ).rejects.toThrow("cannot be combined");
+});
 
 test("live attachment requires an explicit executable and a single absolute session path", async () => {
   const path = await workspace();
   const session = join(path, "session.json");
   await expect(parseOptions(["--live-session", session])).rejects.toThrow("Usage:");
+  const installed = await bareMachine();
+  installed.env["GROUNDZERO_EXECUTABLE"] = process.execPath;
+  await expect(parseOptions(["--live-session", session], installed)).rejects.toThrow(
+    "Usage: groundzero-mcp --executable ABSOLUTE_FILE " +
+      "(--live-session ABSOLUTE_SESSION_FILE | --live-discover)",
+  );
+  await expect(parseOptions(["--live-discover"], installed)).rejects.toThrow("Usage:");
   const prefix = ["--executable", process.execPath, "--live-session"];
   await expect(parseOptions([...prefix, "relative"])).rejects.toThrow("absolute");
   await expect(parseOptions([...prefix, ""])).rejects.toThrow("absolute");
@@ -242,12 +279,12 @@ test("live attachment requires an explicit executable and a single absolute sess
   );
 });
 
-test("selects core toolsets by default and accepts a distinct toolset list", async () => {
+test("selects the starter view by default and accepts a distinct toolset list", async () => {
   const path = await workspace();
   const base = ["--executable", process.execPath, "--workspace", path];
   const defaults = await parseOptions(base);
   assert(!("liveSession" in defaults));
-  expect(defaults.toolsets).toEqual(["core"]);
+  expect(defaults.toolsets).toEqual(["starter"]);
   const chosen = await parseOptions([...base, "--toolsets", "audio,rigging"]);
   assert(!("liveSession" in chosen));
   expect(chosen.toolsets).toEqual(["audio", "rigging"]);
@@ -535,4 +572,78 @@ test("output roots are validated like shared roots", async () => {
       `renders=${renders}`,
     ]),
   ).rejects.toThrow("output-root");
+});
+
+test("a launch with only the application works in the default workspace and nowhere else", async () => {
+  const machine = await bareMachine();
+  machine.env["GROUNDZERO_EXECUTABLE"] = process.execPath;
+  const launch = await resolveLaunch([], machine);
+  assert(!("liveSession" in launch.options));
+  expect(launch.application).toEqual({
+    executable: await realpath(process.execPath),
+    source: "environment",
+  });
+  expect(launch.workspace?.source).toBe("default");
+  expect(launch.workspace?.created).toBe(true);
+  expect(launch.options.workspace.startsWith(machine.home)).toBe(true);
+  expect(launch.options.inputRoots).toEqual([]);
+  expect(launch.options.outputRoots).toBeUndefined();
+  expect(launch.options.sharedRoots).toBeUndefined();
+  expect(launch.options.mediaToolsDirectory).toBeUndefined();
+  expect(launch.options.toolsets).toEqual(["starter"]);
+  expect(workerArguments(launch.options)).toEqual([
+    "--automation-worker",
+    "--workspace",
+    launch.options.workspace,
+    ...FULL_AUTHORITY,
+  ]);
+  const again = await resolveLaunch([], machine);
+  expect(again.workspace).toEqual({ ...launch.workspace, created: false });
+  const created: string[] = [];
+  for (let path = launch.options.workspace; path !== machine.home; path = join(path, "..")) {
+    created.push(path);
+  }
+  directories.push(...created.reverse());
+});
+
+test("--folder names the workspace a person keeps their artwork and renders in", async () => {
+  const machine = await bareMachine();
+  const folder = join(machine.home, "Shot");
+  await mkdir(folder);
+  directories.push(folder);
+  const args = ["--executable", process.execPath, "--folder", folder];
+  const launch = await resolveLaunch(args, machine);
+  expect(launch.workspace).toEqual({ path: folder, source: "folder", created: false });
+  expect(launch.options).toMatchObject({ workspace: folder, inputRoots: [] });
+  await expect(parseOptions([...args, "--workspace", folder], machine)).rejects.toThrow(
+    "Give --folder or --workspace, not both",
+  );
+  await expect(parseOptions([...args, "--folder", folder], machine)).rejects.toThrow(
+    "Specify --folder at most once",
+  );
+  await expect(
+    parseOptions(["--executable", process.execPath, "--folder", "relative"], machine),
+  ).rejects.toThrow("Invalid --folder directory: Directory must be absolute");
+});
+
+test.each(["--folder", "--workspace"])(
+  "%s never grants the home folder, a folder holding it or a root",
+  async (flag) => {
+    const machine = await bareMachine();
+    const parent = join(machine.home, "..");
+    for (const path of [machine.home, await realpath(parent), "/"]) {
+      await expect(
+        parseOptions(["--executable", process.execPath, flag, path], machine),
+      ).rejects.toThrow(`Invalid ${flag} directory: ${path} is a drive root, your home folder`);
+    }
+  },
+);
+
+test("a refused launch creates no default workspace", async () => {
+  const machine = await bareMachine();
+  machine.env["GROUNDZERO_EXECUTABLE"] = process.execPath;
+  await expect(parseOptions(["--toolsets", "Bad"], machine)).rejects.toThrow("--toolsets");
+  await expect(parseOptions(["--grants", "draft"], machine)).rejects.toThrow("inspect");
+  await expect(lstat(join(machine.home, "Library"))).rejects.toThrow("ENOENT");
+  await expect(lstat(join(machine.home, ".local"))).rejects.toThrow("ENOENT");
 });
