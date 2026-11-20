@@ -1486,7 +1486,8 @@ QJsonObject inspectScene(SceneState& state, const QJsonObject& params) {
   result["unsupported"]        = data.reasons;
   result["document_fingerprint"] =
       issue(state, data, documentTarget(), nullptr);
-  result["history"] = historyStatus(state);
+  result["history"]  = historyStatus(state);
+  result["document"] = documentSection(state);
   QJsonArray targets;
   if (data.reasons.isEmpty()) {
     targets = editableStages(state, data);

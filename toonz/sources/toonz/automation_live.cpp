@@ -69,6 +69,7 @@ public:
         m_security->instanceId(), m_options.mode, !m_options.roots.isEmpty());
     m_scene = createSceneState(m_security->instanceId());
     setRoots(*m_scene, m_options.roots);
+    m_state->setRoots(labelRoots(m_options.roots));
     m_transport = new Transport(
         m_state, m_security,
         [this]() {

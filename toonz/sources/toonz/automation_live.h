@@ -88,6 +88,7 @@ QJsonObject documentSave(SceneState& state, const QJsonObject& params);
 // save_scene, discard, cancel; expire or stop end it unanswered) returning
 // {operation_id, result} for the receipt, and whether it outlived 10 minutes.
 QJsonObject documentOpen(SceneState& state, const QJsonObject& params);
+QJsonObject documentSection(SceneState& state);
 QJsonObject pendingQuestion(SceneState& state);
 QJsonObject answerQuestion(SceneState& state, const QString& answer);
 bool questionExpired(SceneState& state);
