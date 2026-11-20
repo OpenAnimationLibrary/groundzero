@@ -24,7 +24,10 @@ constexpr int MaxGraphMembers = MaxFxNodes + MaxRootColumns + 1 + MaxOutputFx;
 // object and level, and each graph member twice (its FX and native FX).
 constexpr int MaxHandles =
     MaxRootColumns + MaxStageObjects + MaxLevels + 2 * MaxGraphMembers;
-constexpr int InspectionDeadlineMs = 25;
+// A write's freshness check (Digest mode) and live.inspect (View mode, which
+// also builds the JSON a client reads), measured at every limit at once.
+constexpr int FingerprintDeadlineMs = 25;
+constexpr int InspectionDeadlineMs  = 50;
 
 }  // namespace Live
 }  // namespace GroundzeroAutomation

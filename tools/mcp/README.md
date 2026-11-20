@@ -1581,7 +1581,7 @@ a channel without one is its default at every frame. A key lists `frame`, `value
 `type`, and any other field only when it differs from its default. The fingerprint
 covers the same data. A root scene can be inspected up to the limits the hello
 advertises: 64 columns with 4096 exposures, 128 stage objects, 256 levels, 64 effect
-nodes (plus the column, xsheet and output nodes), 1024 effect parameters and 4096
+nodes (plus the column, xsheet and output nodes), 2048 effect parameters and 4096
 curve keys; one past any of them is `resource_limit`. Stage objects the editor creates
 for columns the sheet does not have are not part of the document and are not listed.
 

@@ -100,13 +100,20 @@ struct ReadBudget final {
   int cells      = 0;
   std::map<TParam*, int> owners;
   QJsonArray reasons;
-  ReadBudget() { timer.start(); }
-  void check() const {
-    if (timer.elapsed() >= InspectionDeadlineMs)
+  int deadline;
+  int calls = 0;
+  explicit ReadBudget(int milliseconds = FingerprintDeadlineMs)
+      : deadline(milliseconds) {
+    timer.start();
+  }
+  // Reads the clock every 32nd call: the snapshot calls it per item.
+  void check() {
+    if (++calls % 32 != 1) return;
+    if (timer.elapsed() >= deadline)
       throw Error("deadline_exceeded",
                   QString("Live inspection exceeded its %1 ms traversal "
                           "budget.")
-                      .arg(InspectionDeadlineMs));
+                      .arg(deadline));
   }
   void unsupported(const QString& reason) {
     if (!reasons.contains(reason)) {
@@ -122,7 +129,9 @@ struct ReadBudget final {
 // from the type of the key before, which the curve derives).
 void writeKey(SnapshotWriter& writer, const TDoubleKeyframe& key,
               TDoubleKeyframe::Type previousType) {
-  const QString file = key.m_fileParams.m_path.getQString();
+  const QString file = key.m_fileParams.m_path.isEmpty()
+                           ? QString()
+                           : key.m_fileParams.m_path.getQString();
   limit(file.size() > 4096, "Native keyframe path exceeds 4096 characters.");
   writer.object(nullptr, [&]() {
     writer.number("frame", finite(key.m_frame));
@@ -225,27 +234,37 @@ QString jsonDigest(const QJsonObject& value) {
   return sha256Hex(QJsonDocument(value).toJson(QJsonDocument::Compact));
 }
 
+// Issued handles by id, and the id of each native object (a snapshot looks
+// one up per member and per exposure, so the lookup is not a scan).
 template <typename T>
-using Handles = std::map<QString, TSmartPointerT<T>>;
+struct Handles final {
+  std::map<QString, TSmartPointerT<T>> ids;
+  std::map<const T*, QString> pointers;
+  void clear() {
+    ids.clear();
+    pointers.clear();
+  }
+};
 
 template <typename T>
 QString identity(Handles<T>& handles, T* object, int& issued) {
   if (!object) return {};
-  for (const auto& entry : handles)
-    if (entry.second.getPointer() == object) return entry.first;
+  const auto found = handles.pointers.find(object);
+  if (found != handles.pointers.end()) return found->second;
   limit(issued >= MaxHandles,
         QString("Live scene membership exhausted its %1 native handles.")
             .arg(MaxHandles));
   const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-  handles.emplace(id, TSmartPointerT<T>(object));
+  handles.ids.emplace(id, TSmartPointerT<T>(object));
+  handles.pointers.emplace(object, id);
   ++issued;
   return id;
 }
 
 template <typename T>
 T* resolve(const Handles<T>& handles, const QString& id) {
-  const auto found = handles.find(id);
-  if (found == handles.end())
+  const auto found = handles.ids.find(id);
+  if (found == handles.ids.end())
     throw Error(
         "target_deleted",
         "Native target is unknown or retired; inspect the current scene.");
@@ -403,7 +422,7 @@ QString memberSignature(SceneState& state) {
   auto* levels = state.scene->getLevelSet();
   for (int index = 0; index < levels->getLevelCount(); ++index)
     addMember(bytes, levels->getLevel(index));
-  return sha256Hex(bytes);
+  return snapshotDigest(bytes);
 }
 
 // P-LC-7: the editor gives a column its stage object the first time anything
@@ -763,8 +782,12 @@ void writeParameter(SnapshotWriter& writer, TParam* param, ReadBudget& budget,
         QString("Live inspection exceeds %1 FX parameters.")
             .arg(MaxFxParameters));
   ++budget.owners[param];
-  if (auto* curve = dynamic_cast<TDoubleParam*>(param))
-    return writeCurve(writer, curve, budget);
+  if (auto* curve = dynamic_cast<TDoubleParam*>(param)) {
+    // A plain curve is its default; its range and unit are its FX type's.
+    if (!plainCurve(curve)) return writeCurve(writer, curve, budget);
+    writer.string("type", "double");
+    return writer.number("default", finite(curve->getDefaultValue()));
+  }
   if (auto* group = dynamic_cast<TParamSet*>(param))
     return writeGroup(writer, group, budget, depth);
   if (auto* value = dynamic_cast<TIntParam*>(param)) {
@@ -860,11 +883,23 @@ void writeEffects(SceneState& state, SnapshotWriter& writer,
   });
 }
 
+// What one section of the snapshot contributed, so an edit can re-read only
+// the section it changed (R-C3: its declared scope).
+struct SectionRecord final {
+  QString digest;
+  std::map<TParam*, int> owners;
+  QJsonArray reasons;
+  int parameters = 0;
+  int keys       = 0;
+  int cells      = 0;
+};
+
 struct Snapshot final {
   // What live.inspect shows (View mode only).
   QJsonObject value;
   QJsonArray reasons;
   std::map<TParam*, int> owners;
+  std::map<QString, SectionRecord> sections;
   // A digest per section (`documentParts`), the content digest over all of
   // them, and the metadata digest that adds the history generation.
   QJsonObject parts;
@@ -886,22 +921,26 @@ QString parameterIdentities(SceneState& state, const Snapshot& data) {
     bytes.append(reinterpret_cast<const char*>(&identity.second),
                  sizeof identity.second);
   }
-  return sha256Hex(bytes);
+  return snapshotDigest(bytes);
+}
+
+const std::vector<const char*>& sectionNames() {
+  static const std::vector<const char*> names{"scene", "levels", "columns",
+                                              "stage_objects", "fx"};
+  return names;
 }
 
 // Each section's digest, then the content digest over the sections and the
 // qualification (instance, epoch, membership, reasons, parameter
 // identities), then the metadata digest over content and history generation.
-void digestSnapshot(SceneState& state, Snapshot& result,
-                    const std::vector<std::pair<const char*, int>>& sections,
-                    const QByteArray& bytes) {
-  int start = 0;
-  for (const auto& section : sections) {
-    result.parts.insert(
-        QLatin1String(section.first),
-        sha256Hex(QByteArray::fromRawData(bytes.constData() + start,
-                                          section.second - start)));
-    start = section.second;
+void digestSnapshot(SceneState& state, Snapshot& result) {
+  for (const char* name : sectionNames()) {
+    const SectionRecord& section = result.sections.at(name);
+    result.parts.insert(QLatin1String(name), section.digest);
+    for (const auto& owner : section.owners)
+      result.owners[owner.first] += owner.second;
+    for (const QJsonValue& reason : section.reasons)
+      if (!result.reasons.contains(reason)) result.reasons.append(reason);
   }
   result.parts.insert("instance_id", sha256Hex(state.instance.toUtf8()));
   result.parts.insert("scene_epoch",
@@ -922,25 +961,53 @@ void digestSnapshot(SceneState& state, Snapshot& result,
       {{"content", result.contentDigest}, {"history_generation", history}});
 }
 
-Snapshot snapshot(SceneState& state, SnapshotWriter::Mode mode) {
+void writeSection(SceneState& state, const QString& name,
+                  SnapshotWriter& writer, ReadBudget& budget) {
+  if (name == "scene") return writeScene(state, writer);
+  if (name == "levels") return writeLevels(state, writer, budget);
+  if (name == "columns") return writeColumns(state, writer, budget);
+  if (name == "stage_objects") return writeStages(state, writer, budget);
+  writeEffects(state, writer, budget);
+}
+
+// The whole snapshot, or with `reuse` and `only` the snapshot after an edit
+// whose declared scope is that one section: the other sections are taken
+// from `reuse`, read before the edit in the same commit.
+Snapshot snapshot(SceneState& state, SnapshotWriter::Mode mode,
+                  const Snapshot* reuse = nullptr, const char* only = nullptr) {
   if (int(state.parameters.size()) > MaxParameterIdentities)
     state.parameters.clear();
-  ReadBudget budget;
+  ReadBudget budget(mode == SnapshotWriter::Mode::View ? InspectionDeadlineMs
+                                                       : FingerprintDeadlineMs);
   SnapshotWriter writer(mode);
-  std::vector<std::pair<const char*, int>> sections;
-  const auto section = [&](const char* name, auto&& write) {
-    write();
-    sections.emplace_back(name, writer.bytes().size());
-  };
-  section("scene", [&]() { writeScene(state, writer); });
-  section("levels", [&]() { writeLevels(state, writer, budget); });
-  section("columns", [&]() { writeColumns(state, writer, budget); });
-  section("stage_objects", [&]() { writeStages(state, writer, budget); });
-  section("fx", [&]() { writeEffects(state, writer, budget); });
   Snapshot result;
-  result.reasons = budget.reasons;
-  result.owners  = std::move(budget.owners);
-  digestSnapshot(state, result, sections, writer.bytes());
+  if (reuse) {
+    result.sections = reuse->sections;
+    for (const auto& entry : reuse->sections)
+      if (entry.first != only) {
+        budget.parameters += entry.second.parameters;
+        budget.keys += entry.second.keys;
+        budget.cells += entry.second.cells;
+      }
+  }
+  for (const char* name : sectionNames()) {
+    if (reuse && name != QString(only)) continue;
+    const int start      = writer.bytes().size();
+    const int parameters = budget.parameters, keys = budget.keys,
+              cells = budget.cells;
+    budget.owners.clear();
+    budget.reasons = {};
+    writeSection(state, name, writer, budget);
+    result.sections[name] = {
+        snapshotDigest(QByteArray::fromRawData(
+            writer.bytes().constData() + start, writer.bytes().size() - start)),
+        std::move(budget.owners),
+        budget.reasons,
+        budget.parameters - parameters,
+        budget.keys - keys,
+        budget.cells - cells};
+  }
+  digestSnapshot(state, result);
   result.value = writer.take();
   budget.check();
   return result;
@@ -1056,7 +1123,7 @@ QJsonObject targetCurve(const Snapshot& data, const QString& id,
 
 QJsonArray editableStages(SceneState& state, const Snapshot& data) {
   QJsonArray result;
-  for (const auto& entry : state.objects) {
+  for (const auto& entry : state.objects.ids) {
     auto* object = entry.second.getPointer();
     if (!editableStage(object)) continue;
     for (const auto& value : channels()) {
@@ -1077,7 +1144,7 @@ QJsonArray editableStages(SceneState& state, const Snapshot& data) {
 
 QJsonArray editableEffects(SceneState& state, const Snapshot& data) {
   QJsonArray result;
-  for (const auto& entry : state.effects) {
+  for (const auto& entry : state.effects.ids) {
     auto* fx = parameterFx(entry.second.getPointer());
     if (!fx || fx->getFxType() != "STD_blurFx") continue;
     auto* curve =
@@ -1299,7 +1366,8 @@ QJsonObject commitScalar(SceneState& state, const Snapshot& before,
   verifyCommitOwner(state);
   notifyNative(state.scene, fx);
   verifyCommitOwner(state);
-  const auto after = snapshot(state, SnapshotWriter::Mode::Digest);
+  const auto after = snapshot(state, SnapshotWriter::Mode::Digest, &before,
+                              fx ? "fx" : "stage_objects");
   observe(state, after);
   result["after_fingerprint"]  = issue(state, after, target, curve);
   result["observation_serial"] = QString::number(state.serial);
@@ -1343,7 +1411,7 @@ QJsonObject refreshScene(SceneState& state) {
 /// Returns:
 ///   Metadata and qualified fingerprints for supported existing scalar targets.
 QJsonObject inspectScene(SceneState& state, const QJsonObject& params) {
-  ReadBudget totalBudget;
+  ReadBudget totalBudget(InspectionDeadlineMs);
   requireEpoch(state, params);
   const auto data = snapshot(state, SnapshotWriter::Mode::View);
   observe(state, data);

@@ -298,10 +298,25 @@ void inspectAtDeclaredLimits() {
       "inspection %d bytes",
       inspectMs, digestMs, editMs,
       int(QJsonDocument(inspected).toJson(QJsonDocument::Compact).size()));
+  requireRefusalsPastLimits(session);
+  // What each part of the scene costs the fingerprint, to say which limit
+  // to lower if the edit is too slow.
+  for (int column = 0; column < Live::MaxRootColumns; ++column)
+    sheet()
+        ->getStageObject(TStageObjectId::ColumnId(column))
+        ->getParam(TStageObject::T_X)
+        ->clearKeyframes();
+  const double withoutKeys = fastestMs([&] { session.digest(); });
+  for (int column = 0; column < Live::MaxRootColumns; ++column)
+    sheet()->clearCells(0, column, Live::MaxExposures / Live::MaxRootColumns);
+  const double withoutCells = fastestMs([&] { session.digest(); });
+  qInfo(
+      "live limits: fingerprint without column keys %.2f ms, also without "
+      "exposures %.2f ms",
+      withoutKeys, withoutCells);
   require(editMs <= 20,
           "A scalar edit at the declared limits took more than 20 ms: " +
               std::to_string(editMs));
-  requireRefusalsPastLimits(session);
 }
 
 // P-LC-7, COV-05 F4: the editor creates stage objects lazily, for an existing

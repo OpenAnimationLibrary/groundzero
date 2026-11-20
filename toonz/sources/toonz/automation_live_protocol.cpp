@@ -370,6 +370,7 @@ QJsonObject limits() {
           {"pending_per_client", 4},
           {"admission_deadline_ms", 2000},
           {"inspection_soft_deadline_ms", InspectionDeadlineMs},
+          {"fingerprint_deadline_ms", FingerprintDeadlineMs},
           {"stage_objects", MaxStageObjects},
           {"fx_nodes", MaxFxNodes},
           {"output_fx_nodes", MaxOutputFx},

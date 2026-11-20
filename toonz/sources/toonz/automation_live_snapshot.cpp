@@ -128,5 +128,10 @@ QString sha256Hex(const QByteArray& bytes) {
       QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
+QString snapshotDigest(const QByteArray& bytes) {
+  return QString::fromLatin1(
+      QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+
 }  // namespace Live
 }  // namespace GroundzeroAutomation

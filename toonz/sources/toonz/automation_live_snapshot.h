@@ -74,6 +74,9 @@ private:
 
 // The SHA-256 of bytes as 64 lower-case hex characters.
 QString sha256Hex(const QByteArray& bytes);
+// The digest of snapshot bytes (SHA-256; this Qt has no faster BLAKE2) as 64
+// lower-case hex characters: the one place the snapshot's hash is chosen.
+QString snapshotDigest(const QByteArray& bytes);
 
 }  // namespace Live
 }  // namespace GroundzeroAutomation
