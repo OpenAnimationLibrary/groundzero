@@ -444,6 +444,84 @@ void metaDrawingsCountTheirFileSize() {
           "An empty META drawing is not counted");
 }
 
+QByteArray tzmFile(const QString& magnetism, const QString& extra = QString(),
+                   const QString& version = "0") {
+  return QString(
+             R"({"type": "tzm", "version": %1, "frames": {"1": {%3"objects": [)"
+             R"({"type": "assistantLine", "data": {"enabled": true, )"
+             R"("magnetism": %2, "points": {"a": {"x": 0, "y": 0}, )"
+             R"("b": {"x": 10, "y": 0}}}}]}}})")
+      .arg(version, magnetism, extra)
+      .toUtf8();
+}
+
+QString preparseOutcome(const QByteArray& bytes) {
+  try {
+    Meta::tzmSummary(bytes);
+    return "parsed";
+  } catch (const Error& error) {
+    return error.code;
+  }
+}
+
+// What the editor's own reader makes of a file: the drawing, or null when it
+// drops the frame (out-of-range values throw inside the property).
+bool nativeLoadsFrame(Context& context, const QByteArray& bytes) {
+  const QString path = context.scratchDirectory() + "/meta-preparse.tzm";
+  QFile file(path);
+  require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(),
+          "Cannot write the pre-parse probe file");
+  file.close();
+  bool loaded = false;
+  try {
+    TLevelReaderP reader(TFilePath(path.toStdWString()));
+    reader->loadInfo();
+    loaded = bool(reader->getFrameReader(TFrameId(1))->load());
+  } catch (...) {
+    loaded = false;
+  }
+  QFile::remove(path);
+  return loaded;
+}
+
+// P-M4: the helper pre-parse refuses every file the native loader would drop
+// a frame of, misread or recurse on without bound, and admits a valid one.
+void preparseRefusesWhatNativeDrops(Context& context) {
+  const QByteArray valid = tzmFile("0.5");
+  require(
+      preparseOutcome(valid) == "parsed" && nativeLoadsFrame(context, valid),
+      "A valid tzm file is not admitted");
+  const QByteArray outOfRange = tzmFile("7");
+  require(!nativeLoadsFrame(context, outOfRange),
+          "The native loader keeps an out-of-range frame; P-M4 premise");
+  require(preparseOutcome(outOfRange) == "rejected",
+          "An out-of-range value passes the pre-parse");
+  require(preparseOutcome(tzmFile("nan")) == "rejected" &&
+              preparseOutcome(tzmFile("-nan")) == "rejected" &&
+              preparseOutcome(tzmFile("1e999")) == "rejected",
+          "A non-finite number passes the pre-parse");
+  require(preparseOutcome(tzmFile("0.5", QString(), "1")) == "rejected",
+          "A version 1 file passes the pre-parse");
+  require(
+      preparseOutcome(tzmFile("0.5", R"("note": "\u0041", )")) == "rejected",
+      "A \\u escape passes the pre-parse");
+  const QString deep = QString("[").repeated(40) + QString("]").repeated(40);
+  require(preparseOutcome(tzmFile("0.5", R"("deep": )" + deep + ", ")) ==
+              "resource_limit",
+          "Deep nesting passes the pre-parse");
+  const QByteArray untyped =
+      QByteArray(valid).replace(R"("type": "assistantLine")", R"("type": "")");
+  require(preparseOutcome(untyped) == "rejected",
+          "An object without a type passes the pre-parse");
+  const QByteArray unknown = QByteArray(valid).replace(
+      R"("type": "assistantLine")", R"("type": "futureType")");
+  require(preparseOutcome(unknown) == "parsed",
+          "An unknown type is refused instead of kept");
+  require(preparseOutcome(QByteArray(Meta::MaxFileBytes + 1, ' ')) ==
+              "resource_limit",
+          "A file over 4 MiB passes the pre-parse");
+}
+
 }  // namespace
 
 void runAutomationMetaTests(Context& context) {
@@ -454,6 +532,7 @@ void runAutomationMetaTests(Context& context) {
   metaRoundTripIsAFixedPoint(context);
   builtObjectsAreEditable();
   metaDrawingsCountTheirFileSize();
+  preparseRefusesWhatNativeDrops(context);
   MetaFixture fixture = metaFixture(context, dispatcher);
   foreignObjectsArePreserved(dispatcher, fixture);
   chainIsBounded(dispatcher, fixture);

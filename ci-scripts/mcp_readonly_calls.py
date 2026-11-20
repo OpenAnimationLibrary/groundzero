@@ -23,6 +23,7 @@ SECTIONS = ("sheets", "columns", "stage_objects")
 DRAWING_TOOLS = frozenset(
     {
         "drawing.inspect",
+        "assistants.inspect",
         "vector.inspect",
         "vector.structure",
         "vector.opacity.inspect",
@@ -711,6 +712,10 @@ def _ro_levels_with_drawings(f: Fixture, document: str) -> list[Call]:
     return _ro_per_level("drawing.inspect", f, document)
 
 
+def _ro_assistants(f: Fixture, document: str) -> list[Call]:
+    return _ro_per_level("assistants.inspect", f, document, expected_revision="0")
+
+
 def _ro_palettes(f: Fixture, document: str) -> list[Call]:
     return _ro_per_level("palette.inspect", f, document)
 
@@ -864,6 +869,7 @@ READ_ONLY_CALLS: dict[str, Callable[[Fixture, str], list[Call]]] = {
     "scene.source_status": _ro_source_status,
     "column.cells": _ro_cells,
     "drawing.inspect": _ro_levels_with_drawings,
+    "assistants.inspect": _ro_assistants,
     "palette.inspect": _ro_palettes,
     "palette.pages": _ro_palettes,
     "fx.parameter.get": _ro_parameters,

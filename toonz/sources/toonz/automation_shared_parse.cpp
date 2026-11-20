@@ -1,6 +1,7 @@
 #include "automation_intake.h"
 #include "automation_shared_parse.h"
 #include "automation_media_decode.h"
+#include "automation_meta_model.h"
 #include "automation_runtime.h"
 #include "automation_scene_host.h"
 #include "librarycommand.h"
@@ -66,6 +67,7 @@ QString extension(const QString& kind) {
   if (kind == "studio_palette") return "tpl";
   if (kind == "template") return "tnz";
   if (kind == "project") return "path";
+  if (kind == "tzm") return "tzm";
   return "tposes";
 }
 
@@ -211,12 +213,20 @@ QJsonObject projectSummary(const TFilePath& input) {
   return nativeProjectSummary(QString::fromUtf8(file.read(8192)));
 }
 
+// A .tzm file the worker did not write, checked before any native load.
+QJsonObject metaFileSummary(const TFilePath& input) {
+  QFile file(input.getQString());
+  if (!file.open(QIODevice::ReadOnly))
+    throw Error("rejected", "The .tzm file cannot be read.");
+  return Meta::tzmSummary(file.read(Meta::MaxFileBytes + 1));
+}
+
 QJsonObject summarize(Context& context, const QString& kind) {
   if (kind.startsWith("image_decode:"))
     return intakeDecodeSummary(context, kind.mid(13));
   static const QRegularExpression shape(QRegularExpression::anchoredPattern(
-      "(studio_palette|template|project|pose_set|pose_thumbnail:([0-9]{1,4})"
-      ")"));
+      "(studio_palette|template|project|tzm|pose_set|pose_thumbnail:([0-9]{"
+      "1,4}))"));
   const auto match = shape.match(kind);
   if (!match.hasMatch()) throw Error("rejected", "Unknown parse kind.");
   const TFilePath path(QDir(context.workspace())
@@ -225,6 +235,7 @@ QJsonObject summarize(Context& context, const QString& kind) {
   if (kind == "studio_palette") return paletteSummary(path);
   if (kind == "template") return templateSummary(context, path);
   if (kind == "project") return projectSummary(path);
+  if (kind == "tzm") return metaFileSummary(path);
   const int thumbnail =
       match.captured(2).isEmpty() ? -1 : match.captured(2).toInt();
   return poseSummary(path, thumbnail);

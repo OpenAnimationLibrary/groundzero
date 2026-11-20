@@ -109,10 +109,16 @@ QJsonObject cloneDrawing(Context& context, Document& document,
   if (level->getFrameCount() >= 4096)
     throw Error("resource_limit", "Level already has 4096 drawings");
   const auto image = imageFor(level, source);
-  imageFormat(image);
+  const bool meta  = Meta::isMetaLevel(level);
+  if (!meta) imageFormat(image);
   requireAssetGrowth(*document.scene, automationImageBytes(image), 1);
-  publish(context, level, destination, TImageP(image->cloneImage()));
-  auto result = imageSummary(level, destination);
+  if (meta)
+    Meta::publishDrawing(context, level, destination,
+                         TImageP(image->cloneImage()));
+  else
+    publish(context, level, destination, TImageP(image->cloneImage()));
+  auto result = meta ? Meta::drawingSummary(level, destination)
+                     : imageSummary(level, destination);
   result.insert("source_hook_keys_not_copied",
                 automationHookKeys(*level, source));
   return result;

@@ -133,5 +133,25 @@ QJsonObject drawingSummary(TXshSimpleLevel* level, const TFrameId& frame);
 ///   Error: unsupported_drawing_id, resource_limit or unsupported_type.
 void validateLevel(TXshSimpleLevel* level);
 
+/// Bounds of a .tzm file the worker did not write (D-SR-26).
+constexpr int MaxFileBytes  = 4 * 1024 * 1024;
+constexpr int MaxFileDepth  = 16;
+constexpr int MaxFileFrames = 4096;
+
+/// Pre-parse a .tzm file the worker did not write, before any native load
+/// (D-SR-26): at most MaxFileBytes, nesting depth MaxFileDepth,
+/// MaxFileFrames frames and MaxObjects objects per frame; only finite
+/// numbers, no \u escapes (the native reader decodes them wrongly); type tzm
+/// and version 0; every object with a type, and every object of a
+/// registered type with typed, finite, in-range values (the native loader
+/// would drop the whole frame otherwise). Runs in the parse helper.
+///
+/// Returns:
+///   {frames, objects, types}.
+/// Throws:
+///   Error: resource_limit past a bound; rejected for anything else, with a
+///   message naming the problem.
+QJsonObject tzmSummary(const QByteArray& bytes);
+
 }  // namespace Meta
 }  // namespace GroundzeroAutomation

@@ -14,10 +14,13 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSet>
+#include <QStringList>
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
+#include <sstream>
 #include <map>
 
 namespace GroundzeroAutomation {
@@ -437,6 +440,91 @@ void setDrawing(Context& context, TXshSimpleLevel* level, const TFrameId& frame,
   level->setDirtyFlag(true);
 }
 
+// ------------------------------------------------------ foreign files
+
+[[noreturn]] void rejectFile(const QString& message) {
+  throw Error("rejected", "The .tzm file is not admitted: " + message);
+}
+
+bool numberChar(char c) {
+  return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '+' ||
+         c == '.';
+}
+
+// Skip a string at `index` (its opening quote), refusing \u escapes.
+int skipString(const QByteArray& text, int index) {
+  for (++index; index < text.size(); ++index) {
+    if (text[index] == '"') return index;
+    if (text[index] != '\\') continue;
+    if (++index < text.size() && text[index] == 'u')
+      rejectFile(
+          "it holds a \\u escape, which the editor's reader decodes "
+          "wrongly.");
+  }
+  rejectFile("a string is not closed.");
+}
+
+// A lexical pass before the native reader: bounded nesting (the reader
+// recurses without a bound) and numbers the reader would read as NaN,
+// infinity or 0 (it replaces a number it cannot read with 0).
+void checkTokens(const QByteArray& text) {
+  int depth = 0;
+  for (int index = 0; index < text.size(); ++index) {
+    const char c = text[index];
+    if (c == '"') {
+      index = skipString(text, index);
+    } else if (c == '[' || c == '{') {
+      if (++depth > MaxFileDepth)
+        throw Error("resource_limit", "The file nests deeper than 16 levels.");
+    } else if (c == ']' || c == '}') {
+      --depth;
+    } else if (std::isdigit(static_cast<unsigned char>(c)) || c == '-' ||
+               c == '+' || c == '.') {
+      int end = index;
+      while (end < text.size() && numberChar(text[end])) ++end;
+      bool ok            = false;
+      const double value = text.mid(index, end - index).toDouble(&ok);
+      if (!ok || !std::isfinite(value))
+        rejectFile("it holds a number that is not finite: " +
+                   QString::fromLatin1(text.mid(index, end - index).left(32)));
+      index = end - 1;
+    }
+  }
+}
+
+void checkObject(const TVariant& object, QSet<QString>& types) {
+  const TVariant& type = object["type"];
+  if (object.getType() != TVariant::Map || type.getType() != TVariant::String ||
+      type.getString().empty())
+    rejectFile("an object has no type; the editor drops it.");
+  const QString name   = QString::fromStdString(type.getString());
+  const TypeSpec* spec = findTypeSpec(name);
+  if (spec && !validData(*spec, object["data"]))
+    rejectFile("a " + name +
+               " object holds a value of the wrong type or out of range; "
+               "the editor would drop its whole drawing.");
+  types.insert(name);
+}
+
+int checkFrames(const TVariant& frames, QSet<QString>& types) {
+  if (frames.getType() != TVariant::Map) rejectFile("it has no frames map.");
+  if (frames.size() > MaxFileFrames)
+    throw Error("resource_limit", "The file holds more than 4096 frames.");
+  int objects = 0;
+  for (const auto& frame : frames.getMap()) {
+    if (TFrameId(frame.first.str()).getNumber() <= 0)
+      rejectFile("a frame has no drawing number.");
+    const TVariant& list = frame.second["objects"];
+    if (list.getType() != TVariant::List)
+      rejectFile("a frame has no objects list.");
+    if (list.size() > MaxObjects)
+      throw Error("resource_limit", "A frame holds more than 64 objects.");
+    for (const TVariant& object : list.getList()) checkObject(object, types);
+    objects += list.size();
+  }
+  return objects;
+}
+
 }  // namespace
 
 const std::vector<TypeSpec>& typeSpecs() {
@@ -632,6 +720,30 @@ void validateLevel(TXshSimpleLevel* level) {
                   "A META drawing holds more than 64 objects or 64 KiB.",
                   {{"drawing", QString::fromStdString(frame.expand())}});
   }
+}
+
+QJsonObject tzmSummary(const QByteArray& bytes) {
+  if (bytes.size() > MaxFileBytes)
+    throw Error("resource_limit", "The file is larger than 4 MiB.");
+  checkTokens(bytes);
+  TVariant root;
+  try {
+    std::istringstream stream(bytes.toStdString());
+    root.fromStream(stream);
+  } catch (const TException& error) {
+    rejectFile(QString::fromStdWString(error.getMessage()));
+  }
+  if (root["type"].getString() != "tzm") rejectFile("its type is not tzm.");
+  if (root["version"].getType() != TVariant::Double ||
+      root["version"].getDouble() != 0.0)
+    rejectFile("its version is not 0, the only one this build reads.");
+  QSet<QString> types;
+  const int objects = checkFrames(root["frames"], types);
+  QStringList names = types.values();
+  names.sort();
+  return {{"frames", root["frames"].size()},
+          {"objects", objects},
+          {"types", QJsonArray::fromStringList(names)}};
 }
 
 }  // namespace Meta

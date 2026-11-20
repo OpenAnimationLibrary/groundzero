@@ -3163,5 +3163,36 @@
     ]
    }
   ]
+ },
+ {
+  "id": "meta-scene-host-preparse",
+  "file": "toonz/sources/toonz/automation_scene_host.cpp",
+  "find": "  if (state.loadStatus.isEmpty() && state.kind == \"meta\")\n",
+  "replace": "  if (false)\n",
+  "why": "A .tzm file of a user scene goes through the helper pre-parse before any native reader (D-SR-26).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "malformed_tzm_refused_not_rewritten"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "meta-preparse-finite-numbers",
+  "file": "toonz/sources/toonz/automation_meta_model.cpp",
+  "find": "      if (!ok || !std::isfinite(value))",
+  "replace": "      if (!ok)",
+  "why": "A number the editor's reader would read as NaN or infinity is refused before the native load.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "malformed_tzm_refused_not_rewritten"
+    ]
+   }
+  ]
  }
 ]

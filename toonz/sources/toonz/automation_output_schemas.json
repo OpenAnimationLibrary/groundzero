@@ -43717,7 +43717,8 @@
             "enum": [
               "vector",
               "toonzRaster",
-              "rgba8"
+              "rgba8",
+              "meta"
             ],
             "type": "string"
           },
@@ -44612,7 +44613,8 @@
             "enum": [
               "vector",
               "toonzRaster",
-              "rgba8"
+              "rgba8",
+              "meta"
             ],
             "type": "string"
           },
@@ -60503,7 +60505,8 @@
                     "nesting_limit",
                     "invalid_camera",
                     "unknown_level",
-                    "unknown_fx"
+                    "unknown_fx",
+                    "unsupported_meta"
                   ],
                   "type": "string"
                 },
@@ -60906,7 +60909,8 @@
                     "nesting_limit",
                     "invalid_camera",
                     "unknown_level",
-                    "unknown_fx"
+                    "unknown_fx",
+                    "unsupported_meta"
                   ],
                   "type": "string"
                 },

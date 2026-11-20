@@ -758,7 +758,16 @@ copies, 64 objects or 64 KiB (`resource_limit`), and edits of objects it does no
 understand (`unsupported_content`), which it keeps and can only move or remove. Objects
 are stored as their `.tzm` file reopens them (numbers with 12 significant digits), so a
 saved package reopens to the same `content_digest`. META columns are never rendered: an
-edit does not change a render.
+edit does not change a render. `drawing.clone`, `drawing.renumber`, `drawing.remove`,
+`level.rename`, `level.duplicate` (an independent copy of the objects) and `level.remove`
+take META levels; `cast.list` reports them as kind and format `meta`, and
+`level.settings.set` refuses them, since no level setting applies. A `.tzm` file of a
+read-only user scene is checked by the parse helper before the editor's reader sees it
+(at most 4 MiB, nesting 16, 4096 frames and 64 objects per frame; finite numbers only;
+type `tzm`, version 0; no `\u` escapes, which the editor's reader decodes wrongly; and,
+for registered types, values the editor's loader would not drop the drawing for). A file
+that fails is reported as content row `unsupported_meta` and is never loaded or rewritten;
+`assistants.inspect` reads META drawings of read-only documents through their scene host.
 
 `text.fonts` lists installed font families and styles on the worker host.
 `vector.text.create` creates one new drawing of editable native vector outlines,

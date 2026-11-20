@@ -355,6 +355,7 @@ using namespace SceneShared;
 QString formatName(const TXshSimpleLevel& level) {
   if (level.getType() == PLI_XSHLEVEL) return "vector";
   if (level.getType() == TZP_XSHLEVEL) return "toonzRaster";
+  if (level.getType() == META_XSHLEVEL) return "meta";
   return "rgba8";
 }
 
@@ -364,7 +365,8 @@ TXshSimpleLevel* lifecycleLevel(Document& document, const QString& handle) {
   TXshLevel* level        = document.level(handle);
   TXshSimpleLevel* simple = level->getSimpleLevel();
   const int type          = simple ? simple->getType() : NO_XSHLEVEL;
-  if (type != PLI_XSHLEVEL && type != TZP_XSHLEVEL && type != OVL_XSHLEVEL)
+  if (type != PLI_XSHLEVEL && type != TZP_XSHLEVEL && type != OVL_XSHLEVEL &&
+      type != META_XSHLEVEL)
     throw Error("unsupported_level",
                 "Only vector, Toonz raster and RGBA levels have a lifecycle "
                 "here; sound and sub-xsheet levels belong to their own tools.",
@@ -573,6 +575,7 @@ QJsonValue renameLevel(Context& context, const QJsonObject& params) {
 QString levelExtension(const TXshSimpleLevel& level) {
   if (level.getType() == PLI_XSHLEVEL) return "pli";
   if (level.getType() == TZP_XSHLEVEL) return "tlv";
+  if (level.getType() == META_XSHLEVEL) return "tzm";
   return "png";
 }
 

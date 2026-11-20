@@ -8,10 +8,14 @@ editor's own loader), the lifecycle of META levels and the refusal of foreign fi
 from __future__ import annotations
 
 import itertools
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_scene_access_cases import _project, discard, open_scene, project_id
+from mcp_studio_palette_cases import call
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -280,3 +284,168 @@ def assistant_edits_refuse_before_changing(case: NativeAcceptance) -> None:
     unchanged = edit(case, document, target, [{**noop, "points": [], "properties": []}])
     case.assertFalse(unchanged["changed"])
     case.assertEqual(case.revisions[document], revision)
+
+
+SECOND = {"number": 2, "suffix": ""}
+THIRD = {"number": 3, "suffix": "a"}
+
+
+def _level_row(case: NativeAcceptance, document: str, name: str) -> dict[str, Any]:
+    levels = case.success("scene.summary", {"document_id": document})["levels"]
+    return next(row for row in levels if row["name"] == name)
+
+
+def _copies_keep_objects(case: NativeAcceptance, document: str, target: dict[str, Any]) -> None:
+    """drawing.clone and drawing.renumber keep a drawing's objects exactly."""
+    objects = inspect(case, document, target)["objects"]
+    level = target["level_id"]
+    clone = case.mutate("drawing.clone", document, **target, destination_drawing_id=SECOND)
+    case.assertEqual((clone["format"], clone["object_count"]), ("meta", len(objects)))
+    second = {"level_id": level, "drawing_id": SECOND}
+    case.assertEqual(inspect(case, document, second)["objects"], objects)
+    case.mutate(
+        "drawing.renumber",
+        document,
+        level_id=level,
+        sharing="all_exposures",
+        mapping=[{"drawing_id": SECOND, "destination_drawing_id": THIRD}],
+    )
+    third = {"level_id": level, "drawing_id": THIRD}
+    case.assertEqual(inspect(case, document, third)["objects"], objects)
+    removed = case.mutate("drawing.remove", document, **third)
+    case.assertEqual(removed["removed"], THIRD)
+
+
+def _duplicate_is_independent(case: NativeAcceptance, document: str, level: str) -> str:
+    """level.duplicate makes an independent META level: editing it leaves the source."""
+    source = {"level_id": level, "drawing_id": DRAWING}
+    before = inspect(case, document, source)
+    copy = case.mutate("level.duplicate", document, level_id=level, name="Guides copy")
+    case.assertEqual(copy["level"]["format"], "meta")
+    target = {"level_id": copy["level"]["level_id"], "drawing_id": DRAWING}
+    copied = inspect(case, document, target)
+    case.assertEqual(copied["objects"], before["objects"])
+    edit(case, document, target, [{"op": "remove", "object": _ref(copied["objects"][0])}])
+    case.assertEqual(inspect(case, document, source)["objects"], before["objects"])
+    return target["level_id"]
+
+
+@acceptance_case
+def clone_duplicate_remove_collect(case: NativeAcceptance) -> None:
+    """META levels and drawings take the level and drawing lifecycle; no setting applies.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    document = case.create("Meta lifecycle")
+    target = meta_drawing(case, document)
+    level = target["level_id"]
+    guide_fixture(case, document, target)
+    _copies_keep_objects(case, document, target)
+    copy = _duplicate_is_independent(case, document, level)
+    renamed = case.mutate("level.rename", document, level_id=copy, name="Guides two")
+    case.assertEqual(renamed["level"]["format"], "meta")
+    described = case.success("level.inspect", {"document_id": document, "level_id": level})
+    case.assertEqual(described["format"], "meta")
+    case.assertFalse(
+        any(
+            row["applicable"]
+            for row in described["settings"].values()
+            if isinstance(row, dict) and "applicable" in row
+        )
+    )
+    params = case.write_params(document, {"level_id": level, "settings": {"dpi": 240}})
+    error = case.failure("level.settings.set", params)
+    case.assertIn("not_applicable", json.dumps(error), error)
+    cast = case.success(
+        "cast.list", {"document_id": document, "expected_revision": case.revisions[document]}
+    )
+    kinds = {row["name"]: (row["kind"], row["format"]) for row in cast["items"]}
+    case.assertEqual(kinds["Guides"], ("meta", "meta"))
+    case.mutate("level.remove", document, level_id=copy, exposure_policy="refuse")
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "life"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    again = _level_row(case, reopened, "Guides")
+    case.assertEqual(again["format"], "meta")
+    reread = inspect(case, reopened, {"level_id": again["level_id"], "drawing_id": DRAWING})
+    case.assertEqual(reread["objects"], inspect(case, document, target)["objects"])
+
+
+def _saved_meta_package(case: NativeAcceptance, name: str) -> tuple[Path, dict[str, Any]]:
+    document = case.create(name)
+    target = meta_drawing(case, document)
+    guide_fixture(case, document, target)
+    read = inspect(case, document, target)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / name))
+    return Path(saved["package_directory"]), read
+
+
+def _open_user_scene(
+    case: NativeAcceptance, package: Path, name: str
+) -> tuple[dict[str, Any], Path]:
+    scene = _project(package, case.inputs / name, name, "drawings")
+    opened = open_scene(case, case.worker, scene, project_id(case, case.worker, name))
+    return opened, scene
+
+
+@acceptance_case
+def inventory_reports_meta(case: NativeAcceptance) -> None:
+    """The editor's loader reads a saved META level back with the same objects (P-M5, P-M8).
+
+    A read-only user scene loads its .tzm through the helper pre-parse; its inventory
+    reports kind meta, and assistants.inspect and drawing.inspect read the same objects and
+    digest as the document that saved it.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    package, read = _saved_meta_package(case, "MetaUser")
+    opened, _ = _open_user_scene(case, package, "MetaUser")
+    document = opened["document_id"]
+    level = _level_row(case, document, "Guides")
+    case.assertEqual((level["format"], level["kind"]), ("meta", "meta"))
+    target = {"level_id": level["level_id"], "drawing_id": DRAWING}
+    params = {"document_id": document, "expected_revision": "0", **target}
+    user = call(case, case.worker, "assistants.inspect", params)
+    case.assertEqual(user["objects"], read["objects"])
+    case.assertEqual(user["content_digest"], read["content_digest"])
+    drawing = call(case, case.worker, "drawing.inspect", {"document_id": document, **target})
+    case.assertEqual(drawing["content_digest"], read["content_digest"])
+    discard(case, case.worker, document)
+
+
+MALFORMED = {
+    "version": lambda text: text.replace('"version": 0', '"version": 1'),
+    "nan": lambda text: text.replace('"magnetism": 0.5', '"magnetism": -nan'),
+    "range": lambda text: text.replace('"magnetism": 0.5', '"magnetism": 7'),
+    "escape": lambda text: text.replace('"tzm"', '"\\u0074zm"', 1),
+    "nesting": lambda text: text.replace(
+        '"objects":', '"deep": ' + "[" * 20 + "]" * 20 + ', "objects":', 1
+    ),
+}
+
+
+@acceptance_case
+def malformed_tzm_refused_not_rewritten(case: NativeAcceptance) -> None:
+    """A malformed or unknown-version .tzm is a named row, never loaded or rewritten.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    package, _ = _saved_meta_package(case, "MetaBad")
+    tzm = next((package / "assets").glob("*.tzm"))
+    original = tzm.read_text()
+    case.assertIn('"magnetism": 0.5', original)
+    for label, damage in MALFORMED.items():
+        damaged = damage(original)
+        case.assertNotEqual(damaged, original, label)
+        tzm.write_text(damaged)
+        opened, scene = _open_user_scene(case, package, f"MetaBad{label}")
+        document = opened["document_id"]
+        rows = [row for row in opened["content"]["unsupported"] if row["name"] == "Guides"]
+        case.assertEqual([row["reason"] for row in rows], ["unsupported_meta"], label)
+        files = list((scene.parent.parent / "drawings").glob("*.tzm"))
+        case.assertEqual([path.read_text() for path in files], [damaged], label)
+        discard(case, case.worker, document)
+        case.assertEqual([path.read_text() for path in files], [damaged], label)
+    tzm.write_text(original)

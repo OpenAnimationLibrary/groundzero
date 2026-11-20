@@ -1,4 +1,5 @@
 #include "automation_drawing_common.h"
+#include "automation_meta_model.h"
 #include "automation_hook.h"
 #include "automation_level_lifecycle.h"
 
@@ -174,7 +175,10 @@ QJsonObject renumberDrawing(Context& context, Document& document,
   if (!scan.frames.empty()) {
     if (level->isReadOnly())
       throw Error("locked", "The drawing level is read-only");
-    validateDrawingProfile(level);
+    if (Meta::isMetaLevel(level))
+      Meta::validateLevel(level);
+    else
+      validateDrawingProfile(level);
     requireAssetGrowth(*document.scene, 0);
     hooks = prepareAutomationHookRenumber(*level, mapping);
     scanExposures(document, scan);
