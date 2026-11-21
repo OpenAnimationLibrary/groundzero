@@ -33,6 +33,13 @@ void require(bool value, const char* message) {
   if (!value) throw std::runtime_error(message);
 }
 
+// The documents a test made; removed after it, so the domain run stays
+// under the context's document limit.
+std::vector<QString>& madeDocuments() {
+  static std::vector<QString> documents;
+  return documents;
+}
+
 QJsonObject drawingId(int number) {
   return {{"number", number}, {"suffix", ""}};
 }
@@ -74,8 +81,9 @@ void edit(const Fixture& fixture, int number, const QJsonArray& edits) {
 // Two squares on drawing 1 (left, right), two on drawing 3 (right, left).
 Fixture crossed(Context& context, double thickness = 0.5) {
   Fixture fixture;
-  fixture.context    = &context;
-  fixture.document   = &context.addDocument(std::make_unique<ToonzScene>());
+  fixture.context  = &context;
+  fixture.document = &context.addDocument(std::make_unique<ToonzScene>());
+  madeDocuments().push_back(fixture.document->id);
   const auto created = executeScene(context, "level.create",
                                     {{"document_id", fixture.document->id},
                                      {"name", "Hints"},
@@ -331,6 +339,13 @@ void runAutomationMorphHintTests(Context& context) {
             {"canonicalAnchorsSurviveTheRoundTrip",
              canonicalAnchorsSurviveTheRoundTrip}};
   for (const auto& [name, run] : tests) {
+    struct Cleanup {
+      Context& context;
+      ~Cleanup() {
+        for (const QString& id : madeDocuments()) context.removeDocument(id);
+        madeDocuments().clear();
+      }
+    } cleanup{context};
     try {
       run(context);
     } catch (const Error& error) {
