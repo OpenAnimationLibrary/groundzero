@@ -802,7 +802,7 @@ QJsonObject inbetweenCurveSchema() {
 }
 
 QJsonObject inbetweenDigestSchema() {
-  return {{"type", "string"}, {"pattern", "^inbetweenDigest:[0-9a-f]{64}$"}};
+  return {{"type", "string"}, {"pattern", "^sha256:[0-9a-f]{64}$"}};
 }
 
 QJsonObject generateProperties() {
