@@ -467,3 +467,67 @@ def object_groups_refuses_a_stale_revision(case: NativeAcceptance) -> None:
     document = case.create("Stale groups")
     error = case.failure("object.groups", {"document_id": document, "expected_revision": "999"})
     case.assertEqual(error["code"], "revision_conflict", error)
+
+
+def _path_rider(case: NativeAcceptance, document: str, parent: str) -> str:
+    rider = case.mutate("column.create", document, name="Rider")["object_id"]
+    _link(case, document, rider, parent, "preserve_local")
+    points = [{"x": 0, "y": 0}, {"x": 0.1, "y": 0}, {"x": 0.2, "y": 0}]
+    path = case.mutate(
+        "motion_path.create",
+        document,
+        name="Ride",
+        unit="inch",
+        control_points=points,
+        coordinate_policy="native_roundtrip",
+        max_coordinate_error_inch=1e-4,
+    )["path_id"]
+    case.mutate(
+        "object.path.attach",
+        document,
+        object_id=rider,
+        path_id=path,
+        aim=False,
+        position_policy="use_path_percentage",
+        update_position_keys=False,
+    )
+    return rider
+
+
+@acceptance_case(shared_worker=True)
+def column_delete_names_every_dependent_kind(case: NativeAcceptance) -> None:
+    """column.delete refusing for has_dependents names the rows rig.dependents lists: a child
+    on a hook of the column and a child following a motion path, not only the children
+    (W6C-3)."""
+    document = _scene(case, "Column dependents")
+    level = _level(case, document, "Holder", 1)
+    _square(case, document, level, (0, 0))
+    holder = _column(case, document, "Holder", level, [1] * 3)
+    _hook(case, document, level, 1, {1: (0, 0.25)})
+    arm = _art(case, document, "Arm", rows=3)["object_id"]
+    _link(
+        case,
+        document,
+        arm,
+        holder["object_id"],
+        "preserve_local",
+        parent_handle={"kind": "hook", "hook_number": 1},
+        report_frames=[0],
+    )
+    rider = _path_rider(case, document, holder["object_id"])
+    target = {"kind": "object", "object_id": holder["object_id"]}
+    listed = _read(case, "rig.dependents", document, target=target)["dependents"]
+    case.assertEqual(
+        {(item["kind"], item["object_id"]) for item in listed},
+        {
+            ("child_object", arm),
+            ("child_parent_handle_hook_user", arm),
+            ("child_object", rider),
+            ("path_consumer", rider),
+        },
+    )
+    error = _refused(
+        case, "column.delete", document, "has_dependents", column_id=holder["column_id"]
+    )
+    case.assertEqual(error["details"]["reason"], "children")
+    case.assertEqual(error["details"]["dependents"], listed)

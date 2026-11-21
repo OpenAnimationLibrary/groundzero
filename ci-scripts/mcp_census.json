@@ -2122,6 +2122,11 @@
    "toolset": "core",
    "writes": false
   },
+  "timeline.retime": {
+   "origin": "worker",
+   "toolset": "sheet",
+   "writes": true
+  },
   "tool.describe": {
    "origin": "worker",
    "toolset": "core",
@@ -2141,6 +2146,21 @@
    "origin": "adapter",
    "toolset": "adapter",
    "writes": false
+  },
+  "tracker.analyze": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "tracker.apply": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "tracker.regions.set": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
   },
   "vector.edit": {
    "origin": "worker",
@@ -3025,11 +3045,12 @@
    "id": "timeline.retime",
    "domain": "Timeline and columns",
    "outcome": "Retime a range with explicit rules for curves, effects, sound and storyboard panels.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "timeline.retime"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {
@@ -3502,6 +3523,20 @@
     "rig.pin.set",
     "rig.pin.clear",
     "rig.ik.apply"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "rig.hook_tracking",
+   "domain": "Rigging",
+   "outcome": "Set tracker regions on a level's hooks, track them through a column's drawings as a cancellable job with the native tracker, and apply the selected positions to the hooks.",
+   "classification": "exposed",
+   "tools": [
+    "tracker.regions.set",
+    "tracker.analyze",
+    "tracker.apply"
    ],
    "disposition": {
     "kind": "implemented"
