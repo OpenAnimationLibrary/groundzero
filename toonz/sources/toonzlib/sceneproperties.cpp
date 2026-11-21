@@ -916,6 +916,8 @@ void TSceneProperties::loadData(TIStream &is, bool isLoadingProject) {
       while (!is.eos()) {
         TPixel32 color;
         is >> color;
+        if (i >= m_notesColor.size())
+          throw TException("a scene lists more than seven note colors");
         m_notesColor.replace(i, color);
         i++;
       }
@@ -972,6 +974,8 @@ void TSceneProperties::loadData(TIStream &is, bool isLoadingProject) {
         TPixel32 color;
         std::string name;
         is >> name >> color;
+        if (i >= m_cellMarks.size())
+          throw TException("a scene lists more than twelve cell marks");
         m_cellMarks.replace(i, {QString::fromStdString(name), color});
         i++;
       }
