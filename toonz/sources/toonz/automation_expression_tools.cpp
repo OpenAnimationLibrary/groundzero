@@ -7,6 +7,7 @@
 #include "automation_animation.h"
 #include "automation_animation_keys.h"
 #include "automation_expression_graph.h"
+#include "automation_scene_host.h"
 #include "automation_scene_shared.h"
 
 #include "tdoublekeyframe.h"
@@ -315,6 +316,7 @@ QJsonArray expressionOperations() {
       "expression segment. Nothing changes. $name in a text is replaced by "
       "the object bindings names.",
       merge(document, {{"object_id", handle},
+                       {"sheet_path", sheetPathSchema()},
                        {"channel", channelEnum()},
                        {"keys", QJsonObject{{"type", "array"},
                                             {"minItems", 1},
@@ -339,6 +341,7 @@ QJsonArray expressionOperations() {
       "each expression curve. Paged by offset and limit.",
       merge(document,
             {{"target", target},
+             {"sheet_path", sheetPathSchema()},
              {"direction", enumSchema({"incoming", "outgoing", "both"})},
              {"offset", integerSchema(0, 65535)},
              {"limit", integerSchema(1, MaxDependencyEdges)}}),

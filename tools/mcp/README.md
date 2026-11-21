@@ -1620,7 +1620,10 @@ revision. `expression.rebind` rewrites every reference to the object or column `
 names `to`, in every expression curve of the sheet (`scope: {kind: "sheet"}`) or in listed
 curves (`kind: "curves"`), and checks the result as `animation.set_keys` does (a rebind that
 would close a reference cycle is `cycle`); `rewritten` lists each key's text before and after.
-Rebind the dependents of an object before deleting it.
+Rebind the dependents of an object before deleting it. The four expression tools take
+`sheet_path` like the other scoped tools: references are local to their sheet, so each works on
+the expression curves of the sheet it names. Reopen and `render.preflight` check the expression
+curves of every sheet; a sub-xsheet's curves are evaluated at every frame of its own sheet.
 
 `scene.properties.inspect` reports the stored output and preview blocks (range,
 effective range at the current frame count, step, shrink, bpp, aspect export, frame rate),

@@ -3,6 +3,7 @@
 #include "automation.h"
 #include "automation_expression_graph.h"
 #include "automation_scene_shared.h"
+#include "automation_subxsheet.h"
 
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
@@ -16,6 +17,7 @@
 #include <QSet>
 
 #include <cmath>
+#include <memory>
 
 namespace GroundzeroAutomation {
 using namespace SceneShared;
@@ -324,15 +326,17 @@ QJsonObject expressionChannelFields(int channel, bool layered) {
 }
 
 void validateAutomationExpressions(ToonzScene& scene) {
-  const ExpressionGraph graph(*scene.getXsheet());
   try {
-    requireAdmitted(nullptr, graph, nullptr);
-    for (const ExpressionCurveInfo& curve : graph.curves())
-      if (curve.cost > MaxExpressionCost)
-        throw Error("resource_limit",
-                    "One sample of an expression curve costs more than "
-                    "100,000 nodes.",
-                    {{"value", curve.cost}});
+    int count = 0;
+    for (TXsheet* sheet : nestGraph(scene).sheets) {
+      const ExpressionGraph graph(*sheet);
+      requireAdmitted(nullptr, graph, nullptr);
+      count += graph.expressionCurveCount();
+    }
+    if (count > MaxExpressionCurves)
+      throw Error("resource_limit",
+                  "A document holds at most 1024 expression curves.",
+                  {{"limit", MaxExpressionCurves}, {"value", count}});
   } catch (const Error& error) {
     QJsonObject details = error.details;
     details.insert("cause", error.code);
@@ -344,26 +348,19 @@ void validateAutomationExpressions(ToonzScene& scene) {
   }
 }
 
-void preflightAutomationExpressions(Document& document, int start, int end,
-                                    int step) {
-  if (document.readOnly) return;
-  const ExpressionGraph graph(expressionSheet(document));
-  requireAdmitted(&document, graph, nullptr);
-  const double frames = std::floor(double(end - start) / std::max(step, 1)) + 1;
-  double total        = 0;
-  for (const ExpressionCurveInfo& curve : graph.curves())
-    total += curve.cost * frames;
-  if (total > MaxRenderEvaluations)
-    throw Error("resource_limit",
-                "Evaluating the expression curves at every rendered frame "
-                "needs more than 50,000,000 node evaluations.",
-                {{"limit", MaxRenderEvaluations},
-                 {"value", total},
-                 {"reason", "evaluation_budget"}});
-  QElapsedTimer clock;
-  clock.start();
-  for (const ExpressionCurveInfo& curve : graph.curves())
-    for (int frame = start; frame <= end; frame += std::max(step, 1)) {
+namespace {
+
+struct SheetFrames final {
+  const ExpressionGraph* graph;
+  int start;
+  int end;
+  int step;
+};
+
+void requireFiniteFrames(Document& document, const SheetFrames& sheet,
+                         const QElapsedTimer& clock) {
+  for (const ExpressionCurveInfo& curve : sheet.graph->curves())
+    for (int frame = sheet.start; frame <= sheet.end; frame += sheet.step) {
       double value = 0;
       std::string error;
       if (!curve.curve->getValueChecked(frame, value, error) ||
@@ -382,6 +379,44 @@ void preflightAutomationExpressions(Document& document, int start, int end,
                     "seconds.",
                     {{"limit_seconds", RenderExpressionSeconds}});
     }
+}
+
+}  // namespace
+
+// The rendered frames of the top sheet; a sub-xsheet's curves at every
+// frame of its own sheet, which is every frame an instance can show.
+void preflightAutomationExpressions(Document& document, int start, int end,
+                                    int step) {
+  if (document.readOnly) return;
+  step         = std::max(step, 1);
+  TXsheet* top = document.scene->getTopXsheet();
+  std::vector<std::unique_ptr<ExpressionGraph>> graphs;
+  std::vector<SheetFrames> sheets;
+  double total = 0;
+  for (TXsheet* sheet : nestGraph(*document.scene).sheets) {
+    graphs.push_back(std::make_unique<ExpressionGraph>(*sheet));
+    requireAdmitted(&document, *graphs.back(), nullptr);
+    const SheetFrames frames =
+        sheet == top ? SheetFrames{graphs.back().get(), start, end, step}
+                     : SheetFrames{graphs.back().get(), 0,
+                                   std::max(sheet->getFrameCount() - 1, 0), 1};
+    for (const ExpressionCurveInfo& curve : graphs.back()->curves())
+      total +=
+          curve.cost *
+          (std::floor(double(frames.end - frames.start) / frames.step) + 1);
+    sheets.push_back(frames);
+  }
+  if (total > MaxRenderEvaluations)
+    throw Error("resource_limit",
+                "Evaluating the expression curves at every rendered frame "
+                "needs more than 50,000,000 node evaluations.",
+                {{"limit", MaxRenderEvaluations},
+                 {"value", total},
+                 {"reason", "evaluation_budget"}});
+  QElapsedTimer clock;
+  clock.start();
+  for (const SheetFrames& sheet : sheets)
+    requireFiniteFrames(document, sheet, clock);
 }
 
 std::vector<ExpressionContentRow> readOnlyExpressionRows(TXsheet& sheet) {

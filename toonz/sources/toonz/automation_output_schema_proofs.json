@@ -1363,18 +1363,24 @@
     "read": [
       "bake_report",
       "channel",
+      "column_id",
+      "definition_level_id",
       "end_row",
       "exact_at",
       "frame",
+      "instance_columns",
       "interpolation_lost",
       "keys_created",
       "kind",
+      "level_id",
       "live_link_lost",
       "max_abs_deviation",
       "object_id",
       "sampled_frames",
       "sampled_range",
       "segments_removed",
+      "shared",
+      "sheet_path",
       "start_row",
       "text"
     ]
@@ -1393,8 +1399,14 @@
       "after",
       "before",
       "channel",
+      "column_id",
+      "definition_level_id",
       "frame",
-      "object_id"
+      "instance_columns",
+      "level_id",
+      "object_id",
+      "shared",
+      "sheet_path"
     ]
   },
   "expression.validate": {

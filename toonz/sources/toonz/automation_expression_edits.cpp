@@ -9,6 +9,7 @@
 #include "automation_animation.h"
 #include "automation_bake_report.h"
 #include "automation_expression_graph.h"
+#include "automation_scene_host.h"
 #include "automation_scene_shared.h"
 
 #include "tdoublekeyframe.h"
@@ -444,6 +445,7 @@ void addExpressionEditOperations(QJsonArray& catalog) {
       "lie in the range from its key to the next; the live link is lost, and "
       "the bake report gives the deviation at every integer frame.",
       {{"document_id", handle},
+       {"sheet_path", sheetPathSchema()},
        {"targets", editTargetsSchema()},
        {"range", range},
        {"step", integerSchema(1, 100)},
@@ -457,6 +459,7 @@ void addExpressionEditOperations(QJsonArray& catalog) {
       "curves, and check the result as animation.set_keys does. Use it to "
       "move dependents before deleting a referenced object.",
       {{"document_id", handle},
+       {"sheet_path", sheetPathSchema()},
        {"from", endSchema()},
        {"to", endSchema()},
        {"scope", scopeSchema()}},
