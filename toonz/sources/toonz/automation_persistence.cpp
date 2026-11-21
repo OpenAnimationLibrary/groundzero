@@ -1330,6 +1330,15 @@ void validateCells(ToonzScene& scene) {
 
 QJsonObject textSchema() { return {{"type", "string"}, {"minLength", 1}}; }
 
+// The admission of a level that is neither a simple level nor a sound level
+// (W6 base step B2). A W6 lane that admits a kind adds one case here and
+// returns for it: child levels (subxsheet X1), sound-text levels (notes N1),
+// mesh levels (deform R6). Every other kind is refused.
+void admitOtherLevel(TXshLevel&) {
+  throw Error("unsupported_level",
+              "The scene contains an unsupported level type.");
+}
+
 }  // namespace
 
 PackageTarget packageTarget(Context& context, const QJsonObject& params,
@@ -1386,11 +1395,13 @@ void validateAutomationScene(ToonzScene& scene) {
     throw Error("scene_limit", "The scene exceeds 256 levels.");
   int drawings = 0;
   for (int index = 0; index < levels->getLevelCount(); ++index) {
-    if (levels->getLevel(index)->getSoundLevel()) continue;
-    TXshSimpleLevel* level = levels->getLevel(index)->getSimpleLevel();
-    if (!level)
-      throw Error("unsupported_level",
-                  "The scene contains an unsupported level type.");
+    TXshLevel* listed = levels->getLevel(index);
+    if (listed->getSoundLevel()) continue;
+    TXshSimpleLevel* level = listed->getSimpleLevel();
+    if (!level) {
+      admitOtherLevel(*listed);
+      continue;
+    }
     validateLevelProfile(level);
     if (level->getFrameCount() == 0)
       throw Error("empty_level",
