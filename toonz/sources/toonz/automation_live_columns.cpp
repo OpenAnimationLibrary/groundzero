@@ -630,8 +630,9 @@ QList<SheetTool> columnsTools() {
   return {
       columnTool("column.create",
                  "Insert an empty level column, named, at a position of the "
-                 "open scene's root sheet as one undo step.",
-                 {}, createColumn),
+                 "open scene's root sheet as one undo step. Annotation "
+                 "columns are made with the detached column.create.",
+                 {{{}, "properties", 0, {"kind"}}}, createColumn),
       columnTool("column.move",
                  "Move up to 16 columns of the open scene as one block before "
                  "a position, as one undo step.",

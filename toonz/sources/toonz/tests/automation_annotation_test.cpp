@@ -30,8 +30,8 @@ void require(bool value, const std::string& message) {
   if (!value) throw std::runtime_error("annotations: " + message);
 }
 
-const QStringList Reads{"note.list", "cell_mark.list", "scene.summary", "storyboard.panels",
-                        "column.cells", "column.kinds"};
+const QStringList Reads{"note.list",         "cell_mark.list", "scene.summary",
+                        "storyboard.panels", "column.cells",   "column.kinds"};
 
 QJsonObject request(Dispatcher& dispatcher, const QString& method,
                     QJsonObject params) {
@@ -562,20 +562,19 @@ void storyboardPanelsBelongToTheirSheet(Context& context) {
          {{"name", "Inner"},
           {"column_position", 0},
           {"start_row", 0},
-          {"source", QJsonObject{{"kind", "empty"},
-                                 {"camera", "match_parent"}}}}));
+          {"source",
+           QJsonObject{{"kind", "empty"}, {"camera", "match_parent"}}}}));
   const QJsonArray path{QJsonObject{
       {"column_id", created.value("instance_column_id")},
-      {"level_id",
-       created.value("definition").toObject().value("level_id")}}};
-  const QJsonObject panel = result(
-      fixture.dispatcher, "storyboard.panel.create",
-      at(fixture.document,
-         {{"sheet_path", path},
-          {"panel_frame", 4},
-          {"caption", "Inside"},
-          {"notes", ""},
-          {"color", QJsonObject{{"r", 1}, {"g", 2}, {"b", 3}}}}));
+      {"level_id", created.value("definition").toObject().value("level_id")}}};
+  const QJsonObject panel =
+      result(fixture.dispatcher, "storyboard.panel.create",
+             at(fixture.document,
+                {{"sheet_path", path},
+                 {"panel_frame", 4},
+                 {"caption", "Inside"},
+                 {"notes", ""},
+                 {"color", QJsonObject{{"r", 1}, {"g", 2}, {"b", 3}}}}));
   require(panel.value("scope").toObject().value("sheet_path") == path,
           "the panel write has no scope");
   require(result(fixture.dispatcher, "storyboard.panels", at(fixture.document))
@@ -589,9 +588,9 @@ void storyboardPanelsBelongToTheirSheet(Context& context) {
   require(inner.value("panels").toArray().size() == 1, "the inner panels");
   result(fixture.dispatcher, "storyboard.panel.delete",
          at(fixture.document, {{"sheet_path", path}, {"panel_frame", 4}}));
-  require(fixture.document.scene->getTopXsheet()->getNavigationTags() !=
-              nullptr,
-          "the top sheet lost its tags");
+  require(
+      fixture.document.scene->getTopXsheet()->getNavigationTags() != nullptr,
+      "the top sheet lost its tags");
 }
 
 }  // namespace
