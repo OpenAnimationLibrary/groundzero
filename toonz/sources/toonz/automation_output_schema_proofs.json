@@ -1042,6 +1042,48 @@
     "handler": "updateColumn",
     "read": []
   },
+  "control.publish": {
+    "handler": "publishControl",
+    "read": [
+      "channel",
+      "control",
+      "control_id",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "resolved",
+      "target",
+      "unit"
+    ]
+  },
+  "control.unpublish": {
+    "handler": "unpublishControl",
+    "read": [
+      "control_id",
+      "object_id",
+      "removed_name"
+    ]
+  },
+  "control.update": {
+    "handler": "updateControl",
+    "read": [
+      "channel",
+      "control",
+      "control_id",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "resolved",
+      "target",
+      "unit"
+    ]
+  },
   "conversion.capabilities": {
     "handler": "capabilities",
     "read": [
@@ -2728,7 +2770,23 @@
   },
   "object.duplicate": {
     "handler": "duplicateObject",
-    "read": []
+    "read": [
+      "channel",
+      "control_id",
+      "control_map",
+      "controls",
+      "independent",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "resolved",
+      "source_control_id",
+      "target",
+      "unit"
+    ]
   },
   "object.group": {
     "handler": "createGroup",
@@ -2776,11 +2834,54 @@
   },
   "offset_layer.delete": {
     "handler": "deleteLayer",
-    "read": []
+    "read": [
+      "channel",
+      "control_id",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "resolved",
+      "target",
+      "unit",
+      "unpublished_controls"
+    ]
+  },
+  "offset_layer.duplicate": {
+    "handler": "duplicateLayer",
+    "read": [
+      "channel",
+      "channels",
+      "enabled",
+      "independent",
+      "index",
+      "layer",
+      "layer_id",
+      "name",
+      "object_id",
+      "source_layer_id",
+      "unit",
+      "weight"
+    ]
   },
   "offset_layer.update": {
     "handler": "updateLayer",
-    "read": []
+    "read": [
+      "channel",
+      "control_id",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "rebound_controls",
+      "resolved",
+      "target",
+      "unit"
+    ]
   },
   "operation.list": {
     "handler": "listOperations",
@@ -3318,7 +3419,20 @@
   },
   "rig.inspect": {
     "handler": "inspectRig",
-    "read": []
+    "read": [
+      "channel",
+      "control_id",
+      "controls",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "resolved",
+      "target",
+      "unit"
+    ]
   },
   "runtime.inspect": {
     "handler": "inspect",

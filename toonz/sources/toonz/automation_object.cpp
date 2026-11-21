@@ -2,6 +2,7 @@
 #include "automation.h"
 #include "automation_hook.h"
 #include "automation_rig.h"
+#include "automation_rig_controls.h"
 
 #include "tconst.h"
 #include "tfx.h"
@@ -138,14 +139,24 @@ QJsonArray targetDependents(Document& document, const QJsonObject& target) {
   }
   if (kind == "hook") return hookDependents(document, target);
   if (kind == "layer") {
-    // Weight controls are the only layer consumers, and published channels
-    // are not admitted, so a live layer has none.
-    automationLayer(document, requiredString(target, "layer_id"));
-    return {};
+    // Weight controls are the only consumers of a layer.
+    const auto layer =
+        automationLayer(document, requiredString(target, "layer_id"));
+    TStageObject& object = *layer.object;
+    QJsonArray list;
+    for (const auto& value : automationWeightControls(
+             document, object, object.getOffsetLayer(layer.index).m_name)) {
+      const auto control = value.toObject();
+      appendDependent(list, "weight_control", control.value("object_id"),
+                      "control " + control.value("name").toString() + " (" +
+                          control.value("control_id").toString() + ")");
+    }
+    return list;
   }
-  throw Error("invalid_handle",
-              "The control handle is unknown: published controls are not "
-              "admitted in this profile.");
+  // Nothing in the profile reads a control: expressions and poses name
+  // channels, not ports.
+  automationControlObject(document, requiredString(target, "control_id"));
+  return {};
 }
 
 QJsonValue inspectDependents(Context& context, const QJsonObject& params) {
@@ -306,6 +317,22 @@ QJsonArray copiedEffects(Document& document, const Restored& restored) {
   return effects;
 }
 
+// The paste path copies ports with the layers they name, so a copy's weight
+// controls resolve to its own layers by name (RA-5, probe P5b).
+void requireIndependentControls(const TStageObject& source,
+                                const TStageObject& copy) {
+  if (copy.getPublishedChannelCount() != source.getPublishedChannelCount())
+    throw Error("native_error", "A copy lost its source's controls.",
+                {{"object", describe(copy)}});
+  for (int index = 0; index < copy.getPublishedChannelCount(); ++index) {
+    const TDoubleParam* curve = copy.getPublishedParam(index);
+    if (!curve || curve == source.getPublishedParam(index))
+      throw Error("native_error",
+                  "A copied control does not resolve to its copy's own curve.",
+                  {{"object", describe(copy)}});
+  }
+}
+
 QString duplicationScope(const QJsonObject& params) {
   const QString scope = params.value("scope").toString("object");
   if (scope == "subtree" && !params.contains("level_sharing"))
@@ -338,7 +365,7 @@ QJsonValue duplicateObject(Context& context, const QJsonObject& params) {
   context.markMutationStarted();
   const Restored restored = pasteCopies(scene, subtree);
   auto& stage             = stageOf(scene);
-  QJsonArray copies;
+  QJsonArray copies, controls;
   TStageObject* copyRoot = nullptr;
   for (TStageObject* source : subtree.objects) {
     TStageObject* copy =
@@ -348,7 +375,11 @@ QJsonValue duplicateObject(Context& context, const QJsonObject& params) {
                   {{"object", describe(*source)}});
     if (!copyRoot) copyRoot = copy;
     registerAutomationLayers(document, *copy);
+    registerAutomationControls(document, *copy);
+    requireIndependentControls(*source, *copy);
     copies.append(copyRecord(document, *source, *copy));
+    for (const auto& pair : automationControlMap(document, *source, *copy))
+      controls.append(pair);
   }
   copyRoot->setParent(parent);
   copyRoot->setParentHandle(handle);
@@ -360,7 +391,8 @@ QJsonValue duplicateObject(Context& context, const QJsonObject& params) {
       {"source_object_id", document.idForObject(root)},
       {"scope", scope},
       {"layer_map", layerMap(document, *root, *copyRoot)},
-      {"control_map", QJsonArray()},
+      {"control_map", controls},
+      {"independent", true},
       {"objects", copies},
       {"copied_fx_ids", copiedEffects(document, restored)}};
 }

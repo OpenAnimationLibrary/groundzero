@@ -1747,6 +1747,25 @@
      }
     }
    ]
+  },
+  "control": {
+   "extends": "layer",
+   "steps": [
+    {
+     "tool": "control.publish",
+     "args": {
+      "object_id": "$peg",
+      "name": "Lift",
+      "target": {
+       "kind": "base_channel",
+       "channel": "y"
+      }
+     },
+     "save": {
+      "control": "control.control_id"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -12437,6 +12456,147 @@
     "args": {
      "job_id": "$job"
     }
+   }
+  },
+  "control.publish": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "layer",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "publishes a control on a base channel or a layer weight",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "object_id": "$peg",
+     "name": "Lift",
+     "target": {
+      "kind": "base_channel",
+      "channel": "y"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "object_id": "object_missing",
+      "name": "Lift",
+      "target": {
+       "kind": "base_channel",
+       "channel": "y"
+      }
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "control.update": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "control",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "renames a control or changes its target, keeping its place",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "control_id": "$control",
+     "name": "Raise"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "control_id": "control_missing",
+      "name": "Raise"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "control.unpublish": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "control",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "removes a control and leaves its curve",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "control_id": "$control"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "control_id": "control_missing"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "invalid_handle",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "offset_layer.duplicate": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "layer",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "adds a copy of an offset layer with independent curves",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "layer_id": "$layer",
+     "name": "Breath copy"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "layer_id": "layer_missing",
+      "name": "Breath copy"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
    }
   }
  },

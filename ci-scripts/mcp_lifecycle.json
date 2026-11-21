@@ -1188,8 +1188,9 @@
      ]
     },
     "duplicate": {
-     "disposition": "unsupported",
-     "reason": "no tool copies an offset layer"
+     "tools": [
+      "offset_layer.duplicate"
+     ]
     },
     "reorder": {
      "tools": [
@@ -1727,6 +1728,56 @@
       "scene.open"
      ],
      "evidence": "mcp_style_key_cases.py"
+    }
+   }
+  },
+  {
+   "id": "control",
+   "name": "Published control (a port on a stage object)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "rig.inspect",
+      "rig.dependents"
+     ]
+    },
+    "create": {
+     "tools": [
+      "control.publish"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "control.update",
+      "offset_layer.update"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "object.duplicate"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "controls keep the order they were published in; control.update keeps a control's place and no tool moves one"
+    },
+    "remove": {
+     "tools": [
+      "control.unpublish",
+      "offset_layer.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_rig_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_rig_cases.py"
     }
    }
   }

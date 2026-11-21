@@ -567,11 +567,40 @@ void stageAdmissionRefusals(Context& context) {
     return
         [&document] { peg(document)->getPinnedRangeSet()->removeAllRanges(); };
   });
-  requireRefusedPackage(context, "rig-port", [](Document& document) {
-    TStageObject::PublishedChannel port;
-    port.m_name = L"Port";
-    peg(document)->insertPublishedChannel(-1, port);
-    return [&document] { peg(document)->removePublishedChannel(0); };
+  // RA-1: controls on unexposed or multiplane channels, duplicate names and
+  // weight ports without their layer; D-AC-3: focus and aperture curves.
+  const auto port = [](const wchar_t* name, TStageObject::Channel channel,
+                       const wchar_t* layer = L"") {
+    return [=](Document& document) {
+      TStageObject::PublishedChannel added;
+      added.m_name    = name;
+      added.m_channel = channel;
+      added.m_layer   = layer;
+      peg(document)->insertPublishedChannel(-1, added);
+      return [&document] { peg(document)->removePublishedChannel(0); };
+    };
+  };
+  requireRefusedPackage(context, "rig-port-so",
+                        port(L"Stack", TStageObject::T_SO));
+  requireRefusedPackage(context, "rig-port-focus",
+                        port(L"Focus", TStageObject::T_FocusZ));
+  requireRefusedPackage(context, "rig-port-layer",
+                        port(L"Weight", TStageObject::T_ChannelCount, L"Gone"));
+  requireRefusedPackage(context, "rig-port-twice", [](Document& document) {
+    TStageObject::PublishedChannel added;
+    added.m_name = L"Twice";
+    peg(document)->insertPublishedChannel(-1, added);
+    peg(document)->insertPublishedChannel(-1, added);
+    return [&document] {
+      peg(document)->removePublishedChannel(0);
+      peg(document)->removePublishedChannel(0);
+    };
+  });
+  requireRefusedPackage(context, "rig-aperture", [](Document& document) {
+    peg(document)->getParam(TStageObject::T_Aperture)->setDefaultValue(1);
+    return [&document] {
+      peg(document)->getParam(TStageObject::T_Aperture)->setDefaultValue(0);
+    };
   });
   requireRefusedPackage(context, "rig-peg-hook", [](Document& document) {
     peg(document)->setHandle("H1");
@@ -1216,6 +1245,246 @@ void preserveWorldPlacement(Context& context) {
   context.removeDocument(document.id);
 }
 
+QJsonArray controlsOf(Dispatcher& dispatcher, Document& document,
+                      const QString& object) {
+  const auto page = result(dispatcher, "rig.inspect",
+                           at(document, {{"root_object_id", object}}));
+  return page.value("objects")
+      .toArray()[0]
+      .toObject()
+      .value("controls")
+      .toArray();
+}
+
+// RA-5 and probe P5b: the paste path copies the ports with the layers they
+// name, so the copy's controls resolve to the copy's own curves.
+void duplicatedControls(Dispatcher& dispatcher, Document& document,
+                        const QString& peg) {
+  const auto copied =
+      result(dispatcher, "object.duplicate",
+             at(document, {{"object_id", peg}, {"name", "Rig copy"}}));
+  const auto map = copied.value("control_map").toArray();
+  const QString copy =
+      copied.value("object").toObject().value("object_id").toString();
+  require(copied.value("independent").toBool() && map.size() == 3,
+          "The duplicate did not map its controls");
+  TStageObject* source = document.object(peg);
+  TStageObject* native = document.object(copy);
+  for (int index = 0; index < 3; ++index)
+    require(native->getPublishedParam(index) &&
+                native->getPublishedParam(index) !=
+                    source->getPublishedParam(index),
+            "A copied control resolves to its source's curve");
+  require(native->getPublishedParam(1) ==
+              native->getOffsetLayer(0).m_weight.getPointer(),
+          "The copy's weight control does not use the copy's layer");
+  const auto controls = controlsOf(dispatcher, document, copy);
+  require(controls.size() == 3 &&
+              controls[1].toObject().value("control_id") ==
+                  map[1].toObject().value("control_id") &&
+              map[1].toObject().value("source_control_id") !=
+                  map[1].toObject().value("control_id"),
+          "The control map does not name the copy's controls");
+  result(dispatcher, "control.update",
+         at(document, {{"control_id", map[2].toObject().value("control_id")},
+                       {"name", "Copy turn"}}));
+  require(source->getPublishedChannel(2).m_name == L"Turn",
+          "Renaming the copy's control renamed the source's");
+}
+
+// Controls are saved, reopened with new handles and admitted again.
+void savedControls(Context& context, Dispatcher& dispatcher, Document& document,
+                   const QString& peg) {
+  const QString package = savePackage(dispatcher, document, "rig-controls");
+  auto& reopened =
+      context.document(result(dispatcher, "scene.open", {{"path", package}})
+                           .value("document_id")
+                           .toString());
+  const auto before = controlsOf(dispatcher, document, peg);
+  QString reopenedPeg;
+  for (const auto& value : result(dispatcher, "rig.inspect", at(reopened))
+                               .value("objects")
+                               .toArray())
+    if (value.toObject().value("name") == "Rig")
+      reopenedPeg = value.toObject().value("object_id").toString();
+  const auto after = controlsOf(dispatcher, reopened, reopenedPeg);
+  require(after.size() == before.size(), "Reopening lost controls");
+  for (int index = 0; index < after.size(); ++index) {
+    const auto left  = before[index].toObject();
+    const auto right = after[index].toObject();
+    require(left.value("name") == right.value("name") &&
+                left.value("target").toObject().value("kind") ==
+                    right.value("target").toObject().value("kind") &&
+                right.value("resolved").toBool() &&
+                left.value("control_id") != right.value("control_id"),
+            "A reopened control differs from its source");
+  }
+  result(
+      dispatcher, "control.unpublish",
+      at(reopened, {{"control_id", after[0].toObject().value("control_id")}}));
+  context.removeDocument(reopened.id);
+}
+
+// Probe P5b: insertPublishedChannel puts a port at the index (the end when
+// the index is out of range) and removePublishedChannel returns it, so a
+// remove and an insert at one index keep the list order.
+void portIndexSemantics() {
+  TStageObjectTree tree;
+  TStageObject* object = tree.getStageObject(TStageObjectId::PegbarId(0));
+  const auto port      = [](const wchar_t* name) {
+    TStageObject::PublishedChannel added;
+    added.m_name = name;
+    return added;
+  };
+  object->insertPublishedChannel(0, port(L"B"));
+  object->insertPublishedChannel(0, port(L"A"));
+  object->insertPublishedChannel(9, port(L"D"));
+  object->insertPublishedChannel(-1, port(L"E"));
+  object->insertPublishedChannel(2, port(L"C"));
+  std::wstring order;
+  for (int index = 0; index < object->getPublishedChannelCount(); ++index)
+    order += object->getPublishedChannel(index).m_name;
+  require(order == L"ABCDE", "Ports are not inserted at their index");
+  const auto removed = object->removePublishedChannel(1);
+  object->insertPublishedChannel(1, port(L"X"));
+  require(removed.m_name == L"B" &&
+              object->getPublishedChannel(1).m_name == L"X" &&
+              object->getPublishedChannelCount() == 5,
+          "A remove and insert at one index moved the port");
+}
+
+QJsonObject publish(Dispatcher& dispatcher, Document& document,
+                    const QString& object, const QString& name,
+                    const QJsonObject& target) {
+  return result(dispatcher, "control.publish",
+                at(document,
+                   {{"object_id", object}, {"name", name}, {"target", target}}))
+      .value("control")
+      .toObject();
+}
+
+QJsonObject baseTarget(const QString& channel) {
+  return {{"kind", "base_channel"}, {"channel", channel}};
+}
+
+QJsonObject weightTarget(const QString& layer) {
+  return {{"kind", "layer_weight"}, {"layer_id", layer}};
+}
+
+void controlRefusals(Dispatcher& dispatcher, Document& document,
+                     const QString& peg, const QString& other,
+                     const QString& layer) {
+  const auto publishParams = [&](const QString& object, const QString& name,
+                                 const QJsonObject& target) {
+    return at(document,
+              {{"object_id", object}, {"name", name}, {"target", target}});
+  };
+  rejected(dispatcher, document, "control.publish",
+           publishParams(peg, "Lift", baseTarget("y")), "name_conflict");
+  for (const QString channel : {"focus_z", "aperture"}) {
+    const auto response =
+        request(dispatcher, "control.publish",
+                publishParams(peg, "Depth", baseTarget(channel)));
+    require(errorCode(response) == "unsupported_channel" &&
+                errorDetails(response).value("reason") ==
+                    "multiplane_depth_not_exposed",
+            "A focus or aperture control was not refused by name");
+  }
+  rejected(dispatcher, document, "control.publish",
+           publishParams(other, "Stolen", weightTarget(layer)),
+           "invalid_params");
+  for (int index = 0; index < 30; ++index)
+    publish(dispatcher, document, other, "Fill " + QString::number(index),
+            baseTarget("x"));
+  publish(dispatcher, document, other, "Fill 30", baseTarget("x"));
+  publish(dispatcher, document, other, "Fill 31", baseTarget("x"));
+  rejected(dispatcher, document, "control.publish",
+           publishParams(other, "Fill 32", baseTarget("x")), "resource_limit");
+}
+
+void publishedControls(Context& context) {
+  portIndexSemantics();
+  Dispatcher dispatcher(context);
+  auto& document      = createDocument(context, dispatcher);
+  const QString peg   = createPeg(dispatcher, document, "Rig");
+  const QString other = createPeg(dispatcher, document, "Other");
+  const QString layer = createLayer(dispatcher, document, peg, "Walk");
+  const auto lift = publish(dispatcher, document, peg, "Lift", baseTarget("y"));
+  const auto weight =
+      publish(dispatcher, document, peg, "Walk amount", weightTarget(layer));
+  const auto turn =
+      publish(dispatcher, document, peg, "Turn", baseTarget("rotation"));
+  require(lift.value("index") == 0 && weight.value("index") == 1 &&
+              turn.value("index") == 2 && weight.value("resolved").toBool() &&
+              weight.value("target").toObject().value("layer_id") == layer &&
+              lift.value("target").toObject().value("unit") == "inch",
+          "Published controls are not recorded in order with their targets");
+  TStageObject* native = document.object(peg);
+  require(native->getPublishedParam(1) ==
+              native->getOffsetLayer(0).m_weight.getPointer(),
+          "The weight control does not resolve to its layer's weight");
+  controlRefusals(dispatcher, document, peg, other, layer);
+  const QString weightId = weight.value("control_id").toString();
+  const auto renamed =
+      result(dispatcher, "control.update",
+             at(document, {{"control_id", weightId}, {"name", "Stride"}}))
+          .value("control")
+          .toObject();
+  require(renamed.value("control_id") == weightId &&
+              renamed.value("index") == 1 && renamed.value("name") == "Stride",
+          "A renamed control left its place or handle");
+  const auto rebound =
+      result(dispatcher, "control.update",
+             at(document, {{"control_id", lift.value("control_id")},
+                           {"target", baseTarget("scale")}}));
+  require(rebound.value("control").toObject().value("index") == 0 &&
+              native->getPublishedChannel(0).m_channel == TStageObject::T_Scale,
+          "A rebound control left its place");
+  const auto layerRename =
+      result(dispatcher, "offset_layer.update",
+             at(document, {{"layer_id", layer}, {"name", "Stroll"}}));
+  const auto followed = layerRename.value("rebound_controls").toArray();
+  require(followed.size() == 1 &&
+              followed[0].toObject().value("control_id") == weightId &&
+              followed[0].toObject().value("target").toObject().value(
+                  "layer_name") == "Stroll",
+          "A layer rename did not report the weight control that followed it");
+  const auto dependents = result(
+      dispatcher, "rig.dependents",
+      at(document,
+         {{"target", QJsonObject{{"kind", "layer"}, {"layer_id", layer}}}}));
+  require(dependents.value("dependents").toArray().size() == 1 &&
+              dependents.value("dependents")
+                      .toArray()[0]
+                      .toObject()
+                      .value("kind") == "weight_control",
+          "The layer's weight control is not its dependent");
+  duplicatedControls(dispatcher, document, peg);
+  savedControls(context, dispatcher, document, peg);
+  const auto refused = request(dispatcher, "offset_layer.delete",
+                               at(document, {{"layer_id", layer}}));
+  require(errorCode(refused) == "has_dependents" &&
+              errorDetails(refused).value("controls").toArray().size() == 1,
+          "Deleting a layer with a weight control was not refused");
+  const auto deleted = result(
+      dispatcher, "offset_layer.delete",
+      at(document, {{"layer_id", layer}, {"dependent_controls", "unpublish"}}));
+  require(deleted.value("unpublished_controls").toArray().size() == 1 &&
+              native->getPublishedChannelCount() == 2,
+          "The unpublish policy did not remove the weight control");
+  rejected(dispatcher, document, "control.update",
+           at(document, {{"control_id", weightId}, {"name", "Gone"}}),
+           "invalid_handle");
+  const auto removed =
+      result(dispatcher, "control.unpublish",
+             at(document, {{"control_id", turn.value("control_id")}}));
+  require(removed.value("removed_name") == "Turn" &&
+              native->getPublishedChannelCount() == 1 &&
+              native->getParam(TStageObject::T_Angle) != nullptr,
+          "Unpublishing removed the wrong port");
+  context.removeDocument(document.id);
+}
+
 }  // namespace
 
 void runAutomationRigTests(Context& context) {
@@ -1237,8 +1506,10 @@ void runAutomationRigTests(Context& context) {
   dependentsOfHooksAndLayers(context);
   schematicGroups(context);
   preserveWorldPlacement(context);
-  std::cout << "automation-rig-test: hooks, handles, pivots, layers, object "
-               "lifecycle, groups, preserve-world and admission PASS\n";
+  publishedControls(context);
+  std::cout
+      << "automation-rig-test: hooks, handles, pivots, layers, object "
+         "lifecycle, groups, preserve-world, controls and admission PASS\n";
 }
 
 }  // namespace GroundzeroAutomation

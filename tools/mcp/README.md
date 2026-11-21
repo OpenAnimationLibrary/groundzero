@@ -1454,11 +1454,13 @@ with everything below it (`scope: "subtree"` with `level_sharing: "shared"`), as
 stage schematic's copy and paste does: curves and offset layers are independent, copied
 columns are appended to the sheet and show the same levels and cells, effects fed only by
 the copied columns are cloned, and the copy keeps the source's parent and handles. The
-result maps every source object to its copy. Objects that follow a motion path, cameras
+result maps every source object to its copy and, in `control_map`, every source control to
+the copy's, whose weight controls use the copy's own layers (`independent: true`). Objects
+that follow a motion path, cameras
 and non-level columns are refused. `object.rename` renames a pegbar or column; names
 need not be unique. `rig.dependents` lists what depends on an object (children, the hook
 parent handles they hold, motion paths evaluated in its space, pose entries), a hook (its
-users) or a layer. `object.delete` removes a pegbar after the same scan:
+users), a layer (its weight controls) or a control (nothing in this profile reads one). `object.delete` removes a pegbar after the same scan:
 `children_policy: "refuse"` refuses any child, `"reattach_to_parent"` moves the children
 to its parent with their local keys and reports their `world_changes`; pose entries
 always refuse. Columns are deleted with `column.delete`. `object.group`,
@@ -1476,9 +1478,26 @@ with `animation.keys`, `animation.set_keys`, and `animation.delete_keys` by pass
 `base_value`, `offset_value`, and the effective `value`; with `layer_id` it reports the
 curve value and `weighted_value`, which is 0 while the layer is disabled. Layer handles
 survive renames and reordering, expire on deletion, and are reissued when a package is
-reopened. Whole-curve copy and retime still refuse objects with layers. IK, pins,
-published channels, Plastic deformation, and hook tracker regions are outside this
-profile, and these tools have no live-editor or undo counterpart.
+reopened. Whole-curve copy and retime still refuse objects with layers.
+`offset_layer.duplicate` copies a layer with independent curves under a new unique name,
+onto its object or another one; never between a camera and another object (their z offsets
+use different measures, `reason: "camera_measure"`); controls are not copied.
+
+`control.publish` publishes a named control (the Rig view's published channel) on an
+object: one of the seven base channels or the weight of one of its offset layers, at most
+32 per object and 1024 per scene, with unique names. `focus_z` and `aperture` are refused
+by name (`unsupported_channel`, `reason: "multiplane_depth_not_exposed"`), as are saved
+scenes with controls or non-default base curves on them. A weight control finds its layer
+by name: renaming the layer with `offset_layer.update` moves the control with it
+(`rebound_controls`), and `offset_layer.delete` refuses with `has_dependents` while a weight
+control names the layer, unless `dependent_controls: "unpublish"` removes them too
+(`unpublished_controls`). `control.update` renames a control or changes its target and keeps
+its place in the list; `control.unpublish` removes it and leaves the curve. `rig.inspect`
+lists each object's `controls` with their targets and whether they resolve. Control handles
+follow renames and are reissued when a package is reopened.
+
+IK, pins, Plastic deformation, and hook tracker regions are outside this profile, and these
+tools have no live-editor or undo counterpart.
 
 `animation.insert_breakdown` is the editor's Set Breakdown Key on a stage base channel
 (not `path_position`, weights or offset layers) or an effect channel: it adds a key at an integer `frame`
@@ -2917,11 +2936,12 @@ the adapter and the live editor bridge add the rest.
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
 - `raster` toolset (3):
   `raster.area.clear`, `raster.area.copy`, `raster.fill`
-- `rigging` toolset (18):
-  `hook.delete`, `hook.inspect`, `hook.set`, `object.delete`, `object.duplicate`,
-  `object.group`, `object.group.rename`, `object.groups`, `object.handles.set`,
-  `object.pivot.set`, `object.rename`, `object.ungroup`, `offset_layer.create`,
-  `offset_layer.delete`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.inspect`
+- `rigging` toolset (22):
+  `control.publish`, `control.unpublish`, `control.update`, `hook.delete`, `hook.inspect`,
+  `hook.set`, `object.delete`, `object.duplicate`, `object.group`, `object.group.rename`,
+  `object.groups`, `object.handles.set`, `object.pivot.set`, `object.rename`, `object.ungroup`,
+  `offset_layer.create`, `offset_layer.delete`, `offset_layer.duplicate`, `offset_layer.update`,
+  `rig.dependents`, `rig.evaluate`, `rig.inspect`
 - `shared-library` toolset (26):
   `library.inspect`, `library.list`, `library.thumbnail`, `palette.color_model.inspect`,
   `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`,

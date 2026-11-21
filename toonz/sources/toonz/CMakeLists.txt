@@ -213,6 +213,7 @@ set(HEADERS
     automation_path.h
     automation_audio.h
     automation_rig.h
+    automation_rig_controls.h
     automation_object.h
     automation_hook.h
     automation_storyboard.h
@@ -362,6 +363,7 @@ set(SOURCES
     automation_audio.cpp
     automation_audio_format.cpp
     automation_rig.cpp
+    automation_rig_controls.cpp
     automation_object.cpp
     automation_world.cpp
     automation_hook.cpp

@@ -650,6 +650,21 @@
    "toolset": "core",
    "writes": true
   },
+  "control.publish": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "control.unpublish": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "control.update": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
   "conversion.capabilities": {
    "origin": "worker",
    "toolset": "conversion",
@@ -1401,6 +1416,11 @@
    "writes": true
   },
   "offset_layer.delete": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "offset_layer.duplicate": {
    "origin": "worker",
    "toolset": "rigging",
    "writes": true
@@ -3132,12 +3152,13 @@
   {
    "id": "rig.manage_offset_layers",
    "domain": "Rigging",
-   "outcome": "Add, edit and remove additive offset layers on pegs, columns and cameras.",
+   "outcome": "Add, edit, copy and remove additive offset layers on pegs, columns and cameras.",
    "classification": "exposed",
    "tools": [
     "offset_layer.create",
     "offset_layer.update",
-    "offset_layer.delete"
+    "offset_layer.delete",
+    "offset_layer.duplicate"
    ],
    "disposition": {
     "kind": "implemented"
@@ -3182,9 +3203,23 @@
    }
   },
   {
-   "id": "rig.published_controls_and_pins",
+   "id": "rig.published_controls",
    "domain": "Rigging",
-   "outcome": "Publish channels as controls and add pins or inverse kinematics.",
+   "outcome": "Publish base channels and offset-layer weights as named controls, rename and rebind them, and keep them through duplication and reopen.",
+   "classification": "exposed",
+   "tools": [
+    "control.publish",
+    "control.update",
+    "control.unpublish"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "rig.pins_and_ik",
+   "domain": "Rigging",
+   "outcome": "Pin skeleton bones and pose them with inverse kinematics.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {
