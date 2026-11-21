@@ -15,6 +15,7 @@
 #include "automation_audio.h"
 #include "automation_brush.h"
 #include "automation_brush_preset.h"
+#include "automation_expression.h"
 #include "automation_hook.h"
 #include "automation_delivery.h"
 #include "automation_import.h"
@@ -26,6 +27,7 @@
 #include "automation_level_lifecycle.h"
 #include "automation_pose.h"
 #include "automation_remap.h"
+#include "automation_retarget.h"
 #include "automation_rig.h"
 #include "automation_scene_host.h"
 #include "automation_shared.h"
@@ -199,6 +201,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"audio",
        "Sound sources, sound columns, clips, column volume and exact offline "
        "WAV mixdown."},
+      {"expressions",
+       "Expression diagnostics: validate expression keys before writing "
+       "them and report the reference graph of expression curves."},
       {"rigging",
        "Level hooks, object handles and pivots, additive offset layers, "
        "published controls, pins and inverse kinematics, and rig inspection "
@@ -408,6 +413,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(brushOperations(), executeBrush, "brushes");
   add(rasterToolsetOperations(), executeDrawing, "raster");
   add(brushPresetOperations(), executeBrushPreset, "brush-presets");
+  add(expressionOperations(), executeExpression, "expressions");
   add(brushResourceOperations(), executeBrushResource, "brush-presets");
   add(brushApplyOperations(), executeBrushApply, "brush-presets");
   add(brushImportOperations(), executeBrushImport, "brush-presets");
@@ -431,6 +437,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(rigOperations(), executeRig, "rigging");
   add(hookOperations(), executeHook, "rigging");
   add(poseOperations(), executePose, "poses");
+  add(retargetOperations(), executeRetarget, "poses");
   add(deformerOperations(), executeDeformer, "deformers");
   add(sharedOperations(), executeShared, "shared-library");
   add(paletteLinkOperations(), executePaletteLinks, "shared-library");

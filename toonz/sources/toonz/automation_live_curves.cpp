@@ -478,8 +478,34 @@ CurveCall prepareEffect(SceneState& state, const QJsonObject& params,
   return {plan, effect.channel, effect};
 }
 
+// Expression and similar-shape keys are not qualified live edits (contract
+// w6-structure; W6 decision 3): the listing drops them and a call that
+// still names them is refused by name, before any planning.
+void refuseExpressionKeys(const QJsonObject& params) {
+  if (params.contains("bindings"))
+    throw Error(
+        "unsupported_interpolation",
+        "Expression bindings are not live edits; write expression "
+        "keys with the detached animation.set_keys.",
+        {{"field", "bindings"}, {"reason", "expression_keys_not_live"}});
+  for (const QJsonValue& key : params.value("keys").toArray()) {
+    const QJsonObject record = key.toObject();
+    const QString kind       = record.value("interpolation").toString();
+    const bool expressionField =
+        record.contains("expression") || record.contains("offset_frames");
+    if (kind == "expression" || kind == "similar_shape" || expressionField)
+      throw Error("unsupported_interpolation",
+                  "Expression and similar-shape keys are not live edits; "
+                  "write them with the detached animation.set_keys.",
+                  {{"frame", record.value("frame")},
+                   {"field", "interpolation"},
+                   {"reason", "expression_keys_not_live"}});
+  }
+}
+
 CurveCall prepare(SceneState& state, const QJsonObject& params,
                   AnimationKeyTool tool) {
+  if (tool == AnimationKeyTool::SetKeys) refuseExpressionKeys(params);
   requireNoFunctionSheetDrag();
   if (!isAnimationExternalRequest(params))
     return prepareStage(state, params, tool);
@@ -656,6 +682,29 @@ SheetTool keyTool(const QString& mirrors, const QString& description,
       });
 }
 
+// The expression parts of the detached animation.set_keys input, which the
+// live twin does not take (refuseExpressionKeys).
+QList<SchemaNarrowing> expressionNarrowing() {
+  return {{{"keys", "items", "interpolation"},
+           "enum",
+           0,
+           {"expression", "similar_shape"}},
+          {{"keys", "items"}, "properties", 0, {"expression", "offset_frames"}},
+          {{}, "properties", 0, {"bindings"}}};
+}
+
+SheetTool setKeysTool() {
+  SheetTool tool = keyTool(
+      "animation.set_keys",
+      "Replace sparse keys of a channel in the open scene as one undo step, "
+      "with explicit interpolation, steps and incoming and outgoing "
+      "controls; the person's keyframe preferences play no part. Expression "
+      "and similar-shape keys are not live edits.",
+      "keys", AnimationKeyTool::SetKeys, "Set keys");
+  tool.narrowing.append(expressionNarrowing());
+  return tool;
+}
+
 }  // namespace
 
 QString heldPanelPress() {
@@ -664,12 +713,7 @@ QString heldPanelPress() {
 
 QList<SheetTool> curvesTools() {
   return {
-      keyTool("animation.set_keys",
-              "Replace sparse keys of a channel in the open scene as one undo "
-              "step, with explicit interpolation, steps and incoming and "
-              "outgoing controls; the person's keyframe preferences play no "
-              "part.",
-              "keys", AnimationKeyTool::SetKeys, "Set keys"),
+      setKeysTool(),
       keyTool("animation.delete_keys",
               "Delete existing keys of a channel in the open scene as one "
               "undo step, after complete validation.",

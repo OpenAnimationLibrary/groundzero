@@ -53,7 +53,11 @@ const QSet<QString>& scopedTools() {
                                    "animation.set_cycle",
                                    "animation.sample",
                                    "animation.copy_curve",
-                                   "animation.retime_curve"};
+                                   "animation.retime_curve",
+                                   "expression.validate",
+                                   "expression.dependencies",
+                                   "expression.bake",
+                                   "expression.rebind"};
   return tools;
 }
 

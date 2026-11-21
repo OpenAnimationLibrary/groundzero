@@ -625,7 +625,8 @@
      "tools": [
       "animation.copy_curve",
       "animation.duplicate_keys",
-      "live.animation.duplicate_keys"
+      "live.animation.duplicate_keys",
+      "retarget.apply"
      ]
     },
     "reorder": {
@@ -1928,6 +1929,59 @@
     "recover": {
      "disposition": "no_undo",
      "reason": "detached tools have no undo history; column.remap.set returns previous, its inverse, and a saved package reopens (w6-rigs D-W6R-1)"
+    }
+   }
+  },
+  {
+   "id": "expression",
+   "name": "Expression curve (expression and similar-shape keys)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "animation.keys",
+      "expression.dependencies",
+      "expression.validate"
+     ]
+    },
+    "create": {
+     "tools": [
+      "animation.set_keys"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "modify": {
+     "tools": [
+      "animation.set_keys",
+      "expression.rebind"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "animation.copy_curve refuses non-keyframe segments (scene-structure 5.2); write the same text to another channel with animation.set_keys"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "an expression segment is ordered by its key frame like any key; animation.move_keys refuses curves with expression keys"
+    },
+    "remove": {
+     "tools": [
+      "animation.set_keys",
+      "expression.bake"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_expression_cases.py"
     }
    }
   },

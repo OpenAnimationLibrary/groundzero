@@ -72,6 +72,19 @@ bool isAnimationWeight(const AnimationKeyTarget& target);
 /// weights, path positions, offset-layer and effect curves refuse them.
 CyclePolicy animationCyclePolicy(const AnimationKeyTarget& target);
 
+/// Expression and similar-shape keys are admitted on the x, y, rotation and
+/// scale base channels of a stage object (automation_expression.h); weights,
+/// path positions, offset-layer and effect curves refuse them.
+ExpressionKeys animationExpressionKeys(const AnimationKeyTarget& target);
+
+/// The input schema of one key record of animation.set_keys and
+/// expression.validate.
+QJsonObject animationKeySchema();
+
+/// The input schema of the bindings of animation.set_keys and
+/// expression.validate.
+QJsonObject expressionBindingsSchema();
+
 /// A non-empty array of at most 10000 items.
 ///
 /// Throws:

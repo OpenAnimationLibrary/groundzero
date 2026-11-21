@@ -283,6 +283,7 @@ CHECK_ORDER = [
     "scene_numbering",
     "fx_graph",
     "fx_extent",
+    "expression_evaluation",
     "graphics",
     "writer",
     "media_tools",

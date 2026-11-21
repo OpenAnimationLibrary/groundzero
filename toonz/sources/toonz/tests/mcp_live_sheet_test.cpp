@@ -110,6 +110,40 @@ void projectionKeepsTheDetachedInput() {
             "The domain catalog does not list a sheet tool");
 }
 
+// A live twin drops a detached kind or property it does not qualify: the
+// value leaves the enumeration and the property leaves the object and its
+// required list; naming what the detached input lacks, or emptying an
+// enumeration, is refused.
+void narrowingRemovesValuesAndProperties() {
+  const QJsonObject parent =
+      projected("object.parent",
+                {{{"placement_policy"}, "enum", 0, {"preserve_world"}},
+                 {{}, "properties", 0, {"world_policy", "parent_handle"}}});
+  require(parent["properties"]["placement_policy"]["enum"].toArray() ==
+              QJsonArray{"preserve_local"},
+          "object.parent placement_policy kept preserve_world");
+  const QJsonObject properties = parent["properties"].toObject();
+  require(!properties.contains("world_policy") &&
+              !properties.contains("parent_handle") &&
+              properties.contains("placement_policy"),
+          "object.parent kept a dropped property or lost a kept one");
+  require(parent["required"].toArray().contains("placement_policy"),
+          "Dropping properties changed an unrelated required field");
+  const auto refused = [](const QList<Live::SchemaNarrowing>& narrowing,
+                          const char* message) {
+    require(errorCode([&]() { projected("object.parent", narrowing); }) ==
+                "native_error",
+            message);
+  };
+  refused({{{"placement_policy"}, "enum", 0, {"teleport"}}},
+          "Removing a value the enumeration lacks was accepted");
+  refused(
+      {{{"placement_policy"}, "enum", 0, {"preserve_local", "preserve_world"}}},
+      "Emptying an enumeration was accepted");
+  refused({{{}, "properties", 0, {"no_such_field"}}},
+          "Dropping a property the object lacks was accepted");
+}
+
 void narrowingOnlyNarrows() {
   const QJsonObject set =
       projected("cells.set", {{{"columns"}, "maxItems", 16}});
@@ -134,6 +168,7 @@ void narrowingOnlyNarrows() {
   require(errorCode([]() { Live::detachedDescriptor("cells.nothing"); }) ==
               "native_error",
           "An unknown detached tool was accepted");
+  narrowingRemovesValuesAndProperties();
   QJsonObject input{{"instance_id", "00000000-0000-4000-8000-000000000001"},
                     {"scene_epoch", "1"},
                     {"operation_id", "00000000-0000-4000-8000-000000000002"},
