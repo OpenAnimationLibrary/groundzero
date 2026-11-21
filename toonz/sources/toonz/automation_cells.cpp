@@ -374,6 +374,9 @@ QJsonValue inspectCells(Context& context, const QJsonObject& params) {
     if (!cell.isEmpty()) {
       value.insert("level_id", document.idForLevel(cell.m_level.getPointer()));
       value.insert("drawing_id", drawingId(cell.m_frameId));
+      // A sub-xsheet cell shows this zero-based frame of its definition.
+      if (cell.m_level->getChildLevel())
+        value.insert("subxsheet_frame", cell.m_frameId.getNumber() - 1);
     }
     cells.append(value);
   }

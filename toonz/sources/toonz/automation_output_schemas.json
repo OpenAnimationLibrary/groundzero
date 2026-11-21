@@ -14991,6 +14991,28 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "sheet_path": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "column_id": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "level_id": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "minItems": 0,
+              "type": "array"
             }
           },
           "required": [],
@@ -17496,6 +17518,11 @@
               "maximum": 1.7976931348623157e+308,
               "minimum": -1.7976931348623157e+308,
               "type": "number"
+            },
+            "subxsheet_frame": {
+              "maximum": 999999,
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [],
@@ -17938,6 +17965,16 @@
           "shared"
         ],
         "type": "object"
+      },
+      "orphaned_definitions": {
+        "items": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 64,
+        "minItems": 0,
+        "type": "array"
       }
     },
     "required": [
@@ -17950,6 +17987,7 @@
       "fx_removed",
       "notes_reanchored",
       "operation_id",
+      "orphaned_definitions",
       "revision"
     ],
     "type": "object"
@@ -19739,6 +19777,11 @@
             "maxLength": 128,
             "minLength": 1,
             "type": "string"
+          },
+          "frame_count": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -47241,6 +47284,11 @@
             "maxLength": 65536,
             "minLength": 0,
             "type": "string"
+          },
+          "frame_count": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -56727,6 +56775,11 @@
         "maxLength": 65536,
         "minLength": 0,
         "type": "string"
+      },
+      "frame_count": {
+        "maximum": 1000000,
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
@@ -56930,6 +56983,11 @@
         "maxLength": 65536,
         "minLength": 0,
         "type": "string"
+      },
+      "frame_count": {
+        "maximum": 1000000,
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
@@ -57468,6 +57526,11 @@
           "sheets"
         ],
         "type": "object"
+      },
+      "frame_count": {
+        "maximum": 1000000,
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
@@ -86107,6 +86170,11 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "frame_count": {
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [
@@ -86683,6 +86751,11 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "frame_count": {
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [
@@ -86918,18 +86991,50 @@
             "type": "object"
           }
         ]
+      },
+      "definitions": {
+        "maximum": 65536,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "nesting_depth": {
+        "oneOf": [
+          {
+            "maximum": 65536,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "expanded_instances": {
+        "oneOf": [
+          {
+            "maximum": 1073741824,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     },
     "required": [
       "camera",
       "columns",
+      "definitions",
       "document_id",
+      "expanded_instances",
       "frame_count",
       "frame_origin",
       "frame_rate",
       "levels",
       "mode",
       "name",
+      "nesting_depth",
       "objects",
       "revision"
     ],
@@ -87072,6 +87177,28 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "sheet_path": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "column_id": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "level_id": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "minItems": 0,
+              "type": "array"
             }
           },
           "required": [],

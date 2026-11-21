@@ -54,6 +54,17 @@ NestStats nestStats(const NestGraph& graph);
 // Definitions 64, depth 16, expanded instances 4,096; refused with `code`.
 void requireNestBounds(const NestGraph& graph, const NestStats& stats,
                        const QString& code);
+// The definitions an instance path from the top sheet reaches, by an
+// iterative walk; a definition outside it is orphaned.
+std::vector<TXshChildLevel*> reachableDefinitions(ToonzScene& scene);
+// The definitions in `before` that `after` no longer holds, as level ids.
+QJsonArray lostDefinitions(Document& document,
+                           const std::vector<TXshChildLevel*>& before,
+                           const std::vector<TXshChildLevel*>& after);
+// scene.summary's nesting fields: definitions, nesting_depth (null when a
+// sheet contains itself, which only a read-only scene can hold) and
+// expanded_instances.
+QJsonObject nestingSummary(ToonzScene& scene);
 // Whether `target` is `from` or a sheet below it.
 bool reaches(const NestGraph& graph, TXsheet* from, TXsheet* target);
 

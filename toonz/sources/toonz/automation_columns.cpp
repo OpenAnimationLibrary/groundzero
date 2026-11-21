@@ -5,6 +5,7 @@
 
 #include "automation_rig.h"
 #include "automation_scene_host.h"
+#include "automation_subxsheet.h"
 
 #include "tfx.h"
 #include "tmacrofx.h"
@@ -522,6 +523,8 @@ QJsonValue deleteColumn(Context& context, const QJsonObject& params) {
       sheet, fx, params.value("fx_policy").toString(), names);
   const QJsonArray removed  = fxHandles(document, plan.removed);
   const QJsonArray detached = fxHandles(document, plan.disconnected);
+  const std::vector<TXshChildLevel*> shown =
+      reachableDefinitions(*document.scene);
   context.markMutationStarted();
   for (TFx* effect : plan.removed) removeEffect(document, effect);
   if (fx) {
@@ -542,7 +545,11 @@ QJsonValue deleteColumn(Context& context, const QJsonObject& params) {
       {"fx_disconnected", detached},
       {"children_reattached", reportReattached(document, children, frames)},
       {"expressions_blocking", QJsonArray()},
-      {"notes_reanchored", 0}};
+      {"notes_reanchored", 0},
+      // Definitions no instance path reaches any more stay in the cast.
+      {"orphaned_definitions",
+       lostDefinitions(document, shown,
+                       reachableDefinitions(*document.scene))}};
 }
 
 // ------------------------------------------------------------------ move
