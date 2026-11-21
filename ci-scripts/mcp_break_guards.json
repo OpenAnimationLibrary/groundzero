@@ -6021,5 +6021,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "import-lost-column-renumber",
+  "file": "toonz/sources/toonz/automation_import_job.cpp",
+  "native": true,
+  "find": "  sheet.removeColumn(index);\n  applyExpressionTextRewrites(rewrites);\n",
+  "replace": "  sheet.removeColumn(index);\n",
+  "why": "An import that drops a column renumbers the expression references to the columns behind it.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "import_renumbers_expressions_behind_a_dropped_column"
+    ]
+   }
+  ]
  }
 ]
