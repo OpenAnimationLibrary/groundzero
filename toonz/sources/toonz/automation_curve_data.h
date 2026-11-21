@@ -119,9 +119,9 @@ void writeAutomationCurves(ToonzScene& scene, const QJsonArray& entries,
                            const QString& directory);
 
 // While alive, every file key of the scene names
-// `$scenefolder/assets/curves/<sha256>.csv`, its package's copy. The native
-// reader does not decode `$scenefolder`: only a worker's copy-in reopen,
-// which rebases the keys, reads it (amendment AM-E3-2).
+// `$scenefolder/assets/curves/<sha256>.csv`, its package's copy, which the
+// editor decodes through the sheet's grammar and a worker's reopen rebases
+// onto its verified copy (amendment AM-E3-2).
 class AutomationCurvePaths final {
 public:
   explicit AutomationCurvePaths(ToonzScene& scene);

@@ -18,6 +18,7 @@
 #include "toonz/toonzscene.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjectid.h"
+#include "toonz/tstageobjecttree.h"
 #include "toonz/txsheet.h"
 #include "toonz/txsheetexpr.h"
 
@@ -906,6 +907,24 @@ QString onlyFileKeyPath(Document& document, const QString& object) {
   return key.m_fileParams.m_path.getQString();
 }
 
+// The editor's own load of a saved package (BUGS W6E-11): the file key
+// names $scenefolder/..., which the sheet's grammar decodes as the scene
+// decodes level paths. Returns rotation at frames 0-3 of the named object.
+std::vector<double> nativeFileValues(const QString& path,
+                                     const std::string& name) {
+  ToonzScene scene;
+  scene.loadTnzFile(TFilePath(path.toStdWString()));
+  TStageObjectTree* tree = scene.getXsheet()->getStageObjectTree();
+  for (int index = 0; index < tree->getStageObjectCount(); ++index) {
+    TStageObject* object = tree->getStageObject(index);
+    if (object->getName() != name) continue;
+    TDoubleParam* curve = object->getParam(TStageObject::T_Angle);
+    return {curve->getValue(0), curve->getValue(1), curve->getValue(2),
+            curve->getValue(3)};
+  }
+  return {};
+}
+
 // Import, file key, values, save into a directory whose path has a space
 // and a non-ASCII letter, and copy-in reopen rebasing the key (probe P-14).
 void fileCurvesImportKeySaveAndReopen(Context& context) {
@@ -966,6 +985,9 @@ void fileCurvesImportKeySaveAndReopen(Context& context) {
           "The scene file does not name the package's curve copy alone");
   require(onlyFileKeyPath(document, peg) != published,
           "The draft's file key kept the published path");
+  require(nativeFileValues(QDir(directory).filePath("scene.tnz"), "Driven") ==
+              std::vector<double>{10, 20.5, -30, 45},
+          "The editor's loader does not read the package's file curve");
   const QJsonObject opened =
       succeeded(call(dispatcher, nullptr, "scene.open", {{"path", directory}}));
   Document& reopened = context.document(opened.value("document_id").toString());

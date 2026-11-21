@@ -1867,9 +1867,9 @@ path inside it, source digest and size), the file keys using it, whether its cop
 (`copy`), and on request a window of one field's values. `curve_data.remove` refuses curve data
 a file key uses (`in_use`, with the users). Packages carry the copies as
 `assets/curves/<sha256>.csv` under the manifest's `curves`; the scene file names
-`$scenefolder/assets/curves/<sha256>.csv`, which a worker's reopen rebases onto its copy (the
-editor does not decode that path in file keys yet, so it reads no file curve values from a
-package). Renders read every file key once before their render threads start.
+`$scenefolder/assets/curves/<sha256>.csv`, which a worker's reopen rebases onto its copy and
+the editor decodes as it decodes level paths, so the package opens in the editor with its file
+curves. Renders read every file key once before their render threads start.
 `expression.bake` bakes file segments like expression segments.
 
 `scene.properties.inspect` reports the stored output and preview blocks (range,
