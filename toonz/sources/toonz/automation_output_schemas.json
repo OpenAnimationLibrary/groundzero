@@ -25395,6 +25395,14 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "parameter_count": {
+              "maximum": 4096,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "parameters_listed": {
+              "type": "boolean"
             }
           },
           "required": [],
@@ -39614,11 +39622,24 @@
         "maxLength": 128,
         "minLength": 1,
         "type": "string"
+      },
+      "next_offset": {
+        "oneOf": [
+          {
+            "maximum": 4096,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     },
     "required": [
       "frame",
       "fx_id",
+      "next_offset",
       "parameters"
     ],
     "type": "object"

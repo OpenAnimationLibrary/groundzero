@@ -65,6 +65,8 @@ struct TypeProfile final {
   bool positiveDeterminant = false;
   std::vector<MeasureBound> measureBounds;
   std::vector<PrivateParameter> privateParameters;
+  // fx.catalog lists the parameters only when a call names the type.
+  bool parametersOnRequest = false;
 };
 
 const std::vector<MeasureBound>& deformerMeasures() {
@@ -168,7 +170,15 @@ const std::vector<TypeProfile>& profiles() {
       {"STD_channelMixerFx", 1, {}, {}, {}},
       {"STD_gammaFx", 1, {{"value", 0.1, 10}}, {}, {}},
       {"STD_iwa_AdjustExposureFx", 3, {{"scale", -3, 3}}, {}, {}},
-      {"STD_envelopeDeformerFx", 1, {}, {}, {}, false, deformerMeasures(), {}},
+      {"STD_envelopeDeformerFx",
+       1,
+       {},
+       {},
+       {},
+       false,
+       deformerMeasures(),
+       {},
+       true},
       {"STD_envelopeDeformerPlusFx",
        1,
        {},
@@ -176,10 +186,35 @@ const std::vector<TypeProfile>& profiles() {
        {},
        false,
        deformerMeasures(),
-       {}},
-      {"STD_curveDeformerFx", 1, {}, {}, {}, false, deformerMeasures(), {}},
-      {"STD_freeFormDeformerFx", 1, {}, {}, {}, false, deformerMeasures(), {}},
-      {"STD_boneDeformerFx", 1, {}, {}, {}, false, deformerMeasures(), {}},
+       {},
+       true},
+      {"STD_curveDeformerFx",
+       1,
+       {},
+       {},
+       {},
+       false,
+       deformerMeasures(),
+       {},
+       true},
+      {"STD_freeFormDeformerFx",
+       1,
+       {},
+       {},
+       {},
+       false,
+       deformerMeasures(),
+       {},
+       true},
+      {"STD_boneDeformerFx",
+       1,
+       {},
+       {},
+       {},
+       false,
+       deformerMeasures(),
+       {},
+       true},
       {"STD_shapeAwareDeformerFx",
        1,
        {},
@@ -187,7 +222,8 @@ const std::vector<TypeProfile>& profiles() {
        {},
        false,
        deformerMeasures(),
-       {}},
+       {},
+       true},
       {"STD_deformerStackFx",
        1,
        {},
@@ -195,7 +231,8 @@ const std::vector<TypeProfile>& profiles() {
        {kInactiveLayers},
        false,
        deformerMeasures(),
-       stackPaintings()}};
+       stackPaintings(),
+       true}};
   return table;
 }
 
@@ -1034,6 +1071,11 @@ int automationFxMaxGroupPorts(const std::string& type) {
   static const std::set<std::string> combinations{"overFx", "multFx",
                                                   "screenFx", "blendFx"};
   return combinations.count(type) ? 64 : 0;
+}
+
+bool automationFxParametersOnRequest(const std::string& type) {
+  const TypeProfile* profile = findProfile(type);
+  return profile && profile->parametersOnRequest;
 }
 
 bool automationFxNeedsPositiveDeterminant(const std::string& type) {

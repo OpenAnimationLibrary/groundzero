@@ -9,6 +9,7 @@ the consequence protocol (DA-4 to DA-6, probe P8).
 from __future__ import annotations
 
 import base64
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -709,3 +710,60 @@ def _weights_refusals(case: NativeAcceptance, document: str, stack: str, grid: d
     case.assertTrue(box["x0"] < -half and box["x1"] > half and box["y0"] < -half, box)
     case.mutate(method, document, fx_id=stack, layer="c", grid={"kind": "clear"})
     case.mutate("fx.delete", document, fx_id=envelope)
+
+
+@acceptance_case
+def catalog_lists_large_parameter_sets_on_request(case: NativeAcceptance) -> None:
+    """The default fx.catalog lists the parameters of every type as before except the
+    deformers', which naming types lists (AM-W6D-1-8)."""
+    default = case.success("fx.catalog", {})
+    case.assertLess(len(json.dumps(default)), 64 * 1024)
+    entries = {entry["type"]: entry for entry in default["effects"]}
+    full = case.success("fx.catalog", {"types": sorted(entries)})
+    case.assertEqual([entry["type"] for entry in full["effects"]], list(entries))
+    for entry in full["effects"]:
+        kind = entry["type"]
+        case.assertTrue(entry["parameters_listed"], kind)
+        case.assertEqual(len(entry["parameters"]), entry["parameter_count"], kind)
+        listed = entries[kind]
+        if kind in DEFORMER_TYPES:
+            case.assertFalse(listed["parameters_listed"], kind)
+            case.assertEqual(listed["parameters"], [], kind)
+            case.assertGreater(listed["parameter_count"], 0, kind)
+            case.assertEqual(listed["parameter_count"], entry["parameter_count"], kind)
+        else:
+            case.assertEqual(listed, entry, kind)
+    error = case.failure("fx.catalog", {"types": ["STD_noSuchFx"]})
+    case.assertEqual(error["code"], "invalid_params")
+    case.assertEqual(error["details"]["types"], ["STD_noSuchFx"])
+
+
+@acceptance_case
+def parameter_pages_join_to_the_whole_list(case: NativeAcceptance) -> None:
+    """fx.parameter.get pages a Deformer Stack's 268 parameters, the pages join to the catalog's
+    list, next_offset is null on the last page, and every other admitted type is one page."""
+    document = case.create("Parameter pages")
+    stack = case.mutate("fx.create", document, type="STD_deformerStackFx")["fx_id"]
+    catalog = case.success("fx.catalog", {"types": ["STD_deformerStackFx"]})["effects"][0]
+    names: list[str] = []
+    offset: int | None = 0
+    pages = 0
+    while offset is not None:
+        params = {"document_id": document, "fx_id": stack, "offset": offset, "limit": 100}
+        page = case.success("fx.parameter.get", params)
+        names.extend(item["name"] for item in page["parameters"])
+        offset = page["next_offset"]
+        pages += 1
+    case.assertEqual(pages, 3)
+    case.assertEqual(names, [item["name"] for item in catalog["parameters"]])
+    first = case.success("fx.parameter.get", {"document_id": document, "fx_id": stack})
+    case.assertEqual((len(first["parameters"]), first["next_offset"]), (64, 64))
+    past = {"document_id": document, "fx_id": stack, "offset": 268}
+    case.assertEqual(case.failure("fx.parameter.get", past)["code"], "invalid_params")
+    for entry in case.success("fx.catalog", {})["effects"]:
+        if entry["type"] in DEFORMER_TYPES:
+            continue
+        effect = case.mutate("fx.create", document, type=entry["type"])["fx_id"]
+        page = case.success("fx.parameter.get", {"document_id": document, "fx_id": effect})
+        case.assertIsNone(page["next_offset"], entry["type"])
+        case.assertEqual(len(page["parameters"]), entry["parameter_count"], entry["type"])

@@ -5466,5 +5466,38 @@
     ]
    }
   ]
+ },
+ {
+  "id": "fx-catalog-deformer-parameters-on-request",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "      full || !automationFxParametersOnRequest(type.toStdString());",
+  "replace": "      true || !automationFxParametersOnRequest(type.toStdString());",
+  "why": "The default fx.catalog leaves the deformers' long parameter lists out so it stays under 64 KiB; types lists them.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "catalog_lists_large_parameter_sets_on_request",
+     "fx_parameter_descriptors_separate_defaults_bounds_and_units"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-parameter-get-pages",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "  const int end = std::min<int>(all.size(), offset + limit);",
+  "replace": "  const int end = all.size();",
+  "why": "fx.parameter.get returns its parameters a page at a time, so a Deformer Stack's 268 do not make one large result.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "parameter_pages_join_to_the_whole_list"
+    ]
+   }
+  ]
  }
 ]

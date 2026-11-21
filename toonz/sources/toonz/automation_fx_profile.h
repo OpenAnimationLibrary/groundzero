@@ -65,6 +65,9 @@ void clampAutomationFxValues(TFx* fx);
 QJsonObject automationFxProfileDescription(const QString& type);
 QJsonArray automationFxProfileDiagnostics(TFx* fx);
 std::vector<AutomationFxExtent> automationFxExtents(const std::string& type);
+// Whether fx.catalog lists the type's parameters only when a call names it
+// (the deformers, whose parameter lists are long).
+bool automationFxParametersOnRequest(const std::string& type);
 bool automationFxNeedsPositiveDeterminant(const std::string& type);
 // How many ports a dynamic port group of an admitted type may hold through
 // fx.port_group.set; 0 when the worker does not edit that group.
