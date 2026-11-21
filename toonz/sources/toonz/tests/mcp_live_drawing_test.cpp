@@ -799,10 +799,10 @@ void addLiveDrawingLimitLevels() {
                      ->getSimpleLevel();
   vector->getPalette()->getPage(0)->addStyle(TPixel32(200, 30, 30, 255));
   // Drawing 1: the fixture's four strokes and zigzags up to the live stroke
-  // and control point limits; drawing 2 the same with room for the three
-  // strokes a timed brush adds.
+  // and control point limits; drawing 2 the same with room for the five
+  // strokes a timed brush adds (the limits test's five samples).
   for (const int strokes :
-       {Live::MaxLiveVectorStrokes, Live::MaxLiveVectorStrokes - 3}) {
+       {Live::MaxLiveVectorStrokes, Live::MaxLiveVectorStrokes - 5}) {
     TVectorImageP image = artDrawing(vector->getPalette());
     int points          = 0;
     for (UINT index = 0; index < image->getStrokeCount(); ++index)
