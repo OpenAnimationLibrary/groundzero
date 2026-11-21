@@ -94,6 +94,8 @@ class NativeAcceptance(unittest.TestCase):
     output: Path
     media_tools: Path | None = None
     pool: SharedWorkers = SharedWorkers()
+    # The path-swap race's test arguments, for a second worker a file-boundary driver starts.
+    path_swap_arguments: tuple[str, ...] = ()
 
     @shared_worker
     def test_vector_renumber_preserves_exposures_and_native_roundtrip(self) -> None:
