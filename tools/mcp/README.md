@@ -2854,7 +2854,7 @@ the next render, preflight or probe request tries again. A graphics helper that 
 while the runtime volume has less than 64 MiB free is no verdict either: the result
 is `disk_full`, the reason `disk_full`, and the render preflight's `graphics` check
 fails `io_error` with `details.cause: "disk_full"` instead of reporting missing OpenGL.
-`graphics.offscreen_gl` is a check the worker runs in its own process, on its
+The `offscreen_gl` entry of `graphics` is a check the worker runs in its own process, on its
 application thread: it rasterizes a fixed vector drawing through the native
 offscreen GL path (`TOfflineGL`, as the tracker reads a vector frame) and compares
 the pixels. It reports `status` (`qualified`, `unavailable`, or `not_run` until
