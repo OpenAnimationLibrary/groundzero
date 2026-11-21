@@ -1777,7 +1777,8 @@
     },
     "persist": {
      "tools": [
-      "scene.save_copy"
+      "scene.save_copy",
+      "subxsheet.export_package"
      ],
      "evidence": "mcp_subxsheet_cases.py"
     },
@@ -2223,6 +2224,56 @@
       "scene.open"
      ],
      "evidence": "mcp_deformer_cases.py"
+    }
+   }
+  },
+  {
+   "id": "inbetween",
+   "name": "Vector inbetween drawing and its saved morph hints",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "inbetween.review",
+      "drawing.inspect",
+      "inbetween.hints.list"
+     ]
+    },
+    "create": {
+     "tools": [
+      "inbetween.generate"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "inbetween.generate",
+      "inbetween.hints.set"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "drawing.clone"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "an inbetween is an ordinary drawing of its level; its place is its drawing id, given explicitly as a target"
+    },
+    "remove": {
+     "tools": [
+      "drawing.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_inbetween_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_inbetween_cases.py"
     }
    }
   }

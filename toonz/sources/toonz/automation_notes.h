@@ -70,7 +70,7 @@ QJsonValue executeNote(Context& context, const QString& method,
 void validateAutomationNotes(ToonzScene& scene);
 
 // Keeps each note on its column through one request (D-SS-8). Built before a
-// write handler runs, it remembers which column each note sits on; apply()
+// write handler runs, it remembers which column each note sits on; moveNotes()
 // moves every note to the index its column has by then. A note whose column
 // is gone keeps its position. Reads and scenes without notes cost nothing.
 class NoteFollow final {
@@ -83,10 +83,10 @@ public:
 
   // Moves the notes; later calls change nothing. Returns how many notes
   // moved or lost their column.
-  int apply();
-  // apply(), then writes the count into `result` when it has a
+  int moveNotes();
+  // moveNotes(), then writes the count into `result` when it has a
   // notes_reanchored field.
-  void report(QJsonValue& result);
+  void followNotes(QJsonValue& result);
 
 private:
   struct Remembered;

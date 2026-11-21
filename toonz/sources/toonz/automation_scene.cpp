@@ -11,6 +11,7 @@
 #include "automation_projects.h"
 #include "automation_rig.h"
 #include "automation_scene_host.h"
+#include "automation_subxsheet.h"
 #include "automation_scene_settings.h"
 #include "automation_scene_shared.h"
 
@@ -248,9 +249,14 @@ QJsonValue createScene(Context& context, const QJsonObject& params) {
 }
 
 QJsonValue sceneSummary(Context& context, const QJsonObject& params) {
-  return describeScene(getDocument(context, params),
-                       boolParam(params, "include_drawings", true),
-                       summaryPage(params));
+  Document& document = getDocument(context, params);
+  QJsonObject result =
+      describeScene(document, boolParam(params, "include_drawings", true),
+                    summaryPage(params));
+  const QJsonObject nesting = nestingSummary(*document.scene);
+  for (auto it = nesting.begin(); it != nesting.end(); ++it)
+    result.insert(it.key(), it.value());
+  return result;
 }
 
 }  // namespace

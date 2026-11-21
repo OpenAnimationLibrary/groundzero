@@ -54,6 +54,17 @@ NestStats nestStats(const NestGraph& graph);
 // Definitions 64, depth 16, expanded instances 4,096; refused with `code`.
 void requireNestBounds(const NestGraph& graph, const NestStats& stats,
                        const QString& code);
+// The definitions an instance path from the top sheet reaches, by an
+// iterative walk; a definition outside it is orphaned.
+std::vector<TXshChildLevel*> reachableDefinitions(ToonzScene& scene);
+// The definitions in `before` that `after` no longer holds, as level ids.
+QJsonArray lostDefinitions(Document& document,
+                           const std::vector<TXshChildLevel*>& before,
+                           const std::vector<TXshChildLevel*>& after);
+// scene.summary's nesting fields: definitions, nesting_depth (null when a
+// sheet contains itself, which only a read-only scene can hold) and
+// expanded_instances.
+QJsonObject nestingSummary(ToonzScene& scene);
 // Whether `target` is `from` or a sheet below it.
 bool reaches(const NestGraph& graph, TXsheet* from, TXsheet* target);
 
@@ -84,6 +95,21 @@ QJsonValue executeSubxsheet(Context& context, const QString& method,
 // (automation_subxsheet_clone.cpp).
 QJsonObject cloneSchemaProperties();
 QJsonValue cloneDefinition(Context& context, const QJsonObject& params);
+// The sub-xsheet a level handle names (unsupported_level otherwise).
+TXshChildLevel* definitionOf(Document& document, const QString& id);
+// Inserts an empty column at `position` and returns how many columns moved.
+int insertColumnAt(TXsheet* sheet, int position);
+// The parent's current camera size and resolution, as Collapse copies them.
+void matchParentCamera(TXsheet* parent, TXsheet* child);
+// The SHA-256 of the current sheet's canonical record, as `definitions`
+// lists it for a sub-xsheet.
+QString automationSheetDigest(ToonzScene& scene);
+// subxsheet.export_package and subxsheet.create with a package source
+// (automation_subxsheet_export.cpp).
+QJsonObject exportPackageOperation(const QJsonObject& idSchema);
+QJsonValue exportSubxsheetPackage(Context& context, const QJsonObject& params);
+QJsonObject createFromPackage(Context& context, Document& document,
+                              const QJsonObject& params, TXsheet* parent);
 // The definition record shared by the subxsheet tools.
 QJsonObject definitionRecord(Document& document, TXshChildLevel* definition);
 

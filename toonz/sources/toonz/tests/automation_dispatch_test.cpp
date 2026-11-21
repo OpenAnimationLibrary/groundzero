@@ -325,6 +325,7 @@ QString domainToolset(const QString& name) {
     return "annotations";
   if (name.startsWith("lipsync.")) return "lipsync";
   if (name.startsWith("pose.") || name.startsWith("retarget.")) return "poses";
+  if (name.startsWith("inbetween.")) return "inbetween";
   if (name.startsWith("deformer.")) return "deformers";
   if (name.startsWith("rig.") || name.startsWith("hook.") ||
       name.startsWith("offset_layer.") || name.startsWith("control.") ||

@@ -977,6 +977,26 @@
    "toolset": "rigging",
    "writes": true
   },
+  "inbetween.generate": {
+   "origin": "worker",
+   "toolset": "inbetween",
+   "writes": true
+  },
+  "inbetween.hints.list": {
+   "origin": "worker",
+   "toolset": "inbetween",
+   "writes": false
+  },
+  "inbetween.hints.set": {
+   "origin": "worker",
+   "toolset": "inbetween",
+   "writes": true
+  },
+  "inbetween.review": {
+   "origin": "worker",
+   "toolset": "inbetween",
+   "writes": false
+  },
   "intake.import": {
    "origin": "worker",
    "toolset": "intake",
@@ -2077,6 +2097,11 @@
    "toolset": "subxsheets",
    "writes": true
   },
+  "subxsheet.export_package": {
+   "origin": "worker",
+   "toolset": "subxsheets",
+   "writes": true
+  },
   "subxsheet.inspect": {
    "origin": "worker",
    "toolset": "subxsheets",
@@ -3030,7 +3055,8 @@
     "subxsheet.instance.set",
     "subxsheet.rename",
     "subxsheet.clone",
-    "subxsheet.delete"
+    "subxsheet.delete",
+    "subxsheet.export_package"
    ],
    "disposition": {
     "kind": "implemented"
@@ -3769,11 +3795,15 @@
    "id": "vector.inbetween_and_morph",
    "domain": "Vector drawing",
    "outcome": "Author correspondence and generate vector inbetweens.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "inbetween.review",
+    "inbetween.generate",
+    "inbetween.hints.list",
+    "inbetween.hints.set"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {

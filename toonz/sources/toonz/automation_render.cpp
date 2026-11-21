@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "automation_subxsheet.h"
 #include "automation_audio.h"
 #include "automation_compare.h"
 #include "automation_curve_data.h"
@@ -1389,6 +1390,8 @@ private:
       return check.skip("not_applicable", "read_only_render_profile");
     try {
       validateAutomationFxGraph(*m_document.scene);
+      // Every child sheet: its FX profile, the nesting bounds and orphans.
+      validateAutomationSubxsheets(*m_document.scene);
     } catch (const Error& error) {
       check.fail(error.code, error.message, error.details);
     }
