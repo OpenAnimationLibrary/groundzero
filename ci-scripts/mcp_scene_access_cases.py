@@ -49,6 +49,7 @@ FORWARDED = {
     "render.preflight",
     "scene.discard",
     "scene.inventory",
+    "subxsheet.inspect",
     "scene.source_status",
     "column.cells",
     "drawing.inspect",
