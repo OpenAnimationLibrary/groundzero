@@ -5,6 +5,7 @@ the sheet tree finite and every instance accounted for."""
 from __future__ import annotations
 
 import base64
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
@@ -1087,3 +1088,75 @@ def collapse_moves_notes_and_cell_marks_with_their_columns(case: NativeAcceptanc
         "note.list", {"document_id": document, "expected_revision": case.revisions[document]}
     )["notes"]
     case.assertEqual(outer, [])
+
+
+CURVE_SOURCE = b"10;0\n20.5;0.25\n-30;0.5\n45;1\n"
+
+
+@acceptance_case(shared_worker=True)
+def export_carries_the_curve_data_its_file_keys_name(case: NativeAcceptance) -> None:
+    """W6E-13: a definition with file keys exports with assets/curves/<sha256>.csv."""
+    document, level = _scene(case)
+    path = _path(_definition(case, document, "Driven"))
+    _fill(case, document, path, level, 4)
+    source = case.inputs / "drive.csv"
+    source.write_bytes(CURVE_SOURCE)
+    curve = case.mutate(
+        "curve_data.import",
+        document,
+        path=str(source),
+        name="Drive",
+        format={"separator": "semicolon", "header_rows": 0},
+    )["curve_data"]
+    unused = case.inputs / "unused.csv"
+    unused.write_bytes(b"1;2\n3;4\n")
+    case.mutate(
+        "curve_data.import",
+        document,
+        path=str(unused),
+        name="Unused",
+        format={"separator": "semicolon", "header_rows": 0},
+    )
+    peg = case.mutate("object.create", document, kind="pegbar", name="Peg", sheet_path=path)
+    reference = {"curve_data_id": curve["curve_data_id"], "field": 0, "unit": "degree"}
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=peg["object_id"],
+        channel="rotation",
+        unit="degree",
+        keys=[
+            {"frame": 0, "interpolation": "file", "file": reference},
+            {"frame": 3, "value": 0, "interpolation": "linear"},
+        ],
+        sheet_path=path,
+    )
+    exported = case.mutate(
+        "subxsheet.export_package",
+        document,
+        level_id=path[0]["level_id"],
+        directory=str(case.workspace / "driven"),
+    )
+    curves = Path(exported["package_directory"]) / "assets" / "curves"
+    case.assertEqual(
+        sorted(entry.name for entry in curves.iterdir()), [curve["canonical_sha256"] + ".csv"]
+    )
+    reopened = case.mutate("scene.open", None, path=exported["package_directory"])
+    peg_id = next(
+        row["object_id"]
+        for row in case.success("scene.summary", {"document_id": reopened["document_id"]})[
+            "objects"
+        ]
+        if row.get("name") == "Peg"
+    )
+    sample = case.success(
+        "animation.sample",
+        {
+            "document_id": reopened["document_id"],
+            "object_id": peg_id,
+            "channel": "rotation",
+            "unit": "degree",
+            "frames": [0, 1, 2],
+        },
+    )
+    case.assertEqual([round(row["value"], 6) for row in sample["values"]], [10, 20.5, -30])
