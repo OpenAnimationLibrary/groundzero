@@ -115,7 +115,12 @@ QString definitionDigest(const QJsonValue& value) {
       QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
+// A key as the saver writes it: the unit only where the file keeps one (an
+// expression or file key); the native evaluator writes the current unit into
+// other keys on their first evaluation, which no save carries.
 QJsonObject definitionKey(const TDoubleKeyframe& key) {
+  const bool unitSaved = key.m_type == TDoubleKeyframe::Expression ||
+                         key.m_type == TDoubleKeyframe::File;
   return {{"frame", key.m_frame},
           {"value", key.m_value},
           {"type", int(key.m_type)},
@@ -123,7 +128,7 @@ QJsonObject definitionKey(const TDoubleKeyframe& key) {
           {"speed_in", QJsonArray{key.m_speedIn.x, key.m_speedIn.y}},
           {"speed_out", QJsonArray{key.m_speedOut.x, key.m_speedOut.y}},
           {"expression", QString::fromStdString(key.m_expressionText)},
-          {"unit", QString::fromStdString(key.m_unitName)}};
+          {"unit", unitSaved ? QString::fromStdString(key.m_unitName) : ""}};
 }
 
 // Every stage object of the current sheet: its name, parent and the keys and

@@ -675,3 +675,29 @@ def usage_and_validate_walk_the_child_sheets(case: NativeAcceptance) -> None:
     case.assertNotIn("unsupportedLevel", {code for code, _level in codes})
     case.assertIn(("unusedLevel", spare), codes)
     case.assertNotIn(("unusedLevel", ink), codes)
+
+
+@acceptance_case(shared_worker=True)
+def an_animated_child_sheet_saves_and_renders(case: NativeAcceptance) -> None:
+    """Keys in a child sheet pass the definitions check of render, save and reopen."""
+    document, level = _scene(case)
+    path = _path(_definition(case, document, "Animated"))
+    _fill(case, document, path, level, 3)
+    peg = case.mutate("object.create", document, kind="pegbar", name="Peg", sheet_path=path)
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=peg["object_id"],
+        channel="x",
+        unit="inch",
+        keys=[
+            {"frame": 0, "value": 0, "interpolation": "linear"},
+            {"frame": 2, "value": 0.05, "interpolation": "linear"},
+        ],
+        sheet_path=path,
+    )
+    case.preview(document)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "animated"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    summary = case.success("scene.summary", {"document_id": reopened})
+    case.assertEqual(summary["definitions"], 1)
