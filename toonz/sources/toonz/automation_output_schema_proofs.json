@@ -49,6 +49,7 @@
       "group_ids",
       "instance_columns",
       "kind",
+      "level_id",
       "linked_group_id",
       "macro",
       "member_count_after",
@@ -73,7 +74,6 @@
       "y"
     ],
     "carried": {
-      "level_id": "not_written",
       "unit": "if_block"
     }
   },
@@ -322,6 +322,7 @@
       "group_ids",
       "instance_columns",
       "kind",
+      "level_id",
       "linked_group_id",
       "macro",
       "member_count_after",
@@ -344,10 +345,7 @@
       "type",
       "x",
       "y"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "animation.sample": {
     "handler": "sampleAnimation",
@@ -425,13 +423,11 @@
     "read": [
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "scope",
       "shared",
       "sheet_path"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "artifact.read": {
     "handler": "artifactRead",
@@ -922,12 +918,10 @@
       "column_id",
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "shared",
       "sheet_path"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "camera.inspect": {
     "handler": "inspectCamera",
@@ -943,14 +937,12 @@
       "column_id",
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "new_parent_id",
       "object_id",
       "shared",
       "sheet_path"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "camera.select": {
     "handler": "selectCamera",
@@ -958,12 +950,10 @@
       "column_id",
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "shared",
       "sheet_path"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "camera.update": {
     "handler": "updateCamera",
@@ -971,12 +961,10 @@
       "column_id",
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "shared",
       "sheet_path"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "cast.list": {
     "handler": null,
@@ -1005,13 +993,11 @@
     "read": [
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "scope",
       "shared",
       "sheet_path"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "cells.clear": {
     "handler": "clearCells",
@@ -1197,24 +1183,20 @@
     "read": [
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "object_id",
       "parent_id",
       "shared",
       "sheet_path"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "column.duplicate": {
     "handler": "duplicateColumn",
     "read": [
       "fx_id",
+      "level_id",
       "source_fx_id"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "column.expose": {
     "handler": "exposeColumn",
@@ -1276,12 +1258,10 @@
     "read": [
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "shared",
       "sheet_path"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "control.publish": {
     "handler": "publishControl",
@@ -2112,6 +2092,7 @@
       "cause",
       "change",
       "changes",
+      "column_id",
       "document_id",
       "enabled",
       "evidence_kind",
@@ -2120,6 +2101,7 @@
       "group_id",
       "group_ids",
       "kind",
+      "level_id",
       "limit",
       "linked_group_id",
       "macro",
@@ -2146,9 +2128,7 @@
       "y"
     ],
     "carried": {
-      "column_id": "not_written",
-      "fx_id": "if_block",
-      "level_id": "not_written"
+      "fx_id": "if_block"
     }
   },
   "fx.group.create": {
@@ -3194,6 +3174,7 @@
       "dpi",
       "drawing",
       "drawing_id",
+      "drawings",
       "elapsed_ms",
       "empty_output",
       "end_row",
@@ -3270,7 +3251,6 @@
       "y"
     ],
     "carried": {
-      "drawings": "not_written",
       "requested_ms": "if_block"
     }
   },
@@ -3281,6 +3261,7 @@
       "column_id",
       "count",
       "downsample_scale",
+      "drawings",
       "end_row",
       "frame_cost",
       "frame_size",
@@ -3305,10 +3286,7 @@
       "tracked_size",
       "warning",
       "width"
-    ],
-    "carried": {
-      "drawings": "not_written"
-    }
+    ]
   },
   "journal.status": {
     "handler": "journalStatus",
@@ -3525,14 +3503,12 @@
     "read": [
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "scope",
       "shared",
       "sheet_path",
       "text"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "note.delete": {
     "handler": "deleteNote",
@@ -3540,13 +3516,11 @@
       "column_id",
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "scope",
       "shared",
       "sheet_path"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "note.list": {
     "handler": "listNotes",
@@ -3574,27 +3548,23 @@
     "read": [
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "scope",
       "shared",
       "sheet_path",
       "text"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "object.create": {
     "handler": "createObject",
     "read": [
+      "column_id",
       "definition_level_id",
       "instance_columns",
       "level_id",
       "shared",
       "sheet_path"
-    ],
-    "carried": {
-      "column_id": "not_written"
-    }
+    ]
   },
   "object.delete": {
     "handler": "deleteObject",
@@ -3646,12 +3616,10 @@
       "column_id",
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "shared",
       "sheet_path"
-    ],
-    "carried": {
-      "level_id": "not_written"
-    }
+    ]
   },
   "object.path.attach": {
     "handler": "attachPath",
@@ -4644,17 +4612,15 @@
       "limit",
       "maximum",
       "name",
+      "native_tag",
       "package_bytes",
       "samples",
       "sheet_path",
       "studio_links_dropped",
+      "style_id",
       "styles",
       "value"
-    ],
-    "carried": {
-      "native_tag": "not_written",
-      "style_id": "not_written"
-    }
+    ]
   },
   "scene.inventory": {
     "handler": null,
