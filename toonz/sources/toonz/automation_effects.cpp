@@ -1559,8 +1559,9 @@ QJsonObject effectsSchema() {
       "reads_roots",         "reads_shared_roots", "reads_application",
       "reads_private",       "writes_private",     "writes_caller_path",
       "writes_shared_roots", "reads_output_roots", "writes_output_roots"};
-  const QStringList processes{"parse_helper", "media_tools", "neural_helper",
-                              "scene_host", "conversion_helper"};
+  const QStringList processes{"parse_helper",      "media_tools",
+                              "neural_helper",     "scene_host",
+                              "conversion_helper", "lipsync_tools"};
   const QStringList grants{"inspect", "draft",        "file",
                            "job",     "live_inspect", "live_edit"};
   return strictObject(
@@ -1571,7 +1572,8 @@ QJsonObject effectsSchema() {
                                 "opens_read_only", "discards"})},
        {"files", arraySchema(enumSchema(files), 0, 9)},
        {"job", enumSchema({"none", "starts", "controls", "reads"})},
-       {"processes", arraySchema(enumSchema(processes), 0, 4)},
+       {"processes",
+        arraySchema(enumSchema(processes), 0, int(processes.size()))},
        {"overwrites", QJsonObject{{"type", "boolean"}}},
        {"undo", enumSchema({"none", "one_native_undo_entry"})},
        {"no_op", enumSchema({"revision_kept", "not_applicable"})},
@@ -1664,7 +1666,7 @@ QJsonObject capabilitiesResultSchema() {
                     {"description", stringSchema(1, 1024)},
                     {"tools", arraySchema(stringSchema(1, 128), 0, 1024)}});
   return strictObject(
-      {{"protocol_version", QJsonObject{{"type", "integer"}, {"const", 5}}},
+      {{"protocol_version", QJsonObject{{"type", "integer"}, {"const", 6}}},
        {"workspace", stringSchema(1, 4096)},
        {"tools", arraySchema(descriptorSchema(), 0, 64)},
        {"tool_count",

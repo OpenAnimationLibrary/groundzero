@@ -556,7 +556,7 @@ handshake, since a cold start on a loaded machine spends most of that loading th
 executable. A worker that does not answer in time fails the call with a message that
 says the handshake timed out and after how many milliseconds.
 
-The adapter requires native automation protocol version 5. An older or newer
+The adapter requires native automation protocol version 6. An older or newer
 worker is refused with `INCOMPATIBLE_WORKER`.
 
 Ask the MCP host to list tools to see the capabilities of that binary. Tool input
@@ -648,7 +648,9 @@ A declaration gives:
 - `inputSchema`: the whole input schema, with everything the tool list leaves out.
 - `effects`: the class (`read`, `document_write`, `document_lifecycle`,
   `job_start`, `job_control` or `session`), the effect on documents, the files read
-  or written, the jobs and helper processes started, whether existing state can be
+  or written, the jobs and helper processes started (`processes`: `parse_helper`,
+  `media_tools`, `neural_helper`, `scene_host`, `conversion_helper`, `lipsync_tools`),
+  whether existing state can be
   changed or removed (`overwrites`), and the grants needed. Writes keep no undo
   history, never claim a rollback, replay their receipt on retry, keep the
   revision on an exact no-op, and report `partially_applied` when they fail after

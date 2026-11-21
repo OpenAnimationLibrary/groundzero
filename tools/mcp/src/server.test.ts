@@ -113,7 +113,7 @@ async function session(strict = false) {
   const request = vi.fn(async (method: string, params: Record<string, unknown> = {}) => {
     if (method === "automation.capabilities") {
       return {
-        protocol_version: 5,
+        protocol_version: 6,
         tools: [
           { ...tool, ...declared, toolset: "core" },
           { ...describe, toolset: "core" },
@@ -207,7 +207,7 @@ test("lists a long description shortened and describes it whole", async () => {
     ];
     if (method === "tool.describe") return workerDeclarations([tool.name]);
     return {
-      protocol_version: 5,
+      protocol_version: 6,
       tools: entries,
       next_offset: null,
       toolsets: [{ name: "core", description: "Core tools", tools: [tool.name, describe.name] }],
@@ -295,7 +295,7 @@ test.each([
 ])("rejects a catalog whose output schema or declarations are malformed", async (fields) => {
   const tools = [{ ...tool, ...fields, toolset: "core" }];
   await expectUnusableCatalog(
-    { protocol_version: 5, tools, toolsets: core([tool.name]) },
+    { protocol_version: 6, tools, toolsets: core([tool.name]) },
     /^INVALID_CATALOG$/u,
   );
 });
@@ -305,7 +305,7 @@ test("reads every page of the native tool catalog", async () => {
   const request = vi.fn(async (_method: string, params: Record<string, unknown> = {}) => {
     const offset = params["offset"] ?? 0;
     return {
-      protocol_version: 5,
+      protocol_version: 6,
       tools: [{ ...(offset === 0 ? tool : second), ...declared }],
       next_offset: offset === 0 ? 1 : null,
       toolsets: [{ name: "core", description: "Core tools", tools: [tool.name, second.name] }],
@@ -322,7 +322,7 @@ test("reads every page of the native tool catalog", async () => {
 
 test("refuses a catalog page that never ends", async () => {
   const request = vi.fn(async () => ({
-    protocol_version: 5,
+    protocol_version: 6,
     tools: [{ ...tool, ...declared }],
     next_offset: 1,
     toolsets: [{ name: "core", description: "Core tools", tools: [tool.name] }],
@@ -373,16 +373,16 @@ const core = (names: string[]) => [{ name: "core", description: "Core tools", to
 test.each([
   { protocol_version: 1, tools: [{ ...tool, ...declared }], toolsets: core([tool.name]) },
   {
-    protocol_version: 5,
+    protocol_version: 6,
     tools: [
       { ...tool, ...declared },
       { ...tool, ...declared },
     ],
     toolsets: core([tool.name]),
   },
-  { protocol_version: 5, tools: [{ name: "missing-schema" }], toolsets: core(["missing-schema"]) },
+  { protocol_version: 6, tools: [{ name: "missing-schema" }], toolsets: core(["missing-schema"]) },
   {
-    protocol_version: 5,
+    protocol_version: 6,
     tools: Array.from({ length: 1025 }, (_, i) => ({ ...tool, ...declared, name: `tool.${i}` })),
     toolsets: core(Array.from({ length: 1025 }, (_, i) => `tool.${i}`)),
   },
@@ -390,7 +390,7 @@ test.each([
   await expectUnusableCatalog(catalog, /^(INCOMPATIBLE_WORKER|INVALID_CATALOG)$/u);
 });
 
-test.each([0, 2, 4, "3", null])(
+test.each([0, 2, 5, 7, "6", null])(
   "refuses native protocol version %s, older or newer, before exposing any tool",
   async (version) => {
     const catalog = { protocol_version: version, tools: [{ ...tool, ...declared }] };
@@ -407,7 +407,7 @@ test("compiles and rejects invalid native schemas before accepting tool calls", 
     ...declared,
     inputSchema: { type: "object", properties: { name: { type: "not-a-schema-type" } } },
   };
-  const catalog = { protocol_version: 5, tools: [invalid], toolsets: core([tool.name]) };
+  const catalog = { protocol_version: 6, tools: [invalid], toolsets: core([tool.name]) };
   await expectUnusableCatalog(catalog, /^INVALID_CATALOG$/u);
 });
 
