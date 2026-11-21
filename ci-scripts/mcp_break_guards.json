@@ -5748,5 +5748,182 @@
     ]
    }
   ]
+ },
+ {
+  "id": "deformer-stack-inactive-layer-defaults",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "  if (id == kInactiveLayers) requireInactiveLayerDefaults(fx);",
+  "replace": "  if (false && id == kInactiveLayers) requireInactiveLayerDefaults(fx);",
+  "why": "A Deformer Stack layer's unused types keep their defaults; otherwise an edit the native file does not save is lost at save and reopen.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-weight-painting-canonical",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "  if (ascii && TDeformerWeightPainting::fromString(bytes).toString() == bytes)\n    return;",
+  "replace": "  if (ascii)\n    return;",
+  "why": "A weight painting is admitted only as the native writer's exact text; the native parser reads a damaged one as no painting without a word.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-weight-painting-private",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "    if (entry->isHidden() || entry->isObsolete() ||\n        automationFxPrivateWriter(parameterFx(fx), entry->getName()))\n      continue;",
+  "replace": "    if (entry->isHidden() || entry->isObsolete())\n      continue;",
+  "why": "fx.parameter.* does not list the Deformer Stack's weight paintings; only the deformer weight tools read and write them.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-bake-refuses-branched-chains",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "  if (chain.branched)\n    refuseChain(\"branched\",",
+  "replace": "  if (false && chain.branched)\n    refuseChain(\"branched\",",
+  "why": "A chain whose drawings render more than once (a split, or a node also rendered by the xsheet) is not baked.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "bake_refusals_before_change"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-bake-refuses-folds",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "      if (!request.reportFold)",
+  "replace": "      if (false && !request.reportFold)",
+  "why": "A bake whose deformation folds a drawing is refused under fold_policy reject.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "bake_refusals_before_change"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-bake-lists-unbaked-rows",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "  if (!request.disable || !chain.column->getRange(first, last)) return runs;",
+  "replace": "  if (true || !chain.column->getRange(first, last)) return runs;",
+  "why": "Disabling the baked deformers lists the unbaked rows whose render changes, a loss the call must accept.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_policy_required_and_unbaked_rows_listed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-bake-requires-accepted-plan",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "    requireAcceptedPlan(bake.plan, request.consequences);",
+  "replace": "    if (false) requireAcceptedPlan(bake.plan, request.consequences);",
+  "why": "A bake with losses runs only with the plan's digest and every loss accepted.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_policy_required_and_unbaked_rows_listed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-chain-strokes-off-is-raster",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "    if (link.deformer->deformsStrokes()) continue;",
+  "replace": "    if (true) continue;",
+  "why": "A deformer with Deform Strokes off warps the rendered image; the chain reports it as raster_warp.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "chain_modes_per_frame_with_reasons"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-weights-reparse",
+  "file": "toonz/sources/toonz/automation_deformer_weights.cpp",
+  "native": true,
+  "find": "  if (values.size() != width * height)",
+  "replace": "  if (false && values.size() != width * height)",
+  "why": "A weight grid whose cell count is not width times height is refused before the native writer sees it.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "weights_grid_bounds_and_roundtrip"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-catalog-deformer-parameters-on-request",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "      full || !automationFxParametersOnRequest(type.toStdString());",
+  "replace": "      true || !automationFxParametersOnRequest(type.toStdString());",
+  "why": "The default fx.catalog leaves the deformers' long parameter lists out so it stays under 64 KiB; types lists them.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "catalog_lists_large_parameter_sets_on_request",
+     "fx_parameter_descriptors_separate_defaults_bounds_and_units"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-parameter-get-pages",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "  const int end = std::min<int>(all.size(), offset + limit);",
+  "replace": "  const int end = all.size();",
+  "why": "fx.parameter.get returns its parameters a page at a time, so a Deformer Stack's 268 do not make one large result.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "parameter_pages_join_to_the_whole_list"
+    ]
+   }
+  ]
  }
 ]

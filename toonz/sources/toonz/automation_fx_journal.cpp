@@ -848,7 +848,9 @@ bool reportsDelta(const QString& tool) {
       // channel (fx_id).
       "animation.set_keys", "animation.delete_keys", "animation.move_keys",
       "animation.duplicate_keys", "animation.insert_breakdown",
-      "animation.retime_curve", "animation.copy_curve"};
+      "animation.retime_curve", "animation.copy_curve",
+      // Disables the deformers it bakes.
+      "deformer.bake"};
   return tools.contains(tool);
 }
 

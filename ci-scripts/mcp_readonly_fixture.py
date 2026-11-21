@@ -251,6 +251,11 @@ def _effects(case: NativeAcceptance, document: str, ids: dict[str, str]) -> None
     )
     case.mutate("fx.parameter.set_key", document, fx_id=hsv, parameter="hue", frame=2, value=30)
     ids["fx"] = hsv
+    stack = case.mutate("fx.create", document, type="STD_deformerStackFx", name="Weights")
+    rect = {"kind": "inch", "x0": -1, "y0": -1, "x1": 1, "y1": 1}
+    grid = {"kind": "grid", "width": 2, "height": 1, "rect": rect, "values": [255, 0]}
+    case.mutate("deformer.weights.set", document, fx_id=stack["fx_id"], layer="a", grid=grid)
+    ids["stack"] = stack["fx_id"]
 
 
 def _audio_and_panels(case: NativeAcceptance, document: str, ids: dict[str, str]) -> None:

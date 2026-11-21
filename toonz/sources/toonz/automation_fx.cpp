@@ -354,7 +354,9 @@ QJsonArray parameterDescriptions(TFx* fx, double frame) {
   TParamContainer* params = parameterFx(fx)->getParams();
   for (int index = 0; index < params->getParamCount(); ++index) {
     const TParamVar* entry = params->getParamVar(index);
-    if (entry->isHidden() || entry->isObsolete()) continue;
+    if (entry->isHidden() || entry->isObsolete() ||
+        automationFxPrivateWriter(parameterFx(fx), entry->getName()))
+      continue;
     result.append(parameterDescription(fx, entry->getParam(),
                                        QString::fromStdString(entry->getName()),
                                        frame));
@@ -408,8 +410,16 @@ QJsonArray portGroupsDescription(TFx* fx) {
   return groups;
 }
 
-QJsonObject catalogEntry(const QString& type, const EffectFactory& factory) {
+QJsonObject catalogEntry(const QString& type, const EffectFactory& factory,
+                         bool full) {
   TFxP fx = factory(type);
+  QJsonArray parameters = parameterDescriptions(fx.getPointer(), 0);
+  const int count       = parameters.size();
+  // A default catalog stays small: the deformers' long parameter lists come
+  // only when a call names the type.
+  const bool listed =
+      full || !automationFxParametersOnRequest(type.toStdString());
+  if (!listed) parameters = QJsonArray();
   const std::string plugin = fx->getPluginId();
   QJsonObject entry{
       {"type", type},
@@ -427,18 +437,40 @@ QJsonObject catalogEntry(const QString& type, const EffectFactory& factory) {
       {"generator", dynamic_cast<TZeraryFx*>(fx.getPointer()) != nullptr},
       {"ports", portsDescription(fx.getPointer())},
       {"port_groups", portGroupsDescription(fx.getPointer())},
-      {"parameters", parameterDescriptions(fx.getPointer(), 0)}};
+      {"parameters", parameters},
+      {"parameter_count", count},
+      {"parameters_listed", listed}};
   const QJsonObject profile = automationFxProfileDescription(type);
   for (auto field = profile.begin(); field != profile.end(); ++field)
     entry.insert(field.key(), field.value());
   return entry;
 }
 
-QJsonValue effectCatalog(const EffectFactory& factory = makeEffect) {
+// The admitted types a call asks for, in catalog order; all without types.
+QStringList requestedTypes(const QJsonObject& params) {
+  if (!params.contains("types")) return allowedTypes();
+  QStringList requested;
+  for (const QJsonValue& type : params.value("types").toArray())
+    requested.append(type.toString());
+  QStringList unknown;
+  for (const QString& type : requested)
+    if (!allowedTypes().contains(type)) unknown.append(type);
+  if (!unknown.isEmpty())
+    throw Error("invalid_params", "types names effects outside the profile.",
+                {{"types", QJsonArray::fromStringList(unknown)}});
+  QStringList result;
+  for (const QString& type : allowedTypes())
+    if (requested.contains(type)) result.append(type);
+  return result;
+}
+
+QJsonValue effectCatalog(const EffectFactory& factory,
+                         const QJsonObject& params) {
   QJsonArray effects;
-  for (const auto& type : allowedTypes()) {
+  const bool full = params.contains("types");
+  for (const auto& type : requestedTypes(params)) {
     try {
-      effects.append(catalogEntry(type, factory));
+      effects.append(catalogEntry(type, factory, full));
     } catch (const Error& error) {
       if (error.code != "UNAVAILABLE_FX") throw;
       effects.append(QJsonObject{
@@ -1566,6 +1598,12 @@ TParam* editableParameter(TFx* fx, const QString& name) {
     throw Error("UNKNOWN_PARAMETER",
                 "Effect has no public parameter with this exact name.",
                 {{"parameter", name}});
+  if (const char* writer =
+          automationFxPrivateWriter(parameterFx(fx), entry->getName()))
+    throw Error("UNKNOWN_PARAMETER",
+                "Effect has no public parameter with this exact name; this "
+                "one is written only by its own tool.",
+                {{"parameter", name}, {"tool", writer}});
   if (profileSchema(fx, entry->getParam(), name).isEmpty())
     throw Error("UNSUPPORTED_PARAMETER",
                 "Complex or external-resource parameter is not editable.");
@@ -1774,9 +1812,17 @@ QJsonValue getParameters(Context&, Document& document,
     throw Error("UNSUPPORTED_PARAMETER",
                 "Expand the macro before reading member parameters.");
   const int frame         = integerParam(params, "frame", 0, 1000000, 0);
+  const int offset        = integerParam(params, "offset", 0, 4096, 0);
+  const int limit         = integerParam(params, "limit", 1, 512, 64);
   const QJsonValue effect = parameterConstraint(document, fx);
+  const QJsonArray all    = parameterDescriptions(fx, frame);
+  if (offset > 0 && offset >= all.size())
+    throw Error("invalid_params", "offset is past the last parameter.",
+                {{"parameter_count", all.size()}});
+  const int end = std::min<int>(all.size(), offset + limit);
   QJsonArray described;
-  for (const QJsonValue& value : parameterDescriptions(fx, frame)) {
+  for (int index = offset; index < end; ++index) {
+    const QJsonValue value = all.at(index);
     QJsonObject item     = value.toObject();
     const bool supported = item.value("supported").toBool();
     TParam* param        = parameterFx(fx)->getParams()->getParam(
@@ -1794,12 +1840,14 @@ QJsonValue getParameters(Context&, Document& document,
     described.append(item);
   }
   TFx* native = parameterFx(fx);
-  return QJsonObject{{"fx_id", document.idForFx(fx)},
-                     {"revision", document.revisionText()},
-                     {"type", QString::fromStdString(native->getFxType())},
-                     {"native_fx_version", native->getFxVersion()},
-                     {"frame", frame},
-                     {"parameters", described}};
+  return QJsonObject{
+      {"fx_id", document.idForFx(fx)},
+      {"revision", document.revisionText()},
+      {"type", QString::fromStdString(native->getFxType())},
+      {"native_fx_version", native->getFxVersion()},
+      {"frame", frame},
+      {"parameters", described},
+      {"next_offset", end < all.size() ? QJsonValue(end) : QJsonValue()}};
 }
 
 QJsonArray authoringOperations() {
@@ -1844,7 +1892,7 @@ QJsonArray authoringOperations() {
 TFxP makeAutomationEffect(const QString& type) { return makeEffect(type); }
 
 QJsonValue automationFxCatalog(const EffectFactory& factory) {
-  return effectCatalog(factory);
+  return effectCatalog(factory, QJsonObject());
 }
 
 QJsonObject describeAutomationFx(Document& document, TFx* fx) {
@@ -1976,6 +2024,10 @@ QJsonArray fxOperations() {
   terminal["enabled"]        = QJsonObject{{"type", "boolean"}};
   QJsonObject parameters     = effect;
   parameters["frame"]        = frameSchema();
+  parameters["offset"] =
+      QJsonObject{{"type", "integer"}, {"minimum", 0}, {"maximum", 4096}};
+  parameters["limit"] =
+      QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", 512}};
   QJsonObject change         = effect;
   change["parameter"]        = stringSchema();
   change["value"]            = QJsonObject{
@@ -1983,9 +2035,18 @@ QJsonArray fxOperations() {
   QJsonObject key = change;
   key["frame"]    = frameSchema();
   QJsonArray operations{
-      operation("fx.catalog",
-                "Discover allowed builtin effects and native typed parameters.",
-                {}, {}),
+      operation(
+          "fx.catalog",
+          "Discover allowed builtin effects and native typed parameters. "
+          "Without types, the deformers list no parameters "
+          "(parameters_listed false); name them in types for all.",
+          {{"types", QJsonObject{{"type", "array"},
+                                 {"minItems", 1},
+                                 {"maxItems", 64},
+                                 {"items", QJsonObject{{"type", "string"},
+                                                       {"minLength", 1},
+                                                       {"maxLength", 64}}}}}},
+          {}),
       operation(
           "fx.graph",
           "Inspect graph, generator columns, ports, terminals, and "
@@ -2024,7 +2085,8 @@ QJsonArray fxOperations() {
                 effect, {"document_id", "fx_id"}, true),
       operation(
           "fx.parameter.get",
-          "Read public parameter schemas, values, and keyframe positions.",
+          "Read public parameter schemas, values, and keyframe positions, "
+          "64 a page by default; repeat with next_offset until it is null.",
           parameters, {"document_id", "fx_id"}),
       operation(
           "fx.parameter.set",
@@ -2041,7 +2103,7 @@ QJsonArray fxOperations() {
 
 QJsonValue executeFx(Context& context, const QString& method,
                      const QJsonObject& params) {
-  if (method == "fx.catalog") return effectCatalog();
+  if (method == "fx.catalog") return effectCatalog(makeEffect, params);
   if (method == "fx.recipe.list") return listAutomationFxRecipes(params);
   Document& document = context.document(requiredString(params, "document_id"));
   if (method.startsWith("fx.macro."))

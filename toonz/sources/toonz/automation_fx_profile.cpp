@@ -8,10 +8,13 @@
 #include "tnotanimatableparam.h"
 #include "tparamcontainer.h"
 #include "tparamset.h"
+#include "toonz/stage.h"
+#include "toonz/tdeformerstack.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <set>
 
 namespace GroundzeroAutomation {
@@ -20,6 +23,10 @@ namespace {
 constexpr int kMaximumKeys          = 4096;
 constexpr double kMinimumSeparation = 0.001;
 const char* const kSeparation       = "linear_gradient_separation";
+const char* const kInactiveLayers   = "inactive_layer_parameters_default";
+const char* const kWeightGrid       = "deformer_weight_grid_v1";
+// Deformer points and lengths: 1,000 inches either side of the origin.
+constexpr double kDeformerInches = 1000;
 
 // Admitted bounds that differ from the native range. A nonzero coefficient
 // makes the parameter an extent: coefficient * |value| * render scale pixels
@@ -32,6 +39,22 @@ struct ParameterBound final {
   double extentPixels      = 0;
 };
 
+// The bound of every number or point parameter of one native measure that has
+// no bound of its own, kept inside the native range where there is one.
+struct MeasureBound final {
+  const char* measure;
+  double minimum;
+  double maximum;
+};
+
+// A string parameter that fx.parameter.* does not show: only its writer tool
+// sets it, and admission takes only the texts that tool writes.
+struct PrivateParameter final {
+  const char* name;
+  const char* validator;
+  const char* writer;
+};
+
 struct TypeProfile final {
   const char* type;
   int version;
@@ -40,7 +63,26 @@ struct TypeProfile final {
   std::vector<const char*> requiredInputs;
   std::vector<const char*> constraints;
   bool positiveDeterminant = false;
+  std::vector<MeasureBound> measureBounds;
+  std::vector<PrivateParameter> privateParameters;
+  // fx.catalog lists the parameters only when a call names the type.
+  bool parametersOnRequest = false;
 };
+
+const std::vector<MeasureBound>& deformerMeasures() {
+  static const std::vector<MeasureBound> measures = {
+      {"fxLength", -kDeformerInches * Stage::inch,
+       kDeformerInches * Stage::inch},
+      {"angle", -360, 360}};
+  return measures;
+}
+
+std::vector<PrivateParameter> stackPaintings() {
+  std::vector<PrivateParameter> paintings;
+  for (const char* name : {"a_paint", "b_paint", "c_paint"})
+    paintings.push_back({name, kWeightGrid, "deformer.weights.set"});
+  return paintings;
+}
 
 const std::vector<TypeProfile>& profiles() {
   static const std::vector<TypeProfile> table = {
@@ -127,7 +169,70 @@ const std::vector<TypeProfile>& profiles() {
        {}},
       {"STD_channelMixerFx", 1, {}, {}, {}},
       {"STD_gammaFx", 1, {{"value", 0.1, 10}}, {}, {}},
-      {"STD_iwa_AdjustExposureFx", 3, {{"scale", -3, 3}}, {}, {}}};
+      {"STD_iwa_AdjustExposureFx", 3, {{"scale", -3, 3}}, {}, {}},
+      {"STD_envelopeDeformerFx",
+       1,
+       {},
+       {},
+       {},
+       false,
+       deformerMeasures(),
+       {},
+       true},
+      {"STD_envelopeDeformerPlusFx",
+       1,
+       {},
+       {},
+       {},
+       false,
+       deformerMeasures(),
+       {},
+       true},
+      {"STD_curveDeformerFx",
+       1,
+       {},
+       {},
+       {},
+       false,
+       deformerMeasures(),
+       {},
+       true},
+      {"STD_freeFormDeformerFx",
+       1,
+       {},
+       {},
+       {},
+       false,
+       deformerMeasures(),
+       {},
+       true},
+      {"STD_boneDeformerFx",
+       1,
+       {},
+       {},
+       {},
+       false,
+       deformerMeasures(),
+       {},
+       true},
+      {"STD_shapeAwareDeformerFx",
+       1,
+       {},
+       {},
+       {},
+       false,
+       deformerMeasures(),
+       {},
+       true},
+      {"STD_deformerStackFx",
+       1,
+       {},
+       {},
+       {kInactiveLayers},
+       false,
+       deformerMeasures(),
+       stackPaintings(),
+       true}};
   return table;
 }
 
@@ -153,6 +258,47 @@ const ParameterBound* findBound(const TypeProfile& profile,
   return nullptr;
 }
 
+const MeasureBound* findMeasureBound(const TypeProfile& profile,
+                                     const TDoubleParam* curve) {
+  const std::string measure = curve->getMeasureName();
+  for (const MeasureBound& bound : profile.measureBounds)
+    if (measure == bound.measure) return &bound;
+  return nullptr;
+}
+
+const PrivateParameter* findPrivate(const TypeProfile& profile,
+                                    const std::string& name) {
+  for (const PrivateParameter& entry : profile.privateParameters)
+    if (name == entry.name) return &entry;
+  return nullptr;
+}
+
+struct AdmittedRange final {
+  double minimum = 0;
+  double maximum = 0;
+  bool profile   = false;
+};
+
+// The parameter's own bound, else its measure's bound within the native
+// range, else the native range; false when there is none.
+bool admittedRange(const TypeProfile& profile, const std::string& name,
+                   TDoubleParam* curve, AdmittedRange& range) {
+  if (const ParameterBound* bound = findBound(profile, name)) {
+    range = {bound->minimum, bound->maximum, true};
+    return true;
+  }
+  double minimum, maximum, step;
+  const bool native = curve->getValueRange(minimum, maximum, step);
+  if (const MeasureBound* bound = findMeasureBound(profile, curve)) {
+    range = {native ? std::max(minimum, bound->minimum) : bound->minimum,
+             native ? std::min(maximum, bound->maximum) : bound->maximum, true};
+    return true;
+  }
+  if (!native) return false;
+  range = {minimum, maximum, false};
+  return true;
+}
+
 // Parameters a cross-parameter constraint reads. The separation check is
 // exact on linear segments only, so they keep linear keys with step 1.
 bool constrainedParameter(const TypeProfile& profile, const std::string& name) {
@@ -172,15 +318,10 @@ QJsonObject rangeSchema(double minimum, double maximum, bool integer) {
 QJsonObject doubleSchema(const TypeProfile& profile, const std::string& name,
                          TDoubleParam* param) {
   const bool integer = !param->getUIChoices().empty();
-  QJsonObject schema;
-  double minimum, maximum, step;
-  if (const ParameterBound* bound = findBound(profile, name))
-    schema = rangeSchema(bound->minimum, bound->maximum, integer);
-  else if (param->getValueRange(minimum, maximum, step))
-    schema = rangeSchema(minimum, maximum, integer);
-  else
-    return {};
-  schema["measure"] = QString::fromStdString(param->getMeasureName());
+  AdmittedRange range;
+  if (!admittedRange(profile, name, param, range)) return {};
+  QJsonObject schema = rangeSchema(range.minimum, range.maximum, integer);
+  schema["measure"]  = QString::fromStdString(param->getMeasureName());
   if (integer) {
     QJsonArray choices;
     for (const auto& choice : param->getUIChoices())
@@ -209,12 +350,16 @@ QJsonObject pixelSchema(TPixelParam* param) {
   return schema;
 }
 
+// A point is editable only with a bound from the profile: native points have
+// no range.
 QJsonObject pointSchema(const TypeProfile& profile, const std::string& name,
                         TPointParam* param) {
-  const ParameterBound* bound = findBound(profile, name);
-  if (!bound) return {};
+  AdmittedRange range;
+  if (!admittedRange(profile, name, param->getX().getPointer(), range) ||
+      !range.profile)
+    return {};
   QJsonObject schema =
-      fixedArraySchema(2, rangeSchema(bound->minimum, bound->maximum, false));
+      fixedArraySchema(2, rangeSchema(range.minimum, range.maximum, false));
   schema["measure"] = QString::fromStdString(param->getX()->getMeasureName());
   return schema;
 }
@@ -449,12 +594,124 @@ void requireGradientSeparation(TFx* fx) {
   }
 }
 
+// The Deformer Stack's layers and the names that follow a layer's letter in
+// the parameters of each type it can take (deformerstackfx.cpp); type 0, the
+// envelope, has none.
+const char* const kStackLayers[]    = {"a", "b", "c"};
+const char* const kStackTypeNames[] = {"", "curve", "freeForm", "bone",
+                                       "shapeAware"};
+constexpr int kStackTypeCount       = 5;
+
+bool sameCurve(TDoubleParam* curve, TDoubleParam* fresh) {
+  return !curve->hasKeyframes() &&
+         curve->getDefaultValue() == fresh->getDefaultValue();
+}
+
+// Whether a parameter holds what a newly made effect holds.
+bool atDefault(TParam* param, TParam* fresh) {
+  if (auto* curve = dynamic_cast<TDoubleParam*>(param))
+    return sameCurve(curve, static_cast<TDoubleParam*>(fresh));
+  if (auto* point = dynamic_cast<TPointParam*>(param)) {
+    auto* other = static_cast<TPointParam*>(fresh);
+    return sameCurve(point->getX().getPointer(), other->getX().getPointer()) &&
+           sameCurve(point->getY().getPointer(), other->getY().getPointer());
+  }
+  if (auto* integer = dynamic_cast<TIntParam*>(param))
+    return integer->getValue() == static_cast<TIntParam*>(fresh)->getValue();
+  if (auto* boolean = dynamic_cast<TBoolParam*>(param))
+    return boolean->getValue() == static_cast<TBoolParam*>(fresh)->getValue();
+  if (auto* enumeration = dynamic_cast<TEnumParam*>(param))
+    return enumeration->getValue() ==
+           static_cast<TEnumParam*>(fresh)->getValue();
+  return true;
+}
+
+bool startsWith(const std::string& text, const std::string& prefix) {
+  return text.compare(0, prefix.size(), prefix) == 0;
+}
+
+// The native file saves a stack layer's type parameters only for its active
+// type (DeformerStackFx::isParamSaved), so any other type's parameters must
+// hold their defaults or a save and reopen would change the effect.
+void requireInactiveLayerDefaults(TFx* fx) {
+  std::unique_ptr<TPersist> object(TPersist::create(fx->getFxType()));
+  auto* fresh = dynamic_cast<TFx*>(object.get());
+  if (!fresh)
+    throw Error("NATIVE_FAILURE", "Native deformer stack factory failed.");
+  TParamContainer* params = fx->getParams();
+  for (const char* layer : kStackLayers) {
+    auto* type = dynamic_cast<TEnumParam*>(
+        params->getParam(std::string(layer) + "_type"));
+    if (!type) throw Error("NATIVE_FAILURE", "Stack layer type is missing.");
+    for (int kind = 1; kind < kStackTypeCount; ++kind) {
+      if (kind == type->getValue()) continue;
+      const std::string prefix =
+          std::string(layer) + "_" + kStackTypeNames[kind] + "_";
+      for (int index = 0; index < params->getParamCount(); ++index) {
+        const std::string name = params->getParamName(index);
+        if (!startsWith(name, prefix)) continue;
+        if (atDefault(params->getParam(index),
+                      fresh->getParams()->getParam(name)))
+          continue;
+        throw Error("PARAMETER_CONSTRAINT",
+                    "A Deformer Stack layer keeps the parameters of the "
+                    "types it does not use at their defaults; the native "
+                    "file saves only the active type's.",
+                    {{"constraint", kInactiveLayers},
+                     {"parameters", QJsonArray{QString::fromStdString(name),
+                                               QString(layer) + "_type"}}});
+      }
+    }
+  }
+}
+
+// A weight painting is empty or the exact text the native writer makes of
+// the grid its parser reads (TDeformerWeightPainting::toString).
+void requireWeightGrid(TParam* param, const QString& name) {
+  auto* text = dynamic_cast<TStringParam*>(param);
+  if (!text)
+    throw Error("NATIVE_FAILURE", "Weight painting is not a text parameter.");
+  const std::wstring value = text->getValue();
+  if (value.empty()) return;
+  const bool ascii = std::all_of(value.begin(), value.end(),
+                                 [](wchar_t c) { return c > 0 && c < 128; });
+  const std::string bytes(value.begin(), value.end());
+  if (ascii && TDeformerWeightPainting::fromString(bytes).toString() == bytes)
+    return;
+  throw Error("PARAMETER_CONSTRAINT",
+              "A deformer weight painting must be empty or a grid written by "
+              "deformer.weights.set.",
+              {{"constraint", kWeightGrid}, {"parameters", QJsonArray{name}}});
+}
+
+void requireConstraint(TFx* fx, const std::string& id) {
+  if (id == kSeparation) requireGradientSeparation(fx);
+  if (id == kInactiveLayers) requireInactiveLayerDefaults(fx);
+}
+
 QJsonObject constraintDescription(const char* id) {
+  if (std::string(id) == kInactiveLayers)
+    return {{"id", id},
+            {"rule",
+             "A layer's parameters of the types other than its type keep "
+             "their defaults: the native file saves only the active type's."},
+            {"parameters", QJsonArray{"a_type", "b_type", "c_type"}}};
   return {{"id", id},
           {"rule",
            "startPoint and endPoint are equal or at least 0.001 apart at "
            "every frame."},
           {"parameters", QJsonArray{"startPoint", "endPoint"}}};
+}
+
+QJsonObject privateDescription(const TypeProfile& profile) {
+  QJsonArray names;
+  for (const PrivateParameter& entry : profile.privateParameters)
+    names.append(entry.name);
+  return {{"id", kWeightGrid},
+          {"rule",
+           "Weight paintings are not fx.parameter.* parameters: "
+           "deformer.weights.get reads and deformer.weights.set writes them."},
+          {"parameters", names}};
 }
 
 QJsonObject missingInput(const std::string& type, const char* port) {
@@ -506,6 +763,13 @@ QJsonObject automationFxChannelSchema(TFx* fx, TParam* param,
 
 bool automationFxLinearOnly(TFx* fx, const std::string& name) {
   return constrainedParameter(requireProfile(fx), name);
+}
+
+const char* automationFxPrivateWriter(TFx* fx, const std::string& name) {
+  const TypeProfile* profile = findProfile(fx->getFxType());
+  const PrivateParameter* entry =
+      profile ? findPrivate(*profile, name) : nullptr;
+  return entry ? entry->writer : nullptr;
 }
 
 namespace {
@@ -590,6 +854,13 @@ QJsonValue admittedBounds(const QJsonObject& schema) {
   return rangeObject(numbers.value("minimum"), numbers.value("maximum"));
 }
 
+bool profileBound(TFx* fx, TParam* param, const std::string& name) {
+  TDoubleParam* curve = firstCurve(param);
+  AdmittedRange range;
+  return curve && !dynamic_cast<TPixelParam*>(param) &&
+         admittedRange(requireProfile(fx), name, curve, range) && range.profile;
+}
+
 QJsonArray choices(TParam* param) {
   QJsonArray result;
   if (auto* enumeration = dynamic_cast<TEnumParam*>(param))
@@ -614,9 +885,9 @@ QJsonArray choices(TParam* param) {
 QJsonObject automationFxParameterFacts(TFx* fx, TParam* param,
                                        const std::string& name) {
   const QJsonObject schema  = automationFxParameterSchema(fx, param, name);
-  const char* source        = schema.isEmpty()                      ? "none"
-                              : findBound(requireProfile(fx), name) ? "profile"
-                                                                    : "native";
+  const char* source        = schema.isEmpty()                ? "none"
+                              : profileBound(fx, param, name) ? "profile"
+                                                              : "native";
   TDoubleParam* curve       = firstCurve(param);
   const std::string measure = curve ? curve->getMeasureName() : std::string();
   QJsonObject result{
@@ -672,19 +943,23 @@ void validateAutomationFxProfile(TFx* fx) {
   for (int index = 0; index < params->getParamCount(); ++index) {
     const TParamVar* entry = params->getParamVar(index);
     if (entry->isObsolete()) continue;
+    const QString name = QString::fromStdString(entry->getName());
+    if (findPrivate(profile, entry->getName())) {
+      requireWeightGrid(entry->getParam(), name);
+      continue;
+    }
     const QJsonObject schema =
         automationFxParameterSchema(fx, entry->getParam(), entry->getName());
     if (schema.isEmpty())
       throw Error("UNSUPPORTED_PARAMETER",
                   "Admitted effect has a parameter outside the profile.",
-                  {{"parameter", QString::fromStdString(entry->getName())}});
-    const QString name = QString::fromStdString(entry->getName());
+                  {{"parameter", name}});
     validateStored(
         entry->getParam(), schema,
         {name, name, constrainedParameter(profile, entry->getName())});
   }
   for (const char* constraint : profile.constraints)
-    if (std::string(constraint) == kSeparation) requireGradientSeparation(fx);
+    requireConstraint(fx, constraint);
 }
 
 void clampAutomationFxValues(TFx* fx) {
@@ -719,9 +994,13 @@ bool automationFxProfileViolations(TFx* fx, QStringList& violations) {
     const QJsonObject schema =
         automationFxParameterSchema(fx, entry->getParam(), entry->getName());
     try {
+      const QString name = QString::fromStdString(entry->getName());
+      if (findPrivate(*profile, entry->getName())) {
+        requireWeightGrid(entry->getParam(), name);
+        continue;
+      }
       if (schema.isEmpty())
         throw Error("UNSUPPORTED_PARAMETER", "Parameter outside the profile.");
-      const QString name = QString::fromStdString(entry->getName());
       validateStored(
           entry->getParam(), schema,
           {name, name, constrainedParameter(*profile, entry->getName())});
@@ -730,12 +1009,13 @@ bool automationFxProfileViolations(TFx* fx, QStringList& violations) {
         violations.append(QString::fromStdString(entry->getName()).left(128));
     }
   }
-  try {
-    for (const char* constraint : profile->constraints)
-      if (std::string(constraint) == kSeparation) requireGradientSeparation(fx);
-  } catch (const Error&) {
-    if (violations.size() < 16)
-      violations.append("constraint:" + QString(kSeparation));
+  for (const char* constraint : profile->constraints) {
+    try {
+      requireConstraint(fx, constraint);
+    } catch (const Error&) {
+      if (violations.size() < 16)
+        violations.append("constraint:" + QString(constraint));
+    }
   }
   return true;
 }
@@ -754,6 +1034,8 @@ QJsonObject automationFxProfileDescription(const QString& type) {
                                  {"max_px", bound.extentPixels}});
   for (const char* constraint : profile->constraints)
     constraints.append(constraintDescription(constraint));
+  if (!profile->privateParameters.empty())
+    constraints.append(privateDescription(*profile));
   for (const char* port : profile->requiredInputs) inputs.append(port);
   return {
       {"profile_version", profile->version}, {"seed_parameters", QJsonArray{}},
@@ -789,6 +1071,11 @@ int automationFxMaxGroupPorts(const std::string& type) {
   static const std::set<std::string> combinations{"overFx", "multFx",
                                                   "screenFx", "blendFx"};
   return combinations.count(type) ? 64 : 0;
+}
+
+bool automationFxParametersOnRequest(const std::string& type) {
+  const TypeProfile* profile = findProfile(type);
+  return profile && profile->parametersOnRequest;
 }
 
 bool automationFxNeedsPositiveDeterminant(const std::string& type) {

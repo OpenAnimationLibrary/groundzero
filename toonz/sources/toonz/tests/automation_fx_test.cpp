@@ -130,8 +130,8 @@ void expectNoMutation(Context& context, const std::function<void()>& action) {
 void testCatalog(Context& context, Document& document) {
   const QJsonObject catalog = executeFx(context, "fx.catalog", {}).toObject();
   const QJsonArray effects  = catalog.value("effects").toArray();
-  require(effects.size() == 31,
-          "Builtin profile must expose only its 31 qualified effects");
+  require(effects.size() == 38,
+          "Builtin profile must expose only its 38 qualified effects");
   require(catalog.value("external_dependencies").toArray().isEmpty(),
           "Builtin profile must not declare external dependencies");
   for (const QJsonValue& entry : effects) {
@@ -166,7 +166,7 @@ void testCatalogWithFailingFactory() {
   const QJsonObject degraded = automationFxCatalog(failing).toObject();
   const QJsonArray expected  = healthy.value("effects").toArray();
   const QJsonArray actual    = degraded.value("effects").toArray();
-  require(actual.size() == expected.size() && actual.size() == 31,
+  require(actual.size() == expected.size() && actual.size() == 38,
           "A failing factory changed the catalog size");
   int absent = 0;
   for (int index = 0; index < actual.size(); ++index) {

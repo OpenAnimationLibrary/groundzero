@@ -2120,6 +2120,63 @@
      "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
     }
    }
+  },
+  {
+   "id": "deformer",
+   "name": "Deformer chain and weight painting",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "deformer.chain.inspect",
+      "deformer.weights.get",
+      "fx.graph",
+      "fx.parameter.get"
+     ]
+    },
+    "create": {
+     "tools": [
+      "fx.create",
+      "deformer.weights.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "fx.parameter.set",
+      "fx.parameter.set_key",
+      "fx.enabled.set",
+      "deformer.weights.set",
+      "deformer.bake"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "fx.duplicate"
+     ]
+    },
+    "reorder": {
+     "tools": [
+      "fx.connect"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "fx.delete",
+      "deformer.weights.set"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_deformer_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_deformer_cases.py"
+    }
+   }
   }
  ],
  "outside": {
