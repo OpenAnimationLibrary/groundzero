@@ -306,8 +306,11 @@ void validateDeformedColumn(TXsheet* sheet, int column) {
       continue;
     TStageObject* texture =
         tree->getStageObject(TStageObjectId::ColumnId(child), false);
+    // A child hanging from a skeleton vertex (H0:<name>) is not a texture.
+    const std::string& handle = texture ? texture->getParentHandle() : "";
     if (texture && texture->getParent() == object->getId() &&
-        texture->getParentHandle().rfind("H", 0) == 0)
+        handle.rfind("H", 0) == 0 &&
+        !TStageObject::isSkeletonVertexHandle(handle))
       refuseRig("unsupported_target", "hook_parent_handle",
                 "A texture column of a Plastic rig has a hook parent handle, "
                 "so Plastic never deforms it.");
@@ -356,6 +359,10 @@ double automationStoredDouble(double value) {
   text.imbue(std::locale::classic());
   text << value;
   return std::stod(text.str());
+}
+
+double automationPlasticInches(double native) {
+  return std::round(native / Stage::inch * 1e6) / 1e6;
 }
 
 void validateAutomationMeshLevel(TXshSimpleLevel* level) {

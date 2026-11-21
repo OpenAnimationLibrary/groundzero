@@ -334,3 +334,61 @@ def focus_and_aperture_refused_by_name(case: NativeAcceptance) -> None:
                     error["details"],
                     {"reason": "multiplane_depth_not_exposed", "channel": channel},
                 )
+
+
+@acceptance_case(shared_worker=True)
+def camera_remove_names_every_dependent_kind(case: NativeAcceptance) -> None:
+    """camera.remove refusing for has_dependents names the rows rig.dependents lists, a child
+    following a motion path in the camera's space included, not only the children (W6F-1)."""
+    document = case.create("Camera dependents")
+    camera = _create(case, document, "Side", 64, 36)
+    rider = case.mutate("object.create", document, name="Rider", kind="pegbar")["object_id"]
+    case.mutate(
+        "object.parent",
+        document,
+        object_id=rider,
+        parent_id=camera,
+        placement_policy="preserve_local",
+    )
+    path = case.mutate(
+        "motion_path.create",
+        document,
+        name="Dolly",
+        unit="inch",
+        control_points=[{"x": 0, "y": 0}, {"x": 0.1, "y": 0}, {"x": 0.2, "y": 0}],
+        coordinate_policy="native_roundtrip",
+        max_coordinate_error_inch=1e-4,
+    )["path_id"]
+    case.mutate(
+        "object.path.attach",
+        document,
+        object_id=rider,
+        path_id=path,
+        aim=False,
+        position_policy="use_path_percentage",
+        update_position_keys=False,
+    )
+    listed = case.success(
+        "rig.dependents",
+        {
+            "document_id": document,
+            "expected_revision": case.revisions[document],
+            "target": {"kind": "object", "object_id": camera},
+        },
+    )["dependents"]
+    case.assertEqual(
+        {(row["kind"], row["object_id"]) for row in listed},
+        {("child_object", rider), ("path_consumer", rider)},
+    )
+    error = _refused(
+        case,
+        "camera.remove",
+        document,
+        "has_dependents",
+        camera_id=camera,
+        children_policy="refuse",
+    )
+    case.assertEqual(
+        (error["details"]["reason"], error["details"]["children"]), ("children", [rider])
+    )
+    case.assertEqual(error["details"]["dependents"], listed)

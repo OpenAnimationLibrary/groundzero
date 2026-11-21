@@ -453,6 +453,15 @@ SheetOutcome applyPivot(SceneState& state, const QJsonObject& params) {
 // -------------------------------------------------------------- handles
 
 SheetOutcome applyHandles(SceneState& state, const QJsonObject& params) {
+  // Skeleton-vertex parent handles (contract w6-deformers) are not qualified
+  // live edits: the listing drops them and a call naming one is refused.
+  if (params.value("parent_handle").toObject().value("kind") ==
+      "skeleton_vertex")
+    throw Error("unsupported_target",
+                "Skeleton-vertex parent handles are not live edits; set them "
+                "with the detached object.handles.set.",
+                {{"field", "parent_handle"},
+                 {"reason", "skeleton_vertex_not_live"}});
   TStageObject* object = objectParam(state, params, "object_id");
   LiveNames names(state);
   const AutomationHandlesPlan plan =
@@ -487,6 +496,16 @@ SheetTool objectTool(const QString& mirrors, const QString& description,
   tool.description = description;
   tool.busyReasons = std::move(busy);
   tool.apply       = std::move(apply);
+  return tool;
+}
+
+SheetTool handlesTool(const QStringList& busy) {
+  SheetTool tool = objectTool(
+      "object.handles.set",
+      "Set a stage object's own handle and/or parent handle in the open "
+      "scene as one undo step with the editor's commands; no compensation.",
+      busy, applyHandles);
+  tool.narrowing = {{{"parent_handle"}, "oneOf", 0, {"skeleton_vertex"}}};
   return tool;
 }
 
@@ -526,11 +545,7 @@ QList<SheetTool> objectsTools() {
                  "scene as one undo step, keeping its placement at one frame "
                  "or keeping the offset.",
                  stage + QStringList{"viewer_drag"}, applyPivot),
-      objectTool("object.handles.set",
-                 "Set a stage object's own handle and/or parent handle in the "
-                 "open scene as one undo step with the editor's commands; no "
-                 "compensation.",
-                 stage, applyHandles)};
+      handlesTool(stage)};
 }
 
 }  // namespace Live

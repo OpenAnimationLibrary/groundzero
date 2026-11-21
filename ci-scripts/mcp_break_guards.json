@@ -6963,5 +6963,150 @@
     ]
    }
   ]
+ },
+ {
+  "id": "path-scene-admits-ik-skeleton",
+  "file": "toonz/sources/toonz/automation_path.cpp",
+  "native": true,
+  "find": "    else if (object->getStatus() != TStageObject::XY && !ikColumn(*object))\n",
+  "replace": "    else if (object->getStatus() != TStageObject::XY)\n",
+  "why": "A pinned IK skeleton beside a motion path renders and saves (W6J-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "pinned_skeleton_beside_motion_path_renders_and_saves",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "camera-remove-names-dependents",
+  "file": "toonz/sources/toonz/automation_camera.cpp",
+  "native": true,
+  "find": "                 {\"dependents\", stage.dependents(*camera)},\n",
+  "replace": "",
+  "why": "camera.remove's has_dependents refusal names the rows rig.dependents lists (W6F-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "camera_remove_names_every_dependent_kind"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-distance-in-skeleton-inches",
+  "file": "toonz/sources/toonz/automation_plastic_channels.cpp",
+  "native": true,
+  "find": "    curve.inches                 = index == SkVD::DISTANCE;\n",
+  "replace": "    curve.inches                 = false;\n",
+  "why": "vertex_distance keys are in inches: the native fxLength value over Stage::inch, as the skeleton tools report positions (PA-8).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "plastic_channels_key_vertices_and_skeleton_ids"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-skeleton-id-attached",
+  "file": "toonz/sources/toonz/automation_plastic_channels.cpp",
+  "native": true,
+  "find": "  if (value != std::floor(value) || !ids.count(int(value)))\n",
+  "replace": "  if (false)\n",
+  "why": "plastic_skeleton_id keys name attached skeletons; any other value is refused before a change (PA-8).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "plastic_channels_key_vertices_and_skeleton_ids"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-channels-not-live",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "native": true,
+  "find": "  refusePlasticChannels(params);\n",
+  "replace": "",
+  "why": "The live key twins refuse a Plastic channel by name (PA-8); without it a live call naming column_id would reach the effect path.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "plasticChannelsAreNotLiveEdits"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-skeleton-in-stage-inches",
+  "file": "toonz/sources/toonz/automation_plastic_skeleton.cpp",
+  "native": true,
+  "find": "      automationStoredDouble(position.value(\"x\").toDouble() * Stage::inch),\n",
+  "replace": "      automationStoredDouble(position.value(\"x\").toDouble() * 120),\n",
+  "why": "Skeletons are in the column's stage units (Stage::inch per inch); a child hanging from a vertex moves by them (W6D-7).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "skeleton_vertex_handles_hang_and_retarget"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "skeleton-vertex-handle-names-a-vertex",
+  "file": "toonz/sources/toonz/automation_rig.cpp",
+  "native": true,
+  "find": "  if (std::find(handles.begin(), handles.end(), handle) == handles.end())\n",
+  "replace": "  if (false)\n",
+  "why": "A skeleton-vertex parent handle names a vertex one of the parent's skeletons has.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "skeleton_vertex_handles_hang_and_retarget"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-delete-keeps-hanging-children",
+  "file": "toonz/sources/toonz/automation_plastic_skeleton.cpp",
+  "native": true,
+  "find": "  requireNoChildrenOnlyOn(document, rig, *deformation->skeleton(id));\n",
+  "replace": "",
+  "why": "Deleting a skeleton whose vertex alone holds a hanging child would leave it hanging from nothing.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "skeleton_vertex_handles_hang_and_retarget"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "skeleton-vertex-handles-not-live",
+  "file": "toonz/sources/toonz/automation_live_objects.cpp",
+  "native": true,
+  "find": "      \"skeleton_vertex\")\n",
+  "replace": "      \"no_such_kind\")\n",
+  "why": "live.object.handles.set refuses a skeleton-vertex parent handle by name.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "skeletonVertexHandlesAreNotLiveEdits"
+    ]
+   }
+  ]
  }
 ]

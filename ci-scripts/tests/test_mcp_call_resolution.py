@@ -1,0 +1,250 @@
+"""Prove the schema checks follow a call into the function the compiler would run.
+
+Each case builds a few small sources the way the worker's files are laid out and asks
+mcp_schema_required which result keys a handler writes on every path. The cases are the ways
+lookup by bare name went wrong (W6B-2, M36, M40): a same-named function of another file, a
+call inside a condition taken for a definition, an anonymous-namespace helper of another file.
+"""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import mcp_schema_required as required
+from mcp_source_index import SourceIndex, masked
+
+TABLE = 'const Handlers handlers{{"demo.tool", runDemo}};\n'
+
+
+def keys(files: dict[str, str]) -> set[str]:
+    """The keys the demo.tool handler writes on every path, over sources in name order."""
+    texts = {Path(name): text for name, text in sorted(files.items())}
+    found = required.proven(required.tree(texts))
+    return found["demo.tool"][1]
+
+
+REPORT = """
+namespace GroundzeroAutomation {
+QJsonObject Report::toJson() const { return {{"profile", name}}; }
+}
+"""
+HANDLER = (
+    """
+namespace GroundzeroAutomation {
+QJsonValue runDemo(Context& context, const QJsonObject& params) {
+  const Report report = makeReport(params);
+  return report.toJson();
+}
+"""
+    + TABLE
+    + "}\n"
+)
+
+
+class SameNamedFunctionTest(unittest.TestCase):
+    def test_other_files_same_named_method_does_not_prove_or_hide_a_field(self) -> None:
+        """A file that sorts first and defines another class's toJson changes nothing: the
+        call runs Report::toJson, the receiver's class (W6B-2)."""
+        early = """
+namespace GroundzeroAutomation {
+QJsonObject BakeReport::toJson() const { return {{"sampled_range", 1}}; }
+}
+"""
+        alone = keys({"automation_delivery.cpp": HANDLER, "automation_report.cpp": REPORT})
+        crowded = keys(
+            {
+                "automation_bake_report.cpp": early,
+                "automation_delivery.cpp": HANDLER,
+                "automation_report.cpp": REPORT,
+            }
+        )
+        self.assertEqual(alone, {"profile"})
+        self.assertEqual(crowded, {"profile"})
+
+    def test_free_function_of_the_callers_file_wins(self) -> None:
+        handler = (
+            """
+namespace GroundzeroAutomation {
+namespace {
+QJsonObject summary() { return {{"own", 1}}; }
+}
+QJsonValue runDemo(Context&, const QJsonObject&) { return summary(); }
+"""
+            + TABLE
+            + "}\n"
+        )
+        other = """
+namespace GroundzeroAutomation {
+QJsonObject summary() { return {{"other", 1}}; }
+}
+"""
+        self.assertEqual(keys({"automation_a.cpp": other, "automation_b.cpp": handler}), {"own"})
+
+    def test_anonymous_helper_of_another_file_is_not_visible(self) -> None:
+        handler = (
+            """
+namespace GroundzeroAutomation {
+QJsonValue runDemo(Context&, const QJsonObject&) { return helper(); }
+"""
+            + TABLE
+            + "}\n"
+        )
+        other = """
+namespace GroundzeroAutomation {
+namespace {
+QJsonObject helper() { return {{"stolen", 1}}; }
+}
+}
+"""
+        self.assertEqual(keys({"automation_a.cpp": other, "automation_b.cpp": handler}), set())
+
+
+class ReceiverTest(unittest.TestCase):
+    def test_library_receiver_does_not_borrow_a_worker_method(self) -> None:
+        """`rows.append(...)` on a QJsonArray runs QJsonArray::append, not the inspector's own
+        append method of the same file."""
+        handler = (
+            """
+namespace GroundzeroAutomation {
+namespace {
+struct Inspector {
+  QJsonArray runs;
+  void append(int run) { runs.append(QJsonObject{{"glyph_ids", run}}); }
+};
+}
+QJsonValue runDemo(Context&, const QJsonObject&) {
+  QJsonArray rows;
+  rows.append(1);
+  return QJsonObject{{"rows", rows}};
+}
+"""
+            + TABLE
+            + "}\n"
+        )
+        self.assertEqual(keys({"automation_a.cpp": handler}), {"rows"})
+
+    def test_virtual_call_runs_the_subclass_override(self) -> None:
+        base = """
+namespace GroundzeroAutomation {
+class DocumentStage final : public Stage {
+public:
+  QJsonArray layerMap() override { return {QJsonObject{{"layer_id", 1}}}; }
+};
+}
+"""
+        handler = (
+            """
+namespace GroundzeroAutomation {
+QJsonValue describe(Stage& stage) { return QJsonObject{{"layer_map", stage.layerMap()}}; }
+QJsonValue runDemo(Context&, const QJsonObject&) { return describe(current()); }
+"""
+            + TABLE
+            + "}\n"
+        )
+        found = keys({"automation_a.cpp": base, "automation_b.cpp": handler})
+        self.assertEqual(found, {"layer_map", "layer_id"})
+
+
+class ConditionTest(unittest.TestCase):
+    def test_call_inside_a_condition_is_not_a_definition(self) -> None:
+        """`if (list.front().node >= 0) {` once made `front` prove a field (M36); a library
+        call proves nothing and the field is reported."""
+        other = """
+namespace GroundzeroAutomation {
+void scan(const Rows& list, QJsonObject& out) {
+  if (list.front().node >= 0) {
+    out.insert("column_id", 1);
+  }
+}
+}
+"""
+        handler = (
+            """
+namespace GroundzeroAutomation {
+QJsonValue runDemo(Context&, const QJsonObject&) {
+  QJsonObject result{{"count", rows.front()}};
+  return result;
+}
+"""
+            + TABLE
+            + "}\n"
+        )
+        self.assertEqual(keys({"automation_a.cpp": other, "automation_b.cpp": handler}), {"count"})
+
+    def test_a_field_written_only_under_a_condition_is_not_proven(self) -> None:
+        handler = (
+            """
+namespace GroundzeroAutomation {
+QJsonValue runDemo(Context&, const QJsonObject& params) {
+  QJsonObject result{{"status", "ok"}};
+  if (params.contains("detail")) result.insert("detail", 1);
+  return result;
+}
+"""
+            + TABLE
+            + "}\n"
+        )
+        self.assertEqual(keys({"automation_a.cpp": handler}), {"status"})
+
+
+class CarriedTest(unittest.TestCase):
+    SCHEMA = {"type": "object", "required": ["status", "detail"], "properties": {}}
+    HANDLER = (
+        """
+namespace GroundzeroAutomation {
+QJsonValue runDemo(Context&, const QJsonObject&) { return QJsonObject{{"status", "ok"}}; }
+"""
+        + TABLE
+        + "}\n"
+    )
+
+    def problems(self, entry: dict) -> list[str]:
+        source = required.tree({Path("automation_a.cpp"): self.HANDLER})
+        return required.problems({"demo.tool": self.SCHEMA}, {"demo.tool": entry}, source)
+
+    def test_unproven_field_is_a_problem_until_carried(self) -> None:
+        self.assertEqual(len(self.problems({"read": []})), 1)
+        self.assertEqual(self.problems({"read": [], "carried": {"detail": "conditional"}}), [])
+
+    def test_carried_list_only_shrinks(self) -> None:
+        proven = self.problems(
+            {"read": [], "carried": {"detail": "if_block", "status": "if_block"}}
+        )
+        self.assertEqual(len(proven), 1)
+        self.assertIn("status now proven", proven[0])
+        unknown = self.problems({"read": [], "carried": {"detail": "guess"}})
+        self.assertIn("not one of", unknown[0])
+
+
+class IndexTest(unittest.TestCase):
+    def test_definitions_keep_their_namespace_and_class(self) -> None:
+        code = masked(
+            """
+#include "x.h"
+namespace GroundzeroAutomation {
+namespace {
+struct Row final {
+  QJsonObject json() const { return {{"a", "}"}}; }
+};
+}  // namespace
+Result::Result(Document& d) : m_document(d), m_rows{1, 2} { check(); }
+static int count(const QString& text = {}) { return text.size(); }
+}
+"""
+        )
+        index = SourceIndex([code])
+        found = {item.name: item for item in index.definitions}
+        self.assertEqual(set(found), {"json", "Result", "count"})
+        self.assertEqual(found["json"].owner, ("Row",))
+        self.assertTrue(found["json"].internal)
+        self.assertEqual(found["Result"].owner, ("Result",))
+        self.assertFalse(found["Result"].internal)
+        self.assertTrue(found["count"].internal)
+        self.assertEqual(code[found["Result"].start : found["Result"].end].strip(), "check();")
+
+
+if __name__ == "__main__":
+    unittest.main()
