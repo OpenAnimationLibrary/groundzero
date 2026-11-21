@@ -9,6 +9,7 @@
 #include "tdoubleparam.h"
 #include "tdoublekeyframe.h"
 #include "tmeshimage.h"
+#include "toonz/stage.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
@@ -187,8 +188,6 @@ struct Rig final {
   TXsheet* sheet       = nullptr;
   TXshColumn* column   = nullptr;
   TStageObject* object = nullptr;
-  // Native skeleton coordinates per inch: the DPI of the column's meshes.
-  TPointD dpi;
 };
 
 [[noreturn]] void refuse(const QString& code, const QString& reason,
@@ -227,7 +226,7 @@ Rig meshRig(Document& document, const QJsonObject& params, bool write) {
   rig.object = rig.sheet->getStageObject(
       TStageObjectId::ColumnId(rig.column->getIndex()));
   if (write) SceneShared::requireEditable(document, rig.object);
-  rig.dpi = meshDpi(rig.column);
+  meshDpi(rig.column);
   return rig;
 }
 
@@ -260,14 +259,18 @@ int requireVertex(const PlasticSkeleton& skeleton, const QString& name) {
   return vertex;
 }
 
-TPointD toNative(const Rig& rig, const QJsonObject& position) {
+// Skeletons are in the column's stage units (Stage::inch per inch):
+// PlasticDeformerFx maps them to mesh pixels by the mesh DPI over
+// Stage::inch, and vertex handles place children in them.
+TPointD toNative(const QJsonObject& position) {
   return TPointD(
-      automationStoredDouble(position.value("x").toDouble() * rig.dpi.x),
-      automationStoredDouble(position.value("y").toDouble() * rig.dpi.y));
+      automationStoredDouble(position.value("x").toDouble() * Stage::inch),
+      automationStoredDouble(position.value("y").toDouble() * Stage::inch));
 }
 
-QJsonObject inches(const Rig& rig, const TPointD& point) {
-  return {{"x", point.x / rig.dpi.x}, {"y", point.y / rig.dpi.y}};
+QJsonObject inches(const TPointD& point) {
+  return {{"x", automationPlasticInches(point.x)},
+          {"y", automationPlasticInches(point.y)}};
 }
 
 QJsonValue angleLimit(double value) {
@@ -284,8 +287,8 @@ QJsonArray verticesJson(const Rig& rig, int id, double frame) {
     const int v = int(it.index());
     result.append(QJsonObject{{"name", it->name()},
                               {"parent", it->parent()},
-                              {"rest", inches(rig, it->P())},
-                              {"deformed", inches(rig, deformed.vertex(v).P())},
+                              {"rest", inches(it->P())},
+                              {"deformed", inches(deformed.vertex(v).P())},
                               {"hook_number", deformation->hookNumber(id, v)},
                               {"min_angle", angleLimit(it->m_minAngle)},
                               {"max_angle", angleLimit(it->m_maxAngle)},
@@ -332,7 +335,7 @@ PlasticSkeletonP buildSkeleton(const Rig& rig, const QJsonArray& vertices) {
       refuse("name_conflict", "vertex_name",
              "Vertex names are unique in a skeleton.", {{"name", name}});
     PlasticSkeletonVertex vertex(
-        toNative(rig, input.value("position").toObject()));
+        toNative(input.value("position").toObject()));
     applyLimits(vertex, input);
     const int added = skeleton->addVertex(vertex, parent);
     skeleton->setVertexName(added, name);
@@ -388,7 +391,11 @@ QJsonArray dependents(Document& document, const Rig& rig) {
     const std::string handle = child->getParentHandle();
     const bool hooked        = handle.rfind("H", 0) == 0;
     QString detail           = QString::fromStdString(handle);
-    if (hooked && deformation) {
+    if (TStageObject::isSkeletonVertexHandle(handle))
+      detail = "parent handle " + detail + " on vertex " +
+               QString::fromStdString(
+                   TStageObject::getSkeletonVertexName(handle));
+    else if (hooked && deformation) {
       const int number = std::atoi(handle.c_str() + 1);
       detail           = "parent handle " + detail + " on vertex " +
                          deformation->vertexName(number);
@@ -477,7 +484,7 @@ void addVertex(Context& context, const Rig& rig, PlasticSkeleton& skeleton,
     refuse("name_conflict", "vertex_name",
            "Vertex names are unique in a skeleton.", {{"name", name}});
   PlasticSkeletonVertex vertex(
-      toNative(rig, input.value("position").toObject()));
+      toNative(input.value("position").toObject()));
   applyLimits(vertex, input);
   context.markMutationStarted();
   const int added = skeleton.addVertex(vertex, parent);
@@ -587,7 +594,7 @@ QJsonValue editSkeleton(Context& context, const QJsonObject& params) {
     addVertex(context, rig, *skeleton, edit);
   } else if (kind == "move_rest") {
     const int vertex = requireVertex(*skeleton, edit.value("name").toString());
-    const TPointD position = toNative(rig, edit.value("position").toObject());
+    const TPointD position = toNative(edit.value("position").toObject());
     if (skeleton->vertex(vertex).P() != position) {
       context.markMutationStarted();
       skeleton->moveVertex(vertex, position);
@@ -635,6 +642,23 @@ void requireNoHookedChildren(Document& document, const Rig& rig) {
            {{"object_ids", objectIds(document, hooked)}});
 }
 
+// Children hanging by name (H0:<name>) from a vertex no other skeleton has
+// would hang from nothing once the skeleton is deleted.
+void requireNoChildrenOnlyOn(Document& document, const Rig& rig,
+                             const PlasticSkeleton& skeleton) {
+  const SkDP deformation = deformationOf(rig);
+  std::vector<TStageObject*> hanging;
+  for (const auto& vertex : skeleton.vertices()) {
+    if (nameUsers(deformation, vertex.name()) > 1) continue;
+    for (TStageObject* child : hookedChildren(rig, vertex.name(), 0))
+      hanging.push_back(child);
+  }
+  if (!hanging.empty())
+    refuse("has_dependents", "child_handles",
+           "Objects hang from vertices only this skeleton has.",
+           {{"object_ids", objectIds(document, hanging)}});
+}
+
 // Releases the skeleton's deformer data before detaching it, then clears an
 // empty deformation (plastictool_build.cpp removeSkeleton, crash #1967).
 void detachSkeleton(const Rig& rig, int id) {
@@ -655,6 +679,7 @@ QJsonValue deleteSkeleton(Context& context, const QJsonObject& params) {
   const std::vector<double> keys = selectingKeys(deformation, id);
   const bool last                = deformation->skeletonsCount() == 1;
   if (last) requireNoHookedChildren(document, rig);
+  requireNoChildrenOnlyOn(document, rig, *deformation->skeleton(id));
   if (!keys.empty() && params.value("keys_policy") == "refuse_if_selected")
     refuse("has_dependents", "selecting_keys",
            "Skeleton-id keys select this skeleton.",

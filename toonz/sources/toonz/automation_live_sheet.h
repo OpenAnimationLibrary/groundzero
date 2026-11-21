@@ -69,10 +69,12 @@ bool readableKey(const TDoubleKeyframe& key);
 // `path` names properties from the input root; "items" steps into an array's
 // items, and every oneOf alternative holding the next property is narrowed.
 // `keyword` is a numeric bound lowered to `value`, or "enum" (the `removed`
-// values leave the enumeration) or "properties" (the `removed` properties
-// leave the object and its required list). Only narrowing is allowed: a
-// value above the detached bound, a value or property the detached input
-// does not have, or an enumeration left empty is refused.
+// values leave the enumeration), "properties" (the `removed` properties
+// leave the object and its required list) or "oneOf" (the alternatives whose
+// `kind` property is one of the `removed` constants leave the oneOf). Only
+// narrowing is allowed: a value above the detached bound, a value, property
+// or alternative the detached input does not have, or an enumeration or
+// oneOf left empty is refused.
 struct SchemaNarrowing final {
   QStringList path;
   QString keyword;

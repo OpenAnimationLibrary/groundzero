@@ -505,8 +505,21 @@ void refuseExpressionKeys(const QJsonObject& params) {
   }
 }
 
+// Plastic channels (column_id, plastic_vertex; contract w6-deformers PA-8)
+// are not qualified live edits: the listing drops them and a call that still
+// names them is refused by name, before any planning.
+void refusePlasticChannels(const QJsonObject& params) {
+  for (const char* field : {"column_id", "plastic_vertex"})
+    if (params.contains(field))
+      throw Error("unsupported_target",
+                  "Plastic channels are not live edits; write them with the "
+                  "detached animation key tools.",
+                  {{"field", field}, {"reason", "plastic_channel_not_live"}});
+}
+
 CurveCall prepare(SceneState& state, const QJsonObject& params,
                   AnimationKeyTool tool) {
+  refusePlasticChannels(params);
   if (tool == AnimationKeyTool::SetKeys) refuseExpressionKeys(params);
   requireNoFunctionSheetDrag();
   if (!isAnimationExternalRequest(params))
@@ -677,11 +690,14 @@ const QString CycleTargets =
 SheetTool keyTool(const QString& mirrors, const QString& description,
                   const QString& list, AnimationKeyTool tool,
                   const QString& text) {
-  return curveTool(
+  SheetTool sheet = curveTool(
       mirrors, description + KeyTargets, list,
       [tool, mirrors, text](SceneState& state, const QJsonObject& params) {
         return applyKeys(state, params, tool, mirrors, text);
       });
+  sheet.narrowing.append(
+      {{}, "properties", 0, {"column_id", "plastic_vertex"}});
+  return sheet;
 }
 
 // The expression parts of the detached animation.set_keys input, which the

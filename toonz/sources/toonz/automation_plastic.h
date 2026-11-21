@@ -5,7 +5,10 @@
 #include <QJsonValue>
 #include <QString>
 
+#include "tdoubleparam.h"
 #include "timage.h"
+
+#include <vector>
 
 class TFrameId;
 class ToonzScene;
@@ -15,6 +18,8 @@ class TXshSimpleLevel;
 
 namespace GroundzeroAutomation {
 class Context;
+struct AnimationKeyEdit;
+struct Document;
 
 // Render a fixed Plastic rig in memory through the render jobs' path
 // (MovieRenderer started on the application thread): a 32 by 32 raster bar,
@@ -46,6 +51,10 @@ bool automationRowsUsePlastic(ToonzScene& scene, int start, int end);
 // meshes and skeletons are stored this way, so a saved and reopened scene
 // equals the document (BUGS W6D-4).
 double automationStoredDouble(double value);
+// Native stage units (a skeleton coordinate, a vertex distance) in inches to
+// 1e-6: the native value over Stage::inch, which the scene writer keeps to
+// six significant digits (automationStoredDouble).
+double automationPlasticInches(double native);
 
 // PA-6 admission of a mesh level: at most 4096 drawings, each a mesh image
 // with a positive DPI and 1 to 64 meshes of 3 to 4096 vertices and 1 to 8192
@@ -109,5 +118,57 @@ QJsonValue executePlasticMesh(Context& context, const QString& method,
 // Whether a column shows a drawing of a level at some row.
 bool automationColumnShows(TXshColumn* column, TXshSimpleLevel* level,
                            const TFrameId& fid);
+
+
+// One Plastic animation curve of a mesh column (contract w6-deformers PA-8):
+// a vertex name's vertex_angle (degree), vertex_distance (inch) or vertex_so
+// (scalar), or the column's plastic_skeleton_id (constant keys naming
+// attached skeletons).
+struct AutomationPlasticCurve final {
+  TStageObject* object = nullptr;
+  TDoubleParam* curve  = nullptr;
+  QString channel;
+  QString unit;
+  // The vertex name; empty for plastic_skeleton_id.
+  QString vertex;
+  // vertex_distance: its native values are stage units (the fxLength
+  // measure), Stage::inch per inch, as skeleton coordinates are.
+  bool inches = false;
+};
+
+// Whether a column handle names a mesh column of the document.
+bool automationIsMeshColumn(Document& document, const QJsonObject& params);
+// The Plastic curves of the mesh column `column_id` names: with
+// plastic_vertex that vertex name's three channels, else plastic_skeleton_id
+// and the three channels of every vertex name.
+//
+// Throws:
+//   Error: unsupported_target (no Plastic deformation), unsupported_channel
+//   (a vertex name the deformation lacks), resource_limit (more than
+//   `maxChannels`).
+std::vector<AutomationPlasticCurve> automationPlasticCurves(
+    Document& document, const QJsonObject& params, int maxChannels);
+// A private copy of the curve in the caller's unit: for vertex_distance,
+// values and speed handles in inches to 1e-6 (automationPlasticInches).
+//
+// Throws:
+//   Error: unsupported_interpolation for an expression, similar-shape or file
+//   key on a converted curve.
+TDoubleParamP automationPlasticShown(const AutomationPlasticCurve& curve);
+// Checks an edit planned on the shown curve: on plastic_skeleton_id every
+// key constant with an attached skeleton id, and the default value when no
+// key is left.
+//
+// Throws:
+//   Error: invalid_argument with details.reason skeleton_id_value or
+//   constant_keys.
+void automationRequirePlasticEdit(const AutomationPlasticCurve& curve,
+                                  const TDoubleParam& shown,
+                                  const AnimationKeyEdit& edit);
+// Writes an edit planned on the shown curve to the native curve in native
+// units (vertex_distance: in the scene writer's precision) and drops the
+// rig's cached deformation.
+void automationApplyPlasticEdit(const AutomationPlasticCurve& curve,
+                                const AnimationKeyEdit& edit);
 
 }  // namespace GroundzeroAutomation

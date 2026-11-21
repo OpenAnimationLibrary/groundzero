@@ -1,10 +1,14 @@
 #include "automation_animation_targets.h"
 #include "automation.h"
 #include "automation_animation.h"
+#include "automation_animation_keys.h"
 #include "automation_fx.h"
 #include "automation_fx_profile.h"
+#include "automation_plastic.h"
 #include "automation_remap.h"
+#include "automation_scene_shared.h"
 
+#include "ext/plasticskeletondeformation.h"
 #include "tdoubleparam.h"
 #include "tfx.h"
 #include "tmacrofx.h"
@@ -17,6 +21,7 @@
 #include <QSet>
 
 #include <cmath>
+#include <algorithm>
 #include <vector>
 
 namespace GroundzeroAutomation {
@@ -38,6 +43,10 @@ struct ExternalChannel final {
   // point or color parameter (-1 for a scalar).
   QString parameter;
   int component = -1;
+  // For a Plastic channel: the native curve, and in `shown` (which `curve`
+  // points to) its private copy in the caller's unit.
+  AutomationPlasticCurve plastic = {};
+  TDoubleParamP shown            = {};
 };
 
 QString requiredText(const QJsonObject& params, const QString& field) {
@@ -110,11 +119,35 @@ std::vector<ExternalChannel> remapChannels(Document& document,
            "time_remap", "time_remap", QString()}};
 }
 
+// The Plastic channels of a mesh column (PA-8), each read through a private
+// copy in the caller's unit.
+std::vector<ExternalChannel> plasticChannels(Document& document,
+                                             const QJsonObject& params) {
+  std::vector<ExternalChannel> channels;
+  for (const AutomationPlasticCurve& curve :
+       automationPlasticCurves(document, params, MaxChannels)) {
+    ExternalChannel item;
+    item.shown      = automationPlasticShown(curve);
+    item.curve      = item.shown.getPointer();
+    item.channel    = curve.channel;
+    item.unit       = curve.unit;
+    item.kind       = curve.vertex.isEmpty() ? "plastic_skeleton_id"
+                                             : "plastic_vertex";
+    item.valueSpace = "plastic";
+    item.editVia    = "animation.set_keys";
+    item.plastic    = curve;
+    channels.push_back(item);
+  }
+  return channels;
+}
+
 std::vector<ExternalChannel> externalChannels(Document& document,
                                               const QJsonObject& params) {
-  return params.contains("fx_id")
-             ? effectChannels(document, requiredText(params, "fx_id"))
-             : remapChannels(document, requiredText(params, "column_id"));
+  if (params.contains("fx_id"))
+    return effectChannels(document, requiredText(params, "fx_id"));
+  if (isAnimationPlasticRequest(document, params))
+    return plasticChannels(document, params);
+  return remapChannels(document, requiredText(params, "column_id"));
 }
 
 QJsonObject targetRecord(const QJsonObject& params,
@@ -122,6 +155,8 @@ QJsonObject targetRecord(const QJsonObject& params,
   QJsonObject target{{"channel", item.channel}, {"unit", item.unit}};
   for (const char* field : {"fx_id", "column_id"})
     if (params.contains(field)) target.insert(field, params.value(field));
+  if (!item.plastic.vertex.isEmpty())
+    target.insert("plastic_vertex", item.plastic.vertex);
   return target;
 }
 
@@ -194,8 +229,58 @@ QJsonObject describeRemap(const QJsonObject& params,
           {"sample_time", "fractional"}};
 }
 
+// Why a Plastic channel cannot be written (empty when it can).
+QString plasticReason(Document& document, const ExternalChannel& item) {
+  try {
+    SceneShared::requireEditable(document, item.plastic.object);
+    if (item.curve->isEditorLocked()) return "The channel is editor-locked.";
+    return animationUnsupportedReason(*item.curve);
+  } catch (const Error& error) {
+    return error.message;
+  }
+}
+
+QJsonObject describePlastic(Document& document, const QJsonObject& params,
+                            const ExternalChannel& item) {
+  const QString reason = plasticReason(document, item);
+  const bool ids       = item.kind == "plastic_skeleton_id";
+  QJsonArray bounds{-MaxBound, MaxBound};
+  if (ids) {
+    PlasticSkeletonDeformation::skelId_iterator id, end;
+    item.plastic.object->getPlasticSkeletonDeformation()->skeletonIds(id, end);
+    int smallest = *id, largest = *id;
+    for (; id != end; ++id) {
+      smallest = std::min(smallest, *id);
+      largest  = std::max(largest, *id);
+    }
+    bounds = {smallest, largest};
+  }
+  return {{"channel", item.channel},
+          {"unit", item.unit},
+          {"kind", item.kind},
+          {"target", targetRecord(params, item)},
+          {"edit_via", item.editVia},
+          {"editor_locked", item.curve->isEditorLocked()},
+          {"cycle", item.curve->isCycleEnabled()},
+          {"cycle_supported", false},
+          {"key_count", item.curve->getKeyframeCount()},
+          {"writable", reason.isEmpty()},
+          {"unsupported_reason",
+           reason.isEmpty() ? QJsonValue() : QJsonValue(reason)},
+          {"interpolations",
+           ids ? QJsonArray{"constant"}
+               : QJsonArray{"constant", "linear", "ease_in_out",
+                            "speed_in_out"}},
+          {"frame_bounds", QJsonArray{0, MaxFrame}},
+          {"value_bounds", bounds},
+          {"step_bounds", QJsonArray{1, ids ? 1 : 1000}},
+          {"key_time", "integer"},
+          {"sample_time", "fractional"}};
+}
+
 QJsonObject describe(Document& document, const QJsonObject& params,
                      const ExternalChannel& item) {
+  if (item.plastic.curve) return describePlastic(document, params, item);
   if (item.parameter.isEmpty()) return describeRemap(params, item);
   const TDoubleParam& curve       = *item.curve;
   const EffectAdmission admission = effectAdmission(document, params, item);
@@ -239,6 +324,11 @@ ExternalChannel findIn(const std::vector<ExternalChannel>& items,
 
 ExternalChannel findChannel(Document& document, const QJsonObject& params) {
   const QString name = requiredText(params, "channel");
+  if (name.startsWith("vertex_") && !params.contains("plastic_vertex") &&
+      params.contains("column_id"))
+    throw Error("invalid_params",
+                "A Plastic vertex channel names its vertex in plastic_vertex.",
+                {{"field", "plastic_vertex"}});
   return findIn(externalChannels(document, params), name, params);
 }
 
@@ -251,6 +341,8 @@ QJsonObject identity(const QJsonObject& params, const ExternalChannel& item) {
   QJsonObject result{{"channel", item.channel}, {"unit", item.unit}};
   for (const char* field : {"fx_id", "column_id"})
     if (params.contains(field)) result.insert(field, params.value(field));
+  if (!item.plastic.vertex.isEmpty())
+    result.insert("plastic_vertex", item.plastic.vertex);
   return result;
 }
 
@@ -272,6 +364,9 @@ bool isAnimationExternalRequest(const QJsonObject& params) {
   if (named > 1)
     throw Error("invalid_params",
                 "Name exactly one of object_id, fx_id and column_id.");
+  if (params.contains("plastic_vertex") && !params.contains("column_id"))
+    throw Error("invalid_params",
+                "plastic_vertex names a vertex of a mesh column_id.");
   return params.contains("fx_id") || params.contains("column_id");
 }
 
@@ -286,12 +381,15 @@ QJsonObject describeAnimationExternalChannels(Document& document,
   QJsonObject result{{"channels", channels},
                      {"value_space", items.empty() ? "fx_parameter"
                                                    : items.front().valueSpace}};
+  if (params.contains("plastic_vertex"))
+    result.insert("plastic_vertex", params.value("plastic_vertex"));
   if (params.contains("fx_id")) result.insert("fx_id", params.value("fx_id"));
   if (params.contains("column_id")) {
     result.insert("column_id", params.value("column_id"));
-    result.insert("remap_enabled",
-                  levelColumn(document, requiredText(params, "column_id"))
-                      ->isTimeRemapEnabled());
+    if (!isAnimationPlasticRequest(document, params))
+      result.insert("remap_enabled",
+                    levelColumn(document, requiredText(params, "column_id"))
+                        ->isTimeRemapEnabled());
   }
   return result;
 }
@@ -383,6 +481,36 @@ QJsonObject sampleAnimationExternal(Document& document,
   QJsonObject result = identity(params, item);
   result.insert("value_space", item.valueSpace);
   result.insert("values", values);
+  return result;
+}
+
+bool isAnimationPlasticRequest(Document& document, const QJsonObject& params) {
+  return params.contains("column_id") &&
+         automationIsMeshColumn(document, params);
+}
+
+QJsonObject editAnimationPlasticKeys(Context& context, Document& document,
+                                     const QJsonObject& params,
+                                     AnimationKeyTool tool) {
+  requireNoLayer(params);
+  const ExternalChannel item = findChannel(document, params);
+  SceneShared::requireEditable(document, item.plastic.object);
+  AnimationKeyTarget target;
+  target.curve                = item.curve;
+  target.valueSpace           = item.valueSpace;
+  target.effect               = true;
+  const AnimationKeyPlan plan = planAnimationKeys(
+      tool, *document.scene, target, params,
+      [&item](const AnimationKeyEdit& edit) {
+        automationRequirePlasticEdit(item.plastic, *item.curve, edit);
+      });
+  if (plan.changed) {
+    context.markMutationStarted();
+    automationApplyPlasticEdit(item.plastic, plan.edit);
+    applyAnimationKeys(plan);
+  }
+  QJsonObject result = keysRecord(params, findChannel(document, params));
+  addAnimationToolFields(plan, result);
   return result;
 }
 
