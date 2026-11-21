@@ -183,8 +183,12 @@ def _analyze(
 def _refused(
     case: NativeAcceptance, method: str, document: str, code: str, **params: Any
 ) -> dict[str, Any]:
+    revision = case.revisions[document]
     error = case.failure(method, case.write_params(document, params))
     case.assertEqual(error["code"], code, error)
+    listed = case.success("automation.list_documents", {})["documents"]
+    current = next(item["revision"] for item in listed if item["document_id"] == document)
+    case.assertEqual(current, revision, "a refusal changed the document")
     return error
 
 
@@ -282,6 +286,10 @@ def analyze_known_translation_then_apply_selected(case: NativeAcceptance) -> Non
         case.assertEqual(keys[number]["a"], keys[number]["b"])
     inspected = _inspect(case, document, level)["hooks"][0]
     case.assertEqual(sorted(key["drawing_id"]["number"] for key in inspected["keys"]), [1, 3, 5])
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "applied"))
+    other = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    reopened = case.success("scene.summary", {"document_id": other})["levels"][0]["level_id"]
+    case.assertEqual(_inspect(case, other, reopened)["hooks"][0]["keys"], inspected["keys"])
 
 
 @acceptance_case
