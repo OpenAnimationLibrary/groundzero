@@ -242,6 +242,8 @@ def generate_targets_curves_policies(case: NativeAcceptance) -> None:
             "level_id": level,
             "drawing_id": _drawing(10),
             "stroke_index": 0,
+            "offset": 0,
+            "limit": 16,
         },
     )["knots"]
     case.assertEqual([(k["position"], k["opacity"]) for k in knots], [(0, 1), (1, 0.6)])
