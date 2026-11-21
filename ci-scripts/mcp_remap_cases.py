@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import mcp_rig_cases as rig
 from mcp_animation_cases import _pixels_match, _render
 from mcp_case import acceptance_case
 from mcp_native_oracle import OracleError, compare_files, find_tcomposer, render_with_tcomposer
@@ -229,3 +230,38 @@ def retime_under_a_remap_needs_keep_curve(case: NativeAcceptance) -> None:
     [entry] = kept["remapped_rows_changed"]
     case.assertEqual(entry["column_id"], column)
     case.assertFalse(entry["rows_changed_truncated"])
+
+
+@acceptance_case(shared_worker=True)
+def hooks_follow_the_remap(case: NativeAcceptance) -> None:
+    """A child parented to a hook of a remapped column follows the hook of the drawing the
+    render shows, not of the raw cell: rig.evaluate and the render agree (probe P-TR-2,
+    hooks half)."""
+    document = rig._scene(case, "Remap hooks")
+    body = rig._level(case, document, "Body", 4)
+    marker = rig._level(case, document, "Marker", 1)
+    rig._square(case, document, marker, (0, 0))
+    body_column = rig._column(case, document, "Body", body, [1, 2, 3, 4])
+    child = rig._column(case, document, "Child", marker, [1, 1, 1, 1])
+    places: dict[int, rig.Point] = {
+        1: (-0.5, 0.0),
+        2: (-0.25, 0.25),
+        3: (0.25, -0.25),
+        4: (0.5, 0.0),
+    }
+    rig._hook(case, document, body, 1, dict(places))
+    rig._parent(
+        case,
+        document,
+        child["object_id"],
+        body_column["object_id"],
+        parent_handle={"kind": "hook", "hook_number": 1},
+    )
+    reverse = {"kind": "preset", "preset": "reverse", "start_row": 0, "length": 4}
+    rig._marker_at(case, document, 0, places[1])
+    _remap(case, document, body_column["column_id"], reverse)
+    samples = rig._evaluate(case, document, child["object_id"], [0, 1, 2, 3])
+    for sample, drawing in zip(samples, (4, 3, 2, 1), strict=True):
+        rig._assert_near(case, rig._xy(sample["parent_attachment_local"]), places[drawing], 1e-5)
+    for frame, drawing in ((0, 4), (3, 1)):
+        rig._marker_at(case, document, frame, places[drawing])

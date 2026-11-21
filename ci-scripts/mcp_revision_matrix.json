@@ -14636,6 +14636,105 @@
     "policy": "preserves",
     "documented": "tools/mcp/README.md: a grid equal to the stored painting changes nothing."
    }
+  },
+  "timeline.retime": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "exposed",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "rows of every track of the sheet: cells, curves, remaps, sound, pins, notes, marks and tags",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "column.cells",
+     "args": {
+      "column_id": "$column",
+      "start_frame": 0,
+      "length": 12
+     }
+    },
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "tracks": {
+      "kind": "all"
+     },
+     "curve_policy": {
+      "kind": "exact_only"
+     },
+     "sound_policy": "shift_only",
+     "annotation_policy": {
+      "notes": "move_with_rows",
+      "cell_marks": "move_with_rows",
+      "tags": "move_with_rows"
+     },
+     "interval": {
+      "start_row": 1,
+      "length": 1
+     },
+     "operation": {
+      "kind": "shift",
+      "rows": 2
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "tracks": {
+       "kind": "all"
+      },
+      "curve_policy": {
+       "kind": "exact_only"
+      },
+      "sound_policy": "shift_only",
+      "annotation_policy": {
+       "notes": "move_with_rows",
+       "cell_marks": "move_with_rows",
+       "tags": "move_with_rows"
+      },
+      "interval": {
+       "start_row": 1,
+       "length": 3
+      },
+      "operation": {
+       "kind": "shift",
+       "rows": -2
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "tracks": {
+      "kind": "all"
+     },
+     "curve_policy": {
+      "kind": "exact_only"
+     },
+     "sound_policy": "shift_only",
+     "annotation_policy": {
+      "notes": "move_with_rows",
+      "cell_marks": "move_with_rows",
+      "tags": "move_with_rows"
+     },
+     "interval": {
+      "start_row": 100,
+      "length": 1
+     },
+     "operation": {
+      "kind": "shift",
+      "rows": 2
+     }
+    },
+    "documented": "Stated: a retime that moves no track changes nothing and keeps the revision."
+   }
   }
  },
  "known_violations": []

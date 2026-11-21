@@ -45,13 +45,13 @@ No run is recorded.
 
 | Proof | What it shows | proven | gap | n/a | none |
 | --- | --- | --- | --- | --- | --- |
-| Reopen | an edit saved to a package and reopened, compared with a native read | 46 | 17 | 21 | 0 |
-| Pixels | rendered or read pixels compared with an expectation made another way | 30 | 17 | 37 | 0 |
-| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 63 | 0 | 21 | 0 |
-| Cancellation | a running job is cancelled and leaves the document as it was | 0 | 0 | 84 | 0 |
-| Whole on refusal | a refused call or batch leaves the scene and its revision unchanged | 61 | 2 | 21 | 0 |
-| World-change report | the result reports the stage placement the edit moved, and it matches a render | 3 | 0 | 81 | 0 |
-| Undo | undo is not offered: the detached worker keeps no history (D-W6R-1) | 0 | 0 | 21 | 63 |
+| Reopen | an edit saved to a package and reopened, compared with a native read | 47 | 17 | 21 | 0 |
+| Pixels | rendered or read pixels compared with an expectation made another way | 31 | 17 | 37 | 0 |
+| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 64 | 0 | 21 | 0 |
+| Cancellation | a running job is cancelled and leaves the document as it was | 0 | 0 | 85 | 0 |
+| Whole on refusal | a refused call or batch leaves the scene and its revision unchanged | 62 | 2 | 21 | 0 |
+| World-change report | the result reports the stage placement the edit moved, and it matches a render | 3 | 0 | 82 | 0 |
+| Undo | undo is not offered: the detached worker keeps no history (D-W6R-1) | 0 | 0 | 21 | 64 |
 
 ## Matrix
 
@@ -141,6 +141,7 @@ No run is recorded.
 | `subxsheet.inspect` | subxsheets | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `subxsheet.instance.set` | subxsheets | proven (1) | gap | proven (1) | n/a | proven (2) | n/a | none |
 | `subxsheet.rename` | subxsheets | gap | n/a | proven (1) | n/a | proven (1) | n/a | none |
+| `timeline.retime` | sheet | proven (1) | proven (1) | proven (1) | n/a | proven (3) | n/a | none |
 
 ## Gaps
 
@@ -193,6 +194,7 @@ The tools whose proof is still missing, by proof.
 | `test_ik_cover_breaking_edits_are_refused` | mcp_ik_cases | Column and parent edits that would leave a frame unpinned are refused before writing. | 1 |
 | `test_inexact_cut_refused_then_baked_with_report` | mcp_curve_cases | A retime that would put keys between frames is refused by name until bake_policy | 1 |
 | `test_layer_bake_sampling_policy_and_deviation` | mcp_rig_cases | Bake a stepped layer at the native keys, measure the deviation, then train it back. | 8 |
+| `test_locked_track_refuses_whole_call` | mcp_timeline_retime_cases | A locked column whose cells would move refuses the whole retime with every locked | 1 |
 | `test_motion_path_animation_render_and_reopen` | mcp_motion_path_cases | Compare native path motion and aim with ordinary XY/rotation across saved generations. | 6 |
 | `test_motion_path_geometry_percentage_and_revision_rejections` | mcp_motion_path_cases | Refuse malformed geometry, precision loss, unsupported percentages and stale reads. | 2 |
 | `test_motion_path_lifecycle_handles_and_receipts` | mcp_motion_path_cases | Exercise every path lifecycle tool, shared locks, no-ops and retired handles. | 5 |
@@ -213,13 +215,14 @@ The tools whose proof is still missing, by proof.
 | `test_pose_entries_leave_with_dropped_columns` | mcp_pose_cases | A save drops pose entries on the empty trailing columns it drops; the base must remain. | 2 |
 | `test_pose_lifecycle_unique_names_reopen` | mcp_pose_cases | Capture, rename, list, reopen and delete poses; names stay unique. | 4 |
 | `test_pose_references_block_removal_until_updated` | mcp_pose_cases | A column a pose names is not deleted; once the pose and base drop it, it is. | 2 |
+| `test_preflight_lists_exclusions` | mcp_timeline_retime_cases | A dry-run stretch reports every track it changes and why: sound excluded under a | 1 |
 | `test_rebind_then_delete` | mcp_expression_cases | Rebinding moves a dependent to another object; the old one can then be deleted. | 2 |
 | `test_retarget_propose_ambiguity_skipped_then_apply` | mcp_pose_cases | Pair two rigs by name, skip a twice-used name, copy keys relatively, refuse a stale map. | 1 |
 | `test_retime_under_a_remap_needs_keep_curve` | mcp_remap_cases | cells.retime on a remapped column is refused by name (time_remap_active) unless | 2 |
 | `test_revision_matrix_animation` | mcp_revision_cases | Run every tool of the `animation` group of the revision table: stale revision, exact retry, no-op and late retry | 19 |
 | `test_revision_matrix_lifecycle` | mcp_revision_cases | Run every tool of the `lifecycle` group of the revision table: stale revision, exact retry, no-op and late retry | 1 |
 | `test_revision_matrix_rigging` | mcp_revision_cases | Run every tool of the `rigging` group of the revision table: stale revision, exact retry, no-op and late retry | 30 |
-| `test_revision_matrix_scene` | mcp_revision_cases | Run every tool of the `scene` group of the revision table: stale revision, exact retry, no-op and late retry | 13 |
+| `test_revision_matrix_scene` | mcp_revision_cases | Run every tool of the `scene` group of the revision table: stale revision, exact retry, no-op and late retry | 14 |
 | `test_rich_animation_delete_keys_obeys_control_kinds` | mcp_animation_cases | Reject control reinterpretation and atomically handle first/last key deletion. | 1 |
 | `test_rich_animation_round_trips_and_renders` | mcp_animation_cases | Compare rich peg/camera motion with static native references and two saved generations. | 1 |
 | `test_rig_additive_scale_renders_and_reopens` | mcp_rig_cases | Render a 1 + 0.5 offset-layer scale, its disabled state, and both after reopen. | 5 |
@@ -229,6 +232,7 @@ The tools whose proof is still missing, by proof.
 | `test_rig_layer_lifecycle_and_animation_keys` | mcp_rig_cases | Create, rename, reorder, disable and delete layers with keys through animation tools. | 3 |
 | `test_rig_parent_policy_and_refusals` | mcp_rig_cases | Require the parent placement policy, validate hook strings and bound depth. | 1 |
 | `test_rig_pass_hook_matches_render` | mcp_rig_cases | Accumulate a pass hook natively and agree with the rendered attachment. | 1 |
+| `test_shift_moves_every_track_and_inverse_restores` | mcp_timeline_retime_cases | An insert moves cells, keys, a note, a tag, a cell mark and a sound clip with their | 2 |
 | `test_stale_note_id` | mcp_annotation_cases | no description | 2 |
 | `test_two_instances_time_one_definition_and_edits_reach_both` | mcp_subxsheet_cases | no description | 1 |
 | `test_unreachable_and_zero_length_unconverged` | mcp_ik_cases | Unreachable targets and a zero-length bone come back unconverged and are not written. | 2 |
@@ -236,6 +240,7 @@ The tools whose proof is still missing, by proof.
 | `test_whole_curve_copy_preserves_independence_and_receipts` | mcp_curve_cases | Copy every supported unit, retain exact receipts, and replace with empty defaults. | 1 |
 | `test_whole_curve_edits_on_incompatible_units_are_refused_as_invalid_unit` | mcp_animation_edit_cases | A unit that does not belong to the channel is invalid_unit, which both tools declare. | 2 |
 | `test_whole_curve_retime_preserves_samples_rendering_and_reopen` | mcp_curve_cases | Verify rational retime against pre-edit samples, native pixels and saved generations. | 4 |
+| `test_zero_negative_length_refused` | mcp_timeline_retime_cases | Zero and negative lengths are schema errors; a zero shift, a removal whose interval | 1 |
 
 ## Capabilities not offered until proven
 
@@ -253,7 +258,7 @@ Toolsets: `rigging`, `deformers`, `poses`, `subxsheets`, `expressions`, `annotat
 
 Prefixes: `motion_path.`, `object.path.`, `animation.`.
 
-Names: `cells.retime`, `column.remap.set`.
+Names: `cells.retime`, `column.remap.set`, `timeline.retime`.
 
 Tools that run as a job: none.
 
@@ -261,7 +266,6 @@ Planned, not yet advertised:
 
 | Tool | Why it has no row yet |
 | --- | --- |
-| `timeline.retime` | Timing T3 (W6) has not landed; its row is added by --update when the worker advertises it |
 
 Proofs that do not apply to a family:
 

@@ -6442,5 +6442,123 @@
     ]
    }
   ]
+ },
+ {
+  "id": "timeline-retime-blocked-refuses",
+  "file": "toonz/sources/toonz/automation_timeline_retime.cpp",
+  "native": true,
+  "find": "  if (retime.blocked())\n",
+  "replace": "  if (false)\n",
+  "why": "A blocked track refuses the commit with timing_conflict and the plan (w6-structure 5.1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "preflight_lists_exclusions",
+     "inexact_stretch_baked_with_report",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "timeline-retime-accepted-plan",
+  "file": "toonz/sources/toonz/automation_timeline_retime.cpp",
+  "native": true,
+  "find": "  requireAcceptedPlan(plan, request.consequences);\n",
+  "replace": "",
+  "why": "A plan with losses runs only with its digest and each loss kind accepted (consequence protocol).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "locked_track_refuses_whole_call",
+     "inexact_stretch_baked_with_report",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "timeline-retime-locked-track",
+  "file": "toonz/sources/toonz/automation_timeline_retime.cpp",
+  "native": true,
+  "find": "    if (track.locked && track.treatment != TimingTreatment::Excluded)\n",
+  "replace": "    if (false)\n",
+  "why": "A locked track that would change refuses the whole call with every target.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "locked_track_refuses_whole_call",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "timeline-retime-remap-render-check",
+  "file": "toonz/sources/toonz/automation_timeline_retime.cpp",
+  "native": true,
+  "find": "      if (!m_map.image(row, image)) continue;\n",
+  "replace": "      continue;\n",
+  "why": "A remap moves with its rows only when every output row keeps the cell it rendered.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "remap_moves_with_its_rows_or_blocks"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "timeline-retime-tag-collision",
+  "file": "toonz/sources/toonz/automation_timeline_retime.cpp",
+  "native": true,
+  "find": "    if (taken.contains(frame)) collisions.append(frame);\n",
+  "replace": "",
+  "why": "Two tags landing on one row are refused with already_exists, as S2.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "timing-plan-removed-key-is-a-cut",
+  "file": "toonz/sources/toonz/automation_timing_plan.cpp",
+  "native": true,
+  "find": "    } else if (map.removes(qint64(frame))) {\n",
+  "replace": "    } else if (false) {\n",
+  "why": "A key in a removed span is an unrepresentable cut: baked or blocked, never silently dropped.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "timing-plan-time-reading-expression",
+  "file": "toonz/sources/toonz/automation_timing_plan.cpp",
+  "native": true,
+  "find": "  if (!live.isEmpty()) {\n",
+  "replace": "  if (false) {\n",
+  "why": "An expression that reads the frame and reaches a moved row blocks its curve (E1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "preflight_lists_exclusions",
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

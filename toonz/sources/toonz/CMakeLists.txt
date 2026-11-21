@@ -216,6 +216,8 @@ set(HEADERS
     automation_path.h
     automation_audio.h
     automation_remap.h
+    automation_timeline_retime.h
+    automation_timing_plan.h
     automation_rig.h
     automation_pose.h
     automation_inbetween.h
@@ -384,6 +386,8 @@ set(SOURCES
     automation_audio.cpp
     automation_audio_format.cpp
     automation_remap.cpp
+    automation_timeline_retime.cpp
+    automation_timing_plan.cpp
     automation_rig.cpp
     automation_ik.cpp
     automation_pins.cpp
@@ -1539,6 +1543,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_annotation_probe_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_annotation_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_remap_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_timeline_retime_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_production_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_check_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_sheet_record_test.cpp)

@@ -442,7 +442,8 @@
       "cells.insert",
       "cells.retime",
       "live.cells.insert",
-      "live.cells.retime"
+      "live.cells.retime",
+      "timeline.retime"
      ]
     },
     "remove": {
@@ -1904,7 +1905,8 @@
     },
     "modify": {
      "tools": [
-      "column.remap.set"
+      "column.remap.set",
+      "timeline.retime"
      ]
     },
     "duplicate": {

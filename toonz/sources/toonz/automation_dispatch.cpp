@@ -30,6 +30,7 @@
 #include "automation_morph_hints.h"
 #include "automation_pose.h"
 #include "automation_remap.h"
+#include "automation_timeline_retime.h"
 #include "automation_retarget.h"
 #include "automation_rig.h"
 #include "automation_scene_host.h"
@@ -463,6 +464,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(subxsheetOperations(), executeSubxsheet, "subxsheets");
   add(annotationOperations(), executeAnnotations, "annotations");
   add(remapOperations(), executeRemap, "sheet");
+  add(timelineRetimeOperations(), executeTimelineRetime, "sheet");
   add(lipsyncOperations(), executeLipsync, "lipsync");
   add(
       assistanceOperations(),

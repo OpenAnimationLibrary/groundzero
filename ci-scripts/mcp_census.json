@@ -2122,6 +2122,11 @@
    "toolset": "core",
    "writes": false
   },
+  "timeline.retime": {
+   "origin": "worker",
+   "toolset": "sheet",
+   "writes": true
+  },
   "tool.describe": {
    "origin": "worker",
    "toolset": "core",
@@ -3025,11 +3030,12 @@
    "id": "timeline.retime",
    "domain": "Timeline and columns",
    "outcome": "Retime a range with explicit rules for curves, effects, sound and storyboard panels.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "timeline.retime"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {
