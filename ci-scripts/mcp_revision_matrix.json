@@ -12635,7 +12635,12 @@
    "bumps": "document revision",
    "reads": [
     {
-     "tool": "rig.inspect"
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$peg",
+      "channel": "x",
+      "unit": "inch"
+     }
     }
    ],
    "success": {
