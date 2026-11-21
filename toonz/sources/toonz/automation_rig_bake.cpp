@@ -228,7 +228,7 @@ QJsonObject channelResult(const ChannelBake& bake) {
   return {{"channel", bake.channel->name},
           {"keys_created", bake.created},
           {"keys_updated", bake.updated},
-          {"bake_report", bake.report.toJson()}};
+          {"bake_report", bake.report.toJsonObject()}};
 }
 
 QJsonValue bakeLayer(Context& context, const QJsonObject& params) {
