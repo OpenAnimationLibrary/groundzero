@@ -2566,7 +2566,8 @@ child. Explode takes `peg_policy` (`bring_pegbars`, `columns_only`), `placement_
 column's own placement), `timing_policy` (`require_identity`, or `shift` for an instance
 that plays its whole definition once from a later row), `expression_policy` and
 `annotation_policy` (`refuse_if_present`, `drop`). The definition is never changed; when its
-last instance goes, `definition_orphaned` says so and it must be deleted before a save.
+last instance goes, `definition_orphaned` says so and it must be deleted before a save, or
+`delete_definition: true` removes it with that instance (`definition_deleted`).
 Refused rather than lost: a parent chain that reaches a camera, objects outside the
 selection parented to it, locked columns, motion paths, pins and IK, offset layers and
 Plastic skeletons, effects that also feed something outside the selection, pose entries on

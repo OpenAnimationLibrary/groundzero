@@ -1305,3 +1305,22 @@ def renders_refuse_an_orphan_definition_as_save_does(case: NativeAcceptance) -> 
         case, "render.preview", document, "unsupported_level", frame=0, width=16, height=16
     )
     case.assertEqual(error["details"]["reason"], save["details"]["reason"])
+
+
+@acceptance_case(shared_worker=True)
+def explode_can_delete_the_definition_with_its_last_instance(case: NativeAcceptance) -> None:
+    """delete_definition removes the definition the explode orphans, so the scene saves."""
+    document, column, _ = _explode_scene(case)
+    frames = (3, 7)
+    before = _frames(case, document, frames)
+    plan = _explode(case, document, column, delete_definition=True, dry_run=True)
+    case.assertEqual(plan["plan"]["definition_after"], "deleted")
+    done = _explode(
+        case, document, column, delete_definition=True, plan_digest=plan["plan_digest"]
+    )["applied"]
+    case.assertTrue(done["definition_deleted"])
+    case.assertFalse(done["definition_orphaned"])
+    summary = case.success("scene.summary", {"document_id": document})
+    case.assertEqual(summary["definitions"], 0)
+    case.assertEqual(_frames(case, document, frames), before)
+    case.mutate("scene.save_copy", document, directory=str(case.workspace / "exploded"))

@@ -95855,6 +95855,9 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "definition_deleted": {
+                "type": "boolean"
+              },
               "definition_orphaned": {
                 "type": "boolean"
               },
@@ -95924,6 +95927,7 @@
               "column_map",
               "curves_baked",
               "curves_shifted",
+              "definition_deleted",
               "definition_orphaned",
               "expressions_rewritten",
               "inserted_pegbars",
@@ -96020,7 +96024,8 @@
           "definition_after": {
             "enum": [
               "still_instanced",
-              "orphaned"
+              "orphaned",
+              "deleted"
             ],
             "type": "string"
           },

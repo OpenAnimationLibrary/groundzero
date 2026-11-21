@@ -590,16 +590,7 @@ QJsonValue deleteDefinition(Context& context, const QJsonObject& params) {
     if (!elsewhere && !orphaned.contains(nested)) orphaned.append(nested);
   }
   context.markMutationStarted();
-  int invalidated = dropSheetHandles(document, sheet);
-  const TXshLevelP keep(definition);
-  document.scene->getLevelSet()->removeLevel(definition, false);
-  for (auto it = document.levels.begin(); it != document.levels.end();) {
-    if (it.value() == definition) {
-      it = document.levels.erase(it);
-      ++invalidated;
-    } else
-      ++it;
-  }
+  const int invalidated = removeDefinition(document, definition);
   return QJsonObject{{"removed_level_id", id},
                      {"orphaned_definitions", orphaned},
                      {"invalidated_handles", invalidated}};
@@ -725,6 +716,20 @@ int insertColumnAt(TXsheet* sheet, int position) {
   const int shifted = sheet->getColumnCount() - position;
   sheet->insertColumn(position);
   return shifted;
+}
+
+int removeDefinition(Document& document, TXshChildLevel* definition) {
+  int invalidated = dropSheetHandles(document, definition->getXsheet());
+  const TXshLevelP keep(definition);
+  document.scene->getLevelSet()->removeLevel(definition, false);
+  for (auto it = document.levels.begin(); it != document.levels.end();) {
+    if (it.value() == definition) {
+      it = document.levels.erase(it);
+      ++invalidated;
+    } else
+      ++it;
+  }
+  return invalidated;
 }
 
 QJsonObject definitionRecord(Document& document, TXshChildLevel* definition) {
