@@ -98,6 +98,8 @@ struct RuntimeState final {
   bool graphicsFailedInWorker = false;
   // P10: vector rasterization through TOfflineGL inside the worker.
   std::optional<InWorkerGraphicsCheck> offscreenGl;
+  // P11: a Plastic deformation rendered by the worker's render path.
+  std::optional<InWorkerGraphicsCheck> plasticRender;
   std::optional<MediaProbe> media;
   // Set when a re-stat before an mp4 job found a granted file replaced.
   bool mediaChanged = false;
@@ -138,12 +140,28 @@ bool ensureGraphicsProbe(Context& context, bool force = false);
 //   block on the application thread there.
 InWorkerGraphicsCheck ensureOffscreenGlCheck(Context& context,
                                              bool force = false);
+// Render a fixed Plastic rig (a raster bar bent by a two-vertex skeleton)
+// through the render jobs' MovieRenderer, on the application thread, unless
+// cached (or always when forced), and compare the frames (contract
+// w6-deformers PA-2, the in-worker form of probe P11).
+//
+// Args:
+//   context: Worker owning the runtime cache and scratch directory.
+//   force: Run the check again even when a verdict is cached.
+// Returns:
+//   The verdict: qualified, or unavailable with a reason (cleared_tile,
+//   undeformed, render_failed). Off the application thread nothing runs and
+//   the verdict is unavailable (not_application_thread), never cached: the
+//   native Plastic render makes its surface only on that thread.
+InWorkerGraphicsCheck ensurePlasticRenderCheck(Context& context,
+                                               bool force = false);
 // Run the media probe unless cached; no process starts without --media-tools.
 bool ensureMediaProbe(Context& context, bool force = false);
 CapabilityState graphicsState(Context& context);
 CapabilityState mediaState(Context& context);
-// {state, qpa_platform, probe, required_by, offscreen_gl} as runtime.inspect
-// reports it; offscreen_gl is the cached in-worker check, or not_run.
+// {state, qpa_platform, probe, required_by, offscreen_gl, plastic_render} as
+// runtime.inspect reports it; offscreen_gl and plastic_render are the cached
+// in-worker checks, or not_run.
 QJsonObject graphicsReport(Context& context);
 // {writer_registered, muxer_default_video_codec, encoder, encoder_available}.
 QJsonObject mp4Report(Context& context);

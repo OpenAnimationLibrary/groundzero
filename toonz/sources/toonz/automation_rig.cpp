@@ -1,4 +1,5 @@
 #include "automation_rig.h"
+#include "automation_plastic.h"
 #include "automation.h"
 #include "automation_animation.h"
 #include "automation_hook.h"
@@ -224,9 +225,7 @@ struct Totals final {
 
 void validateObject(TStageObject& object, Totals& totals) {
   validateAutomationPins(object);
-  if (object.getPlasticSkeletonDeformation())
-    throw Error("unsupported_target",
-                "Plastic deformations are not admitted in this profile.");
+  validateAutomationPlasticObject(object);
   validateHandles(object);
   validateObjectLayers(object, totals.layers);
   validateAutomationControls(object, totals.controls);

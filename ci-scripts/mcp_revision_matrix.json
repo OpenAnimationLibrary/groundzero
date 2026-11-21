@@ -2423,6 +2423,55 @@
      }
     }
    ]
+  },
+  "mesh": {
+   "extends": "exposed",
+   "steps": [
+    {
+     "tool": "plastic.mesh.create",
+     "args": {
+      "column_id": "$column",
+      "name": "QMesh",
+      "edge_length_inch": 0.05,
+      "margin_px": 2,
+      "max_vertices": 1000
+     },
+     "save": {
+      "mlevel": "mesh_level_id",
+      "mcolumn": "mesh_column_id"
+     }
+    }
+   ]
+  },
+  "skeleton": {
+   "extends": "mesh",
+   "steps": [
+    {
+     "tool": "plastic.skeleton.create",
+     "args": {
+      "column_id": "$mcolumn",
+      "skeleton_id": 1,
+      "vertices": [
+       {
+        "name": "Root",
+        "parent": -1,
+        "position": {
+         "x": 0,
+         "y": -0.05
+        }
+       },
+       {
+        "name": "Tip",
+        "parent": 0,
+        "position": {
+         "x": 0,
+         "y": 0.05
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -15037,6 +15086,364 @@
    "noop": {
     "policy": "preserves",
     "documented": "Applying positions the hooks already hold changes nothing and leaves the revision alone."
+   }
+  },
+  "plastic.mesh.create": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "exposed",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "adds a mesh level and a mesh column under which the column's drawings deform",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$column",
+     "name": "QMesh",
+     "edge_length_inch": 0.05,
+     "margin_px": 2,
+     "max_vertices": 1000
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "column_missing",
+      "name": "QMesh",
+      "edge_length_inch": 0.05,
+      "margin_px": 2,
+      "max_vertices": 1000
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "unsupported_target",
+    "documented": "tools/mcp/README.md: a column that is already a mesh column's texture is refused (already_meshed)."
+   }
+  },
+  "plastic.mesh.remesh": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "mesh",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "rebuilds mesh drawings from their texture with new options",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "plastic.mesh.inspect",
+     "args": {
+      "level_id": "$mlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$mlevel",
+     "drawing_ids": [
+      {
+       "number": 1,
+       "suffix": ""
+      }
+     ],
+     "edge_length_inch": 0.1,
+     "margin_px": 2,
+     "max_vertices": 1000
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "level_missing",
+      "drawing_ids": [
+       {
+        "number": 1,
+        "suffix": ""
+       }
+      ],
+      "edge_length_inch": 0.05,
+      "margin_px": 2,
+      "max_vertices": 1000
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "plastic.rigidity.set": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "mesh",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "the rigidity of mesh vertices",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "plastic.mesh.inspect",
+     "args": {
+      "level_id": "$mlevel",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$mlevel",
+     "drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "mesh_index": 0,
+     "vertices": [
+      {
+       "index": 0,
+       "rigidity": "rigid"
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "level_missing",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "mesh_index": 0,
+      "vertices": [
+       {
+        "index": 0,
+        "rigidity": "rigid"
+       }
+      ]
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "tools/mcp/README.md: vertices already at the requested rigidity change nothing (changed_vertices 0)."
+   }
+  },
+  "plastic.skeleton.create": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "mesh",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "adds a skeleton to a mesh column",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "plastic.skeleton.inspect",
+     "args": {
+      "column_id": "$mcolumn",
+      "frame": 0
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$mcolumn",
+     "skeleton_id": 1,
+     "vertices": [
+      {
+       "name": "Root",
+       "parent": -1,
+       "position": {
+        "x": 0,
+        "y": -0.05
+       }
+      },
+      {
+       "name": "Tip",
+       "parent": 0,
+       "position": {
+        "x": 0,
+        "y": 0.05
+       }
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "$column",
+      "skeleton_id": 1,
+      "vertices": [
+       {
+        "name": "Root",
+        "parent": -1,
+        "position": {
+         "x": 0,
+         "y": -0.05
+        }
+       },
+       {
+        "name": "Tip",
+        "parent": 0,
+        "position": {
+         "x": 0,
+         "y": 0.05
+        }
+       }
+      ]
+     },
+     "code": "unsupported_target"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "already_exists",
+    "documented": "tools/mcp/README.md: a skeleton id already on the column is refused (already_exists)."
+   }
+  },
+  "plastic.skeleton.edit": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "skeleton",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "one structural edit of a skeleton",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "plastic.skeleton.inspect",
+     "args": {
+      "column_id": "$mcolumn",
+      "frame": 0
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$mcolumn",
+     "skeleton_id": 1,
+     "edit": {
+      "kind": "move_rest",
+      "name": "Tip",
+      "position": {
+       "x": 0.02,
+       "y": 0.05
+      }
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "$mcolumn",
+      "skeleton_id": 1,
+      "edit": {
+       "kind": "remove_vertex",
+       "name": "Root",
+       "dependents_policy": "refuse"
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "tools/mcp/README.md: an edit that leaves the skeleton as it is changes nothing."
+   }
+  },
+  "plastic.skeleton.delete": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "skeleton",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "removes a skeleton (and the deformation with its last one)",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "plastic.skeleton.inspect",
+     "args": {
+      "column_id": "$mcolumn",
+      "frame": 0
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$mcolumn",
+     "skeleton_id": 1,
+     "keys_policy": "refuse_if_selected"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "$mcolumn",
+      "skeleton_id": 9,
+      "keys_policy": "refuse_if_selected"
+     },
+     "code": "not_found"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "not_found",
+    "documented": "Not stated; the repeat is rejected (the skeleton is gone) and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "plastic.deformation.detach": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "skeleton",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "removes a mesh column's Plastic deformation",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "plastic.skeleton.inspect",
+     "args": {
+      "column_id": "$mcolumn",
+      "frame": 0
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$mcolumn",
+     "dependents_policy": "refuse"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "$column",
+      "dependents_policy": "refuse"
+     },
+     "code": "unsupported_target"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "not_found",
+    "documented": "tools/mcp/README.md: a mesh column without a deformation is refused (not_found)."
    }
   }
  },

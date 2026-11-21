@@ -1,5 +1,6 @@
 #include "automation_dispatch.h"
 #include "automation_deformer.h"
+#include "automation_plastic.h"
 #include "automation_conversion.h"
 #include "automation_effects.h"
 #include "automation_grants.h"
@@ -459,6 +460,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(morphHintOperations(), executeMorphHints, "inbetween");
   add(retargetOperations(), executeRetarget, "poses");
   add(deformerOperations(), executeDeformer, "deformers");
+  add(plasticOperations(), executePlastic, "deformers");
   add(sharedOperations(), executeShared, "shared-library");
   add(paletteLinkOperations(), executePaletteLinks, "shared-library");
   add(colorModelOperations(), executeColorModel, "shared-library");
