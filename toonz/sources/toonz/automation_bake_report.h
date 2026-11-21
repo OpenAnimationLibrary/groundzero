@@ -40,7 +40,7 @@ struct BakeReport final {
   /// "sampled_frames_only".
   QString exactAt() const;
   /// The report as bakeReportSchema() describes it.
-  QJsonObject toJson() const;
+  QJsonObject toJsonObject() const;
 };
 
 /// The value of an original at a curve frame, for a bake whose original is
