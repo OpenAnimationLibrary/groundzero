@@ -173,6 +173,10 @@ QJsonObject currentSheetRecord(ToonzScene& scene) {
 
 }  // namespace
 
+QString automationSheetDigest(ToonzScene& scene) {
+  return definitionDigest(currentSheetRecord(scene));
+}
+
 QJsonArray automationDefinitionsRecord(ToonzScene& scene) {
   const NestGraph graph                  = nestGraph(scene);
   const QHash<TXsheet*, Reached> reached = firstPaths(graph);

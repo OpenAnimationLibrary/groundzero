@@ -796,26 +796,24 @@ QJsonObject boundProject(Context& context, const QJsonValue& recorded) {
       {{"project_id", id}, {"reason", reason}, {"hint", "project.list"}});
 }
 
-Package publishPackage(Context& context, Document& document,
-                       const PackageTarget& target,
-                       const PackageExtras& extras) {
+// Validates `scene`, writes and verifies it in private staging and publishes
+// it at `target`, never replacing.
+Package publishScene(Context& context, ToonzScene& scene,
+                     const QString& revision, const PackageTarget& target,
+                     const PackageExtras& extras) {
   const bool workspace = target.root == "workspace";
   if (workspace)
     requireWorkspaceTarget(target.absolute);
   else
     requireRootTarget(rootTarget(target));
-  validateAutomationScene(*document.scene);
+  validateAutomationScene(scene);
   PrivateDirectory staging(context.runtimeDirectory + "/package-XXXXXX");
   if (!staging.isValid())
     throw stagedWriteError("package_write_failed",
                            "Cannot create a private package staging directory.",
                            "stage", QString(), false);
-  PackageExtras written = extras;
-  written.intake        = intakeManifest(document);
-  written.project       = projectManifest(context, document);
   Package package =
-      writeVerified(context, *document.scene, document.revisionText(),
-                    staging.path(), written);
+      writeVerified(context, scene, revision, staging.path(), extras);
   package.registration = registrationFields(context, package);
   const QJsonObject intent =
       package.registration.isEmpty()
@@ -833,6 +831,16 @@ Package publishPackage(Context& context, Document& document,
                 "Cannot publish the verified package directory.", intent);
   staging.setAutoRemove(false);
   return package;
+}
+
+Package publishPackage(Context& context, Document& document,
+                       const PackageTarget& target,
+                       const PackageExtras& extras) {
+  PackageExtras written = extras;
+  written.intake        = intakeManifest(document);
+  written.project       = projectManifest(context, document);
+  return publishScene(context, *document.scene, document.revisionText(), target,
+                      written);
 }
 
 // A package admitted for scene.open or scene.package_info.
@@ -1039,14 +1047,11 @@ QJsonObject packageSummary(const Package& package) {
           {"save_mode", "self_contained"}};
 }
 
-QJsonObject saveCopy(Context& context, const QJsonObject& params) {
-  Document& document = context.document(requiredString(params, "document_id"));
-  const PackageTarget target =
-      packageTarget(context, params, "directory", true);
-  const bool workspace  = target.root == "workspace";
-  const Package package =
-      publishPackage(context, document, target,
-                     {document.provenance, document.sourceScene, {}});
+// Registers a published package in the workspace registry and returns what
+// scene.save_copy and subxsheet.export_package report about it.
+QJsonObject publishedRecord(Context& context, const Package& package,
+                            const PackageTarget& target) {
+  const bool workspace = target.root == "workspace";
   const QString directory =
       workspace ? target.absolute
                 : QDir(target.rootPath).filePath(package.storedRelative);
@@ -1075,7 +1080,6 @@ QJsonObject saveCopy(Context& context, const QJsonObject& params) {
     return workspace ? QJsonValue(path) : QJsonValue();
   };
   QJsonObject result = packageSummary(package);
-  result.insert("trailing_empty_columns_dropped", droppedColumns(document));
   for (const auto& field : std::initializer_list<QPair<QString, QJsonValue>>{
            {"package_directory", absolute(directory)},
            {"scene_path", absolute(directory + "/scene.tnz")},
@@ -1085,13 +1089,25 @@ QJsonObject saveCopy(Context& context, const QJsonObject& params) {
             "package:" + QString::fromLatin1(package.manifestHash)},
            {"registered", registered},
            {"location", location},
-           {"staging", workspace ? "private_rename" : "private_then_copy"},
-           {"provenance", document.provenance.isEmpty()
-                              ? QJsonValue()
-                              : QJsonValue(document.provenance)},
-           {"document_id", document.id},
-           {"revision", document.revisionText()}})
+           {"staging", workspace ? "private_rename" : "private_then_copy"}})
     result.insert(field.first, field.second);
+  return result;
+}
+
+QJsonObject saveCopy(Context& context, const QJsonObject& params) {
+  Document& document = context.document(requiredString(params, "document_id"));
+  const PackageTarget target =
+      packageTarget(context, params, "directory", true);
+  const Package package =
+      publishPackage(context, document, target,
+                     {document.provenance, document.sourceScene, {}});
+  QJsonObject result = publishedRecord(context, package, target);
+  result.insert("trailing_empty_columns_dropped", droppedColumns(document));
+  result.insert("provenance", document.provenance.isEmpty()
+                                  ? QJsonValue()
+                                  : QJsonValue(document.provenance));
+  result.insert("document_id", document.id);
+  result.insert("revision", document.revisionText());
   return result;
 }
 
@@ -1476,6 +1492,80 @@ VerifiedPackage writeVerifiedPackage(Context& context, ToonzScene& scene,
   for (const QJsonValue& level : package.manifest.value("levels").toArray())
     result.drawings += level.toObject().value("drawings").toArray().size();
   return result;
+}
+
+DefinitionScene automationDefinitionScene(Context& context, Document& document,
+                                          const QString& name) {
+  PrivateDirectory work(context.runtimeDirectory + "/subxsheet-export-XXXXXX");
+  if (!work.isValid())
+    throw Error("package_write_failed",
+                "Cannot create a private export directory.",
+                {{"stage", "stage"}, {"published", false}});
+  validateAutomationScene(*document.scene);
+  const Package whole = writeVerified(context, *document.scene,
+                                      document.revisionText(), work.path(), {});
+  const TFilePath sub(work.filePath("definition.tnz").toStdWString());
+  {
+    // The native sub-xsheet save runs on a private reopened copy, never on
+    // the document (probe P-7: it changes the saving scene's version).
+    std::unique_ptr<ToonzScene> copy =
+        reopenPackage(context, work.path(), whole);
+    TXshLevel* level = copy->getLevelSet()->getLevel(name.toStdWString());
+    if (!level || !level->getChildLevel())
+      throw Error("internal_error",
+                  "The reopened copy lacks the exported sub-xsheet.");
+    // The same folder, and the same path before and after, so the save looks
+    // up no project above the private directory.
+    copy->setScenePath(sub);
+    TFilePath target = sub;
+    copy->save(target, level->getChildLevel()->getXsheet(), false);
+  }
+  if (writeFaultFires(context, "export:definition"))
+    throw Error("package_write_failed",
+                "Cannot write the exported sheet; nothing was published.",
+                {{"stage", "definition"}, {"published", false}});
+  DefinitionScene result;
+  result.scene = std::make_unique<ToonzScene>();
+  result.scene->setProject(context.project());
+  result.scene->loadTnzFile(sub);
+  const PaletteTypes::SceneScope textures(result.scene.get());
+  TLevelSet* cast = result.scene->getLevelSet();
+  int simple      = 0;
+  for (int index = 0; index < cast->getLevelCount(); ++index)
+    if (cast->getLevel(index)->getSimpleLevel()) ++simple;
+  for (const QJsonValue& value : whole.manifest.value("levels").toArray()) {
+    const QJsonObject entry = value.toObject();
+    if (!cast->getLevel(entry.value("name").toString().toStdWString()))
+      continue;
+    reopenLevel(*result.scene, entry);
+    result.drawings += entry.value("drawings").toArray().size();
+    --simple;
+  }
+  if (result.scene->hasUnrecognizedSceneData() || simple != 0)
+    throw Error("invalid_package",
+                "The exported sheet's cast differs from the sub-xsheet's.",
+                {{"section", "levels"}});
+  PaletteTypes::requireTextureFiles(*result.scene);
+  return result;
+}
+
+QJsonObject publishAutomationScene(Context& context, ToonzScene& scene,
+                                   const QString& revision,
+                                   const PackageTarget& target) {
+  const Package package = publishScene(context, scene, revision, target, {});
+  return publishedRecord(context, package, target);
+}
+
+OpenedPackage openAutomationPackage(Context& context,
+                                    const QJsonObject& params) {
+  const Admission admission = admitPackage(context, params);
+  pinPackage(context, admission.location);
+  OpenedPackage opened;
+  opened.copy = copyIn(context, admission);
+  CopyGuard guard{opened.copy};
+  opened.scene = reopenPackage(context, opened.copy, admission.package);
+  guard.keep   = true;
+  return opened;
 }
 
 QJsonArray persistenceOperations() {

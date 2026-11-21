@@ -91064,6 +91064,8 @@
                 "vector",
                 "toonzRaster",
                 "rgba8",
+                "meta",
+                "annotation",
                 "subxsheet"
               ],
               "type": "string"
@@ -91174,6 +91176,205 @@
       "removed_level_id",
       "orphaned_definitions",
       "invalidated_handles"
+    ],
+    "type": "object"
+  },
+  "subxsheet.export_package": {
+    "additionalProperties": false,
+    "properties": {
+      "bytes": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "files": {
+        "maximum": 8193,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "frame_count": {
+        "maximum": 999999,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "included_definitions": {
+        "items": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 64,
+        "minItems": 0,
+        "type": "array"
+      },
+      "included_levels": {
+        "items": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "location": {
+        "additionalProperties": false,
+        "properties": {
+          "input_index": {
+            "oneOf": [
+              {
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "root": {
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+            "type": "string"
+          },
+          "root_sha256": {
+            "oneOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "root",
+          "path",
+          "input_index",
+          "root_sha256"
+        ],
+        "type": "object"
+      },
+      "manifest_path": {
+        "oneOf": [
+          {
+            "maxLength": 65536,
+            "minLength": 0,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "manifest_sha256": {
+        "maxLength": 64,
+        "minLength": 64,
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "package_directory": {
+        "oneOf": [
+          {
+            "maxLength": 65536,
+            "minLength": 0,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "package_id": {
+        "maxLength": 72,
+        "minLength": 1,
+        "pattern": "^package:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "registered": {
+        "type": "boolean"
+      },
+      "revision": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "save_mode": {
+        "enum": [
+          "self_contained"
+        ],
+        "type": "string"
+      },
+      "scene_path": {
+        "oneOf": [
+          {
+            "maxLength": 65536,
+            "minLength": 0,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "staging": {
+        "enum": [
+          "private_rename",
+          "private_then_copy"
+        ],
+        "type": "string"
+      },
+      "verified_drawings": {
+        "maximum": 4096,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "operation_id",
+      "level_id",
+      "package_directory",
+      "scene_path",
+      "manifest_path",
+      "manifest_sha256",
+      "package_id",
+      "registered",
+      "location",
+      "staging",
+      "verified_drawings",
+      "files",
+      "bytes",
+      "save_mode",
+      "included_levels",
+      "included_definitions",
+      "frame_count"
     ],
     "type": "object"
   },

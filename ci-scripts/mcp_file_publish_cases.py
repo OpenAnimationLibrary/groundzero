@@ -28,6 +28,7 @@ STAGING = (
     "macro-verify-*",
     "preset-check-*",
     "preset-apply-*",
+    "subxsheet-export-*",
 )
 # name, faults, whether a file output is published, whether a folder output is
 SCENARIOS = (

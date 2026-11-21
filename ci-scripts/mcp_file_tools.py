@@ -529,6 +529,70 @@ def _package_info(case: NativeAcceptance, _state: State, path: str) -> dict[str,
     return case.worker.call("scene.package_info", {"path": path})
 
 
+def _nested(case: NativeAcceptance) -> State:
+    """A document with one sub-xsheet whose sheet shows a drawing."""
+    document, level, _column = case.populated_scene()
+    created = case.mutate(
+        "subxsheet.create",
+        document,
+        name="Nest",
+        column_position=0,
+        start_row=0,
+        source={"kind": "empty", "camera": "match_parent"},
+    )
+    definition = created["definition"]["level_id"]
+    path = [{"column_id": created["instance_column_id"], "level_id": definition}]
+    inner = case.mutate("column.create", document, name="Inner", sheet_path=path)
+    case.mutate(
+        "column.expose",
+        document,
+        column_id=inner["column_id"],
+        level_id=level["level_id"],
+        drawing_id={"number": 1, "suffix": ""},
+        start_frame=0,
+        length=2,
+        sheet_path=path,
+    )
+    return {"document": document, "definition": definition}
+
+
+def _export(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+    return invoke(
+        case,
+        "subxsheet.export_package",
+        state["document"],
+        level_id=state["definition"],
+        directory=path,
+    )
+
+
+def _publish_export(case: NativeAcceptance, state: State, path: Path) -> None:
+    case.mutate(
+        "subxsheet.export_package",
+        state["document"],
+        level_id=state["definition"],
+        directory=str(path),
+    )
+
+
+def _nest_package(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+    source = {
+        "kind": "package",
+        "path": path,
+        "camera": "keep_source",
+        "level_collision": "rename",
+    }
+    return invoke(
+        case,
+        "subxsheet.create",
+        state["document"],
+        name=_name(case, "Nested"),
+        column_position=0,
+        start_row=0,
+        source=source,
+    )
+
+
 READ_ONLY_REFUSED = frozenset({"not_found", "invalid_path", "invalid_scene", "unsupported_type"})
 SOURCE_MISSING = frozenset({"not_found", "invalid_path", "io_error"})
 INPUT_MISSING = frozenset({"invalid_asset", "io_error", "asset_unavailable", "invalid_params"})
@@ -754,6 +818,26 @@ PATH_TOOLS: dict[str, PathTool] = {
             _document,
             _package_info,
             _publish_package,
+        ),
+        PathTool(
+            "subxsheet.export_package",
+            ("directory",),
+            "write",
+            "",
+            OUTPUT_FAILED,
+            _nested,
+            _export,
+            _directory,
+        ),
+        PathTool(
+            "subxsheet.create",
+            ("source.path",),
+            "published",
+            "",
+            UNREGISTERED,
+            _nested,
+            _nest_package,
+            _publish_export,
         ),
         PathTool(
             "fx.preset.apply",

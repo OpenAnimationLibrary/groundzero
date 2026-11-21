@@ -2002,6 +2002,11 @@
    "toolset": "subxsheets",
    "writes": true
   },
+  "subxsheet.export_package": {
+   "origin": "worker",
+   "toolset": "subxsheets",
+   "writes": true
+  },
   "subxsheet.inspect": {
    "origin": "worker",
    "toolset": "subxsheets",
@@ -2955,7 +2960,8 @@
     "subxsheet.instance.set",
     "subxsheet.rename",
     "subxsheet.clone",
-    "subxsheet.delete"
+    "subxsheet.delete",
+    "subxsheet.export_package"
    ],
    "disposition": {
     "kind": "implemented"

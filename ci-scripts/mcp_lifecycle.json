@@ -1777,7 +1777,8 @@
     },
     "persist": {
      "tools": [
-      "scene.save_copy"
+      "scene.save_copy",
+      "subxsheet.export_package"
      ],
      "evidence": "mcp_subxsheet_cases.py"
     },

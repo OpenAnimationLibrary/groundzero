@@ -13015,6 +13015,38 @@
    ],
    "no_noop": "a deleted definition is gone; a repeat is invalid_handle"
   },
+  "subxsheet.export_package": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "nest",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "save state",
+   "changes": "writes a verified package whose root sheet is the definition's and leaves the document as it was",
+   "bumps": "none; exporting does not change content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$nest",
+     "directory": "${workspace}/nest-export"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$nest",
+      "directory": "/nonexistent-root/package"
+     },
+     "code": "path_denied"
+    }
+   ],
+   "effect": {
+    "file": "${workspace}/nest-export/scene.tnz"
+   }
+  },
   "control.publish": {
    "group": "rigging",
    "kind": "document",

@@ -4199,6 +4199,10 @@
     "handler": "deleteDefinition",
     "read": []
   },
+  "subxsheet.export_package": {
+    "handler": "exportSubxsheetPackage",
+    "read": []
+  },
   "subxsheet.inspect": {
     "handler": "inspectDefinition",
     "read": [
