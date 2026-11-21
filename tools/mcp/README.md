@@ -1680,7 +1680,8 @@ rigidity and triangles as vertex indices. `plastic.rigidity.set` sets vertices `
 (1) or `rigid` (10,000), the two values the editor's rigidity tool paints; vertices already
 at the value change nothing. `plastic.mesh.remesh` rebuilds mesh drawings from the drawing
 the texture column shows over each, with new options: rigidity resets to flexible and the
-skeleton vertices no new mesh contains are listed. Every mesh edit releases the native
+skeleton vertices no new mesh contains are listed; a rebuild equal to the stored mesh changes
+nothing. Every mesh edit releases the native
 deformer caches of the mesh it replaces. Packages save mesh levels as `.mesh` files whose
 drawings the manifest records by a mesh digest, checked on reopen; mesh drawings sit only in
 mesh columns.
@@ -1700,7 +1701,8 @@ join them); a name whose animation other skeletons share is refused (`has_depend
 renamed vertex its own copy of the angle, distance and stacking-order channels
 (`moved_channels`); children hanging from the vertex's hook are refused, or with
 `handle_policy: "retarget_child_handles"` re-pointed at the new name's hook
-(`retargeted_handles`), only when no other skeleton keeps the old name.
+(`retargeted_handles`; `H0:<name>` handles follow the new name, `H<n>` handles its hook
+number), only when no other skeleton keeps the old name.
 `plastic.skeleton.delete` removes a skeleton; skeleton-id keys that select it are refused or
 removed (`keys_policy`); the last one removes the deformation. `plastic.deformation.detach`
 removes every skeleton and its animation. Both release the native deformer data before

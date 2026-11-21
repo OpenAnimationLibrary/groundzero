@@ -425,16 +425,21 @@ QJsonValue inspectSkeleton(Context& context, const QJsonObject& params) {
 // ---------------------------------------------------------------------------
 // plastic.skeleton.edit
 
-// Children whose parent handle is the hook of a vertex name.
-std::vector<TStageObject*> hookedChildren(const Rig& rig, int hookNumber) {
+// Children hanging from a vertex: by name ("H0:<name>", which follows the
+// name in whichever skeleton is active) or by its hook number ("H<n>").
+std::vector<TStageObject*> hookedChildren(const Rig& rig, const QString& name,
+                                          int hookNumber) {
   std::vector<TStageObject*> result;
-  if (hookNumber < 1) return result;
-  const std::string handle = "H" + std::to_string(hookNumber);
-  TStageObjectTree* tree   = rig.sheet->getStageObjectTree();
+  const std::string byName =
+      TStageObject::getSkeletonVertexHandle(name.toStdString());
+  const std::string byNumber =
+      hookNumber > 0 ? "H" + std::to_string(hookNumber) : std::string();
+  TStageObjectTree* tree = rig.sheet->getStageObjectTree();
   for (int index = 0; index < tree->getStageObjectCount(); ++index) {
-    TStageObject* child = tree->getStageObject(index);
+    TStageObject* child      = tree->getStageObject(index);
+    const std::string handle = child->getParentHandle();
     if (child->getParent() == rig.object->getId() &&
-        child->getParentHandle() == handle)
+        (handle == byName || (!byNumber.empty() && handle == byNumber)))
       result.push_back(child);
   }
   return result;
@@ -500,7 +505,7 @@ void renameVertex(Context& context, Document& document, const Rig& rig,
            "renaming one would split it. Use move_channels to give the "
            "renamed vertex its own copy.");
   const std::vector<TStageObject*> hooked =
-      hookedChildren(rig, deformation->hookNumber(name));
+      hookedChildren(rig, name, deformation->hookNumber(name));
   const bool retarget = edit.value("handle_policy") == "retarget_child_handles";
   if (!hooked.empty() && (!retarget || shared))
     refuse("has_dependents", "child_handles",
@@ -512,9 +517,11 @@ void renameVertex(Context& context, Document& document, const Rig& rig,
   if (shared)
     for (const char* channel : {"angle", "distance", "so"})
       outcome.moved.append(channel);
-  const std::string handle =
-      "H" + std::to_string(deformation->hookNumber(renamed));
   for (TStageObject* child : hooked) {
+    const std::string handle =
+        TStageObject::isSkeletonVertexHandle(child->getParentHandle())
+            ? TStageObject::getSkeletonVertexHandle(renamed.toStdString())
+            : "H" + std::to_string(deformation->hookNumber(renamed));
     child->setParentHandle(handle);
     outcome.retargeted.append(
         QJsonObject{{"object_id", document.idForObject(child)},
@@ -533,7 +540,7 @@ void removeVertex(Context& context, Document& document, const Rig& rig,
   const std::vector<TStageObject*> hooked =
       nameUsers(deformation, name) > 1
           ? std::vector<TStageObject*>()
-          : hookedChildren(rig, deformation->hookNumber(name));
+          : hookedChildren(rig, name, deformation->hookNumber(name));
   if (!hooked.empty())
     refuse("has_dependents", "child_handles",
            "Objects hang from this vertex's hook.",

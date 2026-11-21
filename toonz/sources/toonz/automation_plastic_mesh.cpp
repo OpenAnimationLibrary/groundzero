@@ -760,10 +760,14 @@ QJsonValue remeshDrawings(Context& context, const QJsonObject& params) {
     requireDeadline(clock);
   }
   const QJsonArray outside = verticesOutside(document, level, built);
-  context.markMutationStarted();
   QJsonArray drawings;
   for (const BuiltMesh& mesh : built) {
-    replaceMesh(level, mesh.fid, mesh.mesh);
+    // A rebuild equal to the stored mesh (rigidity included) changes nothing.
+    if (automationMeshDigest(TImageP(mesh.mesh.getPointer())) !=
+        automationMeshDigest(level->getFrame(mesh.fid, false))) {
+      context.markMutationStarted();
+      replaceMesh(level, mesh.fid, mesh.mesh);
+    }
     QJsonObject entry = builtJson(mesh);
     entry.insert("meshes", int(mesh.mesh->meshes().size()));
     drawings.append(entry);

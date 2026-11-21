@@ -88302,6 +88302,11 @@
                     "pattern": "^sha256:[0-9a-f]{64}$",
                     "type": "string"
                   },
+                  "mesh_digest": {
+                    "maxLength": 64,
+                    "minLength": 64,
+                    "type": "string"
+                  },
                   "number": {
                     "maximum": 1.7976931348623157e+308,
                     "minimum": -1.7976931348623157e+308,

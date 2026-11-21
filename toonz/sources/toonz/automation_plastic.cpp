@@ -17,10 +17,12 @@
 #include "toonz/tcamera.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tstageobject.h"
+#include "toonz/tstageobjecttree.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshcell.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txshcolumn.h"
+#include "toonz/txshlevelcolumn.h"
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshmeshcolumn.h"
 #include "toonz/txshsimplelevel.h"
@@ -183,13 +185,16 @@ QString compareCheckFrames(const QString& folder) {
 // Which rows reach a PlasticDeformerFx.
 
 bool columnUsesPlastic(TXsheet* sheet, int column, int row) {
+  // Lookups that never create a stage object: reads must leave none behind.
+  TStageObjectTree* tree = sheet->getStageObjectTree();
   TStageObject* object =
-      sheet->getStageObject(TStageObjectId::ColumnId(column));
+      tree->getStageObject(TStageObjectId::ColumnId(column), false);
+  if (!object) return false;
   const TStageObjectId parent = object->getParent();
   if (!parent.isColumn() || object->getParentHandle().rfind("H", 0) == 0)
     return false;
-  if (!sheet->getStageObject(parent)->getPlasticSkeletonDeformation())
-    return false;
+  TStageObject* rig = tree->getStageObject(parent, false);
+  if (!rig || !rig->getPlasticSkeletonDeformation()) return false;
   const TXshSimpleLevel* level =
       sheet->getCell(row, parent.getIndex()).getSimpleLevel();
   return level && level->getType() == MESH_XSHLEVEL;
@@ -201,11 +206,12 @@ bool sheetHoldsPlastic(TXsheet* sheet, std::set<TXsheet*>& seen) {
     int first = 0, last = -1;
     if (!sheet->getColumn(column)) continue;
     sheet->getCellRange(column, first, last);
+    TXshLevelColumn* cells = sheet->getColumn(column)->getLevelColumn();
     for (int row = first; row <= last; ++row) {
       if (columnUsesPlastic(sheet, column, row)) return true;
-      const TXshCell cell = sheet->getCell(row, column);
-      if (TXshChildLevel* child = cell.getChildLevel())
-        if (sheetHoldsPlastic(child->getXsheet(), seen)) return true;
+      TXshChildLevel* child =
+          cells ? cells->getCell(row).getChildLevel() : nullptr;
+      if (child && sheetHoldsPlastic(child->getXsheet(), seen)) return true;
     }
   }
   return false;
@@ -264,7 +270,11 @@ QString canonicalDouble(double value) {
 
 void validateMeshColumnCells(TXsheet* sheet, int column) {
   TXshColumn* found = sheet->getColumn(column);
-  if (!found || found->isEmpty() || !found->getCellColumn()) return;
+  // Only level and mesh columns hold drawings (a sound column's getCell
+  // allocates).
+  if (!found || found->isEmpty() ||
+      (!found->getLevelColumn() && !found->getMeshColumn()))
+    return;
   const bool meshColumn = found->getMeshColumn() != nullptr;
   int first = 0, last = -1;
   found->getRange(first, last);
@@ -280,9 +290,10 @@ void validateMeshColumnCells(TXsheet* sheet, int column) {
 }
 
 void validateDeformedColumn(TXsheet* sheet, int column) {
+  TStageObjectTree* tree = sheet->getStageObjectTree();
   TStageObject* object =
-      sheet->getStageObject(TStageObjectId::ColumnId(column));
-  if (!object->getPlasticSkeletonDeformation()) return;
+      tree->getStageObject(TStageObjectId::ColumnId(column), false);
+  if (!object || !object->getPlasticSkeletonDeformation()) return;
   if (!sheet->getColumn(column)->getMeshColumn())
     refuseRig("unsupported_target", "plastic_on_non_mesh_column",
               "Plastic deformations sit on mesh columns.");
@@ -294,8 +305,8 @@ void validateDeformedColumn(TXsheet* sheet, int column) {
     if (!sheet->getColumn(child) || !sheet->getColumn(child)->getLevelColumn())
       continue;
     TStageObject* texture =
-        sheet->getStageObject(TStageObjectId::ColumnId(child));
-    if (texture->getParent() == object->getId() &&
+        tree->getStageObject(TStageObjectId::ColumnId(child), false);
+    if (texture && texture->getParent() == object->getId() &&
         texture->getParentHandle().rfind("H", 0) == 0)
       refuseRig("unsupported_target", "hook_parent_handle",
                 "A texture column of a Plastic rig has a hook parent handle, "
@@ -309,10 +320,11 @@ void validatePlasticSheet(TXsheet* sheet, std::set<TXsheet*>& seen) {
     if (!sheet->getColumn(column)) continue;
     validateMeshColumnCells(sheet, column);
     validateDeformedColumn(sheet, column);
+    TXshLevelColumn* cells = sheet->getColumn(column)->getLevelColumn();
     int first = 0, last = -1;
-    sheet->getCellRange(column, first, last);
-    for (int row = first; row <= last; ++row)
-      if (TXshChildLevel* child = sheet->getCell(row, column).getChildLevel())
+    if (cells && !cells->isEmpty()) cells->getRange(first, last);
+    for (int row = first; cells && row <= last; ++row)
+      if (TXshChildLevel* child = cells->getCell(row).getChildLevel())
         validatePlasticSheet(child->getXsheet(), seen);
   }
 }
@@ -427,10 +439,12 @@ bool automationRowsUsePlastic(ToonzScene& scene, int start, int end) {
   std::set<TXsheet*> seen{sheet};
   for (int column = 0; column < sheet->getColumnCount(); ++column) {
     if (!sheet->getColumn(column)) continue;
+    TXshLevelColumn* cells = sheet->getColumn(column)->getLevelColumn();
     for (int row = start; row <= end; ++row) {
       if (columnUsesPlastic(sheet, column, row)) return true;
-      if (TXshChildLevel* child = sheet->getCell(row, column).getChildLevel())
-        if (sheetHoldsPlastic(child->getXsheet(), seen)) return true;
+      TXshChildLevel* child =
+          cells ? cells->getCell(row).getChildLevel() : nullptr;
+      if (child && sheetHoldsPlastic(child->getXsheet(), seen)) return true;
     }
   }
   return false;

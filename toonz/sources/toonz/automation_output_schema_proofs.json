@@ -3862,15 +3862,35 @@
   },
   "plastic.mesh.create": {
     "handler": "createMesh",
-    "read": []
+    "read": [
+      "faces",
+      "number",
+      "suffix",
+      "vertices"
+    ]
   },
   "plastic.mesh.inspect": {
     "handler": "inspectMesh",
-    "read": []
+    "read": [
+      "faces",
+      "rigidity",
+      "vertices",
+      "x",
+      "y"
+    ]
   },
   "plastic.mesh.remesh": {
     "handler": "remeshDrawings",
-    "read": []
+    "read": [
+      "column_id",
+      "drawing_id",
+      "faces",
+      "meshes",
+      "number",
+      "suffix",
+      "vertex_name",
+      "vertices"
+    ]
   },
   "plastic.rigidity.set": {
     "handler": "setRigidity",
@@ -3878,7 +3898,18 @@
   },
   "plastic.skeleton.create": {
     "handler": "createSkeleton",
-    "read": []
+    "read": [
+      "deformed",
+      "hook_number",
+      "interpolate",
+      "max_angle",
+      "min_angle",
+      "name",
+      "parent",
+      "rest",
+      "x",
+      "y"
+    ]
   },
   "plastic.skeleton.delete": {
     "handler": "deleteSkeleton",
@@ -3886,11 +3917,34 @@
   },
   "plastic.skeleton.edit": {
     "handler": "editSkeleton",
-    "read": []
+    "read": [
+      "deformed",
+      "hook_number",
+      "interpolate",
+      "max_angle",
+      "min_angle",
+      "name",
+      "parent",
+      "rest",
+      "x",
+      "y"
+    ]
   },
   "plastic.skeleton.inspect": {
     "handler": "inspectSkeleton",
-    "read": []
+    "read": [
+      "deformed",
+      "detail",
+      "hook_number",
+      "interpolate",
+      "max_angle",
+      "min_angle",
+      "name",
+      "parent",
+      "rest",
+      "x",
+      "y"
+    ]
   },
   "pose.apply": {
     "handler": "applyPose",
@@ -4024,6 +4078,7 @@
   "render.capabilities": {
     "handler": "renderCapabilities",
     "read": [
+      "elapsed_ms",
       "status"
     ]
   },
@@ -4170,6 +4225,7 @@
   "runtime.inspect": {
     "handler": "inspect",
     "read": [
+      "elapsed_ms",
       "status"
     ]
   },

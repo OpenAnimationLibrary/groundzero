@@ -42,7 +42,7 @@ def plastic_render_is_checked_inside_the_worker(case: NativeAcceptance) -> None:
         _use_worker(case, "offscreen")
         unavailable = _plastic_render(case, "graphics")
     case.assertEqual(unavailable["status"], "unavailable", unavailable)
-    case.assertIn(unavailable["reason"], {"render_failed", "cleared_tile"}, unavailable)
+    case.assertEqual(unavailable["reason"], "cleared_tile", unavailable)
 
 
 FIRST = {"number": 1, "suffix": ""}
@@ -139,6 +139,12 @@ def mesh_create_budget_and_wiring(case: NativeAcceptance) -> None:
     shown = [cell.get("drawing_id") for cell in cells["cells"]]
     case.assertEqual(shown[:2], [FIRST, FIRST], cells)
     meshes = _inspect_mesh(case, document, created["mesh_level_id"])
+    bar_drawing = {"level_id": bar["level"], "drawing_id": FIRST}
+    pinned = {"document_id": document, "expected_revision": case.revisions[document]}
+    error = case.failure("plastic.mesh.inspect", {**pinned, **bar_drawing})
+    case.assertEqual(
+        (error["code"], error["details"]["reason"]), ("unsupported_level", "not_a_mesh_level")
+    )
     vertices = [vertex for mesh in meshes for vertex in mesh["vertices"]]
     case.assertEqual(len(vertices), built["vertices"])
     case.assertEqual(sum(len(mesh["faces"]) for mesh in meshes), built["faces"])

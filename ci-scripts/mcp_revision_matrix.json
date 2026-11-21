@@ -14750,7 +14750,11 @@
    "bumps": "document revision",
    "reads": [
     {
-     "tool": "rig.inspect"
+     "tool": "plastic.skeleton.inspect",
+     "args": {
+      "column_id": "$mcolumn",
+      "frame": 0
+     }
     }
    ],
    "success": {
@@ -14870,7 +14874,11 @@
    "bumps": "document revision",
    "reads": [
     {
-     "tool": "rig.inspect"
+     "tool": "plastic.skeleton.inspect",
+     "args": {
+      "column_id": "$mcolumn",
+      "frame": 0
+     }
     }
    ],
    "success": {
@@ -14906,7 +14914,11 @@
    "bumps": "document revision",
    "reads": [
     {
-     "tool": "rig.inspect"
+     "tool": "plastic.skeleton.inspect",
+     "args": {
+      "column_id": "$mcolumn",
+      "frame": 0
+     }
     }
    ],
    "success": {
