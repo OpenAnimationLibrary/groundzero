@@ -49,29 +49,32 @@ QJsonObject layerSchema() {
 
 QJsonObject gridSchema() {
   const QJsonObject coordinate = numberSchema(-kMaxInches, kMaxInches);
-  const QJsonObject inch =
-      strictSchema({{"kind", QJsonObject{{"const", "inch"}}},
-                    {"x0", coordinate},
-                    {"y0", coordinate},
-                    {"x1", coordinate},
-                    {"y1", coordinate}},
-                   {"kind", "x0", "y0", "x1", "y1"});
-  const QJsonObject editor =
-      strictSchema({{"kind", QJsonObject{{"const", "editor_default"}}},
-                    {"frame", integerSchema(0, 999999)}},
-                   {"kind"});
-  const QJsonObject grid =
-      strictSchema({{"kind", QJsonObject{{"const", "grid"}}},
-                    {"width", integerSchema(1, kMaxSide)},
-                    {"height", integerSchema(1, kMaxSide)},
-                    {"rect", QJsonObject{{"oneOf", QJsonArray{inch, editor}}}},
-                    {"values", QJsonObject{{"type", "array"},
-                                           {"items", integerSchema(0, 255)},
-                                           {"minItems", 1},
-                                           {"maxItems", kMaxSide * kMaxSide}}}},
-                   {"kind", "width", "height", "rect", "values"});
-  const QJsonObject clear =
-      strictSchema({{"kind", QJsonObject{{"const", "clear"}}}}, {"kind"});
+  const QJsonObject inch       = strictSchema(
+      {{"kind", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"inch"}}}},
+       {"x0", coordinate},
+       {"y0", coordinate},
+       {"x1", coordinate},
+       {"y1", coordinate}},
+      {"kind", "x0", "y0", "x1", "y1"});
+  const QJsonObject editor = strictSchema(
+      {{"kind", QJsonObject{{"type", "string"},
+                            {"enum", QJsonArray{"editor_default"}}}},
+       {"frame", integerSchema(0, 999999)}},
+      {"kind"});
+  const QJsonObject grid = strictSchema(
+      {{"kind", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"grid"}}}},
+       {"width", integerSchema(1, kMaxSide)},
+       {"height", integerSchema(1, kMaxSide)},
+       {"rect", QJsonObject{{"oneOf", QJsonArray{inch, editor}}}},
+       {"values", QJsonObject{{"type", "array"},
+                              {"items", integerSchema(0, 255)},
+                              {"minItems", 1},
+                              {"maxItems", kMaxSide * kMaxSide}}}},
+      {"kind", "width", "height", "rect", "values"});
+  const QJsonObject clear = strictSchema(
+      {{"kind",
+        QJsonObject{{"type", "string"}, {"enum", QJsonArray{"clear"}}}}},
+      {"kind"});
   return {{"oneOf", QJsonArray{grid, clear}}};
 }
 

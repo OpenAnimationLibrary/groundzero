@@ -102,16 +102,21 @@ void addChainTools(QJsonArray& catalog) {
                               {"maxItems", kMaxFrames}}}},
       {"column_id", "frames"}, false));
   const QJsonObject overwrite = strictSchema(
-      {{"kind", QJsonObject{{"const", "overwrite_drawings"}}}}, {"kind"});
-  const QJsonObject fresh =
-      strictSchema({{"kind", QJsonObject{{"const", "new_drawings"}}},
-                    {"first_number", integerSchema(1, 9999)}},
-                   {"kind", "first_number"});
+      {{"kind", QJsonObject{{"type", "string"},
+                            {"enum", QJsonArray{"overwrite_drawings"}}}}},
+      {"kind"});
+  const QJsonObject fresh = strictSchema(
+      {{"kind",
+        QJsonObject{{"type", "string"}, {"enum", QJsonArray{"new_drawings"}}}},
+       {"first_number", integerSchema(1, 9999)}},
+      {"kind", "first_number"});
   QJsonObject fields{
       {"column_id", handleSchema()},
       {"start_row", integerSchema(0, 999999)},
       {"end_row", integerSchema(0, 999999)},
-      {"exposure_policy", QJsonObject{{"const", "first_row_per_drawing"}}},
+      {"exposure_policy",
+       QJsonObject{{"type", "string"},
+                   {"enum", QJsonArray{"first_row_per_drawing"}}}},
       {"output", QJsonObject{{"oneOf", QJsonArray{overwrite, fresh}}}},
       {"fx_policy", enumSchema({"keep_enabled", "disable_baked_deformers"})},
       {"fold_policy", enumSchema({"reject", "report"})}};

@@ -449,7 +449,7 @@ void runAutomationColorCompositeTests(Context& context) {
                   .toObject()
                   .value("effects")
                   .toArray()
-                  .size() == 31,
+                  .size() == 38,
           "Color/composite catalog must retain the earlier factories");
   QTemporaryDir directory(context.workspace() +
                           "/color-composite-tests-XXXXXX");
