@@ -2260,7 +2260,10 @@ project's file-path rules, no media tools and no shared roots. The result report
 the source revision and `source_fingerprint`, the project folders with their
 resolved paths (`null` with `authority: "outside_roots"` for a folder outside the
 roots, which is never read), counts, every unsupported item in `content` and the
-render admission in `render`. A worker holds at most 4 read-only documents; each
+render admission in `render`. The motion-path and rig checks `scene.import_plan` runs
+also classify the scene: a refusal (a closed spline or one with thickness, a path
+consumer with offset layers) is a `scene` row with reason `motion_path_outside_profile` or
+`rig_outside_profile` that blocks every render. A worker holds at most 4 read-only documents; each
 also counts toward the 32-document limit. Opening is a write: retry with the same
 `operation_id` to get the same document.
 

@@ -6490,5 +6490,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "read-only-profile-rows",
+  "file": "toonz/sources/toonz/automation_scene_content.cpp",
+  "native": true,
+  "find": "  addProfileRows(document);\n",
+  "replace": "",
+  "why": "A read-only scene outside the motion-path or rig profile lists the refusal and is not renderable (W6C-4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "read_only_scene_reports_path_data_outside_the_profile"
+    ]
+   }
+  ]
  }
 ]

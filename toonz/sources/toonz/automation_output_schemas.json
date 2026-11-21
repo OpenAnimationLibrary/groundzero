@@ -86569,7 +86569,9 @@
                     "unknown_level",
                     "unknown_fx",
                     "unsupported_meta",
-                    "expression_outside_profile"
+                    "expression_outside_profile",
+                    "motion_path_outside_profile",
+                    "rig_outside_profile"
                   ],
                   "type": "string"
                 },
@@ -86974,7 +86976,9 @@
                     "unknown_level",
                     "unknown_fx",
                     "unsupported_meta",
-                    "expression_outside_profile"
+                    "expression_outside_profile",
+                    "motion_path_outside_profile",
+                    "rig_outside_profile"
                   ],
                   "type": "string"
                 },

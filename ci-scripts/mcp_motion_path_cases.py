@@ -462,6 +462,47 @@ def hand_edited_path_data_is_refused_before_it_is_editable(case: NativeAcceptanc
     case.assertEqual(len(_read(case, "motion_path.list", reopened)["paths"]), 1)
 
 
+PROFILE_REASONS = {"motion_path_outside_profile", "rig_outside_profile"}
+
+
+@acceptance_case(shared_worker=True)
+def read_only_scene_reports_path_data_outside_the_profile(case: NativeAcceptance) -> None:
+    """scene.open_read_only lists a closed or thick spline, or a path consumer with an offset
+    layer, as content outside the profile, from the same profile checks scene.import_plan runs,
+    and does not report such a scene as renderable (W6C-4)."""
+    document = case.create()
+    peg = case.mutate("object.create", document, kind="pegbar", name="Rider")["object_id"]
+    _attach(case, document, peg, _create(case, document)["path_id"])
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "read-only"))
+    for kind, change in (
+        ("intact", lambda text: text),
+        ("closed", _closed),
+        ("thick", _thick),
+        ("layered", _consumer_with_layer),
+    ):
+        source = _edited_scene(case, saved["package_directory"], f"read-only-{kind}", change)
+        opened = case.mutate(
+            "scene.open_read_only", None, path=str(source), project_id="standalone"
+        )
+        rows = [row for row in opened["content"]["unsupported"] if row["reason"] in PROFILE_REASONS]
+        blockers = [row for row in opened["render"]["blockers"] if row["reason"] in PROFILE_REASONS]
+        case.assertEqual(opened["render"]["renderable"], kind == "intact", (kind, blockers))
+        if kind == "intact":
+            case.assertEqual((rows, blockers), ([], []))
+            continue
+        case.assertTrue(any(BLOCKERS[kind] in row["detail"] for row in rows), (kind, rows))
+        case.assertEqual({row["kind"] for row in rows}, {"scene"})
+        case.assertEqual([row["rule"] for row in blockers], ["anywhere"] * len(rows))
+        plan = case.success("scene.import_plan", {"document_id": opened["document_id"]})
+        planned = [
+            sample["detail"]
+            for item in plan["blockers"]
+            for sample in item["samples"]
+            if "profile check refuses" in sample["detail"]
+        ]
+        case.assertEqual(sorted(planned), sorted(row["detail"] for row in rows), kind)
+
+
 def _line(*anchors: float) -> list[dict[str, float]]:
     """A straight path along x through the given on-curve points, each off-curve point at
     the middle of its span, so arc length equals x and every expectation is exact."""

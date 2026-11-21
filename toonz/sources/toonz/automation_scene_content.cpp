@@ -1,7 +1,13 @@
 #include "automation_scene_host.h"
+#include "automation_annotations.h"
+#include "automation_audio.h"
 #include "automation_fx.h"
 #include "automation_fx_profile.h"
 #include "automation_expression.h"
+#include "automation_hook.h"
+#include "automation_path.h"
+#include "automation_rig.h"
+#include "automation_storyboard.h"
 
 #include "texternfx.h"
 #include "tfx.h"
@@ -316,6 +322,24 @@ void addSceneRows(Document& document) {
   source.rows.push_back(row);
 }
 
+// The motion-path and rig checks of scene.import_plan (sceneProfileChecks):
+// a closed or thick spline, or a path consumer with offset layers, is
+// outside the profile, and its native evaluation is not known.
+void addProfileRows(Document& document) {
+  for (const SceneProfileCheck& check : sceneProfileChecks()) {
+    if (check.contentReason.isEmpty()) continue;
+    const QString message = sceneProfileRefusal(check, *document.scene);
+    if (message.isEmpty()) continue;
+    ContentRow row;
+    row.kind   = "scene";
+    row.reason = check.contentReason;
+    row.name   = check.name;
+    row.detail = sceneProfileDetail(check, message);
+    row.rule   = ContentRow::Rule::Anywhere;
+    document.readOnly->rows.push_back(row);
+  }
+}
+
 void addLibraryRows(Document& document) {
   for (TXshLevel* level : distinctLevels(document.scene->getLevelSet())) {
     if (level->getLibraryProvenance().relationship !=
@@ -515,9 +539,41 @@ QJsonObject readOnlyCounts(Document& document) {
           {"stage_objects", objects}};
 }
 
+const std::vector<SceneProfileCheck>& sceneProfileChecks() {
+  static const std::vector<SceneProfileCheck> checks{
+      {"motion paths", "motion_path_outside_profile",
+       [](ToonzScene& scene) { validateAutomationPaths(scene); }},
+      {"rig", "rig_outside_profile",
+       [](ToonzScene& scene) { validateAutomationRig(scene); }},
+      {"hooks", "", [](ToonzScene& scene) { validateAutomationHooks(scene); }},
+      {"storyboard", "",
+       [](ToonzScene& scene) { validateAutomationStoryboard(scene); }},
+      {"annotations", "",
+       [](ToonzScene& scene) { validateAutomationAnnotations(scene); }},
+      {"sound", "", [](ToonzScene& scene) { validateAutomationAudio(scene); }}};
+  return checks;
+}
+
+QString sceneProfileRefusal(const SceneProfileCheck& check, ToonzScene& scene) {
+  try {
+    check.check(scene);
+    return QString();
+  } catch (const Error& error) {
+    return error.message.isEmpty() ? error.code : error.message;
+  } catch (...) {
+    return "The check failed natively.";
+  }
+}
+
+QString sceneProfileDetail(const SceneProfileCheck& check,
+                           const QString& message) {
+  return ("The " + check.name + " profile check refuses: " + message).left(512);
+}
+
 void classifyReadOnlyContent(Document& document) {
   const SceneIndex index = indexScene(*document.scene, &document);
   addSceneRows(document);
+  addProfileRows(document);
   addLibraryRows(document);
   for (const SheetEntry& entry : index.sheets) {
     addColumnRows(document, entry);
