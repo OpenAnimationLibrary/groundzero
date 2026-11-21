@@ -2787,8 +2787,10 @@ Every job tool works on any job kind. `render.preview`, `render.submit` and
 `job.list` lists the worker's retained jobs newest first (filter by `document_id`,
 `kind` and `state` `active`, `terminal` or `any`; `offset` and `limit` up to 64),
 `job.cancel` requests cancellation, and `job.result` returns `{job, artifacts}` for a
-completed render job. A record carries `job_id`, `kind`, `lane` (`render` or
-`analysis`), `executor` (`worker` or `scene_host`), `status` and `terminal`, the
+completed render job. A record carries `job_id`, `kind`, `lane` (`render`,
+`analysis`, `conversion` or `audio`), `executor` (`worker`, `scene_host`,
+`conversion_helper`, or `configured_program` for a job whose work is a program you
+configured, such as FFmpeg or Rhubarb), `status` and `terminal`, the
 owning `worker` (`instance_id` and build identity), `plugin_policy`
 (`builtin_only`), `limits`, `inputs` (the request as admitted, the snapshot
 package's manifest SHA-256, and a read-only document's source fingerprint),
@@ -2800,7 +2802,12 @@ reports. Statuses are `preparing`, `running`,
 `cancellation_requested` and `finalizing`, then terminal `completed`, `failed`,
 `canceled` or `deadline_exceeded`. A stopped job's termination `mode` is `forced`
 when its encoder, movie probe, Neural helper or scene host was killed, and
-`forced_processes` names which; otherwise it is `cooperative`. A job whose writers
+`forced_processes` names which; otherwise it is `cooperative`. Each lane runs one job
+at a time and retains at most 32 (`job.list` `limits`); a second job on a busy lane is
+refused with the lane's busy code (`render_busy`, `analysis_busy`, `conversion_busy`,
+`audio_busy`). The audio lane, for decoding and lip-sync analysis by configured programs,
+also holds at most 1 GiB of job storage, 256 MiB for each running job (`resource_limit`
+with the limit `lane_storage_bytes`). A job whose writers
 are still open 30 seconds after a stop request reports `stalled: true` and stays
 non-terminal while native work may still run; `job.status` and `job.cancel` keep
 answering, and a new worker is the recovery. `job.status`, and `job.cancel` for a
@@ -2830,7 +2837,7 @@ job's result or artifacts. It works on any job kind, but only on a terminal job:
 one is refused with `in_use`, `details.reason` `not_terminal` and `details.next`
 `job.cancel`. It removes the job's private directory (for a render, the frames or movie
 and the snapshot manifest), frees its slot in the lane, and returns `job_id`, `kind`,
-`final_status`, `discarded: true`, `freed_bytes` and `retained_jobs {render, analysis}`;
+`final_status`, `discarded: true`, `freed_bytes` and `retained_jobs {render, analysis, conversion, audio}`;
 an exact retry returns the same result, in a later worker too. Afterwards `job.status`,
 `job.result`, `job.cancel`, `job.discard` and `artifact.read` of the job or its artifacts
 answer `job_discarded` (`details.job_id`, `kind`, `final_status`,
