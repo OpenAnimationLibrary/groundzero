@@ -2847,6 +2847,43 @@
     "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
    }
   },
+  "subxsheet.collapse": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_collapse_dry_run_then_commit_renders_equal"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_collapse_rewrites_inner_references_and_bakes_breaking_ones",
+     "ci-scripts/mcp_acceptance.py::test_policies_required_and_plan_changed"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
   "subxsheet.create": {
    "reopen": {
     "status": "proven",
@@ -2920,14 +2957,53 @@
     "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
    }
   },
-  "subxsheet.export_package": {
+  "subxsheet.explode": {
    "reopen": {
     "status": "not_proven",
     "reason": "no case in the suite shows this yet"
    },
    "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_explode_carries_the_instance_placement",
+     "ci-scripts/mcp_acceptance.py::test_explode_policies_handle_each_native_loss"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
     "status": "not_proven",
     "reason": "no case in the suite shows this yet"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "subxsheet.export_package": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_export_reopen_elsewhere_remove_instance"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_export_reopen_elsewhere_remove_instance"
+    ]
    },
    "stale_revision": {
     "status": "proven",
@@ -2940,8 +3016,11 @@
     "reason": "one synchronous call applied whole or refused; no job exists to cancel"
    },
    "partial_failure": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_a_failed_export_leaves_no_partial_directory",
+     "ci-scripts/mcp_acceptance.py::test_exports_and_package_sources_refuse_before_changing"
+    ]
    },
    "world_changes": {
     "status": "not_applicable",
