@@ -325,7 +325,35 @@ QJsonObject expressionChannelFields(int channel, bool layered) {
           {"reference_unit", layered ? QJsonValue() : reference}};
 }
 
+namespace {
+
+// A save drops the empty columns after a sheet's last used one (BUGS
+// W6E-10), so an expression naming one would dangle in the saved scene; the
+// save and the render snapshot refuse it by name before writing anything.
+void requireSavedReferences(TXsheet& sheet, const ExpressionGraph& graph) {
+  const int firstFree = sheet.getFirstFreeColumnIndex();
+  for (const ExpressionCurveInfo& curve : graph.curves())
+    for (const ExpressionSegment& segment : curve.segments)
+      for (TStageObject* target : segment.targets) {
+        const TStageObjectId id = target->getId();
+        if (!id.isColumn() || id.getIndex() < firstFree) continue;
+        throw Error(
+            "unsupported_column",
+            "An expression names an empty column after the last used one, "
+            "which a save drops; expose a cell in it or move the reference "
+            "with expression.rebind.",
+            {{"reason", "expression_reference_dropped"},
+             {"column", nativeObjectToken(target)},
+             {"object", nativeObjectToken(curve.id.object)},
+             {"channel", expressionChannelName(curve.id.channel)}});
+      }
+}
+
+}  // namespace
+
 void validateAutomationExpressions(ToonzScene& scene) {
+  for (TXsheet* sheet : nestGraph(scene).sheets)
+    requireSavedReferences(*sheet, ExpressionGraph(*sheet));
   try {
     int count = 0;
     for (TXsheet* sheet : nestGraph(scene).sheets) {

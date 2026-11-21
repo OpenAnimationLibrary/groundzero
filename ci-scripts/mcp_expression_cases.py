@@ -981,3 +981,20 @@ def generator_keeps_a_callers_empty_column(case: NativeAcceptance) -> None:
     reopened, objects = _reopen(case, document, "generator-after-empty")
     case.assertEqual(len(_column_ids(case, reopened)), 2)
     case.assertEqual(_keys(case, reopened, objects["Empty"], ROTATION)[0]["value"], 30)
+
+
+@acceptance_case(shared_worker=True)
+def expression_on_a_dropped_column_is_refused_before_saving(case: NativeAcceptance) -> None:
+    """A save that would drop an empty column an expression names is refused by name first."""
+    document, driven, follower, expected = _driven_scene(case)
+    before = case.revisions[document]
+    request = {"directory": str(case.workspace / "dropped")}
+    error = case.failure("scene.save_copy", case.write_params(document, request))
+    case.assertEqual(error["code"], "unsupported_column")
+    case.assertEqual(error["details"]["reason"], "expression_reference_dropped")
+    case.assertEqual(error["details"]["column"], "col1")
+    case.assertFalse((case.workspace / "dropped").exists())
+    case.assertEqual(case.revisions[document], before)
+    _expose(case, document, [driven["column_id"]])
+    reopened, objects = _reopen(case, document, "kept")
+    _follows(case, reopened, objects["Follower"], objects["Driven"], expected)
