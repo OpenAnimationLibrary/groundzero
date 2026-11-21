@@ -102,6 +102,52 @@ QJsonObject helper() { return {{"stolen", 1}}; }
         self.assertEqual(keys({"automation_a.cpp": other, "automation_b.cpp": handler}), set())
 
 
+class ReceiverTest(unittest.TestCase):
+    def test_library_receiver_does_not_borrow_a_worker_method(self) -> None:
+        """`rows.append(...)` on a QJsonArray runs QJsonArray::append, not the inspector's own
+        append method of the same file."""
+        handler = (
+            """
+namespace GroundzeroAutomation {
+namespace {
+struct Inspector {
+  QJsonArray runs;
+  void append(int run) { runs.append(QJsonObject{{"glyph_ids", run}}); }
+};
+}
+QJsonValue runDemo(Context&, const QJsonObject&) {
+  QJsonArray rows;
+  rows.append(1);
+  return QJsonObject{{"rows", rows}};
+}
+"""
+            + TABLE
+            + "}\n"
+        )
+        self.assertEqual(keys({"automation_a.cpp": handler}), {"rows"})
+
+    def test_virtual_call_runs_the_subclass_override(self) -> None:
+        base = """
+namespace GroundzeroAutomation {
+class DocumentStage final : public Stage {
+public:
+  QJsonArray layerMap() override { return {QJsonObject{{"layer_id", 1}}}; }
+};
+}
+"""
+        handler = (
+            """
+namespace GroundzeroAutomation {
+QJsonValue describe(Stage& stage) { return QJsonObject{{"layer_map", stage.layerMap()}}; }
+QJsonValue runDemo(Context&, const QJsonObject&) { return describe(current()); }
+"""
+            + TABLE
+            + "}\n"
+        )
+        found = keys({"automation_a.cpp": base, "automation_b.cpp": handler})
+        self.assertEqual(found, {"layer_map", "layer_id"})
+
+
 class ConditionTest(unittest.TestCase):
     def test_call_inside_a_condition_is_not_a_definition(self) -> None:
         """`if (list.front().node >= 0) {` once made `front` prove a field (M36); a library

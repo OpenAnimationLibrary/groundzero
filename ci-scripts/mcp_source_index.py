@@ -46,6 +46,9 @@ DIRECTIVE = re.compile(r"(?m)^[ \t]*#.*$")
 ACCESS = re.compile(r"\b(?:public|private|protected)\s*:(?!:)")
 ASSIGNMENT = re.compile(r"(?<![=!<>])=(?!=)")
 QUALIFIER = re.compile(r"((?:\w+\s*::\s*)+)$")
+BASE = re.compile(
+    r"(?:public|protected|private)?\s*(?:virtual\s+)?([\w:]+)\s*(?:<[^{]*?>)?\s*(?:,|$)"
+)
 RECEIVER = re.compile(r"\b(\w+)\s*(?:\.|->)\s*$")
 NOT_TYPES = frozenset({"auto", "const", "return", "else", "case", "delete", "new", "throw"})
 NOT_NAMES = frozenset(
@@ -110,6 +113,7 @@ class _Scanner:
     paren: int = 0
     definitions: list[Definition] = field(default_factory=list)
     namespaces: list[tuple[int, int, tuple[str, ...]]] = field(default_factory=list)
+    bases: dict[str, set[str]] = field(default_factory=dict)
 
     def run(self) -> None:
         for match in TOKENS.finditer(self.code):
@@ -161,6 +165,10 @@ class _Scanner:
         record = RECORD.match(text)
         if record is not None and not ENUM.match(text):
             self.stack.append(("class", (record.group(1),), index + 1))
+            inherited = text.partition(":")[2]
+            self.bases.setdefault(record.group(1), set()).update(
+                name.split("::")[-1] for name in BASE.findall(inherited)
+            )
             self.statement = index + 1
             return
         self.skip = self._function(text, index)
@@ -276,11 +284,14 @@ class SourceIndex:
         self.codes = codes
         self.definitions: list[Definition] = []
         self.namespaces: list[list[tuple[int, int, tuple[str, ...]]]] = []
+        self.bases: dict[str, set[str]] = {}
         for file, code in enumerate(codes):
             scanner = _Scanner(code, file)
             scanner.run()
             self.definitions += scanner.definitions
             self.namespaces.append(scanner.namespaces)
+            for name, bases in scanner.bases.items():
+                self.bases.setdefault(name, set()).update(bases)
         self.by_name: dict[str, list[Definition]] = {}
         self.by_start: dict[tuple[int, int], Definition] = {}
         self.by_file: list[list[Definition]] = [[] for _code in codes]
@@ -338,8 +349,22 @@ class SourceIndex:
         """The methods a member call can run; those of the receiver's class when it is known."""
         methods = [item for item in candidates if item.owner]
         kind = self.receiver_type(file, position, caller)
-        typed = [item for item in methods if kind is not None and item.owner[-1:] == (kind,)]
-        return typed or methods
+        if kind is None:
+            return methods
+        # A virtual call runs the class's method or a subclass's override; a receiver of a
+        # class no source defines a method for (QJsonArray::append) runs none of them.
+        classes = self.subclasses(kind)
+        return [item for item in methods if item.owner[-1:] and item.owner[-1] in classes]
+
+    def subclasses(self, kind: str) -> set[str]:
+        """The class and every class the sources derive from it, directly or not."""
+        found = {kind}
+        grew = True
+        while grew:
+            more = {name for name, bases in self.bases.items() if bases & found} - found
+            found |= more
+            grew = bool(more)
+        return found
 
     def receiver_type(self, file: int, position: int, caller: Definition | None) -> str | None:
         """The class of the object a member call at position is made on, when the text says.
@@ -361,7 +386,8 @@ class SourceIndex:
             targets = self.resolve(file, window + called.start(1), called.group(1), caller)
             return self.return_type(targets[0]) if len(targets) == 1 else None
         receiver = re.search(r"(\w+)$", before)
-        if receiver is None:
+        if receiver is None or before[: receiver.start()].rstrip().endswith((".", "->", "::")):
+            # A member of another object (`baked.report.f()`): its type is not declared here.
             return None
         return _declared_type(code, receiver.group(1), caller.head, position)
 
@@ -579,7 +605,6 @@ def _resolved(
             found = index.by_start.get((file, offsets(begin) + 1))
             if found is not None:
                 bodies[key] = found
-    defined = {key for unit in units for key, _begin in unit.definitions}
     calls: dict[tuple[int, int], list[Definition]] = {}
     for file, unit in enumerate(units):
         offsets = _characters(paths[file])
