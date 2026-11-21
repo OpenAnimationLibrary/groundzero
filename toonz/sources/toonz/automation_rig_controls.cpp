@@ -124,8 +124,8 @@ ControlRef resolveControl(Document& document, const QString& id) {
               "another document.");
 }
 
-QJsonObject targetRecord(Document& document, const TStageObject& object,
-                         const Port& port) {
+QJsonObject controlTargetRecord(Document& document, const TStageObject& object,
+                                const Port& port) {
   if (port.isLayerWeight()) {
     const int layer = object.findOffsetLayer(port.m_layer);
     return {{"kind", "layer_weight"},
@@ -150,7 +150,7 @@ QJsonObject controlRecord(Document& document, const TStageObject& object,
           {"object_id", ownerId(document, object)},
           {"name", QString::fromStdWString(port.m_name)},
           {"index", index},
-          {"target", targetRecord(document, object, port)},
+          {"target", controlTargetRecord(document, object, port)},
           {"resolved", object.getPublishedParam(index) != nullptr}};
 }
 
@@ -181,7 +181,7 @@ Port requestedPort(Document& document, const TStageObject& object,
   return port;
 }
 
-QString requestedName(const QJsonObject& params, const QString& fallback) {
+QString controlName(const QJsonObject& params, const QString& fallback) {
   const QString name = params.value("name").toString(fallback);
   requireAutomationName(name);
   return name;
@@ -197,7 +197,7 @@ QJsonValue publishControl(Context& context, const QJsonObject& params) {
   auto& document       = automationRigDocument(context, params);
   TStageObject* object = document.object(requiredString(params, "object_id"));
   requireAutomationUnlocked(*document.scene, *object);
-  const QString name = requestedName(params, QString());
+  const QString name = controlName(params, QString());
   requireFreeName(*object, name);
   const Port port =
       requestedPort(document, *object, name, params.value("target").toObject());
@@ -224,7 +224,7 @@ QJsonValue updateControl(Context& context, const QJsonObject& params) {
     invalid("Supply name, target or both.");
   const Port current = ref.object->getPublishedChannel(ref.index);
   const QString name =
-      requestedName(params, QString::fromStdWString(current.m_name));
+      controlName(params, QString::fromStdWString(current.m_name));
   if (name.toStdWString() != current.m_name) requireFreeName(*ref.object, name);
   Port updated = current;
   if (params.contains("target"))

@@ -2828,6 +2828,27 @@
     "handler": "dissolveGroup",
     "read": []
   },
+  "offset_layer.bake": {
+    "handler": "bakeLayer",
+    "read": [
+      "bake_report",
+      "channel",
+      "channels",
+      "default_folded",
+      "end_row",
+      "exact_at",
+      "interpolation_lost",
+      "keys_created",
+      "keys_updated",
+      "layer_cleared",
+      "layer_id",
+      "live_link_lost",
+      "max_abs_deviation",
+      "sampled_range",
+      "source_copy_layer_id",
+      "start_row"
+    ]
+  },
   "offset_layer.create": {
     "handler": "createLayer",
     "read": []
@@ -2862,6 +2883,22 @@
       "name",
       "object_id",
       "source_layer_id",
+      "unit",
+      "weight"
+    ]
+  },
+  "offset_layer.train": {
+    "handler": "trainLayer",
+    "read": [
+      "channel",
+      "channels",
+      "enabled",
+      "index",
+      "layer",
+      "layer_id",
+      "name",
+      "object_id",
+      "trained_channels",
       "unit",
       "weight"
     ]

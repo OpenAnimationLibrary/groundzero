@@ -972,3 +972,79 @@ def offset_layer_duplicate_is_independent(case: NativeAcceptance) -> None:
         destination_object_id=camera,
     )
     case.assertEqual(error["details"]["reason"], "camera_measure")
+
+
+def _effective_x(case: NativeAcceptance, document: str, peg: str, frames: int) -> list[float]:
+    samples = _evaluate(case, document, peg, list(range(frames)))
+    return [
+        next(item["effective"] for item in sample["channels"] if item["channel"] == "x")
+        for sample in samples
+    ]
+
+
+@acceptance_case(shared_worker=True)
+def layer_bake_sampling_policy_and_deviation(case: NativeAcceptance) -> None:
+    """Bake a stepped layer at the native keys, measure the deviation, then train it back."""
+    document, peg, layer = _swaying_rig(case)
+    step = [
+        {"frame": 0, "value": 0, "interpolation": "constant"},
+        {"frame": 2, "value": 0.5, "interpolation": "constant"},
+    ]
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=peg,
+        layer_id=layer,
+        channel="x",
+        unit="inch",
+        keys=step,
+    )
+    before = _effective_x(case, document, peg, 3)
+    case.assertEqual(before, [0, 0, 0.5])
+    renders = [_render(case, document, frame) for frame in (0, 2)]
+    bake = {"sampling": {"kind": "native_keys"}, "new_key_interpolation": "linear"}
+    case.mutate("offset_layer.update", document, layer_id=layer, enabled=False)
+    error = _refused(
+        case,
+        "offset_layer.bake",
+        document,
+        "invalid_params",
+        layer_id=layer,
+        source_copy={"kind": "none"},
+        **bake,
+    )
+    case.assertEqual(error["details"]["reason"], "layer_disabled")
+    case.mutate("offset_layer.update", document, layer_id=layer, enabled=True)
+    baked = case.mutate(
+        "offset_layer.bake",
+        document,
+        layer_id=layer,
+        source_copy={"kind": "disabled_copy", "name": "Sway source"},
+        **bake,
+    )
+    after = _effective_x(case, document, peg, 3)
+    report = baked["channels"][0]["bake_report"]
+    deviation = max(abs(a - b) for a, b in zip(after, before, strict=True))
+    case.assertEqual(baked["channels"][0]["channel"], "x")
+    case.assertEqual(report["exact_at"], "sampled_frames_only")
+    case.assertAlmostEqual(report["max_abs_deviation"], deviation, 12)
+    case.assertAlmostEqual(deviation, 0.25, 9)
+    case.assertEqual(report["sampled_range"], {"start_row": 0, "end_row": 2})
+    case.assertIn("constant", report["interpolation_lost"])
+    case.assertTrue(baked["layer_cleared"])
+    for frame, expected in zip((0, 2), renders, strict=True):
+        _pixels_match(case, _render(case, document, frame), expected)
+    _marker_at(case, document, 1, (0.25, 0))
+    reopened = _reopen(case, document, "layer-bake")
+    _pixels_match(case, _render(case, reopened, 2), renders[1])
+    layers = _read(case, "rig.inspect", document, root_object_id=peg)["objects"][0]
+    case.assertEqual(
+        [(item["name"], item["enabled"]) for item in layers["offset_layers"]],
+        [("Sway", True), ("Sway source", False)],
+    )
+    trained = case.mutate(
+        "offset_layer.train", document, object_id=peg, name="Retrained", reference_frame=0
+    )
+    case.assertEqual(trained["trained_channels"], ["x"])
+    case.assertEqual(trained["layer"]["weight"]["default_value"], 0)
+    case.assertEqual(_effective_x(case, document, peg, 3), after)

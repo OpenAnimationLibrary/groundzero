@@ -59266,6 +59266,157 @@
     ],
     "type": "object"
   },
+  "offset_layer.bake": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "layer_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "channels": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "channel": {
+              "type": "string",
+              "enum": [
+                "x",
+                "y",
+                "z",
+                "rotation",
+                "scale_x",
+                "scale_y",
+                "scale"
+              ]
+            },
+            "keys_created": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "keys_updated": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "bake_report": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "sampled_range": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "start_row": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999
+                    },
+                    "end_row": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999
+                    }
+                  },
+                  "required": [
+                    "end_row",
+                    "start_row"
+                  ]
+                },
+                "exact_at": {
+                  "type": "string",
+                  "enum": [
+                    "sampled_frames_only",
+                    "all_integer_frames_in_range"
+                  ]
+                },
+                "max_abs_deviation": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 2000000
+                },
+                "interpolation_lost": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "minItems": 0,
+                  "maxItems": 16
+                },
+                "live_link_lost": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "exact_at",
+                "interpolation_lost",
+                "live_link_lost",
+                "max_abs_deviation",
+                "sampled_range"
+              ]
+            }
+          },
+          "required": [
+            "bake_report",
+            "channel",
+            "keys_created",
+            "keys_updated"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 7
+      },
+      "default_folded": {
+        "type": "boolean"
+      },
+      "layer_cleared": {
+        "const": true
+      },
+      "source_copy_layer_id": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        ]
+      }
+    },
+    "required": [
+      "channels",
+      "default_folded",
+      "document_id",
+      "layer_cleared",
+      "layer_id",
+      "operation_id",
+      "revision",
+      "source_copy_layer_id"
+    ]
+  },
   "offset_layer.create": {
     "additionalProperties": false,
     "properties": {
@@ -59701,6 +59852,158 @@
       "operation_id",
       "revision",
       "source_layer_id"
+    ]
+  },
+  "offset_layer.train": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "layer": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "layer_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "object_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "weight": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "default_value": {
+                "type": "number",
+                "minimum": -1000000.0,
+                "maximum": 1000000.0
+              },
+              "key_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              }
+            },
+            "required": [
+              "default_value",
+              "key_count"
+            ]
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "channel": {
+                  "type": "string",
+                  "enum": [
+                    "x",
+                    "y",
+                    "z",
+                    "rotation",
+                    "scale_x",
+                    "scale_y",
+                    "scale"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "inch",
+                    "degree",
+                    "scalar",
+                    "native_z"
+                  ]
+                },
+                "default_value": {
+                  "type": "number",
+                  "minimum": -1000000.0,
+                  "maximum": 1000000.0
+                },
+                "key_count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                }
+              },
+              "required": [
+                "channel",
+                "default_value",
+                "key_count",
+                "unit"
+              ]
+            },
+            "minItems": 7,
+            "maxItems": 7
+          }
+        },
+        "required": [
+          "channels",
+          "enabled",
+          "index",
+          "layer_id",
+          "name",
+          "object_id",
+          "weight"
+        ]
+      },
+      "trained_channels": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "x",
+            "y",
+            "z",
+            "rotation",
+            "scale_x",
+            "scale_y",
+            "scale"
+          ]
+        },
+        "minItems": 1,
+        "maxItems": 7
+      }
+    },
+    "required": [
+      "document_id",
+      "layer",
+      "operation_id",
+      "revision",
+      "trained_channels"
     ]
   },
   "offset_layer.update": {

@@ -1410,6 +1410,11 @@
    "toolset": "rigging",
    "writes": true
   },
+  "offset_layer.bake": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
   "offset_layer.create": {
    "origin": "worker",
    "toolset": "rigging",
@@ -1421,6 +1426,11 @@
    "writes": true
   },
   "offset_layer.duplicate": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "offset_layer.train": {
    "origin": "worker",
    "toolset": "rigging",
    "writes": true
@@ -3152,13 +3162,15 @@
   {
    "id": "rig.manage_offset_layers",
    "domain": "Rigging",
-   "outcome": "Add, edit, copy and remove additive offset layers on pegs, columns and cameras.",
+   "outcome": "Add, edit, copy, bake into the base, train from base keys and remove additive offset layers on pegs, columns and cameras.",
    "classification": "exposed",
    "tools": [
     "offset_layer.create",
     "offset_layer.update",
     "offset_layer.delete",
-    "offset_layer.duplicate"
+    "offset_layer.duplicate",
+    "offset_layer.bake",
+    "offset_layer.train"
    ],
    "disposition": {
     "kind": "implemented"

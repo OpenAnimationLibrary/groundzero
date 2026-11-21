@@ -1484,6 +1484,21 @@ reopened. Whole-curve copy and retime still refuse objects with layers.
 `offset_layer.duplicate` copies a layer with independent curves under a new unique name,
 onto its object or another one; never between a camera and another object (their z offsets
 use different measures, `reason: "camera_measure"`); controls are not copied.
+`offset_layer.bake` adds an enabled layer into its object's base curves and clears the
+layer's curves, keeping the layer and its weight (a disabled layer is refused: the
+editor's bake ignores the switch). `sampling` is `native_keys` (the editor's rule: the
+summed value is written at the union of the base, layer and weight keys; with nothing
+keyed the constant folds into the base default, `default_folded`) or `every_frame` with a
+`start_frame` and `end_frame` at most 10,000 frames apart; new keys take the stated
+`new_key_interpolation`. Each baked channel returns a `bake_report`: the deviation
+between the effective value before and the base after, measured at every integer frame
+from the first to the last sampled or key frame, `exact_at`
+(`all_integer_frames_in_range` only when it is 0), and the interpolation kinds lost. A
+base or layer with an expression, file or similar-shape segment, or a cyclic base, is
+refused with `unsupported_interpolation` (`non_keyframe_segment`, `cyclic_base`).
+`source_copy: {kind: "disabled_copy", name}` keeps a disabled copy of the layer first.
+`offset_layer.train` adds a layer at weight 0 that repeats the base keys of the seven
+exposed channels as offsets from their value at frame 0, with the same refusals.
 
 `control.publish` publishes a named control (the Rig view's published channel) on an
 object: one of the seven base channels or the weight of one of its offset layers, at most
@@ -2945,12 +2960,12 @@ the adapter and the live editor bridge add the rest.
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
 - `raster` toolset (3):
   `raster.area.clear`, `raster.area.copy`, `raster.fill`
-- `rigging` toolset (22):
+- `rigging` toolset (24):
   `control.publish`, `control.unpublish`, `control.update`, `hook.delete`, `hook.inspect`,
   `hook.set`, `object.delete`, `object.duplicate`, `object.group`, `object.group.rename`,
   `object.groups`, `object.handles.set`, `object.pivot.set`, `object.rename`, `object.ungroup`,
-  `offset_layer.create`, `offset_layer.delete`, `offset_layer.duplicate`, `offset_layer.update`,
-  `rig.dependents`, `rig.evaluate`, `rig.inspect`
+  `offset_layer.bake`, `offset_layer.create`, `offset_layer.delete`, `offset_layer.duplicate`,
+  `offset_layer.train`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.inspect`
 - `shared-library` toolset (26):
   `library.inspect`, `library.list`, `library.thumbnail`, `palette.color_model.inspect`,
   `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`,

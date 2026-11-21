@@ -3,6 +3,7 @@
 #include "automation_animation.h"
 #include "automation_hook.h"
 #include "automation_object.h"
+#include "automation_rig_bake.h"
 #include "automation_rig_controls.h"
 
 #include "tdoubleparam.h"
@@ -1326,6 +1327,7 @@ QJsonArray rigOperations() {
   QJsonArray catalog;
   addStageTools(catalog);
   addLayerTools(catalog);
+  for (const auto& tool : rigBakeOperations()) catalog.append(tool);
   for (const auto& tool : rigControlOperations()) catalog.append(tool);
   for (const auto& tool : objectOperations()) catalog.append(tool);
   return catalog;
@@ -1343,8 +1345,7 @@ QJsonValue executeRig(Context& context, const QString& method,
                {"offset_layer.delete", deleteLayer},
                {"offset_layer.duplicate", duplicateLayer}};
   const auto found = handlers.find(method);
-  if (found == handlers.end())
-    return executeRigControls(context, method, params);
+  if (found == handlers.end()) return executeRigBake(context, method, params);
   return found->second(context, params);
 }
 

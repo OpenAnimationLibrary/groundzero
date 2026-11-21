@@ -2,6 +2,7 @@
 #include "automation_dispatch.h"
 #include "automation_rig.h"
 
+#include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
 #include "tvectorimage.h"
 #include "toonz/hook.h"
@@ -21,6 +22,7 @@
 #include <QFile>
 #include <QJsonDocument>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <iostream>
@@ -1485,6 +1487,200 @@ void publishedControls(Context& context) {
   context.removeDocument(document.id);
 }
 
+void layerKeys(Dispatcher& dispatcher, Document& document,
+               const QString& object, const QString& layer,
+               const QString& channel, const QString& interpolation,
+               const QList<QPair<int, double>>& keys) {
+  QJsonArray records;
+  for (const auto& key : keys)
+    records.append(QJsonObject{{"frame", key.first},
+                               {"value", key.second},
+                               {"interpolation", interpolation}});
+  result(dispatcher, "animation.set_keys",
+         at(document, {{"object_id", object},
+                       {"layer_id", layer},
+                       {"channel", channel},
+                       {"unit", channel == "weight" ? "scalar" : "inch"},
+                       {"keys", records}}));
+}
+
+QJsonObject bakeParams(const QString& layer, const QJsonObject& sampling,
+                       const QJsonObject& copy = {{"kind", "none"}}) {
+  return {{"layer_id", layer},
+          {"sampling", sampling},
+          {"new_key_interpolation", "linear"},
+          {"source_copy", copy}};
+}
+
+const QJsonObject NativeKeys{{"kind", "native_keys"}};
+
+std::vector<double> effectiveX(TStageObject& object, int frames) {
+  std::vector<double> values;
+  for (int frame = 0; frame < frames; ++frame)
+    values.push_back(object.getParam(TStageObject::T_X, frame));
+  return values;
+}
+
+// RA-3: a constant layer baked at the native key union with linear keys is
+// exact only at the keys; the report measures the deviation in between.
+void bakeMeasuresDeviation(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document      = createDocument(context, dispatcher);
+  const QString peg   = createPeg(dispatcher, document, "Rig");
+  const QString layer = createLayer(dispatcher, document, peg, "Step");
+  layerKeys(dispatcher, document, peg, layer, "x", "constant",
+            {{0, 0}, {5, 1}});
+  TStageObject* native = document.object(peg);
+  const auto before    = effectiveX(*native, 11);
+  const auto baked     = result(dispatcher, "offset_layer.bake",
+                                at(document, bakeParams(layer, NativeKeys)));
+  const auto channels  = baked.value("channels").toArray();
+  const QJsonObject channel = channels[0].toObject();
+  const QJsonObject report  = channel.value("bake_report").toObject();
+  double deviation          = 0;
+  const auto after          = effectiveX(*native, 11);
+  for (int frame = 0; frame < 11; ++frame)
+    deviation = std::max(deviation, std::abs(after[frame] - before[frame]));
+  require(channels.size() == 1 && channel.value("channel") == "x" &&
+              channel.value("keys_created") == 2 &&
+              report.value("exact_at") == "sampled_frames_only" &&
+              report.value("interpolation_lost").toArray().contains("constant"),
+          "The bake report does not describe an inexact bake");
+  near(report.value("max_abs_deviation").toDouble(), deviation,
+       "The reported deviation is not the measured one", 1e-12);
+  near(deviation, 0.8, "The constant step baked linearly deviates by 0.8");
+  require(native->getOffsetLayerCount() == 1 &&
+              native->getOffsetLayer(0)
+                      .m_channels[TStageObject::T_X]
+                      ->getKeyframeCount() == 0 &&
+              baked.value("layer_cleared").toBool() &&
+              baked.value("source_copy_layer_id").isNull(),
+          "The baked layer was not kept with cleared curves");
+  context.removeDocument(document.id);
+}
+
+// Every frame of a range is exact at integer frames; a disabled copy keeps
+// the source; constants fold into the default.
+void bakeEveryFrameCopyAndFold(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document      = createDocument(context, dispatcher);
+  const QString peg   = createPeg(dispatcher, document, "Rig");
+  const QString layer = createLayer(dispatcher, document, peg, "Step");
+  layerKeys(dispatcher, document, peg, layer, "x", "constant",
+            {{0, 0}, {5, 1}});
+  TStageObject* native = document.object(peg);
+  const auto before    = effectiveX(*native, 11);
+  const auto baked     = result(
+      dispatcher, "offset_layer.bake",
+      at(document,
+         bakeParams(
+             layer,
+             {{"kind", "every_frame"}, {"start_frame", 0}, {"end_frame", 10}},
+             {{"kind", "disabled_copy"}, {"name", "Step source"}})));
+  const auto report = baked.value("channels")
+                          .toArray()[0]
+                          .toObject()
+                          .value("bake_report")
+                          .toObject();
+  require(report.value("exact_at") == "all_integer_frames_in_range" &&
+              report.value("max_abs_deviation").toDouble() == 0 &&
+              effectiveX(*native, 11) == before,
+          "An every-frame bake is not exact at its integer frames");
+  require(native->getOffsetLayerCount() == 2 &&
+              !native->getOffsetLayer(1).m_enabled &&
+              native->getOffsetLayer(1)
+                      .m_channels[TStageObject::T_X]
+                      ->getKeyframeCount() == 2 &&
+              baked.value("source_copy_layer_id").isString(),
+          "The disabled source copy is missing or changed");
+  const QString folded = createLayer(dispatcher, document, peg, "Shift");
+  native->getOffsetLayer(2).m_channels[TStageObject::T_Y]->setDefaultValue(
+      0.25);
+  const auto constant = result(dispatcher, "offset_layer.bake",
+                               at(document, bakeParams(folded, NativeKeys)));
+  require(constant.value("default_folded").toBool() &&
+              native->getParam(TStageObject::T_Y)->getDefaultValue() == 0.25 &&
+              !native->getParam(TStageObject::T_Y)->hasKeyframes(),
+          "A constant offset did not fold into the base default");
+  result(dispatcher, "offset_layer.update",
+         at(document, {{"layer_id", folded}, {"enabled", false}}));
+  const auto disabled = request(dispatcher, "offset_layer.bake",
+                                at(document, bakeParams(folded, NativeKeys)));
+  require(errorCode(disabled) == "invalid_params" &&
+              errorDetails(disabled).value("reason") == "layer_disabled",
+          "A disabled layer was baked");
+  context.removeDocument(document.id);
+}
+
+// D-W6R-6: native bake would clear the layer while setValue fails at an
+// expression key; the worker refuses before any change. A cyclic base is
+// refused too.
+void bakeRefusesExpressionBase(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document      = createDocument(context, dispatcher);
+  const QString peg   = createPeg(dispatcher, document, "Rig");
+  const QString layer = createLayer(dispatcher, document, peg, "Walk");
+  layerKeys(dispatcher, document, peg, layer, "x", "linear", {{0, 0}, {5, 1}});
+  TStageObject* native = document.object(peg);
+  TDoubleParam* base   = native->getParam(TStageObject::T_X);
+  TDoubleKeyframe expression(0, 0);
+  expression.m_type           = TDoubleKeyframe::Expression;
+  expression.m_expressionText = "frame";
+  base->setKeyframe(expression);
+  base->setKeyframe(TDoubleKeyframe(10, 1));
+  const auto refused = request(dispatcher, "offset_layer.bake",
+                               at(document, bakeParams(layer, NativeKeys)));
+  require(errorCode(refused) == "unsupported_interpolation" &&
+              errorDetails(refused).value("reason") == "non_keyframe_segment" &&
+              native->getOffsetLayer(0)
+                      .m_channels[TStageObject::T_X]
+                      ->getKeyframeCount() == 2,
+          "An expression base was baked or the layer was cleared");
+  const auto train = request(
+      dispatcher, "offset_layer.train",
+      at(document,
+         {{"object_id", peg}, {"name", "Trained"}, {"reference_frame", 0}}));
+  require(errorDetails(train).value("reason") == "non_keyframe_segment",
+          "An expression base was trained");
+  base->deleteKeyframe(0);
+  base->deleteKeyframe(10);
+  setKeys(dispatcher, document, peg, "x", "inch", {{0, 0}, {10, 1}});
+  base->enableCycle(true);
+  const auto cyclic = request(dispatcher, "offset_layer.bake",
+                              at(document, bakeParams(layer, NativeKeys)));
+  require(errorDetails(cyclic).value("reason") == "cyclic_base",
+          "A cyclic base was baked");
+  context.removeDocument(document.id);
+}
+
+// RA-4: train repeats the base keys as offsets from frame 0 at weight 0.
+void trainRepeatsBaseKeys(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document    = createDocument(context, dispatcher);
+  const QString peg = createPeg(dispatcher, document, "Rig");
+  const auto params = at(
+      document, {{"object_id", peg}, {"name", "Walk"}, {"reference_frame", 0}});
+  require(errorCode(request(dispatcher, "offset_layer.train", params)) ==
+              "not_found",
+          "Training without base keys was not refused");
+  setKeys(dispatcher, document, peg, "x", "inch", {{0, 1}, {10, 3}});
+  const auto trained = result(
+      dispatcher, "offset_layer.train",
+      at(document,
+         {{"object_id", peg}, {"name", "Walk"}, {"reference_frame", 0}}));
+  TStageObject* native      = document.object(peg);
+  const auto& layer         = native->getOffsetLayer(0);
+  const TDoubleParam& curve = *layer.m_channels[TStageObject::T_X];
+  require(trained.value("trained_channels").toArray() == QJsonArray{"x"} &&
+              layer.m_weight->getDefaultValue() == 0 &&
+              curve.getKeyframeCount() == 2 && curve.getValue(0) == 0 &&
+              curve.getValue(10) == 2,
+          "The trained layer does not repeat the base keys from frame 0");
+  near(native->getParam(TStageObject::T_X, 5), 2,
+       "A layer at weight 0 changed the effective value");
+  context.removeDocument(document.id);
+}
+
 }  // namespace
 
 void runAutomationRigTests(Context& context) {
@@ -1507,9 +1703,13 @@ void runAutomationRigTests(Context& context) {
   schematicGroups(context);
   preserveWorldPlacement(context);
   publishedControls(context);
-  std::cout
-      << "automation-rig-test: hooks, handles, pivots, layers, object "
-         "lifecycle, groups, preserve-world, controls and admission PASS\n";
+  bakeMeasuresDeviation(context);
+  bakeEveryFrameCopyAndFold(context);
+  bakeRefusesExpressionBase(context);
+  trainRepeatsBaseKeys(context);
+  std::cout << "automation-rig-test: hooks, handles, pivots, layers, object "
+               "lifecycle, groups, preserve-world, controls, bake, train and "
+               "admission PASS\n";
 }
 
 }  // namespace GroundzeroAutomation

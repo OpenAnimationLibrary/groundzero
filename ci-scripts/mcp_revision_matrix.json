@@ -1766,6 +1766,32 @@
      }
     }
    ]
+  },
+  "layer_keyed": {
+   "extends": "layer",
+   "steps": [
+    {
+     "tool": "animation.set_keys",
+     "args": {
+      "object_id": "$peg",
+      "layer_id": "$layer",
+      "channel": "x",
+      "unit": "inch",
+      "keys": [
+       {
+        "frame": 0,
+        "value": 0,
+        "interpolation": "linear"
+       },
+       {
+        "frame": 4,
+        "value": 1,
+        "interpolation": "linear"
+       }
+      ]
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -12589,6 +12615,87 @@
      "args": {
       "layer_id": "layer_missing",
       "name": "Breath copy"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "offset_layer.bake": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "layer_keyed",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "adds an offset layer into its object's base curves and clears the layer",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "layer_id": "$layer",
+     "sampling": {
+      "kind": "native_keys"
+     },
+     "new_key_interpolation": "linear",
+     "source_copy": {
+      "kind": "none"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "layer_id": "layer_missing",
+      "sampling": {
+       "kind": "native_keys"
+      },
+      "new_key_interpolation": "linear",
+      "source_copy": {
+       "kind": "none"
+      }
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; a cleared layer has nothing to bake, and the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "offset_layer.train": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "keyed",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "adds a layer at weight 0 that repeats the base keys",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "object_id": "$peg",
+     "name": "Trained",
+     "reference_frame": 0
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "object_id": "object_missing",
+      "name": "Trained",
+      "reference_frame": 0
      },
      "code": "invalid_handle"
     }

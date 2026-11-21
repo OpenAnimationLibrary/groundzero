@@ -1179,12 +1179,14 @@
     },
     "create": {
      "tools": [
-      "offset_layer.create"
+      "offset_layer.create",
+      "offset_layer.train"
      ]
     },
     "modify": {
      "tools": [
-      "offset_layer.update"
+      "offset_layer.update",
+      "offset_layer.bake"
      ]
     },
     "duplicate": {
