@@ -346,6 +346,29 @@ void sharedNameSurvivesRemoval(Context& context) {
           "a third level of the shared name was admitted");
 }
 
+// The level loop of validateAutomationScene refuses a level that is neither
+// simple nor sound through its one level-kind hook (W6 base B2): a scene
+// whose cast holds only a sub-xsheet is refused with the error and message
+// the loop gave before the hook.
+void otherLevelKindsRefusedAtAdmission(Context& context) {
+  Document& document = context.addDocument(std::make_unique<ToonzScene>());
+  ToonzScene& scene  = *document.scene;
+  require(scene.createNewLevel(CHILD_XSHLEVEL, L"Sub")->getChildLevel(),
+          "cannot create the sub-xsheet");
+  QString code;
+  QString message;
+  try {
+    validateAutomationScene(scene);
+  } catch (const Error& error) {
+    code    = error.code;
+    message = error.message;
+  }
+  context.removeDocument(document.id);
+  require(code == "unsupported_level" &&
+              message == "The scene contains an unsupported level type.",
+          "a sub-xsheet level was not refused as unsupported_level");
+}
+
 void runAutomationLevelLifecycleTests(Context& context) {
   usageCoversNestedSheets(context);
   nestedLockCounts(context);
@@ -356,6 +379,7 @@ void runAutomationLevelLifecycleTests(Context& context) {
   hookChildrenBlockRemoval(context);
   duplicateIsIndependent(context);
   sharedNameSurvivesRemoval(context);
+  otherLevelKindsRefusedAtAdmission(context);
   std::cout << "automation-level-lifecycle-test: usage, settings, removal, "
                "duplicate PASS"
             << std::endl;

@@ -80,11 +80,11 @@ the adapter starts the executable its `Info.plist` names.
 This lookup is for detached sessions only: a live attachment (`--live-session`, `--live-discover`) starts
 the trusted connector and still needs `--executable`.
 
-With no `--toolsets`, a session lists the starter tools: the part of the `core`
-toolset a first session needs to create or open a scene, import artwork, expose it
-in cells, set the camera, key a move, render and save, plus the three `toolsets.*`
-tools. That keeps the listing to 28 tools and about 25 KiB; the whole of `core` is
-over a hundred tools. The starter tools are:
+With no `--toolsets`, a session lists the starter tools: the tools a first session
+needs to create or open a scene, import artwork, expose it in cells, set the camera,
+key a move, render and save, plus the three `toolsets.*` tools. All but
+`animation.set_keys` (in the `animation` toolset) are `core` tools. That keeps the
+listing to 28 tools and about 25 KiB; the whole of `core` is over a hundred tools. The starter tools are:
 
 <!-- starter-tools -->
 `automation.capabilities`, `automation.list_documents`, `tool.describe`, `operation.status`, `scene.create`,
@@ -519,12 +519,14 @@ domains, the workspace, input roots, shared roots and media tools, and their
 SHA-256 `digest`. Write receipts are bound to that digest.
 
 Native tools are grouped into toolsets, so a session only carries the tool
-definitions it needs. With no `--toolsets` only the `starter` view of `core` is
-listed; `toolsets.enable` with `core` lists the rest. Any `--toolsets` list that does
+definitions it needs. With no `--toolsets` only the `starter` view is listed;
+`toolsets.enable` with `core` lists the rest of `core`, and with `animation` the
+rest of the curve writes. Any `--toolsets` list that does
 not name `starter` lists `core` whole, which is always granted and cannot be
 disabled: add others at launch with `--toolsets audio,rigging`, or use
 `--toolsets all` for every granted toolset. `starter` itself is listed by
-`toolsets.list`, cannot be disabled, and widens no grant: its tools are core tools.
+`toolsets.list`, cannot be disabled, and widens no grant: a starter tool of a toolset
+outside `--domains` is not listed.
 Unknown names, and toolsets outside `--domains`, stop the adapter at startup.
 During a session:
 
@@ -1536,6 +1538,12 @@ first key and past the last key match the native evaluator after `scene.save_cop
 `scene.open`. `animation.sample` on a cyclic curve refuses with `resource_limit` when its
 requested frames would need more than 2000000 repeats in total. Cyclic offset-layer,
 weight and path curves are still refused as before.
+
+The curve reads (`animation.channels`, `animation.keys`, `animation.sample`) are in `core`;
+the eight curve writes (`animation.set_keys`, `.delete_keys`, `.move_keys`,
+`.duplicate_keys`, `.insert_breakdown`, `.set_cycle`, `.copy_curve`, `.retime_curve`) and
+their live tools are in the `animation` toolset (`--toolsets animation`).
+`animation.set_keys` is also a starter tool.
 
 `animation.channels` publishes every curve target with its `kind`, a `target` record to pass
 back, and `edit_via`, the tool that edits it. Name exactly one of `object_id` (stage
@@ -2621,8 +2629,8 @@ A live session lists every live tool the editor advertises unless `--toolsets` n
 tool is in the toolset of the detached tool it is named after (`live.cells.set` with
 `cells.set`); the tools only the live editor has (`live.status`, `live.inspect`,
 `live.capabilities`, `live.receipt`, `live.history.*`, `live.session.*`, `live.document.*`,
-`live.attach`) are in `core`. The live toolsets are `core`, `sheet`, `rigging`, `fx-graph`
-and `intake`; any other name stops the adapter at startup with `Unknown toolset`. The
+`live.attach`) are in `core`. The live toolsets are `core`, `animation`, `sheet`, `rigging`,
+`fx-graph`, `intake`, `brushes`, `vector`, `raster` and `shared-library`; any other name stops the adapter at startup with `Unknown toolset`. The
 `starter` view belongs to the detached `core` toolset: a live session has no
 `toolsets.enable` to reach the rest with, so `starter` is an unknown toolset there. Calling a
 live tool outside the selected toolsets returns `TOOLSET_DISABLED`, with the toolset in
@@ -2877,36 +2885,37 @@ exits, and a new instance requires fresh inspection. Use the editor's visible
 Every tool a session can advertise. Worker tools belong to the toolset named here;
 the adapter and the live editor bridge add the rest.
 
-- `core` toolset (122):
-  `animation.channels`, `animation.copy_curve`, `animation.delete_keys`,
-  `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.keys`,
-  `animation.move_keys`, `animation.retime_curve`, `animation.sample`, `animation.set_cycle`,
-  `animation.set_keys`, `artifact.read`, `assistance.inspect`, `assistance.neural.preview`,
-  `automation.capabilities`, `automation.list_documents`, `camera.inspect`, `camera.update`,
-  `cast.list`, `cast.usage`, `column.cells`, `column.create`, `column.delete`, `column.expose`,
-  `column.update`, `drawing.analysis.submit`, `drawing.clone`, `drawing.create`,
-  `drawing.inspect`, `drawing.remove`, `drawing.renumber`, `fx.catalog`, `fx.connect`,
-  `fx.create`, `fx.delete`, `fx.disconnect`, `fx.duplicate`, `fx.enabled.set`, `fx.graph`,
-  `fx.graph.delta`, `fx.macro.create`, `fx.macro.expand`, `fx.output.select`,
-  `fx.parameter.get`, `fx.parameter.set`, `fx.parameter.set_key`, `fx.preset.apply`,
-  `fx.preset.save`, `fx.rename`, `fx.terminal.set`, `job.cancel`, `job.discard`, `job.list`,
-  `job.result`, `job.status`, `journal.status`, `level.create`, `level.import`, `level.inspect`,
-  `motion_path.create`, `motion_path.delete`, `motion_path.duplicate`, `motion_path.inspect`,
-  `motion_path.list`, `motion_path.rename`, `motion_path.update`, `object.create`,
-  `object.parent`, `object.path.attach`, `object.path.detach`, `operation.list`,
-  `operation.status`, `package.remove`, `palette.clone_style`, `palette.create_style`,
-  `palette.inspect`, `palette.page.create`, `palette.page.move`, `palette.page.remove`,
-  `palette.page.rename`, `palette.pages`, `palette.rename_style`, `palette.style.move`,
-  `palette.update_style`, `project.create`, `project.duplicate`, `project.inspect`,
-  `project.list`, `project.scenes`, `raster.export_png`, `raster.import_png`, `raster.patch`,
-  `raster.read_pixels`, `render.capabilities`, `render.preflight`, `render.preview`,
-  `render.submit`, `review.compare.submit`, `runtime.inspect`, `scene.check.submit`,
-  `scene.create`, `scene.dependencies`, `scene.discard`, `scene.import_editable`,
-  `scene.import_plan`, `scene.inventory`, `scene.open`, `scene.open_read_only`,
-  `scene.package_info`, `scene.save_copy`, `scene.save_preflight`, `scene.settings`,
-  `scene.source_status`, `scene.summary`, `scene.validate`, `text.fonts`, `tool.describe`,
-  `vector.export_svg`, `vector.inspect`, `vector.opacity.inspect`, `vector.select`,
-  `vector.structure`
+- `core` toolset (114):
+  `animation.channels`, `animation.keys`, `animation.sample`, `artifact.read`,
+  `assistance.inspect`, `assistance.neural.preview`, `automation.capabilities`,
+  `automation.list_documents`, `camera.inspect`, `camera.update`, `cast.list`, `cast.usage`,
+  `column.cells`, `column.create`, `column.delete`, `column.expose`, `column.update`,
+  `drawing.analysis.submit`, `drawing.clone`, `drawing.create`, `drawing.inspect`,
+  `drawing.remove`, `drawing.renumber`, `fx.catalog`, `fx.connect`, `fx.create`, `fx.delete`,
+  `fx.disconnect`, `fx.duplicate`, `fx.enabled.set`, `fx.graph`, `fx.graph.delta`,
+  `fx.macro.create`, `fx.macro.expand`, `fx.output.select`, `fx.parameter.get`,
+  `fx.parameter.set`, `fx.parameter.set_key`, `fx.preset.apply`, `fx.preset.save`, `fx.rename`,
+  `fx.terminal.set`, `job.cancel`, `job.discard`, `job.list`, `job.result`, `job.status`,
+  `journal.status`, `level.create`, `level.import`, `level.inspect`, `motion_path.create`,
+  `motion_path.delete`, `motion_path.duplicate`, `motion_path.inspect`, `motion_path.list`,
+  `motion_path.rename`, `motion_path.update`, `object.create`, `object.parent`,
+  `object.path.attach`, `object.path.detach`, `operation.list`, `operation.status`,
+  `package.remove`, `palette.clone_style`, `palette.create_style`, `palette.inspect`,
+  `palette.page.create`, `palette.page.move`, `palette.page.remove`, `palette.page.rename`,
+  `palette.pages`, `palette.rename_style`, `palette.style.move`, `palette.update_style`,
+  `project.create`, `project.duplicate`, `project.inspect`, `project.list`, `project.scenes`,
+  `raster.export_png`, `raster.import_png`, `raster.patch`, `raster.read_pixels`,
+  `render.capabilities`, `render.preflight`, `render.preview`, `render.submit`,
+  `review.compare.submit`, `runtime.inspect`, `scene.check.submit`, `scene.create`,
+  `scene.dependencies`, `scene.discard`, `scene.import_editable`, `scene.import_plan`,
+  `scene.inventory`, `scene.open`, `scene.open_read_only`, `scene.package_info`,
+  `scene.save_copy`, `scene.save_preflight`, `scene.settings`, `scene.source_status`,
+  `scene.summary`, `scene.validate`, `text.fonts`, `tool.describe`, `vector.export_svg`,
+  `vector.inspect`, `vector.opacity.inspect`, `vector.select`, `vector.structure`
+- `animation` toolset (8):
+  `animation.copy_curve`, `animation.delete_keys`, `animation.duplicate_keys`,
+  `animation.insert_breakdown`, `animation.move_keys`, `animation.retime_curve`,
+  `animation.set_cycle`, `animation.set_keys`
 - `assistants` toolset (4):
   `assistants.edit`, `assistants.inspect`, `assistants.preview`, `assistants.types`
 - `audio` toolset (8):
