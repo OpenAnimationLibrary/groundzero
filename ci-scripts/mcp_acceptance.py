@@ -393,7 +393,7 @@ class NativeAcceptance(unittest.TestCase):
     @shared_worker
     def test_capabilities_are_strict_and_implemented(self) -> None:
         capabilities = self.capabilities()
-        self.assertEqual(capabilities["protocol_version"], 5)
+        self.assertEqual(capabilities["protocol_version"], 6)
         tools = capabilities["tools"]
         names = [tool["name"] for tool in tools]
         self.assertEqual(len(names), len(set(names)), "Duplicate advertised tool names")
@@ -762,7 +762,7 @@ class NativeAcceptance(unittest.TestCase):
         missing_id = self.worker.exchange(b'{"method":"automation.capabilities","params":{}}')
         self.assertIn("error", missing_id)
         self.assertIsNone(missing_id["id"])
-        self.assertEqual(self.success("automation.capabilities", {})["protocol_version"], 5)
+        self.assertEqual(self.success("automation.capabilities", {})["protocol_version"], 6)
         self.assertIn(
             "error",
             self.worker.exchange(
@@ -869,7 +869,7 @@ class NativeAcceptance(unittest.TestCase):
             ),
         )
         self.assertEqual(self.success("scene.summary", {"document_id": document}), before)
-        self.assertEqual(self.success("automation.capabilities", {})["protocol_version"], 5)
+        self.assertEqual(self.success("automation.capabilities", {})["protocol_version"], 6)
 
     @shared_worker
     def test_exposures_animation_and_document_isolation(self) -> None:

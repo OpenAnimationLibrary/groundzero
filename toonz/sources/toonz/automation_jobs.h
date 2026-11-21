@@ -12,11 +12,16 @@
 
 namespace GroundzeroAutomation {
 
-// Jobs run in one of three lanes; each lane admits one active job at a time
+// Jobs run in one of four lanes; each lane admits one active job at a time
 // and retains at most JobsPerLane jobs per worker, scene hosts included.
-enum class JobLane { Render, Analysis, Conversion };
+// The audio lane runs configured programs (decoders, the lip-sync
+// recognizer), so a long recognizer run never blocks the analysis lane.
+enum class JobLane { Render, Analysis, Conversion, Audio };
 
 constexpr int JobsPerLane      = 32;
+// Storage an audio job reserves while it runs, and the audio lane's total.
+constexpr qint64 AudioJobStorageBytes  = 256LL * 1024 * 1024;
+constexpr qint64 AudioLaneStorageBytes = 1024LL * 1024 * 1024;
 constexpr int ExpiredJobIds    = 256;
 constexpr int CancelGraceMs    = 30000;
 constexpr int JobIdMaximumSize = 80;
@@ -71,6 +76,12 @@ public:
   // scene hosts. Render admission is the render checks' (lane, retention and
   // storage), which read active(), retained() and reservedBytes().
   void admitAnalysis(const QString& hostActive, int hostRetained) const;
+  // Refuse an audio job before anything is created when the lane is busy
+  // (audio_busy), full (resource_limit, limit retained_audio_jobs) or its
+  // storage cannot hold one more job's AudioJobStorageBytes (resource_limit,
+  // limit lane_storage_bytes). An audio job reserves AudioJobStorageBytes
+  // while it runs and the bytes it keeps once it is terminal.
+  void admitAudio() const;
   void add(std::shared_ptr<Job> job);
   // Record when the worker first saw a job id, its own or a scene host's.
   void note(const QString& id);
@@ -141,6 +152,14 @@ private:
 // instance and clock its worker passed on the command line.
 JobRegistry& jobRegistry(Context& context);
 QString laneText(JobLane lane);
+// Every lane, in the order records and limits list them.
+const QVector<JobLane>& jobLanes();
+// Every job kind the registry admits, in the order job.list's filter lists
+// them. A new kind is registered here, with its lane, before a job of it is
+// created.
+const QStringList& jobKinds();
+// The lane of a registered kind; internal_error for any other.
+JobLane jobKindLane(const QString& kind);
 // The record of a scene-host job by id, or an empty object when the id does
 // not belong to a host (automation_scene_access.cpp).
 QJsonObject hostJobRecord(Context& context, const QString& id);
@@ -167,6 +186,10 @@ struct JobCommon final {
   QStringList forced;
   QJsonValue failure;
   bool stalled = false;
+  // The record's executor. Empty: the process that runs the job, worker or
+  // scene_host. configured_program: a job whose work is a program the user
+  // configured (R-PROG), such as FFmpeg or Rhubarb.
+  QString executor;
 };
 QJsonObject commonRecord(Context& context, const JobCommon& common,
                          const QString& status, bool terminal,

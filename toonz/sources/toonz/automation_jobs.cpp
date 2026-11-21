@@ -17,15 +17,40 @@
 namespace GroundzeroAutomation {
 namespace {
 
-const QStringList& jobKinds() {
-  static const QStringList kinds{
-      "render_preview",   "render_sequence", "neural_preview",
-      "drawing_analysis", "scene_check",     "intake_import",
-      "scene_import",     "image_review",    "vectorize",
-      "rasterize",        "cleanup_preview", "cleanup",
-      "to_toonz_raster",  "svg_import",      "svg_export",
-      "tracker_analysis"};
-  return kinds;
+struct KindLane final {
+  const char* kind;
+  JobLane lane;
+};
+
+// Every job kind and its lane. Kinds W7 lanes implement are registered here
+// first (contract w7-audio §3, w7-library-cast, w7-recovery-export,
+// w8-particles; amendment-w7-jobs-1).
+const std::vector<KindLane>& kindLanes() {
+  static const std::vector<KindLane> table{
+      {"render_preview", JobLane::Render},
+      {"render_sequence", JobLane::Render},
+      {"neural_preview", JobLane::Render},
+      {"drawing_analysis", JobLane::Analysis},
+      {"scene_check", JobLane::Analysis},
+      {"intake_import", JobLane::Analysis},
+      {"scene_import", JobLane::Render},
+      {"image_review", JobLane::Analysis},
+      {"vectorize", JobLane::Conversion},
+      {"rasterize", JobLane::Conversion},
+      {"cleanup_preview", JobLane::Conversion},
+      {"cleanup", JobLane::Conversion},
+      {"to_toonz_raster", JobLane::Conversion},
+      {"svg_import", JobLane::Conversion},
+      {"svg_export", JobLane::Conversion},
+      {"tracker_analysis", JobLane::Analysis},
+      {"audio_decode", JobLane::Audio},
+      {"lipsync_analysis", JobLane::Audio},
+      {"relink_probe", JobLane::Analysis},
+      {"cast_duplicates", JobLane::Analysis},
+      {"structured_export", JobLane::Render},
+      {"particle_bake", JobLane::Render},
+      {"particle_export", JobLane::Render}};
+  return table;
 }
 
 QJsonValue optionalMs(qint64 value) {
@@ -160,6 +185,7 @@ QJsonValue listJobs(Context& context, const QJsonObject& params) {
       {"limits", QJsonObject{{"retained_render_jobs", JobsPerLane},
                              {"retained_analysis_jobs", JobsPerLane},
                              {"retained_conversion_jobs", JobsPerLane},
+                             {"retained_audio_jobs", JobsPerLane},
                              {"active_per_lane", 1}}}};
 }
 
@@ -193,9 +219,10 @@ void cancelAllJobs(Context& context) {
 namespace {
 
 bool jobsSettled(const Context& context) {
-  return !context.jobs || (context.jobs->active(JobLane::Render).isEmpty() &&
-                           context.jobs->active(JobLane::Analysis).isEmpty() &&
-                           context.jobs->active(JobLane::Conversion).isEmpty());
+  if (!context.jobs) return true;
+  for (const JobLane lane : jobLanes())
+    if (!context.jobs->active(lane).isEmpty()) return false;
+  return true;
 }
 
 }  // namespace
@@ -328,6 +355,28 @@ void JobRegistry::admitAnalysis(const QString& hostActive,
   throw Error("resource_limit", retentionMessage(JobLane::Analysis), details);
 }
 
+void JobRegistry::admitAudio() const {
+  const QString busy = active(JobLane::Audio);
+  if (!busy.isEmpty())
+    throw Error("audio_busy",
+                "Wait for the active audio job to finish or cancel it.",
+                {{"active_job_id", busy}, {"lane", laneText(JobLane::Audio)}});
+  if (retained(JobLane::Audio) >= JobsPerLane)
+    throw Error("resource_limit", retentionMessage(JobLane::Audio),
+                retention(JobLane::Audio, {}));
+  const qint64 reserved = reservedBytes(JobLane::Audio);
+  if (reserved + AudioJobStorageBytes <= AudioLaneStorageBytes) return;
+  QJsonObject details = retention(JobLane::Audio, {});
+  details.insert("limit", "lane_storage_bytes");
+  details.insert("reserved_bytes", double(reserved));
+  details.insert("max_bytes", double(AudioLaneStorageBytes));
+  throw Error("resource_limit",
+              "The audio lane's 1 GiB of job storage is in use; release "
+              "finished jobs with job.discard (details.releasable lists the "
+              "oldest).",
+              details);
+}
+
 void JobRegistry::add(std::shared_ptr<Job> job) {
   note(job->id());
   m_jobs.push_back(std::move(job));
@@ -434,8 +483,32 @@ QString laneText(JobLane lane) {
     return "analysis";
   case JobLane::Conversion:
     return "conversion";
+  case JobLane::Audio:
+    return "audio";
   }
   return "render";
+}
+
+const QVector<JobLane>& jobLanes() {
+  static const QVector<JobLane> lanes{JobLane::Render, JobLane::Analysis,
+                                      JobLane::Conversion, JobLane::Audio};
+  return lanes;
+}
+
+const QStringList& jobKinds() {
+  static const QStringList kinds = []() {
+    QStringList names;
+    for (const KindLane& row : kindLanes()) names.append(row.kind);
+    return names;
+  }();
+  return kinds;
+}
+
+JobLane jobKindLane(const QString& kind) {
+  for (const KindLane& row : kindLanes())
+    if (kind == row.kind) return row.lane;
+  throw Error("internal_error", "A job kind is not registered.",
+              {{"kind", kind}});
 }
 
 QJsonObject workerIdentity(Context& context) {
@@ -451,8 +524,9 @@ QJsonObject commonRecord(Context& context, const JobCommon& common,
       {"job_id", common.id},
       {"kind", common.kind},
       {"lane", laneText(common.lane)},
-      {"executor",
-       context.sceneHostDocument.isEmpty() ? "worker" : "scene_host"},
+      {"executor", !common.executor.isEmpty()            ? common.executor
+                   : context.sceneHostDocument.isEmpty() ? "worker"
+                                                         : "scene_host"},
       {"document_id", common.documentId},
       {"source_revision", common.revision},
       {"status", status},
@@ -598,7 +672,8 @@ void journalDiscard(Context& context, const QString& id,
 QJsonObject retainedByLane(Context& context) {
   return {{"render", retainedJobs(context, JobLane::Render)},
           {"analysis", retainedJobs(context, JobLane::Analysis)},
-          {"conversion", retainedJobs(context, JobLane::Conversion)}};
+          {"conversion", retainedJobs(context, JobLane::Conversion)},
+          {"audio", retainedJobs(context, JobLane::Audio)}};
 }
 
 QJsonObject discardResult(Context& context, const QJsonObject& record,

@@ -1,4 +1,5 @@
 #include "automation_runtime.h"
+#include "automation_helper_launch.h"
 #include "automation_jobs.h"
 #include "automation_plastic.h"
 #include "automation_shared_parse.h"
@@ -47,8 +48,6 @@
 namespace GroundzeroAutomation {
 namespace {
 
-constexpr int MediaDeadlineMs      = 10000;
-constexpr qint64 MediaOutputBytes  = 1024 * 1024;
 constexpr qint64 ResponseBytes     = 256 * 1024;
 constexpr int MaxNativeFormats     = 128;
 constexpr int MaxSoundFormats      = 64;
@@ -377,29 +376,25 @@ struct CommandRun final {
 
 CommandRun runMediaCommand(const QString& program,
                            const QStringList& arguments) {
+  HelperLaunch launch;
+  launch.kind      = HelperKinds::MediaToolsProbe;
+  launch.program   = program;
+  launch.arguments = arguments;
   QProcess process;
-  auto environment = QProcessEnvironment::systemEnvironment();
-  environment.remove("GROUNDZERO_AUTOMATION_CONTROL_FD");
-  process.setProcessEnvironment(environment);
-  process.setProgram(program);
-  process.setArguments(arguments);
-  process.setProcessChannelMode(QProcess::SeparateChannels);
-  process.setStandardInputFile(QProcess::nullDevice());
-  process.setStandardErrorFile(QProcess::nullDevice());
   QElapsedTimer timer;
   timer.start();
-  process.start();
+  const HelperPolicy& policy = startHelper(process, launch);
   CommandRun run;
-  if (!process.waitForStarted(MediaDeadlineMs)) {
+  if (!process.waitForStarted(policy.deadlineMs)) {
     run.failure = "probe_failed";
     return run;
   }
   while (process.state() != QProcess::NotRunning) {
     process.waitForFinished(20);
     run.output += process.readAllStandardOutput();
-    if (run.output.size() > MediaOutputBytes)
+    if (run.output.size() > policy.outputBytes)
       run.failure = "probe_output_limit";
-    else if (timer.elapsed() > MediaDeadlineMs)
+    else if (timer.elapsed() > policy.deadlineMs)
       run.failure = "probe_timeout";
     if (run.failure.isEmpty()) continue;
     process.kill();
@@ -407,7 +402,7 @@ CommandRun runMediaCommand(const QString& program,
     return run;
   }
   run.output += process.readAllStandardOutput();
-  if (run.output.size() > MediaOutputBytes)
+  if (run.output.size() > policy.outputBytes)
     run.failure = "probe_output_limit";
   else if (process.exitStatus() != QProcess::NormalExit ||
            process.exitCode() != 0)

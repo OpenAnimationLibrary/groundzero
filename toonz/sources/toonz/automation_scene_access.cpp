@@ -1,4 +1,5 @@
 #include "automation_files.h"
+#include "automation_helper_launch.h"
 #include "automation_scene_host.h"
 #include "automation_jobs.h"
 #include "automation_shutdown.h"
@@ -73,7 +74,6 @@ constexpr int MaxScanMs          = 10000;
 constexpr int MaxProjects        = 4096;
 constexpr qint64 MaxHashedBytes  = 64LL * 1024 * 1024;
 constexpr int MaxRegistered      = 65536;
-constexpr qint64 MaxHostLine     = 9LL * 1024 * 1024;
 constexpr int HostMemoryExit     = 125;
 constexpr int HostCloseGraceMs   = 2000;
 constexpr int MaxAlternates      = 8;
@@ -442,9 +442,10 @@ QString exitCause(const QProcess& process) {
 QString breach(SceneHost& host, const QElapsedTimer& timer, int deadline) {
   QProcess& process = *host.process;
   if (process.state() == QProcess::NotRunning) return exitCause(process);
-  if (host.buffer.size() > MaxHostLine) return "crashed";
+  const HelperPolicy& policy = helperPolicy(HelperKinds::SceneHost);
+  if (host.buffer.size() > policy.outputBytes) return "crashed";
   if (timer.elapsed() > deadline) return "timeout";
-  if (processMemoryBytes(process.processId()) > SceneHostMemoryBytes)
+  if (processMemoryBytes(process.processId()) > policy.memoryBytes)
     return "memory";
   return QString();
 }
@@ -568,20 +569,16 @@ std::unique_ptr<SceneHost> startHost(Context& context,
       copy.write(sceneBytes) != sceneBytes.size() || !copy.flush())
     throw Error("io_error", "Cannot write the private scene copy.");
   copy.close();
-  host->process    = std::make_unique<QProcess>();
-  auto environment = QProcessEnvironment::systemEnvironment();
-  environment.remove("GROUNDZERO_AUTOMATION_CONTROL_FD");
-  environment.insert("GROUNDZERO_SCENE_HOST_PARENT",
-                     QString::number(QCoreApplication::applicationPid()));
-  host->process->setProcessEnvironment(environment);
-  host->process->setWorkingDirectory(host->directory);
-  host->process->setProcessChannelMode(QProcess::SeparateChannels);
-  host->process->setStandardErrorFile(QProcess::nullDevice());
-  host->process->setProgram(QCoreApplication::applicationFilePath());
-  host->process->setArguments(
-      hostArguments(context, host->directory, documentId));
-  host->process->start();
-  if (!host->process->waitForStarted(SceneHostOpenDeadlineMs))
+  HelperLaunch launch;
+  launch.kind             = HelperKinds::SceneHost;
+  launch.stagingDirectory = host->directory;
+  launch.arguments        = hostArguments(context, host->directory, documentId);
+  launch.environment = {{"GROUNDZERO_SCENE_HOST_PARENT",
+                         QString::number(QCoreApplication::applicationPid())}};
+  launch.standardInput       = true;
+  host->process              = std::make_unique<QProcess>();
+  const HelperPolicy& policy = startHelper(*host->process, launch);
+  if (!host->process->waitForStarted(policy.deadlineMs))
     host->lostCause = "crashed";
   else
     bindHostLifetime(*host);

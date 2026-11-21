@@ -52146,7 +52146,8 @@
             "enum": [
               "worker",
               "scene_host",
-              "conversion_helper"
+              "conversion_helper",
+              "configured_program"
             ],
             "type": "string"
           },
@@ -52284,7 +52285,14 @@
               "to_toonz_raster",
               "svg_import",
               "svg_export",
-              "tracker_analysis"
+              "tracker_analysis",
+              "audio_decode",
+              "lipsync_analysis",
+              "relink_probe",
+              "cast_duplicates",
+              "structured_export",
+              "particle_bake",
+              "particle_export"
             ],
             "type": "string"
           },
@@ -52292,7 +52300,8 @@
             "enum": [
               "render",
               "analysis",
-              "conversion"
+              "conversion",
+              "audio"
             ],
             "type": "string"
           },
@@ -52460,11 +52469,13 @@
                     "parse_helper",
                     "neural_helper",
                     "worker",
-                    "conversion_helper"
+                    "conversion_helper",
+                    "media_tools",
+                    "lipsync_tools"
                   ],
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 9,
                 "minItems": 0,
                 "type": "array"
               },
@@ -52779,7 +52790,8 @@
             "enum": [
               "worker",
               "scene_host",
-              "conversion_helper"
+              "conversion_helper",
+              "configured_program"
             ],
             "type": "string"
           },
@@ -53014,7 +53026,14 @@
               "to_toonz_raster",
               "svg_import",
               "svg_export",
-              "tracker_analysis"
+              "tracker_analysis",
+              "audio_decode",
+              "lipsync_analysis",
+              "relink_probe",
+              "cast_duplicates",
+              "structured_export",
+              "particle_bake",
+              "particle_export"
             ],
             "type": "string"
           },
@@ -53022,7 +53041,8 @@
             "enum": [
               "render",
               "analysis",
-              "conversion"
+              "conversion",
+              "audio"
             ],
             "type": "string"
           },
@@ -53154,11 +53174,13 @@
                     "parse_helper",
                     "neural_helper",
                     "worker",
-                    "conversion_helper"
+                    "conversion_helper",
+                    "media_tools",
+                    "lipsync_tools"
                   ],
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 9,
                 "minItems": 0,
                 "type": "array"
               },
@@ -53511,7 +53533,8 @@
             "enum": [
               "worker",
               "scene_host",
-              "conversion_helper"
+              "conversion_helper",
+              "configured_program"
             ],
             "type": "string"
           },
@@ -53621,7 +53644,14 @@
               "to_toonz_raster",
               "svg_import",
               "svg_export",
-              "tracker_analysis"
+              "tracker_analysis",
+              "audio_decode",
+              "lipsync_analysis",
+              "relink_probe",
+              "cast_duplicates",
+              "structured_export",
+              "particle_bake",
+              "particle_export"
             ],
             "type": "string"
           },
@@ -53629,7 +53659,8 @@
             "enum": [
               "render",
               "analysis",
-              "conversion"
+              "conversion",
+              "audio"
             ],
             "type": "string"
           },
@@ -53761,11 +53792,13 @@
                     "parse_helper",
                     "neural_helper",
                     "worker",
-                    "conversion_helper"
+                    "conversion_helper",
+                    "media_tools",
+                    "lipsync_tools"
                   ],
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 9,
                 "minItems": 0,
                 "type": "array"
               },
@@ -53905,7 +53938,14 @@
           "to_toonz_raster",
           "svg_import",
           "svg_export",
-          "tracker_analysis"
+          "tracker_analysis",
+          "audio_decode",
+          "lipsync_analysis",
+          "relink_probe",
+          "cast_duplicates",
+          "structured_export",
+          "particle_bake",
+          "particle_export"
         ],
         "type": "string"
       },
@@ -53918,6 +53958,11 @@
         "additionalProperties": false,
         "properties": {
           "analysis": {
+            "maximum": 32,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "audio": {
             "maximum": 32,
             "minimum": 0,
             "type": "integer"
@@ -53935,6 +53980,7 @@
         },
         "required": [
           "analysis",
+          "audio",
           "conversion",
           "render"
         ],
@@ -54274,7 +54320,14 @@
                 "to_toonz_raster",
                 "svg_import",
                 "svg_export",
-                "tracker_analysis"
+                "tracker_analysis",
+                "audio_decode",
+                "lipsync_analysis",
+                "relink_probe",
+                "cast_duplicates",
+                "structured_export",
+                "particle_bake",
+                "particle_export"
               ],
               "type": "string"
             },
@@ -54282,7 +54335,8 @@
               "enum": [
                 "render",
                 "analysis",
-                "conversion"
+                "conversion",
+                "audio"
               ],
               "type": "string"
             },
@@ -54376,6 +54430,10 @@
             "const": 32,
             "type": "integer"
           },
+          "retained_audio_jobs": {
+            "const": 32,
+            "type": "integer"
+          },
           "retained_conversion_jobs": {
             "const": 32,
             "type": "integer"
@@ -54388,6 +54446,7 @@
         "required": [
           "retained_render_jobs",
           "retained_analysis_jobs",
+          "retained_audio_jobs",
           "active_per_lane",
           "retained_conversion_jobs"
         ],
@@ -54982,7 +55041,8 @@
                     "enum": [
                       "worker",
                       "scene_host",
-                      "conversion_helper"
+                      "conversion_helper",
+                      "configured_program"
                     ],
                     "type": "string"
                   },
@@ -55119,7 +55179,14 @@
                       "cleanup",
                       "to_toonz_raster",
                       "svg_import",
-                      "svg_export"
+                      "svg_export",
+                      "audio_decode",
+                      "lipsync_analysis",
+                      "relink_probe",
+                      "cast_duplicates",
+                      "structured_export",
+                      "particle_bake",
+                      "particle_export"
                     ],
                     "type": "string"
                   },
@@ -55127,7 +55194,8 @@
                     "enum": [
                       "render",
                       "analysis",
-                      "conversion"
+                      "conversion",
+                      "audio"
                     ],
                     "type": "string"
                   },
@@ -55268,11 +55336,13 @@
                             "parse_helper",
                             "neural_helper",
                             "worker",
-                            "conversion_helper"
+                            "conversion_helper",
+                            "media_tools",
+                            "lipsync_tools"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 6,
+                        "maxItems": 9,
                         "minItems": 0,
                         "type": "array"
                       },
@@ -55591,7 +55661,8 @@
                     "enum": [
                       "worker",
                       "scene_host",
-                      "conversion_helper"
+                      "conversion_helper",
+                      "configured_program"
                     ],
                     "type": "string"
                   },
@@ -55825,7 +55896,14 @@
                       "cleanup",
                       "to_toonz_raster",
                       "svg_import",
-                      "svg_export"
+                      "svg_export",
+                      "audio_decode",
+                      "lipsync_analysis",
+                      "relink_probe",
+                      "cast_duplicates",
+                      "structured_export",
+                      "particle_bake",
+                      "particle_export"
                     ],
                     "type": "string"
                   },
@@ -55833,7 +55911,8 @@
                     "enum": [
                       "render",
                       "analysis",
-                      "conversion"
+                      "conversion",
+                      "audio"
                     ],
                     "type": "string"
                   },
@@ -55955,11 +56034,13 @@
                             "parse_helper",
                             "neural_helper",
                             "worker",
-                            "conversion_helper"
+                            "conversion_helper",
+                            "media_tools",
+                            "lipsync_tools"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 6,
+                        "maxItems": 9,
                         "minItems": 0,
                         "type": "array"
                       },
@@ -56151,7 +56232,8 @@
                     "enum": [
                       "worker",
                       "scene_host",
-                      "conversion_helper"
+                      "conversion_helper",
+                      "configured_program"
                     ],
                     "type": "string"
                   },
@@ -56260,7 +56342,14 @@
                       "cleanup",
                       "to_toonz_raster",
                       "svg_import",
-                      "svg_export"
+                      "svg_export",
+                      "audio_decode",
+                      "lipsync_analysis",
+                      "relink_probe",
+                      "cast_duplicates",
+                      "structured_export",
+                      "particle_bake",
+                      "particle_export"
                     ],
                     "type": "string"
                   },
@@ -56268,7 +56357,8 @@
                     "enum": [
                       "render",
                       "analysis",
-                      "conversion"
+                      "conversion",
+                      "audio"
                     ],
                     "type": "string"
                   },
@@ -56390,11 +56480,13 @@
                             "parse_helper",
                             "neural_helper",
                             "worker",
-                            "conversion_helper"
+                            "conversion_helper",
+                            "media_tools",
+                            "lipsync_tools"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 6,
+                        "maxItems": 9,
                         "minItems": 0,
                         "type": "array"
                       },
@@ -58071,7 +58163,8 @@
             "enum": [
               "worker",
               "scene_host",
-              "conversion_helper"
+              "conversion_helper",
+              "configured_program"
             ],
             "type": "string"
           },
@@ -58209,7 +58302,14 @@
               "to_toonz_raster",
               "svg_import",
               "svg_export",
-              "tracker_analysis"
+              "tracker_analysis",
+              "audio_decode",
+              "lipsync_analysis",
+              "relink_probe",
+              "cast_duplicates",
+              "structured_export",
+              "particle_bake",
+              "particle_export"
             ],
             "type": "string"
           },
@@ -58217,7 +58317,8 @@
             "enum": [
               "render",
               "analysis",
-              "conversion"
+              "conversion",
+              "audio"
             ],
             "type": "string"
           },
@@ -58400,11 +58501,13 @@
                     "parse_helper",
                     "neural_helper",
                     "worker",
-                    "conversion_helper"
+                    "conversion_helper",
+                    "media_tools",
+                    "lipsync_tools"
                   ],
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 9,
                 "minItems": 0,
                 "type": "array"
               },
@@ -58725,7 +58828,8 @@
             "enum": [
               "worker",
               "scene_host",
-              "conversion_helper"
+              "conversion_helper",
+              "configured_program"
             ],
             "type": "string"
           },
@@ -58960,7 +59064,14 @@
               "to_toonz_raster",
               "svg_import",
               "svg_export",
-              "tracker_analysis"
+              "tracker_analysis",
+              "audio_decode",
+              "lipsync_analysis",
+              "relink_probe",
+              "cast_duplicates",
+              "structured_export",
+              "particle_bake",
+              "particle_export"
             ],
             "type": "string"
           },
@@ -58968,7 +59079,8 @@
             "enum": [
               "render",
               "analysis",
-              "conversion"
+              "conversion",
+              "audio"
             ],
             "type": "string"
           },
@@ -59115,11 +59227,13 @@
                     "parse_helper",
                     "neural_helper",
                     "worker",
-                    "conversion_helper"
+                    "conversion_helper",
+                    "media_tools",
+                    "lipsync_tools"
                   ],
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 9,
                 "minItems": 0,
                 "type": "array"
               },
@@ -59478,7 +59592,8 @@
             "enum": [
               "worker",
               "scene_host",
-              "conversion_helper"
+              "conversion_helper",
+              "configured_program"
             ],
             "type": "string"
           },
@@ -59588,7 +59703,14 @@
               "to_toonz_raster",
               "svg_import",
               "svg_export",
-              "tracker_analysis"
+              "tracker_analysis",
+              "audio_decode",
+              "lipsync_analysis",
+              "relink_probe",
+              "cast_duplicates",
+              "structured_export",
+              "particle_bake",
+              "particle_export"
             ],
             "type": "string"
           },
@@ -59596,7 +59718,8 @@
             "enum": [
               "render",
               "analysis",
-              "conversion"
+              "conversion",
+              "audio"
             ],
             "type": "string"
           },
@@ -59743,11 +59866,13 @@
                     "parse_helper",
                     "neural_helper",
                     "worker",
-                    "conversion_helper"
+                    "conversion_helper",
+                    "media_tools",
+                    "lipsync_tools"
                   ],
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 9,
                 "minItems": 0,
                 "type": "array"
               },

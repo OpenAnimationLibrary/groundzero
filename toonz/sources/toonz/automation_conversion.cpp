@@ -10,6 +10,7 @@
 #include "automation_drawing.h"
 #include "automation_drawing_digest.h"
 #include "automation_files.h"
+#include "automation_helper_launch.h"
 #include "automation_hook.h"
 #include "automation_jobs.h"
 #include "automation_level_lifecycle.h"
@@ -245,25 +246,19 @@ public:
   HelperProcess(Context& context, const QString& directory, const QString& role,
                 int deadlineMs)
       : m_deadlineMs(deadlineMs) {
-    auto environment = QProcessEnvironment::systemEnvironment();
-    environment.remove("GROUNDZERO_AUTOMATION_CONTROL_FD");
-    m_process.setProcessEnvironment(environment);
-    m_process.setWorkingDirectory(directory);
-    m_process.setProcessChannelMode(QProcess::SeparateChannels);
-    m_process.setStandardInputFile(QProcess::nullDevice());
-    m_process.setStandardErrorFile(QProcess::nullDevice());
-    m_process.setProgram(QCoreApplication::applicationFilePath());
-    QStringList arguments{"--automation-worker", "--workspace", directory,
-                          "--conversion-helper", role};
+    HelperLaunch launch;
+    launch.kind             = HelperKinds::ConversionHelper;
+    launch.stagingDirectory = directory;
+    launch.arguments = QStringList{"--automation-worker", "--workspace",
+                                   directory, "--conversion-helper", role};
 #ifdef BUILD_UI_PORT_TESTS
     if (!context.childFault.isEmpty())
-      arguments << "--test-child-fault" << context.childFault;
+      launch.arguments << "--test-child-fault" << context.childFault;
 #else
     Q_UNUSED(context);
 #endif
-    m_process.setArguments(arguments);
     m_timer.start();
-    m_process.start();
+    m_policy = &startHelper(m_process, launch);
   }
   ~HelperProcess() { kill(); }
 
@@ -280,9 +275,9 @@ public:
       m_ended = true;
       return false;
     }
-    if (m_output.size() > ConversionHelperOutputBytes) return breach("crashed");
+    if (m_output.size() > m_policy->outputBytes) return breach("crashed");
     if (m_timer.elapsed() > m_deadlineMs) return breach("timeout");
-    if (memory > ConversionHelperMemoryBytes) return breach("memory");
+    if (memory > m_policy->memoryBytes) return breach("memory");
     return true;
   }
 
@@ -326,6 +321,7 @@ private:
   }
 
   QProcess m_process;
+  const HelperPolicy* m_policy = nullptr;
   QElapsedTimer m_timer;
   QByteArray m_output;
   QString m_cause;
