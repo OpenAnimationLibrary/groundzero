@@ -322,7 +322,7 @@ def _annotated(text: str) -> str:
         "</cell> </cells> </soundTextColumn>\n"
     )
     text = text.replace("</levels>\n    <folder", level + "</levels>\n    <folder", 1)
-    return text.replace("<columns>", "<columns>\n" + column, 1)
+    return text.replace("</columns>", column + "</columns>", 1)
 
 
 def _words(case: NativeAcceptance, worker: Any, document: str) -> list[dict[str, Any]]:
