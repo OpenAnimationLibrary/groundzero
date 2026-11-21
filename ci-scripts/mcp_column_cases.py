@@ -327,15 +327,18 @@ def column_lifecycle_refuses_macros_and_other_sheets(case: NativeAcceptance) -> 
     ):
         error = _refused(case, method, document, "unsupported_target", column_id=column, **extra)
         case.assertEqual(error["details"]["reason"], "macro_in_branch")
+    # A sheet_path is now resolved (X1): a level column that shows a drawing level names no
+    # sub-xsheet instance, so the path is refused at its first step (this replaces the
+    # pre-X1 unsupported_target with reason nested_sheet_editing).
     error = _refused(
         case,
         "column.duplicate",
         document,
-        "unsupported_target",
+        "invalid_handle",
         column_id=column,
         name="Elsewhere",
         parent_policy="table",
         fx_policy="column_only",
         sheet_path=[{"column_id": column, "level_id": level}],
     )
-    case.assertEqual(error["details"]["reason"], "nested_sheet_editing")
+    case.assertEqual(error["details"]["step"], 0)
