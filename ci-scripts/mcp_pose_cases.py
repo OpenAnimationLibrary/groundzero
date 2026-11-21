@@ -235,8 +235,9 @@ def retarget_propose_ambiguity_skipped_then_apply(case: NativeAcceptance) -> Non
     for frame in range(11):
         source = _value(case, document, leg, "x", frame)
         case.assertAlmostEqual(_value(case, document, target_leg, "x", frame), source + 2, 9)
-    written = _read(
-        case, "animation.keys", document, object_id=target_leg, channel="x", unit="inch"
+    written = case.success(
+        "animation.keys",
+        {"document_id": document, "object_id": target_leg, "channel": "x", "unit": "inch"},
     )
     case.assertEqual([key["interpolation"] for key in written["keys"]], ["constant", "linear"])
     error = _refused(case, "retarget.apply", document, "stale_target", **params)
