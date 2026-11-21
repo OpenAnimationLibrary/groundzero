@@ -374,3 +374,124 @@ def stale_source_publishes_nothing(case: NativeAcceptance) -> None:
     )
     error = refused(case, document, "inbetween.generate", bad, "invalid_params")
     case.assertEqual(error["details"]["reason"], "target_is_source")
+
+
+def _crossed(case: NativeAcceptance, document: str) -> tuple[str, int]:
+    """Two thick squares on drawing 1 (left, right) and on drawing 3 (right, left)."""
+    level = case.mutate("level.create", document, name="Hints", format="vector")["level_id"]
+    for number in (1, 3):
+        case.mutate(
+            "drawing.create", document, level_id=level, drawing_id=_drawing(number), format="vector"
+        )
+    ink = style(case, document, level, INK)
+    _edit(case, document, level, 1, [_square(-5.3, 2, 5.7, ink), _square(5.1, 1.5, 4.9, ink)])
+    _edit(case, document, level, 3, [_square(5.6, 2, 5.3, ink), _square(-4.7, 1.5, 6.1, ink)])
+    return level, ink
+
+
+def _hints(
+    case: NativeAcceptance, document: str, level: str, pair: bool = True
+) -> list[dict[str, Any]]:
+    """The level's hint records, of the pair (1, 3) when `pair`."""
+    params = {"document_id": document, "expected_revision": case.revisions[document]}
+    params["level_id"] = level
+    if pair:
+        params.update(first_drawing_id=FIRST, last_drawing_id=LAST)
+    listed = case.success("inbetween.hints.list", params)
+    case.assertTrue(listed["decoded"])
+    return listed["records"]
+
+
+@acceptance_case
+def hints_set_list_reopen_resolved(case: NativeAcceptance) -> None:
+    """Saved hints feed review and generate, resolve after reopen and follow a renumber."""
+    document = case.create("Hints")
+    level, ink = _crossed(case, document)
+    zone = {
+        "kind": "zone",
+        "first_rect": {"x0": -9, "y0": -3, "x1": -1, "y1": 3},
+        "last_rect": {"x0": -9, "y0": -3, "x1": -1, "y1": 3},
+        "first_members": [0],
+        "last_members": [1],
+    }
+    records = [{"kind": "pair", "first_index": 1, "last_index": 0}, zone]
+    pair = {"level_id": level, "first_drawing_id": FIRST, "last_drawing_id": LAST}
+    stored = case.mutate("inbetween.hints.set", document, **pair, records=records)
+    case.assertEqual(stored["level_record_count"], 2)
+    case.assertEqual([row["status"] for row in stored["records"]], ["resolved", "resolved"])
+    saved = {**NO_MATCHING, "use_saved_hints": True}
+    reviewed = review(case, document, review_params(level, matching=saved))
+    case.assertEqual(
+        [(p["first_index"], p["last_index"], p["source"]) for p in reviewed["pairs"]],
+        [(0, 1, "zone"), (1, 0, "saved_hint")],
+    )
+    plain = review(case, document, review_params(level))
+    case.assertEqual([p["last_index"] for p in plain["pairs"]], [0, 1])
+    case.assertNotEqual(plain["review_digest"], reviewed["review_digest"])
+    params = generate_params(
+        case,
+        document,
+        review_params(level, matching=saved),
+        [{"drawing_id": _drawing(2), "t": 0.5}],
+    )
+    case.mutate("inbetween.generate", document, **params)
+    before = _hints(case, document, level)
+    saved_copy = case.mutate("scene.save_copy", document, directory=str(case.workspace / "hints"))
+    reopened = case.mutate("scene.open", None, path=saved_copy["package_directory"])["document_id"]
+    rows = case.success("scene.summary", {"document_id": reopened})["levels"]
+    again = next(row["level_id"] for row in rows if row["name"] == "Hints")
+    case.assertEqual(_hints(case, reopened, again), before, "hints after reopen")
+    case.mutate(
+        "drawing.renumber",
+        reopened,
+        level_id=again,
+        sharing="all_exposures",
+        mapping=[{"drawing_id": LAST, "destination_drawing_id": _drawing(5)}],
+    )
+    renumbered = _hints(case, reopened, again, pair=False)
+    case.assertEqual({row["last_drawing_id"]["number"] for row in renumbered}, {5})
+    case.assertEqual({row["status"] for row in renumbered}, {"resolved"})
+    _edit(case, document, level, 3, [_segment(-8, -7, -6, ink)])
+    case.mutate(
+        "vector.edit",
+        document,
+        level_id=level,
+        drawing_id=LAST,
+        coordinate_space="drawing_native",
+        sharing="all_exposures",
+        edits=[{"action": "delete", "index": 1}],
+    )
+    case.assertIn("stale", [row["status"] for row in _hints(case, document, level)])
+    stale = {"document_id": document, "expected_revision": case.revisions[document]}
+    error = case.failure("inbetween.review", {**stale, **review_params(level, matching=saved)})
+    case.assertEqual(
+        (error["code"], error["details"]["reason"]), ("stale_target", "saved_hint_unresolved")
+    )
+    half = {**stale, "level_id": level, "first_drawing_id": FIRST}
+    error = case.failure("inbetween.hints.list", half)
+    case.assertEqual((error["code"], error["details"]["reason"]), ("invalid_params", "half_pair"))
+    cleared = case.mutate("inbetween.hints.set", document, **pair, records=[])
+    case.assertEqual((cleared["level_record_count"], cleared["records"]), (0, []))
+
+
+@acceptance_case
+def hints_refuse_ambiguous_and_conflicting_records(case: NativeAcceptance) -> None:
+    """A stroke with an identical twin cannot be anchored; conflicting records are refused."""
+    document = case.create("Twins")
+    level, ink = _crossed(case, document)
+    _edit(case, document, level, 3, [_square(5.6, 2, 5.3, ink)])
+    pair = {"level_id": level, "first_drawing_id": FIRST, "last_drawing_id": LAST}
+    twin = [{"kind": "pair", "first_index": 0, "last_index": 0}]
+    error = refused(
+        case, document, "inbetween.hints.set", {**pair, "records": twin}, "unsupported_geometry"
+    )
+    case.assertEqual(error["details"]["cause"], "ambiguous_anchor")
+    both = [
+        {"kind": "pair", "first_index": 0, "last_index": 1},
+        {"kind": "pair", "first_index": 1, "last_index": 1},
+    ]
+    error = refused(
+        case, document, "inbetween.hints.set", {**pair, "records": both}, "invalid_params"
+    )
+    case.assertEqual(error["details"]["reason"], "conflict")
+    case.assertEqual(_hints(case, document, level, pair=False), [])

@@ -216,6 +216,7 @@ set(HEADERS
     automation_rig.h
     automation_pose.h
     automation_inbetween.h
+    automation_morph_hints.h
     automation_ik.h
     automation_rig_bake.h
     automation_rig_controls.h
@@ -375,6 +376,7 @@ set(SOURCES
     automation_pins.cpp
     automation_pose.cpp
     automation_inbetween.cpp
+    automation_morph_hints.cpp
     automation_rig_bake.cpp
     automation_rig_controls.cpp
     automation_object.cpp
@@ -1526,6 +1528,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_ik_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_pose_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_inbetween_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_morph_hints_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_shared_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_palette_links_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_studio_write_test.cpp)

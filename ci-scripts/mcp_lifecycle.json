@@ -1933,12 +1933,13 @@
   },
   {
    "id": "inbetween",
-   "name": "Vector inbetween drawing",
+   "name": "Vector inbetween drawing and its saved morph hints",
    "cells": {
     "inspect": {
      "tools": [
       "inbetween.review",
-      "drawing.inspect"
+      "drawing.inspect",
+      "inbetween.hints.list"
      ]
     },
     "create": {
@@ -1948,7 +1949,8 @@
     },
     "modify": {
      "tools": [
-      "inbetween.generate"
+      "inbetween.generate",
+      "inbetween.hints.set"
      ]
     },
     "duplicate": {

@@ -5957,6 +5957,88 @@
     "documented": "A repeat names the target's digest from before the first call; the target changed, so the repeat is stale_target and the rule applies: a rejected call changes nothing."
    }
   },
+  "inbetween.hints.set": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "inb_keys",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "the level's saved morph hints for one drawing pair",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "inbetween.hints.list",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "first_drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "last_drawing_id": {
+      "number": 3,
+      "suffix": ""
+     },
+     "records": [
+      {
+       "kind": "pair",
+       "first_index": 0,
+       "last_index": 0
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "first_drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "last_drawing_id": {
+       "number": 3,
+       "suffix": ""
+      },
+      "records": [
+       {
+        "kind": "pair",
+        "first_index": 5,
+        "last_index": 0
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$vlevel",
+     "first_drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "last_drawing_id": {
+      "number": 3,
+      "suffix": ""
+     },
+     "records": [
+      {
+       "kind": "pair",
+       "first_index": 0,
+       "last_index": 0
+      }
+     ]
+    },
+    "documented": "inbetween.hints.set with the hints the pair already has changes nothing and keeps the revision."
+   }
+  },
   "job.cancel": {
    "group": "render",
    "kind": "file",

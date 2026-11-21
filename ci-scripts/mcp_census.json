@@ -905,6 +905,16 @@
    "toolset": "inbetween",
    "writes": true
   },
+  "inbetween.hints.list": {
+   "origin": "worker",
+   "toolset": "inbetween",
+   "writes": false
+  },
+  "inbetween.hints.set": {
+   "origin": "worker",
+   "toolset": "inbetween",
+   "writes": true
+  },
   "inbetween.review": {
    "origin": "worker",
    "toolset": "inbetween",
@@ -3641,7 +3651,9 @@
    "classification": "exposed",
    "tools": [
     "inbetween.review",
-    "inbetween.generate"
+    "inbetween.generate",
+    "inbetween.hints.list",
+    "inbetween.hints.set"
    ],
    "disposition": {
     "kind": "implemented"

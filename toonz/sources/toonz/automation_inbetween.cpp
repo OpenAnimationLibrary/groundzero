@@ -5,6 +5,7 @@
 #include "automation_drawing_digest.h"
 #include "automation_hook.h"
 #include "automation_level_lifecycle.h"
+#include "automation_morph_hints.h"
 #include "automation_vector_groups.h"
 #include "automation_vector_opacity.h"
 #include "automation_vector_regions.h"
@@ -111,13 +112,21 @@ TInbetween::UnmatchedPolicy policyOf(const QString& name) {
 struct Matching final {
   TInbetween::StrokeCorrespondence manual;
   TInbetween::MatchOptions options;
+  // The pairs and records of the saved hints in use (I2, use_saved_hints).
+  std::set<std::pair<int, int>> savedPairs;
+  QJsonArray savedRecords;
 };
 
 // Manual pairs out of range or conflicting are refused, each listed; the
 // native review would skip them silently (DRW-17 F1).
-TInbetween::StrokeCorrespondence requireManualPairs(const QJsonArray& values,
-                                                    int firstCount,
-                                                    int lastCount) {
+// The caller's pairs come first, then the saved hints' pairs; a saved pair
+// that conflicts with another is refused the same way, marked saved_hint.
+TInbetween::StrokeCorrespondence requireManualPairs(
+    QJsonArray values, int firstCount, int lastCount,
+    const TInbetween::StrokeCorrespondence& saved) {
+  for (const auto& [first, last] : saved)
+    values.append(QJsonObject{
+        {"first_index", first}, {"last_index", last}, {"saved_hint", true}});
   TInbetween::StrokeCorrespondence pairs;
   QJsonArray problems;
   std::set<int> firsts, lasts;
@@ -133,8 +142,10 @@ TInbetween::StrokeCorrespondence requireManualPairs(const QJsonArray& values,
     if (reason.isEmpty())
       pairs.emplace_back(first, last);
     else
-      problems.append(QJsonObject{
-          {"first_index", first}, {"last_index", last}, {"reason", reason}});
+      problems.append(QJsonObject{{"first_index", first},
+                                  {"last_index", last},
+                                  {"reason", reason},
+                                  {"saved_hint", pair.contains("saved_hint")}});
   }
   if (!problems.isEmpty())
     refuseInbetween(
@@ -157,9 +168,16 @@ Matching parseInbetweenMatching(const QJsonObject& params,
                                 const Sources& sources) {
   const QJsonObject matching = params.value("matching").toObject();
   Matching result;
-  result.manual = requireManualPairs(matching.value("manual_pairs").toArray(),
-                                     sources.firstImage->getStrokeCount(),
-                                     sources.lastImage->getStrokeCount());
+  SavedMorphHints saved;
+  if (matching.value("use_saved_hints").toBool())
+    saved = savedMorphHints(*sources.level, sources.first, sources.last,
+                            sources.firstImage, sources.lastImage);
+  result.manual =
+      requireManualPairs(matching.value("manual_pairs").toArray(),
+                         sources.firstImage->getStrokeCount(),
+                         sources.lastImage->getStrokeCount(), saved.pairs);
+  result.savedPairs.insert(saved.pairs.begin(), saved.pairs.end());
+  result.savedRecords    = saved.records;
   const QJsonArray hints = matching.value("zone_hints").toArray();
   for (int index = 0; index < hints.size(); ++index) {
     const QJsonObject hint = hints.at(index).toObject();
@@ -167,6 +185,8 @@ Matching parseInbetweenMatching(const QJsonObject& params,
         zoneRect(hint.value("first_rect").toObject(), index, "first"),
         zoneRect(hint.value("last_rect").toObject(), index, "last"));
   }
+  for (const TInbetween::ZoneHint& zone : saved.zones)
+    result.options.m_zoneHints.push_back(zone);
   result.options.m_autoMatch = matching.value("auto_match").toBool();
   result.options.m_unmatchedPolicy =
       policyOf(params.value("unmatched_policy").toString());
@@ -242,7 +262,8 @@ struct Reviewed final {
   QString digest;
 };
 
-QString reviewDigest(const QJsonObject& params, const Sources& sources) {
+QString reviewDigest(const QJsonObject& params, const Sources& sources,
+                     const QJsonArray& savedRecords) {
   const QJsonObject record{
       {"level_id", params.value("level_id")},
       {"first_drawing_id", frameJson(sources.first)},
@@ -250,7 +271,8 @@ QString reviewDigest(const QJsonObject& params, const Sources& sources) {
       {"source_digests", QJsonObject{{"first", sources.firstDigest},
                                      {"last", sources.lastDigest}}},
       {"matching", params.value("matching")},
-      {"unmatched_policy", params.value("unmatched_policy")}};
+      {"unmatched_policy", params.value("unmatched_policy")},
+      {"saved_hints", savedRecords}};
   return inbetweenDigest(QJsonDocument(record).toJson(QJsonDocument::Compact));
 }
 
@@ -274,16 +296,19 @@ Reviewed reviewInbetweenPair(Document& document, const QJsonObject& params) {
       result.matching.manual, result.matching.options);
   result.fadeBlocked = TInbetween::fadeHasPaintedBoundaries(
       result.sources.firstImage, result.sources.lastImage, result.review);
-  result.digest = reviewDigest(params, result.sources);
+  result.digest =
+      reviewDigest(params, result.sources, result.matching.savedRecords);
   return result;
 }
 
 // The native index pass pairs (i, i) first and then the leftovers in order;
 // a leftover pair never has equal indices (IA-6).
-QString pairSourceName(const TInbetween::ResolvedPair& pair) {
+QString pairSourceName(const TInbetween::ResolvedPair& pair,
+                       const Matching& matching) {
   switch (pair.source) {
   case TInbetween::ManualMatch:
-    return "manual";
+    return matching.savedPairs.count({pair.first, pair.last}) ? "saved_hint"
+                                                              : "manual";
   case TInbetween::ZoneMatch:
     return "zone";
   case TInbetween::AutomaticMatch:
@@ -302,7 +327,7 @@ QJsonArray reviewPairsJson(const Reviewed& reviewed) {
     pairs.append(QJsonObject{
         {"first_index", pair.first},
         {"last_index", pair.last},
-        {"source", pairSourceName(pair)},
+        {"source", pairSourceName(pair, reviewed.matching)},
         {"first_native_id", first->getId()},
         {"last_native_id", last->getId()},
         {"style_differs", first->getStyle() != last->getStyle()},
@@ -763,7 +788,8 @@ QJsonObject matchingSchema() {
   return inbetweenObject(
       {{"manual_pairs", boundedArray(pair, 0, kMaxManualPairs)},
        {"zone_hints", boundedArray(zone, 0, kMaxZoneHints)},
-       {"auto_match", typed("boolean")}},
+       {"auto_match", typed("boolean")},
+       {"use_saved_hints", typed("boolean")}},
       {"manual_pairs", "zone_hints", "auto_match"});
 }
 
@@ -836,7 +862,8 @@ QJsonArray inbetweenOperations() {
       "conflicting manual pairs are refused, never skipped. Returns the "
       "pairs with their source, the unmatched strokes, whether fade is "
       "blocked by painted boundaries, and review_digest for "
-      "inbetween.generate.",
+      "inbetween.generate. matching.use_saved_hints adds the level's saved "
+      "hints for the pair (inbetween.hints.set); a stale one is refused.",
       reviewProperties(), QJsonArray::fromStringList(reviewRequired())));
   QStringList required = reviewRequired();
   required << "sharing" << "review_digest" << "curve" << "targets"

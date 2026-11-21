@@ -45401,6 +45401,476 @@
     ],
     "type": "object"
   },
+  "inbetween.hints.list": {
+    "additionalProperties": false,
+    "properties": {
+      "bytes": {
+        "maximum": 2097152,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "decoded": {
+        "type": "boolean"
+      },
+      "document_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "records": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "first_drawing_id": {
+              "additionalProperties": false,
+              "properties": {
+                "number": {
+                  "maximum": 999999,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "suffix": {
+                  "maxLength": 16,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "number",
+                "suffix"
+              ],
+              "type": "object"
+            },
+            "first_index": {
+              "oneOf": [
+                {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "first_rect": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "x0": {
+                      "type": "number"
+                    },
+                    "x1": {
+                      "type": "number"
+                    },
+                    "y0": {
+                      "type": "number"
+                    },
+                    "y1": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x0",
+                    "x1",
+                    "y0",
+                    "y1"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "enum": [
+                "pair",
+                "zone"
+              ],
+              "type": "string"
+            },
+            "last_drawing_id": {
+              "additionalProperties": false,
+              "properties": {
+                "number": {
+                  "maximum": 999999,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "suffix": {
+                  "maxLength": 16,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "number",
+                "suffix"
+              ],
+              "type": "object"
+            },
+            "last_index": {
+              "oneOf": [
+                {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "last_rect": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "x0": {
+                      "type": "number"
+                    },
+                    "x1": {
+                      "type": "number"
+                    },
+                    "y0": {
+                      "type": "number"
+                    },
+                    "y1": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x0",
+                    "x1",
+                    "y0",
+                    "y1"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "members_resolved": {
+              "additionalProperties": false,
+              "properties": {
+                "first": {
+                  "maximum": 4096,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "last": {
+                  "maximum": 4096,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "first",
+                "last"
+              ],
+              "type": "object"
+            },
+            "record_index": {
+              "maximum": 2047,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reversed": {
+              "type": "boolean"
+            },
+            "status": {
+              "enum": [
+                "resolved",
+                "stale",
+                "ambiguous",
+                "drawing_missing"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "first_drawing_id",
+            "first_index",
+            "first_rect",
+            "kind",
+            "last_drawing_id",
+            "last_index",
+            "last_rect",
+            "members_resolved",
+            "record_index",
+            "reversed",
+            "status"
+          ],
+          "type": "object"
+        },
+        "maxItems": 2048,
+        "minItems": 0,
+        "type": "array"
+      },
+      "revision": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      }
+    },
+    "required": [
+      "bytes",
+      "decoded",
+      "document_id",
+      "level_id",
+      "records",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "inbetween.hints.set": {
+    "additionalProperties": false,
+    "properties": {
+      "bytes": {
+        "maximum": 2097152,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "document_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "level_record_count": {
+        "maximum": 2048,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "records": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "first_drawing_id": {
+              "additionalProperties": false,
+              "properties": {
+                "number": {
+                  "maximum": 999999,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "suffix": {
+                  "maxLength": 16,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "number",
+                "suffix"
+              ],
+              "type": "object"
+            },
+            "first_index": {
+              "oneOf": [
+                {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "first_rect": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "x0": {
+                      "type": "number"
+                    },
+                    "x1": {
+                      "type": "number"
+                    },
+                    "y0": {
+                      "type": "number"
+                    },
+                    "y1": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x0",
+                    "x1",
+                    "y0",
+                    "y1"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "enum": [
+                "pair",
+                "zone"
+              ],
+              "type": "string"
+            },
+            "last_drawing_id": {
+              "additionalProperties": false,
+              "properties": {
+                "number": {
+                  "maximum": 999999,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "suffix": {
+                  "maxLength": 16,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "number",
+                "suffix"
+              ],
+              "type": "object"
+            },
+            "last_index": {
+              "oneOf": [
+                {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "last_rect": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "x0": {
+                      "type": "number"
+                    },
+                    "x1": {
+                      "type": "number"
+                    },
+                    "y0": {
+                      "type": "number"
+                    },
+                    "y1": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x0",
+                    "x1",
+                    "y0",
+                    "y1"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "members_resolved": {
+              "additionalProperties": false,
+              "properties": {
+                "first": {
+                  "maximum": 4096,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "last": {
+                  "maximum": 4096,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "first",
+                "last"
+              ],
+              "type": "object"
+            },
+            "record_index": {
+              "maximum": 2047,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reversed": {
+              "type": "boolean"
+            },
+            "status": {
+              "enum": [
+                "resolved",
+                "stale",
+                "ambiguous",
+                "drawing_missing"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "first_drawing_id",
+            "first_index",
+            "first_rect",
+            "kind",
+            "last_drawing_id",
+            "last_index",
+            "last_rect",
+            "members_resolved",
+            "record_index",
+            "reversed",
+            "status"
+          ],
+          "type": "object"
+        },
+        "maxItems": 2048,
+        "minItems": 0,
+        "type": "array"
+      },
+      "revision": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      }
+    },
+    "required": [
+      "bytes",
+      "document_id",
+      "level_id",
+      "level_record_count",
+      "operation_id",
+      "records",
+      "revision"
+    ],
+    "type": "object"
+  },
   "inbetween.review": {
     "additionalProperties": false,
     "properties": {
@@ -45502,7 +45972,8 @@
                 "zone",
                 "automatic",
                 "index_diagonal",
-                "index_leftover"
+                "index_leftover",
+                "saved_hint"
               ],
               "type": "string"
             },

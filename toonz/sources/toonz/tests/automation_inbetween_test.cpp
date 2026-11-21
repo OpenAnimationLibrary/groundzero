@@ -676,10 +676,16 @@ void timingAtTheBounds(Context& context) {
       few.append(target(200 + count * 10 + i, (i + 1) / 10.0));
     QElapsedTimer timer;
     timer.start();
-    generate(fixture,
-             generateParams(fixture, reviewParams(fixture, matching()), few));
-    std::cout << "P-DT-4 generate " << count << " targets of 4096 strokes "
-              << timer.elapsed() << " ms\n";
+    try {
+      generate(fixture,
+               generateParams(fixture, reviewParams(fixture, matching()), few));
+      std::cout << "P-DT-4 generate " << count << " targets of 4096 strokes "
+                << timer.elapsed() << " ms\n";
+    } catch (const Error& error) {
+      std::cout << "P-DT-4 generate " << count
+                << " targets of 4096 strokes: " << error.code.toStdString()
+                << " after " << timer.elapsed() << " ms\n";
+    }
   }
   QJsonArray targets;
   for (int i = 0; i < 64; ++i) targets.append(target(100 + i, (i + 1) / 65.0));

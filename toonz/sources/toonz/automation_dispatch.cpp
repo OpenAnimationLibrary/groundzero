@@ -24,6 +24,7 @@
 #include "automation_journal.h"
 #include "automation_level_lifecycle.h"
 #include "automation_inbetween.h"
+#include "automation_morph_hints.h"
 #include "automation_pose.h"
 #include "automation_remap.h"
 #include "automation_rig.h"
@@ -205,7 +206,8 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "and placement evaluation."},
       {"inbetween",
        "Vector inbetweens: the reviewed stroke correspondence of two key "
-       "drawings and editable inbetween drawings generated from it."},
+       "drawings, editable inbetween drawings generated from it, and the "
+       "morph hints a level saves for the editor's Inbetween."},
       {"poses",
        "The scene's pose library: a base pose, named poses captured as "
        "offsets from it, and their application as keys or offset layers."},
@@ -431,6 +433,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(hookOperations(), executeHook, "rigging");
   add(poseOperations(), executePose, "poses");
   add(inbetweenOperations(), executeInbetween, "inbetween");
+  add(morphHintOperations(), executeMorphHints, "inbetween");
   add(sharedOperations(), executeShared, "shared-library");
   add(paletteLinkOperations(), executePaletteLinks, "shared-library");
   add(colorModelOperations(), executeColorModel, "shared-library");

@@ -1591,6 +1591,23 @@ made canonical through the PLI writer and reader (`max_quantization_error` for c
 thickness), and a generated drawing must pass the group checks. Every target is computed
 before any is published; a refusal, or the 10 s compute deadline, changes nothing. The key
 drawings are never written.
+One call generates at most 32,768 strokes (targets times the larger key drawing's strokes).
+
+`inbetween.hints.list` and `inbetween.hints.set` read and write the morph hints a vector level
+keeps in the scene (the level's `morphHintsV1` attribute), the stroke pairs and zones the
+editor's Inbetween reads. `inbetween.hints.set` replaces the records of one drawing pair by
+stroke index: pair records, and zone records with their two rectangles and member strokes; an
+empty list clears the pair and the records of other pairs are kept. Each stroke is anchored by
+nine samples taken from the drawing as its saved package reopens it, so the hint still resolves
+after a reopen; a stroke with an identical twin cannot be anchored (`unsupported_geometry`,
+`ambiguous_anchor`) and two records on one stroke conflict. `inbetween.hints.list` reports
+every record, or with a drawing pair only that pair's records turned to it, as `resolved`,
+`stale` (no stroke matches), `ambiguous` or `drawing_missing`, with `reversed` for a record
+stored the other way round; hints that do not decode are reported (`decoded: false`) and never
+rewritten. `use_saved_hints` in the `matching` of `inbetween.review` and `inbetween.generate` adds the
+pair's saved records to the manual pairs (source `saved_hint`) and zone hints; a record that
+no longer resolves is `stale_target`, where the editor would skip it. `drawing.renumber`
+carries the records to the new drawing ids. A level's hints are admitted up to 2 MiB.
 
 `animation.insert_breakdown` is the editor's Set Breakdown Key on a stage base channel
 (not `path_position`, weights or offset layers) or an effect channel: it adds a key at an integer `frame`
@@ -3097,8 +3114,8 @@ the adapter and the live editor bridge add the rest.
 - `fx-graph` toolset (7):
   `fx.group.create`, `fx.group.remove`, `fx.group.rename`, `fx.layout.set`, `fx.link.add`,
   `fx.link.remove`, `fx.port_group.set`
-- `inbetween` toolset (2):
-  `inbetween.generate`, `inbetween.review`
+- `inbetween` toolset (4):
+  `inbetween.generate`, `inbetween.hints.list`, `inbetween.hints.set`, `inbetween.review`
 - `intake` toolset (3):
   `intake.import`, `intake.preflight`, `intake.provenance`
 - `lipsync` toolset (3):
