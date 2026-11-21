@@ -5572,7 +5572,7 @@
   "id": "note-follow-column-moves",
   "file": "toonz/sources/toonz/automation_dispatch.cpp",
   "native": true,
-  "find": "  notes.report(result);\n",
+  "find": "  notes.followNotes(result);\n",
   "replace": "",
   "why": "A note stays with its column when a write inserts, moves or removes columns (D-SS-8).",
   "tests": [
