@@ -560,7 +560,7 @@ QJsonArray retargetOperations() {
                 QJsonObject{{"enum", QJsonArray{"replace", "merge"}}});
   fields.insert(
       "frame_range",
-      QJsonObject{{"oneOf", QJsonArray{QJsonObject{{"type", "null"}}, range}}});
+      QJsonObject{{"oneOf", QJsonArray{range, QJsonObject{{"type", "null"}}}}});
   addAutomationRigTool(
       catalog, "retarget.apply",
       "Copy the keys of each source part's channels to its paired target "
