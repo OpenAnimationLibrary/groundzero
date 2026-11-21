@@ -794,12 +794,14 @@
   },
   "curve_data.import": {
    "reopen": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_file_curve_import_units_diagnostics"
+    ]
    },
    "pixels": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "not_applicable",
+    "reason": "curve data changes no pixel until a file key reads it; animation.set_keys carries that effect"
    },
    "stale_revision": {
     "status": "proven",
@@ -812,8 +814,10 @@
     "reason": "one synchronous call applied whole or refused; no job exists to cancel"
    },
    "partial_failure": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_curve_data_path_denied_missing_malformed"
+    ]
    },
    "world_changes": {
     "status": "not_applicable",
@@ -856,12 +860,14 @@
   },
   "curve_data.remove": {
    "reopen": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_file_curve_import_units_diagnostics"
+    ]
    },
    "pixels": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "not_applicable",
+    "reason": "curve data changes no pixel until a file key reads it; animation.set_keys carries that effect"
    },
    "stale_revision": {
     "status": "proven",
@@ -874,8 +880,10 @@
     "reason": "one synchronous call applied whole or refused; no job exists to cancel"
    },
    "partial_failure": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_file_curve_import_units_diagnostics"
+    ]
    },
    "world_changes": {
     "status": "not_applicable",

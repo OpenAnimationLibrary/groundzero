@@ -889,8 +889,11 @@ def file_curve_import_units_diagnostics(case: NativeAcceptance) -> None:
     case.assertEqual(z["code"], "unsupported_interpolation")
     case.assertEqual(z["details"]["reason"], "expression_target")
     removal = case.write_params(document, {"curve_data_id": curve})
+    before = case.revisions[document]
     in_use = case.failure("curve_data.remove", removal)
     case.assertEqual(in_use["code"], "in_use")
+    summary = case.success("scene.summary", {"document_id": document})
+    case.assertEqual(summary["revision"], before)
     case.assertEqual(len(in_use["details"]["users"]), 2)
     job = case.mutate("render.preview", document, frame=2, width=32, height=32)
     case.assertEqual(case.wait_job(job["job_id"])["status"], "completed")
@@ -923,6 +926,8 @@ def file_curve_import_units_diagnostics(case: NativeAcceptance) -> None:
     removed = case.mutate("curve_data.remove", reopened, curve_data_id=again["curve_data_id"])
     case.assertEqual(removed["removed_curve_data_id"], again["curve_data_id"])
     case.assertEqual(len(_curve_data(case, reopened)["datasets"]), 1)
+    final, _objects = _reopen(case, reopened, "file-curves-removed")
+    case.assertEqual([item["name"] for item in _curve_data(case, final)["datasets"]], ["Motion"])
 
 
 @acceptance_case(shared_worker=True)
@@ -959,6 +964,14 @@ def curve_data_path_denied_missing_malformed(case: NativeAcceptance) -> None:
     duplicate = {"path": str(good), "name": "Data", "format": comma}
     case.assertEqual(_refused_import(case, document, duplicate)["code"], "name_conflict")
     case.assertEqual(len(_curve_data(case, document)["datasets"]), 1)
+    stale = {"document_id": document, "expected_revision": "0"}
+    case.assertEqual(case.failure("curve_data.inspect", stale)["code"], "stale_revision")
+    unknown = {
+        "document_id": document,
+        "expected_revision": case.revisions[document],
+        "curve_data_id": "curve_data_missing",
+    }
+    case.assertEqual(case.failure("curve_data.inspect", unknown)["code"], "not_found")
 
 
 # ---- W6E-9 and W6E-10: empty columns a caller made ----
