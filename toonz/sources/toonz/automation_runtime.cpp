@@ -22,6 +22,7 @@
 #include <QOpenGLFunctions>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QStorageInfo>
 #include <QSysInfo>
 
 #include <algorithm>
@@ -49,7 +50,11 @@ constexpr int GraphicsProbeSize    = 16;
 constexpr int MaxGraphicsElapsedMs = GraphicsProbeDeadlineMs;
 const QStringList GraphicsResults{
     "context_ready", "no_context", "no_framebuffer", "readback_mismatch",
-    "crashed",       "timeout",    "memory"};
+    "crashed",       "timeout",    "memory",         "disk_full"};
+// Below this much free space on the runtime volume a helper that died is
+// taken to have died for want of disk: it builds a private runtime folder
+// (settings, string table, caches) before it reaches OpenGL.
+constexpr qint64 ProbeHelperFreeBytes = 64 * 1024 * 1024;
 
 QJsonValue optionalBool(const std::optional<bool>& value) {
   return value ? QJsonValue(*value) : QJsonValue(QJsonValue::Null);
@@ -178,7 +183,18 @@ bool mp4WriterRegistered() {
 bool ensureGraphicsProbe(Context& context, bool force) {
   RuntimeState& state = runtimeState(context);
   if (state.graphics && !force) return false;
-  const HelperProbeRun run = runProbeHelper(context, "gl_probe");
+  const auto diskFull = [&context] {
+    return QStorageInfo(context.runtimeDirectory).bytesAvailable() <
+           ProbeHelperFreeBytes;
+  };
+  HelperProbeRun run;
+  try {
+    run = runProbeHelper(context, "gl_probe");
+  } catch (const Error& error) {
+    // The helper's private folder could not be made.
+    if (error.code != "io_error" || !diskFull()) throw;
+    run.cause = "crashed";
+  }
   GraphicsProbe probe;
   probe.elapsedMs = run.elapsedMs;
   probe.result =
@@ -187,7 +203,8 @@ bool ensureGraphicsProbe(Context& context, bool force) {
   probe.vendor   = run.reply.value("vendor").toString();
   probe.renderer = run.reply.value("renderer").toString();
   probe.version  = run.reply.value("version").toString();
-  if (probe.result == "timeout") {
+  if (probe.result == "crashed" && diskFull()) probe.result = "disk_full";
+  if (probe.result == "timeout" || probe.result == "disk_full") {
     state.graphicsTimeout = probe;
     return true;
   }
@@ -195,6 +212,12 @@ bool ensureGraphicsProbe(Context& context, bool force) {
   state.graphicsTimeout.reset();
   state.graphicsFailedInWorker = false;
   return true;
+}
+
+bool graphicsProbeDiskFull(Context& context) {
+  const RuntimeState& state = runtimeState(context);
+  return !state.graphics && state.graphicsTimeout &&
+         state.graphicsTimeout->result == "disk_full";
 }
 
 void markGraphicsFailedInWorker(Context& context) {
@@ -205,8 +228,12 @@ CapabilityState graphicsState(Context& context) {
   const RuntimeState& state = runtimeState(context);
   CapabilityState capability;
   if (!state.graphics) {
-    capability.reasons =
-        QStringList{state.graphicsTimeout ? "probe_timeout" : "probe_not_run"};
+    if (!state.graphicsTimeout)
+      capability.reasons = QStringList{"probe_not_run"};
+    else if (state.graphicsTimeout->result == "disk_full")
+      capability.reasons = QStringList{"disk_full"};
+    else
+      capability.reasons = QStringList{"probe_timeout"};
     return capability;
   }
   if (state.graphicsFailedInWorker) {

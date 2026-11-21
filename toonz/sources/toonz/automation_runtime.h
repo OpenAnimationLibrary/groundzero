@@ -36,7 +36,7 @@ struct CapabilityState final {
 // The result of one graphics probe helper run.
 struct GraphicsProbe final {
   // context_ready, no_context, no_framebuffer, readback_mismatch, crashed,
-  // timeout or memory.
+  // timeout, memory or disk_full.
   QString result;
   QString vendor;
   QString renderer;
@@ -77,8 +77,9 @@ struct MediaProbe final {
 struct RuntimeState final {
   // The probe's verdict: a context was made or it could not be.
   std::optional<GraphicsProbe> graphics;
-  // A probe that did not finish in time: no verdict, so nothing is cached and
-  // the next render, preflight or probe request tries again.
+  // A probe that gave no verdict (it did not finish in time, or its helper
+  // died with the runtime volume full): nothing is cached and the next
+  // render, preflight or probe request tries again.
   std::optional<GraphicsProbe> graphicsTimeout;
   // Set when a render job failed for want of GL although the helper had GL.
   bool graphicsFailedInWorker = false;
@@ -124,6 +125,10 @@ QJsonValue mediaToolIdentity(Context& context);
 bool mp4WriterRegistered();
 // Re-stat both media files and re-hash on change; false when either changed.
 bool mediaToolsUnchanged(Context& context);
+// Whether the last graphics probe gave no verdict because its helper died
+// with the runtime volume full (BUGS W6D-3): the caller reports the full disk,
+// not missing OpenGL, and the next probe runs again.
+bool graphicsProbeDiskFull(Context& context);
 // Record that a render job found no GL although the helper probe passed.
 void markGraphicsFailedInWorker(Context& context);
 

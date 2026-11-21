@@ -81504,7 +81504,8 @@
                       "readback_mismatch",
                       "crashed",
                       "timeout",
-                      "memory"
+                      "memory",
+                      "disk_full"
                     ],
                     "type": "string"
                   },

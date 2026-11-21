@@ -5925,5 +5925,37 @@
     ]
    }
   ]
+ },
+ {
+  "id": "graphics-probe-disk-full-not-cached",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "  if (probe.result == \"crashed\" && diskFull()) probe.result = \"disk_full\";",
+  "replace": "",
+  "why": "A graphics helper that died with the runtime volume full is no verdict: it reports disk_full and the next request probes again, never a cached 'no OpenGL' (BUGS W6D-3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "graphics_probe_on_a_full_disk_names_the_disk_and_runs_again"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "render-preflight-names-full-disk",
+  "file": "toonz/sources/toonz/automation_render.cpp",
+  "native": true,
+  "find": "    if (graphicsProbeDiskFull(m_context))",
+  "replace": "    if (false)",
+  "why": "The render preflight's graphics check reports a full disk as io_error with cause disk_full, not gl_unavailable.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "graphics_probe_on_a_full_disk_names_the_disk_and_runs_again"
+    ]
+   }
+  ]
  }
 ]
