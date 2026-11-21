@@ -1747,6 +1747,16 @@
    "toolset": "core",
    "writes": true
   },
+  "retarget.apply": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": true
+  },
+  "retarget.propose": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": false
+  },
   "review.compare.submit": {
    "origin": "worker",
    "toolset": "core",
@@ -3426,11 +3436,13 @@
    "id": "rig.retargeting",
    "domain": "Rigging",
    "outcome": "Map motion from one rig onto another by matching their parts.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "retarget.propose",
+    "retarget.apply"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {

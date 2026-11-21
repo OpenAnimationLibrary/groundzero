@@ -822,6 +822,12 @@ const QHash<QString, Declaration>& declarations() {
          "render_blocked", "render_busy", "render_limit",
          "render_output_failed", "render_unavailable", "unaccepted_conversion",
          "unsupported_render_settings"}}},
+      {"retarget.apply",
+       {kEdit,
+        {"invalid_handle", "locked", "resource_limit", "stale_target",
+         "unsupported_interpolation"}}},
+      {"retarget.propose",
+       {kInspect, {"invalid_handle", "resource_limit", "revision_conflict"}}},
       {"review.compare.submit",
        {ToolEffects{
             "job_start", "reads", {"writes_private"}, "starts", {}, false},
