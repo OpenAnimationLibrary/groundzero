@@ -2,9 +2,11 @@
 #include "automation.h"
 
 #include "tdoubleparam.h"
+#include "texpression.h"
 #include "toonz/tstageobject.h"
 
 #include <QJsonObject>
+#include <QMap>
 #include <QSet>
 
 #include <algorithm>
@@ -20,6 +22,31 @@ CyclePolicy stageChannelCyclePolicy(int channel) {
              ? CyclePolicy::Allow
              : CyclePolicy::Refuse;
 }
+std::string expressionNativeUnit(const QString& unit) {
+  static const QMap<QString, std::string> names{
+      {"inch", "inch"},       {"cm", "cm"},     {"mm", "mm"},
+      {"degree", "\xc2\xb0"}, {"percent", "%"}, {"factor", "*"}};
+  return names.value(unit);
+}
+
+QString expressionApiUnit(const std::string& native) {
+  static const std::map<std::string, QString> names{
+      {"inch", "inch"},
+      {"in", "inch"},
+      {"\"", "inch"},
+      {"''", "inch"},
+      {"cm", "cm"},
+      {"mm", "mm"},
+      // The scene stream writes the degree sign as the six characters
+      // \u00b0 and reads them back verbatim.
+      {"\\u00b0", "degree"},
+      {"%", "percent"},
+      {"\xc2\xb0", "degree"},
+      {"*", "factor"}};
+  const auto found = names.find(native);
+  return found == names.end() ? QString::fromStdString(native) : found->second;
+}
+
 namespace {
 
 constexpr int MaxAnimationFrame    = 1000000;
@@ -135,7 +162,9 @@ TDoubleKeyframe::Type interpolation(const QJsonObject& object, double frame) {
       {"constant", TDoubleKeyframe::Constant},
       {"linear", TDoubleKeyframe::Linear},
       {"ease_in_out", TDoubleKeyframe::EaseInOut},
-      {"speed_in_out", TDoubleKeyframe::SpeedInOut}};
+      {"speed_in_out", TDoubleKeyframe::SpeedInOut},
+      {"expression", TDoubleKeyframe::Expression},
+      {"similar_shape", TDoubleKeyframe::SimilarShape}};
   const auto found = types.find(value);
   if (found == types.end())
     invalid("Interpolation is not in the supported native profile.", frame,
@@ -143,21 +172,138 @@ TDoubleKeyframe::Type interpolation(const QJsonObject& object, double frame) {
   return found->second;
 }
 
-ProposedKey proposedKey(const QJsonValue& value) {
+bool expressionKind(TDoubleKeyframe::Type type) {
+  return type == TDoubleKeyframe::Expression ||
+         type == TDoubleKeyframe::SimilarShape;
+}
+
+[[noreturn]] void misshapen(double frame, const QString& field) {
+  throw Error("invalid_params",
+              "The key record does not fit its interpolation.",
+              {{"frame", frame}, {"field", field}});
+}
+
+bool sameFields(const QJsonObject& object, QStringList expected) {
+  QStringList present = object.keys();
+  present.sort();
+  expected.sort();
+  return present == expected;
+}
+
+// The fields of each interpolation, as the input schema's per-kind key
+// records once listed them: a field of another kind or a missing one is
+// invalid_params naming the field, whatever the listing's shape.
+void requireKeyShape(const QJsonObject& object, double frame) {
+  struct Shape {
+    QStringList allowed, required, outgoing, expression, expressionRequired;
+  };
+  const QStringList common{"frame", "interpolation", "step", "incoming"};
+  static const std::map<QString, Shape> shapes{
+      {"constant", {common + QStringList{"value"}, {"value"}, {}, {}, {}}},
+      {"linear", {common + QStringList{"value"}, {"value"}, {}, {}, {}}},
+      {"speed_in_out",
+       {common + QStringList{"value", "outgoing"},
+        {"value", "outgoing"},
+        {"frame_delta", "value_delta"},
+        {},
+        {}}},
+      {"ease_in_out",
+       {common + QStringList{"value", "outgoing"},
+        {"value", "outgoing"},
+        {"frames"},
+        {},
+        {}}},
+      {"expression",
+       {common + QStringList{"expression"},
+        {"expression"},
+        {},
+        {"text", "unit", "language"},
+        {"text", "unit"}}},
+      {"similar_shape",
+       {common + QStringList{"value", "expression", "offset_frames"},
+        {"value", "expression", "offset_frames"},
+        {},
+        {"text", "language"},
+        {"text"}}}};
+  const auto found = shapes.find(object.value("interpolation").toString());
+  if (found == shapes.end()) return;
+  const Shape& shape = found->second;
+  for (const QString& field : object.keys())
+    if (!shape.allowed.contains(field)) misshapen(frame, field);
+  for (const QString& field : shape.required)
+    if (!object.contains(field)) misshapen(frame, field);
+  if (!shape.outgoing.isEmpty() &&
+      (!object.value("outgoing").isObject() ||
+       !sameFields(object.value("outgoing").toObject(), shape.outgoing)))
+    misshapen(frame, "outgoing");
+  if (shape.expression.isEmpty()) return;
+  const QJsonObject expression = object.value("expression").toObject();
+  if (!object.value("expression").isObject()) misshapen(frame, "expression");
+  for (const QString& field : expression.keys())
+    if (!shape.expression.contains(field))
+      misshapen(frame, "expression." + field);
+  for (const QString& field : shape.expressionRequired)
+    if (!expression.contains(field)) misshapen(frame, "expression." + field);
+}
+
+// The text, unit and offset of an expression or similar-shape record.
+void readExpression(const QJsonObject& object, TDoubleKeyframe& key,
+                    const ExpressionKeys& expressions) {
+  if (!expressions.admitted)
+    throw Error("unsupported_interpolation",
+                "Expression and similar-shape keys are admitted on x, y, "
+                "rotation and the scales of stage base channels only.",
+                {{"frame", key.m_frame},
+                 {"field", "interpolation"},
+                 {"reason", "expression_target"}});
+  const QJsonObject expression = object.value("expression").toObject();
+  if (expression.contains("language") &&
+      expression.value("language") != "native")
+    misshapen(key.m_frame, "expression.language");
+  if (!expression.value("text").isString())
+    misshapen(key.m_frame, "expression.text");
+  key.m_expressionText = expression.value("text").toString().toStdString();
+  if (key.m_type == TDoubleKeyframe::SimilarShape) {
+    const double offset =
+        number(object, "offset_frames", -10000, 10000, key.m_frame);
+    if (offset != std::floor(offset))
+      invalid("offset_frames must be an integer.", key.m_frame,
+              "offset_frames");
+    key.m_similarShapeOffset = offset;
+    return;
+  }
+  const QString unit = expression.value("unit").toString();
+  key.m_unitName     = expressionNativeUnit(unit);
+  if (key.m_unitName.empty() || !expressions.units.contains(unit))
+    throw Error("invalid_unit",
+                "This channel's expression keys take one of the units "
+                "animation.channels lists in expression_units.",
+                {{"frame", key.m_frame},
+                 {"field", "expression.unit"},
+                 {"units", QJsonArray::fromStringList(expressions.units)}});
+}
+
+ProposedKey proposedKey(const QJsonValue& value,
+                        const ExpressionKeys& expressions) {
   const auto object  = record(value, -1, "keys");
   const double frame = number(object, "frame", 0, MaxAnimationFrame, -1);
   if (frame != std::floor(frame))
     invalid("Key frames must be integers.", frame, "frame");
+  requireKeyShape(object, frame);
   fields(object,
-         {"frame", "value", "interpolation", "step", "incoming", "outgoing"},
+         {"frame", "value", "interpolation", "step", "incoming", "outgoing",
+          "expression", "offset_frames"},
          frame, "");
   ProposedKey result;
-  auto& key   = result.native;
-  key.m_frame = frame;
-  key.m_value =
-      number(object, "value", -MaxAnimationValue, MaxAnimationValue, frame);
+  auto& key        = result.native;
+  key.m_frame      = frame;
   key.m_type       = interpolation(object, frame);
+  key.m_value      = key.m_type == TDoubleKeyframe::Expression
+                         ? 0
+                         : number(object, "value", -MaxAnimationValue,
+                                  MaxAnimationValue, frame);
   key.m_isKeyframe = true;
+  if (expressionKind(key.m_type)) readExpression(object, key, expressions);
   if (object.contains("step")) {
     const double step = number(object, "step", 1, 1000, frame);
     if (step != std::floor(step))
@@ -177,18 +323,24 @@ bool supportedType(TDoubleKeyframe::Type type) {
          type == TDoubleKeyframe::SpeedInOut;
 }
 
-void validateNativeKey(const TDoubleKeyframe& key) {
-  if (!supportedType(key.m_type))
+void validateNativeKey(const TDoubleKeyframe& key,
+                       const ExpressionKeys& expressions) {
+  const bool expression = expressionKind(key.m_type);
+  if (!supportedType(key.m_type) && !(expression && expressions.admitted))
     throw Error("unsupported_interpolation",
                 "The curve contains an unsupported key.",
                 {{"frame", key.m_frame}});
+  if (expression && TExpression::isSeExprText(key.m_expressionText))
+    throw Error("unsupported_interpolation", "SeExpr keys are read only.",
+                {{"frame", key.m_frame}, {"reason", "seexpr"}});
   const bool controls = controlKind(key.m_type) != IncomingKind::None ||
                         controlKind(key.m_prevType) != IncomingKind::None;
   if (controls && key.m_linkedHandles)
     throw Error("unsupported_interpolation",
                 "Linked rich controls are not writable.",
                 {{"frame", key.m_frame}});
-  if (!key.m_expressionText.empty() || !key.m_fileParams.m_path.isEmpty())
+  if ((!expression && !key.m_expressionText.empty()) ||
+      !key.m_fileParams.m_path.isEmpty())
     throw Error("unsupported_interpolation",
                 "The curve contains external key metadata.");
 }
@@ -230,7 +382,8 @@ void validateInterval(const TDoubleKeyframe& first,
 }
 
 void validateCurve(const TDoubleParam& curve,
-                   CyclePolicy policy = CyclePolicy::Refuse) {
+                   CyclePolicy policy                = CyclePolicy::Refuse,
+                   const ExpressionKeys& expressions = {}) {
   if (policy == CyclePolicy::Refuse && curve.isCycleEnabled())
     throw Error("unsupported_interpolation",
                 "Cyclic curve editing is not qualified.");
@@ -238,7 +391,7 @@ void validateCurve(const TDoubleParam& curve,
     throw Error("resource_limit", "A channel may contain at most 10000 keys.");
   for (int index = 0; index < curve.getKeyframeCount(); ++index) {
     const auto& key = curve.getKeyframe(index);
-    validateNativeKey(key);
+    validateNativeKey(key, expressions);
     validateNumbers(key);
     if (index > 0) validateInterval(curve.getKeyframe(index - 1), key);
   }
@@ -260,9 +413,18 @@ bool sameControls(const TDoubleKeyframe& left, const TDoubleKeyframe& right) {
          sameControl(left.m_speedOut, right.m_speedOut, outgoing);
 }
 
+bool sameExpression(const TDoubleKeyframe& left, const TDoubleKeyframe& right) {
+  if (!expressionKind(left.m_type)) return true;
+  return left.m_expressionText == right.m_expressionText &&
+         (left.m_type == TDoubleKeyframe::SimilarShape ||
+          left.m_unitName == right.m_unitName) &&
+         left.m_similarShapeOffset == right.m_similarShapeOffset;
+}
+
 bool sameKey(const TDoubleKeyframe& left, const TDoubleKeyframe& right) {
   return left.m_frame == right.m_frame && left.m_value == right.m_value &&
-         left.m_type == right.m_type && left.m_step == right.m_step &&
+         sameExpression(left, right) && left.m_type == right.m_type &&
+         left.m_step == right.m_step &&
          controlKind(left.m_prevType) == controlKind(right.m_prevType) &&
          sameControls(left, right);
 }
@@ -294,10 +456,11 @@ void validateTransition(const TDoubleParam& original, const TDoubleParam& next,
 
 std::vector<ProposedKey> prepareRecords(TDoubleParam& prospective,
                                         const QJsonArray& keys,
-                                        QSet<int>& replaced) {
+                                        QSet<int>& replaced,
+                                        const ExpressionKeys& expressions) {
   std::vector<ProposedKey> parsed;
   for (const auto& value : keys) {
-    auto proposed   = proposedKey(value);
+    auto proposed   = proposedKey(value, expressions);
     const int frame = static_cast<int>(proposed.native.m_frame);
     if (replaced.contains(frame))
       invalid("Key frames must be unique.", frame, "frame");
@@ -334,19 +497,26 @@ QString interpolationName(TDoubleKeyframe::Type type) {
     return "ease_in_out";
   case TDoubleKeyframe::SpeedInOut:
     return "speed_in_out";
+  case TDoubleKeyframe::Expression:
+    return "expression";
+  case TDoubleKeyframe::SimilarShape:
+    return "similar_shape";
   default:
     return "unsupported";
   }
 }
 
-QJsonObject keyJson(const TDoubleKeyframe& key) {
+QJsonObject keyJson(const TDoubleKeyframe& key, bool expressions) {
   QJsonObject result{{"frame", key.m_frame},
                      {"value", key.m_value},
                      {"step", key.m_step},
                      {"linked_handles", key.m_linkedHandles}};
-  const bool previous =
-      key.m_prevType == TDoubleKeyframe::None || supportedType(key.m_prevType);
-  if (!supportedType(key.m_type) || !previous) {
+  const bool previous = key.m_prevType == TDoubleKeyframe::None ||
+                        supportedType(key.m_prevType) ||
+                        (expressions && expressionKind(key.m_prevType));
+  const bool reported =
+      supportedType(key.m_type) || (expressions && expressionKind(key.m_type));
+  if (!reported || !previous) {
     result.insert("interpolation", "unsupported");
     result.insert("native_type", int(key.m_type));
     result.insert("speed_in", speedJson(key.m_speedIn));
@@ -355,6 +525,19 @@ QJsonObject keyJson(const TDoubleKeyframe& key) {
   }
   result.insert("interpolation", interpolationName(key.m_type));
   result.insert("incoming", incomingJson(key));
+  if (key.m_type == TDoubleKeyframe::Expression) {
+    result.remove("value");
+    result.insert(
+        "expression",
+        QJsonObject{{"text", QString::fromStdString(key.m_expressionText)},
+                    {"unit", expressionApiUnit(key.m_unitName)}});
+  }
+  if (key.m_type == TDoubleKeyframe::SimilarShape) {
+    result.insert(
+        "expression",
+        QJsonObject{{"text", QString::fromStdString(key.m_expressionText)}});
+    result.insert("offset_frames", key.m_similarShapeOffset);
+  }
   if (key.m_type == TDoubleKeyframe::SpeedInOut)
     result.insert("outgoing", speedJson(key.m_speedOut));
   if (key.m_type == TDoubleKeyframe::EaseInOut)
@@ -383,6 +566,7 @@ bool sameStoredControls(const TDoubleKeyframe& left,
   return left.m_speedIn == right.m_speedIn &&
          left.m_speedOut == right.m_speedOut &&
          left.m_linkedHandles == right.m_linkedHandles &&
+         left.m_expressionText == right.m_expressionText &&
          left.m_fileParams.m_fieldIndex == right.m_fileParams.m_fieldIndex &&
          left.m_unitName == right.m_unitName &&
          left.m_similarShapeOffset == right.m_similarShapeOffset;
@@ -600,14 +784,15 @@ TDoubleKeyframe shifted(TDoubleKeyframe record, int frameOffset,
 
 AnimationKeyEdit prepareAnimationKeyEdit(const TDoubleParam& curve,
                                          const QJsonArray& keys,
-                                         CyclePolicy policy) {
+                                         CyclePolicy policy,
+                                         const ExpressionKeys& expressions) {
   requireWritable(curve);
-  validateCurve(curve, policy);
+  validateCurve(curve, policy, expressions);
   if (keys.isEmpty() || keys.size() > MaxAnimationKeys)
     throw Error("resource_limit", "keys must contain 1 through 10000 records.");
   TDoubleParamP prospective(new TDoubleParam(curve));
   QSet<int> replaced;
-  const auto parsed = prepareRecords(*prospective, keys, replaced);
+  const auto parsed = prepareRecords(*prospective, keys, replaced, expressions);
   validateTransition(curve, *prospective, replaced);
   AnimationKeyEdit result;
   for (const auto& proposed : parsed) {
@@ -619,7 +804,7 @@ AnimationKeyEdit prepareAnimationKeyEdit(const TDoubleParam& curve,
                          !sameKey(exactKey(curve, key.m_frame), key);
     if (changed) result.keys.push_back(key);
   }
-  validateCurve(*prospective, policy);
+  validateCurve(*prospective, policy, expressions);
   result.changed = !result.keys.empty();
   std::sort(result.keys.begin(), result.keys.end());
   return result;
@@ -743,7 +928,15 @@ AnimationKeyEdit prepareAnimationKeyDuplicate(const TDoubleParam& curve,
 
 void applyAnimationKeyEdit(TDoubleParam& curve, const AnimationKeyEdit& edit) {
   for (const int frame : edit.deletedFrames) curve.deleteKeyframe(frame);
-  for (const auto& key : edit.keys) curve.setKeyframe(key);
+  for (const auto& key : edit.keys) {
+    // TDoubleParam::setKeyframe(key) replacing a key re-parses an expression
+    // key's text but not a similar-shape key's; the indexed setter does both.
+    if (key.m_type == TDoubleKeyframe::SimilarShape &&
+        curve.isKeyframe(key.m_frame))
+      curve.setKeyframe(curve.getClosestKeyframe(key.m_frame), key);
+    else
+      curve.setKeyframe(key);
+  }
 }
 
 void validateAnimationKeyDeletion(const TDoubleParam& curve,
@@ -816,11 +1009,41 @@ void requireBakeCovers(const TDoubleParam& curve, const TimeMapping& time,
 
 }  // namespace
 
+bool animationCurveHasLiveSegment(const TDoubleParam& curve) {
+  for (int index = 0; index < curve.getKeyframeCount(); ++index) {
+    const auto type = curve.getKeyframe(index).m_type;
+    if (expressionKind(type) || type == TDoubleKeyframe::File) return true;
+  }
+  return false;
+}
+
+namespace {
+
+// The original of a bake: a curve with expression, similar-shape or file
+// segments was admitted when it was written (E1) and the bake replaces every
+// key, so only the lock, the key count and the default are checked here.
+void validateBakeOriginal(const TDoubleParam& curve) {
+  if (!animationCurveHasLiveSegment(curve)) {
+    validateWholeCurve(curve, true);
+    return;
+  }
+  if (curve.isEditorLocked())
+    throw Error("locked", "The destination animation channel is locked.");
+  if (curve.getKeyframeCount() > MaxAnimationKeys)
+    throw Error("resource_limit", "A channel may contain at most 10000 keys.");
+  const double value = curve.getDefaultValue();
+  if (!std::isfinite(value) || std::abs(value) > MaxAnimationValue)
+    throw Error("invalid_params",
+                "The curve default value exceeds finite profile bounds.");
+}
+
+}  // namespace
+
 AnimationCurveBake prepareAnimationCurveRetimeBake(const TDoubleParam& curve,
                                                    const QJsonObject& mapping,
                                                    const BakeRange& range,
                                                    bool constant) {
-  validateWholeCurve(curve, true);
+  validateBakeOriginal(curve);
   const auto time = readTimeMapping(mapping);
   if (range.startRow < 0 || range.endRow < range.startRow ||
       range.endRow > MaxBakeRow)
@@ -869,30 +1092,33 @@ void applyAnimationCurveEdit(TDoubleParam& destination,
 }
 
 QString animationUnsupportedReason(const TDoubleParam& curve,
-                                   CyclePolicy policy) {
+                                   CyclePolicy policy,
+                                   const ExpressionKeys& expressions) {
   try {
-    validateCurve(curve, policy);
+    validateCurve(curve, policy, expressions);
   } catch (const Error& error) {
     return error.message;
   }
   return {};
 }
 
-QJsonArray inspectAnimationKeys(const TDoubleParam& curve) {
+QJsonArray inspectAnimationKeys(const TDoubleParam& curve,
+                                const ExpressionKeys& expressions) {
   if (curve.getKeyframeCount() > MaxAnimationKeys)
     throw Error("resource_limit", "Inspection exceeds 10000 native keys.");
   QJsonArray result;
   for (int index = 0; index < curve.getKeyframeCount(); ++index) {
     const auto& key = curve.getKeyframe(index);
     validateNumbers(key);
-    result.append(keyJson(key));
+    result.append(keyJson(key, expressions.admitted));
   }
   return result;
 }
 
 void requireSupportedAnimationCurve(const TDoubleParam& curve,
-                                    CyclePolicy policy) {
-  validateCurve(curve, policy);
+                                    CyclePolicy policy,
+                                    const ExpressionKeys& expressions) {
+  validateCurve(curve, policy, expressions);
 }
 
 bool prepareAnimationCycle(const TDoubleParam& curve, bool enabled) {

@@ -1,4 +1,5 @@
 #include "automation_audio.h"
+#include "automation_expression.h"
 #include "automation.h"
 #include "automation_drawing.h"
 #include "automation_files.h"
@@ -769,9 +770,12 @@ QJsonValue createColumn(Context& context, const QJsonObject& params) {
   column->setVolume(params.value("volume_permille").toInt() / 1000.0);
   column->setPreviewVisible(true);
   column->setCamstandVisible(true);
+  const auto rewrites =
+      planColumnRenumbering(&document, *sheet, columnInsertRenumbering(index));
   context.markMutationStarted();
   TXshSoundColumn* created = column.release();
   sheet->insertColumn(index, created);
+  applyExpressionTextRewrites(rewrites);
   columnObject(sheet, index)->setName(name.toStdString());
   return QJsonObject{{"changed", true},
                      {"column", columnJson(document, created)}};

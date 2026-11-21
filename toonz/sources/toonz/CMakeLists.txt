@@ -200,6 +200,9 @@ endif()
 set(HEADERS
     automation.h
     automation_animation.h
+    automation_expression.h
+    automation_expression_graph.h
+    automation_expression_scan.h
     automation_animation_keys.h
     automation_animation_targets.h
     automation_build_identity.h
@@ -217,13 +220,17 @@ set(HEADERS
     automation_pose.h
     automation_inbetween.h
     automation_morph_hints.h
+    automation_retarget.h
     automation_ik.h
     automation_rig_bake.h
     automation_rig_controls.h
+    automation_deformer.h
     automation_object.h
     automation_hook.h
     automation_storyboard.h
     automation_subxsheet.h
+    automation_annotations.h
+    automation_notes.h
     automation_lipsync.h
     automation_drawing_analysis.h
     automation_cleanup.h
@@ -367,6 +374,11 @@ set(SOURCES
     automation_animation.cpp
     automation_animation_keys.cpp
     automation_animation_targets.cpp
+    automation_expression.cpp
+    automation_expression_edits.cpp
+    automation_expression_graph.cpp
+    automation_expression_scan.cpp
+    automation_expression_tools.cpp
     automation_path.cpp
     automation_audio.cpp
     automation_audio_format.cpp
@@ -377,13 +389,18 @@ set(SOURCES
     automation_pose.cpp
     automation_inbetween.cpp
     automation_morph_hints.cpp
+    automation_retarget.cpp
     automation_rig_bake.cpp
     automation_rig_controls.cpp
+    automation_deformer.cpp
+    automation_deformer_weights.cpp
     automation_object.cpp
     automation_world.cpp
     automation_hook.cpp
     automation_storyboard.cpp
     automation_subxsheet.cpp
+    automation_annotations.cpp
+    automation_notes.cpp
     automation_subxsheet_admission.cpp
     automation_subxsheet_clone.cpp
     automation_subxsheet_nest.cpp
@@ -1511,10 +1528,13 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_fx_finishing_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_fx_preflight_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_fx_admission_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_deformer_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_group_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_nested_group_probe_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_subxsheet_probe_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_subxsheet_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_annotation_probe_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_annotation_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_remap_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_production_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_check_test.cpp)
@@ -1560,6 +1580,8 @@ if(BUILD_UI_PORT_TESTS)
         tests/automation_animation_test.cpp tests/automation_animation_test.h
         tests/automation_animation_targets_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_dispatch_test.cpp)
+    target_sources(OpenToonz PRIVATE
+        tests/automation_expression_test.cpp tests/automation_expression_test.h)
     target_sources(OpenToonz PRIVATE tests/automation_live_protocol_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_live_race_test.cpp)
     target_sources(OpenToonz PRIVATE

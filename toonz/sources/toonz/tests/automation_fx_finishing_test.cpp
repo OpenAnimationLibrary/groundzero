@@ -107,7 +107,8 @@ void rejectsEdit(Context& context, Document& document, TFx* fx,
 void requireWithinNative(TFx* fx) {
   for (int index = 0; index < fx->getParams()->getParamCount(); ++index) {
     const TParamVar* entry = fx->getParams()->getParamVar(index);
-    if (entry->isObsolete()) continue;
+    if (entry->isObsolete() || automationFxPrivateWriter(fx, entry->getName()))
+      continue;
     const QJsonObject schema =
         automationFxParameterSchema(fx, entry->getParam(), entry->getName());
     require(!schema.isEmpty(), "An admitted parameter has no schema");
@@ -133,7 +134,7 @@ void catalogProfile(Context& context) {
   require(catalog.value("profile") == "builtin-2d-v2",
           "The tightened profile must be builtin-2d-v2");
   const QJsonArray effects = catalog.value("effects").toArray();
-  require(effects.size() == 31, "The profile admits exactly 31 effects");
+  require(effects.size() == 38, "The profile admits exactly 38 effects");
   for (const QJsonValue& value : effects) {
     const QJsonObject entry = value.toObject();
     const QString type      = entry.value("type").toString();

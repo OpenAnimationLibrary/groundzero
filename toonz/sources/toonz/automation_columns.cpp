@@ -1,4 +1,6 @@
 #include "automation_columns.h"
+#include "automation_annotations.h"
+#include "automation_expression.h"
 #include "automation_object.h"
 #include "automation_path.h"
 #include "automation_scene_shared.h"
@@ -32,6 +34,7 @@ namespace {
 
 QString columnKind(TXshColumn* column) {
   if (column->getSoundColumn()) return "sound";
+  if (column->getSoundTextColumn()) return "annotation";
   if (column->getZeraryFxColumn()) return "generator";
   return "level";
 }
@@ -87,9 +90,16 @@ QJsonValue createColumn(Context& context, const QJsonObject& params) {
   if (count >= MaxEntities)
     throw Error("resource_limit", "The document already has 4096 columns.");
   const int index = readPosition(params, "position", count, count);
+  const auto rewrites =
+      planColumnRenumbering(&document, *sheet, columnInsertRenumbering(index));
   context.markMutationStarted();
-  insertAutomationColumn(*sheet, index, name.toStdString());
-  return describeColumn(document, sheet->getColumn(index));
+  if (params.value("kind").toString() == "annotation")
+    insertAutomationAnnotationColumn(*sheet, index, name.toStdString());
+  else
+    insertAutomationColumn(*sheet, index, name.toStdString());
+  QJsonObject result = describeColumn(document, sheet->getColumn(index));
+  result.insert("expressions_rewritten", applyExpressionTextRewrites(rewrites));
+  return result;
 }
 
 // --------------------------------------------------------------- update
@@ -494,7 +504,8 @@ QJsonArray reportReattached(Document& document,
 
 void requireDeletable(Document& document, TXshColumn* column) {
   if (column->getColumnType() != TXshColumn::eLevelType &&
-      column->getColumnType() != TXshColumn::eSoundType)
+      column->getColumnType() != TXshColumn::eSoundType &&
+      column->getColumnType() != TXshColumn::eSoundTextType)
     throw Error("incompatible_column",
                 "Use the owning subsystem to delete this column type.");
 }
@@ -522,6 +533,8 @@ QJsonValue deleteColumn(Context& context, const QJsonObject& params) {
       sheet, fx, params.value("fx_policy").toString(), names);
   const QJsonArray removed  = fxHandles(document, plan.removed);
   const QJsonArray detached = fxHandles(document, plan.disconnected);
+  const auto rewrites       = planColumnRenumbering(
+      &document, sheet, columnRemovalRenumbering(index), object);
   context.markMutationStarted();
   for (TFx* effect : plan.removed) removeEffect(document, effect);
   if (fx) {
@@ -535,9 +548,11 @@ QJsonValue deleteColumn(Context& context, const QJsonObject& params) {
   sheet.removeColumn(index);
   // removeColumn leaves the frame count of the removed cells in place.
   sheet.updateFrameCount();
+  const int rewritten = applyExpressionTextRewrites(rewrites);
   return QJsonObject{
       {"column_id", id},
       {"deleted", true},
+      {"expressions_rewritten", rewritten},
       {"fx_removed", removed},
       {"fx_disconnected", detached},
       {"children_reattached", reportReattached(document, children, frames)},
@@ -570,22 +585,28 @@ QJsonValue moveColumns(Context& context, const QJsonObject& params) {
   const std::vector<TXshColumn*> after =
       plannedColumnOrder(before, moving, target);
   QJsonArray moved;
+  std::map<int, int> positions;
   for (int index = 0; index < int(after.size()); ++index) {
     const int from = int(std::find(before.begin(), before.end(), after[index]) -
                          before.begin());
+    if (from != index) positions[from] = index;
     if (from != index && moved.size() < 4096)
       moved.append(
           QJsonObject{{"column_id", document.idForColumn(after[index])},
                       {"position_before", from},
                       {"position_after", index}});
   }
+  int rewritten = 0;
   if (!moved.isEmpty()) {
+    const auto rewrites = planColumnRenumbering(
+        &document, *sheetOf(document), columnOrderRenumbering(positions));
     context.markMutationStarted();
     applyColumnOrder(*sheetOf(document), after);
+    rewritten = applyExpressionTextRewrites(rewrites);
   }
   return QJsonObject{
       {"moved", moved},
-      {"expressions_rewritten", 0},
+      {"expressions_rewritten", rewritten},
       {"notes_reanchored", 0},
       {"scope", QJsonObject{{"sheet_path", QJsonArray()},
                             {"definition_level_id", QJsonValue()},
@@ -641,9 +662,13 @@ QJsonValue duplicateColumn(Context& context, const QJsonObject& params) {
                                          documentNames(document));
   const QJsonArray levels = sharedLevels(document, source);
   const int children      = int(columnChildren(*sheet, object).size());
+  const auto rewrites =
+      planColumnRenumbering(&document, *sheet, columnInsertRenumbering(index));
   context.markMutationStarted();
   const ColumnCopy copy =
       duplicateAutomationColumn(*sheet, from, index, options);
+  const int rewritten =
+      applyExpressionTextRewrites(rewrites, {{object, copy.object}});
   QJsonArray map;
   for (const auto& clone : copy.clones)
     map.append(QJsonObject{{"source_fx_id", document.idForFx(clone.first)},
@@ -655,6 +680,7 @@ QJsonValue duplicateColumn(Context& context, const QJsonObject& params) {
       {"shared_levels", levels},
       {"children_not_copied", children},
       {"independent_curves", true},
+      {"expressions_rewritten", rewritten},
       {"scope", QJsonObject{{"sheet_path", QJsonArray()},
                             {"definition_level_id", QJsonValue()},
                             {"instance_columns", 0},
@@ -680,8 +706,8 @@ QJsonValue columnKinds(Context& context, const QJsonObject&) {
        nullptr, false, true, false},
       {"generator", "eZeraryFxType", "fx.create", "core", "fx.delete", nullptr,
        false, true, false},
-      {"annotation", "eSoundTextType", nullptr, nullptr, nullptr,
-       "not_implemented", false, true, false},
+      {"annotation", "eSoundTextType", "column.create", "core", "column.delete",
+       nullptr, false, true, false},
       {"sub_xsheet", "eLevelType", nullptr, nullptr, nullptr, "not_implemented",
        false, true, false},
       {"palette", "ePaletteType", nullptr, nullptr, nullptr,
@@ -722,7 +748,8 @@ void addColumnDelete(QJsonArray& catalog, const QJsonObject& sheet) {
   const QJsonObject column = merge(sheet, {{"column_id", textSchema()}});
   catalog.append(operation(
       "column.delete",
-      "Delete an unlocked level or sound column. A column whose FX feeds "
+      "Delete an unlocked level, sound or annotation column. A column whose FX "
+      "feeds "
       "effects needs fx_policy (delete_exclusive removes the effects fed only "
       "by it; disconnect leaves them with an empty port); stage children need "
       "children_policy reattach_to_parent.",
@@ -771,10 +798,11 @@ void addColumnOperations(QJsonArray& catalog) {
       merge(documentSchema(), {{"sheet_path", sheetPathSchema()}});
   catalog.append(operation(
       "column.create",
-      "Create an empty level column with a stable handle, at the end or "
-      "before position; later columns keep their handles.",
+      "Create an empty level or annotation column with a stable handle, at "
+      "the end or before position; later columns keep their handles.",
       merge(sheet, {{"name", boundedNameSchema(128)},
-                    {"position", integerSchema(0, MaxEntities)}}),
+                    {"position", integerSchema(0, MaxEntities)},
+                    {"kind", enumSchema({"level", "annotation"})}}),
       {"document_id", "name"}, true));
   QJsonObject update =
       merge(merge(documentSchema(), {{"column_id", textSchema()},

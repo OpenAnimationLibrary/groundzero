@@ -98,6 +98,7 @@
 #include "automation_vector_fill.h"
 #include "automation_vector_groups.h"
 #include "automation_subxsheet.h"
+#include "automation_annotations.h"
 #include "automation_vector_regions.h"
 #include "automation_style_keys.h"
 #include "automation_gradient.h"
@@ -105,6 +106,7 @@
 #include "automation_drawing_digest.h"
 #include "automation_bake_report.h"
 #include "tests/automation_animation_test.h"
+#include "tests/automation_expression_test.h"
 #include "tests/automation_png_alpha_test.h"
 #endif
 
@@ -847,6 +849,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationFxFinishingTests(context); }},
       {"AutomationFxPreflightTests",
        [&context] { runAutomationFxPreflightTests(context); }},
+      {"AutomationDeformerTests",
+       [&context] { runAutomationDeformerTests(context); }},
       {"AutomationGroupTests",
        [&context] { runAutomationGroupTests(context); }},
       {"AutomationNestedGroupProbeTests",
@@ -855,6 +859,10 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationSubxsheetProbes(context); }},
       {"AutomationSubxsheetTests",
        [&context] { runAutomationSubxsheetTests(context); }},
+      {"AutomationAnnotationProbes",
+       [&context] { runAutomationAnnotationProbes(context); }},
+      {"AutomationAnnotationTests",
+       [&context] { runAutomationAnnotationTests(context); }},
       {"AutomationRemapTests",
        [&context] { runAutomationRemapTests(context); }},
       {"AutomationPngAlphaTests",
@@ -878,6 +886,8 @@ int domainTestResult(Context& context) {
       {"AutomationRasterTests",
        [&context] { runAutomationRasterTests(context); }},
       {"AutomationAnimationTests", [] { runAutomationAnimationTests(); }},
+      {"AutomationExpressionTests",
+       [&context] { runAutomationExpressionTests(context); }},
       {"AutomationBakeReportTests", [] { runAutomationBakeReportTests(); }},
       {"AutomationPathTests", [&context] { runAutomationPathTests(context); }},
       {"AutomationAudioTests",

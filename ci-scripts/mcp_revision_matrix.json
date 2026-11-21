@@ -1949,6 +1949,178 @@
     }
    ]
   },
+  "expression": {
+   "extends": "pegs",
+   "steps": [
+    {
+     "tool": "object.create",
+     "args": {
+      "kind": "pegbar",
+      "name": "Other"
+     },
+     "save": {
+      "other": "object_id"
+     }
+    },
+    {
+     "tool": "animation.set_keys",
+     "args": {
+      "object_id": "$child",
+      "channel": "rotation",
+      "unit": "degree",
+      "bindings": [
+       {
+        "name": "p",
+        "object_id": "$peg"
+       }
+      ],
+      "keys": [
+       {
+        "frame": 0,
+        "interpolation": "expression",
+        "expression": {
+         "text": "$p.rot + f",
+         "unit": "degree"
+        }
+       },
+       {
+        "frame": 10,
+        "value": 0,
+        "interpolation": "linear"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "retarget_pair": {
+   "extends": "keyed",
+   "steps": [
+    {
+     "tool": "object.create",
+     "args": {
+      "kind": "pegbar",
+      "name": "Copy"
+     },
+     "save": {
+      "peg2": "object_id"
+     }
+    },
+    {
+     "tool": "retarget.propose",
+     "args": {
+      "source_root_id": "$peg",
+      "target_root_id": "$peg2"
+     },
+     "save": {
+      "digest": "mapping_digest"
+     }
+    }
+   ]
+  },
+  "note": {
+   "extends": "column",
+   "steps": [
+    {
+     "tool": "note.create",
+     "args": {
+      "anchor": {
+       "row": 1,
+       "column": {
+        "kind": "position",
+        "index": 0
+       }
+      },
+      "color_index": 1,
+      "content": {
+       "kind": "plain",
+       "text": "Hold"
+      }
+     },
+     "save": {
+      "note": "note.note_id"
+     }
+    }
+   ]
+  },
+  "annotation_column": {
+   "extends": "scene",
+   "steps": [
+    {
+     "tool": "column.create",
+     "args": {
+      "name": "Dialogue",
+      "kind": "annotation"
+     },
+     "save": {
+      "annotation": "column_id"
+     }
+    }
+   ]
+  },
+  "deform_chain": {
+   "extends": "vec_exposed",
+   "steps": [
+    {
+     "tool": "fx.graph",
+     "args": {},
+     "save": {
+      "vcolfx": "effects.2.fx_id"
+     }
+    },
+    {
+     "tool": "fx.create",
+     "args": {
+      "type": "STD_deformerStackFx",
+      "name": "Stack"
+     },
+     "save": {
+      "stack": "fx_id"
+     }
+    },
+    {
+     "tool": "fx.parameter.set",
+     "args": {
+      "fx_id": "$stack",
+      "parameter": "deformStrokes",
+      "value": true
+     }
+    },
+    {
+     "tool": "fx.parameter.set",
+     "args": {
+      "fx_id": "$stack",
+      "parameter": "a_point1",
+      "value": [
+       -190,
+       -200
+      ]
+     }
+    },
+    {
+     "tool": "fx.connect",
+     "args": {
+      "fx_id": "$stack",
+      "port": "Source",
+      "source_fx_id": "$vcolfx"
+     }
+    },
+    {
+     "tool": "fx.terminal.set",
+     "args": {
+      "fx_id": "$vcolfx",
+      "enabled": false
+     }
+    },
+    {
+     "tool": "fx.terminal.set",
+     "args": {
+      "fx_id": "$stack",
+      "enabled": true
+     }
+    }
+   ]
+  },
   "inb_keys": {
    "extends": "vec",
    "steps": [
@@ -8859,6 +9031,65 @@
     }
    }
   },
+  "retarget.apply": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "retarget_pair",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "copies the keys of paired rig parts onto their targets",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$peg2",
+      "channel": "x",
+      "unit": "inch"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "source_root_id": "$peg",
+     "target_root_id": "$peg2",
+     "mapping_digest": "$digest",
+     "pairs": [
+      {
+       "source_object_id": "$peg",
+       "target_object_id": "$peg2"
+      }
+     ],
+     "channels": [
+      "x"
+     ],
+     "value_mode": "absolute",
+     "key_mode": "replace"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "source_root_id": "$peg",
+      "target_root_id": "$peg2",
+      "mapping_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "pairs": [
+       {
+        "source_object_id": "$peg",
+        "target_object_id": "$peg2"
+       }
+      ],
+      "channels": [
+       "x"
+      ],
+      "value_mode": "absolute",
+      "key_mode": "replace"
+     },
+     "code": "stale_target"
+    }
+   ],
+   "no_noop": "A repeat quotes the digest taken before the copy, which the copy changed, so it is refused as stale_target; a retry with the same operation_id replays the receipt."
+  },
   "scene.check.submit": {
    "group": "render",
    "kind": "file",
@@ -13750,6 +13981,527 @@
     }
    ],
    "no_noop": "Every apply adds the offset again (a retry with the same operation_id replays instead), so there is no value to repeat."
+  },
+  "expression.bake": {
+   "group": "animation",
+   "kind": "document",
+   "fixture": "expression",
+   "domain": "Stage and animation",
+   "class": "content",
+   "changes": "replaces expression segments of a channel with sampled keys",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$child",
+      "channel": "rotation",
+      "unit": "degree"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "targets": [
+      {
+       "object_id": "$child",
+       "channel": "rotation"
+      }
+     ],
+     "range": {
+      "start_frame": 0,
+      "end_frame": 10
+     },
+     "step": 1,
+     "new_key_interpolation": "linear"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "targets": [
+       {
+        "object_id": "$child",
+        "channel": "rotation"
+       }
+      ],
+      "range": {
+       "start_frame": 5,
+       "end_frame": 10
+      },
+      "step": 1,
+      "new_key_interpolation": "linear"
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "A channel with no expression segment in the range is left unchanged and the revision kept."
+   }
+  },
+  "expression.rebind": {
+   "group": "animation",
+   "kind": "document",
+   "fixture": "expression",
+   "domain": "Stage and animation",
+   "class": "content",
+   "changes": "rewrites expression references from one object to another",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$child",
+      "channel": "rotation",
+      "unit": "degree"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "from": {
+      "object_id": "$peg"
+     },
+     "to": {
+      "object_id": "$other"
+     },
+     "scope": {
+      "kind": "sheet"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "from": {
+       "object_id": "$peg"
+      },
+      "to": {
+       "object_id": "$child"
+      },
+      "scope": {
+       "kind": "sheet"
+      }
+     },
+     "code": "cycle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "A rebind that finds no reference to rewrite changes nothing and keeps the revision."
+   }
+  },
+  "note.create": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "scene",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "adds a sticky note",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "note.list"
+    }
+   ],
+   "success": {
+    "args": {
+     "anchor": {
+      "row": 0,
+      "column": {
+       "kind": "position",
+       "index": 0
+      }
+     },
+     "color_index": 2,
+     "content": {
+      "kind": "plain",
+      "text": "Note"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "anchor": {
+       "row": 0,
+       "column": {
+        "kind": "position",
+        "index": 0
+       }
+      },
+      "color_index": 2,
+      "content": {
+       "kind": "plain",
+       "text": "bad\u0001"
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "Every call adds another note, so there is no value to repeat."
+  },
+  "note.update": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "note",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "a note's anchor, color or text",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "note.list"
+    }
+   ],
+   "success": {
+    "args": {
+     "note_id": "$note",
+     "color_index": 3
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "note_id": "note_missing",
+      "color_index": 1
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "note_id": "$note",
+     "color_index": 3
+    },
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "note.delete": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "note",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "removes a sticky note",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "note.list"
+    }
+   ],
+   "success": {
+    "args": {
+     "note_id": "$note"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "note_id": "note_missing"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "invalid_handle",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "annotation_column.set_text": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "annotation_column",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "the text of annotation column rows",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "column.cells",
+     "args": {
+      "column_id": "$annotation",
+      "start_frame": 0,
+      "length": 8
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$annotation",
+     "runs": [
+      {
+       "start_row": 0,
+       "length": 3,
+       "text": "Held"
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "$annotation",
+      "runs": [
+       {
+        "start_row": 0,
+        "length": 2,
+        "text": "a"
+       },
+       {
+        "start_row": 1,
+        "length": 1,
+        "text": "b"
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "column_id": "$annotation",
+     "runs": [
+      {
+       "start_row": 0,
+       "length": 3,
+       "text": "Held"
+      }
+     ]
+    },
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "cell_mark.set": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "column",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "cell marks on rows of a column",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "cell_mark.list",
+     "args": {
+      "start_row": 0,
+      "length": 8
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$column",
+     "marks": [
+      {
+       "row": 0,
+       "mark_id": 1
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "$column",
+      "marks": [
+       {
+        "row": 1,
+        "mark_id": 1
+       },
+       {
+        "row": 1,
+        "mark_id": 2
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "column_id": "$column",
+     "marks": [
+      {
+       "row": 0,
+       "mark_id": 1
+      }
+     ]
+    },
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "cell_mark.define": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "scene",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "a cell-mark definition's name or color",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "cell_mark.list",
+     "args": {
+      "start_row": 0,
+      "length": 8
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "mark_id": 0,
+     "name": "Brick"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "mark_id": 0
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "mark_id": 0,
+     "name": "Brick"
+    },
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "deformer.bake": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "deform_chain",
+   "domain": "Effects",
+   "class": "content",
+   "changes": "bakes the live vector deformation into new drawings the column shows",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "deformer.chain.inspect",
+     "args": {
+      "column_id": "$vcolumn",
+      "frames": [
+       0,
+       1
+      ]
+     }
+    },
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$vcolumn",
+     "start_row": 0,
+     "end_row": 1,
+     "exposure_policy": "first_row_per_drawing",
+     "output": {
+      "kind": "new_drawings",
+      "first_number": 50
+     },
+     "fx_policy": "keep_enabled",
+     "fold_policy": "reject"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "column_missing",
+      "start_row": 0,
+      "end_row": 1,
+      "exposure_policy": "first_row_per_drawing",
+      "output": {
+       "kind": "new_drawings",
+       "first_number": 50
+      },
+      "fx_policy": "keep_enabled",
+      "fold_policy": "reject"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Not stated; the repeat is rejected (the new drawing numbers exist) and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "deformer.weights.set": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "deform_chain",
+   "domain": "Effects",
+   "class": "content",
+   "changes": "the painted weights of one Deformer Stack layer",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "deformer.weights.get",
+     "args": {
+      "fx_id": "$stack",
+      "layer": "a"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "fx_id": "$stack",
+     "layer": "a",
+     "grid": {
+      "kind": "grid",
+      "width": 1,
+      "height": 1,
+      "rect": {
+       "kind": "inch",
+       "x0": -1,
+       "y0": -1,
+       "x1": 1,
+       "y1": 1
+      },
+      "values": [
+       128
+      ]
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "fx_id": "$vcolfx",
+      "layer": "a",
+      "grid": {
+       "kind": "grid",
+       "width": 1,
+       "height": 1,
+       "rect": {
+        "kind": "inch",
+        "x0": -1,
+        "y0": -1,
+        "x1": 1,
+        "y1": 1
+       },
+       "values": [
+        128
+       ]
+      }
+     },
+     "code": "unsupported_target"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "tools/mcp/README.md: a grid equal to the stored painting changes nothing."
+   }
   }
  },
  "known_violations": []

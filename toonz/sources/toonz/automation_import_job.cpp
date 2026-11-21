@@ -1,4 +1,5 @@
 #include "automation_import.h"
+#include "automation_expression.h"
 
 #include "automation_build_identity.h"
 #include "automation_drawing_digest.h"
@@ -19,6 +20,7 @@
 #include "toonz/tcolumnfx.h"
 #include "toonz/tcolumnfxset.h"
 #include "toonz/toonzscene.h"
+#include "toonz/tstageobjecttree.h"
 #include "toonz/txshcell.h"
 #include "toonz/txshcolumn.h"
 #include "toonz/txsheet.h"
@@ -160,6 +162,25 @@ void convertLevels(ToonzScene& scene, const ImportPlan& plan) {
   for (TXshLevel* level : dropped) scene.getLevelSet()->removeLevel(level);
 }
 
+// Removes a column that is not admitted, renumbering the expression
+// references to later columns (scene-structure §5.5).
+void removeLostColumn(TXsheet& sheet, int index) {
+  std::vector<ExpressionTextRewrite> rewrites;
+  try {
+    rewrites =
+        planColumnRenumbering(nullptr, sheet, columnRemovalRenumbering(index),
+                              sheet.getStageObjectTree()->getStageObject(
+                                  TStageObjectId::ColumnId(index), false));
+  } catch (const Error& error) {
+    throw Error("import_verification_failed",
+                "An expression names a column that is not admitted; nothing "
+                "was imported.",
+                error.details);
+  }
+  sheet.removeColumn(index);
+  applyExpressionTextRewrites(rewrites);
+}
+
 // Applies every loss of the snapshot's own plan; returns the applied counts.
 QJsonArray applyLosses(ToonzScene& scene, const ImportPlan& plan) {
   std::set<TXshColumn*> columns;
@@ -169,7 +190,7 @@ QJsonArray applyLosses(ToonzScene& scene, const ImportPlan& plan) {
   convertLevels(scene, plan);
   TXsheet* sheet = scene.getXsheet();
   for (int index = sheet->getColumnCount() - 1; index >= 0; --index)
-    if (columns.count(sheet->getColumn(index))) sheet->removeColumn(index);
+    if (columns.count(sheet->getColumn(index))) removeLostColumn(*sheet, index);
   sheet->updateFrameCount();
   QJsonArray applied;
   for (const auto& entry : plan.losses)

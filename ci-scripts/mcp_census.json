@@ -3,7 +3,7 @@
  "claims": {
   "protocol_version": 5,
   "fx_profile": "builtin-2d-v2",
-  "fx_builtins": 31
+  "fx_builtins": 38
  },
  "platforms": {
   "qualified": [
@@ -27,6 +27,7 @@
   "details.native_binding",
   "details.next",
   "details.owner_tool",
+  "details.path",
   "details.plan_digest",
   "details.reason",
   "details.releasable",
@@ -36,6 +37,7 @@
   "details.stage",
   "details.status",
   "details.toolset",
+  "expression.references",
   "failure.cause",
   "failure.code",
   "formats.admitted",
@@ -355,6 +357,11 @@
    "toolset": "animation",
    "writes": true
   },
+  "annotation_column.set_text": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
   "artifact.read": {
    "origin": "worker",
    "toolset": "core",
@@ -565,6 +572,21 @@
    "toolset": "core",
    "writes": false
   },
+  "cell_mark.define": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
+  "cell_mark.list": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": false
+  },
+  "cell_mark.set": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
   "cells.clear": {
    "origin": "worker",
    "toolset": "sheet",
@@ -705,6 +727,26 @@
    "toolset": "conversion",
    "writes": true
   },
+  "deformer.bake": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": true
+  },
+  "deformer.chain.inspect": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": false
+  },
+  "deformer.weights.get": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": false
+  },
+  "deformer.weights.set": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": true
+  },
   "delivery.preflight": {
    "origin": "worker",
    "toolset": "delivery",
@@ -749,6 +791,26 @@
    "origin": "worker",
    "toolset": "core",
    "writes": true
+  },
+  "expression.bake": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": true
+  },
+  "expression.dependencies": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": false
+  },
+  "expression.rebind": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": true
+  },
+  "expression.validate": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": false
   },
   "fx.catalog": {
    "origin": "worker",
@@ -1370,6 +1432,26 @@
    "toolset": "core",
    "writes": true
   },
+  "note.create": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
+  "note.delete": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
+  "note.list": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": false
+  },
+  "note.update": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
   "object.create": {
    "origin": "worker",
    "toolset": "core",
@@ -1744,6 +1826,16 @@
    "origin": "worker",
    "toolset": "core",
    "writes": true
+  },
+  "retarget.apply": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": true
+  },
+  "retarget.propose": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": false
   },
   "review.compare.submit": {
    "origin": "worker",
@@ -2952,12 +3044,22 @@
   {
    "id": "timeline.notes_and_annotations",
    "domain": "Timeline and columns",
-   "outcome": "Add notes, annotation columns and reference views to the timeline.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Add sticky notes, annotation columns with per-frame text and cell marks to the timeline; reference views are out of scope.",
+   "classification": "exposed",
+   "tools": [
+    "note.list",
+    "note.create",
+    "note.update",
+    "note.delete",
+    "column.create",
+    "annotation_column.set_text",
+    "column.cells",
+    "cell_mark.list",
+    "cell_mark.set",
+    "cell_mark.define"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {
@@ -3157,9 +3259,24 @@
    }
   },
   {
-   "id": "animation.expressions_and_file_curves",
+   "id": "animation.expressions",
    "domain": "Stage, camera and animation",
-   "outcome": "Drive channels with expressions or file curves, with dependency-aware edits.",
+   "outcome": "Drive stage channels with expression and similar-shape keys inside a bounded, acyclic profile, validated before writing, with their reference graph reported, references moved between objects and segments baked to keys.",
+   "classification": "exposed",
+   "tools": [
+    "expression.bake",
+    "expression.dependencies",
+    "expression.rebind",
+    "expression.validate"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "animation.file_curves",
+   "domain": "Stage, camera and animation",
+   "outcome": "Drive channels with file curves read from imported data files, with dependency-aware edits.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {
@@ -3380,12 +3497,16 @@
   {
    "id": "rig.deformer_chains_and_bake",
    "domain": "Rigging",
-   "outcome": "Stack deformers and bake them into vector drawings.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Read deformer chains and their per-frame render mode, paint Deformer Stack weights, and bake a live vector deformation into drawings.",
+   "classification": "exposed",
+   "tools": [
+    "deformer.chain.inspect",
+    "deformer.weights.get",
+    "deformer.weights.set",
+    "deformer.bake"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {
@@ -3409,11 +3530,13 @@
    "id": "rig.retargeting",
    "domain": "Rigging",
    "outcome": "Map motion from one rig onto another by matching their parts.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "retarget.propose",
+    "retarget.apply"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {

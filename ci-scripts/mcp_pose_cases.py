@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
-from mcp_rig_cases import _column, _keys, _level, _read, _refused, _scene
+from mcp_rig_cases import _column, _keys, _level, _parent, _read, _refused, _scene
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -185,3 +185,73 @@ def pose_entries_leave_with_dropped_columns(case: NativeAcceptance) -> None:
     )
     case.assertEqual(error["details"]["reason"], "pose_base_dropped")
     case.assertFalse((case.workspace / "no-base").exists())
+
+
+def _rig_part(
+    case: NativeAcceptance, document: str, name: str, level: str, parent: str | None
+) -> str:
+    part = _column(case, document, name, level, [1])["object_id"]
+    if parent is not None:
+        _parent(case, document, part, parent)
+    return part
+
+
+@acceptance_case(shared_worker=True)
+def retarget_propose_ambiguity_skipped_then_apply(case: NativeAcceptance) -> None:
+    """Pair two rigs by name, skip a twice-used name, copy keys relatively, refuse a stale map."""
+    document = _scene(case, "Retarget")
+    level = _level(case, document, "Art", 1)
+    hip = _rig_part(case, document, "Hip", level, None)
+    leg = _rig_part(case, document, "Leg_L", level, hip)
+    fingers = [_rig_part(case, document, "Finger", level, hip) for _ in range(2)]
+    pelvis = _rig_part(case, document, "Pelvis", level, None)
+    target_leg = _rig_part(case, document, "leg l", level, pelvis)
+    _rig_part(case, document, "Finger", level, pelvis)
+    keys = [
+        {"frame": 0, "value": 0, "interpolation": "constant"},
+        {"frame": 10, "value": 1, "interpolation": "linear"},
+    ]
+    case.mutate("animation.set_keys", document, object_id=leg, channel="x", unit="inch", keys=keys)
+    _keys(case, document, target_leg, "x", "inch", f0=2)
+    rigs = {"source_root_id": hip, "target_root_id": pelvis}
+    proposal = _read(case, "retarget.propose", document, **rigs)
+    pairs = {
+        (item["source_object_id"], item["target_object_id"]): item["confidence"]
+        for item in proposal["pairs"]
+    }
+    case.assertEqual(pairs, {(hip, pelvis): "root", (leg, target_leg): "normalized"})
+    case.assertEqual(proposal["ambiguous_names"], ["finger"])
+    case.assertEqual(sorted(proposal["unmatched"]), sorted(fingers))
+    params = {
+        **rigs,
+        "mapping_digest": proposal["mapping_digest"],
+        "pairs": [{"source_object_id": leg, "target_object_id": target_leg}],
+        "channels": ["x"],
+        "value_mode": "relative",
+        "key_mode": "replace",
+    }
+    applied = case.mutate("retarget.apply", document, **params)
+    case.assertEqual((applied["curves_written"], applied["keys_written"]), (1, 2))
+    for frame in range(11):
+        source = _value(case, document, leg, "x", frame)
+        case.assertAlmostEqual(_value(case, document, target_leg, "x", frame), source + 2, 9)
+    written = case.success(
+        "animation.keys",
+        {"document_id": document, "object_id": target_leg, "channel": "x", "unit": "inch"},
+    )
+    case.assertEqual([key["interpolation"] for key in written["keys"]], ["constant", "linear"])
+    error = _refused(case, "retarget.apply", document, "stale_target", **params)
+    case.assertEqual(error["details"]["reason"], "mapping_changed")
+    overlapping = case.failure(
+        "retarget.propose",
+        {
+            "document_id": document,
+            "expected_revision": case.revisions[document],
+            "source_root_id": hip,
+            "target_root_id": leg,
+        },
+    )
+    case.assertEqual(
+        (overlapping["code"], overlapping["details"]["reason"]),
+        ("invalid_params", "overlapping_rigs"),
+    )

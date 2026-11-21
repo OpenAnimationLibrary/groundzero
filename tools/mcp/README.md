@@ -682,12 +682,19 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 31 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 38 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
 target spot, directional and local blur, posterize, solarize, sharpen, emboss,
-erode/dilate, matte choke, channel mixer, gamma and exposure. Consult the running
+erode/dilate, matte choke, channel mixer, gamma and exposure, and the seven deformers
+(envelope, envelope plus, curve, free-form, bone, shape-aware and the deformer stack).
+Deformer points and lengths are admitted within 1,000 inches of the origin (in the
+native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer
+stack layer keeps the parameters of the types it does not use at their defaults, since
+the native file saves only the active type's (`PARAMETER_CONSTRAINT`,
+`inactive_layer_parameters_default`); its weight paintings (`a_paint`, `b_paint`,
+`c_paint`) are not `fx.parameter.*` parameters. Consult the running
 catalog for exact native type, port and parameter names, ranges and versions. Many
 admitted ranges are narrower than the native ones: blur and glow radii are limited
 to 0–200, HSV percentage scales to 0–400 and multiply offsets to −255–255; multiply
@@ -718,7 +725,11 @@ where the id is the value. `fx.parameter.get` also gives the result's `revision`
 `edit_constraint`: null, `locked_column` (via the column), `outside_profile`,
 `unsupported_type`, or `linked_parameters` (via the group: a write changes every member).
 Parameters still carry `value` and `keyframes`; their removal waits for the next protocol
-version. There is no live editor connection or undo history in this profile.
+version. Each catalog entry gives `parameter_count`; a call without `types` lists every type's
+parameters except the deformers' (`parameters_listed: false` and an empty list, since the
+seven have 457 parameters), and `types` (up to 64 type names) returns those entries with
+every parameter. `fx.parameter.get` returns 64 parameters a page by default (`limit` up to
+512, `offset`), with `next_offset` null on the last page. There is no live editor connection or undo history in this profile.
 
 A linear gradient's start and end points must be equal or at least 0.001 apart at
 every frame, keys included. A violation fails with `PARAMETER_CONSTRAINT`, naming
@@ -1608,6 +1619,47 @@ rewritten. `use_saved_hints` in the `matching` of `inbetween.review` and `inbetw
 pair's saved records to the manual pairs (source `saved_hint`) and zone hints; a record that
 no longer resolves is `stale_target`, where the editor would skip it. `drawing.renumber`
 carries the records to the new drawing ids. A level's hints are admitted up to 2 MiB.
+The `deformers` toolset reads and bakes deformer chains; the deformer effects themselves
+(envelope, envelope plus, curve, free-form, bone, shape-aware and the deformer stack) are
+created, connected, reordered, enabled and removed with the `fx.*` tools.
+`deformer.chain.inspect` follows a level column's effect through Source ports, lists the
+chain with each node's `enabled` and `deform_strokes`, says whether it is `branched` (a node
+also rendered by the xsheet, or with two outputs) and whether the column's time remap is
+active, and gives for each requested frame the drawing the render reads (the remapped cell)
+and its mode: `live_vector` when every enabled node up to the last deforming deformer is a
+deformer with Deform Strokes on and the cell is a vector drawing; `raster_warp` with the
+first reason that is not so (`non_vector_drawing`, `subxsheet`, `plastic_parented`,
+`depth_blur`, `intervening_fx`, `deform_strokes_off`, `intervening_deformer_strokes_off`);
+or `no_active_deformer` (`rest_equals_deformed`, `empty_cell`, `no_enabled_deformer`,
+`source_disconnected`). Disabled nodes are transparent, as in the render.
+`deformer.weights.get` and `deformer.weights.set` read and write a Deformer Stack layer's
+painted weights (`layer` `a`, `b` or `c`) as a grid of 0–255 cells, at most 256 per side,
+listed row by row from the bottom, over a rectangle in inches (`rect` `inch`, or
+`editor_default`: the Source's box at a frame plus a quarter of its long side, as the
+editor's painter starts); `{"kind": "clear"}` removes them. Painted weights multiply the
+layer's own weight. The grid is written as the native writer writes it and read back by
+the native parser before it is stored; a grid the parser would not read back is refused.
+A painting the editor made with more than 256 cells on a side reads as `resource_limit`.
+`deformer.bake` bakes a column's live vector deformation into its drawings over
+`start_row`..`end_row` (at most 10,000 rows): each drawing takes the deformation of the
+first row that shows it, and the result lists for each the source and output drawing,
+`row_used`, every other exposure in the sheet, `inverted_cells` (of a 16 by 16 grid over the
+drawing, from a fold check the native code does not make), `hooks_kept` and the
+`content_digest` of the published drawing. It is refused before any change for a branched
+chain, an enabled effect that is not a deformer, a deformer with Deform Strokes off, an
+active time remap, any row in the range that does not render as `live_vector` (raster and
+sub-xsheet cells, Plastic-parented columns, multiplane depth blur), a fold with
+`fold_policy: "reject"`, an output point outside the drawing range, or a range the
+deformers leave unchanged. `output` `new_drawings` writes drawings numbered from
+`first_number` (refused when one exists) and points the range's cells at them, copying hook
+positions; `overwrite_drawings` replaces the drawings in place, for every exposure.
+`fx_policy` `disable_baked_deformers` disables the deformers that changed a baked drawing
+and lists in `unbaked_rows_changed` the rows of the column outside the range whose render
+that changes. It follows the consequence protocol: `dry_run` returns the plan and its
+`plan_digest`; the losses `overwritten_drawings`, `unbaked_rows_changed` and `folded_cells`
+must be quoted with the digest and listed in `accept_losses`. The drawings, the cells and
+the effects' enabled state change in one write (`graph_delta`); there is no undo, so
+recovery is the previous saved package.
 
 `animation.insert_breakdown` is the editor's Set Breakdown Key on a stage base channel
 (not `path_position`, weights or offset layers) or an effect channel: it adds a key at an integer `frame`
@@ -1656,7 +1708,10 @@ is dropped. The range must contain every retimed key (`range_short_of_keys` name
 otherwise), so the curve is unchanged before and after it. The result's `bake_report`
 gives the sampled range, the largest difference at its integer frames (`max_abs_deviation`,
 `exact_at`) and the interpolation kinds lost between them; it is null when the retime was
-exact, which `bake_policy` never changes.
+exact, which `bake_policy` never changes. A curve with expression, similar-shape or file
+segments is never moved exactly: it is refused with reason `non_keyframe_segment` unless
+`bake_policy` bakes it, within the expression evaluation budget, and the report then has
+`live_link_lost` true.
 
 `motion_path.update` replaces the geometry every consumer of a path shares. With
 `percentage_keys: "keep"` (the default) every `path_position` key keeps its value. With
@@ -1721,6 +1776,79 @@ when a member's column or the curve is locked (`locked`, `reason: curve_locked`)
 an effect's keys leaves its other channels and its default value unchanged. A curve with
 expression, file or similar-shape keys is listed with its keys marked unsupported, without
 their text, and `animation.sample` refuses it with `unsupported_interpolation`.
+
+### Expression keys
+
+`animation.set_keys` writes two more key kinds on the `x`, `y`, `rotation`, `scale_x`,
+`scale_y` and `scale` base channels of a stage object (not on offset-layer curves, weights,
+`path_position`, `z` or effect channels, which refuse them with `unsupported_interpolation`,
+`reason: expression_target`). An `expression` key `{frame, interpolation: "expression",
+expression: {text, unit}}` drives its segment, up to the next key, with a text in the editor's
+own expression language; `unit` is the unit the text's result is in, one of the channel's
+`expression_units` in `animation.channels` (`inch`, `cm` or `mm` for x and y, `degree` for
+rotation, `percent` or `factor` for the scales). A `similar_shape` key `{frame, value,
+interpolation: "similar_shape", expression: {text}, offset_frames}` gives its segment the shape
+of the text between the two key values. Each record takes only the fields of its kind; another
+kind's field is `invalid_params` naming it. `$name` in a text stands for the native token of the
+object `bindings: [{name, object_id}]` names, so a caller passes handles; the stored text and
+`animation.keys` hold the native tokens (`table`, `col<n>`, `peg<n>`, `cam<n>`), and each key read
+back lists its `expression.references` with their handles.
+
+The worker checks every text with its own scanner before the editor's parser sees it: 1 to 4,096
+bytes of printable ASCII, at most 1,024 tokens, 24 levels of nesting and 32 references, no text
+after a complete expression (`parse_error`, `reason: trailing_tokens`), the editor's math
+functions without `random*` (`invalid_params`, `reason: function_not_admitted`), `cycle(n)` with
+an integer literal `n` of at least 1 and at most 32 folds in its segment, `pulse` lengths as
+non-zero literals. References name `rotation`, the scales or `path_position` of an object that
+exists in the sheet; references to `x` and `y` (whose value follows the user's length unit
+preference), `z`, shear, tilt, focus, aperture, `volume`, `cell`, `fx.` and `vertex(...)` are
+`unsupported_reference` with the reason. The references of all expression curves of a document
+form a graph: a cycle is refused with `cycle` and `details.path` (the curves in order) before
+anything is evaluated, a chain deeper than 8 curves or a curve whose one sample costs more than
+100,000 nodes is `resource_limit`, and a document holds at most 1,024 expression curves. A written
+segment must end at a following key, span at most 10,000 frames, and have a finite value at every
+integer frame (`invalid_params`, `reason: non_finite`, with the frame). `animation.sample` on an
+expression curve refuses more than 20,000,000 node evaluations (`resource_limit`) and stops after
+2 seconds (`deadline_exceeded`). Reopening a package re-checks every expression and refuses
+`invalid_package` with the cause. `render.preflight` adds the check `expression_evaluation`,
+which evaluates every expression curve at every rendered frame within 50,000,000 node
+evaluations and 10 seconds. A read-only scene's expressions are never parsed or evaluated by
+the worker: its render report lists a curve outside the profile as
+`expression_outside_profile` (blocking renders that reach its column, or every render for
+another object), a file curve as `external_file_reference` and a SeExpr key as `external_code`.
+The live twin `live.animation.set_keys` takes no expression keys and refuses them with
+`unsupported_interpolation`, `reason: expression_keys_not_live`.
+
+The `expressions` toolset (`--toolsets expressions`) adds two reads, which scene hosts also
+answer for read-only documents. `expression.validate` takes the `keys` (and `bindings`) of an
+`animation.set_keys` call on one channel and changes nothing: one diagnostic per key with its
+`status` (`ok`, `parse_error`, `unresolved_reference`, `unsupported_reference`,
+`unsupported_function`, `cycle`, `limit`, `non_finite`, `invalid_unit`, `missing_end_key`), the
+native text, its references, the cycle path, depth, cost and `sampled` (the minimum and maximum
+at every integer frame of the segment, and the first frame without a finite value; null for a
+read-only document), plus `reference_units` (`length` mm, `angle` degree, `scale` and
+`path_position` percent). `expression.dependencies` reports the reference edges of the sheet, an
+object, a column or one channel (`direction` `incoming`, `outgoing` or `both`; paged by `offset`
+and `limit`, at most 512) and each expression curve's `status`, `reason`, `depth` and `cost`;
+`ignored` is always empty and `complete` always true.
+
+Two writes of the `expressions` toolset change expression curves. `expression.bake` replaces the
+expression and similar-shape segments of up to 64 channels (`targets`) inside `range`
+(`start_frame` to `end_frame`, at most 10,000 frames) with keys sampled every `step` frames
+(1 to 100) and interpolated `linear` or `constant`. Each baked segment must lie in the range
+from its key to the next (`invalid_params`, `reason: segment_crosses_range`). Each `baked` row
+lists the `segments_removed` with their text, `keys_created`, `sampled_frames` and the shared
+`bake_report` (`sampled_range`, `max_abs_deviation` measured at every integer frame,
+`exact_at`, `interpolation_lost`, `live_link_lost`, which is true for a baked expression: the
+channel stops following what its text referenced). A channel with nothing to bake keeps the
+revision. `expression.rebind` rewrites every reference to the object or column `from` so it
+names `to`, in every expression curve of the sheet (`scope: {kind: "sheet"}`) or in listed
+curves (`kind: "curves"`), and checks the result as `animation.set_keys` does (a rebind that
+would close a reference cycle is `cycle`); `rewritten` lists each key's text before and after.
+Rebind the dependents of an object before deleting it. The four expression tools take
+`sheet_path` like the other scoped tools: references are local to their sheet, so each works on
+the expression curves of the sheet it names. Reopen and `render.preflight` check the expression
+curves of every sheet; a sub-xsheet's curves are evaluated at every frame of its own sheet.
 
 `scene.properties.inspect` reports the stored output and preview blocks (range,
 effective range at the current frame count, step, shrink, bpp, aspect export, frame rate),
@@ -2141,7 +2269,7 @@ A read-only document's revision is always `"0"`. `scene.summary` (with optional
 `cast.usage`, `scene.dependencies`, `scene.validate`, `fx.graph`, `scene.inventory`,
 `scene.source_status`, `column.cells`, `drawing.inspect`, `palette.inspect`,
 `palette.pages`, `palette.style.sample`, `fx.parameter.get`, `animation.channels`, `animation.keys`,
-`animation.sample`, `vector.inspect`, `vector.structure`, `vector.opacity.inspect`,
+`animation.sample`, `expression.validate`, `expression.dependencies`, `vector.inspect`, `vector.structure`, `vector.opacity.inspect`,
 `raster.read_pixels`, `render.preview`, `render.submit` and `drawing.analysis.submit`
 run in its host; the job and
 artifact tools follow the job. Reads that decode drawings first re-check that level's
@@ -2409,6 +2537,23 @@ are refused (`cycle`). Packages save every definition and record a digest of eac
 definition's sheet that `scene.open` compares; a definition no instance shows is refused
 at save (`unsupported_level`, `orphan_definition`).
 
+The `annotations` toolset holds a sheet's sticky notes, the text of annotation columns and
+cell marks. `note.create` and `note.update` take a plain text (up to 4,096 characters) or typed
+runs (up to 256: bold, italic, underline, color, point size); the worker writes the note's HTML
+itself and never accepts HTML, so an image or link in the text stays text. `note.list` returns
+each note's `note_id`, color (0 to 6), anchor, plain text, runs (null when an editor note uses
+markup outside the run model) and the HTML's size and SHA-256. A sheet holds 256 notes of up to
+64 KiB of HTML. Notes keep their `note_id` when another is deleted and stay with their column
+when columns are inserted, moved or removed by any tool (a note on a deleted column keeps its
+position); results of the column tools count them in `notes_reanchored`. An annotation column is
+made with `column.create` and `kind: "annotation"`; `annotation_column.set_text` sets or clears
+the text of row intervals (a held note is one run; `occupied_cells` unless `overwrite`; a null
+text clears), and `column.cells` returns its `text_runs`. It is never rendered and not audio;
+`column.delete` removes it like any column. `cell_mark.list`, `.set` and `.define` read and write
+the 12 scene-wide cell-mark definitions and the marks of a column's rows; a mark belongs to its
+row and does not move with cells. These tools take `sheet_path` (except `cell_mark.define`).
+A scene file with more than seven note colors or twelve cell marks fails to load.
+
 The `storyboard` toolset edits storyboard panels, which are the root sheet's
 navigation tags. A panel starts at `panel_frame` and runs to the frame before the
 next panel; the last runs to the scene's last frame or its own frame, whichever is
@@ -2667,9 +2812,9 @@ not admissions: `formats.admitted` names what each tool accepts.
 Every render requires usable graphics. `render.preflight` takes the arguments of
 `render.preview` (`kind: "preview"`, `frame`) or `render.submit`
 (`kind: "sequence"`, `start_frame`, `end_frame`, `step`, `profile`, `pipeline`,
-`accept_conversions`), plus `expected_revision`, and runs all 16 checks the job tools
+`accept_conversions`), plus `expected_revision`, and runs all 17 checks the job tools
 apply, in order: `frame_range`, `dimensions`, `scene_numbering`, `fx_graph`,
-`fx_extent`, `graphics`, `writer`, `media_tools`, `encoder`, `conversions`,
+`fx_extent`, `expression_evaluation`, `graphics`, `writer`, `media_tools`, `encoder`, `conversions`,
 `dependencies`, `storage`, `lane`, `retention`, `render_admission` and `source_pins`.
 Every check runs and reports its status, code and details, so one call lists every
 problem; `effective` describes the output (size, preview fit scale, frames, rate,
@@ -3091,6 +3236,9 @@ the adapter and the live editor bridge add the rest.
   `animation.copy_curve`, `animation.delete_keys`, `animation.duplicate_keys`,
   `animation.insert_breakdown`, `animation.move_keys`, `animation.retime_curve`,
   `animation.set_cycle`, `animation.set_keys`
+- `annotations` toolset (8):
+  `annotation_column.set_text`, `cell_mark.define`, `cell_mark.list`, `cell_mark.set`,
+  `note.create`, `note.delete`, `note.list`, `note.update`
 - `assistants` toolset (4):
   `assistants.edit`, `assistants.inspect`, `assistants.preview`, `assistants.types`
 - `audio` toolset (8):
@@ -3107,8 +3255,12 @@ the adapter and the live editor bridge add the rest.
   `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
   `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,
   `conversion.to_toonz_raster`, `conversion.vectorize`
+- `deformers` toolset (4):
+  `deformer.bake`, `deformer.chain.inspect`, `deformer.weights.get`, `deformer.weights.set`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
+- `expressions` toolset (4):
+  `expression.bake`, `expression.dependencies`, `expression.rebind`, `expression.validate`
 - `fx-finishing` toolset (1):
   `fx.recipe.list`
 - `fx-graph` toolset (7):
@@ -3120,8 +3272,9 @@ the adapter and the live editor bridge add the rest.
   `intake.import`, `intake.preflight`, `intake.provenance`
 - `lipsync` toolset (3):
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
-- `poses` toolset (6):
-  `pose.apply`, `pose.base.set`, `pose.capture`, `pose.delete`, `pose.inspect`, `pose.update`
+- `poses` toolset (8):
+  `pose.apply`, `pose.base.set`, `pose.capture`, `pose.delete`, `pose.inspect`, `pose.update`,
+  `retarget.apply`, `retarget.propose`
 - `raster` toolset (3):
   `raster.area.clear`, `raster.area.copy`, `raster.fill`
 - `rigging` toolset (28):

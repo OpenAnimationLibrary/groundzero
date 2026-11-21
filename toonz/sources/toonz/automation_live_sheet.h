@@ -65,14 +65,19 @@ QJsonObject sheetSceneProperties(SceneState& state);
 // the scene outside the qualified profile.
 bool readableKey(const TDoubleKeyframe& key);
 
-// One bound of the detached input made smaller for the live tool (D-LS-18).
+// One part of the detached input made smaller for the live tool (D-LS-18).
 // `path` names properties from the input root; "items" steps into an array's
 // items, and every oneOf alternative holding the next property is narrowed.
-// Only narrowing is allowed: a value above the detached bound is refused.
+// `keyword` is a numeric bound lowered to `value`, or "enum" (the `removed`
+// values leave the enumeration) or "properties" (the `removed` properties
+// leave the object and its required list). Only narrowing is allowed: a
+// value above the detached bound, a value or property the detached input
+// does not have, or an enumeration left empty is refused.
 struct SchemaNarrowing final {
   QStringList path;
   QString keyword;
   double value = 0;
+  QStringList removed = {};
 };
 
 // What a tool's apply returns: the `history` object the core's commit

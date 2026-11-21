@@ -1,6 +1,7 @@
 #include "automation_scene_host.h"
 #include "automation_fx.h"
 #include "automation_fx_profile.h"
+#include "automation_expression.h"
 
 #include "texternfx.h"
 #include "tfx.h"
@@ -16,6 +17,7 @@
 #include "toonz/tcolumnfx.h"
 #include "toonz/tcolumnfxset.h"
 #include "toonz/toonzscene.h"
+#include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
 #include "toonz/txshcell.h"
 #include "toonz/txshchildlevel.h"
@@ -261,6 +263,31 @@ void addColumnRows(Document& document, const SheetEntry& entry) {
   }
 }
 
+// SA-10: stage curves with expression keys outside the profile, file keys
+// and SeExpr keys, from the worker's static scan (no native parse). A curve
+// of a column blocks renders that reach the column; any other object's
+// curve can move every column, so its row blocks every render.
+void addExpressionRows(Document& document, const SheetEntry& entry) {
+  for (const ExpressionContentRow& found :
+       readOnlyExpressionRows(*entry.sheet)) {
+    ContentRow row;
+    row.kind                = "curve";
+    row.reason              = found.reason;
+    row.detail              = found.detail;
+    row.sheetPath           = entry.path;
+    row.rule                = ContentRow::Rule::Anywhere;
+    const TStageObjectId id = found.object->getId();
+    TXshColumn* column =
+        id.isColumn() ? entry.sheet->getColumn(id.getIndex()) : nullptr;
+    if (column && found.reason == "expression_outside_profile") {
+      row.column   = column;
+      row.columnId = document.idForColumn(column);
+      row.rule     = ContentRow::Rule::Rendered;
+    }
+    document.readOnly->rows.push_back(row);
+  }
+}
+
 bool finitePositive(double value) { return std::isfinite(value) && value > 0; }
 
 void addSceneRows(Document& document) {
@@ -495,6 +522,7 @@ void classifyReadOnlyContent(Document& document) {
   for (const SheetEntry& entry : index.sheets) {
     addColumnRows(document, entry);
     addFxRows(document, entry);
+    addExpressionRows(document, entry);
   }
 }
 

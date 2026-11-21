@@ -227,3 +227,51 @@ def inexact_cut_refused_then_baked_with_report(case: NativeAcceptance) -> None:
         _sample(case, reopened, reopened_target, [row * 2 for row in rows]),
         expected,
     )
+
+
+@acceptance_case(shared_worker=True)
+def expression_segment_refused_then_baked(case: NativeAcceptance) -> None:
+    """A curve with an expression segment cannot be retimed exactly: refused by name
+    (non_keyframe_segment) unless bake_policy asks for a bake, which samples it at every row,
+    reports the lost live link and keeps the values at every integer frame (SCN-08 F3)."""
+    document = case.create()
+    driver = case.mutate("object.create", document, kind="pegbar", name="Driver")["object_id"]
+    follower = case.mutate("object.create", document, kind="pegbar", name="Follower")["object_id"]
+    rotation = {"channel": "rotation", "unit": "degree"}
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=driver,
+        **rotation,
+        keys=[_simple(0, 0), _simple(24, 48)],
+    )
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=follower,
+        **rotation,
+        keys=[
+            {
+                "frame": 0,
+                "interpolation": "expression",
+                "expression": {"text": "$drv.rot * 2 + 1", "unit": "degree"},
+            },
+            _simple(24, 0),
+        ],
+        bindings=[{"name": "drv", "object_id": driver}],
+    )
+    target = {"object_id": follower, **rotation}
+    rows = list(range(0, 25))
+    expected = _sample(case, document, target, rows)
+    shifted = {**target, **_mapping(1, 1, 4)}
+    error = case.handler_failure(
+        "animation.retime_curve", case.write_params(document, shifted), "invalid_params"
+    )
+    case.assertEqual(error["details"]["reason"], "non_keyframe_segment")
+    baked = case.mutate("animation.retime_curve", document, **shifted, bake_policy=_bake(4, 28))
+    report = baked["bake_report"]
+    case.assertTrue(report["live_link_lost"])
+    case.assertIn("expression", report["interpolation_lost"])
+    case.assertEqual(report["sampled_range"], {"start_row": 4, "end_row": 28})
+    case.assertNotIn("expression", {key["interpolation"] for key in baked["keys"]})
+    _samples_match(case, _sample(case, document, target, [row + 4 for row in rows]), expected)
