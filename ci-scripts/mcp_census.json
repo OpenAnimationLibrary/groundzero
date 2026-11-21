@@ -900,6 +900,16 @@
    "toolset": "rigging",
    "writes": true
   },
+  "inbetween.generate": {
+   "origin": "worker",
+   "toolset": "inbetween",
+   "writes": true
+  },
+  "inbetween.review": {
+   "origin": "worker",
+   "toolset": "inbetween",
+   "writes": false
+  },
   "intake.import": {
    "origin": "worker",
    "toolset": "intake",
@@ -3628,11 +3638,13 @@
    "id": "vector.inbetween_and_morph",
    "domain": "Vector drawing",
    "outcome": "Author correspondence and generate vector inbetweens.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "inbetween.review",
+    "inbetween.generate"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {

@@ -10,7 +10,8 @@
    "brush.",
    "assistants.",
    "conversion.",
-   "cleanup."
+   "cleanup.",
+   "inbetween."
   ],
   "names": [
    "level.canvas.resize"
@@ -70,6 +71,9 @@
     "pli"
    ],
    "vector.": [
+    "pli"
+   ],
+   "inbetween.": [
     "pli"
    ]
   }
@@ -1847,6 +1851,76 @@
    "undo": {
     "status": "not_available",
     "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "inbetween.generate": {
+   "reopen_pli": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs a live variant, which this tool has not: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "inbetween.review": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
    }
   },
   "level.canvas.resize": {

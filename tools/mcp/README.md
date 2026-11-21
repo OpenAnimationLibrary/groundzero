@@ -1567,6 +1567,31 @@ delete keep the entries on their objects (a deleted column's entries go with it)
 poses need a base, unique names, existing top-sheet objects, native stage channel names and
 values within ±1,000,000. Pose sets (`.tposes`) are the Library's, not these tools'.
 
+The `inbetween` toolset makes vector inbetweens as the editor's Inbetween command does, with
+every choice explicit. `inbetween.review` reads two drawings of one vector level and returns
+the stroke correspondence the native engine uses: manual pairs first, then zone hints (the
+strokes whose control-point centroid lies in a rectangle of each drawing, nearest first), then
+automatic matching (`auto_match`, at most 512 unpaired strokes per drawing), then index order;
+each pair names its `source` (`manual`, `zone`, `automatic`, `index_diagonal` for (i, i),
+`index_leftover` for the leftovers paired in order). Manual pairs out of range or naming a
+stroke twice are refused with `invalid_params` listing each, where the editor skips them. It
+also reports the unmatched strokes, `fade_blocked_by_painted_boundaries`, whether fills
+transfer, and `review_digest`. `inbetween.generate` takes the same inputs, the
+`review_digest` (a changed key drawing or matching is `stale_target`), a curve named by its
+effect (`slow_start` t², `slow_end` t(2 − t), `slow_both` t²(3 − 2t), `linear`, or `custom`
+with `slow_start` and `slow_end` strengths: the native Ease In and Ease Out names are the
+other way round), an unmatched policy (`omit`, `hold`, `collapse`, `fade`) and 1 to 64
+targets, each a drawing id with 0 < t < 1. A target that exists is refused (`already_exists`)
+unless `on_existing` is `replace_if_unchanged` and the target carries its current
+`expected_content_digest` (otherwise `stale_target`); a replaced drawing shown in a locked
+column is `locked`, and the result lists the columns and rows that show it and the hook keys
+it keeps. Fade over strokes that bound painted regions is `unsupported_geometry`. Blended
+opacity and envelope knots are rounded to per-mille (`opacity_quantized`), every target is
+made canonical through the PLI writer and reader (`max_quantization_error` for coordinates and
+thickness), and a generated drawing must pass the group checks. Every target is computed
+before any is published; a refusal, or the 10 s compute deadline, changes nothing. The key
+drawings are never written.
+
 `animation.insert_breakdown` is the editor's Set Breakdown Key on a stage base channel
 (not `path_position`, weights or offset layers) or an effect channel: it adds a key at an integer `frame`
 strictly between two keys, with either `favour_percent` (-100 to 200) of the way from the
@@ -3072,6 +3097,8 @@ the adapter and the live editor bridge add the rest.
 - `fx-graph` toolset (7):
   `fx.group.create`, `fx.group.remove`, `fx.group.rename`, `fx.layout.set`, `fx.link.add`,
   `fx.link.remove`, `fx.port_group.set`
+- `inbetween` toolset (2):
+  `inbetween.generate`, `inbetween.review`
 - `intake` toolset (3):
   `intake.import`, `intake.preflight`, `intake.provenance`
 - `lipsync` toolset (3):
