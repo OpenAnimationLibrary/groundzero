@@ -37,8 +37,8 @@
 namespace GroundzeroAutomation {
 namespace {
 
-[[noreturn]] void malformed(const QString& reason, const QString& message,
-                            int row, int column) {
+[[noreturn]] void curveMalformed(const QString& reason, const QString& message,
+                                 int row, int column) {
   throw Error("parse_error", message,
               {{"reason", reason}, {"row", row}, {"column", column}});
 }
@@ -46,7 +46,7 @@ namespace {
 // Length of the UTF-8 sequence starting at `text[at]`, or 0 when it is not
 // a well-formed one (overlong forms, surrogates and values past U+10FFFF
 // included).
-int utf8Length(const QByteArray& text, int at) {
+int curveUtf8Length(const QByteArray& text, int at) {
   const auto byte = [&](int index) {
     return index < text.size() ? static_cast<unsigned char>(text[index]) : 0u;
   };
@@ -71,21 +71,21 @@ int utf8Length(const QByteArray& text, int at) {
   return length;
 }
 
-void requireText(const QByteArray& line, int row) {
+void requireCurveText(const QByteArray& line, int row) {
   for (int at = 0; at < line.size();) {
-    const int length = utf8Length(line, at);
+    const int length = curveUtf8Length(line, at);
     if (length == 0 ||
         (length == 1 && static_cast<unsigned char>(line[at]) < 0x20 &&
          line[at] != '\t'))
-      malformed("encoding", "The source is not UTF-8 or ASCII text.", row,
-                at + 1);
+      curveMalformed("encoding", "The source is not UTF-8 or ASCII text.", row,
+                     at + 1);
     at += length;
   }
 }
 
 // Canonical spelling of a checked number: no leading zeros in the integer
 // part, no trailing zeros in the fraction, "0" for any zero.
-QByteArray canonical(const QByteArray& field) {
+QByteArray canonicalDecimal(const QByteArray& field) {
   const bool negative = field.startsWith('-');
   QByteArray digits   = negative ? field.mid(1) : field;
   QByteArray fraction;
@@ -102,27 +102,28 @@ QByteArray canonical(const QByteArray& field) {
   return text;
 }
 
-QByteArray number(const QByteArray& field, int row, int column) {
+QByteArray curveNumber(const QByteArray& field, int row, int column) {
   int at            = field.startsWith('-') ? 1 : 0;
   const int integer = at;
   while (at < field.size() && field[at] >= '0' && field[at] <= '9') ++at;
   if (at == integer)
-    malformed(field.isEmpty() ? "empty_field" : "number",
-              "A field is not a number -digits[.digits].", row, column);
+    curveMalformed(field.isEmpty() ? "empty_field" : "number",
+                   "A field is not a number -digits[.digits].", row, column);
   if (at < field.size() && field[at] == '.') {
     const int fraction = ++at;
     while (at < field.size() && field[at] >= '0' && field[at] <= '9') ++at;
     if (at == fraction)
-      malformed("number", "A field is not a number -digits[.digits].", row,
-                column);
+      curveMalformed("number", "A field is not a number -digits[.digits].", row,
+                     column);
     if (at - fraction > MaxCurveDataFraction)
-      malformed("fraction_digits",
-                "A number has more than 12 fractional digits.", row, column);
+      curveMalformed("fraction_digits",
+                     "A number has more than 12 fractional digits.", row,
+                     column);
   }
   if (at != field.size())
-    malformed("number", "A field is not a number -digits[.digits].", row,
-              column);
-  return canonical(field);
+    curveMalformed("number", "A field is not a number -digits[.digits].", row,
+                   column);
+  return canonicalDecimal(field);
 }
 
 }  // namespace
@@ -130,7 +131,8 @@ QByteArray number(const QByteArray& field, int row, int column) {
 CurveTable parseCurveData(const QByteArray& source, char separator,
                           int headerRows) {
   if (source.size() > MaxCurveDataBytes)
-    malformed("too_large", "Curve data sources are limited to 4 MiB.", 0, 0);
+    curveMalformed("too_large", "Curve data sources are limited to 4 MiB.", 0,
+                   0);
   if (separator != ',' && separator != ';' && separator != '\t')
     throw Error("invalid_params", "The separator is ',', ';' or a tab.");
   CurveTable table;
@@ -142,25 +144,26 @@ CurveTable parseCurveData(const QByteArray& source, char separator,
     start           = end + 1;
     ++line;
     if (text.endsWith('\r')) text.chop(1);
-    requireText(text, line);
+    requireCurveText(text, line);
     if (line <= headerRows || text.isEmpty() || text.startsWith('#')) continue;
     if (table.rows == MaxCurveDataRows)
-      malformed("too_many_rows", "Curve data is limited to 100,000 rows.", line,
-                0);
+      curveMalformed("too_many_rows", "Curve data is limited to 100,000 rows.",
+                     line, 0);
     const QList<QByteArray> fields = text.split(separator);
     if (fields.size() > MaxCurveDataFields)
-      malformed("too_many_fields", "A row has more than 64 fields.", line, 0);
+      curveMalformed("too_many_fields", "A row has more than 64 fields.", line,
+                     0);
     if (table.rows > 0 && fields.size() != table.fields)
-      malformed("field_count", "A row has a different number of fields.", line,
-                0);
+      curveMalformed("field_count", "A row has a different number of fields.",
+                     line, 0);
     table.fields = fields.size();
     int column   = 1;
     for (const QByteArray& field : fields) {
-      QByteArray spelled = number(field, line, column);
+      QByteArray spelled = curveNumber(field, line, column);
       const double value = spelled.toDouble();
       if (std::fabs(value) > MaxCurveDataMagnitude)
-        malformed("out_of_range", "A value's magnitude is above 1e6.", line,
-                  column);
+        curveMalformed("out_of_range", "A value's magnitude is above 1e6.",
+                       line, column);
       table.texts.push_back(std::move(spelled));
       table.values.push_back(value);
       column += field.size() + 1;
@@ -168,7 +171,7 @@ CurveTable parseCurveData(const QByteArray& source, char separator,
     ++table.rows;
   }
   if (table.rows == 0)
-    malformed("no_rows", "The source holds no data row.", line, 0);
+    curveMalformed("no_rows", "The source holds no data row.", line, 0);
   return table;
 }
 
@@ -202,24 +205,24 @@ QHash<QString, int>& verifiedCopies() {
   return copies;
 }
 
-void registerCopy(const QString& path, int fields) {
+void registerCurveCopy(const QString& path, int fields) {
   verifiedCopies().insert(QDir::cleanPath(path), fields);
 }
 
-QString copyName(const QString& sha256) { return sha256 + ".csv"; }
+QString curveCopyName(const QString& sha256) { return sha256 + ".csv"; }
 
 QString packageCurvePath(const QString& directory, const QString& sha256) {
-  return QDir(directory).filePath("assets/curves/" + copyName(sha256));
+  return QDir(directory).filePath("assets/curves/" + curveCopyName(sha256));
 }
 
 // What a saved scene file's file key names: the package's own copy, relative
 // to the scene folder, so a package names no path of this machine.
 QString savedCurvePath(const QString& sha256) {
-  return "$scenefolder/assets/curves/" + copyName(sha256);
+  return "$scenefolder/assets/curves/" + curveCopyName(sha256);
 }
 
 // The SHA-256 a canonical copy's file name carries, or empty.
-QString copySha256(const QString& path) {
+QString curveCopySha256(const QString& path) {
   const QString name = QFileInfo(path).fileName();
   if (name.size() != 68 || !name.endsWith(".csv")) return QString();
   const QString sha = name.left(64);
@@ -254,18 +257,18 @@ void forEachFileKey(ToonzScene& scene,
   }
 }
 
-QString keyPath(const FileKey& key) {
+QString fileKeyPath(const FileKey& key) {
   return QDir::cleanPath(
       key.curve->getKeyframe(key.index).m_fileParams.m_path.getQString());
 }
 
-void setKeyPath(const FileKey& key, const QString& path) {
+void setFileKeyPath(const FileKey& key, const QString& path) {
   TDoubleKeyframe native     = key.curve->getKeyframe(key.index);
   native.m_fileParams.m_path = TFilePath(path.toStdWString());
   key.curve->setKeyframe(key.index, native);
 }
 
-QByteArray readCopy(const QString& path) {
+QByteArray readCurveCopy(const QString& path) {
   QFile file;
   if (openApprovedFile(file, path) != OpenResult::Opened)
     throw Error("asset_unavailable", "A curve data copy cannot be opened.");
@@ -275,7 +278,7 @@ QByteArray readCopy(const QString& path) {
   return bytes;
 }
 
-void writeCopy(const QString& path, const QByteArray& bytes) {
+void writeCurveCopy(const QString& path, const QByteArray& bytes) {
   QSaveFile file(path);
   if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() ||
       !file.commit())
@@ -283,7 +286,7 @@ void writeCopy(const QString& path, const QByteArray& bytes) {
                 {{"file", QFileInfo(path).fileName()}});
 }
 
-QJsonArray fieldRanges(const CurveTable& table) {
+QJsonArray curveFieldRanges(const CurveTable& table) {
   QJsonArray ranges;
   for (int field = 0; field < table.fields; ++field) {
     double minimum = table.value(0, field), maximum = minimum;
@@ -296,17 +299,17 @@ QJsonArray fieldRanges(const CurveTable& table) {
   return ranges;
 }
 
-CurveDataRegistry& registryOf(Document& document) {
+CurveDataRegistry& curveRegistryOf(Document& document) {
   if (!document.curveData)
     document.curveData = std::make_shared<CurveDataRegistry>();
   return *document.curveData;
 }
 
-QString newHandle() {
+QString newCurveDataHandle() {
   return "curve_data_" + QUuid::createUuid().toString(QUuid::WithoutBraces);
 }
 
-Document& readDocument(Context& context, const QJsonObject& params) {
+Document& readCurveDocument(Context& context, const QJsonObject& params) {
   Document& document = context.document(requiredString(params, "document_id"));
   if (requiredString(params, "expected_revision") != document.revisionText())
     throw Error(
@@ -316,7 +319,7 @@ Document& readDocument(Context& context, const QJsonObject& params) {
 }
 
 // The sheet_path of each sheet, from the top sheet by instance columns.
-QHash<TXsheet*, QJsonArray> sheetPaths(Document& document) {
+QHash<TXsheet*, QJsonArray> curveSheetPaths(Document& document) {
   const NestGraph graph = nestGraph(*document.scene);
   QHash<TXsheet*, QJsonArray> paths{{graph.top, QJsonArray()}};
   std::deque<TXsheet*> queue{graph.top};
@@ -338,11 +341,11 @@ QHash<TXsheet*, QJsonArray> sheetPaths(Document& document) {
   return paths;
 }
 
-QJsonArray usersOf(Document& document, const QString& path) {
-  const QHash<TXsheet*, QJsonArray> paths = sheetPaths(document);
+QJsonArray curveDataUsers(Document& document, const QString& path) {
+  const QHash<TXsheet*, QJsonArray> paths = curveSheetPaths(document);
   QJsonArray users;
   forEachFileKey(*document.scene, [&](const FileKey& key) {
-    if (users.size() >= MaxCurveDataUsers || keyPath(key) != path) return;
+    if (users.size() >= MaxCurveDataUsers || fileKeyPath(key) != path) return;
     users.append(
         QJsonObject{{"sheet_path", paths.value(key.sheet)},
                     {"object_id", document.idForObject(key.object)},
@@ -353,9 +356,9 @@ QJsonArray usersOf(Document& document, const QString& path) {
 }
 
 // Whether the copy is still the file the dataset was imported as.
-QString copyState(const CurveDataset& dataset) {
+QString curveCopyState(const CurveDataset& dataset) {
   try {
-    return curveDataSha256(readCopy(dataset.path)) == dataset.sha256
+    return curveDataSha256(readCurveCopy(dataset.path)) == dataset.sha256
                ? "verified"
                : "changed";
   } catch (const Error&) {
@@ -363,20 +366,20 @@ QString copyState(const CurveDataset& dataset) {
   }
 }
 
-QJsonObject datasetJson(Document& document, const CurveDataset& dataset) {
+QJsonObject curveDatasetJson(Document& document, const CurveDataset& dataset) {
   return {{"curve_data_id", dataset.id},
           {"name", dataset.name},
           {"rows", dataset.rows},
           {"fields", dataset.fields},
           {"canonical_sha256", dataset.sha256},
-          {"copy", copyState(dataset)},
+          {"copy", curveCopyState(dataset)},
           {"provenance", dataset.provenance},
           {"field_ranges", dataset.fieldRanges},
-          {"users", usersOf(document, dataset.path)}};
+          {"users", curveDataUsers(document, dataset.path)}};
 }
 
-const CurveDataset& datasetParam(Document& document,
-                                 const QJsonObject& params) {
+const CurveDataset& curveDatasetParam(Document& document,
+                                      const QJsonObject& params) {
   const QString id = requiredString(params, "curve_data_id");
   const CurveDataset* dataset =
       document.curveData ? document.curveData->byId(id) : nullptr;
@@ -386,7 +389,7 @@ const CurveDataset& datasetParam(Document& document,
   return *dataset;
 }
 
-char separatorParam(const QJsonObject& format) {
+char curveSeparatorParam(const QJsonObject& format) {
   const QString name = format.value("separator").toString();
   if (name == "comma") return ',';
   if (name == "semicolon") return ';';
@@ -397,7 +400,7 @@ char separatorParam(const QJsonObject& format) {
 
 // The source as provenance: its root and its path inside that root, so a
 // package's manifest names no path of this machine.
-QJsonObject sourceLocation(Context& context, const QString& resolved) {
+QJsonObject curveSourceLocation(Context& context, const QString& resolved) {
   const auto inside = [&resolved](const QString& root) {
     const QString relative = QDir(root).relativeFilePath(resolved);
     return relative.startsWith("..") || QDir::isAbsolutePath(relative)
@@ -416,8 +419,8 @@ QJsonObject sourceLocation(Context& context, const QString& resolved) {
           {"source_path", QFileInfo(resolved).fileName()}};
 }
 
-QByteArray readSource(Context& context, const QString& given,
-                      QString* resolved) {
+QByteArray readCurveSource(Context& context, const QString& given,
+                           QString* resolved) {
   *resolved = context.resolvePath(given, false);
   const QFileInfo info(*resolved);
   if (!info.exists())
@@ -441,8 +444,8 @@ QByteArray readSource(Context& context, const QString& given,
   return bytes;
 }
 
-void requireCapacity(const CurveDataRegistry& registry, const QString& name,
-                     const CurveTable& table) {
+void requireCurveCapacity(const CurveDataRegistry& registry,
+                          const QString& name, const CurveTable& table) {
   qint64 cells = qint64(table.rows) * table.fields;
   for (const CurveDataset& dataset : registry.datasets) {
     if (dataset.name == name)
@@ -468,42 +471,43 @@ QJsonValue importCurveData(Context& context, const QJsonObject& params) {
   if (headerRows != 0 && headerRows != 1)
     throw Error("invalid_params", "header_rows is 0 or 1.",
                 {{"field", "format.header_rows"}});
-  const char separator = separatorParam(format);
+  const char separator = curveSeparatorParam(format);
   const QString given  = requiredString(params, "path");
   QString resolved;
-  const QByteArray source     = readSource(context, given, &resolved);
+  const QByteArray source     = readCurveSource(context, given, &resolved);
   const CurveTable table      = parseCurveData(source, separator, headerRows);
-  CurveDataRegistry& registry = registryOf(document);
-  requireCapacity(registry, name, table);
+  CurveDataRegistry& registry = curveRegistryOf(document);
+  requireCurveCapacity(registry, name, table);
   const QByteArray canonical = canonicalCurveData(table);
   const QString sha          = curveDataSha256(canonical);
   const QString directory =
       context.resolvePath(context.privateDirectory("curves"), true);
   if (!QDir().mkpath(directory))
     throw Error("io_error", "Cannot create the private curve directory.");
-  const QString path = QDir(directory).filePath(copyName(sha));
+  const QString path = QDir(directory).filePath(curveCopyName(sha));
   context.markMutationStarted();
-  if (!QFileInfo(path).isFile() || curveDataSha256(readCopy(path)) != sha)
-    writeCopy(path, canonical);
-  registerCopy(path, table.fields);
+  if (!QFileInfo(path).isFile() || curveDataSha256(readCurveCopy(path)) != sha)
+    writeCurveCopy(path, canonical);
+  registerCurveCopy(path, table.fields);
   CurveDataset dataset;
-  dataset.id          = newHandle();
+  dataset.id          = newCurveDataHandle();
   dataset.name        = name;
   dataset.sha256      = sha;
   dataset.path        = QDir::cleanPath(path);
   dataset.rows        = table.rows;
   dataset.fields      = table.fields;
-  dataset.fieldRanges = fieldRanges(table);
-  dataset.provenance  = sourceLocation(context, resolved);
+  dataset.fieldRanges = curveFieldRanges(table);
+  dataset.provenance  = curveSourceLocation(context, resolved);
   dataset.provenance.insert("source_sha256", curveDataSha256(source));
   dataset.provenance.insert("source_bytes", double(source.size()));
   dataset.provenance.insert("imported_at_revision", document.revisionText());
   registry.datasets.push_back(dataset);
   return QJsonObject{{"changed", true},
-                     {"curve_data", datasetJson(document, dataset)}};
+                     {"curve_data", curveDatasetJson(document, dataset)}};
 }
 
-QJsonArray valueWindow(const CurveDataset& dataset, const QJsonObject& window) {
+QJsonArray curveValueWindow(const CurveDataset& dataset,
+                            const QJsonObject& window) {
   const int field  = window.value("field").toInt(-1);
   const int start  = window.value("start_row").toInt(-1);
   const int length = window.value("length").toInt(0);
@@ -516,7 +520,7 @@ QJsonArray valueWindow(const CurveDataset& dataset, const QJsonObject& window) {
                 "values.start_row must name a row of the data and length be "
                 "1 to 4096.",
                 {{"field", "values.start_row"}, {"rows", dataset.rows}});
-  const CurveTable table = parseCurveData(readCopy(dataset.path), ',', 0);
+  const CurveTable table = parseCurveData(readCurveCopy(dataset.path), ',', 0);
   QJsonArray values;
   for (int row = start; row < std::min(table.rows, start + length); ++row)
     values.append(table.value(row, field));
@@ -524,21 +528,21 @@ QJsonArray valueWindow(const CurveDataset& dataset, const QJsonObject& window) {
 }
 
 QJsonValue inspectCurveData(Context& context, const QJsonObject& params) {
-  Document& document = readDocument(context, params);
+  Document& document = readCurveDocument(context, params);
   if (params.contains("values") && !params.contains("curve_data_id"))
     throw Error("invalid_params", "values requires curve_data_id.",
                 {{"field", "values"}});
   QJsonArray datasets;
   QJsonObject result;
   if (params.contains("curve_data_id")) {
-    const CurveDataset& dataset = datasetParam(document, params);
-    datasets.append(datasetJson(document, dataset));
+    const CurveDataset& dataset = curveDatasetParam(document, params);
+    datasets.append(curveDatasetJson(document, dataset));
     if (params.contains("values"))
-      result.insert("values",
-                    valueWindow(dataset, params.value("values").toObject()));
+      result.insert("values", curveValueWindow(
+                                  dataset, params.value("values").toObject()));
   } else if (document.curveData) {
     for (const CurveDataset& dataset : document.curveData->datasets)
-      datasets.append(datasetJson(document, dataset));
+      datasets.append(curveDatasetJson(document, dataset));
   }
   result.insert("datasets", datasets);
   result.insert("revision", document.revisionText());
@@ -547,8 +551,8 @@ QJsonValue inspectCurveData(Context& context, const QJsonObject& params) {
 
 QJsonValue removeCurveData(Context& context, const QJsonObject& params) {
   Document& document = context.document(requiredString(params, "document_id"));
-  const CurveDataset& dataset = datasetParam(document, params);
-  const QJsonArray users      = usersOf(document, dataset.path);
+  const CurveDataset& dataset = curveDatasetParam(document, params);
+  const QJsonArray users      = curveDataUsers(document, dataset.path);
   if (!users.isEmpty())
     throw Error("in_use", "File keys use this curve data; replace them first.",
                 {{"curve_data_id", dataset.id}, {"users", users}});
@@ -563,8 +567,8 @@ QJsonValue removeCurveData(Context& context, const QJsonObject& params) {
   return QJsonObject{{"changed", true}, {"removed_curve_data_id", id}};
 }
 
-[[noreturn]] void packageDiffers(const QString& message,
-                                 const QJsonObject& details = {}) {
+[[noreturn]] void curvePackageDiffers(const QString& message,
+                                      const QJsonObject& details = {}) {
   throw Error("invalid_package", message, details);
 }
 
@@ -602,8 +606,8 @@ void writeAutomationCurves(ToonzScene& scene, const QJsonArray& entries,
   for (const QJsonValue& entry : entries)
     listed.insert(entry.toObject().value("sha256").toString());
   forEachFileKey(scene, [&](const FileKey& key) {
-    const QString path = keyPath(key);
-    const QString sha  = copySha256(path);
+    const QString path = fileKeyPath(key);
+    const QString sha  = curveCopySha256(path);
     if (!listed.contains(sha) || verifiedCurveCopyFields(path) == 0)
       throw Error("package_write_failed",
                   "A file key names curve data the document does not hold.",
@@ -620,12 +624,13 @@ void writeAutomationCurves(ToonzScene& scene, const QJsonArray& entries,
     QString source = sources.value(sha);
     if (source.isEmpty())
       for (const QString& path : verifiedCopies().keys())
-        if (copySha256(path) == sha && QFileInfo(path).isFile()) source = path;
+        if (curveCopySha256(path) == sha && QFileInfo(path).isFile())
+          source = path;
     try {
-      const QByteArray bytes = readCopy(source);
+      const QByteArray bytes = readCurveCopy(source);
       if (curveDataSha256(bytes) != sha)
         throw Error("io_error", "A curve data copy changed.");
-      writeCopy(packageCurvePath(directory, sha), bytes);
+      writeCurveCopy(packageCurvePath(directory, sha), bytes);
     } catch (const Error& error) {
       throw Error("package_write_failed",
                   "Cannot copy curve data into the package: " + error.message,
@@ -636,16 +641,16 @@ void writeAutomationCurves(ToonzScene& scene, const QJsonArray& entries,
 
 AutomationCurvePaths::AutomationCurvePaths(ToonzScene& scene) : m_scene(scene) {
   forEachFileKey(scene, [&](const FileKey& key) {
-    const QString path = keyPath(key);
+    const QString path = fileKeyPath(key);
     m_paths.push_back(path);
-    setKeyPath(key, savedCurvePath(copySha256(path)));
+    setFileKeyPath(key, savedCurvePath(curveCopySha256(path)));
   });
 }
 
 AutomationCurvePaths::~AutomationCurvePaths() {
   size_t at = 0;
   forEachFileKey(m_scene, [&](const FileKey& key) {
-    if (at < m_paths.size()) setKeyPath(key, m_paths[at++]);
+    if (at < m_paths.size()) setFileKeyPath(key, m_paths[at++]);
   });
 }
 
@@ -657,29 +662,31 @@ void reopenAutomationCurves(ToonzScene& scene, const QJsonObject& manifest,
     const QString sha       = entry.value("sha256").toString();
     const QString path      = packageCurvePath(directory, sha);
     try {
-      const QByteArray bytes = readCopy(path);
+      const QByteArray bytes = readCurveCopy(path);
       const CurveTable table = parseCurveData(bytes, ',', 0);
       if (curveDataSha256(bytes) != sha || canonicalCurveData(table) != bytes ||
           table.rows != entry.value("rows").toInt() ||
           table.fields != entry.value("fields").toInt())
-        packageDiffers("A package curve data copy differs from its manifest.",
-                       {{"sha256", sha}});
+        curvePackageDiffers(
+            "A package curve data copy differs from its manifest.",
+            {{"sha256", sha}});
       fields.insert(sha, table.fields);
-      registerCopy(path, table.fields);
+      registerCurveCopy(path, table.fields);
     } catch (const Error& error) {
       if (error.code == "invalid_package") throw;
-      packageDiffers("A package curve data copy is unreadable.",
-                     {{"sha256", sha}, {"cause", error.code}});
+      curvePackageDiffers("A package curve data copy is unreadable.",
+                          {{"sha256", sha}, {"cause", error.code}});
     }
   }
   forEachFileKey(scene, [&](const FileKey& key) {
-    const QString path = keyPath(key);
-    const QString sha  = copySha256(path);
+    const QString path = fileKeyPath(key);
+    const QString sha  = curveCopySha256(path);
     if (!fields.contains(sha) || path != savedCurvePath(sha))
-      packageDiffers("A file key names curve data the package does not hold.",
-                     {{"channel", expressionChannelName(key.channel)},
-                      {"frame", key.curve->keyframeIndexToFrame(key.index)}});
-    setKeyPath(key, packageCurvePath(directory, sha));
+      curvePackageDiffers(
+          "A file key names curve data the package does not hold.",
+          {{"channel", expressionChannelName(key.channel)},
+           {"frame", key.curve->keyframeIndexToFrame(key.index)}});
+    setFileKeyPath(key, packageCurvePath(directory, sha));
   });
 }
 
@@ -687,11 +694,11 @@ void adoptAutomationCurves(Document& document, const QJsonObject& manifest,
                            const QString& directory) {
   const QJsonArray entries = manifest.value("curves").toArray();
   if (entries.isEmpty()) return;
-  CurveDataRegistry& registry = registryOf(document);
+  CurveDataRegistry& registry = curveRegistryOf(document);
   for (const QJsonValue& value : entries) {
     const QJsonObject entry = value.toObject();
     CurveDataset dataset;
-    dataset.id     = newHandle();
+    dataset.id     = newCurveDataHandle();
     dataset.name   = entry.value("name").toString();
     dataset.sha256 = entry.value("sha256").toString();
     dataset.path = QDir::cleanPath(packageCurvePath(directory, dataset.sha256));

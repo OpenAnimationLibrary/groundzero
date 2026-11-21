@@ -328,11 +328,11 @@ QString domainToolset(const QString& name) {
   if (name.startsWith("inbetween.")) return "inbetween";
   if (name.startsWith("deformer.")) return "deformers";
   if (name.startsWith("rig.") || name.startsWith("hook.") ||
-      name.startsWith("offset_layer.") || name.startsWith("control.") ||
-      name == "object.handles.set" || name == "object.pivot.set" ||
-      name == "object.duplicate" || name == "object.rename" ||
-      name == "object.delete" || name.startsWith("object.group") ||
-      name == "object.ungroup")
+      name.startsWith("tracker.") || name.startsWith("offset_layer.") ||
+      name.startsWith("control.") || name == "object.handles.set" ||
+      name == "object.pivot.set" || name == "object.duplicate" ||
+      name == "object.rename" || name == "object.delete" ||
+      name.startsWith("object.group") || name == "object.ungroup")
     return "rigging";
   if (name.startsWith("shared.") || name.startsWith("studio_palette.") ||
       name.startsWith("library.") || name == "palette.links" ||
@@ -370,6 +370,7 @@ QString domainToolset(const QString& name) {
       "drawing.merge",    "level.canvas.resize"};
   if (name.startsWith("cells.") || sheet.contains(name)) return "sheet";
   if (name == "column.remap.set") return "sheet";
+  if (name == "timeline.retime") return "sheet";
   if (name.startsWith("intake.")) return "intake";
   for (const QJsonValue& tool : vectorToolsetOperations())
     if (tool.toObject().value("name").toString() == name) return "vector";

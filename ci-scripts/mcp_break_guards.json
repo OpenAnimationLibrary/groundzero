@@ -6444,6 +6444,124 @@
   ]
  },
  {
+  "id": "timeline-retime-blocked-refuses",
+  "file": "toonz/sources/toonz/automation_timeline_retime.cpp",
+  "native": true,
+  "find": "  if (retime.blocked())\n",
+  "replace": "  if (false)\n",
+  "why": "A blocked track refuses the commit with timing_conflict and the plan (w6-structure 5.1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "preflight_lists_exclusions",
+     "inexact_stretch_baked_with_report",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "timeline-retime-accepted-plan",
+  "file": "toonz/sources/toonz/automation_timeline_retime.cpp",
+  "native": true,
+  "find": "  requireAcceptedPlan(plan, request.consequences);\n",
+  "replace": "",
+  "why": "A plan with losses runs only with its digest and each loss kind accepted (consequence protocol).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "locked_track_refuses_whole_call",
+     "inexact_stretch_baked_with_report",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "timeline-retime-locked-track",
+  "file": "toonz/sources/toonz/automation_timeline_retime.cpp",
+  "native": true,
+  "find": "    if (track.locked && track.treatment != TimingTreatment::Excluded)\n",
+  "replace": "    if (false)\n",
+  "why": "A locked track that would change refuses the whole call with every target.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "locked_track_refuses_whole_call",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "timeline-retime-remap-render-check",
+  "file": "toonz/sources/toonz/automation_timeline_retime.cpp",
+  "native": true,
+  "find": "      if (!m_map.image(row, image)) continue;\n",
+  "replace": "      continue;\n",
+  "why": "A remap moves with its rows only when every output row keeps the cell it rendered.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "remap_moves_with_its_rows_or_blocks"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "timeline-retime-tag-collision",
+  "file": "toonz/sources/toonz/automation_timeline_retime.cpp",
+  "native": true,
+  "find": "    if (taken.contains(frame)) collisions.append(frame);\n",
+  "replace": "",
+  "why": "Two tags landing on one row are refused with already_exists, as S2.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "timing-plan-removed-key-is-a-cut",
+  "file": "toonz/sources/toonz/automation_timing_plan.cpp",
+  "native": true,
+  "find": "    } else if (map.removes(qint64(frame))) {\n",
+  "replace": "    } else if (false) {\n",
+  "why": "A key in a removed span is an unrepresentable cut: baked or blocked, never silently dropped.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "timing-plan-time-reading-expression",
+  "file": "toonz/sources/toonz/automation_timing_plan.cpp",
+  "native": true,
+  "find": "  if (!live.isEmpty()) {\n",
+  "replace": "  if (false) {\n",
+  "why": "An expression that reads the frame and reaches a moved row blocks its curve (E1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "preflight_lists_exclusions",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
   "id": "camera-duplicate-layer-handles",
   "file": "toonz/sources/toonz/automation_camera.cpp",
   "native": true,
@@ -6487,6 +6605,102 @@
     "kind": "acceptance",
     "names": [
      "column_delete_names_every_dependent_kind"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tracker-lost-has-no-position",
+  "file": "toonz/sources/toonz/automation_tracker_job.cpp",
+  "native": true,
+  "find": "      proposal.state == \"lost\"\n          ? QJsonValue()",
+  "replace": "      false\n          ? QJsonValue()",
+  "why": "A lost target is reported with a null position, never a stale or predicted one (TA-6, DRW-19 F6).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "lost_target_null_and_apply_refused"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tracker-apply-refuses-lost",
+  "file": "toonz/sources/toonz/automation_tracker.cpp",
+  "native": true,
+  "find": "      if (proposal.state == \"lost\")",
+  "replace": "      if (false)",
+  "why": "tracker.apply refuses a lost proposal before anything changes (TA-9).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "lost_target_null_and_apply_refused"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tracker-apply-checks-source-digests",
+  "file": "toonz/sources/toonz/automation_tracker.cpp",
+  "native": true,
+  "find": "  requireUnchangedSources(view, level, selection);\n",
+  "replace": "",
+  "why": "tracker.apply refuses a selected drawing that changed since the job (stale_target).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "sparse_suffixed_held_refused_and_stale_digest"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tracker-rows-consecutive",
+  "file": "toonz/sources/toonz/automation_tracker_job.cpp",
+  "native": true,
+  "find": "      if (frame.getNumber() != previous + 1)",
+  "replace": "      if (false)",
+  "why": "Held and sparse rows are refused, not collapsed into sequential rows as the popup does (DRW-19 F5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "sparse_suffixed_held_refused_and_stale_digest"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tracker-region-inside-image",
+  "file": "toonz/sources/toonz/automation_tracker_job.cpp",
+  "native": true,
+  "find": "  if (!inside)\n    refuse(\"region_outside_image\",",
+  "replace": "  if (false)\n    refuse(\"region_outside_image\",",
+  "why": "A region outside the tracked image is refused before the job (DRW-19 F4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "refusals_before_the_job"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tracker-ids-dense",
+  "file": "toonz/sources/toonz/automation_hook.cpp",
+  "native": true,
+  "find": "  if (!ids.empty() &&",
+  "replace": "  if (false &&",
+  "why": "Admission refuses non-dense tracker ids, which crash the native tracker (P-TK-2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
     ]
    }
   ]
