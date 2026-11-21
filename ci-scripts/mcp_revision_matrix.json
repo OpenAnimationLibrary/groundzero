@@ -1948,6 +1948,31 @@
      }
     }
    ]
+  },
+  "retarget_pair": {
+   "extends": "keyed",
+   "steps": [
+    {
+     "tool": "object.create",
+     "args": {
+      "kind": "pegbar",
+      "name": "Copy"
+     },
+     "save": {
+      "peg2": "object_id"
+     }
+    },
+    {
+     "tool": "retarget.propose",
+     "args": {
+      "source_root_id": "$peg",
+      "target_root_id": "$peg2"
+     },
+     "save": {
+      "digest": "mapping_digest"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -8481,6 +8506,67 @@
      "job_id": "$job"
     }
    }
+  },
+  "retarget.apply": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "retarget_pair",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "copies the keys of paired rig parts onto their targets",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$peg2",
+      "channel": "x",
+      "unit": "inch"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "source_root_id": "$peg",
+     "target_root_id": "$peg2",
+     "mapping_digest": "$digest",
+     "pairs": [
+      {
+       "source_object_id": "$peg",
+       "target_object_id": "$peg2"
+      }
+     ],
+     "channels": [
+      "x"
+     ],
+     "value_mode": "absolute",
+     "key_mode": "replace",
+     "frame_range": null
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "source_root_id": "$peg",
+      "target_root_id": "$peg2",
+      "mapping_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "pairs": [
+       {
+        "source_object_id": "$peg",
+        "target_object_id": "$peg2"
+       }
+      ],
+      "channels": [
+       "x"
+      ],
+      "value_mode": "absolute",
+      "key_mode": "replace",
+      "frame_range": null
+     },
+     "code": "stale_target"
+    }
+   ],
+   "no_noop": "A repeat quotes the digest taken before the copy, which the copy changed, so it is refused as stale_target; a retry with the same operation_id replays the receipt."
   },
   "scene.check.submit": {
    "group": "render",

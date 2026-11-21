@@ -214,6 +214,7 @@ set(HEADERS
     automation_audio.h
     automation_rig.h
     automation_pose.h
+    automation_retarget.h
     automation_ik.h
     automation_rig_bake.h
     automation_rig_controls.h
@@ -371,6 +372,7 @@ set(SOURCES
     automation_ik.cpp
     automation_pins.cpp
     automation_pose.cpp
+    automation_retarget.cpp
     automation_rig_bake.cpp
     automation_rig_controls.cpp
     automation_object.cpp

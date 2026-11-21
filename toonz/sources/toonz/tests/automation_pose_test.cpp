@@ -4,6 +4,7 @@
 
 #include "tdoubleparam.h"
 #include "toonz/poselibrary.h"
+#include "toonz/rigmapping.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
@@ -15,6 +16,7 @@
 
 #include <cmath>
 #include <functional>
+#include <map>
 #include <iostream>
 #include <stdexcept>
 
@@ -34,7 +36,8 @@ void near(double actual, double expected, const char* message) {
 QJsonObject request(Dispatcher& dispatcher, const QString& method,
                     QJsonObject params) {
   static int sequence = 0;
-  if (method != "pose.inspect" && !params.contains("operation_id"))
+  if (method != "pose.inspect" && method != "retarget.propose" &&
+      !params.contains("operation_id"))
     params.insert("operation_id", "pose-test-" + QString::number(++sequence));
   return dispatcher.dispatch(
       {{"id", "pose"}, {"method", method}, {"params", params}});
@@ -330,6 +333,326 @@ void posesOnDroppedColumns(Context& context) {
   context.removeDocument(document.id);
 }
 
+// ------------------------------------------------------------ retarget
+
+// A part of a fixture rig: a column with its own name, the name of the only
+// level it shows (levelName), or no name; parents come first.
+struct PartSpec final {
+  const char* name;
+  int parent;
+  bool levelName;
+};
+
+using RigSpec = std::vector<PartSpec>;
+
+QString makeColumn(Dispatcher& dispatcher, Document& document,
+                   const PartSpec& part, const QString& parent) {
+  const auto column =
+      result(dispatcher, "column.create",
+             at(document,
+                {{"name", part.levelName || !part.name ? "Part" : part.name}}));
+  const QString object = column.value("object_id").toString();
+  if (part.levelName || !part.name) document.object(object)->setName("");
+  if (part.levelName) {
+    const QString level =
+        result(dispatcher, "level.create",
+               at(document, {{"name", part.name}, {"format", "vector"}}))
+            .value("level_id")
+            .toString();
+    result(dispatcher, "drawing.create",
+           at(document,
+              {{"level_id", level},
+               {"drawing_id", QJsonObject{{"number", 1}, {"suffix", ""}}},
+               {"format", "vector"}}));
+    result(dispatcher, "column.expose",
+           at(document,
+              {{"column_id", column.value("column_id")},
+               {"level_id", level},
+               {"drawing_id", QJsonObject{{"number", 1}, {"suffix", ""}}},
+               {"start_frame", 0},
+               {"length", 1},
+               {"overwrite", true}}));
+  }
+  if (!parent.isEmpty())
+    result(dispatcher, "object.parent",
+           at(document, {{"object_id", object},
+                         {"parent_id", parent},
+                         {"placement_policy", "preserve_local"}}));
+  return object;
+}
+
+// Creates the parts in order, so each sibling group is in column order.
+std::vector<QString> makeRig(Dispatcher& dispatcher, Document& document,
+                             const RigSpec& spec) {
+  std::vector<QString> objects;
+  for (const PartSpec& part : spec)
+    objects.push_back(
+        makeColumn(dispatcher, document, part,
+                   part.parent < 0 ? QString() : objects[part.parent]));
+  return objects;
+}
+
+// The command's nodes, built from the fixture: names trimmed and case
+// folded, a nameless column named by its single level.
+std::vector<RigMapping::Node> specNodes(const RigSpec& spec) {
+  std::vector<RigMapping::Node> nodes;
+  for (const PartSpec& part : spec)
+    nodes.push_back(RigMapping::Node(
+        part.name ? QString(part.name).trimmed().toCaseFolded().toStdString()
+                  : std::string(),
+        part.parent));
+  return nodes;
+}
+
+const char* expectedConfidence(const RigMapping::Pair& pair,
+                               const RigSpec& source, const RigSpec& target) {
+  if (pair.source == 0 && pair.target == 0) return "root";
+  if (pair.confidence == RigMapping::Position) return "position";
+  if (source[pair.source].levelName || target[pair.target].levelName)
+    return "level_name";
+  if (pair.confidence == RigMapping::Exact) return "exact_casefold";
+  if (pair.confidence == RigMapping::Normalized) return "normalized";
+  return "ignoring_number";
+}
+
+struct Proposal final {
+  Document* document = nullptr;
+  std::vector<QString> source;
+  std::vector<QString> target;
+  QJsonObject result;
+};
+
+Proposal propose(Context& context, Dispatcher& dispatcher,
+                 const RigSpec& source, const RigSpec& target) {
+  const auto created =
+      result(dispatcher, "scene.create",
+             {{"name", "Retarget"}, {"width_px", 32}, {"height_px", 32}});
+  Proposal proposal;
+  proposal.document =
+      &context.document(created.value("document_id").toString());
+  proposal.source = makeRig(dispatcher, *proposal.document, source);
+  proposal.target = makeRig(dispatcher, *proposal.document, target);
+  proposal.result =
+      result(dispatcher, "retarget.propose",
+             at(*proposal.document, {{"source_root_id", proposal.source[0]},
+                                     {"target_root_id", proposal.target[0]}}));
+  return proposal;
+}
+
+// Probe P-RT-1: retarget.propose pairs the parts RigMapping::match pairs on
+// the command's nodes, with the confidence the contract names (RA-14).
+void retargetMatchesNative(Context& context, const RigSpec& source,
+                           const RigSpec& target,
+                           const std::map<std::string, std::string>& sure) {
+  Dispatcher dispatcher(context);
+  const Proposal proposal = propose(context, dispatcher, source, target);
+  std::map<QString, QString> expected;
+  std::map<QString, QString> confidence;
+  for (const RigMapping::Pair& pair :
+       RigMapping::match(specNodes(source), specNodes(target))) {
+    expected[proposal.source[pair.source]] = proposal.target[pair.target];
+    confidence[proposal.source[pair.source]] =
+        expectedConfidence(pair, source, target);
+  }
+  std::map<QString, QString> found;
+  for (const QJsonValue& value : proposal.result.value("pairs").toArray()) {
+    const QJsonObject pair = value.toObject();
+    const QString from     = pair.value("source_object_id").toString();
+    found[from]            = pair.value("target_object_id").toString();
+    require(pair.value("confidence").toString() == confidence[from],
+            "A pair's confidence differs from the native matcher's");
+  }
+  require(found == expected, "retarget.propose differs from RigMapping::match");
+  // Pairs the contract fixes by name, independent of the matcher.
+  for (const auto& entry : sure) {
+    int index = 0;
+    while (source[index].name != entry.first) ++index;
+    require(confidence[proposal.source[index]].toStdString() == entry.second,
+            "A fixture pair has another confidence than the contract's");
+  }
+  require(int(proposal.result.value("unmatched").toArray().size()) ==
+              int(source.size() - expected.size()),
+          "unmatched does not list every source part without a pair");
+  context.removeDocument(proposal.document->id);
+}
+
+void retargetFixtures(Context& context) {
+  const RigSpec arm{{"Body", -1, false},
+                    {"Arm_L", 0, false},
+                    {"Hand", 1, false},
+                    {"Arm_R", 0, false},
+                    {"Hand", 3, false}};
+  // 1 exact names; 2 case; 3 separators; 4 trailing number.
+  retargetMatchesNative(context, arm, arm, {{"Hand", "exact_casefold"}});
+  retargetMatchesNative(context, arm,
+                        {{"BODY", -1, false},
+                         {"ARM_L", 0, false},
+                         {"HAND", 1, false},
+                         {"ARM_R", 0, false},
+                         {"HAND", 3, false}},
+                        {{"Arm_L", "exact_casefold"}});
+  retargetMatchesNative(context, arm,
+                        {{"Body", -1, false},
+                         {"arm l", 0, false},
+                         {"Hand", 1, false},
+                         {"arm-r", 0, false},
+                         {"Hand", 3, false}},
+                        {{"Arm_L", "normalized"}});
+  retargetMatchesNative(context, {{"Hip", -1, false}, {"Leg1", 0, false}},
+                        {{"Hip", -1, false}, {"Leg", 0, false}},
+                        {{"Leg1", "ignoring_number"}});
+  // 5 position; 6 level name; 7 default names; 8 unequal counts.
+  retargetMatchesNative(
+      context, {{"Hip", -1, false}, {"Thigh", 0, false}, {"Shin", 1, false}},
+      {{"Pelvis", -1, false}, {"Upper", 0, false}, {"Lower", 1, false}},
+      {{"Thigh", "position"}});
+  retargetMatchesNative(context, {{"Hip", -1, false}, {"Foot", 0, true}},
+                        {{"Hip", -1, false}, {"foot", 0, false}},
+                        {{"Foot", "level_name"}});
+  retargetMatchesNative(
+      context, {{"Hip", -1, false}, {"Col3", 0, false}, {"Toe", 0, false}},
+      {{"Hip", -1, false}, {"Toe", 0, false}, {"Col3", 0, false}},
+      {{"Toe", "exact_casefold"}, {"Col3", "position"}});
+  retargetMatchesNative(context,
+                        {{"Hip", -1, false}, {"A", 0, false}, {"B", 0, false}},
+                        {{"Hip", -1, false}, {"C", 0, false}}, {});
+  // 9 roots named differently; 10 duplicate siblings; 11 nameless parts;
+  // 12 deeper groups after a name pass.
+  retargetMatchesNative(context, {{"Hero", -1, false}, {"Arm", 0, false}},
+                        {{"Villain", -1, false}, {"Arm", 0, false}},
+                        {{"Hero", "root"}, {"Arm", "exact_casefold"}});
+  retargetMatchesNative(
+      context,
+      {{"Hand", -1, false}, {"Finger", 0, false}, {"Finger", 0, false}},
+      {{"Hand", -1, false}, {"Finger", 0, false}}, {});
+  retargetMatchesNative(
+      context, {{"Hip", -1, false}, {nullptr, 0, false}, {nullptr, 0, false}},
+      {{"Hip", -1, false}, {nullptr, 0, false}, {nullptr, 0, false}}, {});
+  retargetMatchesNative(context,
+                        {{"Root", -1, false},
+                         {"Spine", 0, false},
+                         {"Neck", 1, false},
+                         {"Head", 2, false},
+                         {"Arm", 1, false},
+                         {"Hand", 4, false}},
+                        {{"Root", -1, false},
+                         {"Spine2", 0, false},
+                         {"Arm", 1, false},
+                         {"Hand", 2, false},
+                         {"Neck", 1, false},
+                         {"Skull", 4, false}},
+                        {{"Spine", "ignoring_number"}, {"Head", "position"}});
+}
+
+void nativeKey(TStageObject* object, TStageObject::Channel channel, int frame,
+               double value) {
+  TDoubleKeyframe key(frame, value);
+  key.m_type       = TDoubleKeyframe::Linear;
+  key.m_isKeyframe = true;
+  object->getParam(channel)->setKeyframe(key);
+}
+
+QJsonObject applyParams(const Proposal& proposal, const QString& values,
+                        const QString& keys, const QJsonValue& range) {
+  return at(*proposal.document,
+            {{"source_root_id", proposal.source[0]},
+             {"target_root_id", proposal.target[0]},
+             {"mapping_digest", proposal.result.value("mapping_digest")},
+             {"pairs", QJsonArray{QJsonObject{
+                           {"source_object_id", proposal.source[1]},
+                           {"target_object_id", proposal.target[1]}}}},
+             {"channels", QJsonArray{"x", "scale_x", "rotation"}},
+             {"value_mode", values},
+             {"key_mode", keys},
+             {"frame_range", range}});
+}
+
+std::vector<std::pair<double, double>> keysOf(const TDoubleParam& curve) {
+  std::vector<std::pair<double, double>> keys;
+  for (int index = 0; index < curve.getKeyframeCount(); ++index)
+    keys.push_back(
+        {curve.getKeyframe(index).m_frame, curve.getKeyframe(index).m_value});
+  return keys;
+}
+
+// RA-14 and the command's copy rules: relative values start from the
+// target's value at the first copied key (a ratio for scales), absolute
+// values copy, merge keeps the target's other keys, a frame range copies
+// only its keys, expression keys leave a curve out, and a changed rig makes
+// the digest stale.
+void retargetApplyRules(Context& context) {
+  Dispatcher dispatcher(context);
+  Proposal proposal =
+      propose(context, dispatcher, {{"Hip", -1, false}, {"Leg", 0, false}},
+              {{"Pelvis", -1, false}, {"Leg", 0, false}});
+  Document& document = *proposal.document;
+  TStageObject* from = document.object(proposal.source[1]);
+  TStageObject* to   = document.object(proposal.target[1]);
+  nativeKey(from, TStageObject::T_X, 0, 1);
+  nativeKey(from, TStageObject::T_X, 10, 3);
+  nativeKey(from, TStageObject::T_ScaleX, 0, 1);
+  nativeKey(from, TStageObject::T_ScaleX, 10, 2);
+  nativeKey(to, TStageObject::T_X, 0, 5);
+  nativeKey(to, TStageObject::T_X, 20, 9);
+  nativeKey(to, TStageObject::T_ScaleX, 0, 2);
+  const auto stale = errorOf(
+      request(dispatcher, "retarget.apply",
+              applyParams(proposal, "relative", "replace", QJsonValue())));
+  require(stale.value("code") == "stale_target",
+          "A digest taken before the keys changed was accepted");
+  proposal.result =
+      result(dispatcher, "retarget.propose",
+             at(document, {{"source_root_id", proposal.source[0]},
+                           {"target_root_id", proposal.target[0]}}));
+  QJsonObject params = applyParams(proposal, "relative", "merge", QJsonValue());
+  params.insert("operation_id", "retarget-once");
+  const auto applied = result(dispatcher, "retarget.apply", params);
+  require(applied.value("curves_written").toInt() == 2 &&
+              applied.value("keys_written").toInt() == 4,
+          "Relative merge did not write two curves of two keys");
+  const std::vector<std::pair<double, double>> merged{{0, 5}, {10, 7}, {20, 9}};
+  require(keysOf(*to->getParam(TStageObject::T_X)) == merged,
+          "Relative merge did not offset x and keep the other key");
+  const std::vector<std::pair<double, double>> scaled{{0, 2}, {10, 4}};
+  require(keysOf(*to->getParam(TStageObject::T_ScaleX)) == scaled,
+          "Relative scale did not keep the ratio");
+  require(request(dispatcher, "retarget.apply", params).value("result") ==
+                  QJsonValue(applied) &&
+              keysOf(*to->getParam(TStageObject::T_X)) == merged,
+          "A retried apply did not replay its result");
+  proposal.result =
+      result(dispatcher, "retarget.propose",
+             at(document, {{"source_root_id", proposal.source[0]},
+                           {"target_root_id", proposal.target[0]}}));
+  result(dispatcher, "retarget.apply",
+         applyParams(proposal, "absolute", "replace",
+                     QJsonObject{{"start_frame", 5}, {"end_frame", 15}}));
+  const std::vector<std::pair<double, double>> ranged{{0, 5}, {10, 3}, {20, 9}};
+  require(keysOf(*to->getParam(TStageObject::T_X)) == ranged,
+          "A frame range copied keys outside it or dropped keys outside it");
+  TDoubleKeyframe expression(4, 0);
+  expression.m_type           = TDoubleKeyframe::Expression;
+  expression.m_expressionText = "frame";
+  from->getParam(TStageObject::T_Angle)->setKeyframe(expression);
+  proposal.result =
+      result(dispatcher, "retarget.propose",
+             at(document, {{"source_root_id", proposal.source[0]},
+                           {"target_root_id", proposal.target[0]}}));
+  const QJsonArray listed = proposal.result.value("skipped_curves").toArray();
+  require(listed.size() == 1 &&
+              listed[0].toObject().value("reason") == "expression" &&
+              listed[0].toObject().value("channel") == "rotation",
+          "An expression curve was not reported as skipped");
+  const auto overlapping =
+      errorOf(request(dispatcher, "retarget.propose",
+                      at(document, {{"source_root_id", proposal.source[0]},
+                                    {"target_root_id", proposal.source[1]}})));
+  require(overlapping.value("details").toObject().value("reason") ==
+              "overlapping_rigs",
+          "Overlapping rigs were not refused");
+  context.removeDocument(document.id);
+}
+
 using Breaker = std::function<void(PoseLibrary&, ToonzScene&)>;
 
 void requireRefused(Context& context, const char* name,
@@ -387,8 +710,10 @@ void runAutomationPoseTests(Context& context) {
   posesReopenAndRemap(context);
   posesOnDroppedColumns(context);
   poseAdmission(context);
+  retargetFixtures(context);
+  retargetApplyRules(context);
   std::cout << "automation-pose-test: capture, apply, retry, reopen, remap, "
-               "dropped columns and admission PASS\n";
+               "dropped columns, admission and retargeting (P-RT-1) PASS\n";
 }
 
 }  // namespace GroundzeroAutomation

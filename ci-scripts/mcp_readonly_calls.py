@@ -674,6 +674,18 @@ def _poses(f: Fixture) -> list[Call]:
     ]
 
 
+def _retarget(f: Fixture) -> list[Call]:
+    rigs = {"source_root_id": f.ids["peg"], "target_root_id": f.ids["arm_object"]}
+    same = {"source_root_id": f.ids["arm_object"], "target_root_id": f.ids["arm_object"]}
+    unknown = {**rigs, "source_root_id": _missing("object")}
+    return [
+        Call("two rigs", _pinned(f, **rigs)),
+        Call("overlapping", _pinned(f, **same), "invalid_params"),
+        Call("unknown", _pinned(f, **unknown), "invalid_handle"),
+        Call("stale", _stale(f, **rigs), "revision_conflict"),
+    ]
+
+
 def _hooks(f: Fixture) -> list[Call]:
     return [
         Call("level with hooks", _pinned(f, level_id=f.ids["arm_level"])),
@@ -1177,6 +1189,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "rig.dependents": _dependents,
     "rig.skeleton.inspect": _skeleton,
     "pose.inspect": _poses,
+    "retarget.propose": _retarget,
     "object.groups": _pinned_with("revision_conflict"),
     "hook.inspect": _hooks,
     "shared.roots": _roots,

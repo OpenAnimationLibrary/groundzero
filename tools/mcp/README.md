@@ -3057,8 +3057,9 @@ the adapter and the live editor bridge add the rest.
   `intake.import`, `intake.preflight`, `intake.provenance`
 - `lipsync` toolset (3):
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
-- `poses` toolset (6):
-  `pose.apply`, `pose.base.set`, `pose.capture`, `pose.delete`, `pose.inspect`, `pose.update`
+- `poses` toolset (8):
+  `pose.apply`, `pose.base.set`, `pose.capture`, `pose.delete`, `pose.inspect`, `pose.update`,
+  `retarget.apply`, `retarget.propose`
 - `raster` toolset (3):
   `raster.area.clear`, `raster.area.copy`, `raster.fill`
 - `rigging` toolset (28):

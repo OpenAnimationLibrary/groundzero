@@ -726,7 +726,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   "fx-graph": 104_600,
   intake: 102_800,
   lipsync: 103_300,
-  poses: 89_000,
+  poses: 92_900,
   raster: 108_900,
   rigging: 108_600,
   "shared-library": 107_500,
