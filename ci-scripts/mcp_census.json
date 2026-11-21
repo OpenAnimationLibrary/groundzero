@@ -355,6 +355,11 @@
    "toolset": "animation",
    "writes": true
   },
+  "annotation_column.set_text": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
   "artifact.read": {
    "origin": "worker",
    "toolset": "core",
@@ -564,6 +569,21 @@
    "origin": "worker",
    "toolset": "core",
    "writes": false
+  },
+  "cell_mark.define": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
+  "cell_mark.list": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": false
+  },
+  "cell_mark.set": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
   },
   "cells.clear": {
    "origin": "worker",
@@ -1348,6 +1368,26 @@
   "motion_path.update": {
    "origin": "worker",
    "toolset": "core",
+   "writes": true
+  },
+  "note.create": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
+  "note.delete": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
+  "note.list": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": false
+  },
+  "note.update": {
+   "origin": "worker",
+   "toolset": "annotations",
    "writes": true
   },
   "object.create": {
@@ -2932,12 +2972,22 @@
   {
    "id": "timeline.notes_and_annotations",
    "domain": "Timeline and columns",
-   "outcome": "Add notes, annotation columns and reference views to the timeline.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Add sticky notes, annotation columns with per-frame text and cell marks to the timeline; reference views are out of scope.",
+   "classification": "exposed",
+   "tools": [
+    "note.list",
+    "note.create",
+    "note.update",
+    "note.delete",
+    "column.create",
+    "annotation_column.set_text",
+    "column.cells",
+    "cell_mark.list",
+    "cell_mark.set",
+    "cell_mark.define"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {

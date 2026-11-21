@@ -50,6 +50,8 @@ FORWARDED = {
     "scene.discard",
     "scene.inventory",
     "subxsheet.inspect",
+    "note.list",
+    "cell_mark.list",
     "scene.source_status",
     "column.cells",
     "drawing.inspect",

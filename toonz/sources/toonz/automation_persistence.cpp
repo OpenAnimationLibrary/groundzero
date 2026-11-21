@@ -1361,6 +1361,8 @@ QJsonObject textSchema() { return {{"type", "string"}, {"minLength", 1}}; }
 void admitOtherLevel(TXshLevel& level) {
   // Sub-xsheets: validateAutomationSubxsheets checks their sheets.
   if (level.getChildLevel()) return;
+  // Annotation columns: the text levels their cells hold.
+  if (level.getSoundTextLevel()) return;
   throw Error("unsupported_level",
               "The scene contains an unsupported level type.");
 }

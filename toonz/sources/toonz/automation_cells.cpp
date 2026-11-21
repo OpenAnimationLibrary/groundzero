@@ -1,4 +1,5 @@
 #include "automation_cells.h"
+#include "automation_annotations.h"
 #include "automation_files.h"
 #include "automation_remap.h"
 #include "automation_scene_host.h"
@@ -371,16 +372,20 @@ QJsonValue inspectCells(Context& context, const QJsonObject& params) {
                    : document.scene->getXsheet()->getCell(source, index);
     QJsonObject value{{"frame", row}, {"empty", cell.isEmpty()}};
     if (remapped) value.insert("source_row", source);
-    if (!cell.isEmpty()) {
+    if (!cell.isEmpty() && !isAnnotationColumn(column)) {
       value.insert("level_id", document.idForLevel(cell.m_level.getPointer()));
       value.insert("drawing_id", drawingId(cell.m_frameId));
     }
     cells.append(value);
   }
-  return QJsonObject{{"column_id", document.idForColumn(column)},
+  QJsonObject result{{"column_id", document.idForColumn(column)},
                      {"evaluation", remapped ? "remapped" : "raw"},
                      {"remap_active", active},
                      {"cells", cells}};
+  if (isAnnotationColumn(column))
+    result.insert("text_runs",
+                  annotationTextRuns(column, range.start, range.length));
+  return result;
 }
 
 }  // namespace

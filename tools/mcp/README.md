@@ -2367,6 +2367,23 @@ are refused (`cycle`). Packages save every definition and record a digest of eac
 definition's sheet that `scene.open` compares; a definition no instance shows is refused
 at save (`unsupported_level`, `orphan_definition`).
 
+The `annotations` toolset holds a sheet's sticky notes, the text of annotation columns and
+cell marks. `note.create` and `note.update` take a plain text (up to 4,096 characters) or typed
+runs (up to 256: bold, italic, underline, color, point size); the worker writes the note's HTML
+itself and never accepts HTML, so an image or link in the text stays text. `note.list` returns
+each note's `note_id`, color (0 to 6), anchor, plain text, runs (null when an editor note uses
+markup outside the run model) and the HTML's size and SHA-256. A sheet holds 256 notes of up to
+64 KiB of HTML. Notes keep their `note_id` when another is deleted and stay with their column
+when columns are inserted, moved or removed by any tool (a note on a deleted column keeps its
+position); results of the column tools count them in `notes_reanchored`. An annotation column is
+made with `column.create` and `kind: "annotation"`; `annotation_column.set_text` sets or clears
+the text of row intervals (a held note is one run; `occupied_cells` unless `overwrite`; a null
+text clears), and `column.cells` returns its `text_runs`. It is never rendered and not audio;
+`column.delete` removes it like any column. `cell_mark.list`, `.set` and `.define` read and write
+the 12 scene-wide cell-mark definitions and the marks of a column's rows; a mark belongs to its
+row and does not move with cells. These tools take `sheet_path` (except `cell_mark.define`).
+A scene file with more than seven note colors or twelve cell marks fails to load.
+
 The `storyboard` toolset edits storyboard panels, which are the root sheet's
 navigation tags. A panel starts at `panel_frame` and runs to the frame before the
 next panel; the last runs to the scene's last frame or its own frame, whichever is
@@ -3049,6 +3066,9 @@ the adapter and the live editor bridge add the rest.
   `animation.copy_curve`, `animation.delete_keys`, `animation.duplicate_keys`,
   `animation.insert_breakdown`, `animation.move_keys`, `animation.retime_curve`,
   `animation.set_cycle`, `animation.set_keys`
+- `annotations` toolset (8):
+  `annotation_column.set_text`, `cell_mark.define`, `cell_mark.list`, `cell_mark.set`,
+  `note.create`, `note.delete`, `note.list`, `note.update`
 - `assistants` toolset (4):
   `assistants.edit`, `assistants.inspect`, `assistants.preview`, `assistants.types`
 - `audio` toolset (8):

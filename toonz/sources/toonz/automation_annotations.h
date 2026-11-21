@@ -7,6 +7,8 @@
 #include <QJsonValue>
 #include <QString>
 
+#include <string>
+
 class ToonzScene;
 class TXshColumn;
 class TXsheet;
@@ -28,6 +30,15 @@ void validateAutomationAnnotations(ToonzScene& scene);
 
 // Whether a column is an annotation column (a native sound-text column).
 bool isAnnotationColumn(TXshColumn* column);
+
+// Insert an empty annotation column named `name` before `index`; it gets its
+// text level with its first text (annotation_column.set_text).
+void insertAutomationAnnotationColumn(TXsheet& sheet, int index,
+                                      const std::string& name);
+
+// The text runs of an annotation column over [start, start + length): rows
+// sharing one cell are one run, clipped to the interval.
+QJsonArray annotationTextRuns(TXshColumn* column, int start, int length);
 
 // The input schema pieces and tool descriptors of the annotations tools.
 QJsonObject annotationId();

@@ -309,6 +309,9 @@ def column_kinds_name_their_tools(case: NativeAcceptance) -> None:
     case.assertEqual(kinds["level"]["create_tool"], "column.create")
     case.assertTrue(kinds["level"]["available"])
     case.assertEqual(kinds["mesh"]["reason"], "not_in_editable_profile")
+    case.assertTrue(kinds["annotation"]["creatable"])
+    case.assertEqual(kinds["annotation"]["create_tool"], "column.create")
+    case.assertTrue(kinds["annotation"]["available"])
 
 
 @acceptance_case(shared_worker=True)

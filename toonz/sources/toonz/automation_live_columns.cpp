@@ -254,6 +254,11 @@ int readPosition(const QJsonObject& params, const QString& key, int fallback,
 // ---------------------------------------------------------------- create
 
 SheetOutcome createColumn(SceneState& state, const QJsonObject& params) {
+  if (params.value("kind").toString() == "annotation")
+    throw Error("invalid_params",
+                "Annotation columns are not created live; use the detached "
+                "column.create.",
+                {{"reason", "annotation_not_live"}});
   TXsheet* sheet  = rootSheet(state);
   const int count = sheet->getColumnCount();
   if (count >= MaxRootColumns)

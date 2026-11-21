@@ -17184,6 +17184,37 @@
       },
       "remap_active": {
         "type": "boolean"
+      },
+      "text_runs": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "end_row": {
+              "maximum": 999999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "start_row": {
+              "maximum": 999999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "text": {
+              "maxLength": 1024,
+              "minLength": 0,
+              "type": "string"
+            }
+          },
+          "required": [
+            "start_row",
+            "end_row",
+            "text"
+          ],
+          "type": "object"
+        },
+        "maxItems": 10000,
+        "minItems": 0,
+        "type": "array"
       }
     },
     "required": [

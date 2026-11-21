@@ -486,6 +486,32 @@ bool isAnnotationColumn(TXshColumn* column) {
   return column && column->getSoundTextColumn();
 }
 
+void insertAutomationAnnotationColumn(TXsheet& sheet, int index,
+                                      const std::string& name) {
+  auto* column = new TXshSoundTextColumn();
+  column->setXsheet(&sheet);
+  sheet.insertColumn(index, column);
+  sheet.getStageObject(TStageObjectId::ColumnId(index))->setName(name);
+}
+
+QJsonArray annotationTextRuns(TXshColumn* column, int start, int length) {
+  QJsonArray runs;
+  TXshCellColumn* cells = column->getCellColumn();
+  int first = start;
+  for (int row = start; row <= start + length; ++row) {
+    const bool end = row == start + length;
+    if (!end && row > start && cells->getCell(row) == cells->getCell(first))
+      continue;
+    const TXshCell& held = cells->getCell(first);
+    if (row > start && !held.isEmpty())
+      runs.append(QJsonObject{{"start_row", first},
+                              {"end_row", row - 1},
+                              {"text", textOf(held)}});
+    first = row;
+  }
+  return runs;
+}
+
 void validateAutomationAnnotations(ToonzScene& scene) {
   validateAutomationNotes(scene);
   if (scene.getProperties()->getCellMarks().size() != CellMarkCount)

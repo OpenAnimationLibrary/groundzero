@@ -1,4 +1,5 @@
 #include "automation_columns.h"
+#include "automation_annotations.h"
 #include "automation_object.h"
 #include "automation_path.h"
 #include "automation_scene_shared.h"
@@ -32,6 +33,7 @@ namespace {
 
 QString columnKind(TXshColumn* column) {
   if (column->getSoundColumn()) return "sound";
+  if (column->getSoundTextColumn()) return "annotation";
   if (column->getZeraryFxColumn()) return "generator";
   return "level";
 }
@@ -88,7 +90,10 @@ QJsonValue createColumn(Context& context, const QJsonObject& params) {
     throw Error("resource_limit", "The document already has 4096 columns.");
   const int index = readPosition(params, "position", count, count);
   context.markMutationStarted();
-  insertAutomationColumn(*sheet, index, name.toStdString());
+  if (params.value("kind").toString() == "annotation")
+    insertAutomationAnnotationColumn(*sheet, index, name.toStdString());
+  else
+    insertAutomationColumn(*sheet, index, name.toStdString());
   return describeColumn(document, sheet->getColumn(index));
 }
 
@@ -494,7 +499,8 @@ QJsonArray reportReattached(Document& document,
 
 void requireDeletable(Document& document, TXshColumn* column) {
   if (column->getColumnType() != TXshColumn::eLevelType &&
-      column->getColumnType() != TXshColumn::eSoundType)
+      column->getColumnType() != TXshColumn::eSoundType &&
+      column->getColumnType() != TXshColumn::eSoundTextType)
     throw Error("incompatible_column",
                 "Use the owning subsystem to delete this column type.");
 }
@@ -680,8 +686,8 @@ QJsonValue columnKinds(Context& context, const QJsonObject&) {
        nullptr, false, true, false},
       {"generator", "eZeraryFxType", "fx.create", "core", "fx.delete", nullptr,
        false, true, false},
-      {"annotation", "eSoundTextType", nullptr, nullptr, nullptr,
-       "not_implemented", false, true, false},
+      {"annotation", "eSoundTextType", "column.create", "core", "column.delete",
+       nullptr, false, true, false},
       {"sub_xsheet", "eLevelType", nullptr, nullptr, nullptr, "not_implemented",
        false, true, false},
       {"palette", "ePaletteType", nullptr, nullptr, nullptr,
@@ -722,7 +728,7 @@ void addColumnDelete(QJsonArray& catalog, const QJsonObject& sheet) {
   const QJsonObject column = merge(sheet, {{"column_id", textSchema()}});
   catalog.append(operation(
       "column.delete",
-      "Delete an unlocked level or sound column. A column whose FX feeds "
+      "Delete an unlocked level, sound or annotation column. A column whose FX feeds "
       "effects needs fx_policy (delete_exclusive removes the effects fed only "
       "by it; disconnect leaves them with an empty port); stage children need "
       "children_policy reattach_to_parent.",
@@ -771,10 +777,11 @@ void addColumnOperations(QJsonArray& catalog) {
       merge(documentSchema(), {{"sheet_path", sheetPathSchema()}});
   catalog.append(operation(
       "column.create",
-      "Create an empty level column with a stable handle, at the end or "
-      "before position; later columns keep their handles.",
+      "Create an empty level or annotation column with a stable handle, at "
+      "the end or before position; later columns keep their handles.",
       merge(sheet, {{"name", boundedNameSchema(128)},
-                    {"position", integerSchema(0, MaxEntities)}}),
+                    {"position", integerSchema(0, MaxEntities)},
+                    {"kind", enumSchema({"level", "annotation"})}}),
       {"document_id", "name"}, true));
   QJsonObject update =
       merge(merge(documentSchema(), {{"column_id", textSchema()},

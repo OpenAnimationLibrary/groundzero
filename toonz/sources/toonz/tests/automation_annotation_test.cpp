@@ -30,7 +30,8 @@ void require(bool value, const std::string& message) {
   if (!value) throw std::runtime_error("annotations: " + message);
 }
 
-const QStringList Reads{"note.list", "cell_mark.list", "scene.summary"};
+const QStringList Reads{"note.list", "cell_mark.list", "scene.summary",
+                        "column.cells", "column.kinds"};
 
 QJsonObject request(Dispatcher& dispatcher, const QString& method,
                     QJsonObject params) {
@@ -497,9 +498,73 @@ void loadersRefuseOverlongLists(Context& context) {
   }
 }
 
+void annotationColumnsAreMadeReadAndDeleted(Context& context) {
+  Fixture fixture(context);
+  const QJsonObject made = result(
+      fixture.dispatcher, "column.create",
+      at(fixture.document,
+         {{"name", "Dialogue"}, {"position", 1}, {"kind", "annotation"}}));
+  require(made.value("kind").toString() == "annotation" &&
+              made.value("position").toInt() == 1,
+          "the new column is not an annotation column");
+  const QString column = made.value("column_id").toString();
+  result(fixture.dispatcher, "annotation_column.set_text",
+         at(fixture.document,
+            {{"column_id", column},
+             {"runs", QJsonArray{QJsonObject{{"start_row", 2},
+                                             {"length", 3},
+                                             {"text", "hello"}},
+                                 QJsonObject{{"start_row", 5},
+                                             {"length", 1},
+                                             {"text", "bye"}}}}}));
+  const QJsonObject cells = result(
+      fixture.dispatcher, "column.cells",
+      {{"document_id", fixture.document.id},
+       {"column_id", column},
+       {"start_frame", 0},
+       {"length", 8}});
+  const QJsonArray runs = cells.value("text_runs").toArray();
+  require(runs.size() == 2 &&
+              runs.at(0).toObject().value("start_row").toInt() == 2 &&
+              runs.at(0).toObject().value("end_row").toInt() == 4 &&
+              runs.at(0).toObject().value("text").toString() == "hello" &&
+              runs.at(1).toObject().value("text").toString() == "bye",
+          "the held text is not one run");
+  require(!cells.value("cells").toArray().at(2).toObject().contains("level_id"),
+          "an annotation cell shows a level handle");
+  const QJsonObject clipped = result(
+      fixture.dispatcher, "column.cells",
+      {{"document_id", fixture.document.id},
+       {"column_id", column},
+       {"start_frame", 3},
+       {"length", 2}});
+  require(clipped.value("text_runs").toArray().size() == 1 &&
+              clipped.value("text_runs")
+                      .toArray()
+                      .at(0)
+                      .toObject()
+                      .value("start_row")
+                      .toInt() == 3,
+          "the run is not clipped to the interval");
+  bool listed = false;
+  for (const QJsonValue& kind :
+       result(fixture.dispatcher, "column.kinds", {})
+           .value("kinds")
+           .toArray())
+    if (kind.toObject().value("kind") == "annotation")
+      listed = kind.toObject().value("creatable").toBool() &&
+               kind.toObject().value("create_tool") == "column.create";
+  require(listed, "column.kinds does not list annotation as creatable");
+  result(fixture.dispatcher, "column.delete",
+         at(fixture.document, {{"column_id", column}}));
+  require(!fixture.document.columns.contains(column),
+          "the annotation column was not deleted");
+}
+
 }  // namespace
 
 void runAutomationAnnotationTests(Context& context) {
+  annotationColumnsAreMadeReadAndDeleted(context);
   loadersRefuseOverlongLists(context);
   editorHtmlOutsideTheModelReadsAsPlainText();
   noteTextIsWrittenByTheWorker(context);
