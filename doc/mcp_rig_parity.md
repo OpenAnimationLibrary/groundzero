@@ -45,11 +45,11 @@ No run is recorded.
 
 | Proof | What it shows | proven | gap | n/a | none |
 | --- | --- | --- | --- | --- | --- |
-| Reopen | an edit saved to a package and reopened, compared with a native read | 50 | 25 | 24 | 0 |
-| Pixels | rendered or read pixels compared with an expectation made another way | 35 | 23 | 41 | 0 |
+| Reopen | an edit saved to a package and reopened, compared with a native read | 54 | 21 | 24 | 0 |
+| Pixels | rendered or read pixels compared with an expectation made another way | 37 | 21 | 41 | 0 |
 | Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 76 | 0 | 23 | 0 |
 | Cancellation | a running job is cancelled and leaves the document as it was | 1 | 0 | 98 | 0 |
-| Whole on refusal | a refused call or batch leaves the scene and its revision unchanged | 67 | 9 | 23 | 0 |
+| Whole on refusal | a refused call or batch leaves the scene and its revision unchanged | 72 | 4 | 23 | 0 |
 | World-change report | the result reports the stage placement the edit moved, and it matches a render | 3 | 0 | 96 | 0 |
 | Undo | undo is not offered: the detached worker keeps no history (D-W6R-1) | 0 | 0 | 23 | 76 |
 
@@ -119,14 +119,14 @@ No run is recorded.
 | `offset_layer.duplicate` | rigging | gap | proven (1) | proven (1) | n/a | proven (1) | n/a | none |
 | `offset_layer.train` | rigging | proven (1) | proven (1) | proven (1) | n/a | proven (1) | n/a | none |
 | `offset_layer.update` | rigging | proven (2) | proven (2) | proven (1) | n/a | proven (2) | n/a | none |
-| `plastic.deformation.detach` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
-| `plastic.mesh.create` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
+| `plastic.deformation.detach` | deformers | gap | gap | proven (1) | n/a | proven (1) | n/a | none |
+| `plastic.mesh.create` | deformers | proven (1) | proven (1) | proven (1) | n/a | proven (2) | n/a | none |
 | `plastic.mesh.inspect` | deformers | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `plastic.mesh.remesh` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
-| `plastic.rigidity.set` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
-| `plastic.skeleton.create` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
-| `plastic.skeleton.delete` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
-| `plastic.skeleton.edit` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
+| `plastic.rigidity.set` | deformers | proven (1) | gap | proven (1) | n/a | proven (1) | n/a | none |
+| `plastic.skeleton.create` | deformers | proven (1) | proven (1) | proven (1) | n/a | gap | n/a | none |
+| `plastic.skeleton.delete` | deformers | gap | gap | proven (1) | n/a | proven (2) | n/a | none |
+| `plastic.skeleton.edit` | deformers | proven (1) | gap | proven (1) | n/a | proven (1) | n/a | none |
 | `plastic.skeleton.inspect` | deformers | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `pose.apply` | poses | gap | gap | proven (1) | n/a | proven (2) | n/a | none |
 | `pose.base.set` | poses | proven (2) | n/a | proven (1) | n/a | proven (2) | n/a | none |
@@ -161,11 +161,11 @@ No run is recorded.
 
 The tools whose proof is still missing, by proof.
 
-- **Reopen** (25): `animation.copy_curve`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.duplicate`, `motion_path.rename`, `note.delete`, `object.pivot.set`, `object.ungroup`, `offset_layer.duplicate`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `pose.apply`, `retarget.apply`, `rig.pin.clear`, `subxsheet.clone`, `subxsheet.collapse`, `subxsheet.delete`, `subxsheet.explode`, `subxsheet.rename`
-- **Pixels** (23): `animation.copy_curve`, `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.move_keys`, `animation.set_cycle`, `cells.retime`, `deformer.weights.set`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.delete`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `pose.apply`, `retarget.apply`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.instance.set`
+- **Reopen** (21): `animation.copy_curve`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.duplicate`, `motion_path.rename`, `note.delete`, `object.pivot.set`, `object.ungroup`, `offset_layer.duplicate`, `plastic.deformation.detach`, `plastic.mesh.remesh`, `plastic.skeleton.delete`, `pose.apply`, `retarget.apply`, `rig.pin.clear`, `subxsheet.clone`, `subxsheet.collapse`, `subxsheet.delete`, `subxsheet.explode`, `subxsheet.rename`
+- **Pixels** (21): `animation.copy_curve`, `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.move_keys`, `animation.set_cycle`, `cells.retime`, `deformer.weights.set`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.delete`, `plastic.deformation.detach`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `pose.apply`, `retarget.apply`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.instance.set`
 - **Stale revision, retry** (0): none
 - **Cancellation** (0): none
-- **Whole on refusal** (9): `object.ungroup`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `subxsheet.explode`
+- **Whole on refusal** (4): `object.ungroup`, `plastic.mesh.remesh`, `plastic.skeleton.create`, `subxsheet.explode`
 - **World-change report** (0): none
 
 ## Cases cited
@@ -219,6 +219,8 @@ The tools whose proof is still missing, by proof.
 | `test_layer_bake_sampling_policy_and_deviation` | mcp_rig_cases | Bake a stepped layer at the native keys, measure the deviation, then train it back. | 8 |
 | `test_locked_track_refuses_whole_call` | mcp_timeline_retime_cases | A locked column whose cells would move refuses the whole retime with every locked | 1 |
 | `test_lost_target_null_and_apply_refused` | mcp_tracker_cases | A target that leaves the frame is lost with no position, and apply refuses it. | 1 |
+| `test_mesh_create_budget_and_wiring` | mcp_plastic_cases | DRW-20 #1, F1: a raster column's drawing becomes a mesh level and a mesh column wired as | 2 |
+| `test_mesh_create_refusals_before_change` | mcp_plastic_cases | PA-1, PA-3, PA-4: a remapped column, a name in use, a mesh column and a missing column | 1 |
 | `test_motion_path_animation_render_and_reopen` | mcp_motion_path_cases | Compare native path motion and aim with ordinary XY/rotation across saved generations. | 6 |
 | `test_motion_path_geometry_percentage_and_revision_rejections` | mcp_motion_path_cases | Refuse malformed geometry, precision loss, unsupported percentages and stale reads. | 2 |
 | `test_motion_path_lifecycle_handles_and_receipts` | mcp_motion_path_cases | Exercise every path lifecycle tool, shared locks, no-ops and retired handles. | 5 |
@@ -235,6 +237,8 @@ The tools whose proof is still missing, by proof.
 | `test_percentage_keys_keep_and_follow` | mcp_motion_path_cases | motion_path.update keeps percentage keys by default and, with follow_control_points, | 5 |
 | `test_pin_clear_range_extends_previous` | mcp_ik_cases | A pin cuts the previous one; clearing it hands the frames back; the skeleton resets. | 4 |
 | `test_pins_then_ik_apply_foot_stays` | mcp_ik_cases | Pin the ankle at frame 0, bend the knee, pose it by IK: the foot pixel stays. | 5 |
+| `test_plastic_channels_key_vertices_and_skeleton_ids` | mcp_plastic_cases | PA-8, DRW-21 F2: a mesh column lists its Plastic channels; the key tools write vertex | 1 |
+| `test_plastic_render_matches_the_batch_renderer` | mcp_plastic_cases | PA-2, P11 open item: a Plastic rig renders in the worker, through the preflight's own | 2 |
 | `test_policies_required_and_plan_changed` | mcp_subxsheet_cases | Missing policies are schema errors; a plan quoted after a change is plan_changed. | 1 |
 | `test_pose_apply_exact_before_after_and_retry_once` | mcp_pose_cases | Apply current + weight x offset, read exact before and after, and retry once. | 3 |
 | `test_pose_entries_leave_with_dropped_columns` | mcp_pose_cases | A save drops pose entries on the empty trailing columns it drops; the base must remain. | 2 |
@@ -259,7 +263,10 @@ The tools whose proof is still missing, by proof.
 | `test_rig_layer_lifecycle_and_animation_keys` | mcp_rig_cases | Create, rename, reorder, disable and delete layers with keys through animation tools. | 3 |
 | `test_rig_parent_policy_and_refusals` | mcp_rig_cases | Require the parent placement policy, validate hook strings and bound depth. | 1 |
 | `test_rig_pass_hook_matches_render` | mcp_rig_cases | Accumulate a pass hook natively and agree with the rendered attachment. | 1 |
+| `test_rigidity_and_remesh_report_their_changes` | mcp_plastic_cases | DRW-20 #3, #4: rigidity writes only flexible or rigid and survives reopen; a remesh | 2 |
 | `test_shift_moves_every_track_and_inverse_restores` | mcp_timeline_retime_cases | An insert moves cells, keys, a note, a tag, a cell mark and a sound clip with their | 2 |
+| `test_skeleton_edit_rename_policies` | mcp_plastic_cases | DRW-20 #2, F2 (PA-5): skeletons in inches; a rename never joins animation and splits a | 3 |
+| `test_skeleton_vertex_handles_hang_and_retarget` | mcp_plastic_cases | DRW-20 #2, DRW-21 F2: object.handles.set hangs a column from a Plastic skeleton vertex by | 2 |
 | `test_sparse_suffixed_held_refused_and_stale_digest` | mcp_tracker_cases | Held, sparse and suffixed rows are refused; a changed drawing makes apply stale. | 2 |
 | `test_stale_note_id` | mcp_annotation_cases | no description | 2 |
 | `test_two_instances_time_one_definition_and_edits_reach_both` | mcp_subxsheet_cases | no description | 1 |

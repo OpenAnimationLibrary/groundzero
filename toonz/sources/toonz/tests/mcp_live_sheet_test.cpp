@@ -111,9 +111,9 @@ void projectionKeepsTheDetachedInput() {
 }
 
 // A live twin drops a detached kind or property it does not qualify: the
-// value leaves the enumeration and the property leaves the object and its
-// required list; naming what the detached input lacks, or emptying an
-// enumeration, is refused.
+// value leaves the enumeration, the property leaves the object and its
+// required list, and the alternative leaves the oneOf; naming what the
+// detached input lacks, or emptying an enumeration or a oneOf, is refused.
 void narrowingRemovesValuesAndProperties() {
   const QJsonObject parent =
       projected("object.parent",
@@ -142,6 +142,17 @@ void narrowingRemovesValuesAndProperties() {
       "Emptying an enumeration was accepted");
   refused({{{}, "properties", 0, {"no_such_field"}}},
           "Dropping a property the object lacks was accepted");
+  const QJsonObject pegOnly =
+      projected("object.parent", {{{"parent_handle"}, "oneOf", 0, {"hook"}}});
+  const QJsonArray kept =
+      pegOnly["properties"]["parent_handle"]["oneOf"].toArray();
+  require(kept.size() == 1 &&
+              kept[0]["properties"]["kind"]["const"] == "peg_hole",
+          "object.parent parent_handle kept the hook alternative");
+  refused({{{"parent_handle"}, "oneOf", 0, {"skeleton"}}},
+          "Removing an alternative the oneOf lacks was accepted");
+  refused({{{"parent_handle"}, "oneOf", 0, {"peg_hole", "hook"}}},
+          "Emptying a oneOf was accepted");
 }
 
 void narrowingOnlyNarrows() {

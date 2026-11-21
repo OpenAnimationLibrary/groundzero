@@ -3,7 +3,8 @@
 Every property an output schema names must be a key some automation source writes into a
 JSON object; a name no handler writes is a typo or a removed field. `--report` also lists,
 per tool, the keys its handler and the functions it calls in the same file write that the
-tool's schema does not name, for a reviewer to place or dismiss.
+tool's schema does not name, for a reviewer to place or dismiss. Calls are resolved by the
+structure of the sources (mcp_source_index), not by name alone.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from mcp_source_index import Definition, SourceIndex, masked
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ROOT / "toonz" / "sources" / "toonz"
 SCHEMAS = SOURCES / "automation_output_schemas.json"
@@ -23,7 +26,6 @@ ADAPTER_KEY = re.compile(r"\b([a-z][a-z0-9]*_[a-z0-9_]+):\s")
 KEY = r'"([a-z_][a-z0-9_]*)"'
 WRITTEN = re.compile(rf"\{{\s*{KEY}\s*,|insert\(\s*{KEY}\s*,|\[\s*{KEY}\s*\]\s*=|{KEY}\s*:(?!:)")
 HANDLER = re.compile(r'\{\s*"([a-z_]+(?:\.[a-z_]+)+)"\s*,\s*([A-Za-z_][A-Za-z0-9_:]*)\s*\}')
-DEFINITION = r"\b{name}\s*\([^;{{]*\)\s*(?:const\s*)?\{{"
 CALL = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 
 
@@ -71,34 +73,38 @@ def unemitted(schemas: dict[str, Any], texts: dict[Path, str]) -> list[str]:
     ]
 
 
-def body(text: str, name: str) -> str:
-    """Return the body of the first function definition of name in text, or nothing."""
-    match = re.search(DEFINITION.format(name=re.escape(name.split("::")[-1])), text)
-    if match is None:
-        return ""
-    depth, index = 1, match.end()
-    while depth and index < len(text):
-        depth += {"{": 1, "}": -1}.get(text[index], 0)
-        index += 1
-    return text[match.end() : index]
-
-
-def handler_keys(text: str, name: str) -> set[str]:
+def handler_keys(index: SourceIndex, texts: list[str], definition: Definition) -> set[str]:
     """Return the keys a handler and the functions it calls in its own file write."""
-    own = body(text, name)
-    called = {call for call in CALL.findall(own) if call != name}
-    return written_keys(own).union(*(written_keys(body(text, call)) for call in called))
+    file, code = definition.file, index.codes[definition.file]
+    keys = written_keys(texts[file][definition.start : definition.end])
+    for call in CALL.finditer(code, definition.start, definition.end):
+        for target in index.resolve(file, call.start(1), call.group(1), definition):
+            if target.file == file and target != definition:
+                keys |= written_keys(texts[file][target.start : target.end])
+    return keys
 
 
 def unlisted(schemas: dict[str, Any], texts: dict[Path, str]) -> dict[str, list[str]]:
     """Map each tool to the keys its handler writes that its schema does not name."""
+    contents = list(texts.values())
+    index = SourceIndex([masked(text) for text in contents])
     report: dict[str, list[str]] = {}
-    for text in texts.values():
-        for tool, handler in HANDLER.findall(text):
-            if tool in schemas:
-                missing = handler_keys(text, handler) - schema_keys(schemas[tool])
-                if missing:
-                    report[tool] = sorted(missing)
+    for file, text in enumerate(contents):
+        for match in HANDLER.finditer(text):
+            tool, handler = match.group(1), match.group(2)
+            if tool not in schemas:
+                continue
+            name = handler.split("::")[-1]
+            position = match.start(2) + len(handler) - len(name)
+            written = set().union(
+                *(
+                    handler_keys(index, contents, item)
+                    for item in index.resolve(file, position, name)
+                )
+            )
+            missing = written - schema_keys(schemas[tool])
+            if missing:
+                report[tool] = sorted(missing)
     return report
 
 

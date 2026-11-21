@@ -448,9 +448,29 @@ QJsonObject describe(SceneState& state, const CurveCall& call,
   return result;
 }
 
+// AM-LC-2-2: a curve holding expression, similar-shape or file keys is W6
+// data the live key tools do not write; every key tool on it is refused by
+// the twin's reason for expression keys, before any planning.
+void refuseExpressionCurve(const TDoubleParam& curve, const QString& channel) {
+  for (int index = 0; index < curve.getKeyframeCount(); ++index) {
+    const TDoubleKeyframe& key = curve.getKeyframe(index);
+    if (key.m_type == TDoubleKeyframe::Expression ||
+        key.m_type == TDoubleKeyframe::SimilarShape ||
+        key.m_type == TDoubleKeyframe::File)
+      throw Error("unsupported_interpolation",
+                  "The curve holds expression, similar-shape or file keys, "
+                  "which are not live edits; edit it with the detached "
+                  "animation tools.",
+                  {{"channel", channel},
+                   {"frame", key.m_frame},
+                   {"reason", "expression_keys_not_live"}});
+  }
+}
+
 CurveCall prepareStage(SceneState& state, const QJsonObject& params,
                        AnimationKeyTool tool) {
   const AnimationKeyTarget target = liveTarget(state, params);
+  refuseExpressionCurve(*target.curve, params.value("channel").toString());
   requireLiveEditable(state, *target.object);
   requireUniqueOwner(state, target.curve);
   return {planAnimationKeys(tool, *sceneOf(state), target, params),
@@ -505,8 +525,21 @@ void refuseExpressionKeys(const QJsonObject& params) {
   }
 }
 
+// Plastic channels (column_id, plastic_vertex; contract w6-deformers PA-8)
+// are not qualified live edits: the listing drops them and a call that still
+// names them is refused by name, before any planning.
+void refusePlasticChannels(const QJsonObject& params) {
+  for (const char* field : {"column_id", "plastic_vertex"})
+    if (params.contains(field))
+      throw Error("unsupported_target",
+                  "Plastic channels are not live edits; write them with the "
+                  "detached animation key tools.",
+                  {{"field", field}, {"reason", "plastic_channel_not_live"}});
+}
+
 CurveCall prepare(SceneState& state, const QJsonObject& params,
                   AnimationKeyTool tool) {
+  refusePlasticChannels(params);
   if (tool == AnimationKeyTool::SetKeys) refuseExpressionKeys(params);
   requireNoFunctionSheetDrag();
   if (!isAnimationExternalRequest(params))
@@ -677,11 +710,14 @@ const QString CycleTargets =
 SheetTool keyTool(const QString& mirrors, const QString& description,
                   const QString& list, AnimationKeyTool tool,
                   const QString& text) {
-  return curveTool(
+  SheetTool sheet = curveTool(
       mirrors, description + KeyTargets, list,
       [tool, mirrors, text](SceneState& state, const QJsonObject& params) {
         return applyKeys(state, params, tool, mirrors, text);
       });
+  sheet.narrowing.append(
+      {{}, "properties", 0, {"column_id", "plastic_vertex"}});
+  return sheet;
 }
 
 // The expression parts of the detached animation.set_keys input, which the

@@ -6,6 +6,14 @@ conditional expression; or when a reviewer read the handler and lists the key un
 in automation_output_schema_proofs.json. Every tool with an output schema needs a review
 entry, so a new tool cannot arrive with fields required by observation alone. `--relax`
 drops every required field that is neither proven nor read, and records the entries.
+
+A call is followed into the function the compiler would run (mcp_source_index): by the
+structure of the sources, or, with clang and a compile database of this checkout
+(`--compile-commands`, or MCP_COMPILE_COMMANDS), by clang's own resolution. A call that may
+run one of several definitions proves only the keys all of them write. Fields listed under
+`carried` were proven only while calls were resolved by name alone (into `if (...) {` blocks
+and same-named functions of other files); they are accepted, and counted, until a reviewer
+reads the handler and moves them to `read` or makes them optional.
 """
 
 from __future__ import annotations
@@ -14,26 +22,31 @@ import argparse
 import json
 import re
 import sys
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from mcp_schema_keys import CALL, DEFINITION, HANDLER, SCHEMAS, SOURCES, WRITTEN, sources
+from mcp_schema_keys import CALL, HANDLER, ROOT, SCHEMAS, SOURCES, WRITTEN, sources
+from mcp_source_index import (
+    Definition,
+    SourceIndex,
+    clang_available,
+    clang_calls,
+    default_database,
+    intersection,
+    masked,
+)
 
 REVIEW = SOURCES / "automation_output_schema_proofs.json"
 WRITE_KEYS = {"document_id", "revision", "operation_id"}
 CONTROL = re.compile(r"(\bif|\bfor|\bwhile|\bswitch|\bcatch|\])\s*$")
 GUARD = re.compile(r"\s*(if|else|for|while|case|default)\b")
-STRING = re.compile(r'R"\((?:.|\n)*?\)"|"(?:\\.|[^"\\\n])*"|//[^\n]*')
 METHOD = re.compile(
     r'method\s*==\s*"([a-z_]+(?:\.[a-z_]+)+)"\s*\)\s*return\s+'
     r"(?:[A-Za-z_][A-Za-z0-9_]*::)*(?:[A-Za-z_][A-Za-z0-9_]*(?:->|\.))?([A-Za-z_][A-Za-z0-9_]*)\("
 )
 DEPTH = 3
-
-
-def masked(text: str) -> str:
-    """Blank string literals and comments, keeping offsets, so braces are code only."""
-    return STRING.sub(lambda match: " " * len(match.group(0)), text)
 
 
 def _opening(code: str, close: int) -> int:
@@ -74,46 +87,41 @@ def guarded(code: str, start: int, position: int) -> bool:
     return bool(GUARD.match(segment)) or "?" in segment
 
 
-def _span(text: str, name: str) -> tuple[int, int] | None:
-    match = re.search(DEFINITION.format(name=re.escape(name.split("::")[-1])), text)
-    if match is None:
-        return None
-    depth, index = 1, match.end()
-    while depth and index < len(text):
-        depth += {"{": 1, "}": -1}.get(text[index], 0)
-        index += 1
-    return match.end(), index
-
-
 Sources = list[tuple[str, str]]
-_CACHE: dict[tuple[str, int, int], set[str]] = {}
 
 
-def _definition(files: Sources, name: str, home: int) -> tuple[str, str, int, int] | None:
-    for text, code in [files[home], *files]:
-        span = _span(code, name)
-        if span is not None:
-            return text, code, *span
-    return None
+@dataclass
+class Tree:
+    """The sources, their masked twins, the call resolution over them and a key cache."""
+
+    files: Sources
+    index: SourceIndex
+    cache: dict[tuple[int, int, int], set[str]] = field(default_factory=dict)
 
 
-def unconditional(files: Sources, name: str, home: int, depth: int = DEPTH) -> set[str]:
+def tree(texts: dict[Path, str], database: Path | None = None, jobs: int = 4) -> Tree:
+    """Index the sources; with a compile database and clang, take clang's call resolution."""
+    files = [(text, masked(text)) for text in texts.values()]
+    index = SourceIndex([code for _text, code in files])
+    if database is not None:
+        index.clang = clang_calls(index, list(texts), database, jobs)
+    return Tree(files, index)
+
+
+def unconditional(source: Tree, definition: Definition, depth: int = DEPTH) -> set[str]:
     """Return the keys a function writes on every path, following unconditional calls.
 
     Args:
-        files: Every source text with its masked twin.
-        name: The function.
-        home: The index of the file whose definitions are preferred.
+        source: The indexed sources.
+        definition: The function.
         depth: How many call levels to follow.
     """
-    cache_key = (name, home, depth)
-    if cache_key in _CACHE:
-        return _CACHE[cache_key]
-    found = _definition(files, name, home)
-    _CACHE[cache_key] = set()
-    if found is None:
-        return set()
-    text, code, start, end = found
+    cache_key = (definition.file, definition.start, depth)
+    if cache_key in source.cache:
+        return source.cache[cache_key]
+    source.cache[cache_key] = set()
+    text, code = source.files[definition.file]
+    start, end = definition.start, definition.end
     spans = control_spans(code, start, end)
 
     def plain(position: int) -> bool:
@@ -127,9 +135,12 @@ def unconditional(files: Sources, name: str, home: int, depth: int = DEPTH) -> s
     }
     if depth > 0:
         for call in CALL.finditer(code, start, end):
-            if call.group(1) != name and plain(call.start()):
-                keys |= unconditional(files, call.group(1), home, depth - 1)
-    _CACHE[cache_key] = keys
+            if plain(call.start()):
+                targets = source.index.resolve(
+                    definition.file, call.start(1), call.group(1), definition
+                )
+                keys |= intersection(unconditional(source, item, depth - 1) for item in targets)
+    source.cache[cache_key] = keys
     return keys
 
 
@@ -147,27 +158,77 @@ def required_keys(schema: Any) -> set[str]:
     return keys
 
 
-def proven(texts: dict[Path, str]) -> dict[str, tuple[str, set[str]]]:
+def handlers(source: Tree) -> Iterator[tuple[str, str, list[Definition]]]:
+    """Each tool a handler table or method dispatch names, its handler and its definitions."""
+    for file, (text, _code) in enumerate(source.files):
+        for match in [*HANDLER.finditer(text), *METHOD.finditer(text)]:
+            tool, handler = match.group(1), match.group(2)
+            name = handler.split("::")[-1]
+            position = match.start(2) + len(handler) - len(name)
+            yield tool, handler, source.index.resolve(file, position, name)
+
+
+def proven(source: Tree) -> dict[str, tuple[str, set[str]]]:
     """Map each tool with a handler entry to its handler and its unconditional keys."""
-    files = [(text, masked(text)) for text in texts.values()]
     result = {}
-    for home, (text, _code) in enumerate(files):
-        for tool, handler in [*HANDLER.findall(text), *METHOD.findall(text)]:
-            if tool not in result:
-                result[tool] = (handler, unconditional(files, handler, home))
+    for tool, handler, targets in handlers(source):
+        if tool not in result:
+            keys = intersection(unconditional(source, item) for item in targets)
+            result[tool] = (handler, keys)
     return result
 
 
+CAUSES = frozenset(
+    {"if_block", "cross_file_name", "lambda_or_virtual", "not_written", "conditional"}
+)
+
+
+def _listed(entry: Any, word: str) -> set[str]:
+    return set(entry.get(word, [])) if isinstance(entry, dict) else set()
+
+
 def unproven(tool: str, schema: Any, found: tuple[str, set[str]] | None, entry: Any) -> set[str]:
-    """Return the required fields of one tool that neither the tooling nor a reader proved."""
+    """Return the required fields of one tool that neither the tooling nor a reader proved.
+
+    Fields under `carried` were counted as proven only while calls were resolved by name; they
+    are accepted until a reviewer moves them to `read` or makes them optional.
+    """
     keys = found[1] if found else set()
-    read = set(entry.get("read", [])) if isinstance(entry, dict) else set()
-    return required_keys(schema) - keys - read - WRITE_KEYS
+    accepted = _listed(entry, "read") | _listed(entry, "carried")
+    return required_keys(schema) - keys - accepted - WRITE_KEYS
 
 
-def problems(schemas: dict[str, Any], review: dict[str, Any], texts: dict[Path, str]) -> list[str]:
+def _stale(key: str, cause: Any, required: set[str], read: set[str], keys: set[str]) -> str:
+    if cause not in CAUSES:
+        return f"has cause {cause!r}, not one of {', '.join(sorted(CAUSES))}"
+    if key not in required:
+        return "no longer required; remove it from carried"
+    if key in read:
+        return "also under read; remove it from carried"
+    if key in keys:
+        return "now proven by its handler; remove it from carried"
+    return ""
+
+
+def stale_carried(tool: str, schema: Any, entry: Any, keys: set[str]) -> list[str]:
+    """Name each carried field that is proven, read, no longer required or badly classed.
+
+    The carried list can only shrink: a field leaves it once a proof, a reading or a schema
+    change covers it, and the check fails until it does.
+    """
+    carried = entry.get("carried", {}) if isinstance(entry, dict) else {}
+    required, read = required_keys(schema), _listed(entry, "read")
+    messages = []
+    for key, cause in sorted(carried.items()):
+        reason = _stale(key, cause, required, read, keys)
+        if reason:
+            messages.append(f"{tool}: carried field {key} {reason}")
+    return messages
+
+
+def problems(schemas: dict[str, Any], review: dict[str, Any], source: Tree) -> list[str]:
     """Name every tool without a review entry and every unproven required field."""
-    found = proven(texts)
+    found = proven(source)
     messages = []
     for tool, schema in sorted(schemas.items()):
         if tool not in review:
@@ -176,12 +237,19 @@ def problems(schemas: dict[str, Any], review: dict[str, Any], texts: dict[Path, 
                 "and add one, listing under read the required fields you confirmed"
             )
             continue
+        keys = found[tool][1] if tool in found else set()
+        messages += stale_carried(tool, schema, review[tool], keys)
         for key in sorted(unproven(tool, schema, found.get(tool), review[tool])):
             messages.append(
                 f"{tool}: {key} is required but not written on every success path; make it "
                 "optional or list it under read after checking the handler"
             )
     return messages
+
+
+def carried_count(review: dict[str, Any]) -> int:
+    """How many required fields are still accepted without a proof or a reading."""
+    return sum(len(_listed(entry, "carried")) for entry in review.values())
 
 
 def relax(schema: Any, keep: set[str]) -> Any:
@@ -203,9 +271,9 @@ def relax(schema: Any, keep: set[str]) -> Any:
     return result
 
 
-def apply_relax(schemas: dict[str, Any], review: dict[str, Any], texts: dict[Path, str]) -> int:
+def apply_relax(schemas: dict[str, Any], review: dict[str, Any], source: Tree) -> int:
     """Make unproven required fields optional, write both files, return the change count."""
-    found = proven(texts)
+    found = proven(source)
     changed = 0
     for tool, schema in sorted(schemas.items()):
         entry = review.setdefault(tool, {"read": []})
@@ -222,17 +290,30 @@ def main() -> int:
     """Check required fields, or with --relax apply the rule to the schema file."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--relax", action="store_true")
+    parser.add_argument(
+        "--compile-commands",
+        type=Path,
+        default=default_database(ROOT),
+        help="compile_commands.json of a build of this checkout, for clang's call resolution",
+    )
+    parser.add_argument("--jobs", type=int, default=4, help="clang processes at once")
     args = parser.parse_args()
     schemas = json.loads(SCHEMAS.read_text(encoding="utf-8"))
     review = json.loads(REVIEW.read_text(encoding="utf-8")) if REVIEW.exists() else {}
-    texts = sources()
+    database = args.compile_commands if clang_available(args.compile_commands) else None
+    source = tree(sources(), database, args.jobs)
+    resolution = f"clang AST ({len(source.index.clang)} call sites)" if database else "source text"
+    print(f"schema required: calls resolved by {resolution}")
     if args.relax:
-        print(f"schema required: {apply_relax(schemas, review, texts)} required flags dropped")
+        print(f"schema required: {apply_relax(schemas, review, source)} required flags dropped")
         return 0
-    messages = problems(schemas, review, texts)
+    messages = problems(schemas, review, source)
     for message in messages:
         print(f"schema required: {message}")
-    print(f"schema required: {len(schemas)} schemas, {len(messages)} problems")
+    print(
+        f"schema required: {len(schemas)} schemas, {len(messages)} problems, "
+        f"{carried_count(review)} carried fields still to review"
+    )
     return 1 if messages else 0
 
 

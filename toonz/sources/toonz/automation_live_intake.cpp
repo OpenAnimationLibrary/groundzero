@@ -587,9 +587,12 @@ QJsonObject intakeImport(SceneState& state, const QJsonObject& params) {
   }
   placed.keep();
   // R-C3: an import adds a level and a column with its stage object and
-  // column effect; the scene record and the settings stay as they were.
+  // column effect, and the native column insert keeps pose entries on their
+  // columns (scene_content, AM-LC-2-2); the scene record and the settings
+  // stay as they were.
   EditScope scope;
-  scope.sections = {"levels", "columns", "stage_objects", "fx"};
+  scope.sections = {"levels", "columns", "stage_objects", "fx",
+                    "scene_content"};
   ScopeCheck::verifyAfter(state, scope);
   // The import changed the membership: the refresh retires the old handles
   // first, so the result's handles and fingerprint are valid after it.

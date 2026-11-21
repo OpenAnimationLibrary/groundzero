@@ -225,8 +225,9 @@ SheetOutcome applySettings(SceneState& state, const QJsonObject& params) {
     return settingsFields(current);
   };
   if (!change.changed()) return {unchangedHistory(state), describe};
-  // The detached tool's order: lock, then timing. A qualified scene holds no
-  // sound level (R-S3), so no sound source's rate changes.
+  // The detached tool's order: lock, then timing. The timing check refuses a
+  // frame rate change while sound clips exist (AM-LC-2-2: sound is present
+  // data), so no sound source's rate changes.
   if (change.cameraChanged && change.camera->isLocked())
     throw Error("locked", "Unlock the target before modifying it.");
   SceneShared::requireSettingsTiming(scene, change);

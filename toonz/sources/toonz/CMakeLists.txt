@@ -402,6 +402,7 @@ set(SOURCES
     automation_deformer.cpp
     automation_deformer_weights.cpp
     automation_plastic.cpp
+    automation_plastic_channels.cpp
     automation_plastic_mesh.cpp
     automation_plastic_skeleton.cpp
     automation_object.cpp
@@ -536,6 +537,7 @@ set(SOURCES
     automation_live_sheet.cpp
     automation_live_sheet_guards.cpp
     automation_live_sheet_snapshot.cpp
+    automation_live_w6.cpp
     automation_live_sheet_undo.cpp
     automation_live_cells.cpp
     automation_live_columns.cpp
@@ -1607,6 +1609,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE
         tests/mcp_live_history_test.cpp tests/mcp_live_history_test.h
         tests/mcp_live_scene_test.cpp tests/mcp_live_scene_test.h
+        tests/mcp_live_profile_test.cpp tests/mcp_live_profile_test.h
         tests/mcp_live_session_test.cpp tests/mcp_live_session_test.h
         tests/mcp_live_panel_test.cpp tests/mcp_live_panel_test.h
         tests/mcp_live_document_test.cpp tests/mcp_live_document_test.h

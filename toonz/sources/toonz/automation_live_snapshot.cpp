@@ -101,6 +101,14 @@ void SnapshotWriter::json(const char* key, const QJsonValue& value) {
   if (view()) put(key, value);
 }
 
+void SnapshotWriter::opaque(const char* key, const QByteArray& value) {
+  tag('y', key);
+  const qint32 size = value.size();
+  raw(&size, sizeof size);
+  raw(value.constData(), size);
+  if (view()) put(key, QJsonObject{{"bytes", size}});
+}
+
 void SnapshotWriter::viewOnly(const char* key, const QJsonValue& value) {
   if (view()) put(key, value);
 }

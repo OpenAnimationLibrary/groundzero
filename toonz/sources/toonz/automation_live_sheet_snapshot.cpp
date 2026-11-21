@@ -3,6 +3,7 @@
 #include "automation_live_core.h"
 #include "automation_live_limits.h"
 #include "automation_live_snapshot.h"
+#include "automation_live_w6.h"
 
 #include "tdoublekeyframe.h"
 #include "tfxattributes.h"
@@ -89,10 +90,11 @@ void writeExposureRuns(SceneState& state, SnapshotWriter& writer,
   }
 }
 
+// AM-LC-2-2: level, generator, sound, annotation or mesh; a kind outside
+// the profile is named as such (the core refuses the scene for it).
 QString columnKind(TXshColumn* column) {
-  if (column->getSoundColumn()) return "sound";
-  if (column->getZeraryFxColumn()) return "generator";
-  return "level";
+  const QString kind = liveColumnKind(*column);
+  return kind.isEmpty() ? QString("unsupported") : kind;
 }
 
 QJsonObject groupStack(const QStack<int>& ids,

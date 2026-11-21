@@ -2320,8 +2320,10 @@
     "reason": "one synchronous call applied whole or refused; no job exists to cancel"
    },
    "partial_failure": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_skeleton_vertex_handles_hang_and_retarget"
+    ]
    },
    "world_changes": {
     "status": "not_applicable",
@@ -2334,12 +2336,16 @@
   },
   "plastic.mesh.create": {
    "reopen": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_mesh_create_budget_and_wiring"
+    ]
    },
    "pixels": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_plastic_render_matches_the_batch_renderer"
+    ]
    },
    "stale_revision": {
     "status": "proven",
@@ -2352,8 +2358,11 @@
     "reason": "one synchronous call applied whole or refused; no job exists to cancel"
    },
    "partial_failure": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_mesh_create_refusals_before_change",
+     "ci-scripts/mcp_acceptance.py::test_mesh_create_budget_and_wiring"
+    ]
    },
    "world_changes": {
     "status": "not_applicable",
@@ -2428,8 +2437,10 @@
   },
   "plastic.rigidity.set": {
    "reopen": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rigidity_and_remesh_report_their_changes"
+    ]
    },
    "pixels": {
     "status": "not_proven",
@@ -2446,8 +2457,10 @@
     "reason": "one synchronous call applied whole or refused; no job exists to cancel"
    },
    "partial_failure": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_rigidity_and_remesh_report_their_changes"
+    ]
    },
    "world_changes": {
     "status": "not_applicable",
@@ -2460,12 +2473,16 @@
   },
   "plastic.skeleton.create": {
    "reopen": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_skeleton_edit_rename_policies"
+    ]
    },
    "pixels": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_plastic_render_matches_the_batch_renderer"
+    ]
    },
    "stale_revision": {
     "status": "proven",
@@ -2510,8 +2527,11 @@
     "reason": "one synchronous call applied whole or refused; no job exists to cancel"
    },
    "partial_failure": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_skeleton_vertex_handles_hang_and_retarget",
+     "ci-scripts/mcp_acceptance.py::test_plastic_channels_key_vertices_and_skeleton_ids"
+    ]
    },
    "world_changes": {
     "status": "not_applicable",
@@ -2524,8 +2544,10 @@
   },
   "plastic.skeleton.edit": {
    "reopen": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_skeleton_edit_rename_policies"
+    ]
    },
    "pixels": {
     "status": "not_proven",
@@ -2542,8 +2564,10 @@
     "reason": "one synchronous call applied whole or refused; no job exists to cancel"
    },
    "partial_failure": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_skeleton_edit_rename_policies"
+    ]
    },
    "world_changes": {
     "status": "not_applicable",

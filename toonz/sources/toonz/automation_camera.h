@@ -40,6 +40,9 @@ public:
   virtual void requireRemovable(TStageObject& camera) = 0;
   /// camera.duplicate's layer_map: the source's offset layers and the copy's.
   virtual QJsonArray layerMap(TStageObject* source, TStageObject* copy) = 0;
+  /// The rig.dependents rows of an object (automationObjectDependents), in the
+  /// owner's handles.
+  virtual QJsonArray dependents(TStageObject& object) = 0;
 };
 
 struct CameraValues final {
