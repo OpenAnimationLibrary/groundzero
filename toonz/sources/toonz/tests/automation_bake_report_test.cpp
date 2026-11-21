@@ -48,7 +48,7 @@ BakeSampler samplerOf(const TDoubleParamP& curve) {
 
 // The report fits the schema fragment the tools put in their success shape.
 void requireSchema(const BakeReport& report) {
-  validate(report.toJson(), bakeReportSchema(), "report", 0);
+  validate(report.toJsonObject(), bakeReportSchema(), "report", 0);
 }
 
 QStringList lost(const BakeReport& report) { return report.interpolationLost; }
@@ -68,7 +68,7 @@ void exactBake() {
   require(lost(report) == QStringList{"speed_in_out"},
           "an exact bake does not report the speed segment it replaced");
   require(!report.liveLinkLost, "a keyframe bake reports a lost live link");
-  const QJsonObject json = report.toJson();
+  const QJsonObject json = report.toJsonObject();
   require(json.value("sampled_range").toObject() ==
               QJsonObject{{"start_row", 0}, {"end_row", 24}},
           "the sampled range is not the bake range");

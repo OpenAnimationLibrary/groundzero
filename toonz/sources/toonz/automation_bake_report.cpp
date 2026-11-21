@@ -17,7 +17,7 @@ namespace {
 constexpr double MaxSample = 1000000;
 
 // The report's name of each segment type, indexed by TDoubleKeyframe::Type.
-const char* kindName(TDoubleKeyframe::Type type) {
+const char* segmentKindName(TDoubleKeyframe::Type type) {
   switch (type) {
   case TDoubleKeyframe::Constant:
     return "constant";
@@ -43,12 +43,12 @@ const char* kindName(TDoubleKeyframe::Type type) {
   return nullptr;
 }
 
-bool readsElsewhere(TDoubleKeyframe::Type type) {
+bool readsOtherData(TDoubleKeyframe::Type type) {
   return type == TDoubleKeyframe::Expression || type == TDoubleKeyframe::File ||
          type == TDoubleKeyframe::SimilarShape;
 }
 
-void requireRange(const BakeRange& range) {
+void requireBakeRange(const BakeRange& range) {
   const QJsonObject details{{"start_row", range.startRow},
                             {"end_row", range.endRow}};
   if (range.startRow < 0 || range.endRow > MaxBakeRow ||
@@ -62,7 +62,7 @@ void requireRange(const BakeRange& range) {
                 details);
 }
 
-std::vector<double> rowsOf(const BakeRange& range) {
+std::vector<double> bakeRows(const BakeRange& range) {
   std::vector<double> rows;
   rows.reserve(range.endRow - range.startRow + 1);
   for (int row = range.startRow; row <= range.endRow; ++row)
@@ -74,8 +74,8 @@ std::vector<double> rowsOf(const BakeRange& range) {
 // when the open interval between its keys meets the range in curve time (at a
 // key frame the curve is the key's value), the part of the range past the
 // last key folded back into the key span when the curve repeats.
-std::set<TDoubleKeyframe::Type> kindsOver(const TDoubleParam& curve,
-                                          const BakeRange& range) {
+std::set<TDoubleKeyframe::Type> segmentKindsOver(const TDoubleParam& curve,
+                                                 const BakeRange& range) {
   std::set<TDoubleKeyframe::Type> kinds;
   const int count = curve.getKeyframeCount();
   if (count < 2) return kinds;
@@ -96,13 +96,13 @@ std::set<TDoubleKeyframe::Type> kindsOver(const TDoubleParam& curve,
   return kinds;
 }
 
-bool repeatsOver(const TDoubleParam& curve, const BakeRange& range) {
+bool repeatsPast(const TDoubleParam& curve, const BakeRange& range) {
   const int count = curve.getKeyframeCount();
   return curve.isCycleEnabled() && count >= 2 &&
          range.endRow > curve.getKeyframe(count - 1).m_frame;
 }
 
-double sample(const BakeSampler& curve, int row, const char* name) {
+double bakeSample(const BakeSampler& curve, int row, const char* name) {
   const double value = curve(row);
   if (!std::isfinite(value) || std::abs(value) > MaxSample)
     throw Error(
@@ -111,11 +111,11 @@ double sample(const BakeSampler& curve, int row, const char* name) {
   return value;
 }
 
-BakeReport measure(const BakeSampler& original,
-                   const std::vector<const TDoubleParam*>& curves,
-                   const TDoubleParam& baked, const BakeRange& range) {
-  requireRange(range);
-  const std::vector<double> rows = rowsOf(range);
+BakeReport measureAgainst(const BakeSampler& original,
+                          const std::vector<const TDoubleParam*>& curves,
+                          const TDoubleParam& baked, const BakeRange& range) {
+  requireBakeRange(range);
+  const std::vector<double> rows = bakeRows(range);
   for (const TDoubleParam* curve : curves)
     requireAnimationSampleBudget(*curve, rows);
   requireAnimationSampleBudget(baked, rows);
@@ -125,26 +125,26 @@ BakeReport measure(const BakeSampler& original,
   BakeReport report;
   report.sampledRange = range;
   for (int row = range.startRow; row <= range.endRow; ++row) {
-    const double was = sample(original, row, "original");
-    const double now = sample(replacement, row, "baked");
+    const double was = bakeSample(original, row, "original");
+    const double now = bakeSample(replacement, row, "baked");
     report.maxAbsDeviation =
         std::max(report.maxAbsDeviation, std::abs(was - now));
   }
   std::set<TDoubleKeyframe::Type> before;
   bool repeated = false;
   for (const TDoubleParam* curve : curves) {
-    const auto kinds = kindsOver(*curve, range);
+    const auto kinds = segmentKindsOver(*curve, range);
     before.insert(kinds.begin(), kinds.end());
-    repeated = repeated || repeatsOver(*curve, range);
+    repeated = repeated || repeatsPast(*curve, range);
   }
-  const auto after = kindsOver(baked, range);
+  const auto after = segmentKindsOver(baked, range);
   for (const TDoubleKeyframe::Type type : before) {
-    const char* name = kindName(type);
+    const char* name = segmentKindName(type);
     if (name == nullptr || after.count(type) != 0) continue;
     report.interpolationLost.append(name);
-    report.liveLinkLost = report.liveLinkLost || readsElsewhere(type);
+    report.liveLinkLost = report.liveLinkLost || readsOtherData(type);
   }
-  if (repeated && !repeatsOver(baked, range))
+  if (repeated && !repeatsPast(baked, range))
     report.interpolationLost.append("cycle");
   return report;
 }
@@ -156,7 +156,7 @@ QString BakeReport::exactAt() const {
                               : "sampled_frames_only";
 }
 
-QJsonObject BakeReport::toJson() const {
+QJsonObject BakeReport::toJsonObject() const {
   return {{"sampled_range", QJsonObject{{"start_row", sampledRange.startRow},
                                         {"end_row", sampledRange.endRow}}},
           {"exact_at", exactAt()},
@@ -167,14 +167,15 @@ QJsonObject BakeReport::toJson() const {
 
 BakeReport measureBake(const TDoubleParam& original, const TDoubleParam& baked,
                        const BakeRange& range) {
-  return measure([&original](double frame) { return original.getValue(frame); },
-                 {&original}, baked, range);
+  return measureAgainst(
+      [&original](double frame) { return original.getValue(frame); },
+      {&original}, baked, range);
 }
 
 BakeReport measureBake(const BakeSampler& original,
                        const std::vector<const TDoubleParam*>& curves,
                        const TDoubleParam& baked, const BakeRange& range) {
-  return measure(original, curves, baked, range);
+  return measureAgainst(original, curves, baked, range);
 }
 
 QJsonObject bakeReportSchema() {
