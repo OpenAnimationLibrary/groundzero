@@ -1520,6 +1520,17 @@ first key and past the last key match the native evaluator after `scene.save_cop
 requested frames would need more than 2000000 repeats in total. Cyclic offset-layer,
 weight and path curves are still refused as before.
 
+`animation.retime_curve` maps every key exactly or refuses: a scale that would put a key or
+a step between frames is refused with `invalid_params`, reason `inexact_map`. Pass
+`bake_policy: {kind: "bake", start_row, end_row, new_key_interpolation}` (`linear` or
+`constant`) to bake such a retime instead: every integer row of the range (at most 10000)
+gets a key holding the retimed curve's value there, the default value stays and the cycle
+is dropped. The range must contain every retimed key (`range_short_of_keys` names the rows
+otherwise), so the curve is unchanged before and after it. The result's `bake_report`
+gives the sampled range, the largest difference at its integer frames (`max_abs_deviation`,
+`exact_at`) and the interpolation kinds lost between them; it is null when the retime was
+exact, which `bake_policy` never changes.
+
 `motion_path.update` replaces the geometry every consumer of a path shares. With
 `percentage_keys: "keep"` (the default) every `path_position` key keeps its value. With
 `"follow_control_points"` each key (or the default of a curve without keys) is rewritten so

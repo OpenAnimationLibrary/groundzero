@@ -4598,6 +4598,70 @@
         "minItems": 1,
         "type": "array"
       },
+      "bake_report": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "exact_at": {
+                "enum": [
+                  "sampled_frames_only",
+                  "all_integer_frames_in_range"
+                ],
+                "type": "string"
+              },
+              "interpolation_lost": {
+                "items": {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                "maxItems": 16,
+                "minItems": 0,
+                "type": "array"
+              },
+              "live_link_lost": {
+                "type": "boolean"
+              },
+              "max_abs_deviation": {
+                "maximum": 2000000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "sampled_range": {
+                "additionalProperties": false,
+                "properties": {
+                  "end_row": {
+                    "maximum": 999999,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "start_row": {
+                    "maximum": 999999,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "end_row",
+                  "start_row"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "exact_at",
+              "interpolation_lost",
+              "live_link_lost",
+              "max_abs_deviation",
+              "sampled_range"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "channel": {
         "maxLength": 65536,
         "minLength": 0,
@@ -5431,6 +5495,7 @@
     },
     "required": [
       "affected_domains",
+      "bake_report",
       "channel",
       "cycle",
       "default_value",

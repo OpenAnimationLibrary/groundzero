@@ -5123,5 +5123,38 @@
     ]
    }
   ]
+ },
+ {
+  "id": "retime-bake-range-covers-keys",
+  "file": "toonz/sources/toonz/automation_animation.cpp",
+  "native": true,
+  "find": "  if (curve.getKeyframeCount() > 0) requireBakeCovers(curve, time, range);",
+  "replace": "  if (false) requireBakeCovers(curve, time, range);",
+  "why": "A retime bake must cover every retimed key (range_short_of_keys), so the curve is unchanged outside the baked range (T2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "inexact_cut_refused_then_baked_with_report",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "retime-inexact-refused-without-bake",
+  "file": "toonz/sources/toonz/automation_scene.cpp",
+  "native": true,
+  "find": "    if (!policy.bake ||",
+  "replace": "    if (false ||",
+  "why": "animation.retime_curve refuses an inexact map (inexact_map) unless bake_policy asks for a bake (D-TR-7, SCN-08 F3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "inexact_cut_refused_then_baked_with_report"
+    ]
+   }
+  ]
  }
 ]
