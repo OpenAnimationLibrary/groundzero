@@ -736,7 +736,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   sheet: 113_900,
   storyboard: 102_700,
   styles: 108_600,
-  subxsheets: 92_400,
+  subxsheets: 92_500,
   vector: 116_200,
 };
 // There is no whole-catalog budget: it only measured a client that loads every toolset at

@@ -8,6 +8,9 @@
 #include <QStringList>
 
 #include <functional>
+#include <memory>
+
+class ToonzScene;
 
 namespace GroundzeroAutomation {
 
@@ -148,5 +151,40 @@ VerifiedPackage writeVerifiedPackage(Context& context, ToonzScene& scene,
 // an upper bound of the package's size; nothing is written.
 QJsonObject savePreflightOperation();
 QJsonObject savePreflight(Context& context, const QJsonObject& params);
+
+// The sheet of one sub-xsheet definition as the root sheet of its own scene
+// (subxsheet.export_package): the document is written and verified as a
+// private package, the native sub-xsheet save runs on a reopened copy of it,
+// and the scene it writes is loaded with the package's verified drawings.
+struct DefinitionScene final {
+  std::unique_ptr<ToonzScene> scene;
+  int drawings = 0;
+};
+
+// Throws:
+//   Error: the document's profile refusal; package_write_failed or the
+//   failing step's error; invalid_package when the written sheet's cast
+//   differs. Nothing is published and the private files are removed.
+DefinitionScene automationDefinitionScene(Context& context, Document& document,
+                                          const QString& name);
+
+// Publishes `scene` as a new verified package at `target`, as
+// scene.save_copy does, registers it and returns the package record
+// (package_directory, scene_path, manifest_path, verified_drawings,
+// package_id, registered, location, staging, manifest_sha256, files, bytes,
+// save_mode).
+QJsonObject publishAutomationScene(Context& context, ToonzScene& scene,
+                                   const QString& revision,
+                                   const PackageTarget& target);
+
+// A registered package admitted as scene.open admits one (params: path and
+// optional root), copied in, reopened and verified, but adopted by no
+// document. The caller removes `copy` (removeApprovedTree) when done.
+struct OpenedPackage final {
+  std::unique_ptr<ToonzScene> scene;
+  QString copy;
+};
+OpenedPackage openAutomationPackage(Context& context,
+                                    const QJsonObject& params);
 
 }  // namespace GroundzeroAutomation

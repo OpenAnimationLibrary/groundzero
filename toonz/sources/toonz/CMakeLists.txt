@@ -399,6 +399,7 @@ set(SOURCES
     automation_notes.cpp
     automation_subxsheet_admission.cpp
     automation_subxsheet_clone.cpp
+    automation_subxsheet_export.cpp
     automation_subxsheet_nest.cpp
     automation_subxsheet_scope.cpp
     automation_lipsync.cpp

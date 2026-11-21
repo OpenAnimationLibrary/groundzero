@@ -7,6 +7,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_failure_cases import _fault_worker
+from mcp_file_publish_cases import staging_left
 from mcp_png import decode_png
 
 if TYPE_CHECKING:
@@ -352,3 +354,222 @@ def a_sixteen_deep_nest_renders_as_its_flat_equivalent(case: NativeAcceptance) -
     image = case.preview(nested)
     case.assertEqual(image, case.preview(flat))
     case.assertTrue(any(pixel[3] for pixel in decode_png(image)[2]))
+
+
+def _walk(case: NativeAcceptance) -> tuple[str, list[str], str, dict[str, Any]]:
+    """A document whose only top column shows Walk: Ink, Quadrants and a nested Blink."""
+    document, ink = _scene(case)
+    art = _quadrants(case, document)
+    walk = _definition(case, document, "Walk")
+    path = _path(walk)
+    _fill(case, document, path, ink, 3)
+    _expose(case, document, art, path)
+    blink = _definition(case, document, "Blink", parent_sheet_path=path, column_position=2)
+    _fill(case, document, path + _path(blink), ink, 2)
+    return document, [ink, art], walk["definition"]["level_id"], blink
+
+
+def _path_of(case: NativeAcceptance, document: str, level: str) -> list[dict[str, str]]:
+    run = _inspect(case, document, level)["instances"][0]
+    return run["parent_sheet_path"] + [{"column_id": run["column_id"], "level_id": level}]
+
+
+def _cells(case: NativeAcceptance, document: str, level: str) -> list[list]:
+    """The drawing numbers of every column of a definition's sheet over its first six rows."""
+    path = _path_of(case, document, level)
+    found = []
+    for column in _inspect(case, document, level)["sheet"]["columns"]:
+        cells = case.success(
+            "column.cells",
+            {
+                "document_id": document,
+                "column_id": column["column_id"],
+                "start_frame": 0,
+                "length": 6,
+                "sheet_path": path,
+            },
+        )["cells"]
+        found.append([(cell.get("drawing_id") or {}).get("number") for cell in cells])
+    return found
+
+
+def _package_source(path: str, collision: str = "rename") -> dict[str, str]:
+    return {"kind": "package", "path": path, "camera": "keep_source", "level_collision": collision}
+
+
+@acceptance_case(shared_worker=True)
+def export_reopen_elsewhere_remove_instance(case: NativeAcceptance) -> None:
+    document, levels, walk, blink = _walk(case)
+    revision = case.revisions[document]
+    exported = case.mutate(
+        "subxsheet.export_package",
+        document,
+        level_id=walk,
+        directory=str(case.workspace / "walk-template"),
+    )
+    # The document is unchanged: exporting is a save of one sheet.
+    case.assertEqual(exported["revision"], revision)
+    case.assertEqual(exported["included_levels"], levels)
+    case.assertEqual(exported["included_definitions"], [blink["definition"]["level_id"]])
+    case.assertEqual(exported["frame_count"], 3)
+    case.assertTrue(exported["registered"])
+    # Opened as a scene, the package's root sheet is Walk's sheet.
+    opened = case.mutate("scene.open", None, path=exported["package_directory"])["document_id"]
+    names = sorted(
+        row["name"] for row in case.success("scene.summary", {"document_id": opened})["levels"]
+    )
+    case.assertEqual(names, ["Blink", "Ink", "Quadrants"])
+    # Nested elsewhere: Ink collides with the new document's own Ink and is renamed.
+    other, _ink = _scene(case)
+    nested = case.mutate(
+        "subxsheet.create",
+        other,
+        name="Walk",
+        column_position=0,
+        start_row=0,
+        source=_package_source(exported["package_directory"]),
+    )
+    mapped = {row["source_name"]: (row["name"], row["kind"]) for row in nested["level_map"]}
+    case.assertEqual(
+        mapped,
+        {
+            "Ink": ("Ink_2", "vector"),
+            "Quadrants": ("Quadrants", "rgba8"),
+            "Blink": ("Blink", "subxsheet"),
+        },
+    )
+    case.assertEqual(nested["instance_rows"], {"start_row": 0, "end_row": 2})
+    case.assertIn("scene_properties", nested["dropped_source_data"])
+    copy = nested["definition"]["level_id"]
+    case.assertEqual(nested["definition"]["nested_definitions"], [_mapped_id(nested, "Blink")])
+    image = case.preview(document)
+    case.assertTrue(any(pixel[3] for pixel in decode_png(image)[2]))
+    case.assertEqual(case.preview(other), image)
+    case.assertEqual(_cells(case, other, copy), _cells(case, document, walk))
+    # A second instance, then one removed: the shared definition stays with the other.
+    case.mutate(
+        "subxsheet.instance.set",
+        other,
+        level_id=copy,
+        target={"kind": "new_column", "column_position": 1, "name": "Again"},
+        start_row=0,
+        length=3,
+        timing={"mode": "play_once", "start_frame": 0},
+    )
+    deleted = case.mutate("column.delete", other, column_id=nested["instance_column_id"])
+    case.assertNotIn("error", deleted)
+    case.assertEqual(_inspect(case, other, copy)["definition"]["instance_columns"], 1)
+    saved = case.mutate("scene.save_copy", other, directory=str(case.workspace / "elsewhere"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    case.assertEqual(case.preview(reopened), case.preview(other))
+
+
+def _mapped_id(created: dict[str, Any], source_name: str) -> str:
+    return next(
+        row["level_id"] for row in created["level_map"] if row["source_name"] == source_name
+    )
+
+
+@acceptance_case
+def exports_and_package_sources_refuse_before_changing(case: NativeAcceptance) -> None:
+    document, (level, _art), walk, _blink = _walk(case)
+    target = case.workspace / "walk-refusals"
+    exported = case.mutate(
+        "subxsheet.export_package", document, level_id=walk, directory=str(target)
+    )
+    # Never replaces: the same directory again is taken.
+    _refused(
+        case,
+        "subxsheet.export_package",
+        document,
+        "already_exists",
+        level_id=walk,
+        directory=str(target),
+    )
+    _refused(
+        case,
+        "subxsheet.export_package",
+        document,
+        "unsupported_level",
+        level_id=level,
+        directory=str(case.workspace / "not-a-sheet"),
+    )
+    case.assertFalse((case.workspace / "not-a-sheet").exists())
+    source = exported["package_directory"]
+    copies = sorted(case.workspace.glob("runtime_*/opened-*"))
+    case.assertTrue(list(case.workspace.glob("runtime_*")), "no runtime folder to watch")
+    _refused(
+        case,
+        "subxsheet.create",
+        document,
+        "name_conflict",
+        name="Again",
+        column_position=0,
+        start_row=0,
+        source=_package_source(source, "reject"),
+    )
+    _refused(
+        case,
+        "subxsheet.create",
+        document,
+        "invalid_params",
+        name="Again",
+        column_position=0,
+        start_row=0,
+        source={"kind": "empty", "camera": "match_parent", "path": source},
+    )
+    stray = case.workspace / "not-registered"
+    stray.mkdir()
+    (stray / "manifest.json").write_text("{}")
+    _refused(
+        case,
+        "subxsheet.create",
+        document,
+        "unregistered_package",
+        name="Again",
+        column_position=0,
+        start_row=0,
+        source=_package_source(str(stray)),
+    )
+    # A package whose root nests two deep cannot go under a fifteen-deep parent.
+    deep: list[dict[str, str]] = []
+    for depth in range(15):
+        created = _definition(case, document, f"Deep{depth + 1}", parent_sheet_path=deep)
+        deep = deep + _path(created)
+    error = _refused(
+        case,
+        "subxsheet.create",
+        document,
+        "resource_limit",
+        name="TooDeep",
+        column_position=0,
+        start_row=0,
+        parent_sheet_path=deep,
+        source=_package_source(source),
+    )
+    case.assertEqual(error["details"]["limit"], 16)
+    # Each refused nesting removed the private copy it opened.
+    case.assertEqual(sorted(case.workspace.glob("runtime_*/opened-*")), copies)
+
+
+EXPORT_FAULTS = ("package:staged", "export:definition", "package:manifest", "publish")
+
+
+@acceptance_case(worker_only="needs --test-write-fault, which the adapter never passes")
+def a_failed_export_leaves_no_partial_directory(case: NativeAcceptance) -> None:
+    for point in EXPORT_FAULTS:
+        with case.subTest(point=point):
+            workspace = _fault_worker(
+                case, "export-" + point.replace(":", "-"), "--test-write-fault", point
+            )
+            document, _levels, walk, _blink = _walk(case)
+            revision = case.revisions[document]
+            target = workspace / "walk-template"
+            params = case.write_params(document, {"level_id": walk, "directory": str(target)})
+            error = case.failure("subxsheet.export_package", params)
+            code = error["details"].get("cause_code", error["code"])
+            case.assertEqual(code, "package_write_failed", error)
+            case.assertFalse(target.exists(), "a failed export published its target")
+            case.assertEqual(staging_left(workspace), [])
+            summary = case.success("scene.summary", {"document_id": document})
+            case.assertEqual(summary["revision"], revision)

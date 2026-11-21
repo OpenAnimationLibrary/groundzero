@@ -2485,6 +2485,20 @@ or cloned) and rebinds every copied curve to the copy's own sheet, so its expres
 never read the source; `retarget` points an instance at the copy. `subxsheet.delete`
 refuses `in_use`, listing every instance, while any cell shows the definition.
 
+`subxsheet.export_package` publishes one definition as a new verified package whose root
+sheet is the definition's sheet (its levels and nested definitions only), through the same
+staging, no-replace publication and registry as `scene.save_copy`, with `directory` and
+optional `root` the same way; the document is unchanged. The whole document must pass the
+save check, and a definition that plays sound is refused (`unsupported_target`,
+`definition_has_sound`). `subxsheet.create` with `source` `{kind: "package", path, root,
+camera, level_collision}` nests a registered package as a new definition: its root sheet
+becomes the definition's sheet, its levels are moved into the document under their own
+names or, with `level_collision` `rename`, the first free `<name>_<n>` (`reject` refuses
+`name_conflict`), and `camera` `keep_source` keeps the package's camera. Its frames are
+shown once from `start_row`. The result lists `level_map` and the scene data a child sheet
+cannot carry (`dropped_source_data`). Packages with sound, or with texture styles whose file
+this document does not hold, are refused (`unsupported_target`).
+
 The column, cell, camera, `object.create`, `.parent`, `.rename` and `animation.*` tools
 take `sheet_path`, the `{column_id, level_id}` steps `scene.inventory` reports, to edit
 inside a definition: the worker opens that sheet for the one request and closes it
@@ -3264,9 +3278,9 @@ the adapter and the live editor bridge add the rest.
   `palette.keys.set`, `palette.style.remap`, `palette.style.replace_type`,
   `palette.style.sample`, `palette.style.set_params`, `palette.style_types`,
   `palette.texture_style.create`
-- `subxsheets` toolset (6):
-  `subxsheet.clone`, `subxsheet.create`, `subxsheet.delete`, `subxsheet.inspect`,
-  `subxsheet.instance.set`, `subxsheet.rename`
+- `subxsheets` toolset (7):
+  `subxsheet.clone`, `subxsheet.create`, `subxsheet.delete`, `subxsheet.export_package`,
+  `subxsheet.inspect`, `subxsheet.instance.set`, `subxsheet.rename`
 - `vector` toolset (16):
   `vector.edit`, `vector.fill`, `vector.gap_tolerance.set`, `vector.group.create`,
   `vector.group.remove`, `vector.opacity.profile.set`, `vector.opacity.set`,
