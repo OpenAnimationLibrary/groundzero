@@ -554,17 +554,19 @@ void nativeKey(TStageObject* object, TStageObject::Channel channel, int frame,
 
 QJsonObject applyParams(const Proposal& proposal, const QString& values,
                         const QString& keys, const QJsonValue& range) {
-  return at(*proposal.document,
-            {{"source_root_id", proposal.source[0]},
-             {"target_root_id", proposal.target[0]},
-             {"mapping_digest", proposal.result.value("mapping_digest")},
-             {"pairs", QJsonArray{QJsonObject{
-                           {"source_object_id", proposal.source[1]},
-                           {"target_object_id", proposal.target[1]}}}},
-             {"channels", QJsonArray{"x", "scale_x", "rotation"}},
-             {"value_mode", values},
-             {"key_mode", keys},
-             {"frame_range", range}});
+  QJsonObject params =
+      at(*proposal.document,
+         {{"source_root_id", proposal.source[0]},
+          {"target_root_id", proposal.target[0]},
+          {"mapping_digest", proposal.result.value("mapping_digest")},
+          {"pairs",
+           QJsonArray{QJsonObject{{"source_object_id", proposal.source[1]},
+                                  {"target_object_id", proposal.target[1]}}}},
+          {"channels", QJsonArray{"x", "scale_x", "rotation"}},
+          {"value_mode", values},
+          {"key_mode", keys}});
+  if (range.isObject()) params.insert("frame_range", range);
+  return params;
 }
 
 std::vector<std::pair<double, double>> keysOf(const TDoubleParam& curve) {

@@ -229,7 +229,6 @@ def retarget_propose_ambiguity_skipped_then_apply(case: NativeAcceptance) -> Non
         "channels": ["x"],
         "value_mode": "relative",
         "key_mode": "replace",
-        "frame_range": None,
     }
     applied = case.mutate("retarget.apply", document, **params)
     case.assertEqual((applied["curves_written"], applied["keys_written"]), (1, 2))
