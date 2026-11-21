@@ -427,12 +427,12 @@ QByteArray readCurveSource(Context& context, const QString& given,
     throw Error("not_found", "The curve data source does not exist.",
                 {{"path", given}});
   if (!info.isFile() || info.isSymLink())
-    throw Error("invalid_path", "The curve data source is not a regular file.",
+    throw Error("invalid_asset", "The curve data source is not a regular file.",
                 {{"path", given}});
   QFile file;
   const OpenResult opened = openApprovedFile(file, *resolved);
   if (opened == OpenResult::NotRegular)
-    throw Error("invalid_path", "The curve data source is not a regular file.",
+    throw Error("invalid_asset", "The curve data source is not a regular file.",
                 {{"path", given}});
   if (opened != OpenResult::Opened)
     throw Error("io_error", "Cannot open the curve data source.",

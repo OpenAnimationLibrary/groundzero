@@ -6158,7 +6158,7 @@
  {
   "id": "curve-data-reopen-rebase",
   "file": "toonz/sources/toonz/automation_curve_data.cpp",
-  "find": "    setKeyPath(key, packageCurvePath(directory, sha));\n",
+  "find": "    setFileKeyPath(key, packageCurvePath(directory, sha));\n",
   "replace": "",
   "why": "A reopened file key is rebased onto the package's verified copy.",
   "native": true,

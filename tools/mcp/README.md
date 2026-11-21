@@ -1852,7 +1852,8 @@ curves of every sheet; a sub-xsheet's curves are evaluated at every frame of its
 
 File curves drive a stage channel from a numeric table, one row per frame (row k is frame k;
 frames past the table read the channel default, as natively). `curve_data.import` reads one
-file from the workspace or an input root (`not_found`, `invalid_path`, `path_denied`): UTF-8
+file from the workspace or an input root (`not_found`; `invalid_asset` for a directory, pipe
+or other non-regular file; `path_denied`): UTF-8
 or ASCII text of at most 4 MiB, at most 100,000 data rows of the same 1 to 64 fields separated
 by the declared `separator` of `format` (`comma`, `semicolon` or `tab`), its `header_rows` (0 or
 1) skipped, `#` and empty lines skipped, each value `-?digits[.digits]` with at most 12
