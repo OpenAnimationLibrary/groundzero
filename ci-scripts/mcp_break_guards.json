@@ -6021,5 +6021,37 @@
     ]
    }
   ]
+ },
+ {
+  "id": "generator-keeps-empty-column",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "find": "  while (index < sheet.getColumnCount() && sheet.getColumn(index)) ++index;\n",
+  "replace": "",
+  "why": "fx.create of a generator keeps an empty column a caller made.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "generator_keeps_a_callers_empty_column"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-dropped-column",
+  "file": "toonz/sources/toonz/automation_expression.cpp",
+  "find": "        if (!id.isColumn() || id.getIndex() < firstFree) continue;\n",
+  "replace": "        continue;\n",
+  "why": "A save refuses an expression that names a column the save drops.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "expression_on_a_dropped_column_is_refused_before_saving"
+    ]
+   }
+  ]
  }
 ]
