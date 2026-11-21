@@ -1,5 +1,6 @@
 #include "automation_storyboard.h"
 #include "automation.h"
+#include "automation_scene_host.h"
 
 #include "toonz/navigationtags.h"
 #include "toonz/toonzscene.h"
@@ -32,7 +33,7 @@ using Tags = std::vector<Tag>;
 }
 
 NavigationTags* tagsOf(ToonzScene& scene) {
-  return scene.getTopXsheet()->getNavigationTags();
+  return scene.getXsheet()->getNavigationTags();
 }
 
 QString textProblem(const QString& text, bool notes, int maximum) {
@@ -75,7 +76,7 @@ QColor readColor(const QJsonObject& value) {
 // The drawing a storyboard panel shows: the topmost camstand-visible level
 // column with a drawing at the panel frame, as StoryboardPane::buildPanels.
 QJsonValue exposedDrawing(Document& document, int frame) {
-  TXsheet* sheet = document.scene->getTopXsheet();
+  TXsheet* sheet = document.scene->getXsheet();
   for (int index = sheet->getColumnCount() - 1; index >= 0; --index) {
     TXshColumn* column = sheet->getColumn(index);
     if (!column || !column->isCamstandVisible()) continue;
@@ -93,7 +94,7 @@ QJsonValue exposedDrawing(Document& document, int frame) {
 
 QJsonObject panelJson(Document& document, const Tags& tags, int index) {
   const Tag& tag   = tags[index];
-  const int frames = document.scene->getTopXsheet()->getFrameCount();
+  const int frames = document.scene->getXsheet()->getFrameCount();
   const int end    = index + 1 < int(tags.size())
                          ? tags[index + 1].m_frame - 1
                          : std::max(frames - 1, tag.m_frame);
@@ -142,7 +143,7 @@ QJsonValue listPanels(Context& context, const QJsonObject& params) {
   const QJsonObject result{
       {"document_id", document.id},
       {"revision", document.revisionText()},
-      {"frame_count", document.scene->getTopXsheet()->getFrameCount()},
+      {"frame_count", document.scene->getXsheet()->getFrameCount()},
       {"notes_present", hasNotes(tags)},
       {"older_reader_compatible", !hasNotes(tags)},
       {"panels", panels}};
@@ -267,6 +268,7 @@ QJsonObject colorSchema() {
 QJsonObject tool(const QString& name, const QString& description,
                  QJsonObject fields, QJsonArray required, bool writes) {
   fields.insert("document_id", handleSchema(128));
+  fields.insert("sheet_path", sheetPathSchema());
   QJsonObject revision = handleSchema(20);
   revision.insert("pattern", "^(0|[1-9][0-9]*)$");
   fields.insert("expected_revision", revision);

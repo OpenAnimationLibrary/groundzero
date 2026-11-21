@@ -266,3 +266,36 @@ def cell_marks_survive_reopen(case: NativeAcceptance) -> None:
     case.assertEqual(after["definitions"], before["definitions"])
     case.assertEqual(after["columns"][0]["marks"], before["columns"][0]["marks"])
     case.assertEqual(after["definitions"][3]["name"], "Café")
+
+
+@acceptance_case(shared_worker=True)
+def storyboard_panels_take_a_sheet_path(case: NativeAcceptance) -> None:
+    document, _ = _scene(case)
+    made = case.mutate(
+        "subxsheet.create",
+        document,
+        name="Inner",
+        column_position=0,
+        start_row=0,
+        source={"kind": "empty", "camera": "match_parent"},
+    )
+    path = [{"column_id": made["instance_column_id"], "level_id": made["definition"]["level_id"]}]
+    panel = case.mutate(
+        "storyboard.panel.create",
+        document,
+        sheet_path=path,
+        panel_frame=4,
+        caption="Inside",
+        notes="",
+        color={"r": 1, "g": 2, "b": 3},
+    )
+    case.assertEqual(panel["scope"]["sheet_path"], path)
+
+    def panels(**extra: Any) -> list[dict[str, Any]]:
+        params = {"document_id": document, "expected_revision": case.revisions[document], **extra}
+        return case.success("storyboard.panels", params)["panels"]
+
+    case.assertEqual(panels(), [])
+    case.assertEqual([item["panel_frame"] for item in panels(sheet_path=path)], [4])
+    case.mutate("storyboard.panel.delete", document, sheet_path=path, panel_frame=4)
+    case.assertEqual(panels(sheet_path=path), [])

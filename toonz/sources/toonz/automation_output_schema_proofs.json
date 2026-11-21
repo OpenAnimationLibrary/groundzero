@@ -4076,15 +4076,33 @@
   },
   "storyboard.panel.create": {
     "handler": "createPanel",
-    "read": []
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
   },
   "storyboard.panel.delete": {
     "handler": "deletePanel",
-    "read": []
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
   },
   "storyboard.panel.update": {
     "handler": "updatePanel",
-    "read": []
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
   },
   "storyboard.panels": {
     "handler": "listPanels",

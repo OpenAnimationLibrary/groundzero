@@ -561,7 +561,7 @@ QJsonArray annotationOperations() {
       "cell_mark.define",
       "Rename or recolor one of the scene's 12 cell-mark definitions.",
       {{"mark_id", integerSchema(0, CellMarkCount - 1)},
-       {"name", annotationText(1, MaxMarkNameChars)},
+       {"name", boundedNameSchema(MaxMarkNameChars, true)},
        {"color", annotationColor()}},
       {"mark_id"}, true, false));
   return catalog;
