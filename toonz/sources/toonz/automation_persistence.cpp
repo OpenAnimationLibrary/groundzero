@@ -1290,11 +1290,12 @@ QJsonObject removePackage(Context& context, const QJsonObject& params) {
 
 using DrawingIndex = std::map<TXshSimpleLevel*, std::set<TFrameId>>;
 
-// Sound columns are admitted by clip enumeration in validateAutomationAudio;
-// their getCell() allocates a cell per call.
+// Sound columns are admitted by clip enumeration in validateAutomationAudio,
+// annotation columns by validateAutomationAnnotations; their getCell()
+// allocates a cell per call or holds no drawing.
 std::pair<int, int> drawingColumnRange(TXshColumn* column) {
   if (!column || column->isEmpty() || column->getZeraryFxColumn() ||
-      column->getSoundColumn())
+      column->getSoundColumn() || column->getSoundTextColumn())
     return {0, -1};
   if (!column->getLevelColumn())
     throw Error("unsupported_column",
