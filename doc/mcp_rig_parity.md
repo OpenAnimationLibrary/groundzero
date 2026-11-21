@@ -244,7 +244,7 @@ The check fails when a tool advertises a capability recorded as absent.
 
 Toolsets: `rigging`, `deformers`, `poses`, `subxsheets`, `expressions`, `annotations`.
 
-Prefixes: `motion_path.`, `object.path.`, `animation.`.
+Prefixes: `motion_path.`, `object.path.`, `animation.`, `curve_data.`.
 
 Names: `cells.retime`, `column.remap.set`.
 

@@ -12,7 +12,8 @@
   "prefixes": [
    "motion_path.",
    "object.path.",
-   "animation."
+   "animation.",
+   "curve_data."
   ],
   "names": [
    "cells.retime",
