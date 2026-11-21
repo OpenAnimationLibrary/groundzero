@@ -714,7 +714,7 @@ def other_column_writes_renumber_or_refuse(case: NativeAcceptance) -> None:
 
     A sub-xsheet instance column (subxsheet.create, subxsheet.instance.set), a generator
     effect's column (fx.create, fx.delete) and an appended sound column keep the follower on
-    its column; a generator never replaces an empty column an expression names.
+    its column; a generator never replaces a column a caller made (W6E-9).
     """
     document, driven, follower, expected = _driven_scene(case)
     target = driven["object_id"]
@@ -760,10 +760,9 @@ def other_column_writes_renumber_or_refuse(case: NativeAcceptance) -> None:
 
     document, driven, follower, expected = _driven_scene(case)
     target = driven["object_id"]
-    error = _refused_write(
-        case, "fx.create", document, "has_dependents", type="colorCardFx", frame_count=5
-    )
-    case.assertEqual(error["details"]["dependents"][0]["object_id"], follower)
+    beside = case.mutate("fx.create", document, type="colorCardFx", frame_count=5)
+    case.assertEqual(_follows(case, document, follower, target, expected), "col1.rot * 2 + 1")
+    case.mutate("fx.delete", document, fx_id=beside["fx_id"])
     level = case.mutate("level.create", document, name="Ink", format="vector")["level_id"]
     case.mutate("drawing.create", document, level_id=level, drawing_id=drawing, format="vector")
     case.mutate(
@@ -959,3 +958,26 @@ def curve_data_path_denied_missing_malformed(case: NativeAcceptance) -> None:
     duplicate = {"path": str(good), "name": "Data", "format": comma}
     case.assertEqual(_refused_import(case, document, duplicate)["code"], "name_conflict")
     case.assertEqual(len(_curve_data(case, document)["datasets"]), 1)
+
+
+# ---- W6E-9 and W6E-10: empty columns a caller made ----
+
+
+def _column_ids(case: NativeAcceptance, document: str) -> list[str]:
+    columns = case.success("scene.summary", {"document_id": document})["columns"]
+    return [column["column_id"] for column in columns]
+
+
+@acceptance_case(shared_worker=True)
+def generator_keeps_a_callers_empty_column(case: NativeAcceptance) -> None:
+    """fx.create of a generator goes after an empty column a caller made, keeping its keys."""
+    document = case.create()
+    empty = _column(case, document, "Empty")
+    keys = [{"frame": 0, "value": 30, "interpolation": "constant"}]
+    case.mutate("animation.set_keys", document, object_id=empty["object_id"], **ROTATION, keys=keys)
+    generator = case.mutate("fx.create", document, type="colorCardFx", frame_count=3)
+    case.assertEqual(_column_ids(case, document), [empty["column_id"], generator["column_id"]])
+    case.assertEqual(_keys(case, document, empty["object_id"], ROTATION)[0]["value"], 30)
+    reopened, objects = _reopen(case, document, "generator-after-empty")
+    case.assertEqual(len(_column_ids(case, reopened)), 2)
+    case.assertEqual(_keys(case, reopened, objects["Empty"], ROTATION)[0]["value"], 30)
