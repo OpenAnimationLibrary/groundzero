@@ -19,9 +19,9 @@ from typing import Any
 
 from mcp_drawing_journey_live import Bridge, Editor, write_fields
 
-LIVE_TOOLSETS = "core,animation,sheet"
+LIVE_TOOLSETS = "core,animation,sheet,vector"
 SCENE = "walker/scene.tnz"
-PROFILE_REASON = "The root scene contains an unsupported level type."
+TORSO_Y = 16.0  # the torso's centre, 0.3 inch above the body's origin, in drawing units
 
 
 class LiveError(AssertionError):
@@ -98,16 +98,14 @@ def expression_refusal(scene: LiveScene, snapshot: dict[str, Any]) -> str:
             "keys": keys,
         },
     )
-    details = error.get("details", {})
-    native = details.get("reason") == "expression_keys_not_live"
-    # The adapter validates the twin's narrowed schema first (BUGS W6J-4).
-    issues = details.get("issues", [])
-    listed = error.get("code") == "INVALID_ARGUMENTS" and any(
-        "keys/0/interpolation" in issue for issue in issues
+    # The adapter checks the twin's narrowed schema: expression is not an interpolation the
+    # live twin lists, and the refusal names that field (W6 decision on BUGS W6J-4).
+    issues = error.get("details", {}).get("issues", [])
+    named_field = [issue for issue in issues if "keys/0/interpolation" in issue]
+    require(
+        error.get("code") == "INVALID_ARGUMENTS" and bool(named_field), f"expression key: {error}"
     )
-    require(native or listed, f"the expression key is not refused by name: {error}")
-    named_by = "reason expression_keys_not_live" if native else "the field keys/0/interpolation"
-    return f"live.animation.set_keys with an expression key refused {error['code']}, {named_by}"
+    return f"live.animation.set_keys with an expression key refused: {named_field[0]}"
 
 
 def remap_refusal(scene: LiveScene, snapshot: dict[str, Any]) -> str:
@@ -120,21 +118,51 @@ def remap_refusal(scene: LiveScene, snapshot: dict[str, Any]) -> str:
             "operation": {"kind": "step", "factor": 2},
         },
     )
-    details = error.get("details", {})
-    if details.get("reason") == "time_remap_active":
-        return "live.cells.retime on the remapped Body column refused time_remap_active"
-    # A W6 scene is outside the live write profile, which refuses first (BUGS W6J-5).
-    reasons = details.get("reasons", [])
-    profile = error.get("code") == "unsupported_target" and PROFILE_REASON in reasons
-    require(profile, f"live.cells.retime on the remapped column: {error}")
-    return (
-        "live.cells.retime on the remapped Body column refused unsupported_target by the live "
-        f"write profile, naming {len(reasons)} reasons"
+    reason = error.get("details", {}).get("reason")
+    require(reason == "time_remap_active", f"live.cells.retime on the remapped column: {error}")
+    return "live.cells.retime on the remapped Body column refused time_remap_active"
+
+
+def edited(scene: LiveScene, tool: str, fields: dict[str, Any]) -> str:
+    """A live write that must succeed, adding one history entry."""
+    before = scene.inspect()
+    result = scene.bridge.success(tool, {**write_fields(before), **fields})
+    history = result["history"]
+    require(history["entries_added"] == 1, f"{tool} history: {history}")
+    after = scene.inspect()
+    changed = after["document_fingerprint"] != before["document_fingerprint"]
+    require(changed, f"{tool} left the document as it was")
+    return f"{tool} on the W6 package applied with one history entry"
+
+
+def live_edits(scene: LiveScene, snapshot: dict[str, Any], styles: dict[str, int]) -> list[str]:
+    """An ordinary cell edit on the arm column and a fill of the body's torso."""
+    arm = named(snapshot, "columns", "Arm", "column_id")
+    arm_level = named(snapshot, "levels", "Arm", "level_id")
+    run = {"level_id": arm_level, "drawing_id": {"number": 3, "suffix": ""}, "length": 1}
+    cell = edited(
+        scene,
+        "live.cells.set",
+        {"columns": [{"column_id": arm, "start_frame": 11, "runs": [run]}], "overwrite": True},
     )
+    fill = edited(
+        scene,
+        "live.vector.fill",
+        {
+            "level_id": named(snapshot, "levels", "Body", "level_id"),
+            "drawing_id": {"number": 1, "suffix": ""},
+            "sharing": "all_exposures",
+            "coordinate_space": "drawing_native",
+            "x": 0,
+            "y": TORSO_Y,
+            "style_id": styles["skin"],
+        },
+    )
+    return [cell, fill]
 
 
 def live_checks(
-    paths: dict[str, Path], root: Path, output: Path, detached: dict[str, list[str]]
+    paths: dict[str, Path], root: Path, output: Path, worker: dict[str, Any]
 ) -> list[str]:
     """Launch the editor, attach, open the package, compare and refuse; stop the editor."""
     editor = Editor(paths["executable"], root, output)
@@ -151,14 +179,16 @@ def live_checks(
         snapshot = scene.inspect()
         levels = sorted(row["name"] for row in snapshot["levels"])
         columns = [row["name"] for row in snapshot["columns"]]
-        require(levels == detached["levels"], f"live levels {levels} != {detached['levels']}")
-        require(columns == detached["columns"], f"live columns {columns}")
+        names = worker["names"]
+        require(levels == names["levels"], f"live levels {levels} != {names['levels']}")
+        require(columns == names["columns"], f"live columns {columns} != {names['columns']}")
         proved = [
             f"live session listed {len(bridge.tools)} tools ({LIVE_TOOLSETS})",
             f"live.inspect names the {len(levels)} levels and {len(columns)} columns the "
             "detached worker reads from the package",
             expression_refusal(scene, snapshot),
             remap_refusal(scene, snapshot),
+            *live_edits(scene, snapshot, worker["styles"]),
         ]
         require(bridge.close() == 0, "the live bridge did not exit cleanly; see bridge.log")
         return proved
@@ -167,12 +197,12 @@ def live_checks(
 
 
 def live_journey(
-    paths: dict[str, Path], package: Path, output: Path, detached: dict[str, list[str]]
+    paths: dict[str, Path], package: Path, output: Path, worker: dict[str, Any]
 ) -> list[str]:
     """Copy the saved package into a granted folder and run the live checks on it.
 
-    `detached` holds the level and column names the worker mode read from the reopened
-    package.
+    `worker` holds the level and column names the worker mode read from the reopened package
+    (`names`) and the body's style ids (`styles`).
 
     Returns:
         What the step proved, one line each.
@@ -180,6 +210,6 @@ def live_journey(
     root = Path(tempfile.mkdtemp(prefix="gzw6-", dir="/tmp")).resolve()
     try:
         shutil.copytree(package, root / "walker")
-        return live_checks(paths, root, output, detached)
+        return live_checks(paths, root, output, worker)
     finally:
         shutil.rmtree(root, ignore_errors=True)

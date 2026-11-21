@@ -355,6 +355,7 @@ def run_mode(arguments: argparse.Namespace, mode: str) -> dict[str, Any]:
         failures=journey.failures,
         package=journey.facts.get("package"),
         names=journey.facts.get("names"),
+        styles=journey.facts["parts"]["Body"] if "parts" in journey.facts else None,
     )
     return journey.report
 
@@ -372,8 +373,7 @@ def run_live(arguments: argparse.Namespace, worker: dict[str, Any] | None) -> di
     try:
         require(bool(worker and worker.get("package")), "the worker mode saved no package")
         assert worker is not None
-        names = worker["names"]
-        report["proved"] = live_journey(paths, Path(worker["package"]), output, names)
+        report["proved"] = live_journey(paths, Path(worker["package"]), output, worker)
         report["status"] = "passed"
     except Exception as error:
         report.update(status="failed", failures=[f"{type(error).__name__}: {error}"])
