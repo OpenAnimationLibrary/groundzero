@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_animation_cases import _pixels_match, _render
 from mcp_case import acceptance_case
+from mcp_native_oracle import OracleError, compare_files, find_tcomposer, render_with_tcomposer
 from mcp_rig_cases import (
     _assert_near,
     _centroid,
@@ -22,6 +24,8 @@ from mcp_rig_cases import (
     _scene,
     _square,
 )
+from mcp_scene_access_cases import _project
+from mcp_style_key_cases import _render as _frame_file
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -283,3 +287,60 @@ def ik_cover_breaking_edits_are_refused(case: NativeAcceptance) -> None:
 def _column_named(case: NativeAcceptance, document: str, name: str) -> str:
     columns = case.success("scene.summary", {"document_id": document})["columns"]
     return next(item["column_id"] for item in columns if item["name"] == name)
+
+
+def _tcomposer_frame(case: NativeAcceptance, package: Path, name: str, frame: int) -> Path | None:
+    """Render one frame of a saved package with the batch renderer; None without tcomposer."""
+    tcomposer = find_tcomposer(case.native_executable.parent)
+    if tcomposer is None:
+        return None
+    scene = _project(package, case.inputs / name, name, "drawings")
+    output = case.directory / f"{name}-batch"
+    output.mkdir()
+    try:
+        batch = render_with_tcomposer(
+            tcomposer, scene, output, range(frame, frame + 1), stuff=case.directory / "stuff"
+        )
+    except OracleError as error:
+        case.fail(str(error))
+    return batch[0]
+
+
+@acceptance_case
+def pinned_skeleton_beside_motion_path_renders_and_saves(case: NativeAcceptance) -> None:
+    """A pegbar on a motion path and a pinned Hip > Knee > Ankle skeleton in one scene render,
+    save and reopen, and the batch renderer draws the saved scene as the worker does (W6J-1)."""
+    leg = _leg(case, "Path and pins")
+    document = leg["document"]
+    peg = case.mutate("object.create", document, kind="pegbar", name="Rider")["object_id"]
+    points = [{"x": 0, "y": 0}, {"x": 0.1, "y": 0}, {"x": 0.2, "y": 0}]
+    path = case.mutate(
+        "motion_path.create",
+        document,
+        name="Ride",
+        unit="inch",
+        control_points=points,
+        coordinate_policy="native_roundtrip",
+        max_coordinate_error_inch=1e-4,
+    )["path_id"]
+    case.mutate(
+        "object.path.attach",
+        document,
+        object_id=peg,
+        path_id=path,
+        aim=False,
+        position_policy="use_path_percentage",
+        update_position_keys=False,
+    )
+    _pin(case, leg, "ankle", 0)
+    worker = _frame_file(case, document, 0, case.directory / "worker")
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "path-pins"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    case.assertEqual(len(_read(case, "motion_path.list", reopened)["paths"]), 1)
+    _pixels_match(case, _render(case, reopened, 0), _render(case, document, 0))
+    batch = _tcomposer_frame(case, Path(saved["package_directory"]), "path-pins", 0)
+    if batch is None:
+        case.skipTest("no tcomposer next to the application: build its target to compare")
+        return
+    difference = compare_files(batch, worker)
+    case.assertTrue(difference.equal, difference.problems)

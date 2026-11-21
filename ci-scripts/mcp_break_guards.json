@@ -6963,5 +6963,22 @@
     ]
    }
   ]
+ },
+ {
+  "id": "path-scene-admits-ik-skeleton",
+  "file": "toonz/sources/toonz/automation_path.cpp",
+  "native": true,
+  "find": "    else if (object->getStatus() != TStageObject::XY && !ikColumn(*object))\n",
+  "replace": "    else if (object->getStatus() != TStageObject::XY)\n",
+  "why": "A pinned IK skeleton beside a motion path renders and saves (W6J-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "pinned_skeleton_beside_motion_path_renders_and_saves",
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

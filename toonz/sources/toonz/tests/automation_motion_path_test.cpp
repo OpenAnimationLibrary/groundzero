@@ -19,6 +19,7 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace GroundzeroAutomation {
@@ -525,6 +526,64 @@ void percentageKeysFollowControlPoints(Context& context) {
   }
 }
 
+QJsonObject column(Dispatcher& dispatcher, Document& document,
+                   const char* name) {
+  return result(dispatcher, "column.create",
+                addressed(document, {{"name", name}}));
+}
+
+// The motion-path and rig checks scene admission runs together.
+bool pathProfileRefuses(ToonzScene& scene) {
+  try {
+    validateAutomationPaths(scene);
+    validateAutomationRig(scene);
+  } catch (const Error&) {
+    return true;
+  }
+  return false;
+}
+
+// W6J-1: a pinned skeleton (its root in IK status) beside a path consumer is
+// admitted by the motion-path profile, in either order; IK status that fails
+// IK-COVER and any other non-XY mode stay refused.
+void pinnedSkeletonBesidePath(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document          = createDocument(context, dispatcher);
+  const QJsonObject hip   = column(dispatcher, document, "Hip"),
+                    knee  = column(dispatcher, document, "Knee"),
+                    ankle = column(dispatcher, document, "Ankle");
+  for (const auto& [child, parent] :
+       {std::pair{knee, hip}, std::pair{ankle, knee}})
+    result(dispatcher, "object.parent",
+           addressed(document, {{"object_id", child.value("object_id")},
+                                {"parent_id", parent.value("object_id")},
+                                {"placement_policy", "preserve_local"}}));
+  result(dispatcher, "rig.pin.set",
+         addressed(document, {{"column_id", ankle.value("column_id")},
+                              {"frame", 0},
+                              {"new_key_interpolation", "linear"}}));
+  auto* root = document.object(hip.value("object_id").toString());
+  require((root->getStatus() & TStageObject::STATUS_MASK) == TStageObject::IK,
+          "rig.pin.set did not put the skeleton root in IK status");
+  const QString path =
+      createPath(dispatcher, document, points()).value("path_id").toString();
+  attach(dispatcher, document, peg(dispatcher, document), path, false);
+  require(!pathProfileRefuses(*document.scene),
+          "A pinned skeleton beside a path consumer is refused");
+  auto* stage = document.scene->getXsheet()->getStageObjectTree();
+  auto* loose = stage->getStageObject(TStageObjectId::PegbarId(9));
+  loose->setStatus(TStageObject::IK);
+  require(pathProfileRefuses(*document.scene),
+          "A pegbar in IK status is admitted beside a path");
+  loose->setStatus(TStageObject::XY);
+  root->setStatus(TStageObject::XY);
+  document.object(knee.value("object_id").toString())
+      ->setStatus(TStageObject::IK);
+  require(pathProfileRefuses(*document.scene),
+          "IK status on a bone that is not the skeleton root is admitted");
+  context.removeDocument(document.id);
+}
+
 }  // namespace
 
 void runAutomationPathTests(Context& context) {
@@ -536,6 +595,7 @@ void runAutomationPathTests(Context& context) {
   hierarchyAndPathCapacity(context);
   aggregateGeometryCapacity(context);
   unattachedPercentageBeforePathAdmission(context);
+  pinnedSkeletonBesidePath(context);
   std::cout << "automation-motion-path-test: geometry, ownership, locks and "
                "bounds PASS; P-UPPK largest span-position change "
             << largestFollowDeviation << "\n";

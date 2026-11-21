@@ -189,12 +189,23 @@ void validateConsumer(TStageObjectTree& stage, TStageObject& object) {
   validateAutomationPathPosition(*object.getParam(TStageObject::T_Path));
 }
 
+bool ikColumn(const TStageObject& object) {
+  return object.getId().isColumn() &&
+         (object.getStatus() & TStageObject::STATUS_MASK) == TStageObject::IK;
+}
+
+// Objects that do not follow a path stay in XY mode, except the columns of a
+// pinned IK skeleton: paths and skeletons combine in one scene. Which columns
+// may hold IK status, and that their pins cover every frame, is the rig
+// profile's IK-COVER check (validateAutomationRig), which scene admission, the
+// import plan and read-only classification run beside this one, and which
+// every rig edit of a worker document keeps.
 void validateStageModes(TStageObjectTree& stage) {
   for (int index = 0; index < stage.getStageObjectCount(); ++index) {
     auto* object = stage.getStageObject(index);
     if (object->getSpline())
       validateConsumer(stage, *object);
-    else if (object->getStatus() != TStageObject::XY)
+    else if (object->getStatus() != TStageObject::XY && !ikColumn(*object))
       invalid(
           "Motion path scenes require ordinary XY mode for unattached "
           "objects.");
