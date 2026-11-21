@@ -5,8 +5,10 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QStringList>
 #include <QString>
 
+#include <string>
 #include <vector>
 
 class TDoubleParam;
@@ -22,6 +24,23 @@ enum class CyclePolicy { Refuse, Allow };
 // every base channel but the path position admits a cycle. The detached
 // animation tools and the live snapshot both ask here.
 CyclePolicy stageChannelCyclePolicy(int channel);
+
+// Whether a key edit admits expression and similar-shape keys: only stage
+// channels that admit them do (automation_expression.h); every other caller
+// keeps refusing a curve that holds one. File keys and SeExpr texts are
+// refused either way.
+// The native unit name of an expression key's unit (inch, cm, mm, degree,
+// percent, factor); empty for any other name.
+std::string expressionNativeUnit(const QString& unit);
+
+// The API name of a stored unit name, or the stored name when it has none.
+QString expressionApiUnit(const std::string& native);
+
+struct ExpressionKeys final {
+  bool admitted = false;
+  // The units an expression key on the channel may name (expression_units).
+  QStringList units;
+};
 
 struct AnimationKeyEdit final {
   // Replacement or new records, ascending by frame.
@@ -107,7 +126,8 @@ void applyAnimationCurveEdit(TDoubleParam& destination,
 //   bounds.
 AnimationKeyEdit prepareAnimationKeyEdit(
     const TDoubleParam& curve, const QJsonArray& keys,
-    CyclePolicy policy = CyclePolicy::Refuse);
+    CyclePolicy policy                = CyclePolicy::Refuse,
+    const ExpressionKeys& expressions = {});
 
 // Validate deletion on an isolated prospective curve before changing native
 // data.
@@ -161,14 +181,20 @@ void requireAnimationSampleBudget(const TDoubleParam& curve,
 // Return an empty string for supported content, or its concrete admission
 // reason.
 QString animationUnsupportedReason(const TDoubleParam& curve,
-                                   CyclePolicy policy = CyclePolicy::Refuse);
+                                   CyclePolicy policy = CyclePolicy::Refuse,
+                                   const ExpressionKeys& expressions = {});
 
 // Inspect native keys without substituting editable records for unsupported
-// types.
-QJsonArray inspectAnimationKeys(const TDoubleParam& curve);
+// types. Expression keys report expression {text, unit}; similar-shape keys
+// expression {text} and offset_frames.
+// Only a curve whose target admits expression keys reports them (and their
+// texts); any other reports them as unsupported, without the text.
+QJsonArray inspectAnimationKeys(const TDoubleParam& curve,
+                                const ExpressionKeys& expressions = {});
 
 // Require the bounded native curve profile before evaluating samples.
 void requireSupportedAnimationCurve(const TDoubleParam& curve,
-                                    CyclePolicy policy = CyclePolicy::Refuse);
+                                    CyclePolicy policy = CyclePolicy::Refuse,
+                                    const ExpressionKeys& expressions = {});
 
 }  // namespace GroundzeroAutomation

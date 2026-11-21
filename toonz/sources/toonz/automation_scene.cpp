@@ -5,6 +5,7 @@
 #include "automation_audio.h"
 #include "automation_path.h"
 #include "automation_drawing.h"
+#include "automation_expression.h"
 #include "automation_files.h"
 #include "automation_object.h"
 #include "automation_projects.h"
@@ -25,6 +26,7 @@
 #include "toonz/txsheet.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QSet>
 
@@ -406,7 +408,8 @@ QString curveAdmission(Document& document, const AnimationKeyTarget& target) {
       requireEditable(document, target.object);
     if (target.curve->isEditorLocked()) return "The channel is editor-locked.";
     return animationUnsupportedReason(*target.curve,
-                                      animationCyclePolicy(target));
+                                      animationCyclePolicy(target),
+                                      animationExpressionKeys(target));
   } catch (const Error& error) {
     return error.message;
   }
@@ -421,7 +424,7 @@ QJsonObject channelDescriptor(Document& document, const QString& name,
   QJsonObject address  = identity;
   address.insert("channel", name);
   address.insert("unit", target.channel.unit);
-  return {
+  QJsonObject result{
       {"channel", name},
       {"unit", target.channel.unit},
       {"kind", target.layer < 0            ? "stage_channel"
@@ -444,6 +447,11 @@ QJsonObject channelDescriptor(Document& document, const QString& name,
       {"step_bounds", path ? QJsonArray{1, 1} : QJsonArray{1, 1000}},
       {"key_time", "integer"},
       {"sample_time", "fractional"}};
+  const QJsonObject expression = expressionChannelFields(
+      target.channel.native, target.layer >= 0 || isAnimationWeight(target));
+  for (auto field = expression.begin(); field != expression.end(); ++field)
+    result.insert(field.key(), field.value());
+  return result;
 }
 
 QJsonValue inspectAnimationChannels(Context& context, const QJsonObject& params) {
@@ -482,8 +490,10 @@ QJsonValue inspectKeys(Context& context, const QJsonObject& params) {
   if (isAnimationExternalRequest(params))
     return inspectAnimationExternalKeys(document, params);
   const AnimationKeyTarget target = readTarget(document, params);
-  return describeAnimationTarget(target, *document.scene,
-                                 document.idForObject(target.object), params);
+  QJsonObject result              = describeAnimationTarget(
+      target, *document.scene, document.idForObject(target.object), params);
+  addExpressionReferences(document, target.object, result);
+  return result;
 }
 
 // A key tool on one channel of an effect parameter (fx_id): the write check,
@@ -519,14 +529,25 @@ QJsonValue editKeys(Context& context, const QJsonObject& params,
     return editFxKeys(context, document, params, tool);
   const AnimationKeyTarget target = readTarget(document, params);
   requireEditable(document, target.object);
+  QJsonObject request = params;
+  if (tool == AnimationKeyTool::SetKeys)
+    request.insert("keys", bindExpressionKeys(document, params));
   const AnimationKeyPlan plan =
-      planAnimationKeys(tool, *document.scene, target, params);
+      planAnimationKeys(tool, *document.scene, target, request);
+  if (plan.changed && animationExpressionKeys(target).admitted) {
+    TDoubleParamP prospective(new TDoubleParam(*target.curve));
+    applyAnimationKeyEdit(*prospective, plan.edit);
+    requireExpressionWrite(document, target.object, target.channel.native,
+                           *prospective);
+  }
   if (plan.changed) {
     context.markMutationStarted();
     applyAnimationKeys(plan);
   }
-  return describeAnimationKeys(plan, *document.scene,
-                               document.idForObject(target.object), params);
+  QJsonObject result = describeAnimationKeys(
+      plan, *document.scene, document.idForObject(target.object), params);
+  addExpressionReferences(document, target.object, result);
+  return result;
 }
 
 QJsonValue setKeys(Context& context, const QJsonObject& params) {
@@ -703,8 +724,12 @@ QJsonValue retimeAnimationCurve(Context& context, const QJsonObject& params) {
   return result;
 }
 
+// animation.sample stops a request that runs longer than this.
+constexpr qint64 SampleDeadlineMs = 2000;
+
 void requireSampledLayers(const AnimationKeyTarget& target) {
-  requireSupportedAnimationCurve(*target.curve, animationCyclePolicy(target));
+  requireSupportedAnimationCurve(*target.curve, animationCyclePolicy(target),
+                                 animationExpressionKeys(target));
   if (target.layer >= 0) {
     requireSupportedAnimationCurve(
         *target.object->getOffsetLayer(target.layer).m_weight);
@@ -763,9 +788,20 @@ QJsonValue sampleAnimation(Context& context, const QJsonObject& params) {
     requested.push_back(frame);
   }
   requireAnimationSampleBudget(*target.curve, requested);
+  if (animationExpressionKeys(target).admitted)
+    requireExpressionSample(document, target.object, target.channel.native,
+                            int(requested.size()));
+  QElapsedTimer clock;
+  clock.start();
   QJsonArray values;
-  for (const double frame : requested)
+  for (const double frame : requested) {
     values.append(sampleValue(target, frame));
+    if (clock.elapsed() > SampleDeadlineMs)
+      throw Error("deadline_exceeded",
+                  "Sampling took more than 2 seconds; sample fewer frames.",
+                  {{"limit_seconds", SampleDeadlineMs / 1000},
+                   {"sampled", values.size()}});
+  }
   return QJsonObject{
       {"object_id", document.idForObject(target.object)},
       {"channel", params.value("channel")},
@@ -849,22 +885,35 @@ QJsonObject incomingSchema() {
                           {"frames", numberSchema(0, MaxFrame)}}, {"kind", "frames"})}}};
 }
 
-QJsonObject animationKeySchema() {
-  const QJsonObject base{{"frame", integerSchema(0, MaxFrame)},
-                         {"value", numberSchema(-1000000, 1000000)},
-                         {"step", integerSchema(1, 1000)},
-                         {"incoming", incomingSchema()}};
-  const QJsonArray required{"frame", "value", "interpolation"};
-  QJsonArray withControl = required;
-  withControl.append("outgoing");
-  return {{"oneOf", QJsonArray{
-      strictObjectSchema(merge(base, {{"interpolation", enumSchema({"linear", "constant"})}}),
-                          required),
-      strictObjectSchema(merge(base, {{"interpolation", enumSchema({"speed_in_out"})},
-                                      {"outgoing", speedSchema(false)}}), withControl),
-      strictObjectSchema(merge(base, {{"interpolation", enumSchema({"ease_in_out"})},
-          {"outgoing", strictObjectSchema({{"frames", numberSchema(0, MaxFrame)}}, {"frames"})}}),
-                          withControl)}}};
+// One key record for every interpolation: the fields each kind takes
+// (value; outgoing for speed and ease; expression for expression and
+// similar-shape keys; offset_frames for similar-shape keys) are checked by
+// the handler, which refuses a misfit as invalid_params naming the field.
+QJsonObject keyRecordSchema() {
+  const QJsonObject outgoing{
+      {"oneOf",
+       QJsonArray{speedSchema(false),
+                  strictObjectSchema({{"frames", numberSchema(0, MaxFrame)}},
+                                     {"frames"})}}};
+  const QJsonObject expression = strictObjectSchema(
+      {{"text",
+        QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 4096}}},
+       {"unit",
+        enumSchema({"inch", "cm", "mm", "degree", "percent", "factor"})},
+       {"language", QJsonObject{{"const", "native"}}}},
+      {"text"});
+  return strictObjectSchema(
+      {{"frame", integerSchema(0, MaxFrame)},
+       {"value", numberSchema(-1000000, 1000000)},
+       {"interpolation",
+        enumSchema({"constant", "linear", "ease_in_out", "speed_in_out",
+                    "expression", "similar_shape"})},
+       {"step", integerSchema(1, 1000)},
+       {"incoming", incomingSchema()},
+       {"outgoing", outgoing},
+       {"expression", expression},
+       {"offset_frames", integerSchema(-10000, 10000)}},
+      {"frame", "interpolation"});
 }
 
 QJsonObject wholeCurveOperation(const QString& name, const QString& description,
@@ -1082,13 +1131,40 @@ void addAnimationOperations(QJsonArray& catalog) {
       "(fx_id and a channel animation.channels lists). An effect key, and "
       "both handle points of an effect speed segment, must lie in the "
       "parameter's admitted bounds; a write to one linked effect changes and "
-      "reports every member.",
-      merge(keyed,
-            {{"layer_id", layer}, {"keys", arraySchema(animationKeySchema())}}),
+      "reports every member. Each record takes the fields of its "
+      "interpolation: value (not for expression keys), outgoing for "
+      "speed_in_out and ease_in_out, expression {text, unit} for expression "
+      "keys, and value, expression {text} and offset_frames for "
+      "similar_shape keys. Expression and similar-shape keys are admitted on "
+      "the x, y, rotation and scale base channels of an object; $name in a "
+      "text stands for the native token of the object bindings names. "
+      "References to x and y, random functions and reference cycles are "
+      "refused (expression.validate reports why).",
+      merge(keyed, {{"layer_id", layer},
+                    {"keys", arraySchema(keyRecordSchema())},
+                    {"bindings", expressionBindingsSchema()}}),
       withKeys, true));
 }
 
 }  // namespace
+
+QJsonObject animationKeySchema() { return keyRecordSchema(); }
+
+// Names an object for $name in expression texts (expression.validate and
+// animation.set_keys); the handler requires an identifier.
+QJsonObject expressionBindingsSchema() {
+  const QJsonObject handle{
+      {"type", "string"}, {"minLength", 1}, {"maxLength", 128}};
+  const QJsonObject binding{
+      {"type", "object"},
+      {"additionalProperties", false},
+      {"properties", QJsonObject{{"name", boundedNameSchema(32, true)},
+                                 {"object_id", handle}}},
+      {"required", QJsonArray{"name", "object_id"}}};
+  return {
+      {"type", "array"}, {"minItems", 1}, {"maxItems", 32}, {"items", binding}};
+}
+
 /// Return the typed catalog for detached scene and animation operations.
 QJsonArray sceneOperations() {
   QJsonArray catalog;

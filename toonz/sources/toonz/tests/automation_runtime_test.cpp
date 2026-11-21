@@ -292,10 +292,12 @@ void preflightOrderAndCodes(Context& context) {
   Document& document =
       context.document(created.value("document_id").toString());
   const QStringList order{
-      "frame_range", "dimensions",  "scene_numbering",  "fx_graph",
-      "fx_extent",   "graphics",    "writer",           "media_tools",
-      "encoder",     "conversions", "dependencies",     "storage",
-      "lane",        "retention",   "render_admission", "source_pins"};
+      "frame_range",      "dimensions",  "scene_numbering",
+      "fx_graph",         "fx_extent",   "expression_evaluation",
+      "graphics",         "writer",      "media_tools",
+      "encoder",          "conversions", "dependencies",
+      "storage",          "lane",        "retention",
+      "render_admission", "source_pins"};
   const QJsonObject broken = preflightReport(dispatcher, document,
                                              {{"kind", "sequence"},
                                               {"start_frame", 9},

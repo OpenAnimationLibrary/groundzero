@@ -5419,5 +5419,153 @@
     ]
    }
   ]
+ },
+ {
+  "id": "expression-trailing-tokens-admitted",
+  "file": "toonz/sources/toonz/automation_expression_scan.cpp",
+  "find": "    if (upcoming().kind != ExpressionToken::Kind::End)",
+  "replace": "    if (false)",
+  "why": "Text after a complete expression must be refused before the native parser, which ignores it (P-21).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "expression_refusals_are_typed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-cycle-walk-skipped",
+  "file": "toonz/sources/toonz/automation_expression_graph.cpp",
+  "find": "            if (segment.status == \"ok\")\n              failSegment(segment, \"cycle\", \"cycle\",",
+  "replace": "            if (false)\n              failSegment(segment, \"cycle\", \"cycle\",",
+  "why": "A reference cycle must be refused before any native evaluation; the native evaluator overflows the stack on one (P-9).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "expression_cycles_are_refused_with_their_path"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-nesting-unbounded",
+  "file": "toonz/sources/toonz/automation_expression_scan.cpp",
+  "find": "    if (depth > MaxExpressionNesting)",
+  "replace": "    if (depth > 10 * MaxExpressionNesting)",
+  "why": "An expression nests at most 24 levels, measured before the native parser runs.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "expression_refusals_are_typed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-reopen-admission-skipped",
+  "file": "toonz/sources/toonz/automation_persistence.cpp",
+  "find": "  validateAutomationExpressions(scene);\n",
+  "replace": "",
+  "why": "Reopen must re-check every expression curve and refuse a cyclic one as invalid_package.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-fx-channel-admitted",
+  "file": "toonz/sources/toonz/automation_animation_keys.cpp",
+  "find": "  if (target.effect || target.layer >= 0 || isAnimationWeight(target) ||",
+  "replace": "  if (target.layer >= 0 || isAnimationWeight(target) ||",
+  "why": "Expression keys stay refused on effect channels (SA-8).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_channels_refuse_expression_keys"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-live-twin-admits-expressions",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "  if (tool == AnimationKeyTool::SetKeys) refuseExpressionKeys(params);\n",
+  "replace": "",
+  "why": "live.animation.set_keys refuses expression and similar-shape keys by name until a live variant is qualified.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "expressionKeysAreNotLiveEdits"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-key-shape-unchecked",
+  "file": "toonz/sources/toonz/automation_animation.cpp",
+  "find": "  requireKeyShape(object, frame);\n",
+  "replace": "",
+  "why": "A key record with a field of another interpolation is invalid_params naming the field.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "key_records_refuse_fields_of_another_kind"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-bake-crossing-segment",
+  "file": "toonz/sources/toonz/automation_expression_edits.cpp",
+  "find": "    if (!inside)\n",
+  "replace": "    if (false)\n",
+  "why": "expression.bake refuses a segment that crosses its range instead of baking past it.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "bake_reports_range_and_loss"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-rebind-unchecked",
+  "file": "toonz/sources/toonz/automation_expression_edits.cpp",
+  "find": "  requireExpressionWrites(document, writes);\n  if (!rewrites.empty()) {",
+  "replace": "  if (!rewrites.empty()) {",
+  "why": "expression.rebind checks the rewritten curves as a write: a rebind that closes a reference cycle is refused before any change.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rebind_then_delete"
+    ]
+   }
+  ]
  }
 ]
