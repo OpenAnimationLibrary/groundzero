@@ -153,3 +153,35 @@ def pose_references_block_removal_until_updated(case: NativeAcceptance) -> None:
     empty = _scene(case, "No base")
     error = _refused(case, "pose.capture", empty, "invalid_params", name="Reach", frame=0)
     case.assertEqual(error["details"]["reason"], "no_base")
+
+
+@acceptance_case(shared_worker=True)
+def pose_entries_leave_with_dropped_columns(case: NativeAcceptance) -> None:
+    """A save drops pose entries on the empty trailing columns it drops; the base must remain."""
+    rig = _pose_rig(case, "Pose dropped columns")
+    document = rig["document"]
+    spare = case.mutate("column.create", document, name="Spare")
+    _keys(case, document, spare["object_id"], "rotation", "degree", f0=0, f5=10)
+    objects = [rig["peg"], rig["arm"], spare["object_id"]]
+    case.mutate("pose.base.set", document, object_ids=objects, frame=0)
+    pose = _pose(case, document, "Reach", 5)
+    case.assertEqual(len(pose["entries"]), 3)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "dropped"))
+    case.assertEqual(saved["trailing_empty_columns_dropped"], [spare["column_id"]])
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    listed = _read(case, "pose.inspect", reopened)
+    case.assertEqual(len(listed["base"]), 22)
+    detail = _read(case, "pose.inspect", reopened, pose_id=listed["poses"][0]["pose_id"])
+    case.assertEqual(sorted(item["channel"] for item in detail["pose"]["entries"]), ["rot", "x"])
+    source = _read(case, "pose.inspect", document, pose_id=pose["pose_id"])
+    case.assertEqual(len(source["pose"]["entries"]), 3)
+    case.mutate("pose.base.set", document, object_ids=[spare["object_id"]], frame=0)
+    error = _refused(
+        case,
+        "scene.save_copy",
+        document,
+        "unsupported_column",
+        directory=str(case.workspace / "no-base"),
+    )
+    case.assertEqual(error["details"]["reason"], "pose_base_dropped")
+    case.assertFalse((case.workspace / "no-base").exists())

@@ -530,6 +530,16 @@ QJsonObject poseFrameSchema() {
   return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1000000}};
 }
 
+// The entries a save keeps: none on a column at or after `firstFree`.
+Entries savedEntries(const Entries& entries, int firstFree) {
+  Entries kept;
+  for (const Entry& entry : entries)
+    if (!entry.m_objectId.isColumn() ||
+        entry.m_objectId.getIndex() < firstFree)
+      kept.push_back(entry);
+  return kept;
+}
+
 }  // namespace
 
 QJsonArray poseOperations() {
@@ -621,6 +631,31 @@ void validateAutomationPoses(ToonzScene& scene) {
     names.insert(pose.m_name);
     for (const Entry& entry : pose.m_entries) requireEntry(scene, entry);
   }
+}
+
+AutomationSavedPoses::AutomationSavedPoses(ToonzScene& scene)
+    : m_library(scene.getPoseLibrary()) {
+  if (!m_library || m_library->isEmpty()) return;
+  const int firstFree = topSheet(scene).getFirstFreeColumnIndex();
+  PoseLibrary saved;
+  saved.setBase(savedEntries(m_library->getBase(), firstFree));
+  if (saved.getBase().empty() && !m_library->getBase().empty())
+    throw Error("unsupported_column",
+                "The pose base names only empty columns after the last used "
+                "one, which a save drops; expose a cell in one of them or set "
+                "the base on other objects with pose.base.set.",
+                {{"reason", "pose_base_dropped"}});
+  for (int index = 0; index < m_library->getPoseCount(); ++index) {
+    PoseLibrary::Pose pose = m_library->getPose(index);
+    pose.m_entries         = savedEntries(pose.m_entries, firstFree);
+    saved.addPose(pose);
+  }
+  m_kept = std::make_unique<PoseLibrary>(*m_library);
+  *m_library = saved;
+}
+
+AutomationSavedPoses::~AutomationSavedPoses() {
+  if (m_kept) *m_library = *m_kept;
 }
 
 }  // namespace GroundzeroAutomation

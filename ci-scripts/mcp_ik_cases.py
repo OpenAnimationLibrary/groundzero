@@ -195,6 +195,16 @@ def pin_clear_range_extends_previous(case: NativeAcceptance) -> None:
     pinned = {bone["column_id"]: bone["pinned"] for bone in skeleton["bones"]}
     case.assertEqual(pinned[leg["knee"]["column_id"]], "pinned")
     case.assertEqual(pinned[leg["ankle"]["column_id"]], "free")
+    stale = case.failure(
+        "rig.skeleton.inspect",
+        {
+            "document_id": document,
+            "expected_revision": "1",
+            "column_id": leg["knee"]["column_id"],
+            "frame": 2,
+        },
+    )
+    case.assertEqual(stale["code"], "revision_conflict")
     cleared = case.mutate(
         "rig.pin.clear",
         document,
