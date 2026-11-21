@@ -315,6 +315,56 @@ def column_kinds_name_their_tools(case: NativeAcceptance) -> None:
 
 
 @acceptance_case(shared_worker=True)
+def sound_and_generator_rows_name_tools_that_make_and_remove_them(case: NativeAcceptance) -> None:
+    """The sound and generator rows of column.kinds name creation and deletion tools that are in
+    the catalog; the named tools make and remove such a column, the sheet reports the row's
+    kind, cell tools and column.duplicate refuse it, and column.move moves it (SCN-06 #1)."""
+    rows = {row["kind"]: row for row in case.success("column.kinds", {})["kinds"]}
+    toolsets = {tool["name"]: tool["toolset"] for tool in case.capabilities()["tools"]}
+    for kind in ("sound", "generator"):
+        row = rows[kind]
+        case.assertTrue(row["creatable"] and row["available"], row)
+        case.assertIsNone(row["reason"])
+        case.assertEqual(toolsets[row["create_tool"]], row["create_toolset"], row)
+        case.assertIn(row["delete_tool"], toolsets)
+        case.assertEqual(
+            (row["cell_tools"], row["duplicable"], row["movable"]), (False, False, True)
+        )
+    case.assertEqual(rows["sound"]["create_tool"], "audio.column.create")
+    case.assertEqual(rows["generator"]["create_tool"], "fx.create")
+    document = case.create("Kinds")
+    card = case.mutate("fx.create", document, type="colorCardFx", name="Card", frame_count=4)
+    voice = case.mutate("audio.column.create", document, name="Voice", volume_permille=1000)
+    made = {"generator": card["column_id"], "sound": voice["column"]["column_id"]}
+    kinds = {item["column_id"]: item["kind"] for item in _summary(case, document)["columns"]}
+    case.assertEqual(kinds, {made["generator"]: "generator", made["sound"]: "sound"})
+    for kind, column in made.items():
+        runs = [{"empty": True, "length": 1}]
+        edit = {"columns": [{"column_id": column, "start_frame": 0, "runs": runs}]}
+        error = _refused(
+            case, "cells.set", document, "incompatible_column", **edit, overwrite=False
+        )
+        case.assertEqual(error["details"]["kind"], kind)
+        _refused(
+            case,
+            "column.duplicate",
+            document,
+            "incompatible_column",
+            column_id=column,
+            name="Copy",
+            parent_policy="table",
+            fx_policy="column_only",
+        )
+    case.mutate("column.move", document, column_ids=[made["sound"]], before_position=0)
+    order = [item["kind"] for item in _summary(case, document)["columns"]]
+    case.assertEqual(order, ["sound", "generator"])
+    case.mutate(rows["sound"]["delete_tool"], document, column_id=made["sound"])
+    case.mutate(rows["generator"]["delete_tool"], document, fx_id=card["fx_id"])
+    case.assertEqual(_summary(case, document)["columns"], [])
+    save_and_reopen(case, document, "kinds")
+
+
+@acceptance_case(shared_worker=True)
 def column_lifecycle_refuses_macros_and_other_sheets(case: NativeAcceptance) -> None:
     """A macro fed only by the column is refused rather than split, and a duplicate never
     names another sheet, so no cross-sheet copy can keep external links (SCN-06 F4)."""
