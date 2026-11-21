@@ -352,8 +352,6 @@ void requireSavedReferences(TXsheet& sheet, const ExpressionGraph& graph) {
 }  // namespace
 
 void validateAutomationExpressions(ToonzScene& scene) {
-  for (TXsheet* sheet : nestGraph(scene).sheets)
-    requireSavedReferences(*sheet, ExpressionGraph(*sheet));
   try {
     int count = 0;
     for (TXsheet* sheet : nestGraph(scene).sheets) {
@@ -374,6 +372,8 @@ void validateAutomationExpressions(ToonzScene& scene) {
                     error.message,
                 details);
   }
+  for (TXsheet* sheet : nestGraph(scene).sheets)
+    requireSavedReferences(*sheet, ExpressionGraph(*sheet));
 }
 
 namespace {
