@@ -216,6 +216,7 @@ set(HEADERS
     automation_object.h
     automation_hook.h
     automation_storyboard.h
+    automation_subxsheet.h
     automation_lipsync.h
     automation_drawing_analysis.h
     automation_cleanup.h
@@ -366,6 +367,10 @@ set(SOURCES
     automation_world.cpp
     automation_hook.cpp
     automation_storyboard.cpp
+    automation_subxsheet.cpp
+    automation_subxsheet_clone.cpp
+    automation_subxsheet_nest.cpp
+    automation_subxsheet_scope.cpp
     automation_lipsync.cpp
     automation_drawing_analysis.cpp
     automation_cleanup.cpp

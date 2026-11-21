@@ -1,0 +1,768 @@
+#include "automation_subxsheet.h"
+#include "automation_scene_host.h"
+#include "automation_scene_shared.h"
+
+#include "toonz/levelset.h"
+#include "toonz/navigationtags.h"
+#include "toonz/tcamera.h"
+#include "toonz/toonzscene.h"
+#include "toonz/tstageobject.h"
+#include "toonz/tstageobjecttree.h"
+#include "toonz/txshcell.h"
+#include "toonz/txshchildlevel.h"
+#include "toonz/txshcolumn.h"
+#include "toonz/txsheet.h"
+#include "toonz/txshleveltypes.h"
+#include "toonz/txshnoteset.h"
+#include "toonz/fxdag.h"
+#include "toonz/tcolumnfxset.h"
+
+#include <algorithm>
+#include <map>
+
+namespace GroundzeroAutomation {
+using SceneShared::enumSchema;
+using SceneShared::getDocument;
+using SceneShared::integerSchema;
+
+namespace {
+
+constexpr int MaxRunsPage    = 512;
+constexpr int MaxSegments    = 4096;
+constexpr int MaxRowsPerCall = 10000;
+constexpr int MaxRow         = 999999;
+
+using SceneHandler = QJsonValue (*)(Context&, const QJsonObject&);
+
+// ------------------------------------------------------------------ reading
+
+TXshChildLevel* definitionOf(Document& document, const QString& id) {
+  TXshLevel* level      = document.level(id);
+  TXshChildLevel* child = level->getChildLevel();
+  if (!child || !child->getXsheet())
+    throw Error("unsupported_level", "The level is not a sub-xsheet.",
+                {{"level_id", id}});
+  return child;
+}
+
+void requireRevision(Document& document, const QJsonObject& params) {
+  if (requiredString(params, "expected_revision") != document.revisionText())
+    throw Error(
+        "stale_revision", "Refresh scene.summary before continuing.",
+        {{"document_id", document.id}, {"revision", document.revisionText()}});
+}
+
+// Every sheet that shows the definition, with each instance column.
+struct Instance final {
+  TXsheet* sheet;
+  int column;
+};
+
+std::vector<Instance> instancesOf(const NestGraph& graph,
+                                  TXshChildLevel* definition) {
+  std::vector<Instance> result;
+  for (TXsheet* sheet : graph.sheets)
+    for (const NestEdge& edge : graph.edges.at(sheet))
+      if (edge.level == definition) result.push_back({sheet, edge.column});
+  return result;
+}
+
+QJsonArray nestedDefinitions(Document& document, const NestGraph& graph,
+                             TXsheet* sheet) {
+  QJsonArray ids;
+  for (const NestEdge& edge : graph.edges.at(sheet)) {
+    const QString id = document.idForLevel(edge.level);
+    if (!ids.contains(id)) ids.append(id);
+  }
+  return ids;
+}
+
+QJsonObject describeDefinition(Document& document, TXshChildLevel* definition) {
+  const NestGraph graph = nestGraph(*document.scene);
+  TXsheet* sheet        = definition->getXsheet();
+  sheet->updateFrameCount();
+  QStringList reasons;
+  const QHash<TXsheet*, QJsonArray> paths = sheetPaths(document, reasons);
+  const int instances = int(instancesOf(graph, definition).size());
+  return {
+      {"level_id", document.idForLevel(definition)},
+      {"name", QString::fromStdWString(definition->getName())},
+      {"frame_count", sheet->getFrameCount()},
+      {"column_count", sheet->getColumnCount()},
+      {"instance_columns", instances},
+      {"depth", paths.contains(sheet) ? QJsonValue(paths.value(sheet).size())
+                                      : QJsonValue()},
+      {"orphan", instances == 0},
+      {"nested_definitions", nestedDefinitions(document, graph, sheet)},
+      {"library_origin", QJsonValue()}};
+}
+
+QString columnKind(TXshColumn* column) {
+  if (column->getSoundColumn()) return "sound";
+  if (column->getSoundTextColumn()) return "annotation";
+  if (column->getZeraryFxColumn()) return "generator";
+  if (!column->getLevelColumn()) return "other";
+  for (TXshLevel* level : columnLevels(column))
+    if (level->getChildLevel()) return "subxsheet";
+  return "level";
+}
+
+QJsonObject columnRecord(Document& document, TXsheet* sheet, int index) {
+  TXshColumn* column   = sheet->getColumn(index);
+  TStageObject* object = sheet->getStageObject(TStageObjectId::ColumnId(index));
+  QJsonObject row{{"column_id", document.idForColumn(column)},
+                  {"object_id", document.idForObject(object)},
+                  {"position", index},
+                  {"name", QString::fromStdString(object->getName())},
+                  {"kind", columnKind(column)},
+                  {"visible", column->isPreviewVisible()},
+                  {"locked", column->isLocked()},
+                  {"last_frame", column->getMaxFrame()}};
+  for (TXshLevel* level : columnLevels(column))
+    if (level->getChildLevel()) {
+      row.insert("instance_of", document.idForLevel(level));
+      break;
+    }
+  return row;
+}
+
+QJsonObject cameraRecord(Document& document, TXsheet* sheet) {
+  const TStageObjectId id = sheet->getStageObjectTree()->getCurrentCameraId();
+  TStageObject* object    = sheet->getStageObject(id);
+  TCamera* camera         = object->getCamera();
+  int first = 0, last = -1;
+  const bool animated = object->getKeyframeRange(first, last);
+  return {{"object_id", document.idForObject(object)},
+          {"width_px", camera->getRes().lx},
+          {"height_px", camera->getRes().ly},
+          {"width_in", camera->getSize().lx},
+          {"height_in", camera->getSize().ly},
+          {"animated", animated},
+          {"identity_placement",
+           !animated && object->getPlacement(0) == TAffine()}};
+}
+
+QJsonObject sheetRecord(Document& document, TXsheet* sheet) {
+  QJsonArray columns;
+  for (int index = 0; index < sheet->getColumnCount(); ++index)
+    if (sheet->getColumn(index))
+      columns.append(columnRecord(document, sheet, index));
+  return {{"columns", columns},
+          {"camera", cameraRecord(document, sheet)},
+          {"stage_objects", sheet->getStageObjectTree()->getStageObjectCount()},
+          {"fx_nodes", sheet->getFxDag()->getInternalFxs()->getFxCount()},
+          {"notes", sheet->getNotes()->getCount()},
+          {"tags", sheet->getNavigationTags()->getCount()}};
+}
+
+// Segments of child frames shown by consecutive rows: play (+1 a row), hold
+// (constant) or reverse (-1 a row); any other step starts a segment.
+QJsonArray segmentsOf(const std::vector<int>& frames, int firstRow) {
+  QJsonArray segments;
+  size_t start = 0;
+  while (start < frames.size()) {
+    int step = 1;
+    if (start + 1 < frames.size()) {
+      const int delta = frames[start + 1] - frames[start];
+      if (delta >= -1 && delta <= 1) step = delta;
+    }
+    size_t end = start + 1;
+    while (end < frames.size() && frames[end] - frames[end - 1] == step) ++end;
+    segments.append(QJsonObject{{"parent_start_row", firstRow + int(start)},
+                                {"length", int(end - start)},
+                                {"child_start_frame", frames[start]},
+                                {"mode", step == 0  ? "hold"
+                                         : step < 0 ? "reverse"
+                                                    : "play"}});
+    start = end;
+  }
+  return segments;
+}
+
+struct Run final {
+  int first;
+  std::vector<int> frames;
+};
+
+std::vector<Run> runsOf(TXsheet* sheet, int column, TXshLevel* level) {
+  std::vector<Run> runs;
+  TXshCellColumn* cells = sheet->getColumn(column)->getCellColumn();
+  int first = 0, last = -1;
+  if (!cells || !cells->getRange(first, last)) return runs;
+  for (int row = first; row <= last; ++row) {
+    const TXshCell cell = cells->getCell(row);
+    if (cell.m_level.getPointer() != level) continue;
+    if (runs.empty() ||
+        runs.back().first + int(runs.back().frames.size()) != row)
+      runs.push_back({row, {}});
+    runs.back().frames.push_back(cell.m_frameId.getNumber() - 1);
+  }
+  return runs;
+}
+
+QJsonObject runRecord(Document& document, const QJsonArray& path,
+                      TXsheet* sheet, int column, const Run& run,
+                      int frameCount) {
+  const QJsonArray segments = segmentsOf(run.frames, run.first);
+  if (segments.size() > MaxSegments)
+    throw Error("resource_limit",
+                "An instance run has more than 4096 timing segments.",
+                {{"column_id", document.idForColumn(sheet->getColumn(column))},
+                 {"start_row", run.first}});
+  int beyond = 0;
+  for (int frame : run.frames)
+    if (frame >= frameCount) ++beyond;
+  return {{"parent_sheet_path", path},
+          {"column_id", document.idForColumn(sheet->getColumn(column))},
+          {"start_row", run.first},
+          {"end_row", run.first + int(run.frames.size()) - 1},
+          {"segments", segments},
+          {"rows_beyond_definition", beyond},
+          {"segments_truncated", false}};
+}
+
+QJsonValue inspect(Context& context, const QJsonObject& params) {
+  Document& document = getDocument(context, params);
+  requireRevision(document, params);
+  TXshChildLevel* definition =
+      definitionOf(document, requiredString(params, "level_id"));
+  const int offset      = integerParam(params, "offset", 0, 65535, 0);
+  const int limit       = integerParam(params, "limit", 1, MaxRunsPage, 64);
+  const NestGraph graph = nestGraph(*document.scene);
+  QStringList reasons;
+  const QHash<TXsheet*, QJsonArray> paths = sheetPaths(document, reasons);
+  const int frameCount = definition->getXsheet()->getFrameCount();
+  QJsonArray page;
+  int total = 0;
+  for (const Instance& instance : instancesOf(graph, definition)) {
+    if (!paths.contains(instance.sheet)) continue;
+    for (const Run& run : runsOf(instance.sheet, instance.column, definition)) {
+      if (total >= offset && page.size() < limit)
+        page.append(runRecord(document, paths.value(instance.sheet),
+                              instance.sheet, instance.column, run,
+                              frameCount));
+      ++total;
+    }
+  }
+  if (offset > total)
+    throw Error("invalid_params", "offset exceeds the instance runs.");
+  const int end = offset + int(page.size());
+  return QJsonObject{
+      {"document_id", document.id},
+      {"revision", document.revisionText()},
+      {"definition", describeDefinition(document, definition)},
+      {"sheet", sheetRecord(document, definition->getXsheet())},
+      {"instances", page},
+      {"total_instance_runs", total},
+      {"next_offset", end < total ? QJsonValue(end) : QJsonValue()},
+      {"row_space", "parent_sheet_local"}};
+}
+
+// ------------------------------------------------------------------ writing
+
+void requireFreeName(ToonzScene& scene, const QString& name,
+                     TXshLevel* except = nullptr) {
+  TXshLevel* other = scene.getLevelSet()->getLevel(name.toStdWString());
+  if (other && other != except)
+    throw Error("name_conflict", "A level of this document has that name.",
+                {{"name", name}});
+}
+
+TXsheet* parentSheet(Document& document, const QJsonValue& path) {
+  return resolveSheetPath(document, path.toArray());
+}
+
+// The parent's current camera size and resolution, as Collapse copies them.
+void matchParentCamera(TXsheet* parent, TXsheet* child) {
+  TCamera* from =
+      parent->getStageObject(parent->getStageObjectTree()->getCurrentCameraId())
+          ->getCamera();
+  TCamera* to =
+      child->getStageObject(child->getStageObjectTree()->getCurrentCameraId())
+          ->getCamera();
+  to->setSize(from->getSize());
+  to->setRes(from->getRes());
+}
+
+void requireNewInstance(const NestGraph& graph, const NestStats& stats,
+                        TXsheet* parent, TXsheet* child) {
+  if (reaches(graph, child, parent))
+    throw Error("cycle", "The sub-xsheet would contain itself.",
+                {{"reason", "containment_cycle"}});
+  const qint64 added =
+      stats.occurrences.value(parent) * (1 + stats.expanded.value(child));
+  if (stats.totalExpanded + added > MaxExpandedInstances)
+    throw Error("resource_limit",
+                "The scene would expand to more than 4096 sheet instances.",
+                {{"limit", MaxExpandedInstances}});
+}
+
+void requireDepth(const NestStats& stats, int parentDepth, TXsheet* child) {
+  if (parentDepth + 1 + stats.height.value(child) > SheetDepthLimit)
+    throw Error("resource_limit", "Sub-xsheets nest at most 16 deep.",
+                {{"limit", SheetDepthLimit}});
+}
+
+int insertColumnAt(TXsheet* sheet, int position) {
+  if (position > sheet->getColumnCount())
+    throw Error("invalid_params",
+                "column_position is past the sheet's last column.",
+                {{"column_position", position},
+                 {"column_count", sheet->getColumnCount()}});
+  const int shifted = sheet->getColumnCount() - position;
+  sheet->insertColumn(position);
+  return shifted;
+}
+
+QJsonValue createDefinition(Context& context, const QJsonObject& params) {
+  Document& document       = getDocument(context, params);
+  ToonzScene& scene        = *document.scene;
+  const QString name       = requiredString(params, "name");
+  const QJsonObject source = params.value("source").toObject();
+  if (source.value("kind") != "empty")
+    throw Error("unsupported_target",
+                "Sub-xsheets are created from an empty source; package "
+                "sources are not available yet.",
+                {{"reason", "package_source"}});
+  const QJsonArray path = params.value("parent_sheet_path").toArray();
+  TXsheet* parent       = parentSheet(document, path);
+  const int position    = params.value("column_position").toInt();
+  const int startRow    = params.value("start_row").toInt();
+  requireFreeName(scene, name);
+  const NestGraph graph = nestGraph(scene);
+  const NestStats stats = nestStats(graph);
+  if (graph.definitions + 1 > MaxDefinitions)
+    throw Error("resource_limit",
+                "A document holds at most 64 sub-xsheet definitions.",
+                {{"limit", MaxDefinitions}});
+  if (path.size() + 1 > SheetDepthLimit)
+    throw Error("resource_limit", "Sub-xsheets nest at most 16 deep.",
+                {{"limit", SheetDepthLimit}});
+  if (stats.totalExpanded + stats.occurrences.value(parent) >
+      MaxExpandedInstances)
+    throw Error("resource_limit",
+                "The scene would expand to more than 4096 sheet instances.",
+                {{"limit", MaxExpandedInstances}});
+  if (position > parent->getColumnCount())
+    throw Error("invalid_params",
+                "column_position is past the sheet's last column.",
+                {{"column_position", position}});
+  context.markMutationStarted();
+  const int shifted = insertColumnAt(parent, position);
+  TXshLevel* level  = scene.createNewLevel(CHILD_XSHLEVEL, name.toStdWString());
+  if (!level || !level->getChildLevel() ||
+      QString::fromStdWString(level->getName()) != name)
+    throw Error("native_error", "The native sub-xsheet was not created.");
+  TXsheet* child = level->getChildLevel()->getXsheet();
+  matchParentCamera(parent, child);
+  parent->setCell(startRow, position, TXshCell(level, TFrameId(1)));
+  child->updateFrameCount();
+  parent->updateFrameCount();
+  return QJsonObject{
+      {"definition", describeDefinition(document, level->getChildLevel())},
+      {"instance_column_id", document.idForColumn(parent->getColumn(position))},
+      {"instance_rows",
+       QJsonObject{{"start_row", startRow}, {"end_row", startRow}}},
+      {"shifted_columns", shifted},
+      {"expressions_rewritten", 0},
+      {"level_map", QJsonArray()},
+      {"dropped_source_data", QJsonArray()}};
+}
+
+// The child frame each row of the interval shows (-1: empty).
+std::vector<int> timedFrames(const QJsonObject& timing, int length,
+                             int frameCount) {
+  if (frameCount < 1)
+    throw Error("invalid_params", "An empty sub-xsheet cannot be timed.",
+                {{"reason", "empty_definition"}});
+  const QString mode = timing.value("mode").toString();
+  const int last     = frameCount - 1;
+  std::vector<int> frames;
+  if (mode == "explicit") {
+    const QJsonArray listed = timing.value("frames").toArray();
+    if (listed.size() != length)
+      throw Error("invalid_params", "frames must list length entries.",
+                  {{"length", length}, {"frames", int(listed.size())}});
+    for (const QJsonValue& value : listed)
+      frames.push_back(value.isNull() ? -1 : value.toInt());
+  } else if (mode == "hold") {
+    frames.assign(length, timing.value("frame").toInt());
+  } else {
+    const int start = timing.value("start_frame").toInt();
+    const int end   = timing.value("end_frame").toInt(last);
+    if (mode == "loop" && end < start)
+      throw Error("invalid_params", "end_frame precedes start_frame.",
+                  {{"start_frame", start}, {"end_frame", end}});
+    for (int index = 0; index < length; ++index)
+      frames.push_back(mode == "loop" ? start + index % (end - start + 1)
+                                      : std::min(start + index, last));
+  }
+  for (int frame : frames)
+    if (frame > last)
+      throw Error("invalid_params",
+                  "A requested child frame is past the definition's last "
+                  "frame.",
+                  {{"frame", frame}, {"frame_count", frameCount}});
+  return frames;
+}
+
+struct Target final {
+  TXsheet* sheet;
+  QJsonArray path;
+  int column   = -1;
+  bool created = false;
+};
+
+Target existingTarget(Document& document, const QJsonObject& target) {
+  const QJsonArray path = target.value("parent_sheet_path").toArray();
+  TXsheet* sheet        = parentSheet(document, path);
+  TXshColumn* column =
+      document.columns.value(target.value("column_id").toString());
+  int index = -1;
+  for (int at = 0; at < sheet->getColumnCount() && column; ++at)
+    if (sheet->getColumn(at) == column) index = at;
+  if (index < 0)
+    throw Error("invalid_handle", "The column is not in that sheet.",
+                {{"column_id", target.value("column_id")}});
+  if (!column->getLevelColumn())
+    throw Error("incompatible_column",
+                "Sub-xsheet instances live in level columns.",
+                {{"column_id", target.value("column_id")}});
+  if (column->isLocked())
+    throw Error("locked", "The column is locked.",
+                {{"column_id", target.value("column_id")}});
+  return {sheet, path, index, false};
+}
+
+// Levels other than the definition that the interval's cells show.
+QJsonArray occupants(Document& document, const Target& target, int startRow,
+                     int length, TXshLevel* definition) {
+  QJsonArray levels;
+  if (target.created || !target.sheet->getColumn(target.column)) return levels;
+  for (int row = startRow; row < startRow + length; ++row) {
+    const TXshCell cell = target.sheet->getCell(row, target.column);
+    if (cell.isEmpty() || cell.m_level.getPointer() == definition) continue;
+    const QString id = document.idForLevel(cell.m_level.getPointer());
+    if (!levels.contains(id)) levels.append(id);
+  }
+  return levels;
+}
+
+int writeInterval(TXsheet* sheet, int column, int startRow,
+                  const std::vector<int>& frames, TXshLevel* level,
+                  Context& context, bool started) {
+  int changed = 0;
+  for (size_t index = 0; index < frames.size(); ++index) {
+    const int row         = startRow + int(index);
+    const TXshCell wanted = frames[index] < 0
+                                ? TXshCell()
+                                : TXshCell(level, TFrameId(frames[index] + 1));
+    if (sheet->getColumn(column) && sheet->getCell(row, column) == wanted)
+      continue;
+    if (!started) {
+      context.markMutationStarted();
+      started = true;
+    }
+    sheet->setCell(row, column, wanted);
+    ++changed;
+  }
+  return changed;
+}
+
+QJsonValue setInstance(Context& context, const QJsonObject& params) {
+  Document& document = getDocument(context, params);
+  TXshChildLevel* definition =
+      definitionOf(document, requiredString(params, "level_id"));
+  const QJsonObject targetParams = params.value("target").toObject();
+  const int startRow             = params.value("start_row").toInt();
+  const int length               = params.value("length").toInt();
+  if (startRow + length - 1 > MaxRow)
+    throw Error("invalid_params", "The interval ends past row 999999.");
+  const std::vector<int> frames =
+      timedFrames(params.value("timing").toObject(), length,
+                  definition->getXsheet()->getFrameCount());
+  const bool create = targetParams.value("kind") == "new_column";
+  Target target =
+      create ? Target{parentSheet(document,
+                                  targetParams.value("parent_sheet_path")),
+                      targetParams.value("parent_sheet_path").toArray(),
+                      targetParams.value("column_position").toInt(), true}
+             : existingTarget(document, targetParams);
+  if (create && target.column > target.sheet->getColumnCount())
+    throw Error("invalid_params",
+                "column_position is past the sheet's last column.");
+  const NestGraph graph = nestGraph(*document.scene);
+  const NestStats stats = nestStats(graph);
+  const bool shown =
+      !create && firstShowing(target.sheet, target.column, definition);
+  if (!shown) {
+    requireNewInstance(graph, stats, target.sheet, definition->getXsheet());
+    requireDepth(stats, int(target.path.size()), definition->getXsheet());
+  }
+  const QJsonArray replaced =
+      occupants(document, target, startRow, length, definition);
+  if (!replaced.isEmpty() && !params.value("overwrite").toBool(false))
+    throw Error("occupied_cells",
+                "The interval shows other levels; pass overwrite true.",
+                {{"levels", replaced}});
+  if (create) {
+    context.markMutationStarted();
+    insertColumnAt(target.sheet, target.column);
+    target.sheet->getStageObject(TStageObjectId::ColumnId(target.column))
+        ->setName(targetParams.value("name").toString().toStdString());
+  }
+  const int changed = writeInterval(target.sheet, target.column, startRow,
+                                    frames, definition, context, create);
+  target.sheet->updateFrameCount();
+  return QJsonObject{{"column_id", document.idForColumn(
+                                       target.sheet->getColumn(target.column))},
+                     {"parent_sheet_path", target.path},
+                     {"rows", QJsonObject{{"start_row", startRow},
+                                          {"end_row", startRow + length - 1}}},
+                     {"segments", segmentsOf(frames, startRow)},
+                     {"cells_changed", changed},
+                     {"replaced_levels", replaced}};
+}
+
+QJsonValue renameDefinition(Context& context, const QJsonObject& params) {
+  Document& document = getDocument(context, params);
+  TXshChildLevel* definition =
+      definitionOf(document, requiredString(params, "level_id"));
+  const QString name = requiredString(params, "name");
+  if (QString::fromStdWString(definition->getName()) != name) {
+    requireFreeName(*document.scene, name, definition);
+    context.markMutationStarted();
+    if (!document.scene->getLevelSet()->renameLevel(definition,
+                                                    name.toStdWString()))
+      throw Error("native_error", "The native rename was refused.");
+  }
+  return QJsonObject{{"definition", describeDefinition(document, definition)}};
+}
+
+QJsonArray instanceRows(Document& document, const NestGraph& graph,
+                        TXshChildLevel* definition) {
+  QStringList reasons;
+  const QHash<TXsheet*, QJsonArray> paths = sheetPaths(document, reasons);
+  QJsonArray rows;
+  for (const Instance& instance : instancesOf(graph, definition))
+    for (const Run& run : runsOf(instance.sheet, instance.column, definition))
+      if (rows.size() < 256)
+        rows.append(QJsonObject{
+            {"parent_sheet_path", paths.value(instance.sheet)},
+            {"reachable", paths.contains(instance.sheet)},
+            {"column_id",
+             document.idForColumn(instance.sheet->getColumn(instance.column))},
+            {"start_row", run.first},
+            {"end_row", run.first + int(run.frames.size()) - 1}});
+  return rows;
+}
+
+// Forget every handle that names the sheet's columns, objects or effects.
+int dropSheetHandles(Document& document, TXsheet* sheet) {
+  int dropped = 0;
+  for (auto it = document.columns.begin(); it != document.columns.end();) {
+    bool inside = false;
+    for (int index = 0; index < sheet->getColumnCount() && !inside; ++index)
+      inside = sheet->getColumn(index) == it.value();
+    if (inside) {
+      it = document.columns.erase(it);
+      ++dropped;
+    } else
+      ++it;
+  }
+  TStageObjectTree* tree = sheet->getStageObjectTree();
+  for (auto it = document.objects.begin(); it != document.objects.end();) {
+    bool inside = false;
+    for (int index = 0; index < tree->getStageObjectCount() && !inside; ++index)
+      inside = tree->getStageObject(index) == it.value();
+    if (inside) {
+      it = document.objects.erase(it);
+      ++dropped;
+    } else
+      ++it;
+  }
+  return dropped;
+}
+
+QJsonValue deleteDefinition(Context& context, const QJsonObject& params) {
+  Document& document         = getDocument(context, params);
+  const QString id           = requiredString(params, "level_id");
+  TXshChildLevel* definition = definitionOf(document, id);
+  const NestGraph graph      = nestGraph(*document.scene);
+  if (!instancesOf(graph, definition).empty())
+    throw Error("in_use", "Instance cells still show the sub-xsheet.",
+                {{"instances", instanceRows(document, graph, definition)}});
+  TXsheet* sheet = definition->getXsheet();
+  QJsonArray orphaned;
+  for (const NestEdge& edge : graph.edges.at(sheet)) {
+    bool elsewhere = false;
+    for (const Instance& use : instancesOf(graph, edge.level))
+      elsewhere = elsewhere || use.sheet != sheet;
+    const QString nested = document.idForLevel(edge.level);
+    if (!elsewhere && !orphaned.contains(nested)) orphaned.append(nested);
+  }
+  context.markMutationStarted();
+  int invalidated = dropSheetHandles(document, sheet);
+  const TXshLevelP keep(definition);
+  document.scene->getLevelSet()->removeLevel(definition, false);
+  for (auto it = document.levels.begin(); it != document.levels.end();) {
+    if (it.value() == definition) {
+      it = document.levels.erase(it);
+      ++invalidated;
+    } else
+      ++it;
+  }
+  return QJsonObject{{"removed_level_id", id},
+                     {"orphaned_definitions", orphaned},
+                     {"invalidated_handles", invalidated}};
+}
+
+// ------------------------------------------------------------------ schemas
+
+QJsonObject idSchema() {
+  return {{"type", "string"}, {"minLength", 1}, {"maxLength", 128}};
+}
+
+QJsonObject pathSchema() { return sheetPathSchema(); }
+
+QJsonObject object(const QJsonObject& properties, const QJsonArray& required) {
+  return {{"type", "object"},
+          {"properties", properties},
+          {"required", required},
+          {"additionalProperties", false}};
+}
+
+QJsonObject timingSchema() {
+  const QJsonObject frame = integerSchema(0, MaxRow);
+  QJsonArray frames{frame, QJsonObject{{"type", "null"}}};
+  return {
+      {"oneOf",
+       QJsonArray{
+           object({{"mode", QJsonObject{{"const", "play_once"}}},
+                   {"start_frame", frame}},
+                  {"mode", "start_frame"}),
+           object({{"mode", QJsonObject{{"const", "loop"}}},
+                   {"start_frame", frame},
+                   {"end_frame", frame}},
+                  {"mode", "start_frame"}),
+           object({{"mode", QJsonObject{{"const", "hold"}}}, {"frame", frame}},
+                  {"mode", "frame"}),
+           object({{"mode", QJsonObject{{"const", "explicit"}}},
+                   {"frames",
+                    QJsonObject{{"type", "array"},
+                                {"items", QJsonObject{{"oneOf", frames}}},
+                                {"minItems", 1},
+                                {"maxItems", MaxRowsPerCall}}}},
+                  {"mode", "frames"})}}};
+}
+
+QJsonObject targetSchema() {
+  return {
+      {"oneOf",
+       QJsonArray{object({{"kind", QJsonObject{{"const", "existing_column"}}},
+                          {"column_id", idSchema()},
+                          {"parent_sheet_path", pathSchema()}},
+                         {"kind", "column_id"}),
+                  object({{"kind", QJsonObject{{"const", "new_column"}}},
+                          {"column_position", integerSchema(0, 4096)},
+                          {"name", boundedNameSchema(128, true)},
+                          {"parent_sheet_path", pathSchema()}},
+                         {"kind", "column_position", "name"})}}};
+}
+
+QJsonObject sourceSchema() {
+  return object({{"kind", QJsonObject{{"const", "empty"}}},
+                 {"camera", QJsonObject{{"const", "match_parent"}}}},
+                {"kind", "camera"});
+}
+
+QJsonObject readTool(const QString& name, const QString& description,
+                     QJsonObject properties, QJsonArray required) {
+  properties.insert("document_id", idSchema());
+  properties.insert("expected_revision", idSchema());
+  required.append("document_id");
+  required.append("expected_revision");
+  return operation(name, description, properties, required, false);
+}
+
+QJsonObject writeTool(const QString& name, const QString& description,
+                      QJsonObject properties, QJsonArray required) {
+  properties.insert("document_id", idSchema());
+  required.append("document_id");
+  return operation(name, description, properties, required, true);
+}
+
+}  // namespace
+
+QJsonObject definitionRecord(Document& document, TXshChildLevel* definition) {
+  return describeDefinition(document, definition);
+}
+
+bool firstShowing(TXsheet* sheet, int column, TXshLevel* level) {
+  TXshCellColumn* cells = sheet->getColumn(column)
+                              ? sheet->getColumn(column)->getCellColumn()
+                              : nullptr;
+  int first = 0, last = -1;
+  if (!cells || !cells->getRange(first, last)) return false;
+  for (int row = first; row <= last; ++row)
+    if (cells->getCell(row).m_level.getPointer() == level) return true;
+  return false;
+}
+
+QJsonArray subxsheetOperations() {
+  const QJsonObject level = idSchema();
+  const QJsonObject name  = boundedNameSchema(128, true);
+  return {
+      readTool("subxsheet.inspect",
+               "Inspect a sub-xsheet definition: its sheet and every instance "
+               "run with parent-row to child-frame timing.",
+               {{"level_id", level},
+                {"offset", integerSchema(0, 65535)},
+                {"limit", integerSchema(1, MaxRunsPage)}},
+               {"level_id"}),
+      writeTool("subxsheet.create",
+                "Create an empty sub-xsheet and one instance column in a "
+                "parent sheet.",
+                {{"name", name},
+                 {"column_position", integerSchema(0, 4096)},
+                 {"start_row", integerSchema(0, MaxRow)},
+                 {"source", sourceSchema()},
+                 {"parent_sheet_path", pathSchema()}},
+                {"name", "column_position", "start_row", "source"}),
+      writeTool("subxsheet.instance.set",
+                "Write which child frame each parent row of an interval "
+                "shows: play once, loop, hold or explicit.",
+                {{"level_id", level},
+                 {"target", targetSchema()},
+                 {"start_row", integerSchema(0, MaxRow)},
+                 {"length", integerSchema(1, MaxRowsPerCall)},
+                 {"timing", timingSchema()},
+                 {"overwrite", QJsonObject{{"type", "boolean"}}}},
+                {"level_id", "target", "start_row", "length", "timing"}),
+      writeTool("subxsheet.rename", "Rename a sub-xsheet definition.",
+                {{"level_id", level}, {"name", name}}, {"level_id", "name"}),
+      writeTool("subxsheet.clone",
+                "Copy a definition into an independent one whose curves "
+                "evaluate in the copy.",
+                cloneSchemaProperties(), {"level_id", "name", "nested_policy"}),
+      writeTool("subxsheet.delete",
+                "Remove a sub-xsheet definition that no instance shows.",
+                {{"level_id", level}}, {"level_id"})};
+}
+
+QJsonValue executeSubxsheet(Context& context, const QString& method,
+                            const QJsonObject& params) {
+  static const std::map<QString, SceneHandler> handlers{
+      {"subxsheet.inspect", inspect},
+      {"subxsheet.create", createDefinition},
+      {"subxsheet.instance.set", setInstance},
+      {"subxsheet.rename", renameDefinition},
+      {"subxsheet.clone", cloneDefinition},
+      {"subxsheet.delete", deleteDefinition}};
+  const auto found = handlers.find(method);
+  if (found == handlers.end())
+    throw Error("unknown_method", "Unknown sub-xsheet operation.");
+  return found->second(context, params);
+}
+
+}  // namespace GroundzeroAutomation

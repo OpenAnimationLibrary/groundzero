@@ -39,14 +39,6 @@ struct Target {
   QString id;
 };
 
-void requireTopSheet(const QJsonObject& params) {
-  if (!params.value("sheet_path").toArray().isEmpty())
-    throw Error("unsupported_target",
-                "Cell tools edit the top sheet; nested sheets are not editable "
-                "yet.",
-                {{"reason", "nested_sheet_editing"}});
-}
-
 bool showsSubSheet(TXsheet& sheet, int index) {
   const CellModel cells = CellModel::read(sheet, index);
   for (int row = cells.first(); row <= cells.last(); ++row) {
@@ -326,7 +318,6 @@ void addRunOps(CellPlan& plan, int start, const Runs& runs) {
 }
 
 CellCall planSet(CellSheet& cells, const QJsonObject& params) {
-  requireTopSheet(params);
   const QJsonArray columns = params.value("columns").toArray();
   QJsonArray ids;
   for (const QJsonValue& column : columns)
@@ -362,7 +353,6 @@ CellCall planSet(CellSheet& cells, const QJsonObject& params) {
 
 CellCall planInterval(CellSheet& cells, const QJsonObject& params,
                       CellOp::Kind kind, CellCall::RowsDelta delta) {
-  requireTopSheet(params);
   const std::vector<Target> targets = readTargets(cells, params, true);
   const int start                   = params.value("start_frame").toInt();
   const int length                  = params.value("length").toInt();
@@ -432,7 +422,6 @@ CellPlan& planFor(CellSheet& cells, std::vector<CellPlan>& plans,
 }
 
 CellCall planCopy(CellSheet& cells, const QJsonObject& params) {
-  requireTopSheet(params);
   const CopyRequest request = readCopy(cells, params);
   refuseOverlappingMove(request);
   std::vector<std::vector<TXshCell>> blocks;
@@ -561,7 +550,6 @@ void addReplaceOps(CellPlan& plan, const Target& target, int start, int length,
 }
 
 CellCall planReplace(CellSheet& cells, const QJsonObject& params) {
-  requireTopSheet(params);
   const std::vector<Target> targets = readTargets(cells, params, true);
   const int start                   = params.value("start_frame").toInt();
   const int length                  = params.value("length").toInt();
@@ -643,7 +631,6 @@ int retimeShift(const CellPlan& plan, int start, int length) {
 }
 
 CellCall planRetime(CellSheet& cells, const QJsonObject& params) {
-  requireTopSheet(params);
   const std::vector<Target> targets = readTargets(cells, params, true);
   const RetimeRequest request       = readRetime(params);
   std::vector<CellPlan> plans;

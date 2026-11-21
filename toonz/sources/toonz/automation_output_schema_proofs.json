@@ -3648,6 +3648,30 @@
     "handler": "updatePalette",
     "read": []
   },
+  "subxsheet.clone": {
+    "handler": "cloneDefinition",
+    "read": []
+  },
+  "subxsheet.create": {
+    "handler": "createDefinition",
+    "read": []
+  },
+  "subxsheet.delete": {
+    "handler": "deleteDefinition",
+    "read": []
+  },
+  "subxsheet.inspect": {
+    "handler": "inspect",
+    "read": []
+  },
+  "subxsheet.instance.set": {
+    "handler": "setInstance",
+    "read": []
+  },
+  "subxsheet.rename": {
+    "handler": "renameDefinition",
+    "read": []
+  },
   "text.fonts": {
     "handler": "fonts",
     "read": []

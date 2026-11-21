@@ -62,14 +62,6 @@ QJsonObject describeColumn(Document& document, TXshColumn* column) {
 
 namespace {
 
-void requireTopSheet(const QJsonObject& params) {
-  if (!params.value("sheet_path").toArray().isEmpty())
-    throw Error("unsupported_target",
-                "Column tools edit the top sheet; nested sheets are not "
-                "editable yet.",
-                {{"reason", "nested_sheet_editing"}});
-}
-
 TXsheet* sheetOf(Document& document) { return document.scene->getXsheet(); }
 
 TStageObject* columnObject(Document& document, int index) {
@@ -88,7 +80,6 @@ int readPosition(const QJsonObject& params, const QString& key, int fallback,
 
 QJsonValue createColumn(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
-  requireTopSheet(params);
   requireAutomationPathObjectGrowth(*document.scene);
   const QString name = nameParam(params);
   TXsheet* sheet     = sheetOf(document);
@@ -510,7 +501,6 @@ void requireDeletable(Document& document, TXshColumn* column) {
 
 QJsonValue deleteColumn(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
-  requireTopSheet(params);
   const QString id   = requiredString(params, "column_id");
   TXshColumn* column = document.column(id);
   requireDeletable(document, column);
@@ -565,7 +555,6 @@ std::vector<TXshColumn*> columnOrder(Document& document) {
 
 QJsonValue moveColumns(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
-  requireTopSheet(params);
   const std::vector<TXshColumn*> before = columnOrder(document);
   const int target =
       readPosition(params, "before_position", 0, int(before.size()));
@@ -623,7 +612,6 @@ QJsonArray sharedLevels(Document& document, TXshColumn* column) {
 
 QJsonValue duplicateColumn(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
-  requireTopSheet(params);
   TXshColumn* source   = document.column(requiredString(params, "column_id"));
   const int from       = columnIndex(document, source);
   TStageObject* object = columnObject(document, from);

@@ -2,7 +2,113 @@
 
 #include "automation.h"
 
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
+
+#include <unordered_map>
+#include <vector>
+
+class ToonzScene;
+class TXsheet;
+class TXshChildLevel;
+class TXshLevel;
+
 namespace GroundzeroAutomation {
+
+constexpr int MaxDefinitions       = 64;
+constexpr int MaxExpandedInstances = 4096;
+
+// One instance column: a column of a sheet whose cells show a definition.
+struct NestEdge final {
+  int column;
+  TXshChildLevel* level;
+  TXsheet* sheet;
+};
+
+// Every sheet of a scene (the top sheet first, then each definition's sheet
+// once) with its instance columns.
+struct NestGraph final {
+  TXsheet* top = nullptr;
+  std::vector<TXsheet*> sheets;
+  std::unordered_map<TXsheet*, std::vector<NestEdge>> edges;
+  int definitions = 0;
+};
+
+// Section 4.4 measures, computed iteratively with memo: per sheet its
+// expanded instances E(s) = sum over instance columns of 1 + E(child), its
+// height (longest chain below it) and its occurrences in the expansion of the
+// top sheet.
+struct NestStats final {
+  QHash<TXsheet*, qint64> expanded;
+  QHash<TXsheet*, int> height;
+  QHash<TXsheet*, qint64> occurrences;
+  int depth            = 0;
+  int maxHeight        = 0;
+  qint64 totalExpanded = 0;
+};
+
+NestGraph nestGraph(ToonzScene& scene);
+// Throws cycle when a definition contains itself.
+NestStats nestStats(const NestGraph& graph);
+// Definitions 64, depth 16, expanded instances 4,096; refused with `code`.
+void requireNestBounds(const NestGraph& graph, const NestStats& stats,
+                       const QString& code);
+// Whether `target` is `from` or a sheet below it.
+bool reaches(const NestGraph& graph, TXsheet* from, TXsheet* target);
+
+// Whether a cell of the column shows the level.
+bool firstShowing(TXsheet* sheet, int column, TXshLevel* level);
+
+// The subxsheets toolset (contracts scene-structure X1, w6-structure SA-1 to
+// SA-5).
+QJsonArray subxsheetOperations();
+QJsonValue executeSubxsheet(Context& context, const QString& method,
+                            const QJsonObject& params);
+// subxsheet.clone: its input properties and handler
+// (automation_subxsheet_clone.cpp).
+QJsonObject cloneSchemaProperties();
+QJsonValue cloneDefinition(Context& context, const QJsonObject& params);
+// The definition record shared by the subxsheet tools.
+QJsonObject definitionRecord(Document& document, TXshChildLevel* definition);
+
+// True for the tools whose sheet_path the dispatcher scopes (SA-1).
+bool isSheetScoped(const QString& method);
+
+// Columns, in every sheet of the scene, whose cells show the definition.
+int instanceColumns(ToonzScene& scene, TXshLevel* definition);
+
+// The request scope of a sheet_path (D-SS-1): opens the native navigation
+// scope one step at a time, checks that the current sheet is the target, and
+// closes every step on every exit path, so no current sheet outlives the
+// request. Tools outside isSheetScoped and documents without a loaded scene
+// get no scope.
+class SheetScope final {
+public:
+  SheetScope(Context& context, const QString& method,
+             const QJsonObject& params);
+  ~SheetScope();
+  SheetScope(const SheetScope&)            = delete;
+  SheetScope& operator=(const SheetScope&) = delete;
+
+  // A write's result with `scope` (sheet_path, definition_level_id,
+  // instance_columns, shared); a read's result unchanged.
+  QJsonValue annotate(const QJsonValue& result,
+                      const QJsonObject& descriptor) const;
+
+private:
+  void open(Document& document);
+  void close();
+  QJsonObject scope() const;
+
+  bool m_scoped       = false;
+  ToonzScene* m_scene = nullptr;
+  QJsonArray m_path;
+  int m_opened            = 0;
+  TXshLevel* m_definition = nullptr;
+  QString m_definitionId;
+  int m_instances = 0;
+};
 
 #ifdef BUILD_UI_PORT_TESTS
 void runAutomationSubxsheetProbes(Context& context);

@@ -29,6 +29,7 @@
 #include "automation_color_model.h"
 #include "automation_palette_links.h"
 #include "automation_storyboard.h"
+#include "automation_subxsheet.h"
 #include "automation_lipsync.h"
 #include "automation_meta.h"
 #include "automation_palette_types.h"
@@ -196,6 +197,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"lipsync",
        "Lip-sync timing import from Papagayo and Rhubarb files and exact "
        "application to drawing columns."},
+      {"subxsheets",
+       "Sub-xsheet definitions: create, inspect, instance timing, rename, "
+       "independent clones and deletion."},
       {"sheet",
        "Cell ranges of level columns: set, clear, remove, insert, copy, "
        "retime and replace exposures."},
@@ -401,6 +405,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(paletteLinkOperations(), executePaletteLinks, "shared-library");
   add(colorModelOperations(), executeColorModel, "shared-library");
   add(storyboardOperations(), executeStoryboard, "storyboard");
+  add(subxsheetOperations(), executeSubxsheet, "subxsheets");
   add(lipsyncOperations(), executeLipsync, "lipsync");
   add(
       assistanceOperations(),
@@ -522,7 +527,9 @@ QJsonValue Dispatcher::invoke(const Entry& entry, const QString& method,
   QJsonValue routed;
   if (routeToSceneHost(m_context, method, params, entry.descriptor, routed))
     return routed;
-  return callHandler(entry.handler, m_context, method, params);
+  const SheetScope scope(m_context, method, params);
+  return scope.annotate(callHandler(entry.handler, m_context, method, params),
+                        entry.descriptor);
 }
 
 // The receipt key: the arguments digest covers {method, params}; the
