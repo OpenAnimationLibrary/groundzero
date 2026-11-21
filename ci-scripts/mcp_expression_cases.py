@@ -948,7 +948,7 @@ def curve_data_path_denied_missing_malformed(case: NativeAcceptance) -> None:
         (str(outside), "path_denied"),
         (str(link), "path_denied"),
         (str(case.inputs / "missing.csv"), "not_found"),
-        (str(case.inputs), "invalid_path"),
+        (str(case.inputs), "invalid_asset"),
     ):
         request = {"path": path, "name": "Data", "format": comma}
         case.assertEqual(_refused_import(case, document, request)["code"], code, path)
