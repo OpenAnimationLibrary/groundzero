@@ -46,7 +46,7 @@ No run is recorded.
 | Proof | What it shows | proven | gap | n/a | none |
 | --- | --- | --- | --- | --- | --- |
 | Reopen | an edit saved to a package and reopened, compared with a native read | 49 | 24 | 24 | 0 |
-| Pixels | rendered or read pixels compared with an expectation made another way | 31 | 25 | 41 | 0 |
+| Pixels | rendered or read pixels compared with an expectation made another way | 32 | 24 | 41 | 0 |
 | Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 74 | 0 | 23 | 0 |
 | Cancellation | a running job is cancelled and leaves the document as it was | 1 | 0 | 96 | 0 |
 | Whole on refusal | a refused call or batch leaves the scene and its revision unchanged | 65 | 9 | 23 | 0 |
@@ -152,7 +152,7 @@ No run is recorded.
 | `subxsheet.rename` | subxsheets | gap | n/a | proven (1) | n/a | proven (1) | n/a | none |
 | `timeline.retime` | sheet | proven (1) | proven (1) | proven (1) | n/a | proven (3) | n/a | none |
 | `tracker.analyze` | rigging | n/a | n/a | proven (1) | proven (1) | proven (2) | n/a | none |
-| `tracker.apply` | rigging | proven (1) | gap | proven (1) | n/a | proven (2) | n/a | none |
+| `tracker.apply` | rigging | proven (1) | proven (1) | proven (1) | n/a | proven (2) | n/a | none |
 | `tracker.regions.set` | rigging | proven (1) | n/a | proven (1) | n/a | proven (1) | n/a | none |
 
 ## Gaps
@@ -160,7 +160,7 @@ No run is recorded.
 The tools whose proof is still missing, by proof.
 
 - **Reopen** (24): `animation.copy_curve`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.duplicate`, `motion_path.rename`, `note.delete`, `object.pivot.set`, `object.ungroup`, `offset_layer.duplicate`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `pose.apply`, `retarget.apply`, `rig.pin.clear`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.export_package`, `subxsheet.rename`
-- **Pixels** (25): `animation.copy_curve`, `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.move_keys`, `animation.set_cycle`, `cells.retime`, `deformer.weights.set`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.delete`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `pose.apply`, `retarget.apply`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.export_package`, `subxsheet.instance.set`, `tracker.apply`
+- **Pixels** (24): `animation.copy_curve`, `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.move_keys`, `animation.set_cycle`, `cells.retime`, `deformer.weights.set`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.delete`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `pose.apply`, `retarget.apply`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.export_package`, `subxsheet.instance.set`
 - **Stale revision, retry** (0): none
 - **Cancellation** (0): none
 - **Whole on refusal** (9): `object.ungroup`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `subxsheet.export_package`
@@ -259,6 +259,7 @@ The tools whose proof is still missing, by proof.
 | `test_whole_curve_edits_on_incompatible_units_are_refused_as_invalid_unit` | mcp_animation_edit_cases | A unit that does not belong to the channel is invalid_unit, which both tools declare. | 2 |
 | `test_whole_curve_retime_preserves_samples_rendering_and_reopen` | mcp_curve_cases | Verify rational retime against pre-edit samples, native pixels and saved generations. | 4 |
 | `test_zero_negative_length_refused` | mcp_timeline_retime_cases | Zero and negative lengths are schema errors; a zero shift, a removal whose interval | 1 |
+| `run_mode` | mcp_w6_journey | Run the whole journey in one mode; the report keeps every step and every failure. | 1 |
 
 ## Capabilities not offered until proven
 

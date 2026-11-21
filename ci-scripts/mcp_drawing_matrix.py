@@ -48,10 +48,12 @@ import mcp_census
 import mcp_drawing_matrix_absence as absence
 from mcp_drawing_matrix_evidence import (
     ACCEPTANCE,
+    JOURNEYS,
     MATRIX_CASE,
     Reach,
     Sources,
     case_function,
+    journey_reach,
     matrix_reach,
     revision_groups,
 )
@@ -199,8 +201,11 @@ def revision_table() -> dict[str, Any]:
 
 
 def reach_of(case_id: str) -> Reach | None:
-    """What a cited case can show, or none when no such acceptance case exists."""
+    """What a cited case can show, or none when no such acceptance case or journey step exists."""
     path, _, name = case_id.partition("::")
+    if path in JOURNEYS:
+        reach = sources().reach(JOURNEYS[path], name)
+        return None if reach is None else journey_reach(reach)
     if path != ACCEPTANCE or not name.startswith("test_"):
         return None
     matched = MATRIX_CASE.match(name)

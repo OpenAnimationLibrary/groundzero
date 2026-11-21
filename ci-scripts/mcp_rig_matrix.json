@@ -3423,8 +3423,10 @@
     ]
    },
    "pixels": {
-    "status": "not_proven",
-    "reason": "no case renders a column following the applied hook positions yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_w6_journey.py::run_mode"
+    ]
    },
    "stale_revision": {
     "status": "proven",

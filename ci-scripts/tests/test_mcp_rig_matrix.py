@@ -329,5 +329,19 @@ class RepositoryTests(unittest.TestCase):
                 self.fail(f"{tool} is in the revision table but its stale cell is not proven")
 
 
+class JourneyCitationTests(unittest.TestCase):
+    def test_a_journey_step_shows_its_tools_and_drives_a_worker(self) -> None:
+        shown = mcp_drawing_matrix.reach_of("ci-scripts/mcp_w6_journey.py::run_mode")
+        assert shown is not None
+        self.assertTrue(shown.drives_a_worker)
+        self.assertLessEqual({"tracker.apply", "render.submit", "scene.open"}, shown.strings)
+
+    def test_a_missing_journey_function_is_not_a_case(self) -> None:
+        self.assertIsNone(mcp_drawing_matrix.reach_of("ci-scripts/mcp_w6_journey.py::nothing"))
+
+    def test_another_script_is_not_a_journey(self) -> None:
+        self.assertIsNone(mcp_drawing_matrix.reach_of("ci-scripts/mcp_shot.py::main"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -20,6 +20,9 @@ ACCEPTANCE_MODULE = "mcp_acceptance"
 FIXTURE_NAMES = frozenset({"self", "case", "test"})
 MATRIX_CASE = re.compile(r"^test_revision_matrix_(\w+)$")
 REFUSAL_CALLS = frozenset({"failure", "handler_failure", "schema_failure"})
+# Exit journeys a cell may cite as `<file>::<function>`, by module. Their steps call the worker
+# through the journey's own session object, whose `call` the call graph does not follow.
+JOURNEYS = {"ci-scripts/mcp_w6_journey.py": "mcp_w6_journey"}
 WORKER_CALLS = frozenset(
     {"success", "mutate", "failure", "handler_failure", "schema_failure", "call", "exchange"}
 )
@@ -179,6 +182,11 @@ def case_function(marked: dict[str, tuple[str, ast.FunctionDef]], test: str) -> 
         module, function = marked[test]
         return module, function.name
     return ACCEPTANCE_MODULE, test
+
+
+def journey_reach(reach: Reach) -> Reach:
+    """What a cited exit-journey function shows: its call graph, which drives a worker."""
+    return Reach(reach.strings, reach.calls | {"call"}, reach.summary, reach.module)
 
 
 def matrix_reach(group: str, tools: frozenset[str]) -> Reach:
