@@ -902,6 +902,21 @@ const QHash<QString, Declaration>& declarations() {
         {"root_unavailable"}}},
       {"shared.roots", {kListShared, {}}},
       {"storyboard.panel.create", {kAdd, {"already_exists"}}},
+      {"subxsheet.clone",
+       {kFxAdd,
+        {"cycle", "locked", "name_conflict", "unsupported_level",
+         "unsupported_target"}}},
+      {"subxsheet.create",
+       {kFxAdd, {"name_conflict", "unsupported_target", "cycle"}}},
+      {"subxsheet.delete", {kFxEdit, {"in_use", "unsupported_level"}}},
+      {"subxsheet.inspect", {kInspect, {"stale_revision", "unsupported_level",
+                                        "resource_limit"}}},
+      {"subxsheet.instance.set",
+       {kFxEdit,
+        {"cycle", "incompatible_column", "locked", "occupied_cells",
+         "unsupported_level"}}},
+      {"subxsheet.rename",
+       {kEdit, {"name_conflict", "unsupported_level"}}},
       {"storyboard.panel.delete", {kEdit, {"not_found"}}},
       {"storyboard.panel.update", {kEdit, {"already_exists", "not_found"}}},
       {"storyboard.panels", {kInspect, {"revision_conflict"}}},
@@ -1144,7 +1159,8 @@ bool takesHandle(const QJsonObject& inputs) {
                                        "artifact_id"};
   for (const QString& input : inputs.keys())
     if (input.endsWith("_id") && !dedicated.contains(input)) return true;
-  return false;
+  // A sheet_path names columns and definitions by handle.
+  return inputs.contains("sheet_path") || inputs.contains("parent_sheet_path");
 }
 
 QStringList commonErrors(const ToolEffects& effects,

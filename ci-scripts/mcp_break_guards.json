@@ -5062,14 +5062,68 @@
   "id": "level-kind-hook-refuses-other-kinds",
   "file": "toonz/sources/toonz/automation_persistence.cpp",
   "native": true,
-  "find": "void admitOtherLevel(TXshLevel&) {\n  throw Error(\"unsupported_level\",",
-  "replace": "void admitOtherLevel(TXshLevel&) {\n  if (false) throw Error(\"unsupported_level\",",
+  "find": "  if (level.getChildLevel()) return;\n  throw Error(\"unsupported_level\",",
+  "replace": "  if (level.getChildLevel()) return;\n  if (false) throw Error(\"unsupported_level\",",
   "why": "A level that is neither simple nor sound is refused at admission (unsupported_level) unless a lane admits its kind in the level-kind hook.",
   "tests": [
    {
     "kind": "acceptance",
     "names": [
      "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subxsheet-scope-closes-every-step",
+  "file": "toonz/sources/toonz/automation_subxsheet_scope.cpp",
+  "native": true,
+  "find": "  for (; m_opened > 0; --m_opened) stack->closeChild(row, column);",
+  "replace": "  for (; m_opened > 1; --m_opened) stack->closeChild(row, column);",
+  "why": "A sheet_path scope is closed on every exit path, so no current sheet outlives a request (D-SS-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "handles_of_another_sheet_and_unknown_paths_are_refused"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subxsheet-clone-rebinds-grammar",
+  "file": "toonz/sources/toonz/automation_subxsheet_clone.cpp",
+  "native": true,
+  "find": "  for (TDoubleParam* curve : curves) curve->setGrammar(grammar);\n",
+  "replace": "",
+  "why": "A cloned definition's curves evaluate in the clone's own sheet, never in the source (SA-5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subxsheet-containment-cycle-refused",
+  "file": "toonz/sources/toonz/automation_subxsheet.cpp",
+  "native": true,
+  "find": "  if (reaches(graph, child, parent))",
+  "replace": "  if (false && reaches(graph, child, parent))",
+  "why": "An instance that would make a definition contain itself is refused (cycle) by an iterative walk.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "containment_cycles_and_in_use_deletes_are_refused"
     ]
    }
   ]

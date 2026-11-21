@@ -992,6 +992,7 @@ const QSet<QString>& forwardedTools() {
                                       "render.submit",
                                       "render.preflight",
                                       "scene.inventory",
+                                      "subxsheet.inspect",
                                       "scene.check.submit",
                                       "drawing.analysis.submit",
                                       "scene.source_status",

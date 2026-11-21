@@ -21,6 +21,7 @@
 #include "automation_root_publish.h"
 #include "automation_scene_host.h"
 #include "automation_storyboard.h"
+#include "automation_subxsheet.h"
 
 #include "timage.h"
 #include "tcolorstyles.h"
@@ -32,6 +33,7 @@
 #include "toonz/levelproperties.h"
 #include "toonz/sceneproperties.h"
 #include "toonz/toonzscene.h"
+#include "toonz/txshchildlevel.h"
 #include "toonz/txshcell.h"
 #include "toonz/txshcolumn.h"
 #include "toonz/txsheet.h"
@@ -445,7 +447,8 @@ Package writePackage(const Context& context, ToonzScene& scene,
                 "Cannot create the package assets directory.");
   const QByteArray macroFingerprint =
       automationMacroFingerprint(scene, directory);
-  const QJsonObject record = automationSheetRecord(scene);
+  const QJsonObject record     = automationSheetRecord(scene);
+  const QJsonArray definitions = automationDefinitionsRecord(scene);
   const QJsonArray levels =
       writeLevels(context, scene, directory, step, extras);
   step = {"textures", "assets/textures"};
@@ -474,6 +477,8 @@ Package writePackage(const Context& context, ToonzScene& scene,
     package.manifest.insert(entry.key(), entry.value());
   const QString tags = automationTagsDigest(scene);
   if (!tags.isEmpty()) package.manifest.insert("tags_sha256", tags);
+  if (!definitions.isEmpty())
+    package.manifest.insert("definitions", definitions);
   if (!extras.intake.isEmpty())
     package.manifest.insert("intake", extras.intake);
   if (!extras.project.isEmpty())
@@ -639,8 +644,11 @@ std::unique_ptr<ToonzScene> reopenPackage(
   const PaletteTypes::SceneScope textures(scene.get());
   const QJsonArray entries = package.manifest.value("levels").toArray();
   const int sounds         = package.manifest.value("sounds").toArray().size();
+  const int definitions =
+      package.manifest.value("definitions").toArray().size();
   if (scene->hasUnrecognizedSceneData() ||
-      scene->getLevelSet()->getLevelCount() != entries.size() + sounds)
+      scene->getLevelSet()->getLevelCount() !=
+          entries.size() + sounds + definitions)
     throw Error("invalid_package",
                 "The reopened scene differs from the published scene.");
   int verified = 0;
@@ -657,6 +665,7 @@ std::unique_ptr<ToonzScene> reopenPackage(
                 "Reopened storyboard panels differ from the published scene.");
   validateAutomationScene(*scene);
   requireAutomationSheetRecord(package.manifest, *scene);
+  requireAutomationDefinitions(package.manifest, *scene);
   requireLevelSettings(entries, *scene);
   indexAutomationMacroMembers(*scene);
   if (checkMacros &&
@@ -1299,6 +1308,13 @@ std::pair<int, int> drawingColumnRange(TXshColumn* column) {
 void validateExposure(ToonzScene& scene, const TXshCell& cell,
                       DrawingIndex& drawings) {
   if (cell.isEmpty()) return;
+  if (TXshChildLevel* child = cell.m_level->getChildLevel()) {
+    if (!scene.getLevelSet()->hasLevel(child->getName()) ||
+        cell.m_frameId.getNumber() < 1 || !cell.m_frameId.getLetter().isEmpty())
+      throw Error("missing_level",
+                  "An instance cell names a missing sub-xsheet or frame.");
+    return;
+  }
   TXshSimpleLevel* level = cell.getSimpleLevel();
   if (!level || !scene.getLevelSet()->hasLevel(level->getName()))
     throw Error("missing_level",
@@ -1311,20 +1327,24 @@ void validateExposure(ToonzScene& scene, const TXshCell& cell,
     throw Error("missing_drawing", "An exposure references a missing drawing.");
 }
 
+// Every sheet's cells: the top sheet and each sub-xsheet's sheet once; the
+// exposure limit counts the cells of all of them.
 void validateCells(ToonzScene& scene) {
-  TXsheet* sheet = scene.getXsheet();
-  if (sheet->getColumnCount() > 4096)
-    throw Error("scene_limit", "The scene exceeds the supported column limit.");
   qint64 cells = 0;
   DrawingIndex drawings;
-  for (int index = 0; index < sheet->getColumnCount(); ++index) {
-    const auto range = drawingColumnRange(sheet->getColumn(index));
-    cells += range.second - range.first + 1;
-    if (cells > 1000000)
+  for (TXsheet* sheet : nestGraph(scene).sheets) {
+    if (sheet->getColumnCount() > 4096)
       throw Error("scene_limit",
-                  "The scene exceeds the supported exposure limit.");
-    for (int row = range.first; row <= range.second; ++row)
-      validateExposure(scene, sheet->getCell(row, index), drawings);
+                  "The scene exceeds the supported column limit.");
+    for (int index = 0; index < sheet->getColumnCount(); ++index) {
+      const auto range = drawingColumnRange(sheet->getColumn(index));
+      cells += range.second - range.first + 1;
+      if (cells > 1000000)
+        throw Error("scene_limit",
+                    "The scene exceeds the supported exposure limit.");
+      for (int row = range.first; row <= range.second; ++row)
+        validateExposure(scene, sheet->getCell(row, index), drawings);
+    }
   }
 }
 
@@ -1334,7 +1354,9 @@ QJsonObject textSchema() { return {{"type", "string"}, {"minLength", 1}}; }
 // (W6 base step B2). A W6 lane that admits a kind adds one case here and
 // returns for it: child levels (subxsheet X1), sound-text levels (notes N1),
 // mesh levels (deform R6). Every other kind is refused.
-void admitOtherLevel(TXshLevel&) {
+void admitOtherLevel(TXshLevel& level) {
+  // Sub-xsheets: validateAutomationSubxsheets checks their sheets.
+  if (level.getChildLevel()) return;
   throw Error("unsupported_level",
               "The scene contains an unsupported level type.");
 }
@@ -1414,6 +1436,7 @@ void validateAutomationScene(ToonzScene& scene) {
   requireAssetGrowth(scene, 0);
   validateCells(scene);
   validateAutomationHooks(scene);
+  validateAutomationSubxsheets(scene);
 }
 
 std::unique_ptr<ToonzScene> createRenderSnapshot(Context& context,
