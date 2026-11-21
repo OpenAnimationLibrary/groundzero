@@ -2147,6 +2147,21 @@
    "toolset": "adapter",
    "writes": false
   },
+  "tracker.analyze": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "tracker.apply": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "tracker.regions.set": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
   "vector.edit": {
    "origin": "worker",
    "toolset": "vector",
@@ -3508,6 +3523,20 @@
     "rig.pin.set",
     "rig.pin.clear",
     "rig.ik.apply"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "rig.hook_tracking",
+   "domain": "Rigging",
+   "outcome": "Set tracker regions on a level's hooks, track them through a column's drawings as a cancellable job with the native tracker, and apply the selected positions to the hooks.",
+   "classification": "exposed",
+   "tools": [
+    "tracker.regions.set",
+    "tracker.analyze",
+    "tracker.apply"
    ],
    "disposition": {
     "kind": "implemented"

@@ -18,6 +18,7 @@
 #include "automation_curve_data.h"
 #include "automation_expression.h"
 #include "automation_hook.h"
+#include "automation_tracker.h"
 #include "automation_delivery.h"
 #include "automation_import.h"
 #include "automation_files.h"
@@ -213,8 +214,8 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "keys."},
       {"rigging",
        "Level hooks, object handles and pivots, additive offset layers, "
-       "published controls, pins and inverse kinematics, and rig inspection "
-       "and placement evaluation."},
+       "published controls, pins and inverse kinematics, hook tracking, and "
+       "rig inspection and placement evaluation."},
       {"inbetween",
        "Vector inbetweens: the reviewed stroke correspondence of two key "
        "drawings, editable inbetween drawings generated from it, and the "
@@ -452,6 +453,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(audioOperations(), executeAudio, "audio");
   add(rigOperations(), executeRig, "rigging");
   add(hookOperations(), executeHook, "rigging");
+  add(trackerOperations(), executeTracker, "rigging");
   add(poseOperations(), executePose, "poses");
   add(inbetweenOperations(), executeInbetween, "inbetween");
   add(morphHintOperations(), executeMorphHints, "inbetween");

@@ -1440,6 +1440,35 @@ suffixed IDs for them, `drawing.remove` removes them, and `drawing.clone` does n
 them; each reports the count. Scene packages carry each level's native
 `<level>_hooks.xml` sidecar in the manifest, and reopening compares it with the source.
 
+Hook tracking follows the editor's Tracker. `tracker.regions.set` replaces a level's
+tracker regions as one list of up to 30 `{hook_number, width_inch, height_inch}` entries:
+each region is on a hook with keys, its tracker object id is its place in the list (ids
+stay dense from 0, as the native tracker needs), each side is 0.01 to 4 inches, and the
+sizes go through the native hooks file; an empty list removes every region.
+`hook.inspect` reports each hook's `region` (or null), and packages carry the regions in
+the hooks sidecar. `tracker.analyze` starts a job (`tracker_analysis`, analysis lane, one
+active job) that tracks every region of the level through `start_row` to `end_row` of one
+column, from the hook positions at `start_row`'s drawing, with the native tracker and the
+Tracker popup's parameters: `threshold` 0 to 1, `sensitivity` 0 to 1,000 (divided by 1,000
+as natively), `variable_region_size`; occlusion and the popup's unused "Include
+Background" are off. Rows read raw cells: every row must show the next drawing number of
+the level (held, sparse or suffixed drawings are `unsupported_drawing_id`), a column with
+an active time remap is refused, at most 1,000 rows, and frames above 1,024 by 768 are
+downsampled as the popup does (`downsample_scale`). Regions outside the image, a cost
+above 2e9 comparisons per frame or 1e12 per job, and vector drawings of more than 2,048
+strokes are refused before the job. Vector frames are rasterized inside the worker
+through offscreen OpenGL (the `offscreen_gl` entry of `graphics` in `runtime.inspect`;
+without it they are `render_unavailable`). `job.status` reports the frames done and the
+`last_row`; `job.result` pages the proposals, one per row after `start_row` and region:
+`state` `tracked`, `warning` or `lost`, and a `position` in inches, null when lost (no
+position is predicted). `job.cancel` keeps the frames already tracked. `tracker.apply`
+writes selected proposals (`selections` of `{hook_number, rows}`) of a finished job of
+this worker, with the job's `source_digest`, as hook A positions with the native rule: B
+follows A where they were equal, and A within one native unit of B snaps onto it. A lost
+proposal is refused, and a selected drawing changed since the job is `stale_target`. A job
+of an earlier worker is `result_unavailable`, as for `job.result`. These tools have no
+undo; reopen a saved package to go back.
+
 `object.handles.set` sets an object's own handle (its pivot origin) and parent handle
 (its attachment point) to a peg-hole letter or a column hook, without compensation. As
 in the editor, an own hook handle resets the stored center and offset; `pivot_reset`
@@ -3358,13 +3387,14 @@ the adapter and the live editor bridge add the rest.
   `retarget.apply`, `retarget.propose`
 - `raster` toolset (3):
   `raster.area.clear`, `raster.area.copy`, `raster.fill`
-- `rigging` toolset (28):
+- `rigging` toolset (31):
   `control.publish`, `control.unpublish`, `control.update`, `hook.delete`, `hook.inspect`,
   `hook.set`, `object.delete`, `object.duplicate`, `object.group`, `object.group.rename`,
   `object.groups`, `object.handles.set`, `object.pivot.set`, `object.rename`, `object.ungroup`,
   `offset_layer.bake`, `offset_layer.create`, `offset_layer.delete`, `offset_layer.duplicate`,
   `offset_layer.train`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.ik.apply`,
-  `rig.inspect`, `rig.pin.clear`, `rig.pin.set`, `rig.skeleton.inspect`
+  `rig.inspect`, `rig.pin.clear`, `rig.pin.set`, `rig.skeleton.inspect`, `tracker.analyze`,
+  `tracker.apply`, `tracker.regions.set`
 - `shared-library` toolset (26):
   `library.inspect`, `library.list`, `library.thumbnail`, `palette.color_model.inspect`,
   `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`,

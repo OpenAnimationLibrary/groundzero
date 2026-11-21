@@ -45,13 +45,13 @@ No run is recorded.
 
 | Proof | What it shows | proven | gap | n/a | none |
 | --- | --- | --- | --- | --- | --- |
-| Reopen | an edit saved to a package and reopened, compared with a native read | 47 | 17 | 21 | 0 |
-| Pixels | rendered or read pixels compared with an expectation made another way | 31 | 17 | 37 | 0 |
-| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 64 | 0 | 21 | 0 |
-| Cancellation | a running job is cancelled and leaves the document as it was | 0 | 0 | 85 | 0 |
-| Whole on refusal | a refused call or batch leaves the scene and its revision unchanged | 62 | 2 | 21 | 0 |
-| World-change report | the result reports the stage placement the edit moved, and it matches a render | 3 | 0 | 82 | 0 |
-| Undo | undo is not offered: the detached worker keeps no history (D-W6R-1) | 0 | 0 | 21 | 64 |
+| Reopen | an edit saved to a package and reopened, compared with a native read | 49 | 17 | 22 | 0 |
+| Pixels | rendered or read pixels compared with an expectation made another way | 31 | 18 | 39 | 0 |
+| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 67 | 0 | 21 | 0 |
+| Cancellation | a running job is cancelled and leaves the document as it was | 1 | 0 | 87 | 0 |
+| Whole on refusal | a refused call or batch leaves the scene and its revision unchanged | 65 | 2 | 21 | 0 |
+| World-change report | the result reports the stage placement the edit moved, and it matches a render | 3 | 0 | 85 | 0 |
+| Undo | undo is not offered: the detached worker keeps no history (D-W6R-1) | 0 | 0 | 21 | 67 |
 
 ## Matrix
 
@@ -142,13 +142,16 @@ No run is recorded.
 | `subxsheet.instance.set` | subxsheets | proven (1) | gap | proven (1) | n/a | proven (2) | n/a | none |
 | `subxsheet.rename` | subxsheets | gap | n/a | proven (1) | n/a | proven (1) | n/a | none |
 | `timeline.retime` | sheet | proven (1) | proven (1) | proven (1) | n/a | proven (3) | n/a | none |
+| `tracker.analyze` | rigging | n/a | n/a | proven (1) | proven (1) | proven (2) | n/a | none |
+| `tracker.apply` | rigging | proven (1) | gap | proven (1) | n/a | proven (2) | n/a | none |
+| `tracker.regions.set` | rigging | proven (1) | n/a | proven (1) | n/a | proven (1) | n/a | none |
 
 ## Gaps
 
 The tools whose proof is still missing, by proof.
 
 - **Reopen** (17): `animation.copy_curve`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.duplicate`, `motion_path.rename`, `note.delete`, `object.pivot.set`, `object.ungroup`, `offset_layer.duplicate`, `pose.apply`, `retarget.apply`, `rig.pin.clear`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.export_package`, `subxsheet.rename`
-- **Pixels** (17): `animation.copy_curve`, `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.move_keys`, `animation.set_cycle`, `cells.retime`, `deformer.weights.set`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.delete`, `pose.apply`, `retarget.apply`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.export_package`, `subxsheet.instance.set`
+- **Pixels** (18): `animation.copy_curve`, `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.move_keys`, `animation.set_cycle`, `cells.retime`, `deformer.weights.set`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.delete`, `pose.apply`, `retarget.apply`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.export_package`, `subxsheet.instance.set`, `tracker.apply`
 - **Stale revision, retry** (0): none
 - **Cancellation** (0): none
 - **Whole on refusal** (2): `object.ungroup`, `subxsheet.export_package`
@@ -162,12 +165,14 @@ The tools whose proof is still missing, by proof.
 | `test_a_clone_is_independent_of_its_source` | mcp_subxsheet_cases | no description | 2 |
 | `test_a_sixteen_deep_nest_renders_as_its_flat_equivalent` | mcp_subxsheet_cases | no description | 1 |
 | `test_a_speed_segment_follows_its_bezier_whatever_its_handles` | mcp_property_cases | Sample speed segments with handles of every length against the Bezier, by hand. | 1 |
+| `test_analyze_known_translation_then_apply_selected` | mcp_tracker_cases | Track a block moving by a known step per drawing, then apply two selected rows. | 1 |
 | `test_annotation_column_held_text` | mcp_annotation_cases | no description | 2 |
 | `test_bake_new_drawings_equals_live_render` | mcp_deformer_cases | Probe P8: a baked drawing holds the live deformation of its row exactly and renders, in | 2 |
 | `test_bake_refusals_before_change` | mcp_deformer_cases | Branched chains, non-deformers, strokes-off deformers, folds, used numbers and a range | 1 |
 | `test_bake_reports_range_and_loss` | mcp_expression_cases | A baked segment keeps its sampled values, reports its loss and drops the live link. | 1 |
 | `test_breakdown_by_value_and_retries` | mcp_animation_edit_cases | An explicit value works, an exact retry replays, and refusals change nothing. | 1 |
 | `test_breakdown_splits_each_segment_and_keeps_the_rest` | mcp_animation_edit_cases | Insert breakdowns into speed, ease, linear and constant segments; reopen unchanged. | 3 |
+| `test_cancel_keeps_partial_results_and_never_writes` | mcp_tracker_cases | A canceled job keeps the frames it tracked and wrote nothing. | 1 |
 | `test_cell_marks_survive_reopen` | mcp_annotation_cases | no description | 4 |
 | `test_cell_retiming_follows_the_native_functions` | mcp_cells_cases | Reverse, step, each, roll and time stretch change the timing of an interval and shift | 1 |
 | `test_columns_insert_and_move_keep_their_identity` | mcp_column_cases | A column inserted at a position and a block moved to the end keep every handle, | 1 |
@@ -195,6 +200,7 @@ The tools whose proof is still missing, by proof.
 | `test_inexact_cut_refused_then_baked_with_report` | mcp_curve_cases | A retime that would put keys between frames is refused by name until bake_policy | 1 |
 | `test_layer_bake_sampling_policy_and_deviation` | mcp_rig_cases | Bake a stepped layer at the native keys, measure the deviation, then train it back. | 8 |
 | `test_locked_track_refuses_whole_call` | mcp_timeline_retime_cases | A locked column whose cells would move refuses the whole retime with every locked | 1 |
+| `test_lost_target_null_and_apply_refused` | mcp_tracker_cases | A target that leaves the frame is lost with no position, and apply refuses it. | 1 |
 | `test_motion_path_animation_render_and_reopen` | mcp_motion_path_cases | Compare native path motion and aim with ordinary XY/rotation across saved generations. | 6 |
 | `test_motion_path_geometry_percentage_and_revision_rejections` | mcp_motion_path_cases | Refuse malformed geometry, precision loss, unsupported percentages and stale reads. | 2 |
 | `test_motion_path_lifecycle_handles_and_receipts` | mcp_motion_path_cases | Exercise every path lifecycle tool, shared locks, no-ops and retired handles. | 5 |
@@ -217,11 +223,13 @@ The tools whose proof is still missing, by proof.
 | `test_pose_references_block_removal_until_updated` | mcp_pose_cases | A column a pose names is not deleted; once the pose and base drop it, it is. | 2 |
 | `test_preflight_lists_exclusions` | mcp_timeline_retime_cases | A dry-run stretch reports every track it changes and why: sound excluded under a | 1 |
 | `test_rebind_then_delete` | mcp_expression_cases | Rebinding moves a dependent to another object; the old one can then be deleted. | 2 |
+| `test_refusals_before_the_job` | mcp_tracker_cases | Missing regions, an empty range, a region outside the image and bad values start nothing. | 1 |
+| `test_regions_set_dense_and_inspect` | mcp_tracker_cases | Regions replace the whole list with dense ids, read back, survive reopen and clear. | 2 |
 | `test_retarget_propose_ambiguity_skipped_then_apply` | mcp_pose_cases | Pair two rigs by name, skip a twice-used name, copy keys relatively, refuse a stale map. | 1 |
 | `test_retime_under_a_remap_needs_keep_curve` | mcp_remap_cases | cells.retime on a remapped column is refused by name (time_remap_active) unless | 2 |
 | `test_revision_matrix_animation` | mcp_revision_cases | Run every tool of the `animation` group of the revision table: stale revision, exact retry, no-op and late retry | 19 |
 | `test_revision_matrix_lifecycle` | mcp_revision_cases | Run every tool of the `lifecycle` group of the revision table: stale revision, exact retry, no-op and late retry | 1 |
-| `test_revision_matrix_rigging` | mcp_revision_cases | Run every tool of the `rigging` group of the revision table: stale revision, exact retry, no-op and late retry | 30 |
+| `test_revision_matrix_rigging` | mcp_revision_cases | Run every tool of the `rigging` group of the revision table: stale revision, exact retry, no-op and late retry | 33 |
 | `test_revision_matrix_scene` | mcp_revision_cases | Run every tool of the `scene` group of the revision table: stale revision, exact retry, no-op and late retry | 14 |
 | `test_rich_animation_delete_keys_obeys_control_kinds` | mcp_animation_cases | Reject control reinterpretation and atomically handle first/last key deletion. | 1 |
 | `test_rich_animation_round_trips_and_renders` | mcp_animation_cases | Compare rich peg/camera motion with static native references and two saved generations. | 1 |
@@ -233,6 +241,7 @@ The tools whose proof is still missing, by proof.
 | `test_rig_parent_policy_and_refusals` | mcp_rig_cases | Require the parent placement policy, validate hook strings and bound depth. | 1 |
 | `test_rig_pass_hook_matches_render` | mcp_rig_cases | Accumulate a pass hook natively and agree with the rendered attachment. | 1 |
 | `test_shift_moves_every_track_and_inverse_restores` | mcp_timeline_retime_cases | An insert moves cells, keys, a note, a tag, a cell mark and a sound clip with their | 2 |
+| `test_sparse_suffixed_held_refused_and_stale_digest` | mcp_tracker_cases | Held, sparse and suffixed rows are refused; a changed drawing makes apply stale. | 2 |
 | `test_stale_note_id` | mcp_annotation_cases | no description | 2 |
 | `test_two_instances_time_one_definition_and_edits_reach_both` | mcp_subxsheet_cases | no description | 1 |
 | `test_unreachable_and_zero_length_unconverged` | mcp_ik_cases | Unreachable targets and a zero-length bone come back unconverged and are not written. | 2 |
@@ -260,7 +269,7 @@ Prefixes: `motion_path.`, `object.path.`, `animation.`.
 
 Names: `cells.retime`, `column.remap.set`, `timeline.retime`.
 
-Tools that run as a job: none.
+Tools that run as a job: `tracker.analyze`.
 
 Planned, not yet advertised:
 

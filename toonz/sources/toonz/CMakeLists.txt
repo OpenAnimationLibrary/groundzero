@@ -229,6 +229,7 @@ set(HEADERS
     automation_deformer.h
     automation_object.h
     automation_hook.h
+    automation_tracker.h
     automation_storyboard.h
     automation_subxsheet.h
     automation_annotations.h
@@ -402,6 +403,8 @@ set(SOURCES
     automation_object.cpp
     automation_world.cpp
     automation_hook.cpp
+    automation_tracker.cpp
+    automation_tracker_job.cpp
     automation_storyboard.cpp
     automation_subxsheet.cpp
     automation_annotations.cpp
