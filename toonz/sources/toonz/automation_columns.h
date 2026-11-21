@@ -5,6 +5,7 @@
 
 #include "automation.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 
@@ -54,6 +55,8 @@ void applyColumnOrder(TXsheet& sheet, const std::vector<TXshColumn*>& after);
 struct ColumnNames final {
   std::function<QString(TFx*)> fx;
   std::function<QString(TStageObject*)> object;
+  // automationObjectDependents with the same names.
+  std::function<QJsonArray(TStageObject*)> dependents;
 };
 
 // The effects every input of which comes from `columnFx`, directly or through

@@ -6170,5 +6170,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "column-delete-names-dependents",
+  "file": "toonz/sources/toonz/automation_columns.cpp",
+  "native": true,
+  "find": "               {\"dependents\", names.dependents(object)},\n",
+  "replace": "",
+  "why": "column.delete's has_dependents refusal names the rows rig.dependents lists (W6C-3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "column_delete_names_every_dependent_kind"
+    ]
+   }
+  ]
  }
 ]

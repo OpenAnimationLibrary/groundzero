@@ -324,7 +324,9 @@ void requireColumnDeletePolicies(TXsheet& sheet, TStageObject* object, TFx* fx,
   throw Error("has_dependents",
               "Reparent the column's children, or give children_policy "
               "reattach_to_parent.",
-              {{"children", children}, {"reason", "children"}});
+              {{"children", children},
+               {"dependents", names.dependents(object)},
+               {"reason", "children"}});
 }
 
 ColumnDeleteFx planColumnDeleteFx(TXsheet& sheet, TFx* fx,
@@ -420,6 +422,10 @@ ColumnNames documentNames(Document& document) {
   return {[&document](TFx* fx) { return document.idForFx(fx); },
           [&document](TStageObject* object) {
             return document.idForObject(object);
+          },
+          [&document](TStageObject* object) {
+            DocumentNames names(document);
+            return automationObjectDependents(*document.scene, names, *object);
           }};
 }
 

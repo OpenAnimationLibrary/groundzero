@@ -456,6 +456,11 @@ void requireDeletable(ToonzScene& scene, AutomationNames& names,
 
 }  // namespace
 
+QJsonArray automationObjectDependents(ToonzScene& scene, AutomationNames& names,
+                                      TStageObject& object) {
+  return objectDependents(scene, names, object);
+}
+
 void automationRequireRemovable(Document& document, TStageObject& object) {
   DocumentNames names(document);
   automationRequireRemovable(*document.scene, names, object);
