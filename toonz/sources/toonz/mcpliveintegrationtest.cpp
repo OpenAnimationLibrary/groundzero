@@ -35,6 +35,7 @@
 #include "tests/mcp_live_intake_test.h"
 #include "tests/mcp_live_lifecycle_test.h"
 #include "tests/mcp_live_panel_test.h"
+#include "tests/mcp_live_profile_test.h"
 #include "tests/mcp_live_scene_test.h"
 #include "tests/mcp_live_session_test.h"
 #include "tests/mcp_live_document_test.h"
@@ -226,6 +227,10 @@ public:
               error.toUtf8().constData());
       prepareScene();
       runNativeLiveSceneTests();
+      require(resetNativeUiIntegrationScene(&error),
+              error.toUtf8().constData());
+      prepareScene();
+      runNativeLiveProfileTests();
       require(resetNativeUiIntegrationScene(&error),
               error.toUtf8().constData());
       prepareScene();

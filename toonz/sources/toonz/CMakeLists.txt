@@ -1608,6 +1608,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE
         tests/mcp_live_history_test.cpp tests/mcp_live_history_test.h
         tests/mcp_live_scene_test.cpp tests/mcp_live_scene_test.h
+        tests/mcp_live_profile_test.cpp tests/mcp_live_profile_test.h
         tests/mcp_live_session_test.cpp tests/mcp_live_session_test.h
         tests/mcp_live_panel_test.cpp tests/mcp_live_panel_test.h
         tests/mcp_live_document_test.cpp tests/mcp_live_document_test.h
