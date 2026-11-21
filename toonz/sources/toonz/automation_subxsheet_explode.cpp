@@ -61,7 +61,8 @@ struct Explode final {
   std::vector<StructureBlock> blocks;
   QStringList reasons;
   int notes = 0, tags = 0, marks = 0;
-  bool orphaned = false;
+  bool orphaned         = false;
+  bool deleteDefinition = false;
   Plan plan;
 };
 
@@ -338,7 +339,9 @@ QJsonObject explodeRecord(Document& document, const Explode& explode,
       {"annotations_dropped", QJsonObject{{"notes", explode.notes},
                                           {"tags", explode.tags},
                                           {"cell_marks", explode.marks}}},
-      {"definition_after", explode.orphaned ? "orphaned" : "still_instanced"},
+      {"definition_after", explode.deleteDefinition ? "deleted"
+                           : explode.orphaned       ? "orphaned"
+                                                    : "still_instanced"},
       {"losses", QJsonArray::fromStringList(explode.plan.unrequested)}};
 }
 
@@ -370,7 +373,13 @@ Explode planExplode(Document& document, const QJsonObject& params) {
   for (const CurvePlan& curve : expressions.curves)
     if (curve.baked && !explode.plan.unrequested.contains("baked_expressions"))
       explode.plan.unrequested.prepend("baked_expressions");
-  explode.orphaned = lastInstance(*document.scene, explode);
+  explode.orphaned         = lastInstance(*document.scene, explode);
+  explode.deleteDefinition = params.value("delete_definition").toBool(false);
+  if (explode.deleteDefinition && !explode.orphaned)
+    throw Error("invalid_params",
+                "delete_definition removes a definition only with its last "
+                "instance; another instance still shows it.",
+                {{"field", "delete_definition"}});
   QJsonObject full = explodeRecord(document, explode, 1 << 30);
   full.insert("revision", document.revisionText());
   explode.plan.digest = planDigest(full);
@@ -553,7 +562,7 @@ QJsonObject commitExplode(Context& context, Document& document,
       pegbars.append(document.idForObject(pair.second));
   }
   if (mapping.carried) pegbars.prepend(document.idForObject(mapping.carried));
-  return {
+  QJsonObject result{
       {"removed_instance_column_id", removed},
       {"column_map", columns},
       {"object_map", objects},
@@ -561,11 +570,17 @@ QJsonObject commitExplode(Context& context, Document& document,
       {"expressions_rewritten", rewritten},
       {"curves_shifted", shifted},
       {"curves_baked", bakedRows(document, explode.expressions, destination)},
-      {"definition_orphaned", explode.orphaned},
+      {"definition_orphaned", explode.orphaned && !explode.deleteDefinition},
+      {"definition_deleted", explode.deleteDefinition},
       {"notes_dropped", explode.notes},
       {"tags_dropped", explode.tags},
-      {"cell_marks_dropped", explode.marks},
-      {"invalidated_handles", expired}};
+      {"cell_marks_dropped", explode.marks}};
+  // The handles above are read before the definition's sheet goes.
+  const int dropped = explode.deleteDefinition
+                          ? removeDefinition(document, explode.definition)
+                          : 0;
+  result.insert("invalidated_handles", expired + dropped);
+  return result;
 }
 
 }  // namespace
@@ -601,6 +616,7 @@ QJsonObject explodeOperation() {
       {"timing_policy", enumSchema({"require_identity", "shift"})},
       {"expression_policy", enumSchema({"refuse_breaking", "bake_breaking"})},
       {"annotation_policy", enumSchema({"refuse_if_present", "drop"})},
+      {"delete_definition", QJsonObject{{"type", "boolean"}}},
       {"bake_range",
        QJsonObject{{"type", "object"},
                    {"properties",

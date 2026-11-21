@@ -4719,6 +4719,7 @@
       "column_map",
       "curves_baked",
       "curves_shifted",
+      "definition_deleted",
       "definition_orphaned",
       "direction",
       "end_row",
