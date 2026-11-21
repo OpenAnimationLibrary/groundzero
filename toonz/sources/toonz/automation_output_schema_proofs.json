@@ -1023,11 +1023,13 @@
       "first_frame",
       "instance_columns",
       "last_frame",
+      "length",
       "level_id",
       "rows_delta",
       "scope",
       "shared",
-      "sheet_path"
+      "sheet_path",
+      "start_row"
     ]
   },
   "cells.set": {
@@ -1127,6 +1129,27 @@
       "position_after",
       "position_before",
       "level_id"
+    ]
+  },
+  "column.remap.set": {
+    "handler": "setColumnRemap",
+    "read": [
+      "cycle",
+      "definition_level_id",
+      "document_id",
+      "instance_columns",
+      "interpolation",
+      "keys",
+      "length",
+      "level_id",
+      "operation_id",
+      "revision",
+      "row",
+      "scope",
+      "shared",
+      "sheet_path",
+      "source_row",
+      "start_row"
     ]
   },
   "column.update": {

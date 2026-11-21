@@ -767,3 +767,25 @@ def parameter_pages_join_to_the_whole_list(case: NativeAcceptance) -> None:
         page = case.success("fx.parameter.get", {"document_id": document, "fx_id": effect})
         case.assertIsNone(page["next_offset"], entry["type"])
         case.assertEqual(len(page["parameters"]), entry["parameter_count"], entry["type"])
+
+
+@acceptance_case
+def remapped_column_reads_remapped_cells_and_refuses_bake(case: NativeAcceptance) -> None:
+    """With a time remap the chain reads the drawing the render shows (the remapped cell) and
+    says the remap is active; the bake, which would read raw cells, is refused until it is
+    cleared (DA-2, DA-4, D-TR-6)."""
+    document = case.create("Deformer remap")
+    shapes = _vector_column(case, document, [(FIRST, 0, 2), (SECOND, 2, 2)])
+    envelope = _envelope(case, document, 4)
+    _chain(case, document, shapes["fx"], [envelope])
+    hold = {"kind": "preset", "preset": "hold", "row": 0, "length": 4, "source_row": 2}
+    case.mutate("column.remap.set", document, column_id=shapes["column"], remap=hold)
+    chain = _inspect(case, document, shapes["column"], [0, 1])
+    case.assertTrue(chain["time_remap_active"])
+    case.assertEqual([row["drawing_id"] for row in chain["render_modes"]], [SECOND, SECOND])
+    case.assertEqual(_modes(chain), [("live_vector", "qualified")] * 2)
+    args = _bake_args(shapes["column"], 0, 3, {"kind": "new_drawings", "first_number": 30})
+    _refused(case, document, "deformer.bake", "unsupported_target", "time_remap_active", **args)
+    case.mutate("column.remap.set", document, column_id=shapes["column"], remap={"kind": "clear"})
+    plan = case.mutate("deformer.bake", document, **args, dry_run=True)
+    case.assertEqual([row["source"] for row in plan["drawings"]], [FIRST, SECOND])

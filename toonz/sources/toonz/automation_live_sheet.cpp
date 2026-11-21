@@ -105,8 +105,10 @@ QJsonObject projectInput(const QJsonObject& detachedInput,
                          const QList<SchemaNarrowing>& narrowing) {
   QJsonObject schema       = detachedInput;
   QJsonObject properties   = schema.value("properties").toObject();
+  // remap_policy: the live twin of cells.retime refuses a remapped column by
+  // name (time_remap_active) until a live remap edit is qualified.
   const QSet<QString> drop = {"document_id", "expected_revision", "sheet_path",
-                              "operation_id"};
+                              "operation_id", "remap_policy"};
   for (const QString& name : drop) properties.remove(name);
   QJsonArray required;
   for (const QJsonValue& name : schema.value("required").toArray())

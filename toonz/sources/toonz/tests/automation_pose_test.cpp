@@ -270,8 +270,7 @@ void posesReopenAndRemap(Context& context) {
   context.removeDocument(document.id);
 }
 
-int entriesOnColumn(const std::vector<PoseLibrary::Entry>& entries,
-                    int index) {
+int entriesOnColumn(const std::vector<PoseLibrary::Entry>& entries, int index) {
   int count = 0;
   for (const auto& entry : entries)
     if (entry.m_objectId == TStageObjectId::ColumnId(index)) ++count;
@@ -300,11 +299,11 @@ void posesOnDroppedColumns(Context& context) {
   require(saved.value("trailing_empty_columns_dropped").toArray() ==
               QJsonArray{spare.value("column_id")},
           "The spare column was not dropped by the save");
-  auto& reopened = context.document(
-      result(dispatcher, "scene.open",
-             {{"path", saved.value("package_directory")}})
-          .value("document_id")
-          .toString());
+  auto& reopened =
+      context.document(result(dispatcher, "scene.open",
+                              {{"path", saved.value("package_directory")}})
+                           .value("document_id")
+                           .toString());
   const PoseLibrary& kept = *reopened.scene->getPoseLibrary();
   require(kept.getBase().size() == 22 && kept.getPoseCount() == 1 &&
               kept.getPose(0).m_entries.size() == 2 &&
@@ -318,9 +317,9 @@ void posesOnDroppedColumns(Context& context) {
           "Saving changed the open document's library");
   result(dispatcher, "pose.base.set",
          at(document, {{"object_ids", QJsonArray{spareObject}}, {"frame", 0}}));
-  const auto refused = errorOf(request(
-      dispatcher, "scene.save_copy",
-      at(document, {{"directory", "poses-no-base"}})));
+  const auto refused =
+      errorOf(request(dispatcher, "scene.save_copy",
+                      at(document, {{"directory", "poses-no-base"}})));
   require(refused.value("code") == "unsupported_column" &&
               refused.value("details").toObject().value("reason") ==
                   "pose_base_dropped",

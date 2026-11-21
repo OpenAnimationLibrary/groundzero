@@ -645,6 +645,11 @@
    "toolset": "sheet",
    "writes": true
   },
+  "column.remap.set": {
+   "origin": "worker",
+   "toolset": "sheet",
+   "writes": true
+  },
   "column.update": {
    "origin": "worker",
    "toolset": "core",
@@ -2913,6 +2918,18 @@
    "disposition": {
     "kind": "planned",
     "milestone": "W6"
+   }
+  },
+  {
+   "id": "timeline.time_remap",
+   "domain": "Timeline and columns",
+   "outcome": "Hold, loop or reverse a column's drawings at render time through its remap curve, and read the raw and the remapped cells.",
+   "classification": "exposed",
+   "tools": [
+    "column.remap.set"
+   ],
+   "disposition": {
+    "kind": "implemented"
    }
   },
   {

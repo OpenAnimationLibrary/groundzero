@@ -379,6 +379,8 @@ QJsonValue removeCamera(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   DocumentCameras stage(document);
   const CameraRemovePlan plan = planCameraRemove(stage, params);
+  automationRequireIkCoverAfter(*document.scene,
+                                {{plan.camera->getId()}, {}, {}});
   context.markMutationStarted();
   forgetCamera(document, plan.camera);
   const int renumbered = applyCameraRemove(stage, plan);

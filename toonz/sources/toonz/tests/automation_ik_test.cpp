@@ -417,6 +417,118 @@ void footCorrection(Context& context) {
   context.removeDocument(document.id);
 }
 
+// A write that would break IK-COVER is refused before it starts: the
+// revision stays and the stage tree is unchanged (W6R-5).
+void requireCoverKept(Dispatcher& dispatcher, Document& document,
+                      const QString& method, const QJsonObject& params,
+                      const char* message) {
+  const QString revision = document.revisionText();
+  const QJsonObject error =
+      errorOf(request(dispatcher, method, at(document, params)));
+  const QString reason =
+      error.value("details").toObject().value("reason").toString();
+  if (error.value("code") != "unsupported_target" ||
+      (reason != "ik_cover" && reason != "ik_root") ||
+      document.revisionText() != revision)
+    throw std::runtime_error(
+        std::string(message) + ": " +
+        QJsonDocument(error).toJson(QJsonDocument::Compact).toStdString());
+  validateAutomationIkCover(*document.scene);
+}
+
+QString newColumn(Dispatcher& dispatcher, Document& document,
+                  const QString& name, QString* object) {
+  const auto column =
+      result(dispatcher, "column.create", at(document, {{"name", name}}));
+  exposeDrawing(dispatcher, document, column.value("column_id").toString());
+  *object = column.value("object_id").toString();
+  return column.value("column_id").toString();
+}
+
+void parentTo(Dispatcher& dispatcher, Document& document, const QString& object,
+              const QString& parent) {
+  result(dispatcher, "object.parent",
+         at(document, {{"object_id", object},
+                       {"parent_id", parent},
+                       {"placement_policy", "preserve_local"}}));
+}
+
+// W6R-5: column.delete, column.duplicate, object.parent and camera.remove
+// refuse an edit that would break IK-COVER; column.move cannot break it
+// (bones keep their parents) and a duplicate off the skeleton has inert
+// pins.
+void ikCoverEditsRefused(Context& context) {
+  Dispatcher dispatcher(context);
+  Leg leg            = createLeg(context, dispatcher);
+  Document& document = *leg.document;
+  result(dispatcher, "rig.pin.set", pinParams(document, leg.columns[2], 0));
+  require(isIk(leg.bones[0]), "The frame-0 pin did not turn IK on");
+  const QString ankle = leg.columns[2];
+  requireCoverKept(dispatcher, document, "column.delete",
+                   {{"column_id", ankle}}, "Deleting the pinned bone");
+  const QString peg =
+      result(dispatcher, "object.create",
+             at(document, {{"name", "Peg"}, {"kind", "pegbar"}}))
+          .value("object_id")
+          .toString();
+  requireCoverKept(dispatcher, document, "object.parent",
+                   {{"object_id", leg.objects[2]},
+                    {"parent_id", peg},
+                    {"placement_policy", "preserve_local"}},
+                   "Moving the pinned bone off the skeleton");
+  const QJsonObject copy{{"column_id", ankle},
+                         {"name", "Ankle copy"},
+                         {"fx_policy", "column_only"}};
+  QJsonObject joined = copy;
+  joined.insert("parent_policy", "same_parent");
+  requireCoverKept(dispatcher, document, "column.duplicate", joined,
+                   "A copy pinned in the same skeleton");
+  QJsonObject apart = copy;
+  apart.insert("parent_policy", "table");
+  result(dispatcher, "column.duplicate", at(document, apart));
+  result(dispatcher, "column.move",
+         at(document,
+            {{"column_ids", QJsonArray{ankle}}, {"before_position", 0}}));
+  validateAutomationIkCover(*document.scene);
+  // A second IK skeleton (toe and tip) hangs below the knee through a
+  // camera: removing the camera, or parenting the toe to the knee, makes its
+  // root a bone of the leg.
+  // (A pegbar cannot sit below a column, so object.delete cannot do it.)
+  QString toe;
+  newColumn(dispatcher, document, "Toe", &toe);
+  const QString camera = result(dispatcher, "camera.create",
+                                at(document, {{"name", "Close"},
+                                              {"width_px", 32},
+                                              {"height_px", 32},
+                                              {"width_in", 1},
+                                              {"height_in", 1}}))
+                             .value("camera")
+                             .toObject()
+                             .value("camera_id")
+                             .toString();
+  parentTo(dispatcher, document, camera, leg.objects[1]);
+  parentTo(dispatcher, document, toe, camera);
+  QString tip;
+  const QString tipColumn = newColumn(dispatcher, document, "Tip", &tip);
+  parentTo(dispatcher, document, tip, toe);
+  result(dispatcher, "rig.pin.set", pinParams(document, tipColumn, 0));
+  require(isIk(document.object(toe)), "The toe is not an IK root");
+  requireCoverKept(
+      dispatcher, document, "camera.remove",
+      {{"camera_id", camera}, {"children_policy", "reattach_to_parent"}},
+      "Removing the camera above an IK root");
+  requireCoverKept(dispatcher, document, "object.parent",
+                   {{"object_id", toe},
+                    {"parent_id", leg.objects[1]},
+                    {"placement_policy", "preserve_local"}},
+                   "Parenting an IK root to a bone");
+  result(dispatcher, "object.delete",
+         at(document, {{"object_id", peg},
+                       {"children_policy", "reattach_to_parent"},
+                       {"report_frames", QJsonArray{0}}}));
+  context.removeDocument(document.id);
+}
+
 using Breaker = std::function<void(Leg&)>;
 
 void requireRefused(Context& context, const char* name,
@@ -467,8 +579,9 @@ void runAutomationIkTests(Context& context) {
   ikMatchesNativeDrags(context);
   footCorrection(context);
   ikCoverAdmission(context);
-  std::cout << "automation-ik-test: pins, IK-COVER, skeleton, IK drags and "
-               "foot correction PASS\n";
+  ikCoverEditsRefused(context);
+  std::cout << "automation-ik-test: pins, IK-COVER, skeleton, IK drags, "
+               "foot correction and cover-breaking edits PASS\n";
 }
 
 }  // namespace GroundzeroAutomation

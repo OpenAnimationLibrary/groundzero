@@ -158,7 +158,8 @@ void remapCurveIsDescribedAndSampled() {
       describeAnimationExternalChannels(document, {{"column_id", id}});
   auto channel = channelNamed(described, "time_remap");
   require(channel.value("kind") == "time_remap" &&
-              channel.value("edit_via").isNull() &&
+              channel.value("edit_via") == "column.remap.set" &&
+              channel.value("value_meaning") == "source_row_one_based" &&
               !channel.value("writable").toBool() &&
               channel.value("key_count").toInt() == 0 &&
               !described.value("remap_enabled").toBool() &&
@@ -192,7 +193,9 @@ void remapCurveIsDescribedAndSampled() {
   for (const auto& entry : sampled.value("values").toArray()) {
     const int row = entry.toObject().value("frame").toInt();
     require(TimeRemap::valueToRow(entry.toObject().value("value").toDouble()) ==
-                TimeRemap::loopRow(row, 0, 3),
+                    TimeRemap::loopRow(row, 0, 3) &&
+                entry.toObject().value("effective_source_row").toInt() ==
+                    TimeRemap::loopRow(row, 0, 3),
             "A cycled remap sample does not loop the rows");
   }
   refused("invalid_handle", [&]() {

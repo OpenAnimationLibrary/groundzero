@@ -212,6 +212,7 @@ set(HEADERS
     automation_live_fx.h
     automation_path.h
     automation_audio.h
+    automation_remap.h
     automation_rig.h
     automation_pose.h
     automation_ik.h
@@ -368,6 +369,7 @@ set(SOURCES
     automation_path.cpp
     automation_audio.cpp
     automation_audio_format.cpp
+    automation_remap.cpp
     automation_rig.cpp
     automation_ik.cpp
     automation_pins.cpp
@@ -1513,6 +1515,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_nested_group_probe_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_subxsheet_probe_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_subxsheet_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_remap_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_production_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_check_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_sheet_record_test.cpp)
