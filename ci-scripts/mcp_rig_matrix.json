@@ -160,7 +160,6 @@
    "partial_failure": {
     "status": "proven",
     "cases": [
-     "ci-scripts/mcp_acceptance.py::test_a_speed_segment_follows_its_bezier_whatever_its_handles",
      "ci-scripts/mcp_acceptance.py::test_rich_animation_delete_keys_obeys_control_kinds"
     ]
    },
@@ -2007,7 +2006,6 @@
    "reopen": {
     "status": "proven",
     "cases": [
-     "ci-scripts/mcp_acceptance.py::test_columns_insert_and_move_keep_their_identity",
      "ci-scripts/mcp_acceptance.py::test_rig_additive_scale_renders_and_reopens"
     ]
    },
@@ -2819,6 +2817,45 @@
     "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
    }
   },
+  "subxsheet.export_package": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_export_reopen_elsewhere_remove_instance"
+    ]
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_export_reopen_elsewhere_remove_instance"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_lifecycle"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_a_failed_export_leaves_no_partial_directory",
+     "ci-scripts/mcp_acceptance.py::test_exports_and_package_sources_refuse_before_changing"
+    ]
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
   "subxsheet.inspect": {
    "reopen": {
     "status": "not_applicable",
@@ -2857,8 +2894,10 @@
     ]
    },
    "pixels": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_export_reopen_elsewhere_remove_instance"
+    ]
    },
    "stale_revision": {
     "status": "proven",
