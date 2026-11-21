@@ -439,6 +439,7 @@ const CONTENT = [
   "fx",
   "scene_properties",
   "camera_roles",
+  "scene_content",
 ];
 // A linked group is named by its first member's handle (fxlink_<handle>).
 const HANDLE = /^(fxlink_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
