@@ -449,10 +449,43 @@ test("a native toolset may not take the starter name", async () => {
   await expect(names(client)).rejects.toThrow("Toolset starter is reserved");
 });
 
-test("every starter tool is a core tool in the census", async () => {
+test("lists and calls a starter tool of a disabled toolset the launch grants", async () => {
+  const animated: Group[] = [
+    ...starterGroups,
+    { name: "animation", tools: ["animation.set_keys"] },
+  ];
+  const { client } = await session(["starter"], capabilities(animated));
+  expect(await names(client)).toEqual([
+    "scene.summary",
+    "scene.create",
+    "animation.set_keys",
+    ...toolsetNames,
+  ]);
+  const called = await client.callTool({ name: "animation.set_keys", arguments: {} });
+  expect(called.structuredContent).toEqual({ ok: "animation.set_keys" });
+  const listed = await client.callTool({ name: "toolsets.list", arguments: {} });
+  expect(listed.structuredContent).toMatchObject({
+    toolsets: [{ ...starterRow, tool_count: 3 }, { name: "core" }, { name: "audio" }, {}, {}],
+    exposed_tool_count: 3,
+  });
+  const enabled = await client.callTool({
+    name: "toolsets.enable",
+    arguments: { names: ["core", "animation"] },
+  });
+  expect(enabled.structuredContent).toMatchObject({ changed: true, exposed_tool_count: 4 });
+  const ungranted = await session(["starter", "audio"], capabilities(animated), undefined, [
+    "audio",
+  ]);
+  expect(await names(ungranted.client)).not.toContain("animation.set_keys");
+});
+
+test("every starter tool belongs to a native toolset in the census", async () => {
   const census = JSON.parse(
     await readFile(new URL("../../../ci-scripts/mcp_census.json", import.meta.url), "utf8"),
-  ) as { tools: Record<string, { toolset?: string }> };
-  for (const name of STARTER_TOOLS) expect(census.tools[name]?.toolset, name).toBe("core");
+  ) as { tools: Record<string, { toolset?: string; origin?: string }> };
+  for (const name of STARTER_TOOLS) {
+    expect(census.tools[name]?.origin, name).toBe("worker");
+    expect(census.tools[name]?.toolset, name).toMatch(/^[a-z][a-z0-9-]*$/u);
+  }
   expect(new Set(STARTER_TOOLS).size).toBe(STARTER_TOOLS.length);
 });

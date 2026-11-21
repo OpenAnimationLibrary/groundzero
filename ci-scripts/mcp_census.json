@@ -307,22 +307,22 @@
   },
   "animation.copy_curve": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "animation.delete_keys": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "animation.duplicate_keys": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "animation.insert_breakdown": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "animation.keys": {
@@ -332,12 +332,12 @@
   },
   "animation.move_keys": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "animation.retime_curve": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "animation.sample": {
@@ -347,12 +347,12 @@
   },
   "animation.set_cycle": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "animation.set_keys": {
    "origin": "worker",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "artifact.read": {
@@ -997,32 +997,32 @@
   },
   "live.animation.delete_keys": {
    "origin": "live_bridge",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "live.animation.duplicate_keys": {
    "origin": "live_bridge",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "live.animation.insert_breakdown": {
    "origin": "live_bridge",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "live.animation.move_keys": {
    "origin": "live_bridge",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "live.animation.set_cycle": {
    "origin": "live_bridge",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "live.animation.set_keys": {
    "origin": "live_bridge",
-   "toolset": "core",
+   "toolset": "animation",
    "writes": true
   },
   "live.attach": {

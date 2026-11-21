@@ -7,10 +7,11 @@ export const MAX_EXPOSED_TOOLS = 256;
 const MAX_TOOLSETS = 64;
 const TOOLSET_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const REQUIRED_TOOLSET = "core";
-/** The adapter's always-listed view of core: what a first session needs, and no more. */
+/** The adapter's always-listed view: what a first session needs, and no more. */
 export const STARTER_TOOLSET = "starter";
-/** The core tools the starter view lists, in the order of a first job: open or create a
- * scene, bring in artwork, lay out cells, set the camera, key a move, render, save. */
+/** The tools the starter view lists, in the order of a first job: open or create a scene,
+ * bring in artwork, lay out cells, set the camera, key a move, render, save. Most are core;
+ * animation.set_keys is in the animation toolset, which holds the curve writes. */
 export const STARTER_TOOLS: readonly string[] = [
   "automation.capabilities",
   "automation.list_documents",
@@ -39,9 +40,9 @@ export const STARTER_TOOLS: readonly string[] = [
   "artifact.read",
 ];
 const STARTER_DESCRIPTION =
-  "Always listed: the core tools a first session needs to create or open a scene, import " +
+  "Always listed: the tools a first session needs to create or open a scene, import " +
   "artwork, expose it in cells, set the camera, key a move, render and save. Enable core for " +
-  "every other core tool.";
+  "every other core tool, and a toolset for the rest of its tools.";
 
 export interface ToolsetDescriptor {
   name: string;
@@ -158,7 +159,8 @@ export const TOOLSET_TOOLS: Tool[] = [
     name: "toolsets.enable",
     description:
       "Expose the tools of the named toolsets in this session, for example core for every " +
-      "scene, drawing, palette, FX, animation and package tool. The tool list then changes; " +
+      "scene, drawing, palette, FX and package tool, or animation for the curve writes. The " +
+      "tool list then changes; " +
       "a client that does not reload its tool list shows them after a restart with " +
       "--toolsets. Only toolsets the launch grants (--domains) can be enabled.",
     changes: true,
@@ -251,9 +253,9 @@ function listsCoreWhole(requested: string[]): boolean {
 }
 
 /** Which native toolsets one MCP session exposes. Core is listed whole unless the launch names
- * the starter view without core, the adapter's default; then only the starter tools of core
- * are listed until core is enabled. Grants follow the native toolsets, so the view never
- * reaches a tool the launch does not grant. */
+ * the starter view without core, the adapter's default; then only the starter tools are listed
+ * until core is enabled. Grants follow the native toolsets, so the view never reaches a tool
+ * the launch does not grant. */
 export class ToolsetState {
   private readonly enabled = new Set<string>();
   private readonly owners = new Map<string, string>();
@@ -290,7 +292,12 @@ export class ToolsetState {
 
   private starterTools(): Set<string> {
     if (!this.starterView) return new Set();
-    return new Set(STARTER_TOOLS.filter((name) => this.owners.get(name) === REQUIRED_TOOLSET));
+    return new Set(
+      STARTER_TOOLS.filter((name) => {
+        const owner = this.owners.get(name);
+        return owner !== undefined && this.isGranted(owner);
+      }),
+    );
   }
 
   /** Every native tool plus the toolset tools, for argument validation. */
@@ -429,10 +436,12 @@ export class ToolsetState {
   }
 
   private exposedCount(enabled: Set<string>): number {
-    const native = this.toolsets
-      .filter((toolset) => enabled.has(toolset.name))
-      .reduce((total, toolset) => total + toolset.tools.length, 0);
-    return enabled.has(REQUIRED_TOOLSET) ? native : native + this.starter.size;
+    const exposed = new Set(this.starter);
+    for (const toolset of this.toolsets) {
+      if (!enabled.has(toolset.name)) continue;
+      for (const tool of toolset.tools) exposed.add(tool);
+    }
+    return exposed.size;
   }
 
   private requireKnown(names: string[]): void {
