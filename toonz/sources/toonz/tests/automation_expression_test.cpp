@@ -4,6 +4,7 @@
 #include "automation_dispatch.h"
 #include "automation_animation.h"
 #include "automation_columns.h"
+#include "automation_curve_data.h"
 #include "automation_expression.h"
 #include "automation_expression_graph.h"
 #include "automation_expression_scan.h"
@@ -23,11 +24,13 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
+#include <QTemporaryDir>
 
 #include <functional>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <random>
 #include <regex>
 #include <stdexcept>
 #include <string>
@@ -761,6 +764,112 @@ void columnWritesRenumberReferences() {
           "The dependents of a column miss its expression consumer");
 }
 
+// ---- file curves: canonical copy read back by the native reader (P-13) ----
+
+std::string randomDecimal(std::mt19937& random) {
+  static const char* edges[] = {"1000000",
+                                "-1000000",
+                                "0.000000000001",
+                                "-0.000000000001",
+                                "999999.999999999999",
+                                "-999999.999999999999",
+                                "-0",
+                                "007.50",
+                                "0.1",
+                                "0.3",
+                                "123456.789012345678"};
+  const int pick             = int(random() % 64);
+  if (pick < 10) return edges[pick];
+  std::string text = random() % 2 ? "-" : "";
+  text += std::to_string(random() % 1000000);
+  const int fraction = int(random() % 13);
+  if (fraction > 0) {
+    text += '.';
+    for (int digit = 0; digit < fraction; ++digit)
+      text += char('0' + random() % 10);
+  }
+  return text;
+}
+
+double nativeFileValue(const QString& path, int field, int rows, int frame) {
+  TDoubleParam curve;
+  TDoubleKeyframe first(0, 0);
+  first.m_type                    = TDoubleKeyframe::File;
+  first.m_fileParams.m_path       = TFilePath(path.toStdWString());
+  first.m_fileParams.m_fieldIndex = field;
+  first.m_isKeyframe              = true;
+  TDoubleKeyframe last(rows, 0);
+  last.m_type       = TDoubleKeyframe::Linear;
+  last.m_isKeyframe = true;
+  curve.setKeyframe(first);
+  curve.setKeyframe(last);
+  return curve.getValue(frame);
+}
+
+void curveDataRoundTripsThroughTheNativeReader() {
+  std::mt19937 random(13);
+  const int fields = 64, rows = 400;
+  QByteArray source = "time;value\r\n# a comment: caf\xc3\xa9\r\n";
+  std::vector<std::vector<std::string>> texts(rows);
+  for (int row = 0; row < rows; ++row) {
+    for (int field = 0; field < fields; ++field) {
+      texts[row].push_back(row == 7 ? "-999999.999999999999"
+                                    : randomDecimal(random));
+      if (field > 0) source += ';';
+      source += texts[row].back().c_str();
+    }
+    source += row % 3 ? "\r\n" : "\n";
+  }
+  const CurveTable table = parseCurveData(source, ';', 1);
+  require(table.rows == rows && table.fields == fields,
+          "The parsed table has the wrong shape");
+  QTemporaryDir directory;
+  const QString path = directory.filePath("curve.csv");
+  QFile file(path);
+  const QByteArray canonical = canonicalCurveData(table);
+  require(file.open(QIODevice::WriteOnly) &&
+              file.write(canonical) == canonical.size(),
+          "Cannot write the canonical copy");
+  file.close();
+  int longest = 0;
+  for (const QByteArray& line : canonical.split('\n'))
+    longest = std::max(longest, int(line.size()));
+  require(longest == 64 * 20 + 63, "The longest canonical line is not 1,343");
+  for (int field = 0; field < fields; field += 9)
+    for (int row = 0; row < rows; ++row) {
+      const double expected = QByteArray(texts[row][field].c_str()).toDouble();
+      require(table.value(row, field) == expected,
+              "The worker parsed " + texts[row][field] + " differently");
+      require(nativeFileValue(path, field, rows, row) == expected,
+              "The native reader read " + texts[row][field] + " differently");
+    }
+  const auto reason = [](const QByteArray& text, int header = 0) {
+    return caught([&]() { parseCurveData(text, ',', header); })
+        .details.value("reason")
+        .toString()
+        .toStdString();
+  };
+  require(reason("1e5\n") == "number" && reason("1,,2\n") == "empty_field" &&
+              reason(" 1\n") == "number" && reason("1.\n") == "number" &&
+              reason("0.1234567890123\n") == "fraction_digits" &&
+              reason("1000000.5\n") == "out_of_range" &&
+              reason("1,2\n3\n") == "field_count" &&
+              reason("# only\n") == "no_rows" &&
+              reason("# \xff\n1\n") == "encoding" &&
+              reason("1\r2\n") == "encoding" &&
+              reason(QByteArray(65 * 2, ',').replace(",", "1,") + "\n") ==
+                  "too_many_fields" &&
+              reason(QByteArray(MaxCurveDataBytes + 1, '1')) == "too_large",
+          "A malformed source was not refused with its reason");
+  const Error located = caught([&]() { parseCurveData("1,2\n3,x\n", ',', 0); });
+  require(
+      located.details.value("row") == 2 && located.details.value("column") == 3,
+      "A parse error does not name its row and column");
+  require(canonicalCurveData(parseCurveData("-0,007.50,-0.000\n", ',', 0)) ==
+              "0,7.5,0\n",
+          "The canonical spelling is not normalised");
+}
+
 }  // namespace
 
 void runAutomationExpressionTests(Context& context) {
@@ -774,6 +883,7 @@ void runAutomationExpressionTests(Context& context) {
   writesRefuseNonFiniteValues();
   rebindAndBake(context);
   columnWritesRenumberReferences();
+  curveDataRoundTripsThroughTheNativeReader();
 }
 
 }  // namespace GroundzeroAutomation
