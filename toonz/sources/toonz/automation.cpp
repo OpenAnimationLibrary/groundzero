@@ -84,6 +84,8 @@
 #include "automation_audio.h"
 #include "automation_ik.h"
 #include "automation_pose.h"
+#include "automation_inbetween.h"
+#include "automation_morph_hints.h"
 #include "automation_remap.h"
 #include "automation_rig.h"
 #include "automation_shared.h"
@@ -893,6 +895,10 @@ int domainTestResult(Context& context) {
       {"AutomationRigTests", [&context] { runAutomationRigTests(context); }},
       {"AutomationIkTests", [&context] { runAutomationIkTests(context); }},
       {"AutomationPoseTests", [&context] { runAutomationPoseTests(context); }},
+      {"AutomationInbetweenTests",
+       [&context] { runAutomationInbetweenTests(context); }},
+      {"AutomationMorphHintTests",
+       [&context] { runAutomationMorphHintTests(context); }},
       {"AutomationSharedTests",
        [&context] { runAutomationSharedTests(context); }},
       {"AutomationFilesTests",

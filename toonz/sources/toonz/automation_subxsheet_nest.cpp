@@ -93,6 +93,45 @@ NestGraph nestGraph(ToonzScene& scene) {
   return graph;
 }
 
+std::vector<TXshChildLevel*> reachableDefinitions(ToonzScene& scene) {
+  const NestGraph graph = nestGraph(scene);
+  std::vector<TXsheet*> queue{graph.top};
+  std::vector<TXshChildLevel*> reached;
+  for (size_t index = 0; index < queue.size(); ++index)
+    for (const NestEdge& edge : graph.edges.at(queue[index])) {
+      if (std::count(reached.begin(), reached.end(), edge.level)) continue;
+      reached.push_back(edge.level);
+      if (std::count(queue.begin(), queue.end(), edge.sheet) == 0)
+        queue.push_back(edge.sheet);
+    }
+  return reached;
+}
+
+QJsonArray lostDefinitions(Document& document,
+                           const std::vector<TXshChildLevel*>& before,
+                           const std::vector<TXshChildLevel*>& after) {
+  QJsonArray lost;
+  for (TXshChildLevel* level : before)
+    if (std::count(after.begin(), after.end(), level) == 0)
+      lost.append(document.idForLevel(level));
+  return lost;
+}
+
+QJsonObject nestingSummary(ToonzScene& scene) {
+  const NestGraph graph = nestGraph(scene);
+  try {
+    const NestStats stats = nestStats(graph);
+    return {{"definitions", graph.definitions},
+            {"nesting_depth", stats.depth},
+            {"expanded_instances", double(stats.totalExpanded)}};
+  } catch (const Error& error) {
+    if (error.code != "cycle") throw;
+    return {{"definitions", graph.definitions},
+            {"nesting_depth", QJsonValue()},
+            {"expanded_instances", QJsonValue()}};
+  }
+}
+
 NestStats nestStats(const NestGraph& graph) {
   NestStats stats;
   const std::vector<TXsheet*> order = postOrder(graph);

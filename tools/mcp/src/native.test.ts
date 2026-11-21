@@ -449,7 +449,8 @@ async function checkProductionReads(client: Client, state: Record<string, unknow
     const result = await call(client, name, args);
     expect(result).toMatchObject({
       source_revision: state["revision"],
-      scope: "root_sheet",
+      // An editable document's production reads walk every sheet (X1 AM-X1-7).
+      scope: "all_sheets",
       traversal_complete: true,
       limits: { scanned_cells: 100_000, response_bytes: 1_048_576 },
     });
@@ -727,6 +728,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   expressions: 90_000,
   "fx-finishing": 100_800,
   "fx-graph": 104_600,
+  inbetween: 94_100,
   intake: 102_800,
   lipsync: 103_300,
   poses: 92_900,
@@ -736,7 +738,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   sheet: 113_900,
   storyboard: 102_700,
   styles: 108_600,
-  subxsheets: 92_400,
+  subxsheets: 92_500,
   vector: 116_200,
 };
 // There is no whole-catalog budget: it only measured a client that loads every toolset at

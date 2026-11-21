@@ -10,7 +10,8 @@
    "brush.",
    "assistants.",
    "conversion.",
-   "cleanup."
+   "cleanup.",
+   "inbetween."
   ],
   "names": [
    "level.canvas.resize"
@@ -70,6 +71,9 @@
     "pli"
    ],
    "vector.": [
+    "pli"
+   ],
+   "inbetween.": [
     "pli"
    ]
   }
@@ -1847,6 +1851,160 @@
    "undo": {
     "status": "not_available",
     "reason": "undo needs live drawing, which is not built: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "inbetween.generate": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_generate_targets_curves_policies",
+     "ci-scripts/mcp_acceptance.py::test_generation_from_a_reopened_package_keeps_fills"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_generate_targets_curves_policies",
+     "ci-scripts/mcp_acceptance.py::test_generation_from_a_reopened_package_keeps_fills"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_stale_source_publishes_nothing",
+     "ci-scripts/mcp_acceptance.py::test_replace_if_unchanged_lists_exposures_and_locks",
+     "ci-scripts/mcp_acceptance.py::test_fade_over_painted_boundaries_reported_and_refused"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs a live variant, which this tool has not: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "inbetween.hints.list": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "inbetween.hints.set": {
+   "reopen_pli": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_hints_set_list_reopen_resolved"
+    ]
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on TLV drawings"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "this tool does not act on PNG drawings"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "morph hints are scene metadata the editor's Inbetween reads; they change no drawing and no rendered pixel"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_drawing"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_hints_refuse_ambiguous_and_conflicting_records"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo needs a live variant, which this tool has not: a detached drawing keeps no history and the tool's result says undo_available false"
+   }
+  },
+  "inbetween.review": {
+   "reopen_pli": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_tlv": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "reopen_png": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
    }
   },
   "level.canvas.resize": {

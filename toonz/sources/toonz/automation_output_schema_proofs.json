@@ -1098,7 +1098,11 @@
   },
   "column.cells": {
     "handler": "inspectCells",
-    "read": []
+    "read": [
+      "end_row",
+      "start_row",
+      "text"
+    ]
   },
   "column.create": {
     "handler": "createColumn",
@@ -2627,6 +2631,130 @@
   "hook.set": {
     "handler": "setHook",
     "read": []
+  },
+  "inbetween.generate": {
+    "handler": "generateInbetween",
+    "read": [
+      "column_id",
+      "content_digest",
+      "control_point_count",
+      "coordinate",
+      "created",
+      "drawing_id",
+      "exposures",
+      "first",
+      "generated",
+      "hooks_kept",
+      "last",
+      "level_id",
+      "max_quantization_error",
+      "nested_sheet_cells",
+      "number",
+      "opacity_quantized",
+      "pair_count",
+      "previous_content_digest",
+      "review_digest",
+      "rows",
+      "s",
+      "sharing",
+      "stroke_count",
+      "suffix",
+      "t",
+      "thickness",
+      "unmatched"
+    ]
+  },
+  "inbetween.hints.list": {
+    "handler": "listHints",
+    "read": [
+      "bytes",
+      "decoded",
+      "document_id",
+      "first",
+      "first_drawing_id",
+      "first_index",
+      "first_rect",
+      "kind",
+      "last",
+      "last_drawing_id",
+      "last_index",
+      "last_rect",
+      "level_id",
+      "members_resolved",
+      "number",
+      "record_index",
+      "records",
+      "reversed",
+      "revision",
+      "status",
+      "suffix",
+      "x0",
+      "x1",
+      "y0",
+      "y1"
+    ]
+  },
+  "inbetween.hints.set": {
+    "handler": "setHints",
+    "read": [
+      "bytes",
+      "first",
+      "first_drawing_id",
+      "first_index",
+      "first_rect",
+      "kind",
+      "last",
+      "last_drawing_id",
+      "last_index",
+      "last_rect",
+      "level_id",
+      "level_record_count",
+      "members_resolved",
+      "number",
+      "record_index",
+      "records",
+      "reversed",
+      "status",
+      "suffix",
+      "x0",
+      "x1",
+      "y0",
+      "y1"
+    ]
+  },
+  "inbetween.review": {
+    "handler": "reviewInbetween",
+    "read": [
+      "closure_differs",
+      "document_id",
+      "fade_blocked_by_painted_boundaries",
+      "fill_rule",
+      "fills_transferable",
+      "first",
+      "first_drawing_id",
+      "first_index",
+      "first_native_id",
+      "hold_keeps_both_sides",
+      "last",
+      "last_drawing_id",
+      "last_index",
+      "last_native_id",
+      "level_id",
+      "number",
+      "pairs",
+      "review_digest",
+      "revision",
+      "source",
+      "source_digests",
+      "stacking",
+      "stroke_counts",
+      "style_differs",
+      "suffix",
+      "unmatched_first",
+      "unmatched_last",
+      "unmatched_policy",
+      "zone_hint_matches"
+    ]
   },
   "intake.import": {
     "handler": "importIntake",
@@ -4201,7 +4329,10 @@
       "camstand_visible",
       "color_filter_id",
       "column_id",
+      "definitions",
+      "expanded_instances",
       "last_frame",
+      "nesting_depth",
       "opacity",
       "position",
       "preview_visible",
@@ -4234,8 +4365,10 @@
   "storyboard.panel.create": {
     "handler": "createPanel",
     "read": [
+      "column_id",
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "scope",
       "shared",
       "sheet_path"
@@ -4244,8 +4377,10 @@
   "storyboard.panel.delete": {
     "handler": "deletePanel",
     "read": [
+      "column_id",
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "scope",
       "shared",
       "sheet_path"
@@ -4254,8 +4389,10 @@
   "storyboard.panel.update": {
     "handler": "updatePanel",
     "read": [
+      "column_id",
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "scope",
       "shared",
       "sheet_path"
@@ -4368,6 +4505,14 @@
   "subxsheet.delete": {
     "handler": "deleteDefinition",
     "read": []
+  },
+  "subxsheet.export_package": {
+    "handler": "exportSubxsheetPackage",
+    "read": [
+      "input_index",
+      "path",
+      "root_sha256"
+    ]
   },
   "subxsheet.inspect": {
     "handler": "inspectDefinition",

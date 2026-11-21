@@ -10,6 +10,7 @@
 #include "toonz/levelproperties.h"
 #include "toonz/levelset.h"
 #include "toonz/toonzscene.h"
+#include "toonz/txshchildlevel.h"
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
 
@@ -37,6 +38,7 @@ QString levelFormat(int type) {
   if (type == OVL_XSHLEVEL) return "rgba8";
   if (type == SND_XSHLEVEL) return "sound";
   if (type == META_XSHLEVEL) return "meta";
+  if (type == CHILD_XSHLEVEL) return "subxsheet";
   return "unsupported";
 }
 
@@ -54,6 +56,9 @@ QJsonObject describeLevel(Document& document, TXshLevel* level,
     for (const TFrameId& frame : frames) drawings.append(drawingId(frame));
     result.insert("drawings", drawings);
   }
+  // A sub-xsheet's frames are its sheet's rows, not drawings.
+  if (level->getChildLevel())
+    result.insert("frame_count", level->getChildLevel()->getFrameCount());
   if (document.readOnly) {
     const LevelState state = document.readOnly->levels.value(level);
     result.insert("kind", state.kind.isEmpty() ? "unknown" : state.kind);
