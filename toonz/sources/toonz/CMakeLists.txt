@@ -220,6 +220,7 @@ set(HEADERS
     automation_object.h
     automation_hook.h
     automation_storyboard.h
+    automation_subxsheet.h
     automation_lipsync.h
     automation_drawing_analysis.h
     automation_cleanup.h
@@ -376,6 +377,11 @@ set(SOURCES
     automation_world.cpp
     automation_hook.cpp
     automation_storyboard.cpp
+    automation_subxsheet.cpp
+    automation_subxsheet_admission.cpp
+    automation_subxsheet_clone.cpp
+    automation_subxsheet_nest.cpp
+    automation_subxsheet_scope.cpp
     automation_lipsync.cpp
     automation_drawing_analysis.cpp
     automation_cleanup.cpp
@@ -1359,7 +1365,7 @@ if(BUILD_UI_PORT_TESTS)
         automation_context.cpp automation_error.cpp automation_path.cpp
         automation_journal.cpp automation_files.cpp automation_ownership.cpp
         automation_root_publish.cpp automation_animation.cpp
-        tests/automation_path_test.cpp)
+        automation_bake_report.cpp tests/automation_path_test.cpp)
     target_include_directories(mcp_path_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     set_target_properties(mcp_path_test PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mcp-tests")
@@ -1501,6 +1507,8 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_fx_admission_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_group_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_nested_group_probe_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_subxsheet_probe_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_subxsheet_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_production_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_check_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_sheet_record_test.cpp)

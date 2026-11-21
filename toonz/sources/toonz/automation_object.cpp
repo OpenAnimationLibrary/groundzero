@@ -3,6 +3,7 @@
 #include "automation_hook.h"
 #include "automation_rig.h"
 #include "automation_rig_controls.h"
+#include "automation_scene_host.h"
 
 #include "tconst.h"
 #include "tfx.h"
@@ -756,7 +757,9 @@ void addLifecycleTools(QJsonArray& catalog) {
   addAutomationRigTool(catalog, "object.rename",
                        "Rename a pegbar or column stage object. Names need "
                        "not be unique.",
-                       {{"object_id", id}, {"name", nameSchema()}},
+                       {{"object_id", id},
+                        {"name", nameSchema()},
+                        {"sheet_path", sheetPathSchema()}},
                        {"object_id", "name"}, true);
   addAutomationRigTool(
       catalog, "object.delete",

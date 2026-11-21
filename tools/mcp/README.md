@@ -1605,6 +1605,30 @@ first key and past the last key match the native evaluator after `scene.save_cop
 requested frames would need more than 2000000 repeats in total. Cyclic offset-layer,
 weight and path curves are still refused as before.
 
+`animation.retime_curve` maps every key exactly or refuses: a scale that would put a key or
+a step between frames is refused with `invalid_params`, reason `inexact_map`. Pass
+`bake_policy: {kind: "bake", start_row, end_row, new_key_interpolation}` (`linear` or
+`constant`) to bake such a retime instead: every integer row of the range (at most 10000)
+gets a key holding the retimed curve's value there, the default value stays and the cycle
+is dropped. The range must contain every retimed key (`range_short_of_keys` names the rows
+otherwise), so the curve is unchanged before and after it. The result's `bake_report`
+gives the sampled range, the largest difference at its integer frames (`max_abs_deviation`,
+`exact_at`) and the interpolation kinds lost between them; it is null when the retime was
+exact, which `bake_policy` never changes.
+
+`motion_path.update` replaces the geometry every consumer of a path shares. With
+`percentage_keys: "keep"` (the default) every `path_position` key keeps its value. With
+`"follow_control_points"` each key (or the default of a curve without keys) is rewritten so
+the object stays between the same two on-curve control points, at the same fraction of the
+arc length between them; `percentage_keys_rewritten` lists each consumer's keys before and
+after (at most 1024 keys, then `percentage_keys_truncated`). It needs the same number of
+control points: a different count is refused with `unsupported_target`, reason
+`topology_changed`. The editor's Update Position Keyframes mode is never switched on.
+
+Camera `focus_z` and `aperture` act only through Multiplane Depth, which no tool exposes:
+`animation.channels` does not list them, and the curve tools refuse them on every object
+with `unsupported_channel`, reason `multiplane_depth_not_exposed`.
+
 The curve reads (`animation.channels`, `animation.keys`, `animation.sample`) are in `core`;
 the eight curve writes (`animation.set_keys`, `.delete_keys`, `.move_keys`,
 `.duplicate_keys`, `.insert_breakdown`, `.set_cycle`, `.copy_curve`, `.retime_curve`) and
@@ -1703,9 +1727,8 @@ generator or sub-xsheet column, a missing drawing, a cell past frame 999999 or m
 1,000,000 stored cells refuses the whole call. The worker computes the result with its
 own cell model, applies it natively, and compares every touched column with the model; a
 difference is `partially_applied`. Results list each column's `cells_changed`,
-`rows_delta` and cell range before and after. A non-empty `sheet_path` is refused with
-`unsupported_target` until nested sheets become editable. `column.expose` uses the same
-service.
+`rows_delta` and cell range before and after. A `sheet_path` edits a sub-xsheet's own
+sheet (see the `subxsheets` toolset). `column.expose` uses the same service.
 
 `level.inspect` reports a vector, Toonz raster or RGBA level's interpretation `settings`:
 `dpi_policy`, the image size, the native `dirty` flag, `hook_keys`, and for each of `dpi`,
@@ -2299,6 +2322,31 @@ every source, clip, volume, mute and lock state and the frame rate. Saving refus
 an empty sound column that is locked or muted, and a last sound column whose clips
 span a single frame, since native scene files drop them. Trailing empty columns
 are not saved. Renders mute sound columns, so movies stay video-only.
+
+The `subxsheets` toolset makes and times sub-xsheets. `subxsheet.create` adds an empty
+definition (its camera matches the parent sheet's current camera) and one instance
+column showing its frame 0 at `start_row`; `parent_sheet_path` nests it inside another
+definition. `subxsheet.instance.set` writes which zero-based child frame each parent row
+of an interval shows: `play_once` (holds the last frame after the end), `loop` (repeats
+`start_frame`..`end_frame`), `hold` or `explicit` (a frame or null per row), into a new
+column or an existing level column (`overwrite` to replace other levels).
+`subxsheet.inspect` reads a definition, its sheet and every instance run as segments
+(`play`, `hold`, `reverse`) in the parent's rows. `subxsheet.rename` renames it;
+`subxsheet.clone` copies it (columns, stage objects and curves, nested definitions shared
+or cloned) and rebinds every copied curve to the copy's own sheet, so its expressions
+never read the source; `retarget` points an instance at the copy. `subxsheet.delete`
+refuses `in_use`, listing every instance, while any cell shows the definition.
+
+The column, cell, camera, `object.create`, `.parent`, `.rename` and `animation.*` tools
+take `sheet_path`, the `{column_id, level_id}` steps `scene.inventory` reports, to edit
+inside a definition: the worker opens that sheet for the one request and closes it
+again, so no current sheet survives a call. Handles of another sheet are
+`invalid_handle`. Writes report `scope`: the path, the definition, how many instance
+columns show it and `shared`, true when the edit reaches more than one. Limits: 16 deep,
+64 definitions, 4,096 expanded instances, checked without recursion; containment cycles
+are refused (`cycle`). Packages save every definition and record a digest of each
+definition's sheet that `scene.open` compares; a definition no instance shows is refused
+at save (`unsupported_level`, `orphan_definition`).
 
 The `storyboard` toolset edits storyboard panels, which are the root sheet's
 navigation tags. A panel starts at `panel_frame` and runs to the frame before the
@@ -3043,6 +3091,9 @@ the adapter and the live editor bridge add the rest.
   `palette.keys.set`, `palette.style.remap`, `palette.style.replace_type`,
   `palette.style.sample`, `palette.style.set_params`, `palette.style_types`,
   `palette.texture_style.create`
+- `subxsheets` toolset (6):
+  `subxsheet.clone`, `subxsheet.create`, `subxsheet.delete`, `subxsheet.inspect`,
+  `subxsheet.instance.set`, `subxsheet.rename`
 - `vector` toolset (16):
   `vector.edit`, `vector.fill`, `vector.gap_tolerance.set`, `vector.group.create`,
   `vector.group.remove`, `vector.opacity.profile.set`, `vector.opacity.set`,

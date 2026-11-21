@@ -39,14 +39,6 @@ namespace {
 constexpr int MaxCameras = 64;
 constexpr int MaxListed  = 64;
 
-void requireTopSheet(const QJsonObject& params) {
-  if (!params.value("sheet_path").toArray().isEmpty())
-    throw Error("unsupported_target",
-                "Camera tools address the top sheet; nested sheets are not "
-                "editable yet.",
-                {{"reason", "nested_sheet_editing"}});
-}
-
 // Reads never create a stage object; native getStageObject(id) would.
 TStageObject* cameraById(TStageObjectTree& objects, const TStageObjectId& id) {
   return objects.getStageObject(id, false);
@@ -134,7 +126,6 @@ private:
 
 QJsonValue inspectCamera(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
-  requireTopSheet(params);
   DocumentCameras stage(document);
   TStageObject* camera = targetCamera(stage, params);
   if (!camera) return describeCamera(document);
@@ -155,7 +146,6 @@ void requireRevision(Document& document, const QJsonObject& params) {
 QJsonValue listCameras(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   requireRevision(document, params);
-  requireTopSheet(params);
   DocumentCameras stage(document);
   const std::vector<TStageObject*> all = stageCameras(stage.tree());
   const int offset = integerParam(params, "offset", 0, 4096, 0);
@@ -237,7 +227,6 @@ TRect readInterest(const QJsonObject& params, TCamera& camera,
 
 QJsonValue updateCamera(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
-  requireTopSheet(params);
   DocumentCameras stage(document);
   const CameraUpdatePlan plan = planCameraUpdate(stage, params);
   if (plan.changed) {
@@ -263,7 +252,6 @@ TStageObject* newCamera(TStageObjectTree& objects) {
 
 QJsonValue createCamera(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
-  requireTopSheet(params);
   DocumentCameras stage(document);
   const CameraCreatePlan plan = planCameraCreate(stage, params);
   context.markMutationStarted();
@@ -283,7 +271,6 @@ void requireLayerRoom(TStageObjectTree& objects, TStageObject& source) {
 
 QJsonValue duplicateCamera(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
-  requireTopSheet(params);
   DocumentCameras stage(document);
   const CameraDuplicatePlan plan = planCameraDuplicate(stage, params);
   context.markMutationStarted();
@@ -295,7 +282,6 @@ QJsonValue duplicateCamera(Context& context, const QJsonObject& params) {
 
 QJsonValue selectCamera(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
-  requireTopSheet(params);
   DocumentCameras stage(document);
   const CameraSelectPlan plan = planCameraSelect(stage, params);
   if (plan.changed) {
@@ -391,7 +377,6 @@ int unnamedAbove(const std::vector<TStageObject*>& all, TStageObject* removed) {
 
 QJsonValue removeCamera(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
-  requireTopSheet(params);
   DocumentCameras stage(document);
   const CameraRemovePlan plan = planCameraRemove(stage, params);
   context.markMutationStarted();

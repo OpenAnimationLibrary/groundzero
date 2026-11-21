@@ -157,3 +157,73 @@ def whole_curve_rejections_and_quantized_steps(case: NativeAcceptance) -> None:
     _reject_unchanged(case, document, "animation.retime_curve", {**locked, **_mapping(1, 1)})
     copied = case.mutate("animation.copy_curve", document, **_copy(locked, target))
     case.assertEqual(copied["keys"], [])
+
+
+def _bake(start_row: int, end_row: int, interpolation: str = "linear") -> dict[str, Any]:
+    return {
+        "kind": "bake",
+        "start_row": start_row,
+        "end_row": end_row,
+        "new_key_interpolation": interpolation,
+    }
+
+
+@acceptance_case(shared_worker=True)
+def inexact_cut_refused_then_baked_with_report(case: NativeAcceptance) -> None:
+    """A retime that would put keys between frames is refused by name until bake_policy
+    asks for a bake; the bake keys every row of a range that covers the retimed keys, holds
+    the retimed original's value at every integer frame and reports the range and the lost
+    interpolation; an exact retime never bakes (SCN-08 #4, F3)."""
+    document = case.create()
+    target = _peg(case, document)
+    case.mutate("animation.set_keys", document, **target, keys=_rich_keys())
+    keys = _inspect(case, document, target)["keys"]
+    # Scale 2/5 and shift 3 put the keys at 0, 12, 24 and 36 on rows 3, 7.8, 12.6 and 17.4.
+    inexact = {**target, **_mapping(2, 5, 3)}
+    for policy in ({}, {"bake_policy": {"kind": "refuse"}}):
+        error = case.handler_failure(
+            "animation.retime_curve",
+            case.write_params(document, {**inexact, **policy}),
+            "invalid_params",
+        )
+        case.assertEqual(error["details"]["reason"], "inexact_map")
+    short = case.handler_failure(
+        "animation.retime_curve",
+        case.write_params(document, {**inexact, "bake_policy": _bake(4, 17)}),
+        "invalid_params",
+    )
+    case.assertEqual(
+        (short["details"]["reason"], short["details"]["first_row"], short["details"]["last_row"]),
+        ("range_short_of_keys", 3, 18),
+    )
+    case.assertEqual(_inspect(case, document, target)["keys"], keys)
+    # Rows 0 to 2 lie before the first retimed key and hold its value, as row 3 does.
+    held = _sample(case, document, target, [(row - 3) * 2.5 for row in range(3, 25)])
+    rows = list(range(0, 25))
+    expected = held[:1] * 3 + held
+    request = case.write_params(document, {**inexact, "bake_policy": _bake(3, 18)})
+    baked = case.success("animation.retime_curve", request)
+    case.revisions[document] = baked["revision"]
+    case.assertEqual(case.success("animation.retime_curve", request), baked)
+    report = baked["bake_report"]
+    case.assertEqual(report["sampled_range"], {"start_row": 3, "end_row": 18})
+    case.assertEqual(
+        (report["exact_at"], report["max_abs_deviation"], report["live_link_lost"]),
+        ("all_integer_frames_in_range", 0, False),
+    )
+    case.assertIn("speed_in_out", report["interpolation_lost"])
+    case.assertEqual([key["frame"] for key in baked["keys"]], list(range(3, 19)))
+    case.assertEqual({key["interpolation"] for key in baked["keys"][:-1]}, {"linear"})
+    _samples_match(case, _sample(case, document, target, rows), expected)
+    exact = case.mutate(
+        "animation.retime_curve", document, **target, **_mapping(2, 1), bake_policy=_bake(0, 40)
+    )
+    case.assertIsNone(exact["bake_report"])
+    case.assertEqual([key["frame"] for key in exact["keys"]], list(range(6, 38, 2)))
+    reopened, reopened_target = _reopen(case, document, "baked-copy")
+    case.assertEqual(_inspect(case, reopened, reopened_target)["keys"], exact["keys"])
+    _samples_match(
+        case,
+        _sample(case, reopened, reopened_target, [row * 2 for row in rows]),
+        expected,
+    )

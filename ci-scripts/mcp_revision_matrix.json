@@ -1882,6 +1882,72 @@
      }
     }
    ]
+  },
+  "nest": {
+   "extends": "level",
+   "steps": [
+    {
+     "tool": "subxsheet.create",
+     "args": {
+      "name": "Nest",
+      "column_position": 0,
+      "start_row": 0,
+      "source": {
+       "kind": "empty",
+       "camera": "match_parent"
+      }
+     },
+     "save": {
+      "nest": "definition.level_id",
+      "nest_column": "instance_column_id"
+     }
+    },
+    {
+     "tool": "column.create",
+     "args": {
+      "name": "Inner",
+      "sheet_path": [
+       {
+        "column_id": "$nest_column",
+        "level_id": "$nest"
+       }
+      ]
+     },
+     "save": {
+      "nest_inner": "column_id"
+     }
+    },
+    {
+     "tool": "column.expose",
+     "args": {
+      "column_id": "$nest_inner",
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "start_frame": 0,
+      "length": 3,
+      "sheet_path": [
+       {
+        "column_id": "$nest_column",
+        "level_id": "$nest"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "nest_unused": {
+   "extends": "nest",
+   "steps": [
+    {
+     "tool": "column.delete",
+     "args": {
+      "column_id": "$nest_column"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -13123,6 +13189,190 @@
     }
    ],
    "no_noop": "Every apply adds the offset again (a retry with the same operation_id replays instead), so there is no value to repeat."
+  },
+  "subxsheet.create": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "scene",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "a new sub-xsheet definition and its instance column",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "name": "Child",
+     "column_position": 0,
+     "start_row": 0,
+     "source": {
+      "kind": "empty",
+      "camera": "match_parent"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "name": "Child2",
+      "column_position": 7,
+      "start_row": 0,
+      "source": {
+       "kind": "empty",
+       "camera": "match_parent"
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "every call creates a definition; a repeat with the same name is name_conflict"
+  },
+  "subxsheet.instance.set": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "nest",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "the instance cells of an interval",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$nest",
+     "target": {
+      "kind": "existing_column",
+      "column_id": "$nest_column"
+     },
+     "start_row": 0,
+     "length": 3,
+     "timing": {
+      "mode": "hold",
+      "frame": 0
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$nest",
+      "target": {
+       "kind": "existing_column",
+       "column_id": "$nest_column"
+      },
+      "start_row": 0,
+      "length": 3,
+      "timing": {
+       "mode": "hold",
+       "frame": 5
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "subxsheet.rename": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "nest",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "the definition's name",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$nest",
+     "name": "Renamed"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "level_missing",
+      "name": "X"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "subxsheet.clone": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "nest",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "a new independent definition",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$nest",
+     "name": "Copy",
+     "nested_policy": "share"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$nest",
+      "name": "Nest",
+      "nested_policy": "share"
+     },
+     "code": "name_conflict"
+    }
+   ],
+   "no_noop": "every call creates a definition; a repeat with the same name is name_conflict"
+  },
+  "subxsheet.delete": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "nest_unused",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "removes an unused definition from the cast",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$nest"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "level_missing"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "no_noop": "a deleted definition is gone; a repeat is invalid_handle"
   }
  },
  "known_violations": []

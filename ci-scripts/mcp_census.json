@@ -1950,6 +1950,36 @@
    "toolset": "shared-library",
    "writes": true
   },
+  "subxsheet.clone": {
+   "origin": "worker",
+   "toolset": "subxsheets",
+   "writes": true
+  },
+  "subxsheet.create": {
+   "origin": "worker",
+   "toolset": "subxsheets",
+   "writes": true
+  },
+  "subxsheet.delete": {
+   "origin": "worker",
+   "toolset": "subxsheets",
+   "writes": true
+  },
+  "subxsheet.inspect": {
+   "origin": "worker",
+   "toolset": "subxsheets",
+   "writes": false
+  },
+  "subxsheet.instance.set": {
+   "origin": "worker",
+   "toolset": "subxsheets",
+   "writes": true
+  },
+  "subxsheet.rename": {
+   "origin": "worker",
+   "toolset": "subxsheets",
+   "writes": true
+  },
   "text.fonts": {
    "origin": "worker",
    "toolset": "core",
@@ -2868,12 +2898,18 @@
   {
    "id": "timeline.child_sheets",
    "domain": "Timeline and columns",
-   "outcome": "Create, enter, edit and explode child sheets and instances with shared-definition rules.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Create, inspect, time, edit in place, clone and delete child sheets and their instances with shared-definition rules.",
+   "classification": "exposed",
+   "tools": [
+    "subxsheet.inspect",
+    "subxsheet.create",
+    "subxsheet.instance.set",
+    "subxsheet.rename",
+    "subxsheet.clone",
+    "subxsheet.delete"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {
