@@ -448,9 +448,29 @@ QJsonObject describe(SceneState& state, const CurveCall& call,
   return result;
 }
 
+// AM-LC-2-2: a curve holding expression, similar-shape or file keys is W6
+// data the live key tools do not write; every key tool on it is refused by
+// the twin's reason for expression keys, before any planning.
+void refuseExpressionCurve(const TDoubleParam& curve, const QString& channel) {
+  for (int index = 0; index < curve.getKeyframeCount(); ++index) {
+    const TDoubleKeyframe& key = curve.getKeyframe(index);
+    if (key.m_type == TDoubleKeyframe::Expression ||
+        key.m_type == TDoubleKeyframe::SimilarShape ||
+        key.m_type == TDoubleKeyframe::File)
+      throw Error("unsupported_interpolation",
+                  "The curve holds expression, similar-shape or file keys, "
+                  "which are not live edits; edit it with the detached "
+                  "animation tools.",
+                  {{"channel", channel},
+                   {"frame", key.m_frame},
+                   {"reason", "expression_keys_not_live"}});
+  }
+}
+
 CurveCall prepareStage(SceneState& state, const QJsonObject& params,
                        AnimationKeyTool tool) {
   const AnimationKeyTarget target = liveTarget(state, params);
+  refuseExpressionCurve(*target.curve, params.value("channel").toString());
   requireLiveEditable(state, *target.object);
   requireUniqueOwner(state, target.curve);
   return {planAnimationKeys(tool, *sceneOf(state), target, params),

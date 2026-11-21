@@ -4,7 +4,10 @@
 #include "automation_live_history.h"
 #include "automation_live_limits.h"
 #include "automation_live_snapshot.h"
+#include "automation_live_w6.h"
 #include "automation_animation.h"
+#include "automation_expression.h"
+#include "automation_expression_scan.h"
 #include "automation_live_sheet.h"
 #include "automation_live_intake.h"
 
@@ -203,17 +206,45 @@ void writeChoices(SnapshotWriter& writer, TDoubleParam* curve) {
   });
 }
 
+bool expressionKey(const TDoubleKeyframe& key) {
+  return key.m_type == TDoubleKeyframe::Expression ||
+         key.m_type == TDoubleKeyframe::SimilarShape;
+}
+
+// AM-LC-2-2: expression and similar-shape keys are present data on a stage
+// base channel whose keys the detached expression profile admits (its scan
+// and its curve check); anywhere else they leave the profile, as before.
+bool expressionsAdmitted(const TDoubleParam& curve, CyclePolicy cycles,
+                         int stageChannel) {
+  if (stageChannel < 0 || !expressionChannel(stageChannel)) return false;
+  for (int index = 0; index < curve.getKeyframeCount(); ++index) {
+    const TDoubleKeyframe& key = curve.getKeyframe(index);
+    if (expressionKey(key) && !scanExpression(key.m_expressionText).admitted())
+      return false;
+  }
+  return animationUnsupportedReason(
+             curve, cycles, {true, expressionUnits(stageChannel), nullptr})
+      .isEmpty();
+}
+
+// Whether a curve the profile reads names a reason: Profile for the curves
+// live tools edit, Present for W6 curves no live tool edits (offset layers,
+// time remaps, Plastic), which are covered and never a reason.
+enum class CurveRule { Profile, Present };
+
 // The fields of one curve record, written into the current object. Counts
 // its keys; the caller counts its owner and its parameter budget.
 void writeCurve(SnapshotWriter& writer, TDoubleParam* curve, ReadBudget& budget,
-                CyclePolicy cycles = CyclePolicy::Refuse) {
+                CyclePolicy cycles = CyclePolicy::Refuse, int stageChannel = -1,
+                CurveRule rule = CurveRule::Profile) {
   budget.check();
   budget.keys += curve->getKeyframeCount();
   limit(budget.keys > MaxCurveKeys,
         QString("Live inspection exceeds %1 curve keys.").arg(MaxCurveKeys));
   // The scene leaves the qualified profile only for keys no detached tool
-  // reads (AM-LS-2).
-  bool readableKeys = true;
+  // reads (AM-LS-2, AM-LC-2-2).
+  bool readableKeys   = true;
+  bool expressionKeys = false;
   writer.string("type", "double");
   writer.number("default", finite(curve->getDefaultValue()));
   writer.string("measure", text(curve->getMeasureName()));
@@ -227,7 +258,10 @@ void writeCurve(SnapshotWriter& writer, TDoubleParam* curve, ReadBudget& budget,
     for (int index = 0; index < curve->getKeyframeCount(); ++index) {
       budget.check();
       const auto& key = curve->getKeyframe(index);
-      readableKeys &= readableKey(key);
+      if (expressionKey(key))
+        expressionKeys = true;
+      else
+        readableKeys &= readableKey(key);
       writeKey(writer, key, previous);
       previous = key.m_type;
     }
@@ -239,11 +273,25 @@ void writeCurve(SnapshotWriter& writer, TDoubleParam* curve, ReadBudget& budget,
       writer.number(nullptr, finite(maximum));
       writer.number(nullptr, finite(step));
     });
+  if (rule == CurveRule::Present) return;
   // A cycle leaves the qualified scene only where the detached tools refuse
   // one (stageChannelCyclePolicy).
-  if (!readableKeys ||
-      (curve->isCycleEnabled() && cycles != CyclePolicy::Allow))
+  const bool admitted =
+      readableKeys &&
+      (!curve->isCycleEnabled() || cycles == CyclePolicy::Allow) &&
+      (!expressionKeys || expressionsAdmitted(*curve, cycles, stageChannel));
+  if (!admitted)
     budget.unsupported("A curve has unsupported interpolation or cycling.");
+}
+
+// The core's traversal for the W6 writers (automation_live_w6.h).
+W6Reader w6Reader(SnapshotWriter& writer, ReadBudget& budget) {
+  return {writer,
+          [&writer, &budget](TDoubleParam* curve) {
+            writeCurve(writer, curve, budget, CyclePolicy::Allow, -1,
+                       CurveRule::Present);
+          },
+          [&budget]() { budget.check(); }};
 }
 
 QString jsonDigest(const QJsonObject& value) {
@@ -649,18 +697,23 @@ void writeLevels(SceneState& state, SnapshotWriter& writer,
       const int type = level->getType();
       const bool supported =
           type == PLI_XSHLEVEL || type == TZP_XSHLEVEL || type == OVL_XSHLEVEL;
-      if (!supported)
+      // AM-LC-2-2: W6 kinds are present; others leave the profile.
+      const QString kind = liveLevelKind(*level);
+      if (kind.isEmpty())
         budget.unsupported(
             "The root scene contains an unsupported level type.");
       writer.object(nullptr, [&]() {
         writer.handle("level_id", level, state.levelId(level));
         writer.string("name", text(level->getName()));
         writer.integer("native_type", type);
+        writer.string("kind", kind.isEmpty() ? QString("unsupported") : kind);
         writer.integer("drawing_count", level->getFrameCount());
         writer.boolean("supported", supported);
         // The intake domain's level settings (R-S3, AM-LI-2).
         if (TXshSimpleLevel* simple = level->getSimpleLevel())
           writeLiveLevelProperties(writer, *simple);
+        W6Reader reader = w6Reader(writer, budget);
+        writeW6LevelFields(reader, *level);
       });
     }
   });
@@ -682,7 +735,7 @@ void writeColumns(SceneState& state, SnapshotWriter& writer,
       auto* column = state.sheet->getColumn(index);
       if (!column) continue;
       if (!budget.member(state.columnId(column), column, writer)) continue;
-      if (!column->getLevelColumn() && !column->getZeraryFxColumn())
+      if (liveColumnKind(*column).isEmpty())
         budget.unsupported("A root column has an unsupported native type.");
       writer.object(nullptr, [&]() {
         writer.integer("index", index);
@@ -691,6 +744,8 @@ void writeColumns(SceneState& state, SnapshotWriter& writer,
         writer.boolean("visible", column->isPreviewVisible());
         // Exposure runs and the sheet domain's column fields (AM-LS-1).
         writeSheetColumnFields(state, writer, *state.sheet, index, reader);
+        W6Reader w6 = w6Reader(writer, budget);
+        writeW6ColumnFields(w6, *column);
       });
     }
   });
@@ -704,21 +759,6 @@ const char* channelName(int index) {
   static_assert(sizeof names / sizeof *names == MaxStageChannels,
                 "One name per native stage channel");
   return names[index];
-}
-
-bool artworkHandle(const std::string& value) {
-  return !value.empty() && value.front() == 'H';
-}
-
-void stageDependencies(TStageObject* object, ReadBudget& budget) {
-  if (object->getStatus() != TStageObject::XY || object->getSpline() ||
-      object->getOffsetLayerCount() || object->getPlasticSkeletonDeformation())
-    budget.unsupported(
-        "A stage object has spline, offset, or Plastic dependencies.");
-  if (artworkHandle(object->getHandle()) ||
-      artworkHandle(object->getParentHandle()))
-    budget.unsupported(
-        "A stage object depends on drawing hooks or skeleton handles.");
 }
 
 // A curve with no keys, no lock and no cycle is its default value at every
@@ -747,7 +787,8 @@ void writeStageCurves(SnapshotWriter& writer, TStageObject* object,
       if (plainCurve(curve)) continue;
       writer.object(nullptr, [&]() {
         writer.string("channel", channelName(index));
-        writeCurve(writer, curve, budget, stageChannelCyclePolicy(index));
+        writeCurve(writer, curve, budget, stageChannelCyclePolicy(index),
+                   index);
       });
     }
   });
@@ -755,7 +796,6 @@ void writeStageCurves(SnapshotWriter& writer, TStageObject* object,
 
 void writeStage(SceneState& state, SnapshotWriter& writer, TStageObject* object,
                 ReadBudget& budget) {
-  stageDependencies(object, budget);
   TPointD center, offset;
   object->getCenterAndOffset(center, offset);
   auto* parent = state.sheet->getStageObjectTree()->getStageObject(
@@ -782,6 +822,9 @@ void writeStage(SceneState& state, SnapshotWriter& writer, TStageObject* object,
     const QJsonObject fields = sheetStageFields(*object);
     for (auto it = fields.begin(); it != fields.end(); ++it)
       writer.json(it.key().toUtf8().constData(), it.value());
+    // Paths, layers, controls, pins and Plastic, where present (AM-LC-2-2).
+    W6Reader reader = w6Reader(writer, budget);
+    writeW6StageFields(reader, *object);
   });
 }
 
@@ -831,7 +874,7 @@ std::set<TFx*> graphMembers(SceneState& state) {
 }
 
 void writeParameter(SnapshotWriter& writer, TParam* param, ReadBudget& budget,
-                    int depth);
+                    int depth, CurveRule rule = CurveRule::Profile);
 
 void writeGroup(SnapshotWriter& writer, TParamSet* group, ReadBudget& budget,
                 int depth) {
@@ -850,7 +893,7 @@ void writeGroup(SnapshotWriter& writer, TParamSet* group, ReadBudget& budget,
 
 // The fields of one FX parameter, written into the current object.
 void writeParameter(SnapshotWriter& writer, TParam* param, ReadBudget& budget,
-                    int depth) {
+                    int depth, CurveRule rule) {
   budget.check();
   limit(++budget.parameters > MaxFxParameters,
         QString("Live inspection exceeds %1 FX parameters.")
@@ -858,7 +901,8 @@ void writeParameter(SnapshotWriter& writer, TParam* param, ReadBudget& budget,
   ++budget.owners[param];
   if (auto* curve = dynamic_cast<TDoubleParam*>(param)) {
     // A plain curve is its default; its range and unit are its FX type's.
-    if (!plainCurve(curve)) return writeCurve(writer, curve, budget);
+    if (!plainCurve(curve))
+      return writeCurve(writer, curve, budget, CyclePolicy::Refuse, -1, rule);
     writer.string("type", "double");
     return writer.number("default", finite(curve->getDefaultValue()));
   }
@@ -876,12 +920,18 @@ void writeParameter(SnapshotWriter& writer, TParam* param, ReadBudget& budget,
     writer.string("type", "enum");
     return writer.integer("value", value->getValue());
   }
+  // AM-LC-2-2: types no live tool edits are covered and present.
+  if (writeOpaqueParameter(writer, *param)) return;
   budget.unsupported("An FX parameter has an unsupported native type.");
   writer.string("type", "unsupported");
 }
 
 void writeFxParameters(SnapshotWriter& writer, TFx* fx, ReadBudget& budget) {
   auto* parameters = fx->getParams();
+  // A level column's time remap curve (its column effect's timeRemap) is
+  // present data (AM-LC-2-2): a loop remap cycles it.
+  auto* column        = dynamic_cast<TLevelColumnFx*>(fx);
+  const TParam* remap = column ? column->getTimeRemapParam() : nullptr;
   limit(parameters->getParamCount() > MaxFxParameters,
         QString("FX parameter count exceeds %1.").arg(MaxFxParameters));
   writer.array("parameters", [&]() {
@@ -889,7 +939,10 @@ void writeFxParameters(SnapshotWriter& writer, TFx* fx, ReadBudget& budget) {
       writer.object(nullptr, [&]() {
         writer.string("name", text(parameters->getParamName(index)));
         writer.boolean("hidden", parameters->isParamHidden(index));
-        writeParameter(writer, parameters->getParam(index), budget, 0);
+        TParam* param = parameters->getParam(index);
+        writeParameter(
+            writer, param, budget, 0,
+            param == remap ? CurveRule::Present : CurveRule::Profile);
       });
   });
 }
@@ -1017,9 +1070,8 @@ QString parameterIdentities(SceneState& state, const Snapshot& data) {
 
 const std::vector<const char*>& sectionNames() {
   static const std::vector<const char*> names{
-      "scene",         "levels", "columns",
-      "stage_objects", "fx",     "scene_properties",
-      "camera_roles"};
+      "scene", "levels",           "columns",      "stage_objects",
+      "fx",    "scene_properties", "camera_roles", "scene_content"};
   return names;
 }
 
@@ -1084,6 +1136,10 @@ void writeSection(SceneState& state, const QString& name,
   if (name == "scene_properties")
     return writer.json("scene_properties", sheetSceneProperties(state));
   if (name == "camera_roles") return writeCameraRoles(state, writer);
+  if (name == "scene_content") {
+    W6Reader reader = w6Reader(writer, budget);
+    return writeSceneContent(reader, *state.scene);
+  }
   writeEffects(state, writer, budget);
 }
 

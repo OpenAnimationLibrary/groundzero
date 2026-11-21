@@ -1,11 +1,14 @@
 #include "automation_live_sheet.h"
 
 #include "automation_columns.h"
+#include "automation_expression.h"
 #include "automation_live_core.h"
 #include "automation_live_history.h"
 #include "automation_live_sheet_undo.h"
+#include "automation_live_w6.h"
 #include "automation_path.h"
 #include "automation_object.h"
+#include "automation_remap.h"
 #include "automation_rig.h"
 #include "automation_scene_shared.h"
 #include "columncommand.h"
@@ -22,11 +25,13 @@
 #include "toonz/txshcolumn.h"
 #include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
+#include "toonz/txshlevelcolumn.h"
 #include "tundo.h"
 
 #include <QSet>
 
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <set>
 #include <vector>
@@ -233,12 +238,52 @@ QJsonObject rootScope() {
 }
 
 // R-C3, the scope half: an edit that inserts, removes or moves a column may
-// change the columns, their stage objects and their column effects, and
-// nothing else.
+// change the columns, their stage objects and their column effects, and the
+// pose entries the native column edit keeps on their columns
+// (scene_content), and nothing else.
 EditScope structureScope() {
   EditScope scope;
-  scope.sections = {"columns", "stage_objects", "fx"};
+  scope.sections = {"columns", "stage_objects", "fx", "scene_content"};
   return scope;
+}
+
+// ------------------------------------------------- W6 data (AM-LC-2-2)
+
+// A column that shows a sub-xsheet: its delete may orphan a definition and
+// its copy adds instances, which the twin neither reports nor bounds.
+void refuseInstanceColumn(SceneState& state, TXshColumn* column) {
+  TXsheet& sheet  = *rootSheet(state);
+  const int index = indexOf(sheet, column);
+  int first = 0, last = -1;
+  if (!column->isEmpty()) column->getRange(first, last);
+  for (int row = first; row <= last; ++row) {
+    const TXshCell cell = sheet.getCell(row, index);
+    if (!cell.isEmpty() && cell.m_level->getChildLevel())
+      throw Error("unsupported_target",
+                  "The column shows a sub-xsheet; edit its instances with the "
+                  "detached tools.",
+                  {{"reason", "sub_xsheet_instance"},
+                   {"column_id", columnHandle(state, column)}});
+  }
+}
+
+// What a live duplicate does not copy as the detached tool does: an active
+// time remap and a Plastic deformation.
+void refuseUncopiedW6(SceneState& state, TXshColumn* column,
+                      TStageObject* object) {
+  const TXshLevelColumn* levels = column->getLevelColumn();
+  if (levels && automationRemapActive(*levels))
+    throw Error("unsupported_target",
+                "The column has an active time remap; duplicate it with the "
+                "detached column.duplicate.",
+                {{"reason", "time_remap_active"},
+                 {"column_id", columnHandle(state, column)}});
+  if (object->getPlasticSkeletonDeformation())
+    throw Error("unsupported_target",
+                "The column's object holds a Plastic deformation; duplicate "
+                "it with the detached column.duplicate.",
+                {{"reason", "plastic_deformation"},
+                 {"column_id", columnHandle(state, column)}});
 }
 
 CommitLabel label(const QJsonObject& params, const QString& name) {
@@ -270,6 +315,7 @@ SheetOutcome createColumn(SceneState& state, const QJsonObject& params) {
                 "A live root sheet holds at most 64 columns.");
   const int index = readPosition(params, "position", count, count);
   requireAutomationPathObjectGrowth(*sceneOf(state));
+  requireNoLiveExpressionRewrite(state, columnInsertRenumbering(index));
   const std::string name = params.value("name").toString().toStdString();
   TXshColumnP created;
   QJsonObject reset;
@@ -311,11 +357,14 @@ SheetOutcome moveColumns(SceneState& state, const QJsonObject& params) {
   const std::vector<TXshColumn*> after =
       plannedColumnOrder(before, moving, target);
   std::vector<std::pair<TXshColumnP, int>> moved;
+  std::map<int, int> positions;
   for (int index = 0; index < int(after.size()); ++index) {
     const int from = int(std::find(before.begin(), before.end(), after[index]) -
                          before.begin());
     if (from != index) moved.push_back({after[index], from});
+    if (from != index) positions[from] = index;
   }
+  requireNoLiveExpressionRewrite(state, columnOrderRenumbering(positions));
   const auto fields = [moved](SceneState& now) {
     QJsonArray list;
     for (const auto& entry : moved)
@@ -469,11 +518,15 @@ SheetOutcome deleteColumn(SceneState& state, const QJsonObject& params) {
   TXshColumn* column   = liveColumn(state, id);
   TStageObject* object = columnObject(*sheet, column);
   requireLiveDeletable(column, object);
+  refuseInstanceColumn(state, column);
   TFx* fx                 = column->getFx();
   const ColumnNames names = liveNames(state);
   requireColumnDeletePolicies(*sheet, object, fx, params, names);
   LiveNames objectNames(state);
   automationRequireRemovable(*sceneOf(state), objectNames, *object);
+  automationRequireIkCoverAfter(*sceneOf(state), {{object->getId()}, {}, {}});
+  requireNoLiveExpressionRewrite(
+      state, columnRemovalRenumbering(indexOf(*sheet, column)), object);
   const std::vector<int> frames = automationReportFrames(params);
   std::vector<Reattached> children;
   for (TStageObject* child : columnChildren(*sheet, object))
@@ -563,7 +616,10 @@ SheetOutcome duplicateColumn(SceneState& state, const QJsonObject& params) {
   TXsheet* sheet     = rootSheet(state);
   TXshColumn* source = liveColumn(state, params.value("column_id").toString());
   const int from     = indexOf(*sheet, source);
-  requireDuplicableColumn(source, columnObject(*sheet, source));
+  TStageObject* sourceObject = columnObject(*sheet, source);
+  requireDuplicableColumn(source, sourceObject);
+  refuseInstanceColumn(state, source);
+  refuseUncopiedW6(state, source, sourceObject);
   ColumnCopyOptions options;
   options.name    = SceneShared::nameParam(params).toStdString();
   const int count = sheet->getColumnCount();
@@ -571,6 +627,13 @@ SheetOutcome duplicateColumn(SceneState& state, const QJsonObject& params) {
   const int index = readPosition(params, "position", from + 1, count);
   options.keepParent =
       params.value("parent_policy").toString() == "same_parent";
+  automationRequireIkCoverAfter(
+      *sceneOf(state), {{},
+                        {},
+                        {{sourceObject->getId(),
+                          options.keepParent ? sourceObject->getParent()
+                                             : TStageObjectId::TableId}}});
+  requireNoLiveExpressionRewrite(state, columnInsertRenumbering(index));
   options.branch = planColumnDuplicateFx(
       *sheet, source, params.value("fx_policy").toString(), liveNames(state));
   requireDuplicateRoom(*sheet, options.branch.size());

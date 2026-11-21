@@ -8,6 +8,7 @@
 #include "automation_live_history.h"
 #include "automation_live_protocol.h"
 #include "automation_live_sheet.h"
+#include "automation_live_w6.h"
 
 #include "historytypes.h"
 #include "tapp.h"
@@ -22,6 +23,8 @@
 #include "toonz/tcolumnfxset.h"
 #include "toonz/tfxhandle.h"
 #include "toonz/toonzscene.h"
+#include "toonz/tstageobject.h"
+#include "toonz/tstageobjecttree.h"
 #include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
 #include "toonz/txshcolumn.h"
@@ -318,8 +321,11 @@ QJsonObject receipt(SceneState& state, const QJsonObject& params,
     const QString method = params.value("method").toString();
     EditScope scope;
     scope.sections = {"fx"};
+    // The native column insert or removal keeps pose entries on their
+    // columns (scene_content, AM-LC-2-2).
     if (method == "live.fx.create" || method == "live.fx.delete")
-      scope.sections += QSet<QString>{"columns", "stage_objects"};
+      scope.sections +=
+          QSet<QString>{"columns", "stage_objects", "scene_content"};
     ScopeCheck::verifyAfter(state, scope);
   }
   refreshScene(state);
@@ -665,6 +671,13 @@ QJsonObject createFx(SceneState& state, const QJsonObject& params) {
     effect->setName(automationFxName(params).toStdWString());
   const Names names(state);
   const int column = rootSheet(state)->getFirstFreeColumnIndex();
+  // The generator takes the slot at `column`: an expression naming that
+  // slot is refused as the detached fx.create refuses it (AM-LC-2-2).
+  if (generator)
+    requireNoLiveExpressionRewrite(
+        state, [column](int index) { return index == column ? -1 : index; },
+        rootSheet(state)->getStageObjectTree()->getStageObject(
+            TStageObjectId::ColumnId(column), false));
   FxGraphChange change(rootSheet(state));
   QJsonObject context;
   QJsonObject history = commitBlock(state, label(params, "Create FX"), [&]() {
@@ -730,6 +743,12 @@ QJsonObject deleteFx(SceneState& state, const QJsonObject& params) {
   admit(state, params);
   TFxP fx = memberFx(state, params, "fx_id");
   automationRequireFxDeletable(rootSheet(state), fx.getPointer());
+  // A generator's column goes with it and later columns move down.
+  if (auto* generator = dynamic_cast<TZeraryColumnFx*>(fx.getPointer()))
+    requireNoLiveExpressionRewrite(
+        state, columnRemovalRenumbering(generator->getColumnIndex()),
+        rootSheet(state)->getStageObjectTree()->getStageObject(
+            TStageObjectId::ColumnId(generator->getColumnIndex()), false));
   if (rootSheet(state)->getFxDag()->getCurrentOutputFx() == fx.getPointer())
     throw Error("unsupported_target",
                 "The current output is not deleted live: undoing its deletion "

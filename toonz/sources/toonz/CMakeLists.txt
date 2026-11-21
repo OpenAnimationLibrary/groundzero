@@ -536,6 +536,7 @@ set(SOURCES
     automation_live_sheet.cpp
     automation_live_sheet_guards.cpp
     automation_live_sheet_snapshot.cpp
+    automation_live_w6.cpp
     automation_live_sheet_undo.cpp
     automation_live_cells.cpp
     automation_live_columns.cpp

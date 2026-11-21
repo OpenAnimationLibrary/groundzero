@@ -35,6 +35,10 @@ public:
   // A value already built as JSON (for example a domain's section), digested
   // by its structure.
   void json(const char* key, const QJsonValue& value);
+  // Bytes inside the fingerprint that live.inspect shows only as their size
+  // (AM-LC-2-2: hint, note and thumbnail bytes): digested as they are, so a
+  // section that did not change is compared, not hashed again.
+  void opaque(const char* key, const QByteArray& value);
   // Shown by live.inspect but outside the fingerprint: view state (R-X4).
   void viewOnly(const char* key, const QJsonValue& value);
 
