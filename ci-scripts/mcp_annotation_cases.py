@@ -356,6 +356,6 @@ def import_keeps_annotation_columns(case: NativeAcceptance) -> None:
     case.assertEqual(_words(case, case.worker, adopted), expected)
     revision = call(case, case.worker, "scene.summary", {"document_id": adopted})["revision"]
     saved = save(case, case.worker, adopted, revision, "annotated_copy")
-    reopened = call(case, case.worker, "scene.open", {"path": str(saved)})["document_id"]
+    reopened = case.mutate("scene.open", None, path=str(saved))["document_id"]
     case.assertEqual(_words(case, case.worker, reopened), expected)
     discard(case, case.worker, opened["document_id"])
