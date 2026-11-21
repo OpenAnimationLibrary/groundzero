@@ -5732,5 +5732,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "retime-refuses-live-segments-without-bake",
+  "file": "toonz/sources/toonz/automation_scene.cpp",
+  "native": true,
+  "find": "  if (live && !policy.bake)",
+  "replace": "  if (false)",
+  "why": "animation.retime_curve refuses a curve with expression, similar-shape or file segments (non_keyframe_segment) unless bake_policy bakes it (SCN-08 F3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "expression_segment_refused_then_baked"
+    ]
+   }
+  ]
  }
 ]

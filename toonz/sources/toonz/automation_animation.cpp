@@ -1009,11 +1009,41 @@ void requireBakeCovers(const TDoubleParam& curve, const TimeMapping& time,
 
 }  // namespace
 
+bool animationCurveHasLiveSegment(const TDoubleParam& curve) {
+  for (int index = 0; index < curve.getKeyframeCount(); ++index) {
+    const auto type = curve.getKeyframe(index).m_type;
+    if (expressionKind(type) || type == TDoubleKeyframe::File) return true;
+  }
+  return false;
+}
+
+namespace {
+
+// The original of a bake: a curve with expression, similar-shape or file
+// segments was admitted when it was written (E1) and the bake replaces every
+// key, so only the lock, the key count and the default are checked here.
+void validateBakeOriginal(const TDoubleParam& curve) {
+  if (!animationCurveHasLiveSegment(curve)) {
+    validateWholeCurve(curve, true);
+    return;
+  }
+  if (curve.isEditorLocked())
+    throw Error("locked", "The destination animation channel is locked.");
+  if (curve.getKeyframeCount() > MaxAnimationKeys)
+    throw Error("resource_limit", "A channel may contain at most 10000 keys.");
+  const double value = curve.getDefaultValue();
+  if (!std::isfinite(value) || std::abs(value) > MaxAnimationValue)
+    throw Error("invalid_params",
+                "The curve default value exceeds finite profile bounds.");
+}
+
+}  // namespace
+
 AnimationCurveBake prepareAnimationCurveRetimeBake(const TDoubleParam& curve,
                                                    const QJsonObject& mapping,
                                                    const BakeRange& range,
                                                    bool constant) {
-  validateWholeCurve(curve, true);
+  validateBakeOriginal(curve);
   const auto time = readTimeMapping(mapping);
   if (range.startRow < 0 || range.endRow < range.startRow ||
       range.endRow > MaxBakeRow)
