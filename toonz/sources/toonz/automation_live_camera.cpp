@@ -58,6 +58,10 @@ public:
   // live.inspect issues no layer handles, so a source with offset layers is
   // refused before this runs (R-S3).
   QJsonArray layerMap(TStageObject*, TStageObject*) override { return {}; }
+  QJsonArray dependents(TStageObject& object) override {
+    LiveNames names(m_state);
+    return automationObjectDependents(*sceneOf(m_state), names, object);
+  }
 
 private:
   SceneState& m_state;
