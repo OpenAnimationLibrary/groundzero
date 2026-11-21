@@ -40,8 +40,8 @@ using namespace SceneShared;
 constexpr double MaxNoteOffset = 1e6;
 constexpr int MaxPageBytes     = 700000;
 
-[[noreturn]] void invalid(const QString& message, const QString& reason,
-                          QJsonObject details = {}) {
+[[noreturn]] void noteInvalid(const QString& message, const QString& reason,
+                              QJsonObject details = {}) {
   details.insert("reason", reason);
   throw Error("invalid_params", message, details);
 }
@@ -69,14 +69,14 @@ bool forbiddenPoint(uint point) {
 void requireNoteText(const QString& text, int maxChars, const QString& field) {
   const QVector<uint> points = text.toUcs4();
   if (points.size() > maxChars)
-    invalid(field + " is too long.", "text_length",
-            {{"field", field}, {"limit", maxChars}});
+    noteInvalid(field + " is too long.", "text_length",
+                {{"field", field}, {"limit", maxChars}});
   for (uint point : points)
     if (forbiddenPoint(point))
-      invalid(field +
-                  " may hold only text, LF and TAB: no other control "
-                  "character, line or paragraph separator.",
-              "control_character", {{"field", field}});
+      noteInvalid(field +
+                      " may hold only text, LF and TAB: no other control "
+                      "character, line or paragraph separator.",
+                  "control_character", {{"field", field}});
 }
 
 QString finishedHtml(const QTextDocument& document) {
@@ -88,7 +88,7 @@ QString finishedHtml(const QTextDocument& document) {
   return html;
 }
 
-QTextCharFormat formatOf(const NoteRun& run) {
+QTextCharFormat noteFormatOf(const NoteRun& run) {
   QTextCharFormat format;
   if (run.bold) format.setFontWeight(QFont::Bold);
   if (run.italic) format.setFontItalic(true);
@@ -173,7 +173,7 @@ QString readableText(QString text) {
   return text;
 }
 
-void appendRun(NoteText& text, const NoteRun& run) {
+void noteAppendRun(NoteText& text, const NoteRun& run) {
   if (!text.runs.empty() && text.runs.back().sameFormat(run))
     text.runs.back().text += run.text;
   else
@@ -191,13 +191,13 @@ bool withinRunLimits(const NoteText& text) {
   return total <= MaxNoteRichChars;
 }
 
-QString sha256Hex(const QString& html) {
+QString noteSha256(const QString& html) {
   return QString::fromLatin1(
       QCryptographicHash::hash(html.toUtf8(), QCryptographicHash::Sha256)
           .toHex());
 }
 
-QJsonObject colorJson(const QColor& color) {
+QJsonObject noteColorJson(const QColor& color) {
   return {{"r", color.red()}, {"g", color.green()}, {"b", color.blue()}};
 }
 
@@ -209,7 +209,7 @@ QJsonValue richJson(const NoteText& text) {
     if (run.bold) item.insert("bold", true);
     if (run.italic) item.insert("italic", true);
     if (run.underline) item.insert("underline", true);
-    if (run.hasColor) item.insert("color", colorJson(run.color));
+    if (run.hasColor) item.insert("color", noteColorJson(run.color));
     if (run.pointSize > 0) item.insert("point_size", run.pointSize);
     runs.append(item);
   }
@@ -244,7 +244,7 @@ int noteIndex(Document& document, TXsheet* sheet, const QString& id) {
   return index;
 }
 
-void requireRevision(Document& document, const QJsonObject& params) {
+void noteRevision(Document& document, const QJsonObject& params) {
   if (requiredString(params, "expected_revision") != document.revisionText())
     throw Error(
         "stale_revision", "Refresh scene.summary before continuing.",
@@ -273,11 +273,12 @@ QString noteHtmlFromRuns(const std::vector<NoteRun>& runs) {
     total += run.text.toUcs4().size();
   }
   if (total > MaxNoteRichChars)
-    invalid("A note's runs hold at most 16384 characters together.",
-            "text_length", {{"limit", MaxNoteRichChars}});
+    noteInvalid("A note's runs hold at most 16384 characters together.",
+                "text_length", {{"limit", MaxNoteRichChars}});
   ResourceFreeDocument document;
   QTextCursor cursor(&document);
-  for (const NoteRun& run : runs) cursor.insertText(run.text, formatOf(run));
+  for (const NoteRun& run : runs)
+    cursor.insertText(run.text, noteFormatOf(run));
   return finishedHtml(document);
 }
 
@@ -302,7 +303,7 @@ NoteText readNoteHtml(const QString& html) {
               !fragment.text().contains(QChar(0xFFFC)) &&
               runOf(fragment.charFormat(), reference.body, run);
       run.text = readableText(fragment.text());
-      appendRun(text, run);
+      noteAppendRun(text, run);
     }
     first = false;
   }
@@ -326,7 +327,8 @@ QString noteProblem(int colorIndex, int row, int column, const QString& html) {
 
 void validateAutomationNotes(ToonzScene& scene) {
   if (scene.getProperties()->getNoteColors().size() != NoteColorCount)
-    invalid("The scene must list exactly seven note colors.", "note_colors");
+    noteInvalid("The scene must list exactly seven note colors.",
+                "note_colors");
   const TXshNoteSet* notes = scene.getXsheet()->getNotes();
   if (notes->getCount() > MaxNotesPerSheet)
     throw Error("scene_limit", "A sheet holds at most 256 notes.");
@@ -340,8 +342,8 @@ void validateAutomationNotes(ToonzScene& scene) {
          std::abs(note.m_pos.y) > MaxNoteOffset))
       problem = "offset";
     if (!problem.isEmpty())
-      invalid("A note is outside the notes profile.", problem,
-              {{"note_index", index}});
+      noteInvalid("A note is outside the notes profile.", problem,
+                  {{"note_index", index}});
   }
 }
 
@@ -380,12 +382,12 @@ QJsonObject noteRecord(Document& document, TXsheet* sheet, int index) {
       {"plain_text", text.plain},
       {"rich", richJson(text)},
       {"html_bytes", int(note.m_text.toUtf8().size())},
-      {"html_sha256", sha256Hex(note.m_text)}};
+      {"html_sha256", noteSha256(note.m_text)}};
 }
 
 QJsonValue listNotes(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
-  requireRevision(document, params);
+  noteRevision(document, params);
   TXsheet* sheet   = document.scene->getXsheet();
   const int total  = sheet->getNotes()->getCount();
   const int offset = integerParam(params, "offset", 0, 255, 0);
@@ -422,8 +424,8 @@ struct Placement final {
   TPointD offset{5, 5};
 };
 
-int columnPosition(Document& document, TXsheet* sheet,
-                   const QJsonObject& column) {
+int noteColumnPosition(Document& document, TXsheet* sheet,
+                       const QJsonObject& column) {
   if (column.value("kind").toString() == "position")
     return column.value("index").toInt();
   TXshColumn* target = document.column(column.value("column_id").toString());
@@ -433,11 +435,11 @@ int columnPosition(Document& document, TXsheet* sheet,
               {{"reason", "not_in_sheet"}});
 }
 
-Placement readPlacement(Document& document, TXsheet* sheet,
-                        const QJsonObject& anchor, Placement placement) {
+Placement noteReadPlacement(Document& document, TXsheet* sheet,
+                            const QJsonObject& anchor, Placement placement) {
   placement.row = anchor.value("row").toInt();
   placement.column =
-      columnPosition(document, sheet, anchor.value("column").toObject());
+      noteColumnPosition(document, sheet, anchor.value("column").toObject());
   if (anchor.contains("offset")) {
     const QJsonObject offset = anchor.value("offset").toObject();
     placement.offset =
@@ -500,7 +502,7 @@ QJsonValue createNote(Context& context, const QJsonObject& params) {
   TXsheet* sheet     = document.scene->getXsheet();
   requireNoteRoom(sheet);
   TXshNoteSet::Note note;
-  const Placement placement = readPlacement(
+  const Placement placement = noteReadPlacement(
       document, sheet, params.value("anchor").toObject(), Placement());
   note.m_row        = placement.row;
   note.m_col        = placement.column;
@@ -519,8 +521,8 @@ QJsonValue updateNote(Context& context, const QJsonObject& params) {
   TXsheet* sheet     = document.scene->getXsheet();
   if (!params.contains("anchor") && !params.contains("color_index") &&
       !params.contains("content"))
-    invalid("Give at least one of anchor, color_index or content.",
-            "nothing_to_change");
+    noteInvalid("Give at least one of anchor, color_index or content.",
+                "nothing_to_change");
   const int index =
       noteIndex(document, sheet, requiredString(params, "note_id"));
   TXshNoteSet* notes              = sheet->getNotes();
@@ -529,8 +531,8 @@ QJsonValue updateNote(Context& context, const QJsonObject& params) {
   if (params.contains("anchor")) {
     Placement placement;
     placement.offset = current.m_pos;
-    placement  = readPlacement(document, sheet,
-                               params.value("anchor").toObject(), placement);
+    placement = noteReadPlacement(document, sheet,
+                                  params.value("anchor").toObject(), placement);
     next.m_row = placement.row;
     next.m_col = placement.column;
     next.m_pos = placement.offset;
@@ -580,7 +582,7 @@ QJsonObject anchorSchema() {
       {"row", "column"});
 }
 
-QJsonObject runSchema() {
+QJsonObject noteRunSchema() {
   return annotationObject({{"text", annotationText(1, MaxNoteChars)},
                            {"bold", QJsonObject{{"type", "boolean"}}},
                            {"italic", QJsonObject{{"type", "boolean"}}},
@@ -598,7 +600,7 @@ QJsonObject contentSchema() {
   const QJsonObject rich =
       annotationObject({{"kind", QJsonObject{{"const", "rich"}}},
                         {"runs", QJsonObject{{"type", "array"},
-                                             {"items", runSchema()},
+                                             {"items", noteRunSchema()},
                                              {"minItems", 1},
                                              {"maxItems", MaxNoteRuns}}}},
                        {"kind", "runs"});
@@ -700,12 +702,12 @@ NoteFollow::NoteFollow(Context& context, const QJsonObject& descriptor,
 
 NoteFollow::~NoteFollow() {
   try {
-    apply();
+    moveNotes();
   } catch (...) {  // the notes keep their positions; nothing to report
   }
 }
 
-int NoteFollow::apply() {
+int NoteFollow::moveNotes() {
   if (m_applied) return m_moved;
   m_applied = true;
   for (const Remembered& kept : m_sheets) {
@@ -730,8 +732,8 @@ int NoteFollow::apply() {
   return m_moved;
 }
 
-void NoteFollow::report(QJsonValue& result) {
-  const int moved = apply();
+void NoteFollow::followNotes(QJsonValue& result) {
+  const int moved = moveNotes();
   if (!result.isObject()) return;
   QJsonObject object = result.toObject();
   if (!object.contains("notes_reanchored")) return;

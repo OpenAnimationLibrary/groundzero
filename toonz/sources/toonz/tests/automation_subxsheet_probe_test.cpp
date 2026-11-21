@@ -1,13 +1,16 @@
-// Probes P-1 to P-4 of the nested-sheet slice (contracts w6-structure Part A,
-// scene-structure section 10). They run only with
-// GROUNDZERO_SUBXSHEET_PROBES=1 and print one JSON line per measurement; the
-// results are recorded outside the repository.
+// Probes P-1 to P-4 and P-7 of the nested-sheet slices (contracts w6-structure
+// Part A, scene-structure section 10). They run only with
+// GROUNDZERO_SUBXSHEET_PROBES=1 (P-7 alone with =P-7) and print one JSON line
+// per measurement; the results are recorded outside the repository.
 #include "automation.h"
 
 #include "tdoubleparam.h"
 #include "tdoublekeyframe.h"
 #include "toonz/childstack.h"
 #include "toonz/scenefx.h"
+#include "toonz/sceneproperties.h"
+#include "toonz/tcamera.h"
+#include "toonz/levelset.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tproject.h"
 #include "toonz/tstageobject.h"
@@ -18,6 +21,10 @@
 #include "toonz/txshleveltypes.h"
 
 #include <QCryptographicHash>
+#include <QDir>
+#include <QDirIterator>
+#include <QFileInfo>
+#include <QJsonArray>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -294,14 +301,117 @@ void probeCloneGrammar(Context& context) {
           "the rebound clone does not evaluate its own sheet");
 }
 
+// The document state a sub-xsheet save could touch: its path, untitled flag,
+// saved version, the cameras its properties hold and the cast's save set.
+QJsonObject documentState(ToonzScene& scene) {
+  QJsonArray cameras;
+  for (TCamera* camera : scene.getProperties()->getCameras())
+    cameras.append(QJsonArray{camera->getRes().lx, camera->getRes().ly,
+                              camera->getSize().lx, camera->getSize().ly});
+  return {{"path", scene.getScenePath().getQString()},
+          {"untitled", scene.isUntitled()},
+          {"version", QString("%1.%2")
+                          .arg(scene.getVersionNumber().first)
+                          .arg(scene.getVersionNumber().second)},
+          {"cameras", cameras},
+          {"levels", scene.getLevelSet()->getLevelCount()},
+          {"sheet", sheetState(scene.getTopXsheet())}};
+}
+
+// Every file below a directory with its size.
+QStringList filesBelow(const QString& directory) {
+  QStringList files;
+  QDirIterator it(directory, QDir::Files | QDir::Hidden,
+                  QDirIterator::Subdirectories);
+  while (it.hasNext()) {
+    const QString path = it.next();
+    files << QDir(directory).relativeFilePath(path) + ":" +
+                 QString::number(it.fileInfo().size());
+  }
+  files.sort();
+  return files;
+}
+
+// P-7: ToonzScene::save of a sub-xsheet writes only its target, leaves the
+// document's path, state and files untouched, and the written scene holds
+// that sheet as its top sheet with only the levels it uses; a failed save
+// restores the same state.
+void probeSubxsheetSave(Context& context) {
+  auto scene = newScene(context, "p7");
+  buildChain(*scene, 2);
+  TXsheet* child = scene->getTopXsheet()
+                       ->getCell(0, 0)
+                       .m_level->getChildLevel()
+                       ->getXsheet();
+  child->getStageObjectTree()->getCurrentCamera()->setRes(TDimension(64, 48));
+  scene->getTopXsheet()->setCell(
+      0, 3,
+      TXshCell(scene->createNewLevel(PLI_XSHLEVEL, L"TopOnly"), TFrameId(1)));
+  const QByteArray bytes  = savedBytes(*scene, "p7-before");
+  const QString folder    = scene->getScenePath().getParentDir().getQString();
+  const QJsonObject state = documentState(*scene);
+  const QStringList files = filesBelow(folder);
+  const QString target    = folder + "/p7-export";
+  require(QDir().mkpath(target), "cannot create the export folder");
+  TFilePath path((target + "/sub.tnz").toStdWString());
+  scene->save(path, child, false);
+  const QJsonObject after = documentState(*scene);
+  const bool stateSame    = after == state;
+  QJsonArray changed;
+  for (const QString& key : state.keys())
+    if (state.value(key) != after.value(key))
+      changed.append(QJsonObject{{"field", key},
+                                 {"before", state.value(key)},
+                                 {"after", after.value(key)}});
+  QStringList written = filesBelow(folder);
+  written.removeAll("p7-export/sub.tnz:" +
+                    QString::number(QFileInfo(target + "/sub.tnz").size()));
+  const bool filesSame = written == files;
+  const bool bytesSame = savedBytes(*scene, "p7-after") == bytes;
+  ToonzScene exported;
+  exported.setProject(scene->getProject());
+  exported.loadNoResources(path);
+  const bool topIsChild =
+      sheetState(exported.getTopXsheet()) == sheetState(child);
+  const TDimension res = exported.getTopXsheet()
+                             ->getStageObjectTree()
+                             ->getCurrentCamera()
+                             ->getRes();
+  bool failedRestores  = false;
+  TFilePath missing((target + "/absent/sub.tnz").toStdWString());
+  try {
+    scene->save(missing, child, false);
+  } catch (...) {
+    failedRestores = documentState(*scene) == after;
+  }
+  report({{"probe", "P-7"},
+          {"document_state_unchanged", stateSame},
+          {"changed_state", changed},
+          {"document_files_unchanged", filesSame},
+          {"document_bytes_unchanged", bytesSame},
+          {"export_top_is_child", topIsChild},
+          {"export_levels", exported.getLevelSet()->getLevelCount()},
+          {"export_camera_res", QJsonArray{res.lx, res.ly}},
+          {"failed_save_restores_state", failedRestores}});
+  // The saved version is the one field a sub-xsheet save changes (BUGS
+  // W6X-1): the export saves from a private copy, never from the document.
+  require(changed.size() == 1 &&
+              changed.at(0).toObject().value("field") == "version" &&
+              filesSame && bytesSame && topIsChild && failedRestores,
+          "a sub-xsheet save changed the document or wrote another sheet");
+}
+
 }  // namespace
 
 void runAutomationSubxsheetProbes(Context& context) {
-  if (qEnvironmentVariable("GROUNDZERO_SUBXSHEET_PROBES") != "1") return;
+  const QString selected = qEnvironmentVariable("GROUNDZERO_SUBXSHEET_PROBES");
+  if (selected == "P-7") probeSubxsheetSave(context);
+  if (selected != "1") return;
   probeScopeHasNoSideEffect(context);
   probeStack(context);
   probeRoundTrip(context);
   probeCloneGrammar(context);
+  probeSubxsheetSave(context);
 }
 
 }  // namespace GroundzeroAutomation

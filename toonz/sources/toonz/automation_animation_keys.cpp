@@ -179,7 +179,7 @@ ExpressionKeys animationExpressionKeys(const AnimationKeyTarget& target) {
   if (target.effect || target.layer >= 0 || isAnimationWeight(target) ||
       !expressionChannel(target.channel.native))
     return {};
-  return {true, expressionUnits(target.channel.native)};
+  return {true, expressionUnits(target.channel.native), target.curveData};
 }
 
 QJsonArray readAnimationArray(const QJsonObject& params, const QString& name) {

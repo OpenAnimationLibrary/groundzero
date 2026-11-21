@@ -2,6 +2,7 @@
 #include "automation_files.h"
 #include "automation_fx.h"
 #include "automation_scene_host.h"
+#include "automation_subxsheet.h"
 
 #include "tcolorstyles.h"
 #include "tfilepath.h"
@@ -21,6 +22,7 @@
 #include "toonz/toonzscene.h"
 #include "toonz/tproject.h"
 #include "toonz/txshcell.h"
+#include "toonz/txshchildlevel.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
@@ -63,11 +65,13 @@ QJsonObject limits(int levels) {
           {"response_bytes", MaxResponse}};
 }
 
-QJsonArray exclusions() {
-  return {"nested_sheet_expansion",     "manifest_expansion",
-          "sidecar_discovery",          "image_loading",
-          "unused_style_scan",          "codec_probe",
-          "compatibility_certification"};
+// An editable document's child sheets are walked; a read-only one's are not.
+QJsonArray exclusions(bool readOnly) {
+  QJsonArray excluded{"manifest_expansion", "sidecar_discovery",
+                      "image_loading",      "unused_style_scan",
+                      "codec_probe",        "compatibility_certification"};
+  if (readOnly) excluded.prepend("nested_sheet_expansion");
+  return excluded;
 }
 
 struct Report final {
@@ -82,6 +86,9 @@ struct Report final {
   QHash<TXshLevel*, QString> levelIds;
   std::vector<TXshLevel*> levels;
   QSet<TXshLevel*> used;
+  // The sheet being walked and its instance path; empty for the top sheet.
+  TXsheet* sheet = nullptr;
+  QJsonArray sheetPath;
   int columnCount = 0;
   int cells       = 0;
   int macroMembers = 0;
@@ -107,6 +114,9 @@ struct Report final {
   }
 
   bool validates() const { return method == "scene.validate"; }
+  TXsheet* currentSheet() const {
+    return sheet ? sheet : document.scene->getTopXsheet();
+  }
 };
 
 QString levelFormat(TXshLevel* level) {
@@ -141,6 +151,12 @@ QJsonObject issue(const QString& code, const QString& message) {
           {"message", message}};
 }
 
+// An editable document's sub-xsheets are walked, so they are supported there.
+QString reportFormat(const Report& report, TXshLevel* level) {
+  if (level->getChildLevel() && !report.readOnly()) return "subxsheet";
+  return levelFormat(level);
+}
+
 void unsupportedLevel(Report& report, TXshLevel* level) {
   report.incomplete("unsupported_level");
   if (level->getChildLevel()) report.incomplete("unsupported_nested_sheet");
@@ -168,7 +184,8 @@ void collectLevels(Report& report) {
                   {{"level_id", id}, {"document_id", report.document.id}});
     report.levels.push_back(level);
     report.levelIds.insert(level, id);
-    if (levelFormat(level) == "unsupported") unsupportedLevel(report, level);
+    if (reportFormat(report, level) == "unsupported")
+      unsupportedLevel(report, level);
   }
 }
 
@@ -384,7 +401,7 @@ QJsonObject castRow(Report& report, TXshLevel* level) {
   return {{"level_id", report.levelIds.value(level)},
           {"native_cast_id", boundedText(level->getCastId(), 128)},
           {"name", boundedText(QString::fromStdWString(level->getName()), 128)},
-          {"format", levelFormat(level)},
+          {"format", reportFormat(report, level)},
           {"drawing_count", count},
           {"tags", QJsonArray::fromStringList(tags)},
           {"cover", cover},
@@ -404,7 +421,8 @@ void castInventory(Report& report) {
 }
 
 bool adjacent(const QJsonObject& previous, const QJsonObject& next) {
-  return previous.value("column_index") == next.value("column_index") &&
+  return previous.value("sheet_path") == next.value("sheet_path") &&
+         previous.value("column_index") == next.value("column_index") &&
          previous.value("last_frame").isDouble() &&
          previous.value("last_frame").toInt() + 1 ==
              next.value("first_frame").toInt();
@@ -430,12 +448,16 @@ bool appendRun(Report& report, const QJsonObject& row) {
 }
 
 QJsonObject cellLocation(Report& report, int column, int frame) {
-  TXshColumn* native = report.document.scene->getTopXsheet()->getColumn(column);
-  return {{"column_id", native ? QJsonValue(report.document.idForColumn(native))
-                               : QJsonValue()},
-          {"column_index", column},
-          {"first_frame", frame},
-          {"last_frame", frame}};
+  TXshColumn* native = report.currentSheet()->getColumn(column);
+  QJsonObject location{
+      {"column_id",
+       native ? QJsonValue(report.document.idForColumn(native)) : QJsonValue()},
+      {"column_index", column},
+      {"first_frame", frame},
+      {"last_frame", frame}};
+  if (!report.sheetPath.isEmpty())
+    location.insert("sheet_path", report.sheetPath);
+  return location;
 }
 
 void putLocation(QJsonObject& row, const QJsonObject& location) {
@@ -451,8 +473,11 @@ QString cellIssue(Report& report, const TXshCell& cell) {
     return "invalidExposure";
   }
   report.used.insert(level);
-  if (levelFormat(level) == "unsupported") return QString();
+  const QString format = reportFormat(report, level);
+  if (format == "unsupported") return QString();
   if (!validDrawing(cell.m_frameId)) return "invalidExposure";
+  // A row past a definition's frames shows nothing, as natively.
+  if (format == "subxsheet") return QString();
   if (!level->getSimpleLevel()->isFid(cell.m_frameId)) return "missingDrawing";
   return QString();
 }
@@ -484,8 +509,9 @@ bool columnIssue(Report& report, int index, const QString& code,
   if (!report.validates()) return true;
   auto row = issue(code, message);
   row.insert("column_index", index);
-  auto* column = report.document.scene->getTopXsheet()->getColumn(index);
+  auto* column = report.currentSheet()->getColumn(index);
   if (column) row.insert("column_id", report.document.idForColumn(column));
+  if (!report.sheetPath.isEmpty()) row.insert("sheet_path", report.sheetPath);
   return report.append(row);
 }
 
@@ -495,7 +521,7 @@ bool scanColumn(Report& report, int index, TXshColumn* column) {
   if (first < 0 || last > 1000000)
     throw Error("unsupported_column",
                 "Native exposure coordinates exceed the detached profile.");
-  TXsheet* sheet = report.document.scene->getTopXsheet();
+  TXsheet* sheet = report.currentSheet();
   for (int frame = first; frame <= last; ++frame) {
     if (report.cells == MaxCells) {
       report.incomplete("cell_limit");
@@ -509,10 +535,12 @@ bool scanColumn(Report& report, int index, TXshColumn* column) {
 }
 
 bool inspectColumn(Report& report, int index) {
-  TXshColumn* column = report.document.scene->getTopXsheet()->getColumn(index);
+  TXshColumn* column = report.currentSheet()->getColumn(index);
   if (!column || column->isEmpty())
     return columnIssue(report, index, "emptyColumn",
-                       "Root column has no exposure cells.");
+                       report.sheetPath.isEmpty()
+                           ? "Root column has no exposure cells."
+                           : "Column has no exposure cells.");
   if (column->getZeraryFxColumn()) return true;
   if (!column->getLevelColumn()) {
     report.incomplete("unsupported_level");
@@ -557,9 +585,33 @@ void projectMismatches(Report& report) {
   report.append(row);
 }
 
+// Every child sheet of an editable document an instance path reaches, each
+// once along its first path (scene.inventory's), after the top sheet.
+bool childSheets(Report& report) {
+  if (report.readOnly()) return true;
+  QStringList stopped;
+  const QHash<TXsheet*, QJsonArray> paths =
+      sheetPaths(report.document, stopped);
+  for (const QString& reason : stopped) report.incomplete(reason);
+  for (TXsheet* sheet : nestGraph(*report.document.scene).sheets) {
+    if (!paths.contains(sheet) || paths.value(sheet).isEmpty()) continue;
+    report.sheet     = sheet;
+    report.sheetPath = paths.value(sheet);
+    const int count  = std::min(sheet->getColumnCount(), MaxEntities);
+    if (sheet->getColumnCount() > MaxEntities)
+      report.incomplete("column_limit");
+    for (int index = 0; index < count; ++index)
+      if (!inspectColumn(report, index)) return false;
+  }
+  report.sheet     = nullptr;
+  report.sheetPath = QJsonArray();
+  return true;
+}
+
 void usage(Report& report) {
   for (int index = 0; index < report.columnCount; ++index)
     if (!inspectColumn(report, index)) return;
+  if (!childSheets(report)) return;
   if (report.validates()) {
     for (const QJsonValue& row : readOnlyIssues(report.document))
       if (!report.append(row.toObject())) return;
@@ -570,7 +622,11 @@ void usage(Report& report) {
     if (report.used.contains(level)) continue;
     auto row =
         issue("unusedLevel",
-              "Cast level is unused in the completely inspected root sheet.");
+              report.readOnly()
+                  ? "Cast level is unused in the completely inspected root "
+                    "sheet."
+                  : "Cast level is unused in every completely inspected "
+                    "sheet.");
     row.insert("level_id", report.levelIds.value(level));
     if (!report.append(row)) return;
   }
@@ -858,7 +914,7 @@ QJsonObject page(Report& report, const QJsonObject& params) {
                      {"source_revision", report.document.revisionText()},
                      {"profile", report.readOnly() ? readOnlyProfileName()
                                                    : "worker-generated-v1"},
-                     {"scope", "root_sheet"},
+                     {"scope", report.readOnly() ? "root_sheet" : "all_sheets"},
                      {"offset", offset},
                      {"limit", limit},
                      {"items", items},
@@ -869,7 +925,7 @@ QJsonObject page(Report& report, const QJsonObject& params) {
                      {"reasons", report.reasons},
                      {"scanned", scanned},
                      {"limits", limits(report.levelLimit())},
-                     {"excluded_checks", exclusions()}};
+                     {"excluded_checks", exclusions(report.readOnly())}};
   // A native request ID has at most 128 UTF-16 code units; escaped controls are
   // the largest encoding.
   const QJsonObject envelope{{"id", QString(128, QChar(1))},

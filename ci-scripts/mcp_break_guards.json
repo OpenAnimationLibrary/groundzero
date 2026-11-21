@@ -5572,7 +5572,7 @@
   "id": "note-follow-column-moves",
   "file": "toonz/sources/toonz/automation_dispatch.cpp",
   "native": true,
-  "find": "  notes.report(result);\n",
+  "find": "  notes.followNotes(result);\n",
   "replace": "",
   "why": "A note stays with its column when a write inserts, moves or removes columns (D-SS-8).",
   "tests": [
@@ -5927,6 +5927,347 @@
   ]
  },
  {
+  "id": "subxsheet-export-no-cleanup",
+  "file": "toonz/sources/toonz/automation_subxsheet_export.cpp",
+  "find": "  const CopyRemoval removal{opened.copy};\n",
+  "replace": "",
+  "why": "A refused package nesting removes the private copy it opened.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "exports_and_package_sources_refuse_before_changing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subxsheet-insert-depth-unchecked",
+  "file": "toonz/sources/toonz/automation_subxsheet_export.cpp",
+  "find": "  if (place.depth + 1 + measure.height.value(inner.top) > SheetDepthLimit)",
+  "replace": "  if (false)",
+  "why": "A nested package counts its own nesting against the 16-deep bound before any change.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "exports_and_package_sources_refuse_before_changing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subxsheet-delete-orphans-unreported",
+  "file": "toonz/sources/toonz/automation_columns.cpp",
+  "find": "       lostDefinitions(document, shown,\n                       reachableDefinitions(*document.scene))}};",
+  "replace": "       QJsonArray()}};",
+  "why": "column.delete reports every definition its delete leaves unreachable.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "deleting_the_last_instance_reports_the_orphaned_definitions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "render-preflight-nested-unchecked",
+  "file": "toonz/sources/toonz/automation_render.cpp",
+  "find": "      validateAutomationSubxsheets(*m_document.scene);\n",
+  "replace": "",
+  "why": "render.preflight's fx_graph check applies the nested-sheet admission, so an orphan definition fails it.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "deleting_the_last_instance_reports_the_orphaned_definitions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-manual-pair-conflict",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "    else if (!firsts.insert(first).second || !lasts.insert(last).second)\n",
+  "replace": "    else if (false)\n",
+  "why": "Manual pairs naming a stroke twice are refused, never skipped as the native review does (DRW-17 F1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "review_sources_unmatched_and_bad_pairs"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-review-digest",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "  if (params.value(\"review_digest\").toString() == reviewed.digest) return;",
+  "replace": "  return;",
+  "why": "A key drawing changed since the review refuses the pinned review (DRW-17 F3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "stale_source_publishes_nothing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-replace-digest",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "  if (!expected || value.value(\"expected_content_digest\").toString() !=",
+  "replace": "  if (false && value.value(\"expected_content_digest\").toString() !=",
+  "why": "An existing target is replaced only with its current content digest (DRW-17 #4, D-DT-5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "replace_if_unchanged_lists_exposures_and_locks"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-locked-exposure",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "  requireEditableUsage(document, usage);\n",
+  "replace": "",
+  "why": "A replaced drawing shown in a locked column refuses the call (DRW-17 #4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "replace_if_unchanged_lists_exposures_and_locks"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-generated-stroke-budget",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "  if (qint64(targets.size()) * widest > kMaxGeneratedStrokes)",
+  "replace": "  if (false)",
+  "why": "One call generates at most 32768 strokes (AM-W6I-1-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-deadline",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "    deadline.requireTime();\n",
+  "replace": "",
+  "why": "Generation stops at its compute deadline before anything is published (D-DT-6).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-group-tree",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "  requireWritableTree(image, groupStructure(image));\n",
+  "replace": "",
+  "why": "A generated drawing must pass the nested-group checks before publication (IA-7).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-hint-ambiguous-anchor",
+  "file": "toonz/sources/toonz/automation_morph_hints.cpp",
+  "native": true,
+  "find": "      MorphHints::resolve(anchor, canonical) != index)",
+  "replace": "      false)",
+  "why": "A stroke with an identical twin cannot be anchored (I2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "hints_refuse_ambiguous_and_conflicting_records"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-saved-hint-stale",
+  "file": "toonz/sources/toonz/automation_morph_hints.cpp",
+  "native": true,
+  "find": "    if (!complete)\n",
+  "replace": "    if (false)\n",
+  "why": "A saved hint that no longer resolves refuses a review that uses saved hints (I2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "hints_set_list_reopen_resolved"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "curve-data-in-use",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "  if (!users.isEmpty())\n",
+  "replace": "  if (false)\n",
+  "why": "curve_data.remove refuses curve data a file key still uses.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_curve_import_units_diagnostics"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "curve-data-reopen-rebase",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "    setKeyPath(key, packageCurvePath(directory, sha));\n",
+  "replace": "",
+  "why": "A reopened file key is rebased onto the package's verified copy.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_curve_import_units_diagnostics"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "curve-data-name-conflict",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "    if (dataset.name == name)\n",
+  "replace": "    if (false)\n",
+  "why": "Curve data names are unique per document.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "curve_data_path_denied_missing_malformed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "curve-data-copy-check",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "      if (curveDataSha256(bytes) != sha || canonicalCurveData(table) != bytes ||\n",
+  "replace": "      if (false ||\n",
+  "why": "Reopen refuses a package curve copy that differs from its manifest.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_curve_import_units_diagnostics"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "file-key-field-bound",
+  "file": "toonz/sources/toonz/automation_animation.cpp",
+  "find": "  if (field != std::floor(field) || field >= dataset->fields)\n",
+  "replace": "  if (field != std::floor(field))\n",
+  "why": "A file key names a field its curve data has.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_curve_import_units_diagnostics"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "curve-data-render-pre-read",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "    key.curve->getValue(key.curve->keyframeIndexToFrame(key.index));\n",
+  "replace": "",
+  "why": "Every file key of a render snapshot is read once before render threads start.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationExpressionTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "generator-keeps-empty-column",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "find": "  while (index < sheet.getColumnCount() && sheet.getColumn(index)) ++index;\n",
+  "replace": "",
+  "why": "fx.create of a generator keeps an empty column a caller made.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "generator_keeps_a_callers_empty_column"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-dropped-column",
+  "file": "toonz/sources/toonz/automation_expression.cpp",
+  "find": "        if (!id.isColumn() || id.getIndex() < firstFree) continue;\n",
+  "replace": "        continue;\n",
+  "why": "A save refuses an expression that names a column the save drops.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "expression_on_a_dropped_column_is_refused_before_saving"
+    ]
+   }
+  ]
+ },
+ {
   "id": "graphics-probe-disk-full-not-cached",
   "file": "toonz/sources/toonz/automation_runtime.cpp",
   "native": true,
@@ -5986,6 +6327,118 @@
     "kind": "acceptance",
     "names": [
      "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-hook-renumber-skipped",
+  "file": "toonz/sources/toonz/automation_hook.cpp",
+  "native": true,
+  "find": "      records[{index, target.getNumber(), target.getLetter()}] =\n",
+  "replace": "      records[{index, key.frame.getNumber(), key.frame.getLetter()}] =\n",
+  "why": "A drawing renumber moves the level's hook keys with their drawings; a renumber that leaves them behind fails the native verification.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rig_hook_lifecycle_and_drawing_edits"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-hook-lock-check-skipped",
+  "file": "toonz/sources/toonz/automation_hook.cpp",
+  "native": true,
+  "find": "    if (columnLocked(document, index))\n      throw Error(\n          \"locked\",\n",
+  "replace": "    if (false)\n      throw Error(\n          \"locked\",\n",
+  "why": "hook.set and hook.delete refuse while any column that exposes the level is locked, because hooks are shared by all of its exposures.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rig_hook_lifecycle_and_drawing_edits"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-hook-sidecar-manifest-entry",
+  "file": "toonz/sources/toonz/automation_persistence.cpp",
+  "native": true,
+  "find": "                    {\"hooks_sha256\", hooks},\n",
+  "replace": "",
+  "why": "A level's hook sidecar is written with its digest in the package manifest, so a reopened package checks the file it reads.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rig_hook_attach_renders_and_reopens"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-hook-snap-check",
+  "file": "toonz/sources/toonz/automation_hook.cpp",
+  "native": true,
+  "find": "  if (key.a != key.b && tdistance2(key.a, key.b) <= 1)\n",
+  "replace": "  if (false)\n",
+  "why": "hook.set refuses a b point within one native unit of a, which native hooks would snap onto a.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rig_hook_lifecycle_and_drawing_edits"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-pivot-reset-reported",
+  "file": "toonz/sources/toonz/automation_rig.cpp",
+  "native": true,
+  "find": "{\"occurred\", plan.ownChanged && hookNumber(plan.own) != 0},",
+  "replace": "{\"occurred\", false},",
+  "why": "object.handles.set reports pivot_reset when a hook handle replaces the pivot.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rig_handles_and_pivot_report_world_changes"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-depth-64-check",
+  "file": "toonz/sources/toonz/automation_rig.cpp",
+  "native": true,
+  "find": "    if (++depth > MaxDepth)\n",
+  "replace": "    if (++depth > MaxDepth + 1)\n",
+  "why": "A stage hierarchy of more than 64 parent edges is refused with resource_limit.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rig_parent_policy_and_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "import-lost-column-renumber",
+  "file": "toonz/sources/toonz/automation_import_job.cpp",
+  "native": true,
+  "find": "  sheet.removeColumn(index);\n  applyExpressionTextRewrites(rewrites);\n",
+  "replace": "  sheet.removeColumn(index);\n",
+  "why": "An import that drops a column renumbers the expression references to the columns behind it.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "import_renumbers_expressions_behind_a_dropped_column"
     ]
    }
   ]

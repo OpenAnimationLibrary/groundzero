@@ -478,9 +478,9 @@ CurveCall prepareEffect(SceneState& state, const QJsonObject& params,
   return {plan, effect.channel, effect};
 }
 
-// Expression and similar-shape keys are not qualified live edits (contract
-// w6-structure; W6 decision 3): the listing drops them and a call that
-// still names them is refused by name, before any planning.
+// Expression, similar-shape and file keys are not qualified live edits
+// (contract w6-structure; W6 decision 3): the listing drops them and a call
+// that still names them is refused by name, before any planning.
 void refuseExpressionKeys(const QJsonObject& params) {
   if (params.contains("bindings"))
     throw Error(
@@ -491,12 +491,14 @@ void refuseExpressionKeys(const QJsonObject& params) {
   for (const QJsonValue& key : params.value("keys").toArray()) {
     const QJsonObject record = key.toObject();
     const QString kind       = record.value("interpolation").toString();
-    const bool expressionField =
-        record.contains("expression") || record.contains("offset_frames");
-    if (kind == "expression" || kind == "similar_shape" || expressionField)
+    const bool expressionField = record.contains("expression") ||
+                                 record.contains("offset_frames") ||
+                                 record.contains("file");
+    if (kind == "expression" || kind == "similar_shape" || kind == "file" ||
+        expressionField)
       throw Error("unsupported_interpolation",
-                  "Expression and similar-shape keys are not live edits; "
-                  "write them with the detached animation.set_keys.",
+                  "Expression, similar-shape and file keys are not live "
+                  "edits; write them with the detached animation.set_keys.",
                   {{"frame", record.value("frame")},
                    {"field", "interpolation"},
                    {"reason", "expression_keys_not_live"}});
@@ -688,8 +690,11 @@ QList<SchemaNarrowing> expressionNarrowing() {
   return {{{"keys", "items", "interpolation"},
            "enum",
            0,
-           {"expression", "similar_shape"}},
-          {{"keys", "items"}, "properties", 0, {"expression", "offset_frames"}},
+           {"expression", "similar_shape", "file"}},
+          {{"keys", "items"},
+           "properties",
+           0,
+           {"expression", "offset_frames", "file"}},
           {{}, "properties", 0, {"bindings"}}};
 }
 

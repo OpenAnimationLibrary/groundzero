@@ -8,9 +8,12 @@ unchanged.
 
 from __future__ import annotations
 
+import hashlib
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_png import write_fixture
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -712,7 +715,7 @@ def other_column_writes_renumber_or_refuse(case: NativeAcceptance) -> None:
 
     A sub-xsheet instance column (subxsheet.create, subxsheet.instance.set), a generator
     effect's column (fx.create, fx.delete) and an appended sound column keep the follower on
-    its column; a generator never replaces an empty column an expression names.
+    its column; a generator never replaces a column a caller made (W6E-9).
     """
     document, driven, follower, expected = _driven_scene(case)
     target = driven["object_id"]
@@ -758,10 +761,9 @@ def other_column_writes_renumber_or_refuse(case: NativeAcceptance) -> None:
 
     document, driven, follower, expected = _driven_scene(case)
     target = driven["object_id"]
-    error = _refused_write(
-        case, "fx.create", document, "has_dependents", type="colorCardFx", frame_count=5
-    )
-    case.assertEqual(error["details"]["dependents"][0]["object_id"], follower)
+    beside = case.mutate("fx.create", document, type="colorCardFx", frame_count=5)
+    case.assertEqual(_follows(case, document, follower, target, expected), "col1.rot * 2 + 1")
+    case.mutate("fx.delete", document, fx_id=beside["fx_id"])
     level = case.mutate("level.create", document, name="Ink", format="vector")["level_id"]
     case.mutate("drawing.create", document, level_id=level, drawing_id=drawing, format="vector")
     case.mutate(
@@ -784,3 +786,266 @@ def other_column_writes_renumber_or_refuse(case: NativeAcceptance) -> None:
     case.assertEqual(_follows(case, document, follower, target, expected), "col1.rot * 2 + 1")
     case.mutate("audio.column.create", document, name="Voice", volume_permille=1000)
     case.assertEqual(_follows(case, document, follower, target, expected), "col1.rot * 2 + 1")
+
+
+# ---- E3: file curves (contract w6-structure section 4.2) ----
+
+MOTION_SOURCE = (
+    b"frame;angle;dx\r\n# sampled at 24 fps\r\n0;10;0\r\n1;20.5;0.25\n2;-30;0.5\r\n3;45;1\n"
+)
+MOTION = [(10, 0), (20.5, 0.25), (-30, 0.5), (45, 1)]
+MOTION_FORMAT = {"separator": "semicolon", "header_rows": 1}
+
+
+def _import_curve(
+    case: NativeAcceptance, document: str, path: str, name: str, **format_: Any
+) -> dict[str, Any]:
+    request = {"path": path, "name": name, "format": format_ or MOTION_FORMAT}
+    return case.mutate("curve_data.import", document, **request)["curve_data"]
+
+
+def _file_keys(curve: str, field: int, unit: str, end: int = 6) -> list[dict[str, Any]]:
+    reference = {"curve_data_id": curve, "field": field, "unit": unit}
+    return [
+        {"frame": 0, "interpolation": "file", "file": reference},
+        {"frame": end, "value": 0, "interpolation": "linear"},
+    ]
+
+
+def _curve_data(case: NativeAcceptance, document: str, **extra: Any) -> dict[str, Any]:
+    request = {
+        "document_id": document,
+        "expected_revision": case.revisions[document],
+        **extra,
+    }
+    return case.success("curve_data.inspect", request)
+
+
+def _refused_import(case: NativeAcceptance, document: str, request: dict[str, Any]) -> dict:
+    revision = case.revisions[document]
+    error = case.failure("curve_data.import", case.write_params(document, request))
+    summary = case.success("scene.summary", {"document_id": document})
+    case.assertEqual(summary["revision"], revision)
+    return error
+
+
+def _check_file_curve_samples(case: NativeAcceptance, document: str, peg: str) -> None:
+    rotation = _sample(case, document, peg, ROTATION, [0, 1, 2, 3, 4, 5])
+    # Rows past the table read the channel default, as natively.
+    _assert_close(case, rotation, [angle for angle, _ in MOTION] + [0, 0])
+    x = _sample(case, document, peg, {"channel": "x", "unit": "inch"}, [0, 1, 2, 3])
+    _assert_close(case, x, [dx for _, dx in MOTION])
+
+
+@acceptance_case(shared_worker=True)
+def file_curve_import_units_diagnostics(case: NativeAcceptance) -> None:
+    """Curve data drives two channels in their units, renders, survives reopen and bakes."""
+    document = case.create()
+    peg = _peg(case, document, "Driven")
+    source = case.inputs / "motion.csv"
+    source.write_bytes(MOTION_SOURCE)
+    data = _import_curve(case, document, str(source), "Motion")
+    case.assertEqual((data["rows"], data["fields"], data["copy"]), (4, 3, "verified"))
+    digest = hashlib.sha256(MOTION_SOURCE).hexdigest()
+    case.assertEqual(data["provenance"]["source_sha256"], digest)
+    case.assertEqual(data["provenance"]["source_bytes"], len(MOTION_SOURCE))
+    case.assertEqual(data["provenance"]["source_root"], "input_root")
+    case.assertEqual(Path(data["provenance"]["source_path"]).name, "motion.csv")
+    case.assertFalse(Path(data["provenance"]["source_path"]).is_absolute())
+    case.assertEqual(data["field_ranges"][1], {"minimum": -30, "maximum": 45})
+    case.assertEqual(data["users"], [])
+    curve = data["curve_data_id"]
+    keys = _file_keys(curve, 1, "degree")
+    case.mutate("animation.set_keys", document, object_id=peg, **ROTATION, keys=keys)
+    x_keys = _file_keys(curve, 2, "inch")
+    x_channel = {"channel": "x", "unit": "inch"}
+    case.mutate("animation.set_keys", document, object_id=peg, **x_channel, keys=x_keys)
+    _check_file_curve_samples(case, document, peg)
+    key = _keys(case, document, peg, ROTATION)[0]
+    case.assertEqual(key["interpolation"], "file")
+    case.assertEqual(
+        key["file"], {"curve_data_id": curve, "field": 1, "field_number": 2, "unit": "degree"}
+    )
+    diagnostics = case.success(
+        "expression.validate",
+        {
+            "document_id": document,
+            "expected_revision": case.revisions[document],
+            "object_id": peg,
+            "channel": "rotation",
+            "keys": keys,
+        },
+    )
+    case.assertEqual(diagnostics["diagnostics"][0]["status"], "ok", diagnostics)
+    refusals = [
+        (_file_keys(curve, 1, "cm"), "invalid_unit"),
+        (_file_keys(curve, 3, "degree"), "invalid_argument"),
+        (_file_keys("curve_data_missing", 1, "degree"), "invalid_handle"),
+    ]
+    for refused_keys, code in refusals:
+        case.assertEqual(_refused(case, document, peg, refused_keys)["code"], code)
+    z_keys = _file_keys(curve, 0, "inch")
+    z = _refused(case, document, peg, z_keys, {"channel": "z", "unit": "native_z"})
+    case.assertEqual(z["code"], "unsupported_interpolation")
+    case.assertEqual(z["details"]["reason"], "expression_target")
+    removal = case.write_params(document, {"curve_data_id": curve})
+    before = case.revisions[document]
+    in_use = case.failure("curve_data.remove", removal)
+    case.assertEqual(in_use["code"], "in_use")
+    summary = case.success("scene.summary", {"document_id": document})
+    case.assertEqual(summary["revision"], before)
+    case.assertEqual(len(in_use["details"]["users"]), 2)
+    job = case.mutate("render.preview", document, frame=2, width=32, height=32)
+    case.assertEqual(case.wait_job(job["job_id"])["status"], "completed")
+    reopened, objects = _reopen(case, document, "file-curves")
+    listed = _curve_data(case, reopened)["datasets"]
+    case.assertEqual(len(listed), 1)
+    for field in ("name", "rows", "fields", "canonical_sha256", "provenance", "field_ranges"):
+        case.assertEqual(listed[0][field], data[field])
+    case.assertEqual(listed[0]["copy"], "verified")
+    case.assertEqual(len(listed[0]["users"]), 2)
+    _check_file_curve_samples(case, reopened, objects["Driven"])
+    window = {"field": 1, "start_row": 1, "length": 9}
+    values = _curve_data(case, reopened, curve_data_id=listed[0]["curve_data_id"], values=window)
+    case.assertEqual(values["values"], [20.5, -30, 45])
+    again = _import_curve(case, reopened, str(source), "Motion again")
+    case.assertEqual(again["canonical_sha256"], data["canonical_sha256"])
+    bake = {
+        "targets": [{"object_id": objects["Driven"], "channel": "rotation"}],
+        "range": {"start_frame": 0, "end_frame": 6},
+        "step": 1,
+        "new_key_interpolation": "linear",
+    }
+    baked = case.mutate("expression.bake", reopened, **bake)["baked"][0]
+    case.assertEqual(baked["segments_removed"][0]["kind"], "file")
+    _assert_close(
+        case,
+        _sample(case, reopened, objects["Driven"], ROTATION, [0, 1, 2, 3]),
+        [angle for angle, _ in MOTION],
+    )
+    removed = case.mutate("curve_data.remove", reopened, curve_data_id=again["curve_data_id"])
+    case.assertEqual(removed["removed_curve_data_id"], again["curve_data_id"])
+    case.assertEqual(len(_curve_data(case, reopened)["datasets"]), 1)
+    final, _objects = _reopen(case, reopened, "file-curves-removed")
+    case.assertEqual([item["name"] for item in _curve_data(case, final)["datasets"]], ["Motion"])
+
+
+@acceptance_case(shared_worker=True)
+def curve_data_path_denied_missing_malformed(case: NativeAcceptance) -> None:
+    """Every refused source names its error, a parse error its row and column; nothing changes."""
+    document = case.create()
+    outside = Path("/groundzero-outside-every-root/data.csv")
+    link = case.inputs / "link.csv"
+    good = case.inputs / "good.csv"
+    good.write_bytes(b"1,2\n3,4\n")
+    link.symlink_to(good)
+    malformed = case.inputs / "malformed.csv"
+    malformed.write_bytes(b"1,2\n3,x\n")
+    exponent = case.inputs / "exponent.csv"
+    exponent.write_bytes(b"1e5\n")
+    comma = {"separator": "comma", "header_rows": 0}
+    for path, code in (
+        (str(outside), "path_denied"),
+        (str(link), "path_denied"),
+        (str(case.inputs / "missing.csv"), "not_found"),
+        (str(case.inputs), "invalid_path"),
+    ):
+        request = {"path": path, "name": "Data", "format": comma}
+        case.assertEqual(_refused_import(case, document, request)["code"], code, path)
+    located = _refused_import(
+        case, document, {"path": str(malformed), "name": "Data", "format": comma}
+    )
+    case.assertEqual(located["code"], "parse_error")
+    case.assertEqual((located["details"]["row"], located["details"]["column"]), (2, 3))
+    request = {"path": str(exponent), "name": "Data", "format": comma}
+    number = _refused_import(case, document, request)
+    case.assertEqual((number["code"], number["details"]["reason"]), ("parse_error", "number"))
+    _import_curve(case, document, str(good), "Data", **comma)
+    duplicate = {"path": str(good), "name": "Data", "format": comma}
+    case.assertEqual(_refused_import(case, document, duplicate)["code"], "name_conflict")
+    case.assertEqual(len(_curve_data(case, document)["datasets"]), 1)
+    stale = {"document_id": document, "expected_revision": "0"}
+    case.assertEqual(case.failure("curve_data.inspect", stale)["code"], "stale_revision")
+    unknown = {
+        "document_id": document,
+        "expected_revision": case.revisions[document],
+        "curve_data_id": "curve_data_missing",
+    }
+    case.assertEqual(case.failure("curve_data.inspect", unknown)["code"], "not_found")
+
+
+# ---- W6E-9 and W6E-10: empty columns a caller made ----
+
+
+def _column_ids(case: NativeAcceptance, document: str) -> list[str]:
+    columns = case.success("scene.summary", {"document_id": document})["columns"]
+    return [column["column_id"] for column in columns]
+
+
+@acceptance_case(shared_worker=True)
+def generator_keeps_a_callers_empty_column(case: NativeAcceptance) -> None:
+    """fx.create of a generator goes after an empty column a caller made, keeping its keys."""
+    document = case.create()
+    empty = _column(case, document, "Empty")
+    keys = [{"frame": 0, "value": 30, "interpolation": "constant"}]
+    case.mutate("animation.set_keys", document, object_id=empty["object_id"], **ROTATION, keys=keys)
+    generator = case.mutate("fx.create", document, type="colorCardFx", frame_count=3)
+    case.assertEqual(_column_ids(case, document), [empty["column_id"], generator["column_id"]])
+    case.assertEqual(_keys(case, document, empty["object_id"], ROTATION)[0]["value"], 30)
+    reopened, objects = _reopen(case, document, "generator-after-empty")
+    case.assertEqual(len(_column_ids(case, reopened)), 2)
+    case.assertEqual(_keys(case, reopened, objects["Empty"], ROTATION)[0]["value"], 30)
+
+
+@acceptance_case(shared_worker=True)
+def expression_on_a_dropped_column_is_refused_before_saving(case: NativeAcceptance) -> None:
+    """A save that would drop an empty column an expression names is refused by name first."""
+    document, driven, follower, expected = _driven_scene(case)
+    before = case.revisions[document]
+    request = {"directory": str(case.workspace / "dropped")}
+    error = case.failure("scene.save_copy", case.write_params(document, request))
+    case.assertEqual(error["code"], "unsupported_column")
+    case.assertEqual(error["details"]["reason"], "expression_reference_dropped")
+    case.assertEqual(error["details"]["column"], "col1")
+    case.assertFalse((case.workspace / "dropped").exists())
+    case.assertEqual(case.revisions[document], before)
+    _expose(case, document, [driven["column_id"]])
+    reopened, objects = _reopen(case, document, "kept")
+    _follows(case, reopened, objects["Follower"], objects["Driven"], expected)
+
+
+@acceptance_case(shared_worker=True)
+def intake_import_column_keeps_references(case: NativeAcceptance) -> None:
+    """An intake import exposed in a new column leaves every reference on its column."""
+    document, driven, follower, expected = _driven_scene(case)
+    source = case.inputs / "intake-sequence"
+    source.mkdir()
+    for number in (1, 2):
+        write_fixture(source / f"shot.{number:04d}.png")
+    request = {
+        "source_directory": str(source),
+        "sequence_prefix": "shot",
+        "sequence_extension": "png",
+        "name": "Shot",
+    }
+    plan = case.success("intake.preflight", {"document_id": document, **request})
+    result = case.mutate(
+        "intake.import",
+        document,
+        **request,
+        storage="copy",
+        on_existing="refuse",
+        dpi_policy="value",
+        dpi=150,
+        exposure="new_column",
+        start_frame=0,
+        on_gap="hold",
+        plan_digest=plan["plan_digest"],
+    )
+    case.assertEqual(result["outcome"], "created")
+    columns = _column_ids(case, document)
+    case.assertEqual(columns[0], driven["column_id"])
+    case.assertEqual(len(columns), 2)
+    case.assertEqual(
+        _follows(case, document, follower, driven["object_id"], expected), "col1.rot * 2 + 1"
+    )

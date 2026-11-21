@@ -239,12 +239,14 @@ void unsupportedNativeContent(Context& context) {
   fixture.document.scene->getTopXsheet()->getFxDag()->getInternalFxs()->addFx(
       cache.getPointer());
   const auto checks = fixture.read("scene.validate");
-  require(
-      hasCode(checks, "unsupportedLevel") && hasCode(checks, "unsupportedFx"),
-      "Native unsupported content was silently admitted");
-  require(
-      checks.value("reasons").toArray().contains("unsupported_nested_sheet"),
-      "Nested coverage was falsely complete");
+  require(hasCode(checks, "unsupportedFx"),
+          "Native unsupported content was silently admitted");
+  // An editable document's sub-xsheets are walked (X1 AM-X1-7): the nested
+  // sheet is supported there, and its coverage is complete.
+  require(!hasCode(checks, "unsupportedLevel") &&
+              !checks.value("reasons").toArray().contains(
+                  "unsupported_nested_sheet"),
+          "An editable document's sub-xsheet was reported unsupported");
   const auto dependencies = fixture.read("scene.dependencies");
   const auto item         = rows(dependencies).last().toObject();
   require(item.value("role") == "fx_resource" &&

@@ -2121,6 +2121,164 @@
     }
    ]
   },
+  "inb_keys": {
+   "extends": "vec",
+   "steps": [
+    {
+     "tool": "drawing.create",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 3,
+       "suffix": ""
+      },
+      "format": "vector"
+     }
+    },
+    {
+     "tool": "vector.edit",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 3,
+       "suffix": ""
+      },
+      "coordinate_space": "drawing_native",
+      "sharing": "all_exposures",
+      "edits": [
+       {
+        "action": "add",
+        "style_id": 1,
+        "closed": true,
+        "points": [
+         {
+          "x": 5,
+          "y": -5,
+          "thickness": 1
+         },
+         {
+          "x": 10,
+          "y": -5,
+          "thickness": 1
+         },
+         {
+          "x": 15,
+          "y": -5,
+          "thickness": 1
+         },
+         {
+          "x": 15,
+          "y": 0,
+          "thickness": 1
+         },
+         {
+          "x": 15,
+          "y": 5,
+          "thickness": 1
+         },
+         {
+          "x": 10,
+          "y": 5,
+          "thickness": 1
+         },
+         {
+          "x": 5,
+          "y": 5,
+          "thickness": 1
+         },
+         {
+          "x": 5,
+          "y": 0,
+          "thickness": 1
+         },
+         {
+          "x": 5,
+          "y": -5,
+          "thickness": 1
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "tool": "drawing.create",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 2,
+       "suffix": ""
+      },
+      "format": "vector"
+     }
+    },
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 2,
+       "suffix": ""
+      }
+     },
+     "save": {
+      "inb_target": "content_digest"
+     }
+    },
+    {
+     "tool": "inbetween.review",
+     "args": {
+      "level_id": "$vlevel",
+      "first_drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "last_drawing_id": {
+       "number": 3,
+       "suffix": ""
+      },
+      "coordinate_space": "drawing_native",
+      "matching": {
+       "manual_pairs": [],
+       "zone_hints": [],
+       "auto_match": false
+      },
+      "unmatched_policy": "omit"
+     },
+     "save": {
+      "inb_review": "review_digest"
+     }
+    }
+   ]
+  },
+  "curve_file": {
+   "extends": "pegs",
+   "steps": [
+    {
+     "file": "drive.csv",
+     "text": "0,10\n1,20.5\n2,-30\n3,45\n"
+    }
+   ]
+  },
+  "curve_data": {
+   "extends": "curve_file",
+   "steps": [
+    {
+     "tool": "curve_data.import",
+     "args": {
+      "path": "${inputs}/drive.csv",
+      "name": "Drive",
+      "format": {
+       "separator": "comma",
+       "header_rows": 0
+      }
+     },
+     "save": {
+      "curve": "curve_data.curve_data_id"
+     }
+    }
+   ]
+  },
   "tracker_rows": {
    "extends": "level",
    "steps": [
@@ -6041,6 +6199,190 @@
     }
    ],
    "tool": "hook.set"
+  },
+  "inbetween.generate": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "inb_keys",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "the strokes of the target drawings",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "drawing.inspect",
+     "args": {
+      "level_id": "$vlevel",
+      "drawing_id": {
+       "number": 2,
+       "suffix": ""
+      }
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "first_drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "last_drawing_id": {
+      "number": 3,
+      "suffix": ""
+     },
+     "coordinate_space": "drawing_native",
+     "matching": {
+      "manual_pairs": [],
+      "zone_hints": [],
+      "auto_match": false
+     },
+     "unmatched_policy": "omit",
+     "sharing": "all_exposures",
+     "review_digest": "$inb_review",
+     "curve": {
+      "kind": "linear"
+     },
+     "targets": [
+      {
+       "drawing_id": {
+        "number": 2,
+        "suffix": ""
+       },
+       "t": 0.5,
+       "expected_content_digest": "$inb_target"
+      }
+     ],
+     "on_existing": "replace_if_unchanged",
+     "geometry_policy": "native_pli_roundtrip"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "first_drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "last_drawing_id": {
+       "number": 3,
+       "suffix": ""
+      },
+      "coordinate_space": "drawing_native",
+      "matching": {
+       "manual_pairs": [],
+       "zone_hints": [],
+       "auto_match": false
+      },
+      "unmatched_policy": "omit",
+      "sharing": "all_exposures",
+      "review_digest": "$inb_review",
+      "curve": {
+       "kind": "linear"
+      },
+      "targets": [
+       {
+        "drawing_id": {
+         "number": 2,
+         "suffix": ""
+        },
+        "t": 0.5
+       }
+      ],
+      "on_existing": "reject",
+      "geometry_policy": "native_pli_roundtrip"
+     },
+     "code": "already_exists"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "stale_target",
+    "documented": "A repeat names the target's digest from before the first call; the target changed, so the repeat is stale_target and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "inbetween.hints.set": {
+   "group": "drawing",
+   "kind": "document",
+   "fixture": "inb_keys",
+   "domain": "Drawings, vector art and palettes",
+   "class": "content",
+   "changes": "the level's saved morph hints for one drawing pair",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "inbetween.hints.list",
+     "args": {
+      "level_id": "$vlevel"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$vlevel",
+     "first_drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "last_drawing_id": {
+      "number": 3,
+      "suffix": ""
+     },
+     "records": [
+      {
+       "kind": "pair",
+       "first_index": 0,
+       "last_index": 0
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$vlevel",
+      "first_drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "last_drawing_id": {
+       "number": 3,
+       "suffix": ""
+      },
+      "records": [
+       {
+        "kind": "pair",
+        "first_index": 5,
+        "last_index": 0
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "level_id": "$vlevel",
+     "first_drawing_id": {
+      "number": 1,
+      "suffix": ""
+     },
+     "last_drawing_id": {
+      "number": 3,
+      "suffix": ""
+     },
+     "records": [
+      {
+       "kind": "pair",
+       "first_index": 0,
+       "last_index": 0
+      }
+     ]
+    },
+    "documented": "inbetween.hints.set with the hints the pair already has changes nothing and keeps the revision."
+   }
   },
   "job.cancel": {
    "group": "render",
@@ -13263,6 +13605,38 @@
    ],
    "no_noop": "a deleted definition is gone; a repeat is invalid_handle"
   },
+  "subxsheet.export_package": {
+   "group": "lifecycle",
+   "kind": "file",
+   "fixture": "nest",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "save state",
+   "changes": "writes a verified package whose root sheet is the definition's and leaves the document as it was",
+   "bumps": "none; exporting does not change content",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$nest",
+     "directory": "${workspace}/nest-export"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$nest",
+      "directory": "/nonexistent-root/package"
+     },
+     "code": "path_denied"
+    }
+   ],
+   "effect": {
+    "file": "${workspace}/nest-export/scene.tnz"
+   }
+  },
   "control.publish": {
    "group": "rigging",
    "kind": "document",
@@ -13921,6 +14295,80 @@
    "noop": {
     "policy": "preserves",
     "documented": "A rebind that finds no reference to rewrite changes nothing and keeps the revision."
+   }
+  },
+  "curve_data.import": {
+   "group": "animation",
+   "kind": "document",
+   "fixture": "curve_file",
+   "domain": "Stage and animation",
+   "class": "content",
+   "changes": "adds curve data (an immutable canonical copy of a numeric table) to the document",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "curve_data.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "path": "${inputs}/drive.csv",
+     "name": "Drive",
+     "format": {
+      "separator": "comma",
+      "header_rows": 0
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "path": "${inputs}/missing.csv",
+      "name": "Drive",
+      "format": {
+       "separator": "comma",
+       "header_rows": 0
+      }
+     },
+     "code": "not_found"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Curve data names are unique per document; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "curve_data.remove": {
+   "group": "animation",
+   "kind": "document",
+   "fixture": "curve_data",
+   "domain": "Stage and animation",
+   "class": "content",
+   "changes": "removes curve data no file key uses",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "curve_data.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "curve_data_id": "$curve"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "curve_data_id": "curve_data_missing"
+     },
+     "code": "not_found"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "not_found",
+    "documented": "The removed handle names nothing; the repeat is rejected and the rule applies: a rejected call changes nothing."
    }
   },
   "note.create": {

@@ -38,15 +38,6 @@ using SceneHandler = QJsonValue (*)(Context&, const QJsonObject&);
 
 // ------------------------------------------------------------------ reading
 
-TXshChildLevel* definitionOf(Document& document, const QString& id) {
-  TXshLevel* level      = document.level(id);
-  TXshChildLevel* child = level->getChildLevel();
-  if (!child || !child->getXsheet())
-    throw Error("unsupported_level", "The level is not a sub-xsheet.",
-                {{"level_id", id}});
-  return child;
-}
-
 void requireDefinitionRevision(Document& document, const QJsonObject& params) {
   if (requiredString(params, "expected_revision") != document.revisionText())
     throw Error(
@@ -281,18 +272,6 @@ TXsheet* parentSheet(Document& document, const QJsonValue& path) {
   return resolveSheetPath(document, path.toArray());
 }
 
-// The parent's current camera size and resolution, as Collapse copies them.
-void matchParentCamera(TXsheet* parent, TXsheet* child) {
-  TCamera* from =
-      parent->getStageObject(parent->getStageObjectTree()->getCurrentCameraId())
-          ->getCamera();
-  TCamera* to =
-      child->getStageObject(child->getStageObjectTree()->getCurrentCameraId())
-          ->getCamera();
-  to->setSize(from->getSize());
-  to->setRes(from->getRes());
-}
-
 void requireNewInstance(const NestGraph& graph, const NestStats& stats,
                         TXsheet* parent, TXsheet* child) {
   if (reaches(graph, child, parent))
@@ -312,32 +291,24 @@ void requireDepth(const NestStats& stats, int parentDepth, TXsheet* child) {
                 {{"limit", SheetDepthLimit}});
 }
 
-int insertColumnAt(TXsheet* sheet, int position) {
-  if (position > sheet->getColumnCount())
-    throw Error("invalid_params",
-                "column_position is past the sheet's last column.",
-                {{"column_position", position},
-                 {"column_count", sheet->getColumnCount()}});
-  const int shifted = sheet->getColumnCount() - position;
-  sheet->insertColumn(position);
-  return shifted;
-}
-
 QJsonValue createDefinition(Context& context, const QJsonObject& params) {
   Document& document       = getDocument(context, params);
   ToonzScene& scene        = *document.scene;
   const QString name       = requiredString(params, "name");
   const QJsonObject source = params.value("source").toObject();
-  if (source.value("kind") != "empty")
-    throw Error("unsupported_target",
-                "Sub-xsheets are created from an empty source; package "
-                "sources are not available yet.",
-                {{"reason", "package_source"}});
+  const bool package       = source.value("kind") == "package";
+  if (!package &&
+      (source.value("camera") != "match_parent" || source.contains("path") ||
+       source.contains("root") || source.contains("level_collision")))
+    throw Error("invalid_params",
+                "An empty source takes camera match_parent and no path, root "
+                "or level_collision.");
   const QJsonArray path = params.value("parent_sheet_path").toArray();
   TXsheet* parent       = parentSheet(document, path);
   const int position    = params.value("column_position").toInt();
   const int startRow    = params.value("start_row").toInt();
   requireFreeName(scene, name);
+  if (package) return createFromPackage(context, document, params, parent);
   const NestGraph graph = nestGraph(scene);
   const NestStats stats = nestStats(graph);
   if (graph.definitions + 1 > MaxDefinitions)
@@ -690,10 +661,19 @@ QJsonObject instanceTargetSchema() {
                           {"kind", "column_position", "name"})}}};
 }
 
+// One object for both sources, so the path catalog finds source.path; the
+// handler refuses the fields of the other kind.
 QJsonObject createSourceSchema() {
   return subxsheetObjectSchema(
-      {{"kind", QJsonObject{{"const", "empty"}}},
-       {"camera", QJsonObject{{"const", "match_parent"}}}},
+      {{"kind", enumSchema({"empty", "package"})},
+       {"camera", enumSchema({"match_parent", "keep_source"})},
+       {"path",
+        QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 4096}}},
+       {"root", QJsonObject{{"type", "string"},
+                            {"minLength", 1},
+                            {"maxLength", 32},
+                            {"pattern", "^[a-z][a-z0-9_-]{0,31}$"}}},
+       {"level_collision", enumSchema({"rename", "reject"})}},
       {"kind", "camera"});
 }
 
@@ -714,6 +694,37 @@ QJsonObject writeTool(const QString& name, const QString& description,
 }
 
 }  // namespace
+
+TXshChildLevel* definitionOf(Document& document, const QString& id) {
+  TXshLevel* level      = document.level(id);
+  TXshChildLevel* child = level->getChildLevel();
+  if (!child || !child->getXsheet())
+    throw Error("unsupported_level", "The level is not a sub-xsheet.",
+                {{"level_id", id}});
+  return child;
+}
+
+void matchParentCamera(TXsheet* parent, TXsheet* child) {
+  TCamera* from =
+      parent->getStageObject(parent->getStageObjectTree()->getCurrentCameraId())
+          ->getCamera();
+  TCamera* to =
+      child->getStageObject(child->getStageObjectTree()->getCurrentCameraId())
+          ->getCamera();
+  to->setSize(from->getSize());
+  to->setRes(from->getRes());
+}
+
+int insertColumnAt(TXsheet* sheet, int position) {
+  if (position > sheet->getColumnCount())
+    throw Error("invalid_params",
+                "column_position is past the sheet's last column.",
+                {{"column_position", position},
+                 {"column_count", sheet->getColumnCount()}});
+  const int shifted = sheet->getColumnCount() - position;
+  sheet->insertColumn(position);
+  return shifted;
+}
 
 QJsonObject definitionRecord(Document& document, TXshChildLevel* definition) {
   return describeDefinition(document, definition);
@@ -742,8 +753,8 @@ QJsonArray subxsheetOperations() {
                 {"limit", integerSchema(1, MaxRunsPage)}},
                {"level_id"}),
       writeTool("subxsheet.create",
-                "Create an empty sub-xsheet and one instance column in a "
-                "parent sheet.",
+                "Create a sub-xsheet, empty or from a registered package, and "
+                "one instance column in a parent sheet.",
                 {{"name", name},
                  {"column_position", integerSchema(0, 4096)},
                  {"start_row", integerSchema(0, MaxRow)},
@@ -768,7 +779,8 @@ QJsonArray subxsheetOperations() {
                 cloneSchemaProperties(), {"level_id", "name", "nested_policy"}),
       writeTool("subxsheet.delete",
                 "Remove a sub-xsheet definition that no instance shows.",
-                {{"level_id", level}}, {"level_id"})};
+                {{"level_id", level}}, {"level_id"}),
+      exportPackageOperation(level)};
 }
 
 QJsonValue executeSubxsheet(Context& context, const QString& method,
@@ -779,7 +791,8 @@ QJsonValue executeSubxsheet(Context& context, const QString& method,
       {"subxsheet.instance.set", setInstance},
       {"subxsheet.rename", renameDefinition},
       {"subxsheet.clone", cloneDefinition},
-      {"subxsheet.delete", deleteDefinition}};
+      {"subxsheet.delete", deleteDefinition},
+      {"subxsheet.export_package", exportSubxsheetPackage}};
   const auto found = handlers.find(method);
   if (found == handlers.end())
     throw Error("unknown_method", "Unknown sub-xsheet operation.");

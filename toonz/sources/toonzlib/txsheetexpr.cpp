@@ -809,6 +809,10 @@ TSyntax::Grammar *createXsheetGrammar(TXsheet *xsh) {
                ? xsh->getScene()->getProperties()->getOutputProperties()->getFrameRate()
                : 24.0;
   });
+  grammar->setFilePathDecoder([xsh](const TFilePath& path) {
+    return xsh && xsh->getScene() ? xsh->getScene()->decodeFilePath(path)
+                                  : path;
+  });
   grammar->addPattern(new XsheetReferencePattern(xsh));
   grammar->addPattern(new FxReferencePattern(xsh));
   grammar->addPattern(new PlasticVertexPattern(xsh));

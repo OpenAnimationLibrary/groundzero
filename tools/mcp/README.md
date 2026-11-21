@@ -1607,6 +1607,47 @@ delete keep the entries on their objects (a deleted column's entries go with it)
 poses need a base, unique names, existing top-sheet objects, native stage channel names and
 values within ±1,000,000. Pose sets (`.tposes`) are the Library's, not these tools'.
 
+The `inbetween` toolset makes vector inbetweens as the editor's Inbetween command does, with
+every choice explicit. `inbetween.review` reads two drawings of one vector level and returns
+the stroke correspondence the native engine uses: manual pairs first, then zone hints (the
+strokes whose control-point centroid lies in a rectangle of each drawing, nearest first), then
+automatic matching (`auto_match`, at most 512 unpaired strokes per drawing), then index order;
+each pair names its `source` (`manual`, `zone`, `automatic`, `index_diagonal` for (i, i),
+`index_leftover` for the leftovers paired in order). Manual pairs out of range or naming a
+stroke twice are refused with `invalid_params` listing each, where the editor skips them. It
+also reports the unmatched strokes, `fade_blocked_by_painted_boundaries`, whether fills
+transfer, and `review_digest`. `inbetween.generate` takes the same inputs, the
+`review_digest` (a changed key drawing or matching is `stale_target`), a curve named by its
+effect (`slow_start` t², `slow_end` t(2 − t), `slow_both` t²(3 − 2t), `linear`, or `custom`
+with `slow_start` and `slow_end` strengths: the native Ease In and Ease Out names are the
+other way round), an unmatched policy (`omit`, `hold`, `collapse`, `fade`) and 1 to 64
+targets, each a drawing id with 0 < t < 1. A target that exists is refused (`already_exists`)
+unless `on_existing` is `replace_if_unchanged` and the target carries its current
+`expected_content_digest` (otherwise `stale_target`); a replaced drawing shown in a locked
+column is `locked`, and the result lists the columns and rows that show it and the hook keys
+it keeps. Fade over strokes that bound painted regions is `unsupported_geometry`. Blended
+opacity and envelope knots are rounded to per-mille (`opacity_quantized`), every target is
+made canonical through the PLI writer and reader (`max_quantization_error` for coordinates and
+thickness), and a generated drawing must pass the group checks. Every target is computed
+before any is published; a refusal, or the 10 s compute deadline, changes nothing. The key
+drawings are never written.
+One call generates at most 32,768 strokes (targets times the larger key drawing's strokes).
+
+`inbetween.hints.list` and `inbetween.hints.set` read and write the morph hints a vector level
+keeps in the scene (the level's `morphHintsV1` attribute), the stroke pairs and zones the
+editor's Inbetween reads. `inbetween.hints.set` replaces the records of one drawing pair by
+stroke index: pair records, and zone records with their two rectangles and member strokes; an
+empty list clears the pair and the records of other pairs are kept. Each stroke is anchored by
+nine samples taken from the drawing as its saved package reopens it, so the hint still resolves
+after a reopen; a stroke with an identical twin cannot be anchored (`unsupported_geometry`,
+`ambiguous_anchor`) and two records on one stroke conflict. `inbetween.hints.list` reports
+every record, or with a drawing pair only that pair's records turned to it, as `resolved`,
+`stale` (no stroke matches), `ambiguous` or `drawing_missing`, with `reversed` for a record
+stored the other way round; hints that do not decode are reported (`decoded: false`) and never
+rewritten. `use_saved_hints` in the `matching` of `inbetween.review` and `inbetween.generate` adds the
+pair's saved records to the manual pairs (source `saved_hint`) and zone hints; a record that
+no longer resolves is `stale_target`, where the editor would skip it. `drawing.renumber`
+carries the records to the new drawing ids. A level's hints are admitted up to 2 MiB.
 The `deformers` toolset reads and bakes deformer chains; the deformer effects themselves
 (envelope, envelope plus, curve, free-form, bone, shape-aware and the deformer stack) are
 created, connected, reordered, enabled and removed with the `fx.*` tools.
@@ -1837,6 +1878,28 @@ Rebind the dependents of an object before deleting it. The four expression tools
 `sheet_path` like the other scoped tools: references are local to their sheet, so each works on
 the expression curves of the sheet it names. Reopen and `render.preflight` check the expression
 curves of every sheet; a sub-xsheet's curves are evaluated at every frame of its own sheet.
+
+File curves drive a stage channel from a numeric table, one row per frame (row k is frame k;
+frames past the table read the channel default, as natively). `curve_data.import` reads one
+file from the workspace or an input root (`not_found`, `invalid_path`, `path_denied`): UTF-8
+or ASCII text of at most 4 MiB, at most 100,000 data rows of the same 1 to 64 fields separated
+by the declared `separator` of `format` (`comma`, `semicolon` or `tab`), its `header_rows` (0 or
+1) skipped, `#` and empty lines skipped, each value `-?digits[.digits]` with at most 12
+fractional digits and magnitude at most 1e6; anything else is `parse_error` with its `reason`,
+`row` and `column`. The worker writes a canonical copy (content-addressed by SHA-256) in
+private storage and never reads the source again; a document holds at most 64 curve data and
+1,000,000 values, under unique names. An `animation.set_keys` key with `interpolation: "file"`
+names `file: {curve_data_id, field, unit}` (field 0-based; `animation.keys` adds the 1-based
+`field_number`); it is admitted where expression keys are, with the same units, and needs an
+end key. `curve_data.inspect` lists each curve data's shape, field ranges, provenance (root,
+path inside it, source digest and size), the file keys using it, whether its copy is intact
+(`copy`), and on request a window of one field's values. `curve_data.remove` refuses curve data
+a file key uses (`in_use`, with the users). Packages carry the copies as
+`assets/curves/<sha256>.csv` under the manifest's `curves`; the scene file names
+`$scenefolder/assets/curves/<sha256>.csv`, which a worker's reopen rebases onto its copy and
+the editor decodes as it decodes level paths, so the package opens in the editor with its file
+curves. Renders read every file key once before their render threads start.
+`expression.bake` bakes file segments like expression segments.
 
 `scene.properties.inspect` reports the stored output and preview blocks (range,
 effective range at the current frame count, step, shrink, bpp, aspect export, frame rate),
@@ -2514,6 +2577,20 @@ or cloned) and rebinds every copied curve to the copy's own sheet, so its expres
 never read the source; `retarget` points an instance at the copy. `subxsheet.delete`
 refuses `in_use`, listing every instance, while any cell shows the definition.
 
+`subxsheet.export_package` publishes one definition as a new verified package whose root
+sheet is the definition's sheet (its levels and nested definitions only), through the same
+staging, no-replace publication and registry as `scene.save_copy`, with `directory` and
+optional `root` the same way; the document is unchanged. The whole document must pass the
+save check, and a definition that plays sound is refused (`unsupported_target`,
+`definition_has_sound`). `subxsheet.create` with `source` `{kind: "package", path, root,
+camera, level_collision}` nests a registered package as a new definition: its root sheet
+becomes the definition's sheet, its levels are moved into the document under their own
+names or, with `level_collision` `rename`, the first free `<name>_<n>` (`reject` refuses
+`name_conflict`), and `camera` `keep_source` keeps the package's camera. Its frames are
+shown once from `start_row`. The result lists `level_map` and the scene data a child sheet
+cannot carry (`dropped_source_data`). Packages with sound, or with texture styles whose file
+this document does not hold, are refused (`unsupported_target`).
+
 The column, cell, camera, `object.create`, `.parent`, `.rename` and `animation.*` tools
 take `sheet_path`, the `{column_id, level_id}` steps `scene.inventory` reports, to edit
 inside a definition: the worker opens that sheet for the one request and closes it
@@ -2523,7 +2600,15 @@ columns show it and `shared`, true when the edit reaches more than one. Limits: 
 64 definitions, 4,096 expanded instances, checked without recursion; containment cycles
 are refused (`cycle`). Packages save every definition and record a digest of each
 definition's sheet that `scene.open` compares; a definition no instance shows is refused
-at save (`unsupported_level`, `orphan_definition`).
+at save (`unsupported_level`, `orphan_definition`). `scene.summary` reports `definitions`,
+`nesting_depth` and `expanded_instances`; level records of a sub-xsheet have format
+`subxsheet` and `frame_count`; `column.cells` adds `subxsheet_frame`, the zero-based child
+frame a cell shows; `column.delete` lists the `orphaned_definitions` no instance path reaches
+any more (the definition whose last instance went and the ones only it showed). For an
+editable document, `cast.usage` and `scene.validate` walk every child sheet once along its
+first instance path (`scope` `all_sheets`, rows carry `sheet_path`), and `render.preflight`'s
+`fx_graph` check applies the save check of nested sheets (their FX profile, the nesting
+bounds and orphans).
 
 The `annotations` toolset holds a sheet's sticky notes, the text of annotation columns and
 cell marks. `note.create` and `note.update` take a plain text (up to 4,096 characters) or typed
@@ -3257,13 +3342,16 @@ the adapter and the live editor bridge add the rest.
   `deformer.bake`, `deformer.chain.inspect`, `deformer.weights.get`, `deformer.weights.set`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
-- `expressions` toolset (4):
-  `expression.bake`, `expression.dependencies`, `expression.rebind`, `expression.validate`
+- `expressions` toolset (7):
+  `curve_data.import`, `curve_data.inspect`, `curve_data.remove`, `expression.bake`,
+  `expression.dependencies`, `expression.rebind`, `expression.validate`
 - `fx-finishing` toolset (1):
   `fx.recipe.list`
 - `fx-graph` toolset (7):
   `fx.group.create`, `fx.group.remove`, `fx.group.rename`, `fx.layout.set`, `fx.link.add`,
   `fx.link.remove`, `fx.port_group.set`
+- `inbetween` toolset (4):
+  `inbetween.generate`, `inbetween.hints.list`, `inbetween.hints.set`, `inbetween.review`
 - `intake` toolset (3):
   `intake.import`, `intake.preflight`, `intake.provenance`
 - `lipsync` toolset (3):
@@ -3304,9 +3392,9 @@ the adapter and the live editor bridge add the rest.
   `palette.keys.set`, `palette.style.remap`, `palette.style.replace_type`,
   `palette.style.sample`, `palette.style.set_params`, `palette.style_types`,
   `palette.texture_style.create`
-- `subxsheets` toolset (6):
-  `subxsheet.clone`, `subxsheet.create`, `subxsheet.delete`, `subxsheet.inspect`,
-  `subxsheet.instance.set`, `subxsheet.rename`
+- `subxsheets` toolset (7):
+  `subxsheet.clone`, `subxsheet.create`, `subxsheet.delete`, `subxsheet.export_package`,
+  `subxsheet.inspect`, `subxsheet.instance.set`, `subxsheet.rename`
 - `vector` toolset (16):
   `vector.edit`, `vector.fill`, `vector.gap_tolerance.set`, `vector.group.create`,
   `vector.group.remove`, `vector.opacity.profile.set`, `vector.opacity.set`,
