@@ -10,6 +10,7 @@
 #include "toonz/poselibrary.h"
 #include "toonz/tcolumnfxset.h"
 #include "toonz/toonzscene.h"
+#include "toonz/tpinnedrangeset.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
 #include "toonz/txshcolumn.h"
@@ -317,6 +318,19 @@ QJsonArray copiedEffects(Document& document, const Restored& restored) {
   return effects;
 }
 
+// Copies keep their pins (assignParams); copies that join the source's own
+// skeleton would pin two bones at the same frames (IK-COVER, RA-8).
+void requirePinsStayApart(const TStageObject& root, const Subtree& subtree) {
+  const TStageObjectId parent = root.getParent();
+  if (!root.getId().isColumn() || !parent.isColumn()) return;
+  for (const TStageObject* object : subtree.objects)
+    if (object->getPinnedRangeSet()->getRangeCount() != 0)
+      throw Error("unsupported_target",
+                  "Pinned bones are copied only with their skeleton root; "
+                  "clear the pins first.",
+                  {{"reason", "pinned_bone"}, {"object", describe(*object)}});
+}
+
 // The paste path copies ports with the layers they name, so a copy's weight
 // controls resolve to its own layers by name (RA-5, probe P5b).
 void requireIndependentControls(const TStageObject& source,
@@ -359,6 +373,7 @@ QJsonValue duplicateObject(Context& context, const QJsonObject& params) {
   const Subtree subtree = collectSubtree(*root, scope == "subtree");
   for (const TStageObject* object : subtree.objects)
     requireDuplicable(scene, *object);
+  requirePinsStayApart(*root, subtree);
   requireBudgets(scene, subtree);
   const TStageObjectId parent = root->getParent();
   const std::string handle    = root->getParentHandle();

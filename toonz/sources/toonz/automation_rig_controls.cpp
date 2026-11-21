@@ -72,7 +72,7 @@ int sceneControlCount(const TStageObjectTree& stage) {
   return total;
 }
 
-TStageObjectTree& stageOf(Document& document) {
+TStageObjectTree& controlStage(Document& document) {
   return *document.scene->getXsheet()->getStageObjectTree();
 }
 
@@ -187,7 +187,7 @@ QString controlName(const QJsonObject& params, const QString& fallback) {
   return name;
 }
 
-void requireFreeName(const TStageObject& object, const QString& name) {
+void requireFreeControlName(const TStageObject& object, const QString& name) {
   if (object.findPublishedChannel(name.toStdWString()) >= 0)
     throw Error("name_conflict", "The object already has a control named so.",
                 {{"name", name}});
@@ -198,12 +198,12 @@ QJsonValue publishControl(Context& context, const QJsonObject& params) {
   TStageObject* object = document.object(requiredString(params, "object_id"));
   requireAutomationUnlocked(*document.scene, *object);
   const QString name = controlName(params, QString());
-  requireFreeName(*object, name);
+  requireFreeControlName(*object, name);
   const Port port =
       requestedPort(document, *object, name, params.value("target").toObject());
   if (object->getPublishedChannelCount() >= MaxObjectControls)
     throw Error("resource_limit", "An object holds at most 32 controls.");
-  if (sceneControlCount(stageOf(document)) >= MaxSceneControls)
+  if (sceneControlCount(controlStage(document)) >= MaxSceneControls)
     throw Error("resource_limit", "A scene holds at most 1024 controls.");
   context.markMutationStarted();
   const int index = object->getPublishedChannelCount();
@@ -225,7 +225,8 @@ QJsonValue updateControl(Context& context, const QJsonObject& params) {
   const Port current = ref.object->getPublishedChannel(ref.index);
   const QString name =
       controlName(params, QString::fromStdWString(current.m_name));
-  if (name.toStdWString() != current.m_name) requireFreeName(*ref.object, name);
+  if (name.toStdWString() != current.m_name)
+    requireFreeControlName(*ref.object, name);
   Port updated = current;
   if (params.contains("target"))
     updated = requestedPort(document, *ref.object, name,

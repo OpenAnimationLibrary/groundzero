@@ -1705,7 +1705,27 @@
    "toolset": "rigging",
    "writes": false
   },
+  "rig.ik.apply": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
   "rig.inspect": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": false
+  },
+  "rig.pin.clear": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "rig.pin.set": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "rig.skeleton.inspect": {
    "origin": "worker",
    "toolset": "rigging",
    "writes": false
@@ -3231,12 +3251,16 @@
   {
    "id": "rig.pins_and_ik",
    "domain": "Rigging",
-   "outcome": "Pin skeleton bones and pose them with inverse kinematics.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Pin skeleton bones, keep a pinned foot still under IK, and pose a column chain with inverse kinematics.",
+   "classification": "exposed",
+   "tools": [
+    "rig.skeleton.inspect",
+    "rig.pin.set",
+    "rig.pin.clear",
+    "rig.ik.apply"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {

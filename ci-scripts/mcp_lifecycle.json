@@ -477,7 +477,8 @@
       "scene.summary",
       "scene.inventory",
       "rig.dependents",
-      "object.groups"
+      "object.groups",
+      "rig.skeleton.inspect"
      ]
     },
     "create": {
@@ -499,7 +500,10 @@
       "live.object.handles.set",
       "live.object.parent",
       "live.object.pivot.set",
-      "live.object.rename"
+      "live.object.rename",
+      "rig.pin.set",
+      "rig.pin.clear",
+      "rig.ik.apply"
      ]
     },
     "duplicate": {

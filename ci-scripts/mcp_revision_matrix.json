@@ -1792,6 +1792,67 @@
      }
     }
    ]
+  },
+  "leg": {
+   "extends": "scene",
+   "steps": [
+    {
+     "tool": "column.create",
+     "args": {
+      "name": "Hip"
+     },
+     "save": {
+      "hip_col": "column_id",
+      "hip": "object_id"
+     }
+    },
+    {
+     "tool": "column.create",
+     "args": {
+      "name": "Knee"
+     },
+     "save": {
+      "knee_col": "column_id",
+      "knee": "object_id"
+     }
+    },
+    {
+     "tool": "object.parent",
+     "args": {
+      "object_id": "$knee",
+      "parent_id": "$hip",
+      "placement_policy": "preserve_local"
+     }
+    },
+    {
+     "tool": "animation.set_keys",
+     "args": {
+      "object_id": "$knee",
+      "channel": "y",
+      "unit": "inch",
+      "keys": [
+       {
+        "frame": 0,
+        "value": -1,
+        "interpolation": "linear"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "leg_pinned": {
+   "extends": "leg",
+   "steps": [
+    {
+     "tool": "rig.pin.set",
+     "args": {
+      "column_id": "$knee_col",
+      "frame": 0,
+      "new_key_interpolation": "linear"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -12709,6 +12770,148 @@
     "policy": "rejects",
     "code": "name_conflict",
     "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "rig.pin.set": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "leg",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "pins a column bone from a frame, keying every bone of its skeleton",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.skeleton.inspect",
+     "args": {
+      "column_id": "$knee_col",
+      "frame": 0
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$knee_col",
+     "frame": 0,
+     "new_key_interpolation": "linear"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "column_missing",
+      "frame": 0,
+      "new_key_interpolation": "linear"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Pinning a bone that is pinned at the frame does nothing, as in the Skeleton tool."
+   }
+  },
+  "rig.pin.clear": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "leg_pinned",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "clears the pins of a skeleton and turns IK off",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.skeleton.inspect",
+     "args": {
+      "column_id": "$knee_col",
+      "frame": 0
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "scope": {
+      "kind": "skeleton",
+      "column_id": "$knee_col"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "scope": {
+       "kind": "skeleton",
+       "column_id": "column_missing"
+      }
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; a skeleton without pins is left alone and the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "rig.ik.apply": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "leg",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "keys the joint rotations an IK solve gives at a frame",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$knee",
+      "channel": "rotation",
+      "unit": "degree"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "effector_column_id": "$knee_col",
+     "frame": 0,
+     "target": {
+      "x": 0,
+      "y": -0.5
+     },
+     "grab_point": {
+      "kind": "local",
+      "point": {
+       "x": 0.5,
+       "y": 0
+      }
+     },
+     "max_drags": 8,
+     "max_residual_inch": 0.01,
+     "new_key_interpolation": "linear"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "effector_column_id": "column_missing",
+      "frame": 0,
+      "target": {
+       "x": 0,
+       "y": -0.5
+      },
+      "grab_point": {
+       "kind": "handle"
+      },
+      "max_drags": 1,
+      "max_residual_inch": 0.01,
+      "new_key_interpolation": "linear"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "bumps",
+    "documented": "Every committed solve writes the solved rotation keys, so a repeat advances the revision."
    }
   }
  },

@@ -57,7 +57,8 @@ QJsonValue executeRig(Context& context, const QString& method,
 // most 4096 objects, 64 parent edges without cycles, letter or column hook
 // handles, the offset-layer and published-control profiles, and no IK, pins
 // or Plastic deformation. Hooks are checked by validateAutomationHooks.
-void validateAutomationRig(ToonzScene& scene);
+// `ikCover` false skips IK-COVER only, for rig.pin.clear, which restores it.
+void validateAutomationRig(ToonzScene& scene, bool ikCover = true);
 
 // Publish opaque handles for the offset layers of a newly admitted document.
 void initializeAutomationRig(Document& document);
@@ -202,7 +203,8 @@ void registerAutomationLayers(Document& document, const TStageObject& object);
 struct AutomationExposures;
 
 // Resolve a document at its expected revision and require the rig profile.
-Document& automationRigDocument(Context& context, const QJsonObject& params);
+Document& automationRigDocument(Context& context, const QJsonObject& params,
+                                bool ikCover = true);
 
 // Require 1-256 Unicode characters without control characters.
 void requireAutomationName(const QString& name);

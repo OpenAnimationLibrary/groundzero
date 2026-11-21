@@ -2775,6 +2775,7 @@
       "control_id",
       "control_map",
       "controls",
+      "end_frame",
       "independent",
       "index",
       "kind",
@@ -2782,8 +2783,11 @@
       "layer_name",
       "name",
       "object_id",
+      "pinned_ranges",
+      "pins_inert",
       "resolved",
       "source_control_id",
+      "start_frame",
       "target",
       "unit"
     ]
@@ -3454,21 +3458,92 @@
     "handler": "evaluateRig",
     "read": []
   },
+  "rig.ik.apply": {
+    "handler": "applyIk",
+    "read": [
+      "column_id",
+      "converged",
+      "drags_used",
+      "dry_run",
+      "effector_stage_after",
+      "foot_correction",
+      "ik_enabled",
+      "joint_limits",
+      "joints",
+      "plan_digest",
+      "residual_inch",
+      "rotation_after",
+      "rotation_before",
+      "x",
+      "y"
+    ]
+  },
   "rig.inspect": {
     "handler": "inspectRig",
     "read": [
       "channel",
       "control_id",
       "controls",
+      "end_frame",
       "index",
       "kind",
       "layer_id",
       "layer_name",
       "name",
       "object_id",
+      "pinned_ranges",
+      "pins_inert",
       "resolved",
+      "start_frame",
       "target",
       "unit"
+    ]
+  },
+  "rig.pin.clear": {
+    "handler": "clearPin",
+    "read": [
+      "column_id",
+      "extended",
+      "first",
+      "ik_enabled",
+      "last",
+      "range",
+      "removed"
+    ]
+  },
+  "rig.pin.set": {
+    "handler": "setPin",
+    "read": [
+      "channel",
+      "column_id",
+      "first",
+      "frame",
+      "ik_enabled",
+      "keys_created",
+      "last",
+      "placement_captured",
+      "range",
+      "shortened"
+    ]
+  },
+  "rig.skeleton.inspect": {
+    "handler": "inspectSkeleton",
+    "read": [
+      "bones",
+      "column_id",
+      "end_frame",
+      "ik_cover",
+      "ik_enabled",
+      "joint_stage",
+      "object_id",
+      "parent_object_id",
+      "pinned",
+      "pinned_ranges",
+      "pins_inert",
+      "root_object_id",
+      "start_frame",
+      "x",
+      "y"
     ]
   },
   "runtime.inspect": {

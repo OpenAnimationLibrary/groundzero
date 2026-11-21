@@ -2,6 +2,7 @@
 #include "automation.h"
 #include "automation_animation.h"
 #include "automation_hook.h"
+#include "automation_ik.h"
 #include "automation_object.h"
 #include "automation_rig_bake.h"
 #include "automation_rig_controls.h"
@@ -222,10 +223,7 @@ struct Totals final {
 };
 
 void validateObject(TStageObject& object, Totals& totals) {
-  if (isIk(object) || object.getPinnedRangeSet()->getRangeCount() != 0)
-    throw Error("unsupported_target",
-                "IK status and pinned ranges are not admitted in this "
-                "profile.");
+  validateAutomationPins(object);
   if (object.getPlasticSkeletonDeformation())
     throw Error("unsupported_target",
                 "Plastic deformations are not admitted in this profile.");
@@ -251,14 +249,15 @@ void requireUnlocked(ToonzScene& scene, const TStageObject& object) {
     throw Error("locked", "Unlock the object and its column first.");
 }
 
-Document& rigDocument(Context& context, const QJsonObject& params) {
+Document& rigDocument(Context& context, const QJsonObject& params,
+                      bool ikCover = true) {
   auto& document = context.document(requiredString(params, "document_id"));
   if (document.revisionText() != requiredString(params, "expected_revision"))
     throw Error(
         "revision_conflict",
         "The document changed; inspect its current revision first.",
         {{"document_id", document.id}, {"revision", document.revisionText()}});
-  validateAutomationRig(*document.scene);
+  validateAutomationRig(*document.scene, ikCover);
   return document;
 }
 
@@ -344,6 +343,7 @@ QString statusName(const TStageObject& object) {
   const int status = object.getStatus() & TStageObject::STATUS_MASK;
   if (status == TStageObject::PATH) return "path";
   if (status == TStageObject::PATH_AIM) return "path_aim";
+  if (status == TStageObject::IK) return "ik";
   return "xy";
 }
 
@@ -420,7 +420,9 @@ QJsonObject objectRecord(Document& document,
           {"levels_exposed", levels},
           {"hook_bindings", hookBindings(document, exposures, object)},
           {"offset_layers", automationLayerSummaries(document, object)},
-          {"controls", automationControlRecords(document, object)}};
+          {"controls", automationControlRecords(document, object)},
+          {"pinned_ranges", automationPinnedRanges(object)},
+          {"pins_inert", automationPinsInert(*document.scene, object)}};
 }
 
 bool inSubtree(TStageObjectTree& stage, const TStageObject& object,
@@ -533,10 +535,7 @@ std::vector<TStageObject*> evaluatedObjects(Document& document,
   for (const auto& value : params.value("object_ids").toArray()) {
     if (seen.contains(value.toString())) invalid("object_ids must be unique.");
     seen.insert(value.toString());
-    TStageObject* object = document.object(value.toString());
-    if (isIk(*object))
-      throw Error("unsupported_target", "IK evaluation is not qualified.");
-    objects.push_back(object);
+    objects.push_back(document.object(value.toString()));
   }
   return objects;
 }
@@ -980,7 +979,7 @@ QJsonObject automationReportFramesSchema() {
   return arraySchema(integerSchema(0, 1000000), 1, 64);
 }
 
-void validateAutomationRig(ToonzScene& scene) {
+void validateAutomationRig(ToonzScene& scene, bool ikCover) {
   auto& stage = stageOf(scene);
   if (stage.getStageObjectCount() > MaxObjects)
     throw Error("resource_limit", "A scene holds at most 4096 stage objects.");
@@ -990,6 +989,7 @@ void validateAutomationRig(ToonzScene& scene) {
     depthOf(stage, *object);
     validateObject(*object, totals);
   }
+  if (ikCover) validateAutomationIkCover(scene);
 }
 
 void initializeAutomationRig(Document& document) {
@@ -1268,8 +1268,9 @@ void requireAutomationLayerRoom(ToonzScene& scene, const TStageObject& object) {
     throw Error("resource_limit", "A scene holds at most 1024 offset layers.");
 }
 
-Document& automationRigDocument(Context& context, const QJsonObject& params) {
-  return rigDocument(context, params);
+Document& automationRigDocument(Context& context, const QJsonObject& params,
+                                bool ikCover) {
+  return rigDocument(context, params, ikCover);
 }
 
 void requireAutomationName(const QString& name) { requireName(name); }
@@ -1327,6 +1328,8 @@ QJsonArray rigOperations() {
   QJsonArray catalog;
   addStageTools(catalog);
   addLayerTools(catalog);
+  for (const auto& tool : rigPinOperations()) catalog.append(tool);
+  for (const auto& tool : rigIkOperations()) catalog.append(tool);
   for (const auto& tool : rigBakeOperations()) catalog.append(tool);
   for (const auto& tool : rigControlOperations()) catalog.append(tool);
   for (const auto& tool : objectOperations()) catalog.append(tool);
@@ -1345,7 +1348,7 @@ QJsonValue executeRig(Context& context, const QString& method,
                {"offset_layer.delete", deleteLayer},
                {"offset_layer.duplicate", duplicateLayer}};
   const auto found = handlers.find(method);
-  if (found == handlers.end()) return executeRigBake(context, method, params);
+  if (found == handlers.end()) return executeRigPins(context, method, params);
   return found->second(context, params);
 }
 

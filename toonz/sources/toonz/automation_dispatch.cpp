@@ -196,8 +196,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "Sound sources, sound columns, clips, column volume and exact offline "
        "WAV mixdown."},
       {"rigging",
-       "Level hooks, object handles and pivots, additive offset layers, and "
-       "rig inspection and placement evaluation."},
+       "Level hooks, object handles and pivots, additive offset layers, "
+       "published controls, pins and inverse kinematics, and rig inspection "
+       "and placement evaluation."},
       {"shared-library",
        "Read-only discovery of granted shared roots: studio palettes, "
        "Library templates and pose sets, with identities, revisions, "

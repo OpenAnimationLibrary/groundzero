@@ -1513,8 +1513,39 @@ its place in the list; `control.unpublish` removes it and leaves the curve. `rig
 lists each object's `controls` with their targets and whether they resolve. Control handles
 follow renames and are reissued when a package is reopened.
 
-IK, pins, Plastic deformation, and hook tracker regions are outside this profile, and these
-tools have no live-editor or undo counterpart.
+`rig.skeleton.inspect`, `rig.pin.set`, `rig.pin.clear` and `rig.ik.apply` work on the
+Skeleton tool's column skeletons: the columns below one top column, which is the root.
+`rig.skeleton.inspect` lists the bones with their joints in stage inches, whether each is
+`pinned`, `free` or the `root_implicit` pin (the root, when no bone is pinned at the frame),
+their pinned ranges, `ik_enabled` and `ik_cover`. `rig.pin.set` pins a bone from a frame as
+the tool does: it keys the seven channels of every bone there (with the stated
+`new_key_interpolation`; cyclic curves and curves with expression, file or similar-shape
+segments are refused), cuts the range of another bone pinned at that frame (`shortened`),
+and otherwise runs to the frame before the next pin or to frame 1,000,000; only a pin at
+frame 0 captures the bone's placement and turns IK on for the root. Pinning a bone that is
+pinned at the frame does nothing. Roots with offset layers or a motion path are refused.
+While a root is in IK, its skeleton must have exactly one pinned bone at every frame from 0
+to 1,000,000 (otherwise the editor switches the root back to XY when it evaluates an
+uncovered frame); scenes that break this are refused with `reason: "ik_cover"`.
+`rig.pin.clear` with `scope: {kind: "skeleton"}` is the editor's Reset Pinned Center (every
+range cleared, IK off) and also clears a skeleton that lost its cover;
+`{kind: "range", frame}` removes the range holding the frame, and under IK the previous pin
+takes its frames (`extended`); the range from frame 0 is cleared only with the skeleton
+(`reason: "first_pin"`). `rig.ik.apply` drags a grab point on the effector column (its
+joint, `handle`, or a `local` point in inches) toward a stage `target` with the editor's IK
+engine, keeping pinned bones still, up to `max_drags` (1–8, each one mouse move of 250
+solver steps), and keys the rotations of the chain's joints at the frame; on the first frame
+of a pin it corrects the captured placement as the tool does (`foot_correction`). Joints
+have no limits (`joint_limits: "none"`). The result reports each joint's rotation before and
+after, `residual_inch` and `converged` (at most 0.001 inch); an unreachable target or a
+zero-length bone stays unconverged. `dry_run: true` returns the plan and `plan_digest`
+without changing anything; a commit quoting a different digest is `plan_changed`, and one
+whose residual exceeds `max_residual_inch` is refused (`reason: "residual"`). `rig.inspect`
+reports status `ik`, each object's `pinned_ranges` and `pins_inert` (pins on a skeleton
+whose root is not in IK do nothing). Joints with offset layers are refused.
+
+Plastic deformation and hook tracker regions are outside this profile, and these tools have
+no live-editor or undo counterpart.
 
 `animation.insert_breakdown` is the editor's Set Breakdown Key on a stage base channel
 (not `path_position`, weights or offset layers) or an effect channel: it adds a key at an integer `frame`
@@ -2960,12 +2991,13 @@ the adapter and the live editor bridge add the rest.
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
 - `raster` toolset (3):
   `raster.area.clear`, `raster.area.copy`, `raster.fill`
-- `rigging` toolset (24):
+- `rigging` toolset (28):
   `control.publish`, `control.unpublish`, `control.update`, `hook.delete`, `hook.inspect`,
   `hook.set`, `object.delete`, `object.duplicate`, `object.group`, `object.group.rename`,
   `object.groups`, `object.handles.set`, `object.pivot.set`, `object.rename`, `object.ungroup`,
   `offset_layer.bake`, `offset_layer.create`, `offset_layer.delete`, `offset_layer.duplicate`,
-  `offset_layer.train`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.inspect`
+  `offset_layer.train`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.ik.apply`,
+  `rig.inspect`, `rig.pin.clear`, `rig.pin.set`, `rig.skeleton.inspect`
 - `shared-library` toolset (26):
   `library.inspect`, `library.list`, `library.thumbnail`, `palette.color_model.inspect`,
   `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`,

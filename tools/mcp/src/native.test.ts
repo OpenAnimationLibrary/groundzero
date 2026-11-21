@@ -727,7 +727,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   intake: 102_800,
   lipsync: 103_300,
   raster: 108_900,
-  rigging: 104_900,
+  rigging: 108_600,
   "shared-library": 107_500,
   sheet: 122_900,
   storyboard: 102_700,

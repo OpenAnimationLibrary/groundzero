@@ -58001,6 +58001,34 @@
             },
             "minItems": 0,
             "maxItems": 32
+          },
+          "pinned_ranges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "start_frame": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "end_frame": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                }
+              },
+              "required": [
+                "end_frame",
+                "start_frame"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 256
+          },
+          "pins_inert": {
+            "type": "boolean"
           }
         },
         "required": [],
@@ -73477,6 +73505,123 @@
     ],
     "type": "object"
   },
+  "rig.ik.apply": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "joints": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "column_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "rotation_before": {
+              "type": "number",
+              "minimum": -1000000.0,
+              "maximum": 1000000.0
+            },
+            "rotation_after": {
+              "type": "number",
+              "minimum": -1000000.0,
+              "maximum": 1000000.0
+            }
+          },
+          "required": [
+            "column_id",
+            "rotation_after",
+            "rotation_before"
+          ]
+        },
+        "minItems": 1,
+        "maxItems": 4096
+      },
+      "effector_stage_after": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          },
+          "y": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ]
+      },
+      "residual_inch": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 10000000.0
+      },
+      "converged": {
+        "type": "boolean"
+      },
+      "drags_used": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 8
+      },
+      "foot_correction": {
+        "type": "boolean"
+      },
+      "joint_limits": {
+        "const": "none"
+      },
+      "plan_digest": {
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      },
+      "dry_run": {
+        "type": "boolean"
+      },
+      "ik_enabled": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "converged",
+      "document_id",
+      "drags_used",
+      "dry_run",
+      "effector_stage_after",
+      "foot_correction",
+      "ik_enabled",
+      "joint_limits",
+      "joints",
+      "operation_id",
+      "plan_digest",
+      "residual_inch",
+      "revision"
+    ]
+  },
   "rig.inspect": {
     "additionalProperties": false,
     "properties": {
@@ -73877,6 +74022,34 @@
               },
               "minItems": 0,
               "maxItems": 32
+            },
+            "pinned_ranges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start_frame": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "end_frame": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "required": [
+                  "end_frame",
+                  "start_frame"
+                ]
+              },
+              "minItems": 0,
+              "maxItems": 256
+            },
+            "pins_inert": {
+              "type": "boolean"
             }
           },
           "required": [],
@@ -73911,6 +74084,404 @@
       "total_objects"
     ],
     "type": "object"
+  },
+  "rig.pin.clear": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "removed": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "column_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "range": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "first": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "last": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                }
+              },
+              "required": [
+                "first",
+                "last"
+              ]
+            }
+          },
+          "required": [
+            "column_id",
+            "range"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 1048576
+      },
+      "extended": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "column_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "range": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "first": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "last": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "required": [
+                  "first",
+                  "last"
+                ]
+              }
+            },
+            "required": [
+              "column_id",
+              "range"
+            ]
+          }
+        ]
+      },
+      "ik_enabled": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "document_id",
+      "extended",
+      "ik_enabled",
+      "operation_id",
+      "removed",
+      "revision"
+    ]
+  },
+  "rig.pin.set": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "column_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "ik_enabled": {
+        "type": "boolean"
+      },
+      "keys_created": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "column_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "channel": {
+              "type": "string",
+              "enum": [
+                "x",
+                "y",
+                "z",
+                "rotation",
+                "scale_x",
+                "scale_y",
+                "scale"
+              ]
+            },
+            "frame": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            }
+          },
+          "required": [
+            "channel",
+            "column_id",
+            "frame"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 28672
+      },
+      "placement_captured": {
+        "type": "boolean"
+      },
+      "range": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "first": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "last": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "first",
+              "last"
+            ]
+          }
+        ]
+      },
+      "shortened": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "column_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "range": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "first": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "last": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                }
+              },
+              "required": [
+                "first",
+                "last"
+              ]
+            }
+          },
+          "required": [
+            "column_id",
+            "range"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 1
+      }
+    },
+    "required": [
+      "column_id",
+      "document_id",
+      "ik_enabled",
+      "keys_created",
+      "operation_id",
+      "placement_captured",
+      "range",
+      "revision",
+      "shortened"
+    ]
+  },
+  "rig.skeleton.inspect": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "root_object_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "ik_enabled": {
+        "type": "boolean"
+      },
+      "ik_cover": {
+        "type": "boolean"
+      },
+      "pins_inert": {
+        "type": "boolean"
+      },
+      "bones": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "object_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "column_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "parent_object_id": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              ]
+            },
+            "joint_stage": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": -1000000.0,
+                  "maximum": 1000000.0
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": -1000000.0,
+                  "maximum": 1000000.0
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            "pinned": {
+              "type": "string",
+              "enum": [
+                "free",
+                "pinned",
+                "root_implicit"
+              ]
+            },
+            "pinned_ranges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start_frame": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "end_frame": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "required": [
+                  "end_frame",
+                  "start_frame"
+                ]
+              },
+              "minItems": 0,
+              "maxItems": 256
+            }
+          },
+          "required": [
+            "column_id",
+            "joint_stage",
+            "object_id",
+            "parent_object_id",
+            "pinned",
+            "pinned_ranges"
+          ]
+        },
+        "minItems": 1,
+        "maxItems": 4096
+      }
+    },
+    "required": [
+      "bones",
+      "document_id",
+      "ik_cover",
+      "ik_enabled",
+      "pins_inert",
+      "revision",
+      "root_object_id"
+    ]
   },
   "runtime.inspect": {
     "additionalProperties": false,

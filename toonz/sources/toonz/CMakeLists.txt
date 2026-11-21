@@ -213,6 +213,7 @@ set(HEADERS
     automation_path.h
     automation_audio.h
     automation_rig.h
+    automation_ik.h
     automation_rig_bake.h
     automation_rig_controls.h
     automation_object.h
@@ -365,6 +366,8 @@ set(SOURCES
     automation_audio.cpp
     automation_audio_format.cpp
     automation_rig.cpp
+    automation_ik.cpp
+    automation_pins.cpp
     automation_rig_bake.cpp
     automation_rig_controls.cpp
     automation_object.cpp
@@ -1505,6 +1508,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_motion_path_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_audio_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_rig_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_ik_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_shared_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_palette_links_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_studio_write_test.cpp)
