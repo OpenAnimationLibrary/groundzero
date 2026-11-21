@@ -1,5 +1,6 @@
 #include "automation_cells.h"
 #include "automation_files.h"
+#include "automation_remap.h"
 #include "automation_scene_host.h"
 #include "automation_scene_shared.h"
 
@@ -357,10 +358,19 @@ QJsonValue inspectCells(Context& context, const QJsonObject& params) {
                 "Sound columns have clips, not cells; use audio.inspect.");
   const int index       = columnIndex(document, column);
   const CellRange range = readRange(params);
+  // D-TR-4: raw cells by default; remapped reads what the render shows.
+  const bool remapped = params.value("evaluation").toString() == "remapped";
+  const TXshLevelColumn* levels = column->getLevelColumn();
+  const bool active             = levels && automationRemapActive(*levels);
   QJsonArray cells;
   for (int row = range.start; row < range.start + range.length; ++row) {
-    const TXshCell& cell = document.scene->getXsheet()->getCell(row, index);
+    const int source =
+        remapped && active ? automationEffectiveSourceRow(*levels, row) : row;
+    const TXshCell cell =
+        source < 0 ? TXshCell()
+                   : document.scene->getXsheet()->getCell(source, index);
     QJsonObject value{{"frame", row}, {"empty", cell.isEmpty()}};
+    if (remapped) value.insert("source_row", source);
     if (!cell.isEmpty()) {
       value.insert("level_id", document.idForLevel(cell.m_level.getPointer()));
       value.insert("drawing_id", drawingId(cell.m_frameId));
@@ -368,6 +378,8 @@ QJsonValue inspectCells(Context& context, const QJsonObject& params) {
     cells.append(value);
   }
   return QJsonObject{{"column_id", document.idForColumn(column)},
+                     {"evaluation", remapped ? "remapped" : "raw"},
+                     {"remap_active", active},
                      {"cells", cells}};
 }
 
@@ -379,7 +391,10 @@ void addCellOperations(QJsonArray& catalog) {
   QJsonObject range = merge(column, {{"start_frame", integerSchema(0, LastRow)},
                                      {"length", integerSchema(1, MaxSpan)}});
   catalog.append(operation(
-      "column.cells", "Read an interval of zero-based timeline cells.", range,
+      "column.cells",
+      "Read an interval of zero-based timeline cells: raw, or remapped as "
+      "the render shows them.",
+      merge(range, {{"evaluation", enumSchema({"raw", "remapped"})}}),
       {"document_id", "column_id", "start_frame", "length"}));
   const QJsonObject drawing{
       {"type", "object"},

@@ -788,3 +788,263 @@ def rig_parent_policy_and_refusals(case: NativeAcceptance) -> None:
     page = _read(case, "rig.inspect", document, limit=8)
     case.assertEqual((page["start_index"], page["next_index"], len(page["objects"])), (0, 8, 8))
     case.assertEqual(page["total_objects"], len(pegs) + 4)
+
+
+def _controls(case: NativeAcceptance, document: str, object_id: str) -> list[dict[str, Any]]:
+    page = _read(case, "rig.inspect", document, root_object_id=object_id)
+    return page["objects"][0]["controls"]
+
+
+def _publish(
+    case: NativeAcceptance, document: str, object_id: str, name: str, target: dict[str, Any]
+) -> dict[str, Any]:
+    return case.mutate("control.publish", document, object_id=object_id, name=name, target=target)[
+        "control"
+    ]
+
+
+def _swaying_rig(case: NativeAcceptance) -> tuple[str, str, str]:
+    """A marker under a peg whose layer adds 0.5 inch of x, scaled by a keyed weight."""
+    document = _scene(case, "Controls")
+    level = _level(case, document, "Marker", 1)
+    _square(case, document, level, (0, 0))
+    column = _column(case, document, "Marker", level, [1, 1, 1])
+    peg = case.mutate("object.create", document, name="Rig", kind="pegbar")["object_id"]
+    _parent(case, document, column["object_id"], peg)
+    layer = case.mutate("offset_layer.create", document, object_id=peg, name="Sway")["layer"]
+    for channel, unit, keys in (
+        ("x", "inch", [{"frame": 0, "value": 0.5, "interpolation": "constant"}]),
+        (
+            "weight",
+            "scalar",
+            [
+                {"frame": 0, "value": 0, "interpolation": "linear"},
+                {"frame": 2, "value": 1, "interpolation": "linear"},
+            ],
+        ),
+    ):
+        case.mutate(
+            "animation.set_keys",
+            document,
+            object_id=peg,
+            layer_id=layer["layer_id"],
+            channel=channel,
+            unit=unit,
+            keys=keys,
+        )
+    return document, peg, layer["layer_id"]
+
+
+def _control_refusals(case: NativeAcceptance, document: str, peg: str, layer: str) -> None:
+    lift = {"kind": "base_channel", "channel": "y"}
+    _refused(
+        case, "control.publish", document, "name_conflict", object_id=peg, name="Lift", target=lift
+    )
+    for channel in ("focus_z", "aperture"):
+        error = _refused(
+            case,
+            "control.publish",
+            document,
+            "unsupported_channel",
+            object_id=peg,
+            name="Depth",
+            target={"kind": "base_channel", "channel": channel},
+        )
+        case.assertEqual(error["details"]["reason"], "multiplane_depth_not_exposed")
+    other = case.mutate("object.create", document, name="Other", kind="pegbar")["object_id"]
+    _refused(
+        case,
+        "control.publish",
+        document,
+        "invalid_params",
+        object_id=other,
+        name="Borrowed",
+        target={"kind": "layer_weight", "layer_id": layer},
+    )
+
+
+@acceptance_case(shared_worker=True)
+def controls_publish_duplicate_rename_delete(case: NativeAcceptance) -> None:
+    """Publish base and weight controls, duplicate the rig, rename, reopen and delete."""
+    document, peg, layer = _swaying_rig(case)
+    lift = _publish(case, document, peg, "Lift", {"kind": "base_channel", "channel": "y"})
+    weight = _publish(
+        case, document, peg, "Sway amount", {"kind": "layer_weight", "layer_id": layer}
+    )
+    case.assertEqual((lift["index"], weight["index"]), (0, 1))
+    case.assertEqual(weight["target"]["layer_id"], layer)
+    case.assertTrue(weight["resolved"])
+    _control_refusals(case, document, peg, layer)
+    # The weight the control exposes drives the render: 0 at frame 0, 1 at frame 2.
+    _marker_at(case, document, 0, (0, 0))
+    swayed = _marker_at(case, document, 2, (0.5, 0))
+    copy = case.mutate("object.duplicate", document, object_id=peg, name="Rig copy")
+    case.assertTrue(copy["independent"])
+    pairs = {item["source_control_id"]: item["control_id"] for item in copy["control_map"]}
+    case.assertEqual(set(pairs), {lift["control_id"], weight["control_id"]})
+    copy_id = copy["object"]["object_id"]
+    copied = _controls(case, document, copy_id)
+    case.assertEqual(
+        [item["control_id"] for item in copied],
+        [pairs[lift["control_id"]], pairs[weight["control_id"]]],
+    )
+    case.assertEqual(copied[1]["target"]["layer_id"], copy["layer_map"][0]["layer_id"])
+    renamed = case.mutate(
+        "control.update", document, control_id=copied[1]["control_id"], name="Copy sway"
+    )["control"]
+    case.assertEqual((renamed["index"], renamed["name"]), (1, "Copy sway"))
+    case.assertEqual(_controls(case, document, peg)[1]["name"], "Sway amount")
+    moved = case.mutate("offset_layer.update", document, layer_id=layer, name="Stride")
+    case.assertEqual(
+        [item["control_id"] for item in moved["rebound_controls"]], [weight["control_id"]]
+    )
+    case.assertEqual(moved["rebound_controls"][0]["target"]["layer_name"], "Stride")
+    reopened = _reopen(case, document, "controls")
+    reopened_copy = _object(case, reopened, "Rig copy")
+    controls = _controls(case, reopened, reopened_copy)
+    case.assertEqual([item["name"] for item in controls], ["Lift", "Copy sway"])
+    case.assertTrue(all(item["resolved"] for item in controls))
+    _pixels_match(case, _render(case, reopened, 2), swayed)
+    error = _refused(case, "offset_layer.delete", document, "has_dependents", layer_id=layer)
+    case.assertEqual(
+        [item["control_id"] for item in error["details"]["controls"]], [weight["control_id"]]
+    )
+    deleted = case.mutate(
+        "offset_layer.delete", document, layer_id=layer, dependent_controls="unpublish"
+    )
+    case.assertEqual(len(deleted["unpublished_controls"]), 1)
+    _marker_at(case, document, 2, (0, 0))
+    case.assertEqual([item["name"] for item in _controls(case, document, peg)], ["Lift"])
+    _refused(
+        case,
+        "control.update",
+        document,
+        "invalid_handle",
+        control_id=weight["control_id"],
+        name="Gone",
+    )
+    removed = case.mutate("control.unpublish", document, control_id=lift["control_id"])
+    case.assertEqual(removed["removed_name"], "Lift")
+    case.assertEqual(_controls(case, document, peg), [])
+
+
+@acceptance_case(shared_worker=True)
+def offset_layer_duplicate_is_independent(case: NativeAcceptance) -> None:
+    """Copy a layer onto another peg; edits to the copy leave the source alone."""
+    document, peg, layer = _swaying_rig(case)
+    other = case.mutate("object.create", document, name="Other", kind="pegbar")["object_id"]
+    copied = case.mutate(
+        "offset_layer.duplicate",
+        document,
+        layer_id=layer,
+        name="Sway copy",
+        destination_object_id=other,
+    )
+    case.assertTrue(copied["independent"])
+    case.assertEqual(copied["source_layer_id"], layer)
+    copy = copied["layer"]
+    case.assertEqual((copy["object_id"], copy["weight"]["key_count"]), (other, 2))
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=other,
+        layer_id=copy["layer_id"],
+        channel="x",
+        unit="inch",
+        keys=[{"frame": 0, "value": -0.5, "interpolation": "constant"}],
+    )
+    _marker_at(case, document, 2, (0.5, 0))
+    same = case.mutate("offset_layer.duplicate", document, layer_id=layer, name="Sway twice")
+    case.assertEqual((same["layer"]["object_id"], same["layer"]["index"]), (peg, 1))
+    _refused(case, "offset_layer.duplicate", document, "name_conflict", layer_id=layer, name="Sway")
+    camera = next(
+        item["object_id"]
+        for item in case.success("scene.summary", {"document_id": document})["objects"]
+        if item["kind"] == "camera"
+    )
+    error = _refused(
+        case,
+        "offset_layer.duplicate",
+        document,
+        "unsupported_target",
+        layer_id=layer,
+        name="Camera sway",
+        destination_object_id=camera,
+    )
+    case.assertEqual(error["details"]["reason"], "camera_measure")
+
+
+def _effective_x(case: NativeAcceptance, document: str, peg: str, frames: int) -> list[float]:
+    samples = _evaluate(case, document, peg, list(range(frames)))
+    return [
+        next(item["effective"] for item in sample["channels"] if item["channel"] == "x")
+        for sample in samples
+    ]
+
+
+@acceptance_case(shared_worker=True)
+def layer_bake_sampling_policy_and_deviation(case: NativeAcceptance) -> None:
+    """Bake a stepped layer at the native keys, measure the deviation, then train it back."""
+    document, peg, layer = _swaying_rig(case)
+    step = [
+        {"frame": 0, "value": 0, "interpolation": "constant"},
+        {"frame": 2, "value": 0.5, "interpolation": "constant"},
+    ]
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=peg,
+        layer_id=layer,
+        channel="x",
+        unit="inch",
+        keys=step,
+    )
+    before = _effective_x(case, document, peg, 3)
+    case.assertEqual(before, [0, 0, 0.5])
+    renders = [_render(case, document, frame) for frame in (0, 2)]
+    bake = {"sampling": {"kind": "native_keys"}, "new_key_interpolation": "linear"}
+    case.mutate("offset_layer.update", document, layer_id=layer, enabled=False)
+    error = _refused(
+        case,
+        "offset_layer.bake",
+        document,
+        "invalid_params",
+        layer_id=layer,
+        source_copy={"kind": "none"},
+        **bake,
+    )
+    case.assertEqual(error["details"]["reason"], "layer_disabled")
+    case.mutate("offset_layer.update", document, layer_id=layer, enabled=True)
+    baked = case.mutate(
+        "offset_layer.bake",
+        document,
+        layer_id=layer,
+        source_copy={"kind": "disabled_copy", "name": "Sway source"},
+        **bake,
+    )
+    after = _effective_x(case, document, peg, 3)
+    report = baked["channels"][0]["bake_report"]
+    deviation = max(abs(a - b) for a, b in zip(after, before, strict=True))
+    case.assertEqual(baked["channels"][0]["channel"], "x")
+    case.assertEqual(report["exact_at"], "sampled_frames_only")
+    case.assertAlmostEqual(report["max_abs_deviation"], deviation, 12)
+    case.assertAlmostEqual(deviation, 0.25, 9)
+    case.assertEqual(report["sampled_range"], {"start_row": 0, "end_row": 2})
+    case.assertIn("constant", report["interpolation_lost"])
+    case.assertTrue(baked["layer_cleared"])
+    for frame, expected in zip((0, 2), renders, strict=True):
+        _pixels_match(case, _render(case, document, frame), expected)
+    _marker_at(case, document, 1, (0.25, 0))
+    reopened = _reopen(case, document, "layer-bake")
+    _pixels_match(case, _render(case, reopened, 2), renders[1])
+    layers = _read(case, "rig.inspect", document, root_object_id=peg)["objects"][0]
+    case.assertEqual(
+        [(item["name"], item["enabled"]) for item in layers["offset_layers"]],
+        [("Sway", True), ("Sway source", False)],
+    )
+    trained = case.mutate(
+        "offset_layer.train", document, object_id=peg, name="Retrained", reference_frame=0
+    )
+    case.assertEqual(trained["trained_channels"], ["x"])
+    case.assertEqual(trained["layer"]["weight"]["default_value"], 0)
+    case.assertEqual(_effective_x(case, document, peg, 3), after)

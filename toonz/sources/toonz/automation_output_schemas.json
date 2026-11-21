@@ -146,6 +146,11 @@
               "minItems": 0,
               "type": "array"
             },
+            "value_meaning": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "writable": {
               "type": "boolean"
             }
@@ -4898,6 +4903,70 @@
         "minItems": 1,
         "type": "array"
       },
+      "bake_report": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "exact_at": {
+                "enum": [
+                  "sampled_frames_only",
+                  "all_integer_frames_in_range"
+                ],
+                "type": "string"
+              },
+              "interpolation_lost": {
+                "items": {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                "maxItems": 16,
+                "minItems": 0,
+                "type": "array"
+              },
+              "live_link_lost": {
+                "type": "boolean"
+              },
+              "max_abs_deviation": {
+                "maximum": 2000000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "sampled_range": {
+                "additionalProperties": false,
+                "properties": {
+                  "end_row": {
+                    "maximum": 999999,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "start_row": {
+                    "maximum": 999999,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "end_row",
+                  "start_row"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "exact_at",
+              "interpolation_lost",
+              "live_link_lost",
+              "max_abs_deviation",
+              "sampled_range"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "channel": {
         "maxLength": 65536,
         "minLength": 0,
@@ -5791,6 +5860,7 @@
     },
     "required": [
       "affected_domains",
+      "bake_report",
       "channel",
       "cycle",
       "default_value",
@@ -5845,6 +5915,11 @@
               "maximum": 1.7976931348623157e+308,
               "minimum": -1.7976931348623157e+308,
               "type": "number"
+            },
+            "effective_source_row": {
+              "maximum": 999999,
+              "minimum": -1,
+              "type": "integer"
             },
             "frame": {
               "maximum": 1.7976931348623157e+308,
@@ -15804,6 +15879,55 @@
         "minLength": 0,
         "type": "string"
       },
+      "remapped_rows_changed": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "column_id": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
+            "rows_changed": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "length": {
+                    "maximum": 1.7976931348623157e+308,
+                    "minimum": -1.7976931348623157e+308,
+                    "type": "number"
+                  },
+                  "start_row": {
+                    "maximum": 1.7976931348623157e+308,
+                    "minimum": -1.7976931348623157e+308,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "length",
+                  "start_row"
+                ],
+                "type": "object"
+              },
+              "maxItems": 256,
+              "minItems": 0,
+              "type": "array"
+            },
+            "rows_changed_truncated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "column_id",
+            "rows_changed",
+            "rows_changed_truncated"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "minItems": 0,
+        "type": "array"
+      },
       "revision": {
         "maxLength": 65536,
         "minLength": 0,
@@ -17032,6 +17156,11 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "source_row": {
+              "maximum": 1.7976931348623157e+308,
+              "minimum": -1.7976931348623157e+308,
+              "type": "number"
             }
           },
           "required": [],
@@ -17045,11 +17174,23 @@
         "maxLength": 65536,
         "minLength": 0,
         "type": "string"
+      },
+      "evaluation": {
+        "enum": [
+          "raw",
+          "remapped"
+        ],
+        "type": "string"
+      },
+      "remap_active": {
+        "type": "boolean"
       }
     },
     "required": [
       "cells",
-      "column_id"
+      "column_id",
+      "evaluation",
+      "remap_active"
     ],
     "type": "object"
   },
@@ -18091,6 +18232,303 @@
     ],
     "type": "object"
   },
+  "column.remap.set": {
+    "additionalProperties": false,
+    "properties": {
+      "column_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "document_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "followers": {
+        "items": {
+          "maxLength": 65536,
+          "minLength": 0,
+          "type": "string"
+        },
+        "maxItems": 16,
+        "minItems": 0,
+        "type": "array"
+      },
+      "operation_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "previous": {
+        "additionalProperties": false,
+        "properties": {
+          "cycle": {
+            "type": "boolean"
+          },
+          "keys": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "interpolation": {
+                  "enum": [
+                    "constant",
+                    "linear"
+                  ],
+                  "type": "string"
+                },
+                "row": {
+                  "maximum": 1.7976931348623157e+308,
+                  "minimum": -1.7976931348623157e+308,
+                  "type": "number"
+                },
+                "source_row": {
+                  "maximum": 1.7976931348623157e+308,
+                  "minimum": -1.7976931348623157e+308,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "interpolation",
+                "row",
+                "source_row"
+              ],
+              "type": "object"
+            },
+            "maxItems": 1024,
+            "minItems": 0,
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "keys",
+              "clear"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "raw_cells_changed": {
+        "maximum": 1.7976931348623157e+308,
+        "minimum": -1.7976931348623157e+308,
+        "type": "number"
+      },
+      "raw_readers": {
+        "items": {
+          "maxLength": 65536,
+          "minLength": 0,
+          "type": "string"
+        },
+        "maxItems": 16,
+        "minItems": 0,
+        "type": "array"
+      },
+      "remap": {
+        "additionalProperties": false,
+        "properties": {
+          "cycle": {
+            "type": "boolean"
+          },
+          "keys": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "interpolation": {
+                  "enum": [
+                    "constant",
+                    "linear"
+                  ],
+                  "type": "string"
+                },
+                "row": {
+                  "maximum": 1.7976931348623157e+308,
+                  "minimum": -1.7976931348623157e+308,
+                  "type": "number"
+                },
+                "source_row": {
+                  "maximum": 1.7976931348623157e+308,
+                  "minimum": -1.7976931348623157e+308,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "interpolation",
+                "row",
+                "source_row"
+              ],
+              "type": "object"
+            },
+            "maxItems": 1024,
+            "minItems": 0,
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "keys",
+              "clear"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "remap_active": {
+        "type": "boolean"
+      },
+      "revision": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "rows_changed": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "length": {
+              "maximum": 1.7976931348623157e+308,
+              "minimum": -1.7976931348623157e+308,
+              "type": "number"
+            },
+            "start_row": {
+              "maximum": 1.7976931348623157e+308,
+              "minimum": -1.7976931348623157e+308,
+              "type": "number"
+            }
+          },
+          "required": [
+            "length",
+            "start_row"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "rows_changed_truncated": {
+        "type": "boolean"
+      },
+      "rows_showing_empty": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "length": {
+              "maximum": 1.7976931348623157e+308,
+              "minimum": -1.7976931348623157e+308,
+              "type": "number"
+            },
+            "start_row": {
+              "maximum": 1.7976931348623157e+308,
+              "minimum": -1.7976931348623157e+308,
+              "type": "number"
+            }
+          },
+          "required": [
+            "length",
+            "start_row"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "rows_showing_empty_truncated": {
+        "type": "boolean"
+      },
+      "scene_frame_count": {
+        "maximum": 1.7976931348623157e+308,
+        "minimum": -1.7976931348623157e+308,
+        "type": "number"
+      },
+      "scope": {
+        "additionalProperties": false,
+        "properties": {
+          "definition_level_id": {
+            "oneOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "instance_columns": {
+            "maximum": 4096,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "sheet_path": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "column_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "type": "string"
+                },
+                "level_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "column_id",
+                "level_id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 16,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "sheet_path",
+          "definition_level_id",
+          "instance_columns",
+          "shared"
+        ],
+        "type": "object"
+      }
+    },
+    "required": [
+      "column_id",
+      "document_id",
+      "followers",
+      "operation_id",
+      "previous",
+      "raw_cells_changed",
+      "raw_readers",
+      "remap",
+      "remap_active",
+      "revision",
+      "rows_changed",
+      "rows_changed_truncated",
+      "rows_showing_empty",
+      "rows_showing_empty_truncated",
+      "scene_frame_count",
+      "scope"
+    ],
+    "type": "object"
+  },
   "column.update": {
     "additionalProperties": false,
     "properties": {
@@ -18240,6 +18678,329 @@
       "visible"
     ],
     "type": "object"
+  },
+  "control.publish": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "control": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "control_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "object_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 31
+          },
+          "target": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "base_channel"
+                  },
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "x",
+                      "y",
+                      "z",
+                      "rotation",
+                      "scale_x",
+                      "scale_y",
+                      "scale"
+                    ]
+                  },
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "inch",
+                      "degree",
+                      "scalar",
+                      "native_z"
+                    ]
+                  }
+                },
+                "required": [
+                  "channel",
+                  "kind",
+                  "unit"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "layer_weight"
+                  },
+                  "layer_id": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      }
+                    ]
+                  },
+                  "layer_name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "unit": {
+                    "const": "scalar"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "layer_id",
+                  "layer_name",
+                  "unit"
+                ]
+              }
+            ]
+          },
+          "resolved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "control_id",
+          "index",
+          "name",
+          "object_id",
+          "resolved",
+          "target"
+        ]
+      }
+    },
+    "required": [
+      "control",
+      "document_id",
+      "operation_id",
+      "revision"
+    ]
+  },
+  "control.unpublish": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "control_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "object_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "removed_name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024
+      }
+    },
+    "required": [
+      "control_id",
+      "document_id",
+      "object_id",
+      "operation_id",
+      "removed_name",
+      "revision"
+    ]
+  },
+  "control.update": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "control": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "control_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "object_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 31
+          },
+          "target": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "base_channel"
+                  },
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "x",
+                      "y",
+                      "z",
+                      "rotation",
+                      "scale_x",
+                      "scale_y",
+                      "scale"
+                    ]
+                  },
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "inch",
+                      "degree",
+                      "scalar",
+                      "native_z"
+                    ]
+                  }
+                },
+                "required": [
+                  "channel",
+                  "kind",
+                  "unit"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "layer_weight"
+                  },
+                  "layer_id": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      }
+                    ]
+                  },
+                  "layer_name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "unit": {
+                    "const": "scalar"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "layer_id",
+                  "layer_name",
+                  "unit"
+                ]
+              }
+            ]
+          },
+          "resolved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "control_id",
+          "index",
+          "name",
+          "object_id",
+          "resolved",
+          "target"
+        ]
+      }
+    },
+    "required": [
+      "control",
+      "document_id",
+      "operation_id",
+      "revision"
+    ]
   },
   "conversion.capabilities": {
     "additionalProperties": false,
@@ -58460,6 +59221,93 @@
         "minLength": 0,
         "type": "string"
       },
+      "percentage_keys": {
+        "enum": [
+          "keep",
+          "follow_control_points"
+        ],
+        "type": "string"
+      },
+      "percentage_keys_rewritten": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "default": {
+              "additionalProperties": false,
+              "properties": {
+                "after": {
+                  "maximum": 1.7976931348623157e+308,
+                  "minimum": -1.7976931348623157e+308,
+                  "type": "number"
+                },
+                "before": {
+                  "maximum": 1.7976931348623157e+308,
+                  "minimum": -1.7976931348623157e+308,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "after",
+                "before"
+              ],
+              "type": "object"
+            },
+            "keys": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "after": {
+                    "maximum": 1.7976931348623157e+308,
+                    "minimum": -1.7976931348623157e+308,
+                    "type": "number"
+                  },
+                  "before": {
+                    "maximum": 1.7976931348623157e+308,
+                    "minimum": -1.7976931348623157e+308,
+                    "type": "number"
+                  },
+                  "frame": {
+                    "maximum": 1.7976931348623157e+308,
+                    "minimum": -1.7976931348623157e+308,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "after",
+                  "before",
+                  "frame"
+                ],
+                "type": "object"
+              },
+              "maxItems": 1024,
+              "minItems": 0,
+              "type": "array"
+            },
+            "keys_rewritten": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "object_id": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            }
+          },
+          "required": [
+            "keys",
+            "keys_rewritten",
+            "object_id"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "percentage_keys_truncated": {
+        "type": "boolean"
+      },
       "revision": {
         "maxLength": 65536,
         "minLength": 0,
@@ -58481,6 +59329,9 @@
       "name",
       "operation_id",
       "path_id",
+      "percentage_keys",
+      "percentage_keys_rewritten",
+      "percentage_keys_truncated",
       "revision",
       "unit"
     ],
@@ -59670,15 +60521,29 @@
     "additionalProperties": false,
     "properties": {
       "control_map": {
+        "type": "array",
         "items": {
+          "type": "object",
           "additionalProperties": false,
-          "properties": {},
-          "required": [],
-          "type": "object"
+          "properties": {
+            "source_control_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "control_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "control_id",
+            "source_control_id"
+          ]
         },
-        "maxItems": 1048576,
         "minItems": 0,
-        "type": "array"
+        "maxItems": 1024
       },
       "copied_fx_ids": {
         "items": {
@@ -59980,6 +60845,150 @@
             "maxLength": 65536,
             "minLength": 0,
             "type": "string"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "control_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "object_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 31
+                },
+                "target": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "const": "base_channel"
+                        },
+                        "channel": {
+                          "type": "string",
+                          "enum": [
+                            "x",
+                            "y",
+                            "z",
+                            "rotation",
+                            "scale_x",
+                            "scale_y",
+                            "scale"
+                          ]
+                        },
+                        "unit": {
+                          "type": "string",
+                          "enum": [
+                            "inch",
+                            "degree",
+                            "scalar",
+                            "native_z"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "channel",
+                        "kind",
+                        "unit"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "const": "layer_weight"
+                        },
+                        "layer_id": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            }
+                          ]
+                        },
+                        "layer_name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1024
+                        },
+                        "unit": {
+                          "const": "scalar"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "layer_id",
+                        "layer_name",
+                        "unit"
+                      ]
+                    }
+                  ]
+                },
+                "resolved": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "control_id",
+                "index",
+                "name",
+                "object_id",
+                "resolved",
+                "target"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 32
+          },
+          "pinned_ranges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "start_frame": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "end_frame": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                }
+              },
+              "required": [
+                "end_frame",
+                "start_frame"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 256
+          },
+          "pins_inert": {
+            "type": "boolean"
           }
         },
         "required": [],
@@ -60058,12 +61067,16 @@
         "maxLength": 65536,
         "minLength": 0,
         "type": "string"
+      },
+      "independent": {
+        "const": true
       }
     },
     "required": [
       "control_map",
       "copied_fx_ids",
       "document_id",
+      "independent",
       "layer_map",
       "object",
       "objects",
@@ -61361,6 +62374,157 @@
     ],
     "type": "object"
   },
+  "offset_layer.bake": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "layer_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "channels": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "channel": {
+              "type": "string",
+              "enum": [
+                "x",
+                "y",
+                "z",
+                "rotation",
+                "scale_x",
+                "scale_y",
+                "scale"
+              ]
+            },
+            "keys_created": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "keys_updated": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "bake_report": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "sampled_range": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "start_row": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999
+                    },
+                    "end_row": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999
+                    }
+                  },
+                  "required": [
+                    "end_row",
+                    "start_row"
+                  ]
+                },
+                "exact_at": {
+                  "type": "string",
+                  "enum": [
+                    "sampled_frames_only",
+                    "all_integer_frames_in_range"
+                  ]
+                },
+                "max_abs_deviation": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 2000000
+                },
+                "interpolation_lost": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "minItems": 0,
+                  "maxItems": 16
+                },
+                "live_link_lost": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "exact_at",
+                "interpolation_lost",
+                "live_link_lost",
+                "max_abs_deviation",
+                "sampled_range"
+              ]
+            }
+          },
+          "required": [
+            "bake_report",
+            "channel",
+            "keys_created",
+            "keys_updated"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 7
+      },
+      "default_folded": {
+        "type": "boolean"
+      },
+      "layer_cleared": {
+        "const": true
+      },
+      "source_copy_layer_id": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        ]
+      }
+    },
+    "required": [
+      "channels",
+      "default_folded",
+      "document_id",
+      "layer_cleared",
+      "layer_id",
+      "operation_id",
+      "revision",
+      "source_copy_layer_id"
+    ]
+  },
   "offset_layer.create": {
     "additionalProperties": false,
     "properties": {
@@ -61523,6 +62687,122 @@
         "maxLength": 65536,
         "minLength": 0,
         "type": "string"
+      },
+      "unpublished_controls": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "control_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "object_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 31
+            },
+            "target": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "base_channel"
+                    },
+                    "channel": {
+                      "type": "string",
+                      "enum": [
+                        "x",
+                        "y",
+                        "z",
+                        "rotation",
+                        "scale_x",
+                        "scale_y",
+                        "scale"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string",
+                      "enum": [
+                        "inch",
+                        "degree",
+                        "scalar",
+                        "native_z"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "channel",
+                    "kind",
+                    "unit"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "layer_weight"
+                    },
+                    "layer_id": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        }
+                      ]
+                    },
+                    "layer_name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024
+                    },
+                    "unit": {
+                      "const": "scalar"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "layer_id",
+                    "layer_name",
+                    "unit"
+                  ]
+                }
+              ]
+            },
+            "resolved": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "control_id",
+            "index",
+            "name",
+            "object_id",
+            "resolved",
+            "target"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 32
       }
     },
     "required": [
@@ -61533,9 +62813,306 @@
       "operation_id",
       "removed_key_count",
       "removed_name",
-      "revision"
+      "revision",
+      "unpublished_controls"
     ],
     "type": "object"
+  },
+  "offset_layer.duplicate": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "layer": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "layer_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "object_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "weight": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "default_value": {
+                "type": "number",
+                "minimum": -1000000.0,
+                "maximum": 1000000.0
+              },
+              "key_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              }
+            },
+            "required": [
+              "default_value",
+              "key_count"
+            ]
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "channel": {
+                  "type": "string",
+                  "enum": [
+                    "x",
+                    "y",
+                    "z",
+                    "rotation",
+                    "scale_x",
+                    "scale_y",
+                    "scale"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "inch",
+                    "degree",
+                    "scalar",
+                    "native_z"
+                  ]
+                },
+                "default_value": {
+                  "type": "number",
+                  "minimum": -1000000.0,
+                  "maximum": 1000000.0
+                },
+                "key_count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                }
+              },
+              "required": [
+                "channel",
+                "default_value",
+                "key_count",
+                "unit"
+              ]
+            },
+            "minItems": 7,
+            "maxItems": 7
+          }
+        },
+        "required": [
+          "channels",
+          "enabled",
+          "index",
+          "layer_id",
+          "name",
+          "object_id",
+          "weight"
+        ]
+      },
+      "source_layer_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "independent": {
+        "const": true
+      }
+    },
+    "required": [
+      "document_id",
+      "independent",
+      "layer",
+      "operation_id",
+      "revision",
+      "source_layer_id"
+    ]
+  },
+  "offset_layer.train": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "layer": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "layer_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "object_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "weight": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "default_value": {
+                "type": "number",
+                "minimum": -1000000.0,
+                "maximum": 1000000.0
+              },
+              "key_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              }
+            },
+            "required": [
+              "default_value",
+              "key_count"
+            ]
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "channel": {
+                  "type": "string",
+                  "enum": [
+                    "x",
+                    "y",
+                    "z",
+                    "rotation",
+                    "scale_x",
+                    "scale_y",
+                    "scale"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "inch",
+                    "degree",
+                    "scalar",
+                    "native_z"
+                  ]
+                },
+                "default_value": {
+                  "type": "number",
+                  "minimum": -1000000.0,
+                  "maximum": 1000000.0
+                },
+                "key_count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                }
+              },
+              "required": [
+                "channel",
+                "default_value",
+                "key_count",
+                "unit"
+              ]
+            },
+            "minItems": 7,
+            "maxItems": 7
+          }
+        },
+        "required": [
+          "channels",
+          "enabled",
+          "index",
+          "layer_id",
+          "name",
+          "object_id",
+          "weight"
+        ]
+      },
+      "trained_channels": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "x",
+            "y",
+            "z",
+            "rotation",
+            "scale_x",
+            "scale_y",
+            "scale"
+          ]
+        },
+        "minItems": 1,
+        "maxItems": 7
+      }
+    },
+    "required": [
+      "document_id",
+      "layer",
+      "operation_id",
+      "revision",
+      "trained_channels"
+    ]
   },
   "offset_layer.update": {
     "additionalProperties": false,
@@ -61647,12 +63224,129 @@
         "maxLength": 65536,
         "minLength": 0,
         "type": "string"
+      },
+      "rebound_controls": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "control_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "object_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 31
+            },
+            "target": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "base_channel"
+                    },
+                    "channel": {
+                      "type": "string",
+                      "enum": [
+                        "x",
+                        "y",
+                        "z",
+                        "rotation",
+                        "scale_x",
+                        "scale_y",
+                        "scale"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string",
+                      "enum": [
+                        "inch",
+                        "degree",
+                        "scalar",
+                        "native_z"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "channel",
+                    "kind",
+                    "unit"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "layer_weight"
+                    },
+                    "layer_id": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        }
+                      ]
+                    },
+                    "layer_name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024
+                    },
+                    "unit": {
+                      "const": "scalar"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "layer_id",
+                    "layer_name",
+                    "unit"
+                  ]
+                }
+              ]
+            },
+            "resolved": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "control_id",
+            "index",
+            "name",
+            "object_id",
+            "resolved",
+            "target"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 32
       }
     },
     "required": [
       "document_id",
       "layer",
       "operation_id",
+      "rebound_controls",
       "revision"
     ],
     "type": "object"
@@ -69502,6 +71196,496 @@
     ],
     "type": "object"
   },
+  "pose.apply": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "pose_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "written": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "object_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "channel": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "before": {
+              "type": "number",
+              "minimum": -10000000.0,
+              "maximum": 10000000.0
+            },
+            "after": {
+              "type": "number",
+              "minimum": -10000000.0,
+              "maximum": 10000000.0
+            },
+            "key_created": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "after",
+            "before",
+            "channel",
+            "key_created",
+            "object_id"
+          ]
+        },
+        "minItems": 1,
+        "maxItems": 65536
+      },
+      "skipped": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "object_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "channel": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "path",
+                "no_offset_curve",
+                "unexposed_channel"
+              ]
+            }
+          },
+          "required": [
+            "channel",
+            "object_id",
+            "reason"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 65536
+      }
+    },
+    "required": [
+      "document_id",
+      "operation_id",
+      "pose_id",
+      "revision",
+      "skipped",
+      "written"
+    ]
+  },
+  "pose.base.set": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "objects": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 256
+      },
+      "entries": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 65536
+      }
+    },
+    "required": [
+      "document_id",
+      "entries",
+      "objects",
+      "operation_id",
+      "revision"
+    ]
+  },
+  "pose.capture": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "pose": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pose_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "object_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "channel": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "offset": {
+                  "type": "number",
+                  "minimum": -1000000.0,
+                  "maximum": 1000000.0
+                }
+              },
+              "required": [
+                "channel",
+                "object_id",
+                "offset"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 65536
+          }
+        },
+        "required": [
+          "entries",
+          "name",
+          "pose_id"
+        ]
+      },
+      "offset_layers_ignored": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "minItems": 0,
+        "maxItems": 256
+      }
+    },
+    "required": [
+      "document_id",
+      "offset_layers_ignored",
+      "operation_id",
+      "pose",
+      "revision"
+    ]
+  },
+  "pose.delete": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "pose_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    },
+    "required": [
+      "document_id",
+      "operation_id",
+      "pose_id",
+      "revision"
+    ]
+  },
+  "pose.inspect": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "poses": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pose_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "entry_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65536
+            }
+          },
+          "required": [
+            "entry_count",
+            "name",
+            "pose_id"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 1024
+      },
+      "base": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "object_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "channel": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "value": {
+              "type": "number",
+              "minimum": -1000000.0,
+              "maximum": 1000000.0
+            }
+          },
+          "required": [
+            "channel",
+            "object_id",
+            "value"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 65536
+      },
+      "pose": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pose_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "object_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "channel": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "offset": {
+                  "type": "number",
+                  "minimum": -1000000.0,
+                  "maximum": 1000000.0
+                }
+              },
+              "required": [
+                "channel",
+                "object_id",
+                "offset"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 65536
+          }
+        },
+        "required": [
+          "entries",
+          "name",
+          "pose_id"
+        ]
+      }
+    },
+    "required": [
+      "base",
+      "document_id",
+      "poses",
+      "revision"
+    ]
+  },
+  "pose.update": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "pose": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pose_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "object_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "channel": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "offset": {
+                  "type": "number",
+                  "minimum": -1000000.0,
+                  "maximum": 1000000.0
+                }
+              },
+              "required": [
+                "channel",
+                "object_id",
+                "offset"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 65536
+          }
+        },
+        "required": [
+          "entries",
+          "name",
+          "pose_id"
+        ]
+      }
+    },
+    "required": [
+      "document_id",
+      "operation_id",
+      "pose",
+      "revision"
+    ]
+  },
   "project.create": {
     "additionalProperties": false,
     "properties": {
@@ -74891,6 +77075,123 @@
     ],
     "type": "object"
   },
+  "rig.ik.apply": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "joints": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "column_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "rotation_before": {
+              "type": "number",
+              "minimum": -1000000.0,
+              "maximum": 1000000.0
+            },
+            "rotation_after": {
+              "type": "number",
+              "minimum": -1000000.0,
+              "maximum": 1000000.0
+            }
+          },
+          "required": [
+            "column_id",
+            "rotation_after",
+            "rotation_before"
+          ]
+        },
+        "minItems": 1,
+        "maxItems": 4096
+      },
+      "effector_stage_after": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          },
+          "y": {
+            "type": "number",
+            "minimum": -1000000.0,
+            "maximum": 1000000.0
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ]
+      },
+      "residual_inch": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 10000000.0
+      },
+      "converged": {
+        "type": "boolean"
+      },
+      "drags_used": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 8
+      },
+      "foot_correction": {
+        "type": "boolean"
+      },
+      "joint_limits": {
+        "const": "none"
+      },
+      "plan_digest": {
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      },
+      "dry_run": {
+        "type": "boolean"
+      },
+      "ik_enabled": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "converged",
+      "document_id",
+      "drags_used",
+      "dry_run",
+      "effector_stage_after",
+      "foot_correction",
+      "ik_enabled",
+      "joint_limits",
+      "joints",
+      "operation_id",
+      "plan_digest",
+      "residual_inch",
+      "revision"
+    ]
+  },
   "rig.inspect": {
     "additionalProperties": false,
     "properties": {
@@ -75175,6 +77476,150 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "controls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "control_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "object_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 31
+                  },
+                  "target": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "kind": {
+                            "const": "base_channel"
+                          },
+                          "channel": {
+                            "type": "string",
+                            "enum": [
+                              "x",
+                              "y",
+                              "z",
+                              "rotation",
+                              "scale_x",
+                              "scale_y",
+                              "scale"
+                            ]
+                          },
+                          "unit": {
+                            "type": "string",
+                            "enum": [
+                              "inch",
+                              "degree",
+                              "scalar",
+                              "native_z"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "channel",
+                          "kind",
+                          "unit"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "kind": {
+                            "const": "layer_weight"
+                          },
+                          "layer_id": {
+                            "oneOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              }
+                            ]
+                          },
+                          "layer_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1024
+                          },
+                          "unit": {
+                            "const": "scalar"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "layer_id",
+                          "layer_name",
+                          "unit"
+                        ]
+                      }
+                    ]
+                  },
+                  "resolved": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "control_id",
+                  "index",
+                  "name",
+                  "object_id",
+                  "resolved",
+                  "target"
+                ]
+              },
+              "minItems": 0,
+              "maxItems": 32
+            },
+            "pinned_ranges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start_frame": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "end_frame": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "required": [
+                  "end_frame",
+                  "start_frame"
+                ]
+              },
+              "minItems": 0,
+              "maxItems": 256
+            },
+            "pins_inert": {
+              "type": "boolean"
             }
           },
           "required": [],
@@ -75209,6 +77654,404 @@
       "total_objects"
     ],
     "type": "object"
+  },
+  "rig.pin.clear": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "removed": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "column_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "range": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "first": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "last": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                }
+              },
+              "required": [
+                "first",
+                "last"
+              ]
+            }
+          },
+          "required": [
+            "column_id",
+            "range"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 1048576
+      },
+      "extended": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "column_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "range": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "first": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "last": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "required": [
+                  "first",
+                  "last"
+                ]
+              }
+            },
+            "required": [
+              "column_id",
+              "range"
+            ]
+          }
+        ]
+      },
+      "ik_enabled": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "document_id",
+      "extended",
+      "ik_enabled",
+      "operation_id",
+      "removed",
+      "revision"
+    ]
+  },
+  "rig.pin.set": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "operation_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "column_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "ik_enabled": {
+        "type": "boolean"
+      },
+      "keys_created": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "column_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "channel": {
+              "type": "string",
+              "enum": [
+                "x",
+                "y",
+                "z",
+                "rotation",
+                "scale_x",
+                "scale_y",
+                "scale"
+              ]
+            },
+            "frame": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            }
+          },
+          "required": [
+            "channel",
+            "column_id",
+            "frame"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 28672
+      },
+      "placement_captured": {
+        "type": "boolean"
+      },
+      "range": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "first": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "last": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "first",
+              "last"
+            ]
+          }
+        ]
+      },
+      "shortened": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "column_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "range": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "first": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "last": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                }
+              },
+              "required": [
+                "first",
+                "last"
+              ]
+            }
+          },
+          "required": [
+            "column_id",
+            "range"
+          ]
+        },
+        "minItems": 0,
+        "maxItems": 1
+      }
+    },
+    "required": [
+      "column_id",
+      "document_id",
+      "ik_enabled",
+      "keys_created",
+      "operation_id",
+      "placement_captured",
+      "range",
+      "revision",
+      "shortened"
+    ]
+  },
+  "rig.skeleton.inspect": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "root_object_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "ik_enabled": {
+        "type": "boolean"
+      },
+      "ik_cover": {
+        "type": "boolean"
+      },
+      "pins_inert": {
+        "type": "boolean"
+      },
+      "bones": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "object_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "column_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "parent_object_id": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              ]
+            },
+            "joint_stage": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": -1000000.0,
+                  "maximum": 1000000.0
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": -1000000.0,
+                  "maximum": 1000000.0
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            "pinned": {
+              "type": "string",
+              "enum": [
+                "free",
+                "pinned",
+                "root_implicit"
+              ]
+            },
+            "pinned_ranges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start_frame": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "end_frame": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "required": [
+                  "end_frame",
+                  "start_frame"
+                ]
+              },
+              "minItems": 0,
+              "maxItems": 256
+            }
+          },
+          "required": [
+            "column_id",
+            "joint_stage",
+            "object_id",
+            "parent_object_id",
+            "pinned",
+            "pinned_ranges"
+          ]
+        },
+        "minItems": 1,
+        "maxItems": 4096
+      }
+    },
+    "required": [
+      "bones",
+      "document_id",
+      "ik_cover",
+      "ik_enabled",
+      "pins_inert",
+      "revision",
+      "root_object_id"
+    ]
   },
   "runtime.inspect": {
     "additionalProperties": false,

@@ -477,7 +477,8 @@
       "scene.summary",
       "scene.inventory",
       "rig.dependents",
-      "object.groups"
+      "object.groups",
+      "rig.skeleton.inspect"
      ]
     },
     "create": {
@@ -499,7 +500,10 @@
       "live.object.handles.set",
       "live.object.parent",
       "live.object.pivot.set",
-      "live.object.rename"
+      "live.object.rename",
+      "rig.pin.set",
+      "rig.pin.clear",
+      "rig.ik.apply"
      ]
     },
     "duplicate": {
@@ -613,7 +617,8 @@
       "animation.move_keys",
       "animation.set_cycle",
       "live.animation.move_keys",
-      "live.animation.set_cycle"
+      "live.animation.set_cycle",
+      "pose.apply"
      ]
     },
     "duplicate": {
@@ -1179,17 +1184,20 @@
     },
     "create": {
      "tools": [
-      "offset_layer.create"
+      "offset_layer.create",
+      "offset_layer.train"
      ]
     },
     "modify": {
      "tools": [
-      "offset_layer.update"
+      "offset_layer.update",
+      "offset_layer.bake"
      ]
     },
     "duplicate": {
-     "disposition": "unsupported",
-     "reason": "no tool copies an offset layer"
+     "tools": [
+      "offset_layer.duplicate"
+     ]
     },
     "reorder": {
      "tools": [
@@ -1775,6 +1783,151 @@
     "recover": {
      "disposition": "no_undo",
      "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
+    }
+   }
+  },
+  {
+   "id": "control",
+   "name": "Published control (a port on a stage object)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "rig.inspect",
+      "rig.dependents"
+     ]
+    },
+    "create": {
+     "tools": [
+      "control.publish"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "control.update",
+      "offset_layer.update"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "object.duplicate"
+     ]
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "controls keep the order they were published in; control.update keeps a control's place and no tool moves one"
+    },
+    "remove": {
+     "tools": [
+      "control.unpublish",
+      "offset_layer.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_rig_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_rig_cases.py"
+    }
+   }
+  },
+  {
+   "id": "pose",
+   "name": "Pose (scene pose library entry)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "pose.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "pose.capture"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "pose.update",
+      "pose.base.set"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "no tool copies a pose; pose.capture stores the pose at another frame and pose.update sets entries"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "poses are listed in the order they were captured and are found by their unique names"
+    },
+    "remove": {
+     "tools": [
+      "pose.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_pose_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_pose_cases.py"
+    }
+   }
+  },
+  {
+   "id": "remap",
+   "name": "Column time remap",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "animation.channels",
+      "animation.keys",
+      "animation.sample",
+      "column.cells"
+     ]
+    },
+    "create": {
+     "tools": [
+      "column.remap.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "column.remap.set"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "a remap belongs to one column; column.duplicate copies it with the column"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "a column has one remap; its keys are ordered by row"
+    },
+    "remove": {
+     "tools": [
+      "column.remap.set"
+     ],
+     "evidence": "mcp_remap_cases.py"
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_remap_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; column.remap.set returns previous, its inverse, and a saved package reopens (w6-rigs D-W6R-1)"
     }
    }
   }

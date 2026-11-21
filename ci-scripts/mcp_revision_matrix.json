@@ -1813,6 +1813,141 @@
      }
     }
    ]
+  },
+  "control": {
+   "extends": "layer",
+   "steps": [
+    {
+     "tool": "control.publish",
+     "args": {
+      "object_id": "$peg",
+      "name": "Lift",
+      "target": {
+       "kind": "base_channel",
+       "channel": "y"
+      }
+     },
+     "save": {
+      "control": "control.control_id"
+     }
+    }
+   ]
+  },
+  "layer_keyed": {
+   "extends": "layer",
+   "steps": [
+    {
+     "tool": "animation.set_keys",
+     "args": {
+      "object_id": "$peg",
+      "layer_id": "$layer",
+      "channel": "x",
+      "unit": "inch",
+      "keys": [
+       {
+        "frame": 0,
+        "value": 0,
+        "interpolation": "linear"
+       },
+       {
+        "frame": 4,
+        "value": 1,
+        "interpolation": "linear"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "leg": {
+   "extends": "scene",
+   "steps": [
+    {
+     "tool": "column.create",
+     "args": {
+      "name": "Hip"
+     },
+     "save": {
+      "hip_col": "column_id",
+      "hip": "object_id"
+     }
+    },
+    {
+     "tool": "column.create",
+     "args": {
+      "name": "Knee"
+     },
+     "save": {
+      "knee_col": "column_id",
+      "knee": "object_id"
+     }
+    },
+    {
+     "tool": "object.parent",
+     "args": {
+      "object_id": "$knee",
+      "parent_id": "$hip",
+      "placement_policy": "preserve_local"
+     }
+    },
+    {
+     "tool": "animation.set_keys",
+     "args": {
+      "object_id": "$knee",
+      "channel": "y",
+      "unit": "inch",
+      "keys": [
+       {
+        "frame": 0,
+        "value": -1,
+        "interpolation": "linear"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "leg_pinned": {
+   "extends": "leg",
+   "steps": [
+    {
+     "tool": "rig.pin.set",
+     "args": {
+      "column_id": "$knee_col",
+      "frame": 0,
+      "new_key_interpolation": "linear"
+     }
+    }
+   ]
+  },
+  "based": {
+   "extends": "keyed",
+   "steps": [
+    {
+     "tool": "pose.base.set",
+     "args": {
+      "object_ids": [
+       "$peg"
+      ],
+      "frame": 0
+     }
+    }
+   ]
+  },
+  "posed": {
+   "extends": "based",
+   "steps": [
+    {
+     "tool": "pose.capture",
+     "args": {
+      "name": "Reach",
+      "frame": 10
+     },
+     "save": {
+      "pose": "pose.pose_id"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -4258,6 +4393,69 @@
      "before_position": 2
     },
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "column.remap.set": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "exposed",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "the render-time remap of one level column; raw cells unchanged",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "column_id": "$column",
+      "channel": "time_remap",
+      "unit": "frame_number"
+     }
+    },
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$column",
+     "remap": {
+      "kind": "preset",
+      "preset": "hold",
+      "row": 0,
+      "length": 3,
+      "source_row": 0
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "$column",
+      "remap": {
+       "kind": "preset",
+       "preset": "hold",
+       "row": 0,
+       "length": 3,
+       "source_row": 999
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "column_id": "$column",
+     "remap": {
+      "kind": "preset",
+      "preset": "hold",
+      "row": 0,
+      "length": 3,
+      "source_row": 0
+     }
+    },
+    "documented": "Stated: an identical state is a no-op that keeps the revision."
    }
   },
   "column.update": {
@@ -12688,6 +12886,556 @@
     }
    ],
    "no_noop": "a deleted definition is gone; a repeat is invalid_handle"
+  },
+  "control.publish": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "layer",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "publishes a control on a base channel or a layer weight",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "object_id": "$peg",
+     "name": "Lift",
+     "target": {
+      "kind": "base_channel",
+      "channel": "y"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "object_id": "object_missing",
+      "name": "Lift",
+      "target": {
+       "kind": "base_channel",
+       "channel": "y"
+      }
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "control.update": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "control",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "renames a control or changes its target, keeping its place",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "control_id": "$control",
+     "name": "Raise"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "control_id": "control_missing",
+      "name": "Raise"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "control.unpublish": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "control",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "removes a control and leaves its curve",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "control_id": "$control"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "control_id": "control_missing"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "invalid_handle",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "offset_layer.duplicate": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "layer",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "adds a copy of an offset layer with independent curves",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "layer_id": "$layer",
+     "name": "Breath copy"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "layer_id": "layer_missing",
+      "name": "Breath copy"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "offset_layer.bake": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "layer_keyed",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "adds an offset layer into its object's base curves and clears the layer",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$peg",
+      "channel": "x",
+      "unit": "inch"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "layer_id": "$layer",
+     "sampling": {
+      "kind": "native_keys"
+     },
+     "new_key_interpolation": "linear",
+     "source_copy": {
+      "kind": "none"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "layer_id": "layer_missing",
+      "sampling": {
+       "kind": "native_keys"
+      },
+      "new_key_interpolation": "linear",
+      "source_copy": {
+       "kind": "none"
+      }
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; a cleared layer has nothing to bake, and the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "offset_layer.train": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "keyed",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "adds a layer at weight 0 that repeats the base keys",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "object_id": "$peg",
+     "name": "Trained",
+     "reference_frame": 0
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "object_id": "object_missing",
+      "name": "Trained",
+      "reference_frame": 0
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "rig.pin.set": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "leg",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "pins a column bone from a frame, keying every bone of its skeleton",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.skeleton.inspect",
+     "args": {
+      "column_id": "$knee_col",
+      "frame": 0
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$knee_col",
+     "frame": 0,
+     "new_key_interpolation": "linear"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "column_missing",
+      "frame": 0,
+      "new_key_interpolation": "linear"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Pinning a bone that is pinned at the frame does nothing, as in the Skeleton tool."
+   }
+  },
+  "rig.pin.clear": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "leg_pinned",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "clears the pins of a skeleton and turns IK off",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "rig.skeleton.inspect",
+     "args": {
+      "column_id": "$knee_col",
+      "frame": 0
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "scope": {
+      "kind": "skeleton",
+      "column_id": "$knee_col"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "scope": {
+       "kind": "skeleton",
+       "column_id": "column_missing"
+      }
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; a skeleton without pins is left alone and the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "rig.ik.apply": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "leg",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "keys the joint rotations an IK solve gives at a frame",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$knee",
+      "channel": "rotation",
+      "unit": "degree"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "effector_column_id": "$knee_col",
+     "frame": 0,
+     "target": {
+      "x": 0,
+      "y": -0.5
+     },
+     "grab_point": {
+      "kind": "local",
+      "point": {
+       "x": 0.5,
+       "y": 0
+      }
+     },
+     "max_drags": 8,
+     "max_residual_inch": 0.01,
+     "new_key_interpolation": "linear"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "effector_column_id": "column_missing",
+      "frame": 0,
+      "target": {
+       "x": 0,
+       "y": -0.5
+      },
+      "grab_point": {
+       "kind": "handle"
+      },
+      "max_drags": 1,
+      "max_residual_inch": 0.01,
+      "new_key_interpolation": "linear"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "bumps",
+    "documented": "Every committed solve writes the solved rotation keys, so a repeat advances the revision."
+   }
+  },
+  "pose.base.set": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "keyed",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "sets the scene's base pose",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "pose.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "object_ids": [
+      "$peg"
+     ],
+     "frame": 0
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "object_ids": [
+       "object_missing"
+      ],
+      "frame": 0
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "pose.capture": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "based",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "adds a named pose of offsets from the base",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "pose.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "name": "Reach",
+     "frame": 10
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "name": "Reach",
+      "frame": 0
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "pose.update": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "posed",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "renames a pose or replaces its entries",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "pose.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "pose_id": "$pose",
+     "name": "Stretch"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "pose_id": "pose_missing",
+      "name": "Stretch"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "pose.delete": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "posed",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "removes a pose",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "pose.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "pose_id": "$pose"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "pose_id": "pose_missing"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "invalid_handle",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "pose.apply": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "posed",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "keys current plus weight times the pose's offsets at a frame",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$peg",
+      "channel": "x",
+      "unit": "inch"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "pose_id": "$pose",
+     "frame": 3,
+     "weight": 1,
+     "mode": {
+      "kind": "keys",
+      "new_key_interpolation": "linear"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "pose_id": "pose_missing",
+      "frame": 3,
+      "weight": 1,
+      "mode": {
+       "kind": "keys",
+       "new_key_interpolation": "linear"
+      }
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "no_noop": "Every apply adds the offset again (a retry with the same operation_id replays instead), so there is no value to repeat."
   }
  },
  "known_violations": []

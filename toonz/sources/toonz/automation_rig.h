@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tgeometry.h"
+#include "toonz/tstageobjectid.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -8,6 +9,7 @@
 #include <QString>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 class TStageObject;
@@ -55,9 +57,28 @@ QJsonValue executeRig(Context& context, const QString& method,
 
 // Require the bounded rig profile before native placement is evaluated: at
 // most 4096 objects, 64 parent edges without cycles, letter or column hook
-// handles, the offset-layer profile, and no IK, pins, published channels or
-// Plastic deformation. Hooks are checked by validateAutomationHooks.
-void validateAutomationRig(ToonzScene& scene);
+// handles, the offset-layer and published-control profiles, and no IK, pins
+// or Plastic deformation. Hooks are checked by validateAutomationHooks.
+// `ikCover` false skips IK-COVER only, for rig.pin.clear, which restores it.
+void validateAutomationRig(ToonzScene& scene, bool ikCover = true);
+
+// A stage tree edit of the current sheet, as a write is about to make it:
+// `removed` objects go and their children move to their parents (native
+// removal); each `reparented` object takes the paired parent; each `copied`
+// column gains a copy, with its pins and IK status, under the paired parent.
+struct AutomationStageEdit final {
+  using Pair = std::pair<TStageObjectId, TStageObjectId>;
+  std::vector<TStageObjectId> removed;
+  std::vector<Pair> reparented;
+  std::vector<Pair> copied;
+};
+
+// Refuse an edit before it is written when it would break IK-COVER (RA-8;
+// automation_pins.cpp) for an IK root that holds it now: a frame from 0 to
+// 1000000 left without exactly one pinned bone (unsupported_target, reason
+// ik_cover) or an IK root placed under a column (reason ik_root).
+void automationRequireIkCoverAfter(ToonzScene& scene,
+                                   const AutomationStageEdit& edit);
 
 // Publish opaque handles for the offset layers of a newly admitted document.
 void initializeAutomationRig(Document& document);
@@ -168,6 +189,30 @@ struct AutomationLayer final {
 // Resolve a layer_id of this document; stale handles are invalid_handle.
 AutomationLayer automationLayer(Document& document, const QString& layerId);
 
+// The handle of a layer of the document; invalid_handle when it has none.
+QString automationLayerId(Document& document, const TStageObject& object,
+                          int index);
+
+// The full record offset_layer.create, .update and .duplicate return.
+QJsonObject automationLayerRecord(Document& document, TStageObject& object,
+                                  int index);
+
+// One of the seven channels the rig exposes: its tool name, native
+// TStageObject::Channel and unit.
+struct AutomationRigChannel final {
+  const char* name;
+  int native;
+  const char* unit;
+};
+
+// The seven exposed channels: x, y, z, rotation, scale_x, scale_y, scale.
+const std::vector<AutomationRigChannel>& automationRigChannels();
+
+// Refuse an object that cannot take another offset layer: the table, a path
+// follower, an IK root, a locked object, 16 layers on it or 1024 in the
+// scene.
+void requireAutomationLayerRoom(ToonzScene& scene, const TStageObject& object);
+
 // Summaries of an object's layers in native order with their handles.
 QJsonArray automationLayerSummaries(Document& document,
                                     const TStageObject& object);
@@ -178,7 +223,8 @@ void registerAutomationLayers(Document& document, const TStageObject& object);
 struct AutomationExposures;
 
 // Resolve a document at its expected revision and require the rig profile.
-Document& automationRigDocument(Context& context, const QJsonObject& params);
+Document& automationRigDocument(Context& context, const QJsonObject& params,
+                                bool ikCover = true);
 
 // Require 1-256 Unicode characters without control characters.
 void requireAutomationName(const QString& name);

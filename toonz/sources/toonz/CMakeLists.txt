@@ -212,7 +212,12 @@ set(HEADERS
     automation_live_fx.h
     automation_path.h
     automation_audio.h
+    automation_remap.h
     automation_rig.h
+    automation_pose.h
+    automation_ik.h
+    automation_rig_bake.h
+    automation_rig_controls.h
     automation_object.h
     automation_hook.h
     automation_storyboard.h
@@ -365,7 +370,13 @@ set(SOURCES
     automation_path.cpp
     automation_audio.cpp
     automation_audio_format.cpp
+    automation_remap.cpp
     automation_rig.cpp
+    automation_ik.cpp
+    automation_pins.cpp
+    automation_pose.cpp
+    automation_rig_bake.cpp
+    automation_rig_controls.cpp
     automation_object.cpp
     automation_world.cpp
     automation_hook.cpp
@@ -1360,7 +1371,7 @@ if(BUILD_UI_PORT_TESTS)
         automation_context.cpp automation_error.cpp automation_path.cpp
         automation_journal.cpp automation_files.cpp automation_ownership.cpp
         automation_root_publish.cpp automation_animation.cpp
-        tests/automation_path_test.cpp)
+        automation_bake_report.cpp tests/automation_path_test.cpp)
     target_include_directories(mcp_path_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     set_target_properties(mcp_path_test PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mcp-tests")
@@ -1506,6 +1517,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_subxsheet_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_annotation_probe_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_annotation_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_remap_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_production_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_check_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_sheet_record_test.cpp)
@@ -1515,6 +1527,8 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_motion_path_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_audio_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_rig_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_ik_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_pose_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_shared_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_palette_links_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_studio_write_test.cpp)

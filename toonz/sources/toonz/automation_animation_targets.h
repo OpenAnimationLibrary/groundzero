@@ -11,6 +11,15 @@ namespace GroundzeroAutomation {
 
 struct Document;
 
+// Refuses a stage channel no tool exposes by name: focus_z and aperture act
+// only through Multiplane Depth, which the worker does not expose (D-AC-3).
+//
+// Throws:
+//   Error: unsupported_channel with details.reason
+//   multiplane_depth_not_exposed for focus_z and aperture, on every object
+//   kind.
+void requireExposedStageChannel(const QString& channel);
+
 // True when an animation request names an effect or a column instead of a
 // stage object.
 bool isAnimationExternalRequest(const QJsonObject& params);

@@ -1,5 +1,6 @@
 #include "automation_cell_retime.h"
 #include "automation_cells.h"
+#include "automation_remap.h"
 #include "automation_scene_host.h"
 #include "automation_scene_shared.h"
 
@@ -30,6 +31,7 @@ constexpr qint64 MaxBlockCells  = 1000000;
 constexpr qint64 MaxStoredCells = 1000000;
 constexpr int MaxReportedRows   = 64;
 constexpr int MaxPairs          = 4096;
+constexpr int MaxReportedRuns   = 256;
 
 // ----------------------------------------------------------------- targets
 
@@ -630,8 +632,57 @@ int retimeShift(const CellPlan& plan, int start, int length) {
   return plan.after.last() - plan.before.last();
 }
 
+TXshLevelColumn* remapped(const Target& target) {
+  TXshLevelColumn* column = target.column->getLevelColumn();
+  return column && automationRemapActive(*column) ? column : nullptr;
+}
+
+// D-TR-5: a retime under an active remap is refused unless the caller keeps
+// the curve and reads what the render then shows.
+void requireRemapPolicy(const std::vector<Target>& targets,
+                        const QJsonObject& params) {
+  if (params.value("remap_policy").toString("refuse") == "keep_curve") return;
+  QJsonArray columns;
+  for (const Target& target : targets)
+    if (remapped(target)) columns.append(target.id);
+  if (!columns.isEmpty())
+    throw Error("unsupported_target",
+                "A column has an active time remap; pass remap_policy "
+                "keep_curve to retime its raw cells under the same curve.",
+                {{"reason", "time_remap_active"}, {"column_ids", columns}});
+}
+
+// Runs of output rows whose rendered cell differs before and after the plan,
+// through the column's unchanged remap curve.
+QJsonObject remappedRowsChanged(const CellPlan& plan,
+                                const TXshLevelColumn& column) {
+  const int first =
+      std::min(plan.before.empty() ? plan.after.first() : plan.before.first(),
+               plan.after.empty() ? plan.before.first() : plan.after.first());
+  const int last = std::max(plan.before.last(), plan.after.last());
+  QJsonArray runs;
+  bool truncated = false;
+  int start      = -1;
+  for (int row = first; row <= last + 1; ++row) {
+    const int source = row <= last ? column.getRemappedRow(row) : -1;
+    const bool differs =
+        row <= last && !(plan.before.at(source) == plan.after.at(source));
+    if (differs && start < 0) start = row;
+    if (differs || start < 0) continue;
+    if (runs.size() < MaxReportedRuns)
+      runs.append(QJsonObject{{"start_row", start}, {"length", row - start}});
+    else
+      truncated = true;
+    start = -1;
+  }
+  return {{"column_id", plan.columnId},
+          {"rows_changed", runs},
+          {"rows_changed_truncated", truncated}};
+}
+
 CellCall planRetime(CellSheet& cells, const QJsonObject& params) {
   const std::vector<Target> targets = readTargets(cells, params, true);
+  requireRemapPolicy(targets, params);
   const RetimeRequest request       = readRetime(params);
   std::vector<CellPlan> plans;
   qint64 added = 0;
@@ -646,10 +697,15 @@ CellCall planRetime(CellSheet& cells, const QJsonObject& params) {
     if (!plan.after.empty()) requireFrameRange(plan.after.last());
     plans.push_back(plan);
   }
+  QJsonArray remappedRows;
+  for (std::size_t index = 0; index < targets.size(); ++index)
+    if (const TXshLevelColumn* column = remapped(targets[index]))
+      remappedRows.append(remappedRowsChanged(plans[index], *column));
   CellCall call = planned(cells, std::move(plans), retimeShift, request.start,
                           request.length);
   call.extra    = {
-      {"operation", params.value("operation").toObject().value("kind")}};
+      {"operation", params.value("operation").toObject().value("kind")},
+      {"remapped_rows_changed", remappedRows}};
   return call;
 }
 
@@ -836,6 +892,9 @@ QJsonObject retimeSchema() {
 void addRetimeOperation(QJsonArray& catalog) {
   QJsonObject properties = intervalSchema(MaxColumnCells);
   properties.insert("operation", retimeSchema());
+  properties.insert("remap_policy",
+                    QJsonObject{{"type", "string"},
+                                {"enum", QJsonArray{"refuse", "keep_curve"}}});
   QJsonArray required = IntervalRequired;
   required.append("operation");
   catalog.append(operation(
@@ -843,7 +902,8 @@ void addRetimeOperation(QJsonArray& catalog) {
       "Apply one native timing operation to the same interval of up to 64 "
       "level columns: reverse, swing, step, each, reframe, increase, decrease "
       "or reset step, repeat, roll up or down, time stretch. Later cells of "
-      "a column shift with it.",
+      "a column shift with it. A remapped column needs remap_policy "
+      "keep_curve.",
       properties, required, true));
 }
 

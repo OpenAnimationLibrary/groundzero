@@ -103,6 +103,16 @@ struct Document final {
   // How intake.import made each level it made, keyed by level handle.
   QHash<QString, QJsonObject> intake;
   QHash<QString, TDoubleParamP> offsetLayers;
+  // Published control handles: each names its object's handle and its port
+  // name, which is unique on the object; a rename updates the entry.
+  struct Control final {
+    QString object;
+    std::wstring name;
+  };
+  QHash<QString, Control> controls;
+  // Pose handles: each names a pose of the scene's pose library by its name,
+  // which is unique in the library; a rename updates the entry.
+  QHash<QString, QString> poses;
   // Set only for read-only documents opened from user scenes.
   std::shared_ptr<ReadOnlyScene> readOnly;
   // Private copies of packages this document was loaded from; removed with

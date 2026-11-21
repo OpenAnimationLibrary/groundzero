@@ -1,6 +1,7 @@
 #include "automation_hook.h"
 #include "automation_intake.h"
 #include "automation_path.h"
+#include "automation_pose.h"
 #include "automation_rig.h"
 #include "automation.h"
 #include "automation_files.h"
@@ -22,6 +23,7 @@
 #include "automation_root_publish.h"
 #include "automation_scene_host.h"
 #include "automation_storyboard.h"
+#include "automation_remap.h"
 #include "automation_subxsheet.h"
 
 #include "timage.h"
@@ -400,6 +402,7 @@ QJsonObject writeScene(ToonzScene& scene, const QString& directory) {
   restore.rebase();
   const QJsonObject settings = levelSettings(scene);
   AutomationSoundPaths sounds(scene);
+  const AutomationSavedPoses poses(scene);
   scene.saveCopy(
       TFilePath(QDir(directory).absoluteFilePath("scene.tnz").toStdWString()));
   return settings;
@@ -1412,6 +1415,7 @@ void validateAutomationScene(ToonzScene& scene) {
   validateAutomationFxGraph(scene);
   validateAutomationPaths(scene);
   validateAutomationRig(scene);
+  validateAutomationPoses(scene);
   validateAutomationStoryboard(scene);
   validateAutomationAnnotations(scene);
   TLevelSet* levels = scene.getLevelSet();
@@ -1439,6 +1443,7 @@ void validateAutomationScene(ToonzScene& scene) {
   validateCells(scene);
   validateAutomationHooks(scene);
   validateAutomationSubxsheets(scene);
+  validateAutomationRemaps(scene);
 }
 
 std::unique_ptr<ToonzScene> createRenderSnapshot(Context& context,

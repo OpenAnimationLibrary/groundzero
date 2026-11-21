@@ -295,3 +295,156 @@ def motion_path_geometry_percentage_and_revision_rejections(case: NativeAcceptan
         )["code"],
         "invalid_handle",
     )
+
+
+def _line(*anchors: float) -> list[dict[str, float]]:
+    """A straight path along x through the given on-curve points, each off-curve point at
+    the middle of its span, so arc length equals x and every expectation is exact."""
+    points = [{"x": anchors[0], "y": 0.0}]
+    for start, end in zip(anchors, anchors[1:], strict=False):
+        points += [{"x": (start + end) / 2, "y": 0.0}, {"x": end, "y": 0.0}]
+    return points
+
+
+def _update(
+    case: NativeAcceptance, document: str, path_id: str, points: list, policy: str
+) -> dict[str, Any]:
+    return case.mutate(
+        "motion_path.update",
+        document,
+        path_id=path_id,
+        sharing="all_attached",
+        percentage_keys=policy,
+        **_geometry(points),
+    )
+
+
+def _placements(
+    case: NativeAcceptance, document: str, object_id: str, frames: Sequence[int]
+) -> list[float]:
+    samples = _read(case, "rig.evaluate", document, object_ids=[object_id], frames=list(frames))
+    for sample in samples["samples"]:
+        case.assertAlmostEqual(sample["placement"]["dy_inch"], 0, places=9)
+    return [sample["placement"]["dx_inch"] for sample in samples["samples"]]
+
+
+def _key_values(case: NativeAcceptance, document: str, object_id: str) -> list[float]:
+    keys = case.success("animation.keys", {"document_id": document, **_target(object_id)})
+    return [key["value"] for key in keys["keys"]]
+
+
+FRAMES = (0, 6, 12, 18)
+
+
+@acceptance_case(shared_worker=True)
+def percentage_keys_keep_and_follow(case: NativeAcceptance) -> None:
+    """motion_path.update keeps percentage keys by default and, with follow_control_points,
+    rewrites them so each key frame keeps its place between the same two control points;
+    a control-point count change is refused by name; the result survives a reopen
+    (SCN-12 #3, F4; D-AC-2)."""
+    document = case.create()
+    peg = case.mutate("object.create", document, kind="pegbar", name="Rider")["object_id"]
+    path_id = case.mutate("motion_path.create", document, name="Line", **_geometry(_line(0, 1, 2)))[
+        "path_id"
+    ]
+    keys = [_simple(frame, value) for frame, value in zip(FRAMES, (25, 50, 75, 100), strict=True)]
+    case.mutate("animation.set_keys", document, **_target(peg), keys=keys)
+    _attach(case, document, peg, path_id)
+    for actual, expected in zip(_placements(case, document, peg, FRAMES), (0.5, 1, 1.5, 2)):
+        case.assertAlmostEqual(actual, expected, delta=1e-4)
+    kept = _update(case, document, path_id, _line(0, 1.5, 2), "keep")
+    case.assertEqual((kept["percentage_keys"], kept["percentage_keys_rewritten"]), ("keep", []))
+    case.assertEqual(_key_values(case, document, peg), [25, 50, 75, 100])
+    for actual, expected in zip(_placements(case, document, peg, FRAMES), (0.5, 1, 1.5, 2)):
+        case.assertAlmostEqual(actual, expected, delta=1e-4)
+    error = case.handler_failure(
+        "motion_path.update",
+        case.write_params(
+            document,
+            {
+                "path_id": path_id,
+                "sharing": "all_attached",
+                "percentage_keys": "follow_control_points",
+                **_geometry(_line(0, 0.5, 1, 2)),
+            },
+        ),
+        "unsupported_target",
+    )
+    case.assertEqual(error["details"]["reason"], "topology_changed")
+    # In 0..1.5..2 the keys sit at 1/3 and 2/3 of the first span, on the middle point and at
+    # the end; moving the middle point to 0.5 moves them to 1/6, 1/3, 0.5 and 2. The native
+    # arc length of a straight span differs from its length by about 1e-5, hence the deltas.
+    followed = _update(case, document, path_id, _line(0, 0.5, 2), "follow_control_points")
+    expected_keys = [100 / 12, 100 / 6, 25, 100]
+    case.assertEqual(followed["percentage_keys_truncated"], False)
+    [entry] = followed["percentage_keys_rewritten"]
+    case.assertEqual((entry["object_id"], entry["keys_rewritten"]), (peg, 3))
+    case.assertEqual([key["before"] for key in entry["keys"]], [25, 50, 75])
+    for key, expected in zip(entry["keys"], expected_keys, strict=False):
+        case.assertAlmostEqual(key["after"], expected, delta=1e-3)
+    values = _key_values(case, document, peg)
+    for actual, expected in zip(values, expected_keys, strict=True):
+        case.assertAlmostEqual(actual, expected, delta=1e-3)
+    placements = _placements(case, document, peg, FRAMES)
+    for actual, expected in zip(placements, (1 / 6, 1 / 3, 0.5, 2), strict=True):
+        case.assertAlmostEqual(actual, expected, delta=1e-4)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "follow"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    listed = _read(case, "motion_path.list", reopened)["paths"][0]
+    rider = _read(case, "motion_path.inspect", reopened, path_id=listed["path_id"])["consumers"][0]
+    case.assertEqual(_key_values(case, reopened, rider["object_id"]), values)
+    case.assertEqual(_placements(case, reopened, rider["object_id"], FRAMES), placements)
+
+
+@acceptance_case(shared_worker=True)
+def delete_after_detach_restores_from_package(case: NativeAcceptance) -> None:
+    """A path in use is not deleted; detach reports the state an attach restores; after
+    detach the path is deleted, and the package saved before is the recovery (SCN-12 #4,
+    D-AC-5)."""
+    document = case.create()
+    peg = case.mutate("object.create", document, kind="pegbar", name="Rider")["object_id"]
+    path_id = case.mutate("motion_path.create", document, name="Line", **_geometry(_line(0, 1, 2)))[
+        "path_id"
+    ]
+    case.mutate(
+        "animation.set_keys", document, **_target(peg), keys=[_simple(0, 0), _simple(18, 100)]
+    )
+    _attach(case, document, peg, path_id, aim=True)
+    placements = _placements(case, document, peg, FRAMES)
+    inspected = _read(case, "motion_path.inspect", document, path_id=path_id)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "before"))
+    refused = case.handler_failure(
+        "motion_path.delete", case.write_params(document, {"path_id": path_id}), "invalid_params"
+    )
+    case.assertIn("Detach", refused["message"])
+    detached = _detach(case, document, peg)
+    case.assertEqual(
+        (detached["path_id"], detached["position_policy"]), (None, "restore_existing_xy")
+    )
+    case.assertEqual(_read(case, "motion_path.inspect", document, path_id=path_id)["consumers"], [])
+    consumer = inspected["consumers"][0]
+    _attach(case, document, peg, path_id, aim=consumer["aim"])
+    case.assertEqual(
+        _read(case, "motion_path.inspect", document, path_id=path_id)["consumers"],
+        inspected["consumers"],
+    )
+    case.assertEqual(_placements(case, document, peg, FRAMES), placements)
+    _detach(case, document, peg)
+    case.assertTrue(case.mutate("motion_path.delete", document, path_id=path_id)["deleted"])
+    gone = case.failure(
+        "motion_path.inspect",
+        {
+            "document_id": document,
+            "expected_revision": case.revisions[document],
+            "path_id": path_id,
+        },
+    )
+    case.assertEqual(gone["code"], "invalid_handle")
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    [restored] = _read(case, "motion_path.list", reopened)["paths"]
+    case.assertEqual(restored["consumer_count"], 1)
+    path = _read(case, "motion_path.inspect", reopened, path_id=restored["path_id"])
+    case.assertEqual(path["control_points"], inspected["control_points"])
+    rider = path["consumers"][0]["object_id"]
+    case.assertEqual(_key_values(case, reopened, rider), [0, 100])
+    case.assertEqual(_placements(case, reopened, rider, FRAMES), placements)
