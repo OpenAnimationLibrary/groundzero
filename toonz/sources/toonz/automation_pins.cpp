@@ -62,25 +62,14 @@ QJsonObject pinRangeJson(int first, int last) {
   return {{"start_frame", first}, {"end_frame", last}};
 }
 
-struct Pinned final {
-  TStageObject* object;
-  int first;
-  int last;
-};
+using FrameRanges = std::vector<std::pair<int, int>>;
 
-std::vector<Pinned> skeletonRanges(const std::vector<TStageObject*>& bones) {
-  std::vector<Pinned> ranges;
-  for (TStageObject* bone : bones) {
-    const TPinnedRangeSet* set = bone->getPinnedRangeSet();
-    for (int index = 0; index < set->getRangeCount(); ++index) {
-      const auto* range = set->getRangeByIndex(index);
-      ranges.push_back({bone, range->first, range->second});
-    }
-  }
-  std::sort(ranges.begin(), ranges.end(),
-            [](const Pinned& left, const Pinned& right) {
-              return left.first < right.first;
-            });
+FrameRanges pinnedRanges(const TStageObject& object) {
+  FrameRanges ranges;
+  const TPinnedRangeSet* set = object.getPinnedRangeSet();
+  for (int index = 0; index < set->getRangeCount(); ++index)
+    ranges.push_back({set->getRangeByIndex(index)->first,
+                      set->getRangeByIndex(index)->second});
   return ranges;
 }
 
@@ -92,17 +81,127 @@ std::vector<Pinned> skeletonRanges(const std::vector<TStageObject*>& bones) {
               {{"reason", "ik_cover"}, {"frame", frame}});
 }
 
-void requireCover(ToonzScene& scene, TStageObject& root) {
-  const auto ranges = skeletonRanges(automationSkeletonBones(scene, root));
-  int next          = 0;
-  for (const Pinned& range : ranges) {
-    if (range.first > next) uncovered("a frame has no pinned bone.", next);
+// What breaks IK-COVER in one skeleton; an empty reason when it holds.
+struct CoverFault final {
+  QString reason;
+  QString message;
+  int frame = 0;
+};
+
+CoverFault coverFault(FrameRanges ranges) {
+  std::sort(ranges.begin(), ranges.end());
+  int next = 0;
+  for (const auto& range : ranges) {
+    if (range.first > next)
+      return {"ik_cover", "a frame has no pinned bone.", next};
     if (range.first < next)
-      uncovered("two bones are pinned at one frame.", range.first);
-    next = range.last + 1;
+      return {"ik_cover", "two bones are pinned at one frame.", range.first};
+    next = range.second + 1;
   }
   if (next <= LastPinFrame)
-    uncovered("the pins end before frame 1000000.", next);
+    return {"ik_cover", "the pins end before frame 1000000.", next};
+  return {};
+}
+
+void requireCover(ToonzScene& scene, TStageObject& root) {
+  FrameRanges ranges;
+  for (const TStageObject* bone : automationSkeletonBones(scene, root))
+    for (const auto& range : pinnedRanges(*bone)) ranges.push_back(range);
+  const CoverFault fault = coverFault(ranges);
+  if (!fault.reason.isEmpty()) uncovered(fault.message, fault.frame);
+}
+
+// The current sheet's stage objects as automationRequireIkCoverAfter plays
+// an edit on them: parents as node indices (-1 for none), pins and status.
+struct StageNode final {
+  int parent  = -1;
+  bool column = false;
+  bool ik     = false;
+  bool live   = true;
+  FrameRanges ranges;
+};
+
+struct StageModel final {
+  std::vector<StageNode> nodes;
+  std::map<TStageObjectId, int> index;
+
+  int of(const TStageObjectId& id) const {
+    const auto found = index.find(id);
+    return found == index.end() ? -1 : found->second;
+  }
+};
+
+StageModel stageModel(ToonzScene& scene) {
+  TStageObjectTree* tree = pinSheet(scene).getStageObjectTree();
+  StageModel model;
+  const int count = tree->getStageObjectCount();
+  for (int index = 0; index < count; ++index)
+    model.index[tree->getStageObject(index)->getId()] = index;
+  for (int index = 0; index < count; ++index) {
+    const TStageObject* object = tree->getStageObject(index);
+    StageNode node;
+    node.parent = model.of(object->getParent());
+    node.column = object->getId().isColumn();
+    node.ik     = isIkStatus(*object);
+    node.ranges = pinnedRanges(*object);
+    model.nodes.push_back(node);
+  }
+  return model;
+}
+
+void playEdit(StageModel& model, const AutomationStageEdit& edit) {
+  std::vector<StageNode>& nodes = model.nodes;
+  for (const TStageObjectId& id : edit.removed) {
+    const int removed = model.of(id);
+    if (removed < 0) continue;
+    nodes[removed].live = false;
+    for (StageNode& node : nodes)
+      if (node.parent == removed) node.parent = nodes[removed].parent;
+  }
+  for (const auto& [object, parent] : edit.reparented) {
+    const int node = model.of(object);
+    if (node >= 0) nodes[node].parent = model.of(parent);
+  }
+  for (const auto& [object, parent] : edit.copied) {
+    const int source = model.of(object);
+    if (source < 0) continue;
+    StageNode copy = nodes[source];
+    copy.parent    = model.of(parent);
+    nodes.push_back(copy);
+  }
+}
+
+// The top column ancestor of each node, as Skeleton::build finds it.
+std::vector<int> boneRoots(const std::vector<StageNode>& nodes) {
+  std::vector<int> roots(nodes.size());
+  for (int node = 0; node < int(nodes.size()); ++node) {
+    int root = node;
+    for (int depth = 0; depth < int(nodes.size()); ++depth) {
+      const int parent = nodes[root].parent;
+      if (!nodes[root].column || parent < 0 || !nodes[parent].column) break;
+      root = parent;
+    }
+    roots[node] = root;
+  }
+  return roots;
+}
+
+std::map<int, CoverFault> coverFaults(const std::vector<StageNode>& nodes) {
+  const std::vector<int> roots = boneRoots(nodes);
+  std::map<int, FrameRanges> skeletons;
+  for (int node = 0; node < int(nodes.size()); ++node)
+    if (nodes[node].live && nodes[node].column)
+      for (const auto& range : nodes[node].ranges)
+        skeletons[roots[node]].push_back(range);
+  std::map<int, CoverFault> faults;
+  for (int node = 0; node < int(nodes.size()); ++node) {
+    if (!nodes[node].live || !nodes[node].ik) continue;
+    const CoverFault fault = roots[node] != node
+                                 ? CoverFault{"ik_root", QString(), 0}
+                                 : coverFault(skeletons[node]);
+    if (!fault.reason.isEmpty()) faults[node] = fault;
+  }
+  return faults;
 }
 
 bool coverHolds(ToonzScene& scene, TStageObject& root) {
@@ -561,6 +660,23 @@ void validateAutomationIkCover(ToonzScene& scene) {
                   "IK status is admitted only on a skeleton root.",
                   {{"reason", "ik_root"}});
     requireCover(scene, *object);
+  }
+}
+
+void automationRequireIkCoverAfter(ToonzScene& scene,
+                                   const AutomationStageEdit& edit) {
+  StageModel model  = stageModel(scene);
+  const auto before = coverFaults(model.nodes);
+  playEdit(model, edit);
+  for (const auto& [node, fault] : coverFaults(model.nodes)) {
+    if (before.count(node)) continue;
+    if (fault.reason == "ik_root")
+      throw Error("unsupported_target",
+                  "The edit would place an IK root under a column; IK status "
+                  "is admitted only on a skeleton root. rig.pin.clear can "
+                  "clear the skeleton's pins first.",
+                  {{"reason", "ik_root"}});
+    uncovered(fault.message, fault.frame);
   }
 }
 

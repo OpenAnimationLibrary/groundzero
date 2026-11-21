@@ -342,6 +342,8 @@ QJsonValue parentObject(Context& context, const QJsonObject& params) {
   DocumentNames names(document);
   const AutomationParentPlan plan =
       automationPlanParent(*document.scene, names, *object, *parent, params);
+  automationRequireIkCoverAfter(*document.scene,
+                                {{}, {{object->getId(), parent->getId()}}, {}});
   if (plan.changed) {
     context.markMutationStarted();
     automationAttachParent(plan);
