@@ -5210,5 +5210,70 @@
     ]
    }
   ]
+ },
+ {
+  "id": "remap-keys-write-source-row-plus-one",
+  "file": "toonz/sources/toonz/automation_remap.cpp",
+  "native": true,
+  "find": "row, TimeRemap::rowToValue(requiredRow(key, \"source_row\", 0)));",
+  "replace": "row, requiredRow(key, \"source_row\", 0));",
+  "why": "column.remap.set takes zero-based source rows and writes source_row + 1, the native 1-based value (D-TR-2, R-2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "remap_refusals_change_nothing",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cells-retime-refuses-active-remap",
+  "file": "toonz/sources/toonz/automation_cell_tools.cpp",
+  "native": true,
+  "find": "  requireRemapPolicy(targets, params);",
+  "replace": "",
+  "why": "cells.retime refuses a column with an active remap (time_remap_active) unless remap_policy is keep_curve (D-TR-5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "retime_under_a_remap_needs_keep_curve"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "remap-admission-two-states",
+  "file": "toonz/sources/toonz/automation_remap.cpp",
+  "native": true,
+  "find": "      return \"a disabled remap keeps keys or a cycle\";",
+  "replace": "      return {};",
+  "why": "Admission takes a column remap only active or cleared: a disabled remap with keys or a cycle is refused (R-3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "column-cells-remapped-reads-through-the-remap",
+  "file": "toonz/sources/toonz/automation_cells.cpp",
+  "native": true,
+  "find": "        remapped && active ? automationEffectiveSourceRow(*levels, row) : row;",
+  "replace": "        row;",
+  "why": "column.cells with evaluation remapped shows the cell the render shows (D-TR-4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "hold_loop_reverse_raw_unchanged_render_follows"
+    ]
+   }
+  ]
  }
 ]

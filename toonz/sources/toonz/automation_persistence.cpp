@@ -21,6 +21,7 @@
 #include "automation_root_publish.h"
 #include "automation_scene_host.h"
 #include "automation_storyboard.h"
+#include "automation_remap.h"
 #include "automation_subxsheet.h"
 
 #include "timage.h"
@@ -1437,6 +1438,7 @@ void validateAutomationScene(ToonzScene& scene) {
   validateCells(scene);
   validateAutomationHooks(scene);
   validateAutomationSubxsheets(scene);
+  validateAutomationRemaps(scene);
 }
 
 std::unique_ptr<ToonzScene> createRenderSnapshot(Context& context,

@@ -82,6 +82,7 @@
 #include "automation_macro.h"
 #include "automation_path.h"
 #include "automation_audio.h"
+#include "automation_remap.h"
 #include "automation_rig.h"
 #include "automation_shared.h"
 #include "automation_storyboard.h"
@@ -850,6 +851,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationSubxsheetProbes(context); }},
       {"AutomationSubxsheetTests",
        [&context] { runAutomationSubxsheetTests(context); }},
+      {"AutomationRemapTests",
+       [&context] { runAutomationRemapTests(context); }},
       {"AutomationPngAlphaTests",
        [&context] { runAutomationPngAlphaTests(context); }},
       {"AutomationVectorOpacityTests",

@@ -4260,6 +4260,69 @@
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
    }
   },
+  "column.remap.set": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "exposed",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "the render-time remap of one level column; raw cells unchanged",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "column_id": "$column",
+      "channel": "time_remap",
+      "unit": "frame_number"
+     }
+    },
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$column",
+     "remap": {
+      "kind": "preset",
+      "preset": "hold",
+      "row": 0,
+      "length": 3,
+      "source_row": 0
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "$column",
+      "remap": {
+       "kind": "preset",
+       "preset": "hold",
+       "row": 0,
+       "length": 3,
+       "source_row": 999
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "column_id": "$column",
+     "remap": {
+      "kind": "preset",
+      "preset": "hold",
+      "row": 0,
+      "length": 3,
+      "source_row": 0
+     }
+    },
+    "documented": "Stated: an identical state is a no-op that keeps the revision."
+   }
+  },
   "column.update": {
    "group": "scene",
    "kind": "document",

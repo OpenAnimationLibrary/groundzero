@@ -729,7 +729,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   raster: 108_900,
   rigging: 114_700,
   "shared-library": 107_500,
-  sheet: 122_900,
+  sheet: 113_900,
   storyboard: 102_700,
   styles: 108_600,
   subxsheets: 92_400,

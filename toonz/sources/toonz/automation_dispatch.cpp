@@ -23,6 +23,7 @@
 #include "automation_jobs.h"
 #include "automation_journal.h"
 #include "automation_level_lifecycle.h"
+#include "automation_remap.h"
 #include "automation_rig.h"
 #include "automation_scene_host.h"
 #include "automation_shared.h"
@@ -424,6 +425,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(colorModelOperations(), executeColorModel, "shared-library");
   add(storyboardOperations(), executeStoryboard, "storyboard");
   add(subxsheetOperations(), executeSubxsheet, "subxsheets");
+  add(remapOperations(), executeRemap, "sheet");
   add(lipsyncOperations(), executeLipsync, "lipsync");
   add(
       assistanceOperations(),

@@ -1557,7 +1557,26 @@ parameter component of the effect, named parameter-dot-component for pixel and p
 parameters, such as the Red component of a color), or `column_id` (the `time_remap`
 curve of a level column, with `remap_enabled`). `animation.keys` and `animation.sample`
 read the same targets by passing `fx_id` or `column_id` with the descriptor's `channel` and
-`unit`. Remap curves are read only (`writable` false, `edit_via` null).
+`unit`. Remap keys are not written key by key (`writable` false): `edit_via` is
+`column.remap.set`, `value_meaning` is `source_row_one_based`, and each sample of a remap
+gains `effective_source_row`, the zero-based row the render shows (-1 for none).
+
+`column.remap.set` (in `sheet`) replaces a level column's render-time remap in one call:
+`remap` is `{kind: "preset", preset: "hold", row, length, source_row}`, `{kind: "preset",
+preset: "loop" | "reverse", start_row, length}` (a run inside the column's cells),
+`{kind: "keys", keys: [{row, source_row, interpolation}], cycle}` (1 to 1024 constant or
+linear keys, rows strictly increasing) or `{kind: "clear"}`. Rows are zero-based; the
+worker stores `source_row + 1`, the editor's frame number. Rows before the first key and,
+unless cycled, after the last show their own cell. Raw cells and the scene length never
+change (`raw_cells_changed: 0`); the result lists `rows_changed` and `rows_showing_empty` as
+runs (at most 256) and gives `previous`, which sent back restores the column. A sound,
+generator or other non-level column is `unsupported_target`, a locked one `locked`, an empty
+held row `empty_source`, a run outside the cells `outside_cells`. `column.cells` reads raw
+cells unless `evaluation: "remapped"`, which shows each row's rendered cell and its
+`source_row`. `cells.retime` refuses a remapped column (`time_remap_active`) unless
+`remap_policy: "keep_curve"`, which retimes the raw cells under the same curve and lists
+`remapped_rows_changed`; `live.cells.retime` always refuses it. Reopen admits a remap only
+active (enabled, keyed as above, default 1) or cleared.
 
 Effect channels take the same key edits as stage channels: `animation.set_keys`,
 `delete_keys`, `move_keys`, `duplicate_keys`, `insert_breakdown`, `retime_curve` and
@@ -2988,11 +3007,11 @@ the adapter and the live editor bridge add the rest.
   `studio_palette.import`, `studio_palette.inspect`, `studio_palette.list`,
   `studio_palette.move`, `studio_palette.preview`, `studio_palette.publish`,
   `studio_palette.reference_colors.apply`, `studio_palette.update`
-- `sheet` toolset (24):
+- `sheet` toolset (25):
   `camera.create`, `camera.duplicate`, `camera.list`, `camera.remove`, `camera.select`,
   `cells.clear`, `cells.copy`, `cells.insert`, `cells.remove`, `cells.replace`, `cells.retime`,
-  `cells.set`, `column.duplicate`, `column.kinds`, `column.move`, `drawing.merge`,
-  `level.canvas.resize`, `level.duplicate`, `level.remove`, `level.rename`,
+  `cells.set`, `column.duplicate`, `column.kinds`, `column.move`, `column.remap.set`,
+  `drawing.merge`, `level.canvas.resize`, `level.duplicate`, `level.remove`, `level.rename`,
   `level.settings.set`, `scene.guides.set`, `scene.output.set`, `scene.properties.inspect`
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
