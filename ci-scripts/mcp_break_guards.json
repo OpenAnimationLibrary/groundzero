@@ -6140,6 +6140,198 @@
   ]
  },
  {
+  "id": "curve-data-in-use",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "  if (!users.isEmpty())\n",
+  "replace": "  if (false)\n",
+  "why": "curve_data.remove refuses curve data a file key still uses.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_curve_import_units_diagnostics"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "curve-data-reopen-rebase",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "    setKeyPath(key, packageCurvePath(directory, sha));\n",
+  "replace": "",
+  "why": "A reopened file key is rebased onto the package's verified copy.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_curve_import_units_diagnostics"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "curve-data-name-conflict",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "    if (dataset.name == name)\n",
+  "replace": "    if (false)\n",
+  "why": "Curve data names are unique per document.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "curve_data_path_denied_missing_malformed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "curve-data-copy-check",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "      if (curveDataSha256(bytes) != sha || canonicalCurveData(table) != bytes ||\n",
+  "replace": "      if (false ||\n",
+  "why": "Reopen refuses a package curve copy that differs from its manifest.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_curve_import_units_diagnostics"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "file-key-field-bound",
+  "file": "toonz/sources/toonz/automation_animation.cpp",
+  "find": "  if (field != std::floor(field) || field >= dataset->fields)\n",
+  "replace": "  if (field != std::floor(field))\n",
+  "why": "A file key names a field its curve data has.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_curve_import_units_diagnostics"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "curve-data-render-pre-read",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "    key.curve->getValue(key.curve->keyframeIndexToFrame(key.index));\n",
+  "replace": "",
+  "why": "Every file key of a render snapshot is read once before render threads start.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationExpressionTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "generator-keeps-empty-column",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "find": "  while (index < sheet.getColumnCount() && sheet.getColumn(index)) ++index;\n",
+  "replace": "",
+  "why": "fx.create of a generator keeps an empty column a caller made.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "generator_keeps_a_callers_empty_column"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-dropped-column",
+  "file": "toonz/sources/toonz/automation_expression.cpp",
+  "find": "        if (!id.isColumn() || id.getIndex() < firstFree) continue;\n",
+  "replace": "        continue;\n",
+  "why": "A save refuses an expression that names a column the save drops.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "expression_on_a_dropped_column_is_refused_before_saving"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "graphics-probe-disk-full-not-cached",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "  if (probe.result == \"crashed\" && diskFull()) probe.result = \"disk_full\";",
+  "replace": "",
+  "why": "A graphics helper that died with the runtime volume full is no verdict: it reports disk_full and the next request probes again, never a cached 'no OpenGL' (BUGS W6D-3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "graphics_probe_on_a_full_disk_names_the_disk_and_runs_again"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "render-preflight-names-full-disk",
+  "file": "toonz/sources/toonz/automation_render.cpp",
+  "native": true,
+  "find": "    if (graphicsProbeDiskFull(m_context))",
+  "replace": "    if (false)",
+  "why": "The render preflight's graphics check reports a full disk as io_error with cause disk_full, not gl_unavailable.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "graphics_probe_on_a_full_disk_names_the_disk_and_runs_again"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "offscreen-gl-check-compares-pixels",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "  stroke->setStyle(2);",
+  "replace": "  stroke->setStyle(1);",
+  "why": "The in-worker offscreen GL check (P10) compares colour and place: a black bar where a red one is expected does not qualify.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "offscreen-gl-check-application-thread",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "      QThread::currentThread() != QCoreApplication::instance()->thread())",
+  "replace": "      false)",
+  "why": "TOfflineGL off the application thread blocks on that thread; the check refuses to run there (TA-8, D-W6D-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
   "id": "rig-hook-renumber-skipped",
   "file": "toonz/sources/toonz/automation_hook.cpp",
   "native": true,

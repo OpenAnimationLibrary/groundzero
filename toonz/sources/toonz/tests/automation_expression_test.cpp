@@ -4,6 +4,7 @@
 #include "automation_dispatch.h"
 #include "automation_animation.h"
 #include "automation_columns.h"
+#include "automation_curve_data.h"
 #include "automation_expression.h"
 #include "automation_expression_graph.h"
 #include "automation_expression_scan.h"
@@ -17,17 +18,25 @@
 #include "toonz/toonzscene.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjectid.h"
+#include "toonz/tstageobjecttree.h"
 #include "toonz/txsheet.h"
 #include "toonz/txsheetexpr.h"
 
+#include <QDir>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
+#include <QTemporaryDir>
+
+#include <atomic>
+#include <thread>
 
 #include <functional>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <random>
 #include <regex>
 #include <stdexcept>
 #include <string>
@@ -761,6 +770,305 @@ void columnWritesRenumberReferences() {
           "The dependents of a column miss its expression consumer");
 }
 
+// ---- file curves: canonical copy read back by the native reader (P-13) ----
+
+std::string randomDecimal(std::mt19937& random) {
+  static const char* edges[] = {"1000000",
+                                "-1000000",
+                                "0.000000000001",
+                                "-0.000000000001",
+                                "999999.999999999999",
+                                "-999999.999999999999",
+                                "-0",
+                                "007.50",
+                                "0.1",
+                                "0.3",
+                                "123456.789012345678"};
+  const int pick             = int(random() % 64);
+  if (pick < 10) return edges[pick];
+  std::string text = random() % 2 ? "-" : "";
+  text += std::to_string(random() % 1000000);
+  const int fraction = int(random() % 13);
+  if (fraction > 0) {
+    text += '.';
+    for (int digit = 0; digit < fraction; ++digit)
+      text += char('0' + random() % 10);
+  }
+  return text;
+}
+
+double nativeFileValue(const QString& path, int field, int rows, int frame) {
+  TDoubleParam curve;
+  TDoubleKeyframe first(0, 0);
+  first.m_type                    = TDoubleKeyframe::File;
+  first.m_fileParams.m_path       = TFilePath(path.toStdWString());
+  first.m_fileParams.m_fieldIndex = field;
+  first.m_isKeyframe              = true;
+  TDoubleKeyframe last(rows, 0);
+  last.m_type       = TDoubleKeyframe::Linear;
+  last.m_isKeyframe = true;
+  curve.setKeyframe(first);
+  curve.setKeyframe(last);
+  return curve.getValue(frame);
+}
+
+void curveDataRoundTripsThroughTheNativeReader() {
+  std::mt19937 random(13);
+  const int fields = 64, rows = 400;
+  QByteArray source = "time;value\r\n# a comment: caf\xc3\xa9\r\n";
+  std::vector<std::vector<std::string>> texts(rows);
+  for (int row = 0; row < rows; ++row) {
+    for (int field = 0; field < fields; ++field) {
+      texts[row].push_back(row == 7 ? "-999999.999999999999"
+                                    : randomDecimal(random));
+      if (field > 0) source += ';';
+      source += texts[row].back().c_str();
+    }
+    source += row % 3 ? "\r\n" : "\n";
+  }
+  const CurveTable table = parseCurveData(source, ';', 1);
+  require(table.rows == rows && table.fields == fields,
+          "The parsed table has the wrong shape");
+  QTemporaryDir directory;
+  const QString path = directory.filePath("curve.csv");
+  QFile file(path);
+  const QByteArray canonical = canonicalCurveData(table);
+  require(file.open(QIODevice::WriteOnly) &&
+              file.write(canonical) == canonical.size(),
+          "Cannot write the canonical copy");
+  file.close();
+  int longest = 0;
+  for (const QByteArray& line : canonical.split('\n'))
+    longest = std::max(longest, int(line.size()));
+  require(longest == 64 * 20 + 63, "The longest canonical line is not 1,343");
+  for (int field = 0; field < fields; field += 9)
+    for (int row = 0; row < rows; ++row) {
+      const double expected = QByteArray(texts[row][field].c_str()).toDouble();
+      require(table.value(row, field) == expected,
+              "The worker parsed " + texts[row][field] + " differently");
+      require(nativeFileValue(path, field, rows, row) == expected,
+              "The native reader read " + texts[row][field] + " differently");
+    }
+  const auto reason = [](const QByteArray& text, int header = 0) {
+    return caught([&]() { parseCurveData(text, ',', header); })
+        .details.value("reason")
+        .toString()
+        .toStdString();
+  };
+  require(reason("1e5\n") == "number" && reason("1,,2\n") == "empty_field" &&
+              reason(" 1\n") == "number" && reason("1.\n") == "number" &&
+              reason("0.1234567890123\n") == "fraction_digits" &&
+              reason("1000000.5\n") == "out_of_range" &&
+              reason("1,2\n3\n") == "field_count" &&
+              reason("# only\n") == "no_rows" &&
+              reason("# \xff\n1\n") == "encoding" &&
+              reason("1\r2\n") == "encoding" &&
+              reason(QByteArray(65 * 2, ',').replace(",", "1,") + "\n") ==
+                  "too_many_fields" &&
+              reason(QByteArray(MaxCurveDataBytes + 1, '1')) == "too_large",
+          "A malformed source was not refused with its reason");
+  const Error located = caught([&]() { parseCurveData("1,2\n3,x\n", ',', 0); });
+  require(
+      located.details.value("row") == 2 && located.details.value("column") == 3,
+      "A parse error does not name its row and column");
+  require(canonicalCurveData(parseCurveData("-0,007.50,-0.000\n", ',', 0)) ==
+              "0,7.5,0\n",
+          "The canonical spelling is not normalised");
+}
+
+// ---- file curves (E3) -----------------------------------------------------
+
+QString writeWorkspaceFile(Context& context, const QString& name,
+                           const QByteArray& bytes) {
+  const QString path = QDir(context.workspace()).filePath(name);
+  QFile file(path);
+  require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(),
+          "Cannot write a curve data source");
+  return path;
+}
+
+QJsonObject fileRecord(int frame, const QString& id, int field) {
+  return {{"frame", frame},
+          {"interpolation", "file"},
+          {"file",
+           QJsonObject{
+               {"curve_data_id", id}, {"field", field}, {"unit", "degree"}}}};
+}
+
+QJsonObject readCall(Dispatcher& dispatcher, const QString& method,
+                     const QJsonObject& params) {
+  return succeeded(dispatcher.dispatch(
+      {{"id", "expression"}, {"method", method}, {"params", params}}));
+}
+
+QString onlyFileKeyPath(Document& document, const QString& object) {
+  const TDoubleKeyframe& key = rotationOf(document, object)->getKeyframe(0);
+  require(key.m_type == TDoubleKeyframe::File, "The file key was not kept");
+  return key.m_fileParams.m_path.getQString();
+}
+
+// The editor's own load of a saved package (BUGS W6E-11): the file key
+// names $scenefolder/..., which the sheet's grammar decodes as the scene
+// decodes level paths. Returns rotation at frames 0-3 of the named object.
+std::vector<double> nativeFileValues(const QString& path,
+                                     const std::string& name) {
+  ToonzScene scene;
+  scene.loadTnzFile(TFilePath(path.toStdWString()));
+  TStageObjectTree* tree = scene.getXsheet()->getStageObjectTree();
+  for (int index = 0; index < tree->getStageObjectCount(); ++index) {
+    TStageObject* object = tree->getStageObject(index);
+    if (object->getName() != name) continue;
+    TDoubleParam* curve = object->getParam(TStageObject::T_Angle);
+    return {curve->getValue(0), curve->getValue(1), curve->getValue(2),
+            curve->getValue(3)};
+  }
+  return {};
+}
+
+// Import, file key, values, save into a directory whose path has a space
+// and a non-ASCII letter, and copy-in reopen rebasing the key (probe P-14).
+void fileCurvesImportKeySaveAndReopen(Context& context) {
+  Dispatcher dispatcher(context);
+  const QJsonObject created =
+      succeeded(call(dispatcher, nullptr, "scene.create",
+                     {{"name", "File curves"},
+                      {"width_px", 32},
+                      {"height_px", 32},
+                      {"frame_rate", 24}}));
+  Document& document =
+      context.document(created.value("document_id").toString());
+  const QString peg = writePeg(dispatcher, document, "Driven");
+  writeWorkspaceFile(context, "drive.csv",
+                     "time;angle\n0;10\n1;20.5\n# note\n2;-30\n3;45\n");
+  const QJsonObject imported =
+      succeeded(call(dispatcher, &document, "curve_data.import",
+                     {{"path", "drive.csv"},
+                      {"name", "Drive"},
+                      {"format", QJsonObject{{"separator", "semicolon"},
+                                             {"header_rows", 1}}}}));
+  const QJsonObject data = imported.value("curve_data").toObject();
+  const QString id       = data.value("curve_data_id").toString();
+  require(data.value("rows").toInt() == 4 &&
+              data.value("fields").toInt() == 2 &&
+              data.value("copy") == "verified",
+          "curve_data.import reported the wrong shape");
+  setRotation(dispatcher, document, peg,
+              {fileRecord(0, id, 1), linearRecord(10, 0)});
+  TDoubleParam* curve = rotationOf(document, peg);
+  require(curve->getValue(1) == 20.5 && curve->getValue(2) == -30 &&
+              curve->getValue(5) == 0,
+          "A file key does not read its field row by row");
+  const QJsonObject keys = readCall(dispatcher, "animation.keys",
+                                    {{"document_id", document.id},
+                                     {"object_id", peg},
+                                     {"channel", "rotation"},
+                                     {"unit", "degree"}});
+  const QJsonObject file =
+      keys.value("keys").toArray().at(0).toObject().value("file").toObject();
+  require(file.value("curve_data_id") == id && file.value("field") == 1 &&
+              file.value("field_number") == 2,
+          "animation.keys does not report the file key");
+  const QJsonObject removal =
+      call(dispatcher, &document, "curve_data.remove", {{"curve_data_id", id}});
+  require(removal.value("error").toObject().value("code") == "in_use",
+          "curve_data.remove removed used data");
+  const QString directory =
+      QDir(context.workspace()).filePath("curve package \xc3\xa9");
+  succeeded(call(dispatcher, &document, "scene.save_copy",
+                 {{"directory", directory}}));
+  const QString published = "$scenefolder/assets/curves/" +
+                            data.value("canonical_sha256").toString() + ".csv";
+  QFile scene(QDir(directory).filePath("scene.tnz"));
+  require(scene.open(QIODevice::ReadOnly), "Cannot read the saved scene");
+  const QString saved = QString::fromUtf8(scene.readAll());
+  require(saved.contains(published) && !saved.contains(context.workspace()),
+          "The scene file does not name the package's curve copy alone");
+  require(onlyFileKeyPath(document, peg) != published,
+          "The draft's file key kept the published path");
+  require(nativeFileValues(QDir(directory).filePath("scene.tnz"), "Driven") ==
+              std::vector<double>{10, 20.5, -30, 45},
+          "The editor's loader does not read the package's file curve");
+  const QJsonObject opened =
+      succeeded(call(dispatcher, nullptr, "scene.open", {{"path", directory}}));
+  Document& reopened = context.document(opened.value("document_id").toString());
+  const QJsonObject listed =
+      readCall(dispatcher, "curve_data.inspect",
+               {{"document_id", reopened.id},
+                {"expected_revision", reopened.revisionText()}});
+  const QJsonObject again = listed.value("datasets").toArray().at(0).toObject();
+  const QString reopenedPeg = again.value("users")
+                                  .toArray()
+                                  .at(0)
+                                  .toObject()
+                                  .value("object_id")
+                                  .toString();
+  TDoubleParam* reread      = rotationOf(reopened, reopenedPeg);
+  require(again.value("name") == "Drive" && again.value("copy") == "verified" &&
+              reread->getValue(3) == 45 &&
+              onlyFileKeyPath(reopened, reopenedPeg) != published &&
+              onlyFileKeyPath(reopened, reopenedPeg)
+                  .endsWith("/assets/curves/" +
+                            data.value("canonical_sha256").toString() + ".csv"),
+          "A reopened file key was not rebased onto the private copy");
+  context.removeDocument(reopened.id);
+  context.removeDocument(document.id);
+}
+
+// Probe P-22: two threads evaluating a fresh file key race on its table;
+// after preReadAutomationFileCurves on one thread they only read it.
+// GZ_EXPR_PROBE=p22 also runs the race without the pre-read and prints what it
+// saw.
+void fileCurvePreReadSharesOneTable() {
+  QTemporaryDir directory;
+  const QString path = directory.filePath("big.csv");
+  QByteArray bytes;
+  const int rows = 100000;
+  for (int row = 0; row < rows; ++row) bytes += QByteArray::number(row) + '\n';
+  QFile file(path);
+  require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(),
+          "Cannot write the probe table");
+  file.close();
+  TDoubleKeyframe key(0, 0);
+  key.m_type                    = TDoubleKeyframe::File;
+  key.m_isKeyframe              = true;
+  key.m_fileParams.m_path       = TFilePath(path.toStdWString());
+  key.m_fileParams.m_fieldIndex = 0;
+  TDoubleKeyframe end(rows, 0);
+  end.m_type       = TDoubleKeyframe::Linear;
+  end.m_isKeyframe = true;
+  ToonzScene scene;
+  TStageObject* peg =
+      scene.getXsheet()->getStageObject(TStageObjectId::PegbarId(0));
+  TDoubleParam* curve = peg->getParam(TStageObject::T_Angle);
+  curve->setKeyframe(end);
+  const auto trials = [&](bool preRead, int count) {
+    int wrong = 0;
+    for (int trial = 0; trial < count; ++trial) {
+      // Replacing the key leaves its table unread, as a reopened scene does.
+      curve->setKeyframe(key);
+      if (preRead) preReadAutomationFileCurves(scene);
+      std::atomic<int> ready{0}, mismatches{0};
+      const auto evaluate = [&]() {
+        ++ready;
+        while (ready < 2) {
+        }
+        for (const int frame : {rows - 1, rows / 2, 7})
+          if (curve->getValue(frame) != frame) ++mismatches;
+      };
+      std::thread first(evaluate), second(evaluate);
+      first.join();
+      second.join();
+      if (mismatches > 0) ++wrong;
+    }
+    return wrong;
+  };
+  if (qEnvironmentVariable("GZ_EXPR_PROBE") == "p22")
+    std::cerr << "P-22 without pre-read: " << trials(false, 200)
+              << " of 200 trials read a wrong value" << std::endl;
+  require(trials(true, 200) == 0,
+          "Threads read a wrong file value after the pre-read");
+}
+
 }  // namespace
 
 void runAutomationExpressionTests(Context& context) {
@@ -774,6 +1082,9 @@ void runAutomationExpressionTests(Context& context) {
   writesRefuseNonFiniteValues();
   rebindAndBake(context);
   columnWritesRenumberReferences();
+  curveDataRoundTripsThroughTheNativeReader();
+  fileCurvesImportKeySaveAndReopen(context);
+  fileCurvePreReadSharesOneTable();
 }
 
 }  // namespace GroundzeroAutomation

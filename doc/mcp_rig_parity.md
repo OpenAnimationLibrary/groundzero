@@ -45,13 +45,13 @@ No run is recorded.
 
 | Proof | What it shows | proven | gap | n/a | none |
 | --- | --- | --- | --- | --- | --- |
-| Reopen | an edit saved to a package and reopened, compared with a native read | 45 | 16 | 20 | 0 |
-| Pixels | rendered or read pixels compared with an expectation made another way | 32 | 15 | 34 | 0 |
-| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 61 | 0 | 20 | 0 |
-| Cancellation | a running job is cancelled and leaves the document as it was | 0 | 0 | 81 | 0 |
-| Whole on refusal | a refused call or batch leaves the scene and its revision unchanged | 60 | 1 | 20 | 0 |
-| World-change report | the result reports the stage placement the edit moved, and it matches a render | 3 | 0 | 78 | 0 |
-| Undo | undo is not offered: the detached worker keeps no history (D-W6R-1) | 0 | 0 | 20 | 61 |
+| Reopen | an edit saved to a package and reopened, compared with a native read | 48 | 15 | 21 | 0 |
+| Pixels | rendered or read pixels compared with an expectation made another way | 35 | 14 | 35 | 0 |
+| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 63 | 0 | 21 | 0 |
+| Cancellation | a running job is cancelled and leaves the document as it was | 0 | 0 | 84 | 0 |
+| Whole on refusal | a refused call or batch leaves the scene and its revision unchanged | 62 | 1 | 21 | 0 |
+| World-change report | the result reports the stage placement the edit moved, and it matches a render | 3 | 0 | 81 | 0 |
+| Undo | undo is not offered: the detached worker keeps no history (D-W6R-1) | 0 | 0 | 21 | 63 |
 
 ## Matrix
 
@@ -77,11 +77,14 @@ No run is recorded.
 | `control.publish` | rigging | proven (1) | proven (1) | proven (1) | n/a | proven (1) | n/a | none |
 | `control.unpublish` | rigging | proven (1) | proven (1) | proven (1) | n/a | proven (1) | n/a | none |
 | `control.update` | rigging | proven (1) | proven (1) | proven (1) | n/a | proven (1) | n/a | none |
+| `curve_data.import` | expressions | proven (1) | proven (1) | proven (1) | n/a | proven (2) | n/a | none |
+| `curve_data.inspect` | expressions | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `curve_data.remove` | expressions | proven (1) | proven (1) | proven (1) | n/a | proven (1) | n/a | none |
 | `deformer.bake` | deformers | proven (2) | proven (1) | proven (1) | n/a | proven (2) | n/a | none |
 | `deformer.chain.inspect` | deformers | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `deformer.weights.get` | deformers | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `deformer.weights.set` | deformers | proven (1) | gap | proven (1) | n/a | proven (1) | n/a | none |
-| `expression.bake` | expressions | gap | gap | proven (1) | n/a | proven (1) | n/a | none |
+| `expression.bake` | expressions | proven (1) | proven (1) | proven (1) | n/a | proven (1) | n/a | none |
 | `expression.dependencies` | expressions | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `expression.rebind` | expressions | gap | gap | proven (1) | n/a | proven (2) | n/a | none |
 | `expression.validate` | expressions | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
@@ -143,8 +146,8 @@ No run is recorded.
 
 The tools whose proof is still missing, by proof.
 
-- **Reopen** (16): `animation.copy_curve`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.duplicate`, `motion_path.rename`, `note.delete`, `object.pivot.set`, `object.ungroup`, `offset_layer.duplicate`, `pose.apply`, `retarget.apply`, `rig.pin.clear`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.rename`
-- **Pixels** (15): `animation.copy_curve`, `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.move_keys`, `animation.set_cycle`, `cells.retime`, `deformer.weights.set`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.delete`, `pose.apply`, `retarget.apply`, `subxsheet.clone`, `subxsheet.delete`
+- **Reopen** (15): `animation.copy_curve`, `expression.rebind`, `hook.delete`, `motion_path.duplicate`, `motion_path.rename`, `note.delete`, `object.pivot.set`, `object.ungroup`, `offset_layer.duplicate`, `pose.apply`, `retarget.apply`, `rig.pin.clear`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.rename`
+- **Pixels** (14): `animation.copy_curve`, `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.move_keys`, `animation.set_cycle`, `cells.retime`, `deformer.weights.set`, `expression.rebind`, `hook.delete`, `motion_path.delete`, `pose.apply`, `retarget.apply`, `subxsheet.clone`, `subxsheet.delete`
 - **Stale revision, retry** (0): none
 - **Cancellation** (0): none
 - **Whole on refusal** (1): `object.ungroup`
@@ -168,6 +171,7 @@ The tools whose proof is still missing, by proof.
 | `test_cell_retiming_follows_the_native_functions` | mcp_cells_cases | Reverse, step, each, roll and time stretch change the timing of an interval and shift | 1 |
 | `test_containment_cycles_and_in_use_deletes_are_refused` | mcp_subxsheet_cases | no description | 2 |
 | `test_controls_publish_duplicate_rename_delete` | mcp_rig_cases | Publish base and weight controls, duplicate the rig, rename, reopen and delete. | 15 |
+| `test_curve_data_path_denied_missing_malformed` | mcp_expression_cases | Every refused source names its error, a parse error its row and column; nothing changes. | 1 |
 | `test_cycle_requests_refusals_and_copies` | mcp_animation_edit_cases | Idempotent set_cycle, whole-curve copy and retime carry the cycle, sampling is bounded. | 1 |
 | `test_cyclic_curves_sample_edit_and_reopen` | mcp_animation_edit_cases | Cycle a curve; samples repeat, edits keep the cycle, a saved copy reopens identical. | 4 |
 | `test_delete_after_detach_restores_from_package` | mcp_motion_path_cases | A path in use is not deleted; detach reports the state an attach restores; after | 5 |
@@ -179,6 +183,7 @@ The tools whose proof is still missing, by proof.
 | `test_expression_keys_follow_their_reference_and_reopen` | mcp_expression_cases | An expression and a similar-shape key sample as computed from the driver, and reopen. | 1 |
 | `test_expression_refusals_are_typed` | mcp_expression_cases | Each refusal of the admission profile has its code and changes nothing. | 1 |
 | `test_expression_segment_refused_then_baked` | mcp_curve_cases | A curve with an expression segment cannot be retimed exactly: refused by name | 1 |
+| `test_file_curve_import_units_diagnostics` | mcp_expression_cases | Curve data drives two channels in their units, renders, survives reopen and bakes. | 8 |
 | `test_fx_key_edits_follow_the_independent_model` | mcp_fx_key_cases | Move, duplicate, breakdown, delete, retime and copy on effect channels give the keys and | 2 |
 | `test_fx_key_writes_through_links_and_refusals` | mcp_fx_key_cases | A key write to one linked effect changes and reports every member; a locked member | 1 |
 | `test_fx_policy_required_and_unbaked_rows_listed` | mcp_deformer_cases | Disabling the baked deformers lists the unbaked rows it changes; overwriting and those | 1 |
@@ -212,7 +217,7 @@ The tools whose proof is still missing, by proof.
 | `test_rebind_then_delete` | mcp_expression_cases | Rebinding moves a dependent to another object; the old one can then be deleted. | 2 |
 | `test_retarget_propose_ambiguity_skipped_then_apply` | mcp_pose_cases | Pair two rigs by name, skip a twice-used name, copy keys relatively, refuse a stale map. | 1 |
 | `test_retime_under_a_remap_needs_keep_curve` | mcp_remap_cases | cells.retime on a remapped column is refused by name (time_remap_active) unless | 2 |
-| `test_revision_matrix_animation` | mcp_revision_cases | Run every tool of the `animation` group of the revision table: stale revision, exact retry, no-op and late retry | 17 |
+| `test_revision_matrix_animation` | mcp_revision_cases | Run every tool of the `animation` group of the revision table: stale revision, exact retry, no-op and late retry | 19 |
 | `test_revision_matrix_lifecycle` | mcp_revision_cases | Run every tool of the `lifecycle` group of the revision table: stale revision, exact retry, no-op and late retry | 1 |
 | `test_revision_matrix_rigging` | mcp_revision_cases | Run every tool of the `rigging` group of the revision table: stale revision, exact retry, no-op and late retry | 30 |
 | `test_revision_matrix_scene` | mcp_revision_cases | Run every tool of the `scene` group of the revision table: stale revision, exact retry, no-op and late retry | 13 |

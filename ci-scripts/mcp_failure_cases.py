@@ -388,6 +388,45 @@ def _fill_disk(directory: Path, leave: int) -> Path:
     return filler
 
 
+def _small_volume_worker(case: NativeAcceptance, arguments: tuple[str, ...]) -> tuple[Path, Path]:
+    """Replace the case's worker with one whose workspace is on a fresh 24 MB volume.
+
+    Returns:
+        The volume's mount point and the new workspace on it.
+    """
+    if sys.platform != "darwin":
+        case.skipTest("Builds its small disk with hdiutil, which only macOS provides")
+    image = case.directory / "small.dmg"
+    mount = case.directory / "small-volume"
+    mount.mkdir()
+    subprocess.run(
+        ["hdiutil", "create", "-size", "24m", "-fs", "APFS", "-volname", "FAILINJ", str(image)],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["hdiutil", "attach", str(image), "-mountpoint", str(mount), "-nobrowse"],
+        check=True,
+        capture_output=True,
+    )
+    case.addCleanup(
+        subprocess.run, ["hdiutil", "detach", "-force", str(mount)], capture_output=True
+    )
+    workspace = mount / "workspace"
+    workspace.mkdir()
+    case.worker.close()
+    case.workspace = workspace
+    case.worker = Worker(
+        case.executable,
+        workspace,
+        case.inputs,
+        case.directory / "disk-worker.stderr.log",
+        test_arguments=arguments,
+    )
+    case.addCleanup(case.worker.close)
+    return mount, workspace
+
+
 def _submit_on_full_disk(case: NativeAcceptance, document: str, workspace: Path) -> str:
     """Submit with the disk nearly full and require a typed, fully cleaned-up outcome."""
     before = {path.name for path in _renders(case)}
@@ -432,36 +471,7 @@ def render_disk_full_fails_cleanly_and_recovers(case: NativeAcceptance) -> None:
     The free-space check of the render preflight is off, or it would refuse every submit on
     a disk this small before a frame is written.
     """
-    if sys.platform != "darwin":
-        case.skipTest("Builds its small disk with hdiutil, which only macOS provides")
-    image = case.directory / "small.dmg"
-    mount = case.directory / "small-volume"
-    mount.mkdir()
-    subprocess.run(
-        ["hdiutil", "create", "-size", "24m", "-fs", "APFS", "-volname", "FAILINJ", str(image)],
-        check=True,
-        capture_output=True,
-    )
-    subprocess.run(
-        ["hdiutil", "attach", str(image), "-mountpoint", str(mount), "-nobrowse"],
-        check=True,
-        capture_output=True,
-    )
-    case.addCleanup(
-        subprocess.run, ["hdiutil", "detach", "-force", str(mount)], capture_output=True
-    )
-    workspace = mount / "workspace"
-    workspace.mkdir()
-    case.worker.close()
-    case.workspace = workspace
-    case.worker = Worker(
-        case.executable,
-        workspace,
-        case.inputs,
-        case.directory / "disk-worker.stderr.log",
-        test_arguments=("--test-render-free-space-unchecked",),
-    )
-    case.addCleanup(case.worker.close)
+    mount, workspace = _small_volume_worker(case, ("--test-render-free-space-unchecked",))
     document = _scene(case, 24)
     outcomes = []
     for leave in (2048 * 1024, 1024 * 1024, 512 * 1024, 256 * 1024, 128 * 1024, 64 * 1024):
@@ -472,6 +482,52 @@ def render_disk_full_fails_cleanly_and_recovers(case: NativeAcceptance) -> None:
     case.assertGreater(_free_bytes(mount), 1024 * 1024)
     again = case.mutate("render.submit", document, **SEQUENCE)["job_id"]
     case.assertEqual(case.wait_job(again)["status"], "completed")
+
+
+@acceptance_case
+def graphics_probe_on_a_full_disk_names_the_disk_and_runs_again(case: NativeAcceptance) -> None:
+    """A graphics probe whose helper dies on a full volume reports disk_full, not "no OpenGL".
+
+    The render preflight's graphics check then fails io_error with that cause. The verdict is
+    not cached: once space is free the next probe runs and passes (BUGS W6D-3).
+    """
+    mount, _ = _small_volume_worker(case, ())
+    before = case.success("runtime.inspect", {})["graphics"]
+    case.assertEqual(before["state"]["reasons"], ["probe_not_run"], before)
+    document = _scene(case, 2)
+    # APFS returns space some time after it was taken: fill again before each call.
+    rooms = [mount / f"filler-{index}" for index in range(4)]
+    for room in rooms:
+        room.mkdir()
+        (room / "filler.bin").touch()
+    fillers = [_fill_disk(rooms[0], 0), _fill_disk(rooms[1], 0)]
+    full = case.success("runtime.inspect", {"probes": ["graphics"]})["graphics"]
+    fillers += [_fill_disk(rooms[2], 0), _fill_disk(rooms[3], 0)]
+    report = case.success(
+        "render.preflight",
+        {
+            "document_id": document,
+            "expected_revision": case.revisions[document],
+            "kind": "preview",
+            "frame": 0,
+        },
+    )
+    for filler in fillers:
+        filler.unlink()
+    graphics = next(check for check in report["checks"] if check["id"] == "graphics")
+    case.assertEqual(
+        (graphics["status"], graphics["code"], graphics["details"]["cause"]),
+        ("fail", "io_error", "disk_full"),
+        graphics,
+    )
+    case.assertEqual(full["probe"]["result"], "disk_full", full)
+    case.assertEqual(
+        (full["state"]["verified"], full["state"]["usable"], full["state"]["reasons"]),
+        ("not_run", False, ["disk_full"]),
+    )
+    again = case.success("runtime.inspect", {"probes": ["graphics"]})["graphics"]
+    case.assertEqual(again["probe"]["result"], "context_ready", again)
+    case.assertIs(again["state"]["usable"], True)
 
 
 def _staging(case: NativeAcceptance) -> list[Path]:
