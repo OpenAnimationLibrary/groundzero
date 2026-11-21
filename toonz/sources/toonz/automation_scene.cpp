@@ -506,12 +506,15 @@ QJsonValue inspectKeys(Context& context, const QJsonObject& params) {
   return result;
 }
 
-// A key tool on one channel of an effect parameter (fx_id): the write check,
+// A key tool on one channel of an effect parameter (fx_id), or on a Plastic
+// channel of a mesh column_id (editAnimationPlasticKeys): the write check,
 // the edit run on a detached copy of the effect, whose profile (bounds, speed
 // handles, constraints) must admit it, and the result that also names every
 // effect sharing the curve. set_cycle refuses an effect channel in its plan.
 QJsonValue editFxKeys(Context& context, Document& document,
                       const QJsonObject& params, AnimationKeyTool tool) {
+  if (isAnimationPlasticRequest(document, params))
+    return editAnimationPlasticKeys(context, document, params, tool);
   const AnimationFxTarget effect = readFxTarget(document, params);
   if (tool != AnimationKeyTool::SetCycle)
     automationRequireFxChannelWritable(document, effect.fx);
@@ -1053,17 +1056,22 @@ void addAnimationOperations(QJsonArray& catalog) {
       {"document_id", "object_id", "parent_id", "placement_policy"}, true));
   const QJsonObject layer{
       {"type", "string"}, {"minLength", 1}, {"maxLength", 128}};
+  // A Plastic vertex of a mesh column_id (PA-8).
+  const QJsonObject vertex{
+      {"type", "string"}, {"minLength", 1}, {"maxLength", 256}};
   const QJsonObject readTargets{{"object_id", textSchema()},
                                 {"layer_id", layer},
                                 {"fx_id", textSchema()},
                                 {"column_id", textSchema()},
+                                {"plastic_vertex", vertex},
                                 {"sheet_path", sheetPathSchema()}};
   catalog.append(operation(
       "animation.channels",
       "Discover animation channels, units, bounds, edit admission and the "
       "target and tool for each: the stage channels of object_id (layer_id "
       "lists that offset layer's channels and weight), the numeric parameters "
-      "of fx_id, or the time remap curve of a level column_id. Name exactly "
+      "of fx_id, or the time remap curve of a level column_id; a mesh "
+      "column_id lists its Plastic channels. Name exactly "
       "one of object_id, fx_id and column_id. Effect channels are written by "
       "the key tools named in edit_via; remaps by column.remap.set.",
       merge(documentSchema(), readTargets), {"document_id"}));
@@ -1096,9 +1104,12 @@ void addAnimationOperations(QJsonArray& catalog) {
       "curve.",
       merge(readable, {{"frames", arraySchema(numberSchema(0, MaxFrame))}}),
       {"document_id", "channel", "unit", "frames"}));
-  // The key writes take object_id or fx_id (an effect channel).
+  // The key writes take object_id, fx_id (an effect channel) or a mesh
+  // column_id (a Plastic channel).
   const QJsonObject keyed = merge(merge(documentSchema(), keyTargetSchema()),
-                                  {{"sheet_path", sheetPathSchema()}});
+                                  {{"sheet_path", sheetPathSchema()},
+                                   {"column_id", textSchema()},
+                                   {"plastic_vertex", vertex}});
   const QJsonArray keyRequired{"document_id", "channel", "unit"};
   QJsonArray keyFramesRequired = keyRequired;
   keyFramesRequired.append("frames");

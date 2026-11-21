@@ -6963,5 +6963,53 @@
     ]
    }
   ]
+ },
+ {
+  "id": "plastic-distance-in-skeleton-inches",
+  "file": "toonz/sources/toonz/automation_plastic_channels.cpp",
+  "native": true,
+  "find": "    curve.inches                 = index == SkVD::DISTANCE;\n",
+  "replace": "    curve.inches                 = false;\n",
+  "why": "vertex_distance keys are in inches: the native fxLength value over Stage::inch, as the skeleton tools report positions (PA-8).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "plastic_channels_key_vertices_and_skeleton_ids"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-skeleton-id-attached",
+  "file": "toonz/sources/toonz/automation_plastic_channels.cpp",
+  "native": true,
+  "find": "  if (value != std::floor(value) || !ids.count(int(value)))\n",
+  "replace": "  if (false)\n",
+  "why": "plastic_skeleton_id keys name attached skeletons; any other value is refused before a change (PA-8).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "plastic_channels_key_vertices_and_skeleton_ids"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-channels-not-live",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "native": true,
+  "find": "  refusePlasticChannels(params);\n",
+  "replace": "",
+  "why": "The live key twins refuse a Plastic channel by name (PA-8); without it a live call naming column_id would reach the effect path.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "plasticChannelsAreNotLiveEdits"
+    ]
+   }
+  ]
  }
 ]

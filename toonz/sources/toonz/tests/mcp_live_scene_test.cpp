@@ -896,6 +896,53 @@ void expressionKeysAreNotLiveEdits() {
   throw std::runtime_error("The live catalog lacks live.animation.set_keys");
 }
 
+// Contract w6-deformers PA-8: the live key twins list no Plastic channel
+// (column_id, plastic_vertex) and refuse one by name; the curve is left as it
+// was.
+void plasticChannelsAreNotLiveEdits() {
+  TUndoManager::manager()->reset();
+  Session session;
+  cameraX()->clearKeyframes();
+  setLinearKey(cameraX(), 0, 0);
+  const QJsonObject inspected = session.inspect();
+  for (const char* field : {"column_id", "plastic_vertex"}) {
+    QJsonObject fields{
+        {"object_id", cameraTarget(inspected).value("object_id")},
+        {"channel", "x"},
+        {"unit", "inch"},
+        {"keys", QJsonArray{QJsonObject{
+                     {"frame", 0}, {"value", 2}, {"interpolation", "linear"}}}}};
+    fields.insert(field, "Tip");
+    QString refused;
+    try {
+      session.write("live.animation.set_keys", inspected, fields);
+    } catch (const Error& error) {
+      refused = error.code + "/" + error.details.value("reason").toString();
+    }
+    require(refused == "unsupported_target/plastic_channel_not_live",
+            "A live Plastic channel was not refused by name: " +
+                refused.toStdString());
+    require(cameraX()->getValue(0) == 0,
+            "A refused live Plastic channel changed the curve");
+  }
+  const QStringList twins{"live.animation.set_keys", "live.animation.delete_keys",
+                          "live.animation.move_keys",
+                          "live.animation.duplicate_keys",
+                          "live.animation.insert_breakdown"};
+  int seen = 0;
+  for (const QJsonValue& entry : Live::domainCatalog()) {
+    const QJsonObject tool = entry.toObject();
+    if (!twins.contains(tool.value("name").toString())) continue;
+    const QJsonObject properties =
+        tool["inputSchema"]["properties"].toObject();
+    require(!properties.contains("column_id") &&
+                !properties.contains("plastic_vertex"),
+            "A live key twin lists a Plastic channel field");
+    ++seen;
+  }
+  require(seen == twins.size(), "The live catalog lacks a live key twin");
+}
+
 void named(const char* name, void (*test)()) {
   try {
     test();
@@ -919,5 +966,7 @@ void runNativeLiveSceneTests() {
   named("scopeCheckCatchesUndeclared", scopeCheckCatchesUndeclared);
   named("inspectAtDeclaredLimits", inspectAtDeclaredLimits);
   named("expressionKeysAreNotLiveEdits", expressionKeysAreNotLiveEdits);
+  TUndoManager::manager()->reset();
+  named("plasticChannelsAreNotLiveEdits", plasticChannelsAreNotLiveEdits);
   TUndoManager::manager()->reset();
 }

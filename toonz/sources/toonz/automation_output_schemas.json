@@ -114,6 +114,11 @@
                   "maxLength": 65536,
                   "minLength": 0,
                   "type": "string"
+                },
+                "plastic_vertex": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
                 }
               },
               "required": [],
@@ -262,6 +267,11 @@
         "type": "boolean"
       },
       "value_space": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "plastic_vertex": {
         "maxLength": 65536,
         "minLength": 0,
         "type": "string"
@@ -2304,6 +2314,16 @@
           "shared"
         ],
         "type": "object"
+      },
+      "column_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "plastic_vertex": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
       }
     },
     "required": [
@@ -3314,6 +3334,16 @@
           "shared"
         ],
         "type": "object"
+      },
+      "column_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "plastic_vertex": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
       }
     },
     "required": [
@@ -4325,6 +4355,16 @@
           "shared"
         ],
         "type": "object"
+      },
+      "column_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "plastic_vertex": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
       }
     },
     "required": [
@@ -4577,6 +4617,11 @@
         "type": "string"
       },
       "value_space": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "plastic_vertex": {
         "maxLength": 65536,
         "minLength": 0,
         "type": "string"
@@ -5586,6 +5631,16 @@
           "shared"
         ],
         "type": "object"
+      },
+      "column_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "plastic_vertex": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
       }
     },
     "required": [
@@ -6786,6 +6841,11 @@
         "maxItems": 1048576,
         "minItems": 0,
         "type": "array"
+      },
+      "plastic_vertex": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
       }
     },
     "required": [
@@ -8100,6 +8160,16 @@
           "shared"
         ],
         "type": "object"
+      },
+      "column_id": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
+      },
+      "plastic_vertex": {
+        "maxLength": 65536,
+        "minLength": 0,
+        "type": "string"
       }
     },
     "required": [

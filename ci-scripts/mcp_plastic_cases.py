@@ -355,3 +355,247 @@ def plastic_render_matches_the_batch_renderer(case: NativeAcceptance) -> None:
     check = case.success("runtime.inspect", {})["graphics"]["plastic_render"]
     case.assertEqual(check["status"], "qualified", check)
     _batch_matches(case, document, rendered, "plastic-batch", 0)
+
+
+def _animation(case: NativeAcceptance, document: str, tool: str, **params: Any) -> dict[str, Any]:
+    """An animation read, which takes no expected revision."""
+    return case.success(tool, {"document_id": document, **params})
+
+
+def _plastic_keys(
+    case: NativeAcceptance, document: str, column: str, channel: str, **target: Any
+) -> list[dict[str, Any]]:
+    unit = {"vertex_angle": "degree", "vertex_distance": "inch"}.get(channel, "scalar")
+    params = {"column_id": column, "channel": channel, "unit": unit, **target}
+    return _animation(case, document, "animation.keys", **params)["keys"]
+
+
+def _key(frame: int, value: float, interpolation: str = "linear") -> dict[str, Any]:
+    return {"frame": frame, "value": value, "interpolation": interpolation}
+
+
+def _tip(case: NativeAcceptance, document: str, column: str, frame: int) -> dict[str, float]:
+    inspected = _read(case, document, "plastic.skeleton.inspect", column_id=column, frame=frame)
+    return inspected["skeletons"][0]["vertices"][2]["deformed"]
+
+
+def _plastic_channel_refusals(case: NativeAcceptance, document: str, column: str) -> None:
+    """PA-8 refusals: each leaves the revision unchanged."""
+    ids = {"column_id": column, "channel": "plastic_skeleton_id", "unit": "scalar"}
+    error = _refused(
+        case,
+        document,
+        "animation.set_keys",
+        {**ids, "keys": [_key(4, 5, "constant")]},
+        "invalid_argument",
+    )
+    case.assertEqual(error["details"]["reason"], "skeleton_id_value", error)
+    error = _refused(
+        case, document, "animation.set_keys", {**ids, "keys": [_key(4, 1)]}, "invalid_argument"
+    )
+    case.assertEqual(error["details"]["reason"], "constant_keys", error)
+    distance = {"column_id": column, "channel": "vertex_distance", "unit": "inch"}
+    unnamed = {**distance, "keys": [_key(0, 0)]}
+    _refused(case, document, "animation.set_keys", unnamed, "invalid_params")
+    unknown = {**unnamed, "plastic_vertex": "Elbow"}
+    _refused(case, document, "animation.set_keys", unknown, "unsupported_channel")
+    native = {**unnamed, "plastic_vertex": "Tip", "unit": "native_fxLength"}
+    _refused(case, document, "animation.set_keys", native, "invalid_unit")
+
+
+def _plastic_listing(case: NativeAcceptance, document: str, column: str) -> None:
+    """animation.channels of a mesh column: the skeleton id and three channels per vertex."""
+    listed = _animation(case, document, "animation.channels", column_id=column)
+    case.assertEqual(listed["value_space"], "plastic")
+    names = [(c["channel"], c["target"].get("plastic_vertex")) for c in listed["channels"]]
+    vertex = ["vertex_angle", "vertex_distance", "vertex_so"]
+    expected = [("plastic_skeleton_id", None)]
+    expected += [(channel, name) for name in ("Root", "Mid", "Tip") for channel in vertex]
+    case.assertEqual(sorted(names, key=str), sorted(expected, key=str))
+    ids = listed["channels"][[n for n, _ in names].index("plastic_skeleton_id")]
+    case.assertEqual(
+        (ids["kind"], ids["interpolations"], ids["value_bounds"]),
+        ("plastic_skeleton_id", ["constant"], [1, 1]),
+    )
+    tip = _animation(case, document, "animation.channels", column_id=column, plastic_vertex="Tip")
+    units = {c["channel"]: (c["unit"], c["kind"], c["writable"]) for c in tip["channels"]}
+    case.assertEqual(
+        units,
+        {
+            "vertex_angle": ("degree", "plastic_vertex", True),
+            "vertex_distance": ("inch", "plastic_vertex", True),
+            "vertex_so": ("scalar", "plastic_vertex", True),
+        },
+    )
+
+
+def _skeleton_ids_and_reopen(case: NativeAcceptance, document: str, column: str) -> None:
+    """Skeleton-id keys select skeleton 2 from frame 3; PA-8 refusals; the keys reopen."""
+    case.mutate(
+        "plastic.skeleton.create",
+        document,
+        column_id=column,
+        skeleton_id=2,
+        vertices=[_vertex("Root", -1, 0, -0.08), _vertex("Tip", 0, 0, 0.08)],
+    )
+    selected = [_key(0, 1, "constant"), _key(3, 2, "constant")]
+    keyed = case.mutate(
+        "animation.set_keys",
+        document,
+        column_id=column,
+        channel="plastic_skeleton_id",
+        unit="scalar",
+        keys=selected,
+    )
+    case.assertEqual([k["value"] for k in keyed["keys"]], [1, 2])
+    for frame, active in ((0, 1), (2, 1), (3, 2)):
+        inspected = _read(case, document, "plastic.skeleton.inspect", column_id=column, frame=frame)
+        case.assertEqual(inspected["active_skeleton_id"], active, frame)
+    _plastic_channel_refusals(case, document, column)
+    error = _refused(
+        case,
+        document,
+        "plastic.skeleton.delete",
+        {"column_id": column, "skeleton_id": 2, "keys_policy": "refuse_if_selected"},
+        "has_dependents",
+    )
+    case.assertEqual(
+        (error["details"]["reason"], error["details"]["frames"]), ("selecting_keys", [3])
+    )
+    before = {
+        channel: _plastic_keys(case, document, column, channel, plastic_vertex="Tip")
+        for channel in ("vertex_angle", "vertex_distance")
+    }
+    before_ids = _plastic_keys(case, document, column, "plastic_skeleton_id")
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "keys"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    columns = case.success("scene.summary", {"document_id": reopened})["columns"]
+    copy = next(item["column_id"] for item in columns if item["name"] == "Bar_mesh")
+    for channel, keys in before.items():
+        case.assertEqual(_plastic_keys(case, reopened, copy, channel, plastic_vertex="Tip"), keys)
+    case.assertEqual(_plastic_keys(case, reopened, copy, "plastic_skeleton_id"), before_ids)
+
+
+@acceptance_case
+def plastic_channels_key_vertices_and_skeleton_ids(case: NativeAcceptance) -> None:
+    """PA-8, DRW-21 F2: a mesh column lists its Plastic channels; the key tools write vertex
+    angles in degrees, distances in the skeleton's inches and skeleton ids as constant keys of
+    attached skeletons; the deformed skeleton follows the keys and they survive reopen."""
+    document = case.create("PlasticChannels")
+    rig = _rig(case, document)
+    column = rig["mesh_column"]
+    _plastic_listing(case, document, column)
+    target = {"column_id": column, "plastic_vertex": "Tip"}
+    longer = [_key(0, 0), _key(2, 0.05)]
+    written = case.mutate(
+        "animation.set_keys",
+        document,
+        **target,
+        channel="vertex_distance",
+        unit="inch",
+        keys=longer,
+    )
+    case.assertEqual([k["value"] for k in written["keys"]], [0, 0.05])
+    case.assertEqual((written["plastic_vertex"], written["value_space"]), ("Tip", "plastic"))
+    # The skeleton's own evaluation, in inches: Tip rests 0.08 above Mid and moves away.
+    case.assertAlmostEqual(_tip(case, document, column, 2)["y"], 0.13, places=9)
+    case.assertAlmostEqual(_tip(case, document, column, 1)["y"], 0.105, places=9)
+    sampled = _animation(
+        case,
+        document,
+        "animation.sample",
+        **target,
+        channel="vertex_distance",
+        unit="inch",
+        frames=[0, 1, 2],
+    )
+    case.assertEqual([round(v["value"], 9) for v in sampled["values"]], [0, 0.025, 0.05])
+    case.mutate(
+        "animation.set_keys",
+        document,
+        **target,
+        channel="vertex_angle",
+        unit="degree",
+        keys=[_key(0, 0), _key(2, 90)],
+    )
+    turned = _tip(case, document, column, 2)
+    case.assertAlmostEqual(turned["x"], -0.13, places=9)
+    case.assertAlmostEqual(turned["y"], 0, places=9)
+    moved = case.mutate(
+        "animation.move_keys",
+        document,
+        **target,
+        channel="vertex_distance",
+        unit="inch",
+        frames=[2],
+        frame_offset=2,
+        value_offset=0.05,
+    )
+    case.assertEqual([(k["frame"], k["value"]) for k in moved["keys"]], [(0, 0), (4, 0.1)])
+    _skeleton_ids_and_reopen(case, document, column)
+    deleted = case.mutate(
+        "animation.delete_keys",
+        document,
+        **target,
+        channel="vertex_distance",
+        unit="inch",
+        frames=[4],
+    )
+    case.assertEqual([k["frame"] for k in deleted["keys"]], [0])
+
+
+def _png_bytes(path: Path) -> bytes:
+    return path.read_bytes()
+
+
+@acceptance_case
+def rest_rigidity_keys_are_separate_writes(case: NativeAcceptance) -> None:
+    """DRW-20 #3: a vertex key changes only the keyed frames' render and no rest position or
+    rigidity; a rest move and a rigidity write change no key; the keyed frame equals the batch
+    renderer's frame of the saved package."""
+    document = case.create("PlasticSeparate")
+    rig = _rig(case, document)
+    column = rig["mesh_column"]
+    still = [_worker_png(case, document, f, case.directory / f"still{f}") for f in (0, 1)]
+    rest = _read(case, document, "plastic.skeleton.inspect", column_id=column, frame=0)
+    meshes = _inspect_mesh(case, document, rig["mesh_level"])
+    # Mid turns the bar's upper half about Root.
+    target = {"column_id": column, "plastic_vertex": "Mid"}
+    case.mutate(
+        "animation.set_keys",
+        document,
+        **target,
+        channel="vertex_angle",
+        unit="degree",
+        keys=[_key(0, 0), _key(1, 60)],
+    )
+    bent = [_worker_png(case, document, f, case.directory / f"bent{f}") for f in (0, 1)]
+    case.assertEqual(_png_bytes(bent[0]), _png_bytes(still[0]), "frame 0 must not move")
+    case.assertNotEqual(_png_bytes(bent[1]), _png_bytes(still[1]), "frame 1 must bend")
+    after = _read(case, document, "plastic.skeleton.inspect", column_id=column, frame=0)
+    case.assertEqual(
+        [v["rest"] for v in after["skeletons"][0]["vertices"]],
+        [v["rest"] for v in rest["skeletons"][0]["vertices"]],
+    )
+    case.assertEqual(_inspect_mesh(case, document, rig["mesh_level"]), meshes)
+    keys = _plastic_keys(case, document, column, "vertex_angle", plastic_vertex="Mid")
+    case.mutate(
+        "plastic.rigidity.set",
+        document,
+        level_id=rig["mesh_level"],
+        drawing_id=FIRST,
+        mesh_index=0,
+        vertices=[{"index": 0, "rigidity": "rigid"}],
+    )
+    _edit(
+        case,
+        document,
+        column,
+        {"kind": "move_rest", "name": "Tip", "position": {"x": 0, "y": 0.07}},
+    )
+    case.assertEqual(
+        _plastic_keys(case, document, column, "vertex_angle", plastic_vertex="Mid"), keys
+    )
+    _batch_matches(
+        case, document, _worker_png(case, document, 1, case.directory / "final"), "keyed", 1
+    )
