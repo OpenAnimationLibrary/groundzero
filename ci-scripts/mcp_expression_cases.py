@@ -485,3 +485,34 @@ def rebind_then_delete(case: NativeAcceptance) -> None:
         "object.delete", document, object_id=first, children_policy="refuse", report_frames=[0]
     )
     _assert_close(case, _sample(case, document, follower, ROTATION, [0, 5, 23]), [11, 11, 11])
+
+
+@acceptance_case(shared_worker=True)
+def expression_reads_refuse_stale_revisions_and_unknown_objects(case: NativeAcceptance) -> None:
+    """The two expression reads refuse a stale revision and an unknown handle by name."""
+    document = case.create()
+    peg = _peg(case, document, "Peg")
+    current = case.revisions[document]
+    validate = {
+        "document_id": document,
+        "expected_revision": current,
+        "object_id": "object_missing",
+        "channel": "rotation",
+        "keys": _expression_keys("1"),
+    }
+    case.assertEqual(case.failure("expression.validate", validate)["code"], "invalid_handle")
+    stale = {**validate, "object_id": peg, "expected_revision": "0"}
+    case.assertEqual(case.failure("expression.validate", stale)["code"], "stale_revision")
+    graph = {
+        "document_id": document,
+        "expected_revision": "0",
+        "target": {"kind": "sheet"},
+        "direction": "both",
+    }
+    case.assertEqual(case.failure("expression.dependencies", graph)["code"], "stale_revision")
+    unknown = {
+        **graph,
+        "expected_revision": current,
+        "target": {"kind": "object", "object_id": "x"},
+    }
+    case.assertEqual(case.failure("expression.dependencies", unknown)["code"], "invalid_handle")
