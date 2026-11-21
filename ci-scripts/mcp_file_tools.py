@@ -71,11 +71,16 @@ def invoke(
 
 
 def _root_worker(case: NativeAcceptance, roots: dict[str, Path], write: tuple[str, ...]) -> Worker:
-    """A second worker with explicit shared roots, closed with the case.
+    """A second worker with explicit shared roots; the case keeps one at a time.
 
-    It carries the race's --test-path-swap arguments when a race case armed them, so a tool that
-    needs a shared root is raced on the worker that calls it.
+    A catalog-wide case calls a driver for every tool and scenario: left open until the case
+    ended, about eighty of these workers were alive at once (11 GiB). The one before is closed
+    here, and the last one with the case. It carries the race's --test-path-swap arguments when
+    a race case armed them, so a tool that needs a shared root is raced on the worker that
+    calls it.
     """
+    if case.root_worker is not None:
+        case.root_worker.close()
     worker = Worker(
         case.executable,
         case.workspace,
@@ -85,6 +90,7 @@ def _root_worker(case: NativeAcceptance, roots: dict[str, Path], write: tuple[st
         shared_write=write,
         test_arguments=case.path_swap_arguments,
     )
+    case.root_worker = worker
     case.addCleanup(worker.close)
     return worker
 

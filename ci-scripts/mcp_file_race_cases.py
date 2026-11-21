@@ -26,8 +26,11 @@ def _hooked_worker(case: NativeAcceptance, swap: Path, target: Path, stage: str)
     """Replace the case's worker with one that swaps `swap` for a link to `target` at `stage`.
 
     The arguments stay on the case, so a tool that starts its own worker with shared roots
-    (mcp_file_tools._root_worker) is raced the same way.
+    (mcp_file_tools._root_worker) is raced the same way. The worker it replaces is closed:
+    a case races every path tool, and each worker left open until the case ended kept its
+    memory (about eighty at once).
     """
+    case.worker.close()
     arguments = ("--test-path-swap", str(swap), str(target), stage)
     case.path_swap_arguments = arguments
     worker = Worker(

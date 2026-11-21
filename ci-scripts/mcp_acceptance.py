@@ -134,6 +134,8 @@ class NativeAcceptance(unittest.TestCase):
         self.directory = Path(tempfile.mkdtemp(prefix=self._testMethodName + "-", dir=self.output))
         self.revisions: dict[str, str] = {}
         self.operations = 0
+        # The shared-root worker of the current file-boundary driver (mcp_file_tools).
+        self.root_worker: Worker | None = None
         if getattr(method, "shared_worker", False):
             self.pool.lease(self)
             self.addCleanup(self.pool.release, self)
