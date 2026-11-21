@@ -1178,6 +1178,7 @@ class Grammar::Imp {
 public:
   PatternTable m_prePatterns, m_postPatterns;
   std::function<double()> m_frameRateProvider;
+  std::function<TFilePath(const TFilePath&)> m_filePathDecoder;
 
   Imp()
       : m_prePatterns(Grammar::ExpressionStart)
@@ -1339,6 +1340,15 @@ void Grammar::setFrameRateProvider(std::function<double()> provider) {
 double Grammar::getFrameRate() const {
   const double fps = m_imp->m_frameRateProvider ? m_imp->m_frameRateProvider() : 24.0;
   return std::isfinite(fps) && fps > 0.0 ? fps : 24.0;
+}
+
+void Grammar::setFilePathDecoder(
+    std::function<TFilePath(const TFilePath&)> decoder) {
+  m_imp->m_filePathDecoder = std::move(decoder);
+}
+
+TFilePath Grammar::decodeFilePath(const TFilePath& path) const {
+  return m_imp->m_filePathDecoder ? m_imp->m_filePathDecoder(path) : path;
 }
 
 void Grammar::addPattern(Pattern *pattern) {
