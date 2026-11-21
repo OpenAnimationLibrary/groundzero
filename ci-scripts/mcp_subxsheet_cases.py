@@ -923,7 +923,8 @@ def policies_required_and_plan_changed(case: NativeAcceptance) -> None:
     missing = case.failure(
         "subxsheet.collapse", case.write_params(document, {"column_ids": ids, "name": "Inner"})
     )
-    case.assertEqual(missing["code"], "invalid_params")
+    # The adapter's schema check answers first in SDK mode.
+    case.assertIn(missing["code"], {"invalid_params", "INVALID_ARGUMENTS"}, missing)
     plan = _collapse(case, document, column_ids=ids, dry_run=True)
     case.mutate("column.update", document, column_id=columns[1], name="Renamed")
     error = _refused(
