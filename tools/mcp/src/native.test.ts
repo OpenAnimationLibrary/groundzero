@@ -722,6 +722,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   "brush-presets": 101_700,
   conversion: 107_800,
   delivery: 101_800,
+  expressions: 87_300,
   "fx-finishing": 100_800,
   "fx-graph": 104_600,
   intake: 102_800,
