@@ -70,6 +70,7 @@ def _string(schema: dict[str, Any]) -> str:
         "sha256:" + "0" * 64,
         "package:" + "0" * 64,
         "plan:" + "0" * 64,
+        "0" * 64,
         f"fxgroup_{ZERO}",
     )
     for candidate in (*candidates, "x.tpl"):

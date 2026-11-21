@@ -2472,6 +2472,28 @@
      }
     }
    ]
+  },
+  "nest_played": {
+   "extends": "nest",
+   "steps": [
+    {
+     "tool": "subxsheet.instance.set",
+     "args": {
+      "level_id": "$nest",
+      "target": {
+       "kind": "existing_column",
+       "column_id": "$nest_column"
+      },
+      "start_row": 0,
+      "length": 3,
+      "timing": {
+       "mode": "play_once",
+       "start_frame": 0
+      },
+      "overwrite": true
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -15445,6 +15467,82 @@
     "code": "not_found",
     "documented": "tools/mcp/README.md: a mesh column without a deformation is refused (not_found)."
    }
+  },
+  "subxsheet.collapse": {
+   "group": "scene",
+   "kind": "document",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "fixture": "nest",
+   "changes": "columns moved into a new definition",
+   "success": {
+    "args": {
+     "column_ids": [
+      "$nest_column"
+     ],
+     "name": "Outer",
+     "peg_policy": "columns_only",
+     "expression_policy": "refuse_breaking"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_ids": [
+       "$nest_column"
+      ],
+      "name": "Nest",
+      "peg_policy": "columns_only",
+      "expression_policy": "refuse_breaking"
+     },
+     "code": "name_conflict"
+    }
+   ],
+   "no_noop": "every commit creates a definition; dry_run keeps the revision"
+  },
+  "subxsheet.explode": {
+   "group": "scene",
+   "kind": "document",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "fixture": "nest_played",
+   "changes": "an instance column replaced by its definition's columns",
+   "success": {
+    "args": {
+     "column_id": "$nest_column",
+     "peg_policy": "bring_pegbars",
+     "placement_policy": "require_identity",
+     "timing_policy": "require_identity",
+     "expression_policy": "refuse_breaking",
+     "annotation_policy": "refuse_if_present"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "$nest_inner",
+      "peg_policy": "bring_pegbars",
+      "placement_policy": "require_identity",
+      "timing_policy": "require_identity",
+      "expression_policy": "refuse_breaking",
+      "annotation_policy": "refuse_if_present"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "no_noop": "every commit removes the instance column; dry_run keeps the revision"
   }
  },
  "known_violations": []

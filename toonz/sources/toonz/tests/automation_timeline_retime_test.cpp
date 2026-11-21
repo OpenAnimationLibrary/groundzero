@@ -2,7 +2,7 @@
 #include "automation_dispatch.h"
 #include "automation_notes.h"
 #include "automation_timeline_retime.h"
-#include "automation_timing_plan.h"
+#include "automation_timing_planner.h"
 
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"

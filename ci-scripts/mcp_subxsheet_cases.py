@@ -4,6 +4,8 @@ the sheet tree finite and every instance accounted for."""
 
 from __future__ import annotations
 
+import base64
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
@@ -675,3 +677,505 @@ def usage_and_validate_walk_the_child_sheets(case: NativeAcceptance) -> None:
     case.assertNotIn("unsupportedLevel", {code for code, _level in codes})
     case.assertIn(("unusedLevel", spare), codes)
     case.assertNotIn(("unusedLevel", ink), codes)
+
+
+@acceptance_case(shared_worker=True)
+def an_animated_child_sheet_saves_and_renders(case: NativeAcceptance) -> None:
+    """Keys in a child sheet pass the definitions check of render, save and reopen."""
+    document, level = _scene(case)
+    path = _path(_definition(case, document, "Animated"))
+    _fill(case, document, path, level, 3)
+    peg = case.mutate("object.create", document, kind="pegbar", name="Peg", sheet_path=path)
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=peg["object_id"],
+        channel="x",
+        unit="inch",
+        keys=[
+            {"frame": 0, "value": 0, "interpolation": "linear"},
+            {"frame": 2, "value": 0.05, "interpolation": "linear"},
+        ],
+        sheet_path=path,
+    )
+    case.preview(document)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "animated"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    summary = case.success("scene.summary", {"document_id": reopened})
+    case.assertEqual(summary["definitions"], 1)
+
+
+# ------------------------------------------------------------------ X2
+
+
+def _frame(case: NativeAcceptance, document: str, frame: int) -> bytes:
+    """The PNG the worker renders for one frame, read through its artifact."""
+    job = case.mutate("render.preview", document, frame=frame, width=48, height=48)
+    status = case.wait_job(job["job_id"])
+    case.assertEqual(status["status"], "completed", status)
+    artifact = case.success("job.result", {"job_id": job["job_id"]})["artifacts"][0]
+    return base64.b64decode(
+        case.success("artifact.read", {"artifact_id": artifact["artifact_id"]})["image"]["data"]
+    )
+
+
+def _frames(case: NativeAcceptance, document: str, frames: tuple[int, ...]) -> list[bytes]:
+    return [_frame(case, document, frame) for frame in frames]
+
+
+def _keys_x(object_id: str, values: list[tuple[int, float]]) -> dict[str, Any]:
+    return {
+        "object_id": object_id,
+        "channel": "x",
+        "unit": "inch",
+        "keys": [{"frame": f, "value": v, "interpolation": "linear"} for f, v in values],
+    }
+
+
+def _column_fx(case: NativeAcceptance, document: str, column: str) -> str:
+    graph = case.success("fx.graph", {"document_id": document})
+    return next(node["fx_id"] for node in graph["effects"] if node.get("column_id") == column)
+
+
+def _art_column(case: NativeAcceptance, document: str, level: str, name: str, **scope: Any) -> dict:
+    column = case.mutate("column.create", document, name=name, **scope)
+    case.mutate(
+        "column.expose",
+        document,
+        column_id=column["column_id"],
+        level_id=level,
+        drawing_id=ONE,
+        start_frame=0,
+        length=12,
+        **scope,
+    )
+    return column
+
+
+def _collapse_scene(case: NativeAcceptance) -> tuple[str, list[str]]:
+    """Two art columns: one under an animated pegbar, one through a blur; the camera moves."""
+    document = case.create("Collapse")
+    level = _quadrants(case, document)
+    first = _art_column(case, document, level, "Pegged")
+    second = _art_column(case, document, level, "Blurred")
+    peg = case.mutate("object.create", document, kind="pegbar", name="Peg")["object_id"]
+    case.mutate(
+        "object.parent",
+        document,
+        object_id=first["object_id"],
+        parent_id=peg,
+        placement_policy="preserve_local",
+    )
+    case.mutate("animation.set_keys", document, **_keys_x(peg, [(0, 0.0), (8, 0.06)]))
+    case.mutate("animation.set_keys", document, **_keys_x(second["object_id"], [(0, 0.04)]))
+    camera = case.success("camera.inspect", {"document_id": document})["object_id"]
+    case.mutate("animation.set_keys", document, **_keys_x(camera, [(0, 0.0), (8, 0.03)]))
+    source = _column_fx(case, document, second["column_id"])
+    blur = case.mutate("fx.create", document, type="STD_blurFx", name="Blur")["fx_id"]
+    case.mutate("fx.connect", document, fx_id=blur, port="Source", source_fx_id=source)
+    case.mutate("fx.terminal.set", document, fx_id=source, enabled=False)
+    case.mutate("fx.terminal.set", document, fx_id=blur, enabled=True)
+    case.mutate("fx.parameter.set", document, fx_id=blur, parameter="value", value=3)
+    return document, [first["column_id"], second["column_id"]]
+
+
+def _collapse(case: NativeAcceptance, document: str, **params: Any) -> dict[str, Any]:
+    params.setdefault("name", "Inner")
+    params.setdefault("peg_policy", "bring_parent_pegbars")
+    params.setdefault("expression_policy", "refuse_breaking")
+    return case.mutate("subxsheet.collapse", document, **params)
+
+
+@acceptance_case(shared_worker=True)
+def collapse_dry_run_then_commit_renders_equal(case: NativeAcceptance) -> None:
+    """P-5: both peg policies on an animated pegbar, a moving camera and a blur chain."""
+    for policy, equal in (("bring_parent_pegbars", True), ("columns_only", False)):
+        document, columns = _collapse_scene(case)
+        frames = (0, 4, 8)
+        before = _frames(case, document, frames)
+        revision = case.revisions[document]
+        plan = _collapse(case, document, column_ids=columns, peg_policy=policy, dry_run=True)
+        case.assertEqual(case.revisions[document], revision)
+        case.assertIsNone(plan["applied"])
+        case.assertTrue(plan["plan"]["admissible"], plan["plan"]["blocking"])
+        case.assertEqual(plan["plan"]["render_equivalence"]["expected"], equal)
+        case.assertEqual(len(plan["plan"]["moves"]["fx_moved"]), 1)
+        case.assertEqual(len(plan["plan"]["moves"]["pegbars_copied"]), int(equal))
+        done = _collapse(
+            case, document, column_ids=columns, peg_policy=policy, plan_digest=plan["plan_digest"]
+        )["applied"]
+        case.assertEqual([row["from"] for row in done["column_map"]], columns)
+        case.assertEqual(len(done["fx_map"]), 3)
+        case.assertEqual(done["definition"]["frame_count"], 12)
+        after = _frames(case, document, frames)
+        if equal:
+            case.assertEqual(after, before)
+        else:
+            case.assertNotEqual(after, before)
+        summary = case.success(
+            "scene.summary",
+            {"document_id": document},
+        )
+        case.assertEqual(summary["definitions"], 1)
+
+
+def _expression_scene(case: NativeAcceptance) -> tuple[str, list[dict[str, Any]]]:
+    """Three art columns; the third's rotation follows the second's, the second's the first's."""
+    document = case.create("Expressions")
+    level = _quadrants(case, document)
+    columns = [_art_column(case, document, level, name) for name in ("A", "B", "C")]
+    rotation = {"channel": "rotation", "unit": "degree"}
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=columns[0]["object_id"],
+        **rotation,
+        keys=[
+            {"frame": 0, "value": 0, "interpolation": "linear"},
+            {"frame": 10, "value": 90, "interpolation": "linear"},
+        ],
+    )
+    for follower, leader in ((2, "col2"), (1, "col1")):
+        case.mutate(
+            "animation.set_keys",
+            document,
+            object_id=columns[follower]["object_id"],
+            **rotation,
+            keys=[
+                {
+                    "frame": 0,
+                    "interpolation": "expression",
+                    "expression": {"text": f"{leader}.rot", "unit": "degree"},
+                },
+                {"frame": 10, "value": 0, "interpolation": "linear"},
+            ],
+        )
+    return document, columns
+
+
+@acceptance_case(shared_worker=True)
+def collapse_rewrites_inner_references_and_bakes_breaking_ones(case: NativeAcceptance) -> None:
+    """References inside the selection follow it; one crossing it blocks or bakes."""
+    document, columns = _expression_scene(case)
+    ids = [columns[1]["column_id"], columns[2]["column_id"]]
+    plan = _collapse(case, document, column_ids=ids, dry_run=True)["plan"]
+    case.assertFalse(plan["admissible"])
+    breaking = plan["expressions"]["breaking"]
+    case.assertEqual([(row["token"], row["direction"]) for row in breaking], [("col1", "outbound")])
+    case.assertEqual(plan["expressions"]["rewritten"], 1)
+    error = _refused(
+        case,
+        "subxsheet.collapse",
+        document,
+        "has_dependents",
+        column_ids=ids,
+        name="Inner",
+        peg_policy="columns_only",
+        expression_policy="refuse_breaking",
+    )
+    case.assertEqual(error["details"]["reason"], "breaking_reference")
+    bake = {"expression_policy": "bake_breaking", "bake_range": {"start_frame": 0, "end_frame": 10}}
+    plan = _collapse(case, document, column_ids=ids, dry_run=True, **bake)
+    case.assertTrue(plan["plan"]["admissible"], plan["plan"]["blocking"])
+    case.assertEqual(plan["plan"]["losses"], ["baked_expressions"])
+    _refused(
+        case,
+        "subxsheet.collapse",
+        document,
+        "losses_not_accepted",
+        column_ids=ids,
+        name="Inner",
+        peg_policy="bring_parent_pegbars",
+        plan_digest=plan["plan_digest"],
+        **bake,
+    )
+    done = _collapse(
+        case,
+        document,
+        column_ids=ids,
+        plan_digest=plan["plan_digest"],
+        accept_losses=["baked_expressions"],
+        **bake,
+    )["applied"]
+    case.assertEqual(done["expressions_rewritten"], 1)
+    case.assertEqual(len(done["curves_baked"]), 1)
+    path = [{"column_id": done["instance_column_id"], "level_id": done["definition"]["level_id"]}]
+    moved = {row["from"]: row["to"] for row in done["object_map"]}
+    sample = case.success(
+        "animation.sample",
+        {
+            "document_id": document,
+            "object_id": moved[columns[2]["object_id"]],
+            "channel": "rotation",
+            "unit": "degree",
+            "frames": [0, 5],
+            "sheet_path": path,
+        },
+    )
+    case.assertEqual([round(row["value"], 6) for row in sample["values"]], [0, 45])
+
+
+@acceptance_case(shared_worker=True)
+def policies_required_and_plan_changed(case: NativeAcceptance) -> None:
+    """Missing policies are schema errors; a plan quoted after a change is plan_changed."""
+    document, columns = _collapse_scene(case)
+    ids = [columns[0]]
+    missing = case.failure(
+        "subxsheet.collapse", case.write_params(document, {"column_ids": ids, "name": "Inner"})
+    )
+    # The adapter's schema check answers first in SDK mode.
+    case.assertIn(missing["code"], {"invalid_params", "INVALID_ARGUMENTS"}, missing)
+    plan = _collapse(case, document, column_ids=ids, dry_run=True)
+    case.mutate("column.update", document, column_id=columns[1], name="Renamed")
+    error = _refused(
+        case,
+        "subxsheet.collapse",
+        document,
+        "plan_changed",
+        column_ids=ids,
+        name="Inner",
+        peg_policy="bring_parent_pegbars",
+        expression_policy="refuse_breaking",
+        plan_digest=plan["plan_digest"],
+    )
+    case.assertNotEqual(error["details"]["plan_digest"], plan["plan_digest"])
+
+
+def _explode_scene(case: NativeAcceptance) -> tuple[str, str, list[dict[str, str]]]:
+    """A definition of two art columns, one under an animated pegbar, played from row 3."""
+    document = case.create("Explode")
+    level = _quadrants(case, document)
+    created = _definition(case, document, "Shot", start_row=3)
+    path = _path(created)
+    scope = {"sheet_path": path}
+    first = _art_column(case, document, level, "Inner", **scope)
+    _art_column(case, document, level, "Other", **scope)
+    peg = case.mutate("object.create", document, kind="pegbar", name="Peg", **scope)["object_id"]
+    case.mutate(
+        "object.parent",
+        document,
+        object_id=first["object_id"],
+        parent_id=peg,
+        placement_policy="preserve_local",
+        **scope,
+    )
+    case.mutate("animation.set_keys", document, **_keys_x(peg, [(0, 0.0), (8, 0.06)]), **scope)
+    case.mutate(
+        "subxsheet.instance.set",
+        document,
+        level_id=created["definition"]["level_id"],
+        target={"kind": "existing_column", "column_id": created["instance_column_id"]},
+        start_row=3,
+        length=12,
+        timing={"mode": "play_once", "start_frame": 0},
+        overwrite=True,
+    )
+    return document, created["instance_column_id"], path
+
+
+def _explode(case: NativeAcceptance, document: str, column: str, **params: Any) -> dict:
+    params.setdefault("peg_policy", "bring_pegbars")
+    params.setdefault("placement_policy", "require_identity")
+    params.setdefault("timing_policy", "shift")
+    params.setdefault("expression_policy", "refuse_breaking")
+    params.setdefault("annotation_policy", "refuse_if_present")
+    return case.mutate("subxsheet.explode", document, column_id=column, **params)
+
+
+@acceptance_case(shared_worker=True)
+def explode_policies_handle_each_native_loss(case: NativeAcceptance) -> None:
+    """P-6: timing, the instance's own placement and child notes block or are handled exactly."""
+    document, column, path = _explode_scene(case)
+    plan = _explode(case, document, column, timing_policy="require_identity", dry_run=True)["plan"]
+    case.assertEqual(plan["timing"], {"kind": "shift", "shift_frames": 3})
+    case.assertIn("timing_conflict", [row["reason"] for row in plan["blocking"]])
+    note = {"row": 0, "column": {"kind": "position", "index": 0}}
+    case.mutate(
+        "note.create",
+        document,
+        anchor=note,
+        color_index=0,
+        content={"kind": "plain", "text": "inside"},
+        sheet_path=path,
+    )
+    frames = (3, 7, 11)
+    before = _frames(case, document, frames)
+    plan = _explode(case, document, column, dry_run=True)
+    case.assertIn("annotations_present", [row["reason"] for row in plan["plan"]["blocking"]])
+    plan = _explode(case, document, column, annotation_policy="drop", dry_run=True)
+    case.assertTrue(plan["plan"]["admissible"], plan["plan"]["blocking"])
+    case.assertEqual(plan["plan"]["losses"], ["dropped_notes"])
+    case.assertTrue(plan["plan"]["render_equivalence"]["expected"])
+    case.assertEqual(plan["plan"]["definition_after"], "orphaned")
+    done = _explode(
+        case,
+        document,
+        column,
+        annotation_policy="drop",
+        plan_digest=plan["plan_digest"],
+        accept_losses=["dropped_notes"],
+    )["applied"]
+    case.assertEqual(len(done["column_map"]), 2)
+    case.assertEqual(done["curves_shifted"], 1)
+    case.assertEqual(len(done["inserted_pegbars"]), 2)
+    case.assertTrue(done["definition_orphaned"])
+    # An orphaned definition is not saved (AM-X1-1); the caller deletes it.
+    case.mutate("subxsheet.delete", document, level_id=path[0]["level_id"])
+    case.assertEqual(_frames(case, document, frames), before)
+
+
+@acceptance_case(shared_worker=True)
+def explode_carries_the_instance_placement(case: NativeAcceptance) -> None:
+    """An instance column with its own placement explodes render-equal under a new pegbar."""
+    document, column, path = _explode_scene(case)
+    summary = case.success("scene.summary", {"document_id": document})
+    object_id = next(row["object_id"] for row in summary["columns"] if row["column_id"] == column)
+    case.mutate("animation.set_keys", document, **_keys_x(object_id, [(0, 0.05)]))
+    frames = (3, 7)
+    before = _frames(case, document, frames)
+    plan = _explode(case, document, column, dry_run=True)["plan"]
+    case.assertEqual(plan["instance_transform"], "unsupported")
+    plan = _explode(
+        case, document, column, placement_policy="carry_instance_transform", dry_run=True
+    )
+    case.assertEqual(plan["plan"]["instance_transform"], "carried_by_new_pegbar")
+    done = _explode(
+        case,
+        document,
+        column,
+        placement_policy="carry_instance_transform",
+        plan_digest=plan["plan_digest"],
+    )["applied"]
+    case.assertEqual(len(done["inserted_pegbars"]), 3)
+    case.mutate("subxsheet.delete", document, level_id=path[0]["level_id"])
+    case.assertEqual(_frames(case, document, frames), before)
+
+
+@acceptance_case(shared_worker=True)
+def collapse_moves_notes_and_cell_marks_with_their_columns(case: NativeAcceptance) -> None:
+    """A note and cell marks on a collapsed column go into the child sheet with it."""
+    document, columns = _collapse_scene(case)
+    case.mutate(
+        "note.create",
+        document,
+        anchor={"row": 2, "column": {"kind": "position", "index": 1}},
+        color_index=1,
+        content={"kind": "plain", "text": "blur here"},
+    )
+    case.mutate("cell_mark.set", document, column_id=columns[1], marks=[{"row": 1, "mark_id": 3}])
+    plan = _collapse(case, document, column_ids=columns[1:], dry_run=True)
+    case.assertEqual(
+        plan["plan"]["annotations"],
+        {"notes_moved": 1, "cell_marks_moved": 1, "tags": "stay_in_parent"},
+    )
+    done = _collapse(case, document, column_ids=columns[1:], plan_digest=plan["plan_digest"])
+    applied = done["applied"]
+    case.assertEqual((applied["notes_moved"], applied["cell_marks_moved"]), (1, 1))
+    path = [
+        {"column_id": applied["instance_column_id"], "level_id": applied["definition"]["level_id"]}
+    ]
+    inner = case.success(
+        "note.list",
+        {
+            "document_id": document,
+            "expected_revision": case.revisions[document],
+            "sheet_path": path,
+        },
+    )["notes"]
+    case.assertEqual(
+        [(note["plain_text"], note["anchor"]["row"]) for note in inner], [("blur here", 2)]
+    )
+    outer = case.success(
+        "note.list", {"document_id": document, "expected_revision": case.revisions[document]}
+    )["notes"]
+    case.assertEqual(outer, [])
+
+
+CURVE_SOURCE = b"10;0\n20.5;0.25\n-30;0.5\n45;1\n"
+
+
+@acceptance_case(shared_worker=True)
+def export_carries_the_curve_data_its_file_keys_name(case: NativeAcceptance) -> None:
+    """W6E-13: a definition with file keys exports with assets/curves/<sha256>.csv."""
+    document, level = _scene(case)
+    path = _path(_definition(case, document, "Driven"))
+    _fill(case, document, path, level, 4)
+    source = case.inputs / "drive.csv"
+    source.write_bytes(CURVE_SOURCE)
+    curve = case.mutate(
+        "curve_data.import",
+        document,
+        path=str(source),
+        name="Drive",
+        format={"separator": "semicolon", "header_rows": 0},
+    )["curve_data"]
+    unused = case.inputs / "unused.csv"
+    unused.write_bytes(b"1;2\n3;4\n")
+    case.mutate(
+        "curve_data.import",
+        document,
+        path=str(unused),
+        name="Unused",
+        format={"separator": "semicolon", "header_rows": 0},
+    )
+    peg = case.mutate("object.create", document, kind="pegbar", name="Peg", sheet_path=path)
+    reference = {"curve_data_id": curve["curve_data_id"], "field": 0, "unit": "degree"}
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=peg["object_id"],
+        channel="rotation",
+        unit="degree",
+        keys=[
+            {"frame": 0, "interpolation": "file", "file": reference},
+            {"frame": 3, "value": 0, "interpolation": "linear"},
+        ],
+        sheet_path=path,
+    )
+    exported = case.mutate(
+        "subxsheet.export_package",
+        document,
+        level_id=path[0]["level_id"],
+        directory=str(case.workspace / "driven"),
+    )
+    curves = Path(exported["package_directory"]) / "assets" / "curves"
+    case.assertEqual(
+        sorted(entry.name for entry in curves.iterdir()), [curve["canonical_sha256"] + ".csv"]
+    )
+    reopened = case.mutate("scene.open", None, path=exported["package_directory"])
+    peg_id = next(
+        row["object_id"]
+        for row in case.success("scene.summary", {"document_id": reopened["document_id"]})[
+            "objects"
+        ]
+        if row.get("name") == "Peg"
+    )
+    sample = case.success(
+        "animation.sample",
+        {
+            "document_id": reopened["document_id"],
+            "object_id": peg_id,
+            "channel": "rotation",
+            "unit": "degree",
+            "frames": [0, 1, 2],
+        },
+    )
+    case.assertEqual([round(row["value"], 6) for row in sample["values"]], [10, 20.5, -30])
+
+
+@acceptance_case(shared_worker=True)
+def column_kinds_name_the_subxsheet_tools(case: NativeAcceptance) -> None:
+    """The sub_xsheet column kind names the tools that make and remove its columns."""
+    document, _level = _scene(case)
+    created = _definition(case, document, "Listed")
+    kinds = {row["kind"]: row for row in case.success("column.kinds", {})["kinds"]}
+    row = kinds["sub_xsheet"]
+    case.assertEqual(
+        (row["create_tool"], row["create_toolset"], row["delete_tool"]),
+        ("subxsheet.create", "subxsheets", "column.delete"),
+    )
+    case.assertTrue(row["creatable"])
+    case.assertTrue(row["available"])
+    case.assertIsNone(row["reason"])
+    deleted = case.mutate("column.delete", document, column_id=created["instance_column_id"])
+    case.assertEqual(deleted["orphaned_definitions"], [created["definition"]["level_id"]])
