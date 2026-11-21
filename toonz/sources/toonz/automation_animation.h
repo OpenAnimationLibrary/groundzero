@@ -110,6 +110,10 @@ AnimationCurveBake prepareAnimationCurveRetimeBake(const TDoubleParam& curve,
                                                    const BakeRange& range,
                                                    bool constant);
 
+// Whether the curve has an expression, similar-shape or file segment: keys
+// whose values a retime cannot move exactly.
+bool animationCurveHasLiveSegment(const TDoubleParam& curve);
+
 // Apply prepared records to the existing destination, preserving its identity.
 void applyAnimationCurveEdit(TDoubleParam& destination,
                              const AnimationCurveEdit& edit);

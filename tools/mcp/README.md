@@ -1614,7 +1614,10 @@ is dropped. The range must contain every retimed key (`range_short_of_keys` name
 otherwise), so the curve is unchanged before and after it. The result's `bake_report`
 gives the sampled range, the largest difference at its integer frames (`max_abs_deviation`,
 `exact_at`) and the interpolation kinds lost between them; it is null when the retime was
-exact, which `bake_policy` never changes.
+exact, which `bake_policy` never changes. A curve with expression, similar-shape or file
+segments is never moved exactly: it is refused with reason `non_keyframe_segment` unless
+`bake_policy` bakes it, within the expression evaluation budget, and the report then has
+`live_link_lost` true.
 
 `motion_path.update` replaces the geometry every consumer of a path shares. With
 `percentage_keys: "keep"` (the default) every `path_position` key keeps its value. With
