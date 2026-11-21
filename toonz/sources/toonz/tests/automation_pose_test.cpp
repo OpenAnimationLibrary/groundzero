@@ -270,6 +270,67 @@ void posesReopenAndRemap(Context& context) {
   context.removeDocument(document.id);
 }
 
+int entriesOnColumn(const std::vector<PoseLibrary::Entry>& entries,
+                    int index) {
+  int count = 0;
+  for (const auto& entry : entries)
+    if (entry.m_objectId == TStageObjectId::ColumnId(index)) ++count;
+  return count;
+}
+
+// W6R-6: a save drops the empty columns after the last used one with their
+// stage objects; it drops the pose entries on them too, as removing the
+// column would, and leaves the open document's library as it was.
+void posesOnDroppedColumns(Context& context) {
+  Dispatcher dispatcher(context);
+  Rig rig            = createRig(context, dispatcher);
+  Document& document = *rig.document;
+  const auto spare =
+      result(dispatcher, "column.create", at(document, {{"name", "Spare"}}));
+  const QString spareObject = spare.value("object_id").toString();
+  key(dispatcher, document, spareObject, "rotation", 0, 0);
+  key(dispatcher, document, spareObject, "rotation", 5, 10);
+  result(dispatcher, "pose.base.set",
+         at(document,
+            {{"object_ids", QJsonArray{rig.peg, rig.columnObject, spareObject}},
+             {"frame", 0}}));
+  capture(dispatcher, document, "Reach", 5);
+  const auto saved = result(dispatcher, "scene.save_copy",
+                            at(document, {{"directory", "poses-dropped"}}));
+  require(saved.value("trailing_empty_columns_dropped").toArray() ==
+              QJsonArray{spare.value("column_id")},
+          "The spare column was not dropped by the save");
+  auto& reopened = context.document(
+      result(dispatcher, "scene.open",
+             {{"path", saved.value("package_directory")}})
+          .value("document_id")
+          .toString());
+  const PoseLibrary& kept = *reopened.scene->getPoseLibrary();
+  require(kept.getBase().size() == 22 && kept.getPoseCount() == 1 &&
+              kept.getPose(0).m_entries.size() == 2 &&
+              entriesOnColumn(kept.getBase(), 1) == 0,
+          "The reopened library kept entries on the dropped column");
+  context.removeDocument(reopened.id);
+  const PoseLibrary& source = *document.scene->getPoseLibrary();
+  require(source.getBase().size() == 33 &&
+              entriesOnColumn(source.getBase(), 1) == 11 &&
+              entriesOnColumn(source.getPose(0).m_entries, 1) == 1,
+          "Saving changed the open document's library");
+  result(dispatcher, "pose.base.set",
+         at(document, {{"object_ids", QJsonArray{spareObject}}, {"frame", 0}}));
+  const auto refused = errorOf(request(
+      dispatcher, "scene.save_copy",
+      at(document, {{"directory", "poses-no-base"}})));
+  require(refused.value("code") == "unsupported_column" &&
+              refused.value("details").toObject().value("reason") ==
+                  "pose_base_dropped",
+          "A base only on dropped columns was not refused before writing");
+  require(!QDir(context.workspace() + "/poses-no-base").exists() &&
+              source.getBase().size() == 11,
+          "A refused save published a package or changed the library");
+  context.removeDocument(document.id);
+}
+
 using Breaker = std::function<void(PoseLibrary&, ToonzScene&)>;
 
 void requireRefused(Context& context, const char* name,
@@ -325,9 +386,10 @@ void poseAdmission(Context& context) {
 void runAutomationPoseTests(Context& context) {
   captureAndApply(context);
   posesReopenAndRemap(context);
+  posesOnDroppedColumns(context);
   poseAdmission(context);
-  std::cout << "automation-pose-test: capture, apply, retry, reopen, remap "
-               "and admission PASS\n";
+  std::cout << "automation-pose-test: capture, apply, retry, reopen, remap, "
+               "dropped columns and admission PASS\n";
 }
 
 }  // namespace GroundzeroAutomation

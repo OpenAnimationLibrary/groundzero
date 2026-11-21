@@ -400,6 +400,7 @@ QJsonObject writeScene(ToonzScene& scene, const QString& directory) {
   restore.rebase();
   const QJsonObject settings = levelSettings(scene);
   AutomationSoundPaths sounds(scene);
+  const AutomationSavedPoses poses(scene);
   scene.saveCopy(
       TFilePath(QDir(directory).absoluteFilePath("scene.tnz").toStdWString()));
   return settings;

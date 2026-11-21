@@ -5,6 +5,9 @@
 #include <QJsonValue>
 #include <QString>
 
+#include <memory>
+
+class PoseLibrary;
 class ToonzScene;
 
 namespace GroundzeroAutomation {
@@ -21,6 +24,23 @@ QJsonValue executePose(Context& context, const QString& method,
 // pose names, entries naming existing top-sheet objects and native stage
 // channel names with finite values within +-1000000, at most 65,536 entries.
 void validateAutomationPoses(ToonzScene& scene);
+
+// While alive, the scene's pose library lacks the entries on the empty
+// columns after the last used one, which the native saver drops with their
+// stage objects: the saved library keeps what TXsheet::removeColumn would.
+// The library is restored on destruction. A base that would lose every
+// entry is refused, since a library with poses needs a base.
+class AutomationSavedPoses final {
+public:
+  explicit AutomationSavedPoses(ToonzScene& scene);
+  ~AutomationSavedPoses();
+  AutomationSavedPoses(const AutomationSavedPoses&)            = delete;
+  AutomationSavedPoses& operator=(const AutomationSavedPoses&) = delete;
+
+private:
+  PoseLibrary* m_library = nullptr;
+  std::unique_ptr<PoseLibrary> m_kept;
+};
 
 #ifdef BUILD_UI_PORT_TESTS
 void runAutomationPoseTests(Context& context);
