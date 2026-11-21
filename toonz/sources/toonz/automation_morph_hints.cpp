@@ -372,7 +372,7 @@ QJsonObject recordSchema() {
   const QJsonObject pair{
       {"type", "object"},
       {"additionalProperties", false},
-      {"properties", QJsonObject{{"kind", QJsonObject{{"const", "pair"}}},
+      {"properties", QJsonObject{{"kind", choice({"pair"})},
                                  {"first_index", index},
                                  {"last_index", index}}},
       {"required", QJsonArray{"kind", "first_index", "last_index"}}};
@@ -380,7 +380,7 @@ QJsonObject recordSchema() {
   const QJsonObject zone{
       {"type", "object"},
       {"additionalProperties", false},
-      {"properties", QJsonObject{{"kind", QJsonObject{{"const", "zone"}}},
+      {"properties", QJsonObject{{"kind", choice({"zone"})},
                                  {"first_rect", hintRectSchema()},
                                  {"last_rect", hintRectSchema()},
                                  {"first_members", members},

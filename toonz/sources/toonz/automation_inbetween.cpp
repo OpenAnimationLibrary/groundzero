@@ -800,8 +800,7 @@ QJsonObject reviewProperties() {
       QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 80}});
   properties.insert("first_drawing_id", drawingIdentity(kMaxVectorFrame));
   properties.insert("last_drawing_id", drawingIdentity(kMaxVectorFrame));
-  properties.insert("coordinate_space",
-                    QJsonObject{{"const", "drawing_native"}});
+  properties.insert("coordinate_space", choice({"drawing_native"}));
   properties.insert("matching", matchingSchema());
   properties.insert("unmatched_policy",
                     choice({"omit", "hold", "collapse", "fade"}));
@@ -820,7 +819,7 @@ QJsonObject inbetweenCurveSchema() {
       {{"kind", choice({"linear", "slow_start", "slow_end", "slow_both"})}},
       {"kind"});
   const QJsonObject custom =
-      inbetweenObject({{"kind", QJsonObject{{"const", "custom"}}},
+      inbetweenObject({{"kind", choice({"custom"})},
                        {"slow_start", inbetweenNumber(0, 1)},
                        {"slow_end", inbetweenNumber(0, 1)}},
                       {"kind", "slow_start", "slow_end"});
@@ -845,8 +844,7 @@ QJsonObject generateProperties() {
                        {"drawing_id", "t"}),
                    1, kMaxTargets));
   properties.insert("on_existing", choice({"reject", "replace_if_unchanged"}));
-  properties.insert("geometry_policy",
-                    QJsonObject{{"const", "native_pli_roundtrip"}});
+  properties.insert("geometry_policy", choice({"native_pli_roundtrip"}));
   return properties;
 }
 
