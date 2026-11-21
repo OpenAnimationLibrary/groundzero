@@ -6,6 +6,7 @@
 #include "automation_scene_shared.h"
 
 #include "automation_rig.h"
+#include "automation_rig_controls.h"
 #include "automation_scene_host.h"
 #include "automation_subxsheet.h"
 
@@ -674,6 +675,8 @@ QJsonValue duplicateColumn(Context& context, const QJsonObject& params) {
   context.markMutationStarted();
   const ColumnCopy copy =
       duplicateAutomationColumn(*sheet, from, index, options);
+  registerAutomationLayers(document, *copy.object);
+  registerAutomationControls(document, *copy.object);
   const int rewritten =
       applyExpressionTextRewrites(rewrites, {{object, copy.object}});
   QJsonArray map;

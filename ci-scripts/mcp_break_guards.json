@@ -6138,5 +6138,37 @@
     ]
    }
   ]
+ },
+ {
+  "id": "camera-duplicate-layer-handles",
+  "file": "toonz/sources/toonz/automation_camera.cpp",
+  "native": true,
+  "find": "  TStageObject* copy = applyCameraDuplicate(stage, plan);\n  registerAutomationLayers(document, *copy);\n",
+  "replace": "  TStageObject* copy = applyCameraDuplicate(stage, plan);\n",
+  "why": "A duplicated camera's offset layers get handles (W6R-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "duplicated_camera_and_column_layers_have_handles"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "column-duplicate-layer-handles",
+  "file": "toonz/sources/toonz/automation_columns.cpp",
+  "native": true,
+  "find": "  registerAutomationLayers(document, *copy.object);\n",
+  "replace": "",
+  "why": "A duplicated column's offset layers get handles (W6R-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "duplicated_camera_and_column_layers_have_handles"
+    ]
+   }
+  ]
  }
 ]
