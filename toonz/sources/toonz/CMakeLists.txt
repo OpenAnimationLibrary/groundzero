@@ -396,6 +396,8 @@ set(SOURCES
     automation_deformer.cpp
     automation_deformer_weights.cpp
     automation_plastic.cpp
+    automation_plastic_mesh.cpp
+    automation_plastic_skeleton.cpp
     automation_object.cpp
     automation_world.cpp
     automation_hook.cpp

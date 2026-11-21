@@ -1661,6 +1661,55 @@ must be quoted with the digest and listed in `accept_losses`. The drawings, the 
 the effects' enabled state change in one write (`graph_delta`); there is no undo, so
 recovery is the previous saved package.
 
+The `deformers` toolset also builds Plastic rigs. `plastic.mesh.create` meshes the drawings a
+level column shows (raster, Toonz raster, or vector drawings, which are rasterized through
+offscreen OpenGL inside the worker and refused `render_unavailable` without it; sub-xsheets
+are `unsupported_level`) into a new mesh level named `name`, as the editor's Create Mesh
+does: `edge_length_inch` (0.01–1), `margin_px` (2–64), `rasterization_dpi` for vector
+drawings (1–600, default 300, at most 2,048 pixels a side) and `max_vertices` (16–1,000),
+which the built mesh must not exceed (`resource_limit`, `vertex_budget`; the native builder
+can overshoot its target). A mesh column is inserted right of the column, takes its parent
+and parent handle, shows the mesh drawings at the column's rows, and the column becomes its
+child, keeping its own parent handle. Refused before any change: a column with an active time
+remap, a hook parent handle (`hook_parent_handle`: Plastic would never deform it), several
+levels, one that is already a mesh column's texture (`already_meshed`), raster drawings over
+2,048 pixels a side and drawings with nothing to mesh (`unsupported_geometry`, `empty_mesh`).
+Mesh coordinates and DPI are kept to six significant digits, as the mesh writer saves them.
+`plastic.mesh.inspect` reads a mesh drawing's meshes: vertices in inches with their
+rigidity and triangles as vertex indices. `plastic.rigidity.set` sets vertices `flexible`
+(1) or `rigid` (10,000), the two values the editor's rigidity tool paints; vertices already
+at the value change nothing. `plastic.mesh.remesh` rebuilds mesh drawings from the drawing
+the texture column shows over each, with new options: rigidity resets to flexible and the
+skeleton vertices no new mesh contains are listed. Every mesh edit releases the native
+deformer caches of the mesh it replaces. Packages save mesh levels as `.mesh` files whose
+drawings the manifest records by a mesh digest, checked on reopen; mesh drawings sit only in
+mesh columns.
+`plastic.skeleton.create` adds a skeleton (`skeleton_id` 1–64, at most 256 vertices) to a mesh
+column: vertex 0 is the root (`parent` -1), every other vertex names an earlier one, names are
+unique; positions are in inches (the meshes' DPI converts them) and kept to six significant
+digits as the scene writer saves them; `min_angle`, `max_angle` and `interpolate` are the
+editor's per-vertex settings. The column's first skeleton becomes the active one.
+`plastic.skeleton.inspect` reads every skeleton, rest and deformed at `frame`, with each vertex's
+hook number, the skeleton active there and the dependent objects (`child_object`, and
+`plastic_vertex_handle` for a child hanging from a vertex hook). `plastic.skeleton.edit` applies
+one edit: `add_vertex`, `move_rest`, `set_limits`, `remove_vertex` (never the root,
+`root_vertex`; refused while a child hangs from its hook) or `rename_vertex`. A rename onto a
+name that already has a vertex or its animation is `name_conflict` (the native rename would
+join them); a name whose animation other skeletons share is refused (`has_dependents`,
+`shared_animation`) unless `shared_animation_policy` is `move_channels`, which gives the
+renamed vertex its own copy of the angle, distance and stacking-order channels
+(`moved_channels`); children hanging from the vertex's hook are refused, or with
+`handle_policy: "retarget_child_handles"` re-pointed at the new name's hook
+(`retargeted_handles`), only when no other skeleton keeps the old name.
+`plastic.skeleton.delete` removes a skeleton; skeleton-id keys that select it are refused or
+removed (`keys_policy`); the last one removes the deformation. `plastic.deformation.detach`
+removes every skeleton and its animation. Both release the native deformer data before
+detaching, as the editor does, and refuse while a child hangs from a vertex hook. Admission
+of a saved or imported rig refuses what the native load keeps: vertex animation for a name no
+skeleton has (`orphan_vertex_deformation`), Skeleton Id values naming no skeleton, unpacked or
+misordered vertices, duplicate names or hook numbers, a deformation off a mesh column, a
+cycled mesh column and a texture column with a hook parent handle.
+
 `animation.insert_breakdown` is the editor's Set Breakdown Key on a stage base channel
 (not `path_position`, weights or offset layers) or an effect channel: it adds a key at an integer `frame`
 strictly between two keys, with either `favour_percent` (-100 to 200) of the way from the
@@ -3293,8 +3342,11 @@ the adapter and the live editor bridge add the rest.
   `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
   `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,
   `conversion.to_toonz_raster`, `conversion.vectorize`
-- `deformers` toolset (4):
-  `deformer.bake`, `deformer.chain.inspect`, `deformer.weights.get`, `deformer.weights.set`
+- `deformers` toolset (13):
+  `deformer.bake`, `deformer.chain.inspect`, `deformer.weights.get`, `deformer.weights.set`,
+  `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.inspect`,
+  `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`,
+  `plastic.skeleton.delete`, `plastic.skeleton.edit`, `plastic.skeleton.inspect`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
 - `expressions` toolset (4):

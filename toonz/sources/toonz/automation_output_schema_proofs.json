@@ -3856,6 +3856,42 @@
       "y_percent"
     ]
   },
+  "plastic.deformation.detach": {
+    "handler": "detachDeformation",
+    "read": []
+  },
+  "plastic.mesh.create": {
+    "handler": "createMesh",
+    "read": []
+  },
+  "plastic.mesh.inspect": {
+    "handler": "inspectMesh",
+    "read": []
+  },
+  "plastic.mesh.remesh": {
+    "handler": "remeshDrawings",
+    "read": []
+  },
+  "plastic.rigidity.set": {
+    "handler": "setRigidity",
+    "read": []
+  },
+  "plastic.skeleton.create": {
+    "handler": "createSkeleton",
+    "read": []
+  },
+  "plastic.skeleton.delete": {
+    "handler": "deleteSkeleton",
+    "read": []
+  },
+  "plastic.skeleton.edit": {
+    "handler": "editSkeleton",
+    "read": []
+  },
+  "plastic.skeleton.inspect": {
+    "handler": "inspectSkeleton",
+    "read": []
+  },
   "pose.apply": {
     "handler": "applyPose",
     "read": [

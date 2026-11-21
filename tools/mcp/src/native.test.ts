@@ -723,7 +723,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   brushes: 106_200,
   "brush-presets": 101_700,
   conversion: 107_800,
-  deformers: 90_800,
+  deformers: 99_400,
   delivery: 101_800,
   expressions: 90_000,
   "fx-finishing": 100_800,

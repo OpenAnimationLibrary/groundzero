@@ -30,9 +30,14 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QImage>
+#include <QCryptographicHash>
 #include <QUuid>
 
+#include <cmath>
+#include <locale>
 #include <set>
+#include <sstream>
+#include <tuple>
 
 namespace GroundzeroAutomation {
 namespace {
@@ -206,6 +211,112 @@ bool sheetHoldsPlastic(TXsheet* sheet, std::set<TXsheet*>& seen) {
   return false;
 }
 
+// ---------------------------------------------------------------------------
+// Mesh level admission (PA-6) and digests.
+
+constexpr int kMaxMeshDrawings = 4096;
+constexpr int kMaxMeshes       = 64;
+constexpr int kMaxMeshVertices = 4096;
+constexpr int kMaxMeshFaces    = 8192;
+
+[[noreturn]] void refuseMesh(TXshSimpleLevel* level, const TFrameId& fid,
+                             const QString& reason) {
+  throw Error("unsupported_level",
+              "A mesh drawing is outside the profile: " + reason + ".",
+              {{"reason", reason},
+               {"level", QString::fromStdWString(level->getName())},
+               {"drawing", QString::fromStdString(fid.expand())}});
+}
+
+void validateMeshPart(TXshSimpleLevel* level, const TFrameId& fid,
+                      const TTextureMesh& mesh) {
+  const int vertices = mesh.verticesCount();
+  if (vertices < 3 || vertices > kMaxMeshVertices || mesh.facesCount() < 1 ||
+      mesh.facesCount() > kMaxMeshFaces)
+    refuseMesh(level, fid, "mesh_size");
+  for (int index = 0; index < vertices; ++index) {
+    const RigidPoint& point = mesh.vertex(index).P();
+    if (!std::isfinite(point.x) || !std::isfinite(point.y))
+      refuseMesh(level, fid, "non_finite_vertex");
+    if (point.rigidity != 1.0 && point.rigidity != 1e4)
+      refuseMesh(level, fid, "rigidity_value");
+  }
+  for (int face = 0; face < mesh.facesCount(); ++face) {
+    int a = -1, b = -1, c = -1;
+    mesh.faceVertices(face, a, b, c);
+    for (int vertex : {a, b, c})
+      if (vertex < 0 || vertex >= vertices)
+        refuseMesh(level, fid, "face_index");
+  }
+}
+
+QString canonicalDouble(double value) {
+  return QString::number(value, 'g', 17);
+}
+
+// ---------------------------------------------------------------------------
+// Scene admission of mesh columns (PA-6).
+
+[[noreturn]] void refuseRig(const QString& code, const QString& reason,
+                            const QString& message) {
+  throw Error(code, message, {{"reason", reason}});
+}
+
+void validateMeshColumnCells(TXsheet* sheet, int column) {
+  TXshColumn* found = sheet->getColumn(column);
+  if (!found || found->isEmpty() || !found->getCellColumn()) return;
+  const bool meshColumn = found->getMeshColumn() != nullptr;
+  int first = 0, last = -1;
+  found->getRange(first, last);
+  for (int row = first; row <= last; ++row) {
+    const TXshSimpleLevel* level =
+        found->getCellColumn()->getCell(row).getSimpleLevel();
+    if (!level) continue;
+    if ((level->getType() == MESH_XSHLEVEL) != meshColumn)
+      refuseRig("unsupported_column", "mesh_cells",
+                "Mesh drawings are exposed only in mesh columns, and mesh "
+                "columns expose only mesh drawings.");
+  }
+}
+
+void validateDeformedColumn(TXsheet* sheet, int column) {
+  TStageObject* object =
+      sheet->getStageObject(TStageObjectId::ColumnId(column));
+  if (!object->getPlasticSkeletonDeformation()) return;
+  if (!sheet->getColumn(column)->getMeshColumn())
+    refuseRig("unsupported_target", "plastic_on_non_mesh_column",
+              "Plastic deformations sit on mesh columns.");
+  if (object->isCycleEnabled())
+    refuseRig("unsupported_target", "plastic_cycle",
+              "A Plastic-deformed column keeps its cycle option off: hook "
+              "handles on it would read another time than its row.");
+  for (int child = 0; child < sheet->getColumnCount(); ++child) {
+    if (!sheet->getColumn(child) || !sheet->getColumn(child)->getLevelColumn())
+      continue;
+    TStageObject* texture =
+        sheet->getStageObject(TStageObjectId::ColumnId(child));
+    if (texture->getParent() == object->getId() &&
+        texture->getParentHandle().rfind("H", 0) == 0)
+      refuseRig("unsupported_target", "hook_parent_handle",
+                "A texture column of a Plastic rig has a hook parent handle, "
+                "so Plastic never deforms it.");
+  }
+}
+
+void validatePlasticSheet(TXsheet* sheet, std::set<TXsheet*>& seen) {
+  if (!seen.insert(sheet).second) return;
+  for (int column = 0; column < sheet->getColumnCount(); ++column) {
+    if (!sheet->getColumn(column)) continue;
+    validateMeshColumnCells(sheet, column);
+    validateDeformedColumn(sheet, column);
+    int first = 0, last = -1;
+    sheet->getCellRange(column, first, last);
+    for (int row = first; row <= last; ++row)
+      if (TXshChildLevel* child = sheet->getCell(row, column).getChildLevel())
+        validatePlasticSheet(child->getXsheet(), seen);
+  }
+}
+
 }  // namespace
 
 QString runPlasticRenderCheck(Context& context) {
@@ -225,6 +336,90 @@ QString runPlasticRenderCheck(Context& context) {
   }
   QDir(folder).removeRecursively();
   return reason;
+}
+
+double automationStoredDouble(double value) {
+  if (std::fabs(value) < 1e-8) return 0;
+  std::ostringstream text;
+  text.imbue(std::locale::classic());
+  text << value;
+  return std::stod(text.str());
+}
+
+void validateAutomationMeshLevel(TXshSimpleLevel* level) {
+  const std::vector<TFrameId> fids = level->getFids();
+  if (int(fids.size()) > kMaxMeshDrawings)
+    throw Error("resource_limit",
+                "Persistence admits at most 4096 drawings per level");
+  for (const TFrameId& fid : fids) {
+    const TMeshImageP image = level->getFrame(fid, false);
+    if (!image) refuseMesh(level, fid, "not_a_mesh_image");
+    double dpiX = 0, dpiY = 0;
+    image->getDpi(dpiX, dpiY);
+    if (!(dpiX > 0) || !(dpiY > 0) || !std::isfinite(dpiX) ||
+        !std::isfinite(dpiY))
+      refuseMesh(level, fid, "dpi");
+    const int meshes = int(image->meshes().size());
+    if (meshes < 1 || meshes > kMaxMeshes) refuseMesh(level, fid, "mesh_count");
+    for (const auto& mesh : image->meshes())
+      validateMeshPart(level, fid, *mesh);
+  }
+}
+
+QString automationMeshDigest(const TImageP& image) {
+  const TMeshImageP mesh = image;
+  if (!mesh)
+    throw Error("unsupported_type", "Only mesh drawings have a mesh digest.");
+  double dpiX = 0, dpiY = 0;
+  mesh->getDpi(dpiX, dpiY);
+  QStringList record{"mesh_v1", canonicalDouble(dpiX), canonicalDouble(dpiY)};
+  for (const auto& part : mesh->meshes()) {
+    record << "mesh" << QString::number(part->verticesCount());
+    for (int index = 0; index < part->verticesCount(); ++index) {
+      const RigidPoint& point = part->vertex(index).P();
+      record << canonicalDouble(point.x) << canonicalDouble(point.y)
+             << canonicalDouble(point.rigidity);
+    }
+    record << "faces" << QString::number(part->facesCount());
+    for (int face = 0; face < part->facesCount(); ++face) {
+      int a = 0, b = 0, c = 0;
+      part->faceVertices(face, a, b, c);
+      // The writer stores faces by edges; the loader may start a triangle
+      // at another corner, so each starts at its smallest index.
+      while (a > b || a > c) std::tie(a, b, c) = std::make_tuple(b, c, a);
+      record << QString::number(a) << QString::number(b) << QString::number(c);
+    }
+  }
+  return QString::fromLatin1(
+      QCryptographicHash::hash(record.join(' ').toUtf8(),
+                               QCryptographicHash::Sha256)
+          .toHex());
+}
+
+qint64 automationMeshBytes(const TImageP& image) {
+  const TMeshImageP mesh = image;
+  qint64 bytes           = 0;
+  for (const auto& part : mesh->meshes())
+    bytes +=
+        qint64(part->verticesCount()) * 24 + qint64(part->facesCount()) * 12;
+  return bytes;
+}
+
+void validateAutomationPlastic(ToonzScene& scene) {
+  std::set<TXsheet*> seen;
+  validatePlasticSheet(scene.getXsheet(), seen);
+}
+
+QJsonArray plasticOperations() {
+  QJsonArray catalog;
+  addPlasticMeshTools(catalog);
+  addPlasticSkeletonTools(catalog);
+  return catalog;
+}
+
+QJsonValue executePlastic(Context& context, const QString& method,
+                          const QJsonObject& params) {
+  return executePlasticSkeleton(context, method, params);
 }
 
 bool automationRowsUsePlastic(ToonzScene& scene, int start, int end) {

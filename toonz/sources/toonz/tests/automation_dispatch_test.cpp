@@ -327,6 +327,7 @@ QString domainToolset(const QString& name) {
   if (name.startsWith("pose.") || name.startsWith("retarget.")) return "poses";
   if (name.startsWith("inbetween.")) return "inbetween";
   if (name.startsWith("deformer.")) return "deformers";
+  if (name.startsWith("plastic.")) return "deformers";
   if (name.startsWith("rig.") || name.startsWith("hook.") ||
       name.startsWith("offset_layer.") || name.startsWith("control.") ||
       name == "object.handles.set" || name == "object.pivot.set" ||

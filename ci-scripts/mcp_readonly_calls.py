@@ -370,6 +370,46 @@ def _deformer_weights(f: Fixture) -> list[Call]:
     ]
 
 
+def _plastic_mesh(f: Fixture) -> list[Call]:
+    mesh = f.ids["mesh_level"]
+    return [
+        Call("mesh", _pinned(f, level_id=mesh, drawing_id=VECTOR_DRAWING)),
+        Call(
+            "not a mesh level",
+            _pinned(f, level_id=f.ids["toonz_level"], drawing_id=VECTOR_DRAWING),
+            "unsupported_level",
+            "not_a_mesh_level",
+        ),
+        Call(
+            "missing drawing",
+            _pinned(f, level_id=mesh, drawing_id={"number": 999, "suffix": ""}),
+            "not_found",
+        ),
+        Call(
+            "unknown",
+            _pinned(f, level_id=_missing("level"), drawing_id=VECTOR_DRAWING),
+            "invalid_handle",
+        ),
+        Call("stale", _stale(f, level_id=mesh, drawing_id=VECTOR_DRAWING), "revision_conflict"),
+    ]
+
+
+def _plastic_skeleton(f: Fixture) -> list[Call]:
+    column = f.ids["mesh_column"]
+    return [
+        Call("rig", _pinned(f, column_id=column, frame=0)),
+        Call("later frame", _pinned(f, column_id=column, frame=40)),
+        Call(
+            "not a mesh column",
+            _pinned(f, column_id=f.ids["toonz_column"], frame=0),
+            "unsupported_target",
+            "not_a_mesh_column",
+        ),
+        Call("unknown", _pinned(f, column_id=_missing("column"), frame=0), "invalid_handle"),
+        Call("stale", _stale(f, column_id=column, frame=0), "revision_conflict"),
+    ]
+
+
 def _recipes(_f: Fixture) -> list[Call]:
     return [
         Call("all", {}),
@@ -1310,6 +1350,8 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "rig.inspect": _pinned_with("revision_conflict"),
     "deformer.chain.inspect": _deformer_chain,
     "deformer.weights.get": _deformer_weights,
+    "plastic.mesh.inspect": _plastic_mesh,
+    "plastic.skeleton.inspect": _plastic_skeleton,
     "rig.evaluate": _evaluate,
     "rig.dependents": _dependents,
     "rig.skeleton.inspect": _skeleton,

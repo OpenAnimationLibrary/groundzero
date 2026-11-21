@@ -6234,5 +6234,102 @@
     ]
    }
   ]
+ },
+ {
+  "id": "plastic-mesh-vertex-budget",
+  "file": "toonz/sources/toonz/automation_plastic_mesh.cpp",
+  "native": true,
+  "find": "    if (built.vertices > m_options.maxVertices)\n",
+  "replace": "    if (false)\n",
+  "why": "The native mesh builder can exceed its vertex target; the built mesh is checked against max_vertices before publication (PA-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "mesh_create_budget_and_wiring"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-mesh-wiring-parent",
+  "file": "toonz/sources/toonz/automation_plastic_mesh.cpp",
+  "native": true,
+  "find": "  texture->setParent(TStageObjectId::ColumnId(meshIndex));\n",
+  "replace": "",
+  "why": "The texture column becomes the mesh column's child, as the editor's Create Mesh wires it.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "mesh_create_budget_and_wiring"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-mesh-remap-refused",
+  "file": "toonz/sources/toonz/automation_plastic_mesh.cpp",
+  "native": true,
+  "find": "  if (column->isTimeRemapActive())\n",
+  "replace": "  if (false)\n",
+  "why": "The mesh reads raw cells and the texture remapped ones; a remapped texture column is refused (PA-4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "mesh_create_refusals_before_change"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-mesh-digest-on-reopen",
+  "file": "toonz/sources/toonz/automation_persistence.cpp",
+  "native": true,
+  "find": "  requireReopenedMeshes(*level, entry);\n",
+  "replace": "",
+  "why": "A reopened mesh is compared with the saved mesh by its digest (PA-9).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "mesh_create_budget_and_wiring"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-rename-shared-refused",
+  "file": "toonz/sources/toonz/automation_plastic_skeleton.cpp",
+  "native": true,
+  "find": "  if (shared && edit.value(\"shared_animation_policy\") == \"refuse_if_shared\")\n",
+  "replace": "  if (false)\n",
+  "why": "A rename of a name other skeletons share would split its animation silently; refuse_if_shared refuses it (PA-5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "skeleton_edit_rename_policies"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-orphan-vertex-deformation",
+  "file": "toonz/sources/toonz/automation_plastic_skeleton.cpp",
+  "native": true,
+  "find": "    if (nameUsers(deformation, name) == 0)\n",
+  "replace": "    if (false)\n",
+  "why": "Vertex animation for a name no skeleton has survives a native load; admission refuses it (PA-6, P11).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

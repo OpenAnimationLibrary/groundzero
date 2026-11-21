@@ -1717,6 +1717,51 @@
    "toolset": "core",
    "writes": true
   },
+  "plastic.deformation.detach": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": true
+  },
+  "plastic.mesh.create": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": true
+  },
+  "plastic.mesh.inspect": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": false
+  },
+  "plastic.mesh.remesh": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": true
+  },
+  "plastic.rigidity.set": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": true
+  },
+  "plastic.skeleton.create": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": true
+  },
+  "plastic.skeleton.delete": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": true
+  },
+  "plastic.skeleton.edit": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": true
+  },
+  "plastic.skeleton.inspect": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": false
+  },
   "pose.apply": {
    "origin": "worker",
    "toolset": "poses",
@@ -3492,12 +3537,21 @@
   {
    "id": "rig.skeleton_and_mesh_deformation",
    "domain": "Rigging",
-   "outcome": "Build and edit skeletons, meshes and weights for Plastic deformation.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Build and edit Plastic meshes, rigidity and skeletons.",
+   "classification": "exposed",
+   "tools": [
+    "plastic.mesh.create",
+    "plastic.mesh.inspect",
+    "plastic.mesh.remesh",
+    "plastic.rigidity.set",
+    "plastic.skeleton.create",
+    "plastic.skeleton.inspect",
+    "plastic.skeleton.edit",
+    "plastic.skeleton.delete",
+    "plastic.deformation.detach"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {

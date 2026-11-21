@@ -75143,6 +75143,870 @@
     ],
     "type": "object"
   },
+  "plastic.deformation.detach": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "column_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "skeletons_removed": {
+        "maximum": 64,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "keys_removed": {
+        "maximum": 1000000,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "column_id",
+      "document_id",
+      "keys_removed",
+      "operation_id",
+      "revision",
+      "skeletons_removed"
+    ],
+    "type": "object"
+  },
+  "plastic.mesh.create": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "mesh_level_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "mesh_column_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "texture_column_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "source_kind": {
+        "enum": [
+          "raster",
+          "toonz_raster",
+          "vector"
+        ],
+        "type": "string"
+      },
+      "meshes": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "drawing_id": {
+              "additionalProperties": false,
+              "properties": {
+                "number": {
+                  "maximum": 999999,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "suffix": {
+                  "maxLength": 8,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "number",
+                "suffix"
+              ],
+              "type": "object"
+            },
+            "vertices": {
+              "maximum": 1000,
+              "minimum": 3,
+              "type": "integer"
+            },
+            "faces": {
+              "maximum": 4096,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "drawing_id",
+            "faces",
+            "vertices"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "document_id",
+      "mesh_column_id",
+      "mesh_level_id",
+      "meshes",
+      "operation_id",
+      "revision",
+      "source_kind",
+      "texture_column_id"
+    ],
+    "type": "object"
+  },
+  "plastic.mesh.inspect": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string"
+      },
+      "meshes": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "vertices": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "index": {
+                    "maximum": 4095,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "rigidity": {
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "index",
+                  "rigidity",
+                  "x",
+                  "y"
+                ],
+                "type": "object"
+              },
+              "maxItems": 4096,
+              "minItems": 3,
+              "type": "array"
+            },
+            "faces": {
+              "items": {
+                "items": {
+                  "maximum": 4095,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "maxItems": 8192,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "faces",
+            "vertices"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "document_id",
+      "meshes",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "plastic.mesh.remesh": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "drawings": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "drawing_id": {
+              "additionalProperties": false,
+              "properties": {
+                "number": {
+                  "maximum": 999999,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "suffix": {
+                  "maxLength": 8,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "number",
+                "suffix"
+              ],
+              "type": "object"
+            },
+            "meshes": {
+              "maximum": 64,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "vertices": {
+              "maximum": 1000,
+              "minimum": 3,
+              "type": "integer"
+            },
+            "faces": {
+              "maximum": 4096,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "drawing_id",
+            "faces",
+            "meshes",
+            "vertices"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 1,
+        "type": "array"
+      },
+      "rigidity_reset": {
+        "const": true
+      },
+      "skeleton_vertices_outside": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "column_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "vertex_name": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "column_id",
+            "vertex_name"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "document_id",
+      "drawings",
+      "operation_id",
+      "revision",
+      "rigidity_reset",
+      "skeleton_vertices_outside"
+    ],
+    "type": "object"
+  },
+  "plastic.rigidity.set": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "changed_vertices": {
+        "maximum": 4096,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "changed_vertices",
+      "document_id",
+      "operation_id",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "plastic.skeleton.create": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "column_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "skeleton_id": {
+        "maximum": 64,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "vertices": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "parent": {
+              "maximum": 255,
+              "minimum": -1,
+              "type": "integer"
+            },
+            "rest": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "type": "object"
+            },
+            "deformed": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "type": "object"
+            },
+            "hook_number": {
+              "maximum": 999,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "min_angle": {
+              "oneOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "max_angle": {
+              "oneOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "interpolate": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "deformed",
+            "hook_number",
+            "interpolate",
+            "max_angle",
+            "min_angle",
+            "name",
+            "parent",
+            "rest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "column_id",
+      "document_id",
+      "operation_id",
+      "revision",
+      "skeleton_id",
+      "vertices"
+    ],
+    "type": "object"
+  },
+  "plastic.skeleton.delete": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "removed_keys": {
+        "maximum": 10000,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "deformation_removed": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "deformation_removed",
+      "document_id",
+      "operation_id",
+      "removed_keys",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "plastic.skeleton.edit": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "vertices": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "parent": {
+              "maximum": 255,
+              "minimum": -1,
+              "type": "integer"
+            },
+            "rest": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "type": "object"
+            },
+            "deformed": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "type": "object"
+            },
+            "hook_number": {
+              "maximum": 999,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "min_angle": {
+              "oneOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "max_angle": {
+              "oneOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "interpolate": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "deformed",
+            "hook_number",
+            "interpolate",
+            "max_angle",
+            "min_angle",
+            "name",
+            "parent",
+            "rest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 1,
+        "type": "array"
+      },
+      "retargeted_handles": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "object_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "parent_handle": {
+              "maxLength": 8,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "object_id",
+            "parent_handle"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "moved_channels": {
+        "items": {
+          "enum": [
+            "angle",
+            "distance",
+            "so"
+          ],
+          "type": "string"
+        },
+        "maxItems": 3,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "document_id",
+      "moved_channels",
+      "operation_id",
+      "retargeted_handles",
+      "revision",
+      "vertices"
+    ],
+    "type": "object"
+  },
+  "plastic.skeleton.inspect": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string"
+      },
+      "active_skeleton_id": {
+        "maximum": 64,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "skeletons": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "skeleton_id": {
+              "maximum": 64,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "vertices": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "parent": {
+                    "maximum": 255,
+                    "minimum": -1,
+                    "type": "integer"
+                  },
+                  "rest": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "type": "object"
+                  },
+                  "deformed": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "type": "object"
+                  },
+                  "hook_number": {
+                    "maximum": 999,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "min_angle": {
+                    "oneOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "max_angle": {
+                    "oneOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "interpolate": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "deformed",
+                  "hook_number",
+                  "interpolate",
+                  "max_angle",
+                  "min_angle",
+                  "name",
+                  "parent",
+                  "rest"
+                ],
+                "type": "object"
+              },
+              "maxItems": 256,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "skeleton_id",
+            "vertices"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "minItems": 1,
+        "type": "array"
+      },
+      "dependents": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "child_object",
+                "plastic_vertex_handle"
+              ],
+              "type": "string"
+            },
+            "object_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "detail": {
+              "maxLength": 512,
+              "minLength": 0,
+              "type": "string"
+            }
+          },
+          "required": [
+            "detail",
+            "kind",
+            "object_id"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "active_skeleton_id",
+      "dependents",
+      "document_id",
+      "revision",
+      "skeletons"
+    ],
+    "type": "object"
+  },
   "pose.apply": {
     "type": "object",
     "additionalProperties": false,

@@ -2228,6 +2228,58 @@
      "evidence": "mcp_inbetween_cases.py"
     }
    }
+  },
+  {
+   "id": "plastic_mesh",
+   "name": "Plastic mesh, rigidity and skeleton",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "plastic.mesh.inspect",
+      "plastic.skeleton.inspect",
+      "scene.summary"
+     ]
+    },
+    "create": {
+     "tools": [
+      "plastic.mesh.create",
+      "plastic.skeleton.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "plastic.mesh.remesh",
+      "plastic.rigidity.set",
+      "plastic.skeleton.edit"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "a mesh is made again from its texture column with plastic.mesh.create; mesh levels are not copied"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "mesh drawings are ordered by their drawing numbers and follow the texture's cells"
+    },
+    "remove": {
+     "tools": [
+      "plastic.skeleton.delete",
+      "plastic.deformation.detach"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_plastic_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_plastic_cases.py"
+    }
+   }
   }
  ],
  "outside": {
