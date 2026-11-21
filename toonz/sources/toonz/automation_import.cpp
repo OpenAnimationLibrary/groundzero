@@ -1,15 +1,10 @@
 #include "automation_import.h"
 #include "automation_annotations.h"
 
-#include "automation_audio.h"
 #include "automation_drawing.h"
 #include "automation_fx_profile.h"
-#include "automation_hook.h"
 #include "automation_palette_types.h"
-#include "automation_path.h"
-#include "automation_rig.h"
 #include "automation_scene_host.h"
-#include "automation_storyboard.h"
 
 #include "tcolorstyles.h"
 #include "tfx.h"
@@ -194,7 +189,7 @@ private:
   }
 
   void row(const ContentRow& row) {
-    if (!row.sheetPath.isEmpty() || styleRow(row)) return;
+    if (!row.sheetPath.isEmpty() || styleRow(row) || profileRow(row)) return;
     const auto found = rowRules().find(row.reason);
     if (found == rowRules().end()) {
       ImportItem item = rowItem(row);
@@ -420,32 +415,23 @@ private:
     }
   }
 
-  // The scene-wide profile checks of motion paths, rigs, hooks, storyboards
-  // and sound: a refusal blocks as unclassified, naming the check.
+  // The content rows of the profile checks; validators() reports them.
+  static bool profileRow(const ContentRow& row) {
+    for (const SceneProfileCheck& check : sceneProfileChecks())
+      if (!check.contentReason.isEmpty() && row.reason == check.contentReason)
+        return true;
+    return false;
+  }
+
+  // The scene-wide profile checks of motion paths, rigs, hooks, storyboards,
+  // annotations and sound: a refusal blocks as unclassified, naming the check.
   void validators() {
-    ToonzScene& scene = *m_document.scene;
-    const std::vector<std::pair<QString, std::function<void()>>> checks{
-        {"motion paths", [&scene] { validateAutomationPaths(scene); }},
-        {"rig", [&scene] { validateAutomationRig(scene); }},
-        {"hooks", [&scene] { validateAutomationHooks(scene); }},
-        {"storyboard", [&scene] { validateAutomationStoryboard(scene); }},
-        {"annotations", [&scene] { validateAutomationAnnotations(scene); }},
-        {"sound", [&scene] { validateAutomationAudio(scene); }}};
-    for (const auto& check : checks) {
-      QString message;
-      try {
-        check.second();
-        continue;
-      } catch (const Error& error) {
-        message = error.message;
-      } catch (...) {
-        message = "The check failed natively.";
-      }
+    for (const SceneProfileCheck& check : sceneProfileChecks()) {
+      const QString message = sceneProfileRefusal(check, *m_document.scene);
+      if (message.isEmpty()) continue;
       ImportItem item;
-      item.name = check.first;
-      item.detail =
-          ("The " + check.first + " profile check refuses: " + message)
-              .left(512);
+      item.name   = check.name;
+      item.detail = sceneProfileDetail(check, message);
       m_plan.unclassified.push_back(item);
     }
   }

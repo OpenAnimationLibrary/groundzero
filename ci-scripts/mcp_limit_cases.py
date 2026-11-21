@@ -298,6 +298,8 @@ def _fill(schema: dict[str, Any]) -> Any:
     """Build the smallest instance of a schema that the dispatcher admits."""
     if "oneOf" in schema:
         return _fill_choice(schema)
+    if "const" in schema:
+        return schema["const"]
     if "enum" in schema:
         return schema["enum"][0]
     kind = schema.get("type")
