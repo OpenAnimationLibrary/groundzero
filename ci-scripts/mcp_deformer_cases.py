@@ -789,3 +789,59 @@ def remapped_column_reads_remapped_cells_and_refuses_bake(case: NativeAcceptance
     case.mutate("column.remap.set", document, column_id=shapes["column"], remap={"kind": "clear"})
     plan = case.mutate("deformer.bake", document, **args, dry_run=True)
     case.assertEqual([row["source"] for row in plan["drawings"]], [FIRST, SECOND])
+
+
+@acceptance_case
+def chain_modes_for_plastic_and_subxsheet_cells(case: NativeAcceptance) -> None:
+    """DA-2's plastic_parented and subxsheet reasons on states the R6 and X1 tools make: a
+    vector column meshed under a Plastic skeleton, and a sub-xsheet instance column, each warped
+    by a keyed envelope; the bake refuses both before any change. (depth_blur needs Multiplane
+    Depth, which no tool enables.)"""
+    document = case.create("Deformer states")
+    shapes = _vector_column(case, document, [(FIRST, 0, 2)])
+    keyed = _keyed_envelope(case, document, {0: 0, 1: 4})
+    _chain(case, document, shapes["fx"], [keyed])
+    meshed = case.mutate(
+        "plastic.mesh.create",
+        document,
+        column_id=shapes["column"],
+        name="Shapes_mesh",
+        edge_length_inch=0.1,
+        margin_px=2,
+        max_vertices=1000,
+    )
+    case.assertEqual(meshed["source_kind"], "vector")
+    root = {"name": "Root", "parent": -1, "position": {"x": 0, "y": 0}}
+    case.mutate(
+        "plastic.skeleton.create",
+        document,
+        column_id=meshed["mesh_column_id"],
+        skeleton_id=1,
+        vertices=[root],
+    )
+    result = _inspect(case, document, shapes["column"], [1])
+    case.assertEqual(_modes(result), [("raster_warp", "plastic_parented")])
+    bake = {
+        "column_id": shapes["column"],
+        "start_row": 1,
+        "end_row": 1,
+        "exposure_policy": "first_row_per_drawing",
+        "output": {"kind": "new_drawings", "first_number": 50},
+        "fx_policy": "keep_enabled",
+        "fold_policy": "reject",
+    }
+    _refused(case, document, "deformer.bake", "unsupported_target", "plastic_parented", **bake)
+    nested = case.mutate(
+        "subxsheet.create",
+        document,
+        name="Inner",
+        source={"kind": "empty", "camera": "match_parent"},
+        column_position=0,
+        start_row=0,
+    )
+    instance = nested["instance_column_id"]
+    _chain(case, document, _column_fx(case, document, instance), [_envelope(case, document, 4)])
+    result = _inspect(case, document, instance, [0])
+    case.assertEqual(_modes(result), [("raster_warp", "subxsheet")])
+    bake.update(column_id=instance, start_row=0, end_row=0)
+    _refused(case, document, "deformer.bake", "unsupported_level", "subxsheet", **bake)

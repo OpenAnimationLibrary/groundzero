@@ -1,5 +1,6 @@
 #include "automation_runtime.h"
 #include "automation_jobs.h"
+#include "automation_plastic.h"
 #include "automation_shared_parse.h"
 
 #include "tiio.h"
@@ -297,6 +298,21 @@ InWorkerGraphicsCheck ensureOffscreenGlCheck(Context& context, bool force) {
   return *state.offscreenGl;
 }
 
+InWorkerGraphicsCheck ensurePlasticRenderCheck(Context& context, bool force) {
+  RuntimeState& state            = runtimeState(context);
+  const QCoreApplication* worker = QCoreApplication::instance();
+  if (!worker || QThread::currentThread() != worker->thread())
+    return {"unavailable", "not_application_thread", 0};
+  if (state.plasticRender && !force) return *state.plasticRender;
+  QElapsedTimer timer;
+  timer.start();
+  const QString reason = runPlasticRenderCheck(context);
+  InWorkerGraphicsCheck check{reason.isEmpty() ? "qualified" : "unavailable",
+                              reason, timer.elapsed()};
+  state.plasticRender = check;
+  return check;
+}
+
 bool graphicsProbeDiskFull(Context& context) {
   const RuntimeState& state = runtimeState(context);
   return !state.graphics && state.graphicsTimeout &&
@@ -337,6 +353,10 @@ QJsonObject graphicsReport(Context& context) {
   const InWorkerGraphicsCheck offscreenGl =
       state.offscreenGl ? *state.offscreenGl
                         : InWorkerGraphicsCheck{"not_run", "probe_not_run", 0};
+  const InWorkerGraphicsCheck plasticRender =
+      state.plasticRender
+          ? *state.plasticRender
+          : InWorkerGraphicsCheck{"not_run", "probe_not_run", 0};
   return {{"state", graphicsState(context).toJson()},
           {"qpa_platform", QGuiApplication::platformName().left(32)},
           {"probe", state.graphics ? QJsonValue(state.graphics->toJson())
@@ -344,7 +364,8 @@ QJsonObject graphicsReport(Context& context) {
                         ? QJsonValue(state.graphicsTimeout->toJson())
                         : QJsonValue(QJsonValue::Null)},
           {"required_by", "every_render"},
-          {"offscreen_gl", offscreenGl.toJson()}};
+          {"offscreen_gl", offscreenGl.toJson()},
+          {"plastic_render", plasticRender.toJson()}};
 }
 
 namespace {
@@ -717,6 +738,7 @@ QJsonValue inspect(Context& context, const QJsonObject& params) {
   if (probes.contains("graphics")) {
     ensureGraphicsProbe(context, true);
     ensureOffscreenGlCheck(context, true);
+    ensurePlasticRenderCheck(context, true);
   }
   if (probes.contains("media")) ensureMediaProbe(context, true);
   const QJsonObject result{

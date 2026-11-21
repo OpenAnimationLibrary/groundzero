@@ -215,6 +215,25 @@ def _raster_levels(case: NativeAcceptance, document: str, ids: dict[str, str]) -
         pixels=pixels,
     )
     ids["toonz_column"] = _expose(case, document, toonz["level_id"], "Paint", 3)
+    meshed = case.mutate(
+        "plastic.mesh.create",
+        document,
+        column_id=ids["toonz_column"],
+        name="Paint_mesh",
+        edge_length_inch=0.05,
+        margin_px=2,
+        max_vertices=1000,
+    )
+    ids["mesh_level"] = meshed["mesh_level_id"]
+    ids["mesh_column"] = meshed["mesh_column_id"]
+    root = {"name": "Root", "parent": -1, "position": {"x": 0, "y": 0}}
+    case.mutate(
+        "plastic.skeleton.create",
+        document,
+        column_id=meshed["mesh_column_id"],
+        skeleton_id=1,
+        vertices=[root, {"name": "Tip", "parent": 0, "position": {"x": 0, "y": 0.02}}],
+    )
 
 
 def _animation_and_paths(case: NativeAcceptance, document: str, ids: dict[str, str]) -> None:

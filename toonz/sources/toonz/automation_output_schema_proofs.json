@@ -5328,5 +5328,95 @@
       "unit",
       "width_inch"
     ]
+  },
+  "plastic.deformation.detach": {
+    "handler": "detachDeformation",
+    "read": []
+  },
+  "plastic.mesh.create": {
+    "handler": "createMesh",
+    "read": [
+      "faces",
+      "number",
+      "suffix",
+      "vertices"
+    ]
+  },
+  "plastic.mesh.inspect": {
+    "handler": "inspectMesh",
+    "read": [
+      "faces",
+      "rigidity",
+      "vertices",
+      "x",
+      "y"
+    ]
+  },
+  "plastic.mesh.remesh": {
+    "handler": "remeshDrawings",
+    "read": [
+      "column_id",
+      "drawing_id",
+      "faces",
+      "meshes",
+      "number",
+      "suffix",
+      "vertex_name",
+      "vertices"
+    ]
+  },
+  "plastic.rigidity.set": {
+    "handler": "setRigidity",
+    "read": []
+  },
+  "plastic.skeleton.create": {
+    "handler": "createSkeleton",
+    "read": [
+      "deformed",
+      "hook_number",
+      "interpolate",
+      "max_angle",
+      "min_angle",
+      "name",
+      "parent",
+      "rest",
+      "x",
+      "y"
+    ]
+  },
+  "plastic.skeleton.delete": {
+    "handler": "deleteSkeleton",
+    "read": []
+  },
+  "plastic.skeleton.edit": {
+    "handler": "editSkeleton",
+    "read": [
+      "deformed",
+      "hook_number",
+      "interpolate",
+      "max_angle",
+      "min_angle",
+      "name",
+      "parent",
+      "rest",
+      "x",
+      "y"
+    ]
+  },
+  "plastic.skeleton.inspect": {
+    "handler": "inspectSkeleton",
+    "read": [
+      "deformed",
+      "detail",
+      "hook_number",
+      "interpolate",
+      "max_angle",
+      "min_angle",
+      "name",
+      "parent",
+      "rest",
+      "x",
+      "y"
+    ]
   }
 }

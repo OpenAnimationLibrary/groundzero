@@ -3,6 +3,7 @@
 #include "automation_intake.h"
 #include "automation_path.h"
 #include "automation_morph_hints.h"
+#include "automation_plastic.h"
 #include "automation_pose.h"
 #include "automation_rig.h"
 #include "automation.h"
@@ -72,6 +73,8 @@ namespace {
 void validateLevelProfile(TXshSimpleLevel* level) {
   if (Meta::isMetaLevel(level))
     Meta::validateLevel(level);
+  else if (level->getType() == MESH_XSHLEVEL)
+    validateAutomationMeshLevel(level);
   else
     validateDrawingProfile(level);
 }
@@ -195,9 +198,13 @@ QJsonArray frameManifest(TXshSimpleLevel& level) {
     if (!image)
       throw Error("missing_drawing", "A drawing cannot be read while saving.",
                   {{"drawing", QString::fromStdString(frame.expand())}});
-    result.append(QJsonObject{{"number", frame.getNumber()},
-                              {"suffix", frame.getLetter()},
-                              {"content_digest", drawingContentDigest(image)}});
+    // Mesh drawings have no C0 digest; theirs is checked by reopenLevel.
+    const bool mesh = level.getType() == MESH_XSHLEVEL;
+    result.append(QJsonObject{
+        {"number", frame.getNumber()},
+        {"suffix", frame.getLetter()},
+        {mesh ? "mesh_digest" : "content_digest",
+         mesh ? automationMeshDigest(image) : drawingContentDigest(image)}});
   }
   return result;
 }
@@ -237,7 +244,9 @@ TPointD frameDpi(TXshSimpleLevel& level) {
 }
 
 QJsonObject rasterManifest(TXshSimpleLevel& level) {
-  if (level.getType() == PLI_XSHLEVEL || Meta::isMetaLevel(&level)) return {};
+  if (level.getType() == PLI_XSHLEVEL || level.getType() == MESH_XSHLEVEL ||
+      Meta::isMetaLevel(&level))
+    return {};
   const LevelProperties* properties = level.getProperties();
   const TPointD imageDpi            = properties->getImageDpi();
   const TPointD effectiveDpi =
@@ -373,7 +382,8 @@ public:
       level->setPath(TFilePath(path.toStdWString()), true);
       *level->getProperties() = entry.properties;
       if (level->getType() != PLI_XSHLEVEL &&
-          level->getType() != META_XSHLEVEL) {
+          level->getType() != META_XSHLEVEL &&
+          level->getType() != MESH_XSHLEVEL) {
         const TPointD dpi =
             entry.properties.getDpiPolicy() == LevelProperties::DP_CustomDpi
                 ? entry.properties.getDpi()
@@ -579,8 +589,8 @@ TXshSimpleLevel* findSavedLevel(ToonzScene& scene, const QJsonObject& entry) {
 void restoreSavedRaster(TXshSimpleLevel& level, TLevelReaderP& reader,
                         const std::vector<TFrameId>& frames,
                         const QJsonObject& entry) {
-  if (level.getType() == PLI_XSHLEVEL || Meta::isMetaLevel(&level) ||
-      frames.empty())
+  if (level.getType() == PLI_XSHLEVEL || level.getType() == MESH_XSHLEVEL ||
+      Meta::isMetaLevel(&level) || frames.empty())
     return;
   const TImageInfo* imageInfo = reader->getImageInfo(frames.front());
   if (!imageInfo)
@@ -607,6 +617,24 @@ void restoreSavedFrames(TXshSimpleLevel& level, TLevelReaderP& reader,
   }
 }
 
+// The mesh digests a package recorded, recomputed from the decoded meshes.
+void requireReopenedMeshes(TXshSimpleLevel& level, const QJsonObject& entry) {
+  if (level.getType() != MESH_XSHLEVEL) return;
+  for (const QJsonValue& value : entry.value("drawings").toArray()) {
+    const QJsonObject drawing = value.toObject();
+    const TFrameId frame(drawing.value("number").toInt(),
+                         drawing.value("suffix").toString());
+    if (automationMeshDigest(level.getFrame(frame, false)) !=
+        drawing.value("mesh_digest").toString())
+      throw Error("invalid_package",
+                  "A reopened mesh differs from the mesh that was saved.",
+                  {{"section", "drawings"},
+                   {"level", entry.value("name")},
+                   {"drawing", QJsonObject{{"number", frame.getNumber()},
+                                           {"suffix", frame.getLetter()}}}});
+  }
+}
+
 void reopenLevel(ToonzScene& scene, const QJsonObject& entry) {
   TXshSimpleLevel* level             = findSavedLevel(scene, entry);
   const std::vector<TFrameId> frames = expectedFrames(entry);
@@ -628,6 +656,7 @@ void reopenLevel(ToonzScene& scene, const QJsonObject& entry) {
   validateLevelProfile(level);
   PaletteTypes::requireTombstonesUnused(*level);
   requireReopenedDrawings(*level, entry);
+  requireReopenedMeshes(*level, entry);
   if (paletteManifest(*level) != entry.value("palette"))
     throw Error("invalid_package",
                 "The reopened palette differs from the source palette.");
@@ -1330,7 +1359,7 @@ std::pair<int, int> drawingColumnRange(TXshColumn* column) {
   if (!column || column->isEmpty() || column->getZeraryFxColumn() ||
       column->getSoundColumn() || column->getSoundTextColumn())
     return {0, -1};
-  if (!column->getLevelColumn())
+  if (!column->getLevelColumn() && !column->getMeshColumn())
     throw Error("unsupported_column",
                 "This package profile supports drawing and generator columns.");
   int first = 0;
@@ -1442,9 +1471,10 @@ QString packageLevelPath(int index, int type) {
   if (type == TZP_XSHLEVEL) return prefix + ".tlv";
   if (type == OVL_XSHLEVEL) return prefix + "..png";
   if (type == META_XSHLEVEL) return prefix + ".tzm";
+  if (type == MESH_XSHLEVEL) return prefix + "..mesh";
   throw Error(
       "unsupported_level",
-      "Only vector, Toonz raster, RGBA and META drawings can be saved.");
+      "Only vector, Toonz raster, RGBA, META and mesh drawings can be saved.");
 }
 
 void validateAutomationScene(ToonzScene& scene) {
@@ -1482,6 +1512,7 @@ void validateAutomationScene(ToonzScene& scene) {
   validateAutomationHooks(scene);
   validateAutomationSubxsheets(scene);
   validateAutomationRemaps(scene);
+  validateAutomationPlastic(scene);
 }
 
 std::unique_ptr<ToonzScene> createRenderSnapshot(Context& context,
