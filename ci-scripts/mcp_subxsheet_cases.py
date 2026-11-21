@@ -1160,3 +1160,21 @@ def export_carries_the_curve_data_its_file_keys_name(case: NativeAcceptance) -> 
         },
     )
     case.assertEqual([round(row["value"], 6) for row in sample["values"]], [10, 20.5, -30])
+
+
+@acceptance_case(shared_worker=True)
+def column_kinds_name_the_subxsheet_tools(case: NativeAcceptance) -> None:
+    """The sub_xsheet column kind names the tools that make and remove its columns."""
+    document, _level = _scene(case)
+    created = _definition(case, document, "Listed")
+    kinds = {row["kind"]: row for row in case.success("column.kinds", {})["kinds"]}
+    row = kinds["sub_xsheet"]
+    case.assertEqual(
+        (row["create_tool"], row["create_toolset"], row["delete_tool"]),
+        ("subxsheet.create", "subxsheets", "column.delete"),
+    )
+    case.assertTrue(row["creatable"])
+    case.assertTrue(row["available"])
+    case.assertIsNone(row["reason"])
+    deleted = case.mutate("column.delete", document, column_id=created["instance_column_id"])
+    case.assertEqual(deleted["orphaned_definitions"], [created["definition"]["level_id"]])
