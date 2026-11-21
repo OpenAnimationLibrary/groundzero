@@ -6426,5 +6426,101 @@
     ]
    }
   ]
+ },
+ {
+  "id": "subxsheet-digest-key-unit",
+  "file": "toonz/sources/toonz/automation_subxsheet_admission.cpp",
+  "find": "          {\"unit\", unitSaved ? expressionApiUnit(key.m_unitName) : \"\"},\n",
+  "replace": "          {\"unit\", expressionApiUnit(key.m_unitName)},\n",
+  "why": "The definitions digest ignores the unit the evaluator writes into keyframe keys.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "an_animated_child_sheet_saves_and_renders"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subxsheet-collapse-notes-stay",
+  "file": "toonz/sources/toonz/automation_subxsheet_structure.cpp",
+  "find": "    child.sheet->getNotes()->addNote(note);\n    notes.removeAt(index);\n",
+  "replace": "",
+  "why": "A note on a collapsed column moves into the child sheet with its column.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "collapse_moves_notes_and_cell_marks_with_their_columns"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subxsheet-collapse-digest-revision",
+  "file": "toonz/sources/toonz/automation_subxsheet_structure.cpp",
+  "find": "  full.insert(\"revision\", document.revisionText());\n  full.insert(\"name\", name);\n",
+  "replace": "  full.insert(\"name\", name);\n",
+  "why": "A collapse plan quoted after any write is plan_changed.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "policies_required_and_plan_changed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subxsheet-explode-no-shift",
+  "file": "toonz/sources/toonz/automation_subxsheet_explode.cpp",
+  "find": "        moved.m_frame += explode.shift;\n",
+  "replace": "",
+  "why": "Explode under timing_policy shift moves every brought-out key with its cells.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "explode_policies_handle_each_native_loss"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subxsheet-explode-placement-unchecked",
+  "file": "toonz/sources/toonz/automation_subxsheet_explode.cpp",
+  "find": "  if (identity && !(explode.bringPegbars && up.isColumn())) return;\n",
+  "replace": "  return;\n",
+  "why": "An instance column with its own placement blocks unless the placement is carried.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "explode_carries_the_instance_placement"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subxsheet-export-file-keys-not-rebased",
+  "file": "toonz/sources/toonz/automation_subxsheet_export.cpp",
+  "find": "  rebaseFileKeys(document, *exported.scene);\n",
+  "replace": "",
+  "why": "An exported definition's file keys name the document's verified curve copies.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "export_carries_the_curve_data_its_file_keys_name"
+    ]
+   }
+  ]
  }
 ]
