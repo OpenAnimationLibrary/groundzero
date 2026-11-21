@@ -1098,7 +1098,11 @@
   },
   "column.cells": {
     "handler": "inspectCells",
-    "read": []
+    "read": [
+      "end_row",
+      "start_row",
+      "text"
+    ]
   },
   "column.create": {
     "handler": "createColumn",
@@ -4234,8 +4238,10 @@
   "storyboard.panel.create": {
     "handler": "createPanel",
     "read": [
+      "column_id",
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "scope",
       "shared",
       "sheet_path"
@@ -4244,8 +4250,10 @@
   "storyboard.panel.delete": {
     "handler": "deletePanel",
     "read": [
+      "column_id",
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "scope",
       "shared",
       "sheet_path"
@@ -4254,8 +4262,10 @@
   "storyboard.panel.update": {
     "handler": "updatePanel",
     "read": [
+      "column_id",
       "definition_level_id",
       "instance_columns",
+      "level_id",
       "scope",
       "shared",
       "sheet_path"

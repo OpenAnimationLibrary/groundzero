@@ -576,7 +576,7 @@ QJsonValue Dispatcher::invoke(const Entry& entry, const QString& method,
   const SheetScope scope(m_context, method, params);
   NoteFollow notes(m_context, entry.descriptor, params);
   QJsonValue result = callHandler(entry.handler, m_context, method, params);
-  notes.report(result);
+  notes.followNotes(result);
   return scope.annotate(result, entry.descriptor);
 }
 
