@@ -46,6 +46,19 @@ struct GraphicsProbe final {
   QJsonObject toJson() const;
 };
 
+// A graphics check the worker runs in its own process, on its application
+// thread, through the native code a tool uses (contract w6-deformers D-W6D-1).
+struct InWorkerGraphicsCheck final {
+  // qualified, unavailable, or not_run in a report before the first check.
+  QString status;
+  // Empty when qualified; else a reason code.
+  QString reason;
+  qint64 elapsedMs = 0;
+
+  bool qualified() const { return status == "qualified"; }
+  QJsonObject toJson() const;
+};
+
 // Identity and version of one granted media executable.
 struct MediaFile final {
   QString file;
@@ -83,6 +96,8 @@ struct RuntimeState final {
   std::optional<GraphicsProbe> graphicsTimeout;
   // Set when a render job failed for want of GL although the helper had GL.
   bool graphicsFailedInWorker = false;
+  // P10: vector rasterization through TOfflineGL inside the worker.
+  std::optional<InWorkerGraphicsCheck> offscreenGl;
   std::optional<MediaProbe> media;
   // Set when a re-stat before an mp4 job found a granted file replaced.
   bool mediaChanged = false;
@@ -110,11 +125,25 @@ QString classifyRenderer(const QString& vendor, const QString& renderer);
 // Returns:
 //   Whether a probe ran now.
 bool ensureGraphicsProbe(Context& context, bool force = false);
+// Rasterize a fixed vector drawing through TOfflineGL, as the tracker reads
+// a vector frame, on the application thread, unless cached (or always when
+// forced), and compare the pixels.
+//
+// Args:
+//   context: Worker owning the runtime cache.
+//   force: Run the check again even when a verdict is cached.
+// Returns:
+//   The verdict. Off the application thread nothing runs and the verdict is
+//   unavailable (not_application_thread), never cached: TOfflineGL would
+//   block on the application thread there.
+InWorkerGraphicsCheck ensureOffscreenGlCheck(Context& context,
+                                             bool force = false);
 // Run the media probe unless cached; no process starts without --media-tools.
 bool ensureMediaProbe(Context& context, bool force = false);
 CapabilityState graphicsState(Context& context);
 CapabilityState mediaState(Context& context);
-// {state, qpa_platform, probe, required_by} as runtime.inspect reports it.
+// {state, qpa_platform, probe, required_by, offscreen_gl} as runtime.inspect
+// reports it; offscreen_gl is the cached in-worker check, or not_run.
 QJsonObject graphicsReport(Context& context);
 // {writer_registered, muxer_default_video_codec, encoder, encoder_available}.
 QJsonObject mp4Report(Context& context);

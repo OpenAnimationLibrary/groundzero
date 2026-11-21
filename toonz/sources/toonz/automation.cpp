@@ -849,6 +849,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationFxPreflightTests(context); }},
       {"AutomationDeformerTests",
        [&context] { runAutomationDeformerTests(context); }},
+      {"AutomationTrackerTests",
+       [&context] { runAutomationTrackerTests(context); }},
       {"AutomationGroupTests",
        [&context] { runAutomationGroupTests(context); }},
       {"AutomationNestedGroupProbeTests",

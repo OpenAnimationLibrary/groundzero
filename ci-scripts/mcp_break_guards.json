@@ -5957,5 +5957,37 @@
     ]
    }
   ]
+ },
+ {
+  "id": "offscreen-gl-check-compares-pixels",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "  stroke->setStyle(2);",
+  "replace": "  stroke->setStyle(1);",
+  "why": "The in-worker offscreen GL check (P10) compares colour and place: a black bar where a red one is expected does not qualify.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "offscreen-gl-check-application-thread",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "      QThread::currentThread() != QCoreApplication::instance()->thread())",
+  "replace": "      false)",
+  "why": "TOfflineGL off the application thread blocks on that thread; the check refuses to run there (TA-8, D-W6D-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

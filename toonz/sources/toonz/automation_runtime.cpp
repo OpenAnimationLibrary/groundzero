@@ -4,7 +4,12 @@
 
 #include "tiio.h"
 #include "tlevel_io.h"
+#include "tofflinegl.h"
+#include "tpalette.h"
 #include "tsound_io.h"
+#include "tstroke.h"
+#include "tvectorimage.h"
+#include "tvectorrenderdata.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -24,6 +29,7 @@
 #include <QRegularExpression>
 #include <QStorageInfo>
 #include <QSysInfo>
+#include <QThread>
 
 #include <algorithm>
 #include <cstdlib>
@@ -106,6 +112,13 @@ QJsonObject GraphicsProbe::toJson() const {
           {"renderer", renderer.left(256)},
           {"version", version.left(256)},
           {"renderer_class", classifyRenderer(vendor, renderer)},
+          {"elapsed_ms",
+           double(std::clamp<qint64>(elapsedMs, 0, MaxGraphicsElapsedMs))}};
+}
+
+QJsonObject InWorkerGraphicsCheck::toJson() const {
+  return {{"status", status},
+          {"reason", optionalText(reason)},
           {"elapsed_ms",
            double(std::clamp<qint64>(elapsedMs, 0, MaxGraphicsElapsedMs))}};
 }
@@ -214,6 +227,76 @@ bool ensureGraphicsProbe(Context& context, bool force) {
   return true;
 }
 
+namespace {
+
+constexpr int OffscreenCheckSize = 64;
+
+// A red bar in the upper right quadrant (stage units, origin at the centre):
+// the pixels show the colour order and that row 0 is the bottom row, as in
+// every native raster.
+TVectorImageP offscreenCheckDrawing() {
+  TVectorImageP image = new TVectorImage();
+  std::vector<TThickPoint> points{{8, 16, 3}, {16, 16, 3}, {24, 16, 3}};
+  auto* stroke = new TStroke(points);
+  stroke->setStyle(2);
+  image->addStroke(stroke);
+  return image;
+}
+
+bool offscreenCheckPixels(const TRaster32P& raster) {
+  if (!raster || raster->getLx() != OffscreenCheckSize ||
+      raster->getLy() != OffscreenCheckSize)
+    return false;
+  const auto at = [&raster](int x, int y) { return raster->pixels(y)[x]; };
+  // The bar's centre after the tracker's half-size translation: (47.5, 47.5).
+  const TPixel32 bar = at(47, 47);
+  if (bar.m < 250 || bar.r < 250 || bar.g > 5 || bar.b > 5) return false;
+  for (const auto& empty : {std::pair{47, 16}, std::pair{16, 47},
+                            std::pair{16, 16}, std::pair{0, 0}})
+    if (at(empty.first, empty.second).m != 0) return false;
+  return true;
+}
+
+InWorkerGraphicsCheck runOffscreenGlCheck() {
+  InWorkerGraphicsCheck check;
+  QElapsedTimer timer;
+  timer.start();
+  try {
+    TPaletteP palette = new TPalette();
+    palette->getPage(0)->addStyle(TPixel32(255, 0, 0, 255));
+    const TDimension size(OffscreenCheckSize, OffscreenCheckSize);
+    TVectorImageP image = offscreenCheckDrawing();
+    image->transform(TTranslation((size.lx - 1) * 0.5, (size.ly - 1) * 0.5),
+                     true);
+    const TVectorRenderData data(TVectorRenderData::ProductionSettings(),
+                                 TAffine(), size, palette.getPointer());
+    TOfflineGL offline(size);
+    offline.makeCurrent();
+    offline.clear(TPixel32(0, 0, 0, 0));
+    offline.draw(image, data);
+    const TRaster32P raster = offline.getRaster();
+    offline.doneCurrent();
+    check.status = offscreenCheckPixels(raster) ? "qualified" : "unavailable";
+    if (!check.qualified()) check.reason = "readback_mismatch";
+  } catch (const TException&) {
+    check.status = "unavailable";
+    check.reason = "no_context";
+  }
+  check.elapsedMs = timer.elapsed();
+  return check;
+}
+
+}  // namespace
+
+InWorkerGraphicsCheck ensureOffscreenGlCheck(Context& context, bool force) {
+  RuntimeState& state = runtimeState(context);
+  if (!QCoreApplication::instance() ||
+      QThread::currentThread() != QCoreApplication::instance()->thread())
+    return {"unavailable", "not_application_thread", 0};
+  if (!state.offscreenGl || force) state.offscreenGl = runOffscreenGlCheck();
+  return *state.offscreenGl;
+}
+
 bool graphicsProbeDiskFull(Context& context) {
   const RuntimeState& state = runtimeState(context);
   return !state.graphics && state.graphicsTimeout &&
@@ -251,13 +334,17 @@ CapabilityState graphicsState(Context& context) {
 
 QJsonObject graphicsReport(Context& context) {
   const RuntimeState& state = runtimeState(context);
+  const InWorkerGraphicsCheck offscreenGl =
+      state.offscreenGl ? *state.offscreenGl
+                        : InWorkerGraphicsCheck{"not_run", "probe_not_run", 0};
   return {{"state", graphicsState(context).toJson()},
           {"qpa_platform", QGuiApplication::platformName().left(32)},
           {"probe", state.graphics ? QJsonValue(state.graphics->toJson())
                     : state.graphicsTimeout
                         ? QJsonValue(state.graphicsTimeout->toJson())
                         : QJsonValue(QJsonValue::Null)},
-          {"required_by", "every_render"}};
+          {"required_by", "every_render"},
+          {"offscreen_gl", offscreenGl.toJson()}};
 }
 
 namespace {
@@ -627,7 +714,10 @@ QStringList requestedProbes(const QJsonObject& params) {
 
 QJsonValue inspect(Context& context, const QJsonObject& params) {
   const QStringList probes = requestedProbes(params);
-  if (probes.contains("graphics")) ensureGraphicsProbe(context, true);
+  if (probes.contains("graphics")) {
+    ensureGraphicsProbe(context, true);
+    ensureOffscreenGlCheck(context, true);
+  }
   if (probes.contains("media")) ensureMediaProbe(context, true);
   const QJsonObject result{
       {"worker", workerIdentity(context)},
