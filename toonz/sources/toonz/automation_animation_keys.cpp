@@ -1,6 +1,7 @@
 #include "automation_animation_keys.h"
 
 #include "automation_animation_targets.h"
+#include "automation_expression.h"
 #include "automation_path.h"
 #include "automation_scene_shared.h"
 
@@ -62,9 +63,9 @@ void planSet(AnimationKeyPlan& plan, ToonzScene& scene,
              const QJsonObject& params) {
   const AnimationKeyTarget& target = plan.target;
   if (isPath(target)) requireAutomationPathTarget(scene, *target.object, true);
-  plan.edit =
-      prepareAnimationKeyEdit(*target.curve, readAnimationArray(params, "keys"),
-                              animationCyclePolicy(target));
+  plan.edit = prepareAnimationKeyEdit(
+      *target.curve, readAnimationArray(params, "keys"),
+      animationCyclePolicy(target), animationExpressionKeys(target));
   requireWeightKeys(target, plan.edit.keys);
   if (isPath(target)) {
     TDoubleParamP prospective(new TDoubleParam(*target.curve));
@@ -174,6 +175,13 @@ CyclePolicy animationCyclePolicy(const AnimationKeyTarget& target) {
              : CyclePolicy::Refuse;
 }
 
+ExpressionKeys animationExpressionKeys(const AnimationKeyTarget& target) {
+  if (target.effect || target.layer >= 0 || isAnimationWeight(target) ||
+      !expressionChannel(target.channel.native))
+    return {};
+  return {true, expressionUnits(target.channel.native)};
+}
+
 QJsonArray readAnimationArray(const QJsonObject& params, const QString& name) {
   if (!params.value(name).isArray())
     throw Error("invalid_argument", name + " must be an array.");
@@ -232,7 +240,8 @@ QJsonObject describeAnimationTarget(const AnimationKeyTarget& target,
           {"value_space", target.valueSpace},
           {"editor_locked", target.curve->isEditorLocked()},
           {"cycle", target.curve->isCycleEnabled()},
-          {"keys", inspectAnimationKeys(*target.curve)}};
+          {"keys", inspectAnimationKeys(*target.curve,
+                                        animationExpressionKeys(target))}};
 }
 
 QJsonObject describeAnimationKeys(const AnimationKeyPlan& plan,

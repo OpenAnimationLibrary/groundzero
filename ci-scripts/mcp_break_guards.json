@@ -5075,118 +5075,6 @@
   ]
  },
  {
-  "id": "rig-control-focus-aperture-by-name",
-  "file": "toonz/sources/toonz/automation_rig_controls.cpp",
-  "find": "  if (channel == \"focus_z\" || channel == \"aperture\") multiplaneDepth(channel);\n",
-  "replace": "\n",
-  "why": "control.publish refuses focus_z and aperture by name (multiplane_depth_not_exposed, D-AC-3).",
-  "native": true,
-  "tests": [
-   {
-    "kind": "acceptance",
-    "names": [
-     "controls_publish_duplicate_rename_delete"
-    ]
-   }
-  ]
- },
- {
-  "id": "rig-layer-delete-weight-controls",
-  "file": "toonz/sources/toonz/automation_rig.cpp",
-  "find": "params.value(\"dependent_controls\").toString(\"refuse\") == \"refuse\"",
-  "replace": "false",
-  "why": "offset_layer.delete refuses while weight controls name the layer unless they are unpublished (RA-1).",
-  "native": true,
-  "tests": [
-   {
-    "kind": "acceptance",
-    "names": [
-     "controls_publish_duplicate_rename_delete"
-    ]
-   }
-  ]
- },
- {
-  "id": "rig-bake-disabled-layer",
-  "file": "toonz/sources/toonz/automation_rig_bake.cpp",
-  "find": "  if (!layer.m_enabled)\n",
-  "replace": "  if (false)\n",
-  "why": "offset_layer.bake refuses a disabled layer: native bake ignores the switch (RA-3).",
-  "native": true,
-  "tests": [
-   {
-    "kind": "acceptance",
-    "names": [
-     "layer_bake_sampling_policy_and_deviation"
-    ]
-   }
-  ]
- },
- {
-  "id": "rig-pin-clear-extends-previous",
-  "file": "toonz/sources/toonz/automation_pins.cpp",
-  "find": "    before->setRange(first, last);\n",
-  "replace": "\n",
-  "why": "Under IK, removing a pinned range gives its frames to the previous pin so IK-COVER holds (RA-7).",
-  "native": true,
-  "tests": [
-   {
-    "kind": "acceptance",
-    "names": [
-     "pin_clear_range_extends_previous"
-    ]
-   }
-  ]
- },
- {
-  "id": "rig-ik-residual-limit",
-  "file": "toonz/sources/toonz/automation_ik.cpp",
-  "find": "  if (outcome.residual > request.maxResidual)\n",
-  "replace": "  if (false)\n",
-  "why": "rig.ik.apply refuses to write a solve whose residual exceeds max_residual_inch (RA-9).",
-  "native": true,
-  "tests": [
-   {
-    "kind": "acceptance",
-    "names": [
-     "unreachable_and_zero_length_unconverged"
-    ]
-   }
-  ]
- },
- {
-  "id": "pose-unique-names",
-  "file": "toonz/sources/toonz/automation_pose.cpp",
-  "find": "  if (poseIndex(library, name) >= 0)\n",
-  "replace": "  if (false)\n",
-  "why": "Pose names are unique (rigging D10); native allows duplicates.",
-  "native": true,
-  "tests": [
-   {
-    "kind": "acceptance",
-    "names": [
-     "pose_lifecycle_unique_names_reopen"
-    ]
-   }
-  ]
- },
- {
-  "id": "pose-apply-zero-weight",
-  "file": "toonz/sources/toonz/automation_pose.cpp",
-  "find": "  if (weight == 0 || std::abs(weight) > MaxWeight)\n",
-  "replace": "  if (std::abs(weight) > MaxWeight)\n",
-  "why": "pose.apply refuses weight 0.",
-  "native": true,
-  "tests": [
-   {
-    "kind": "acceptance",
-    "names": [
-     "pose_apply_exact_before_after_and_retry_once"
-    ]
-   }
-  ]
- },
- {
   "id": "subxsheet-scope-closes-every-step",
   "file": "toonz/sources/toonz/automation_subxsheet_scope.cpp",
   "native": true,
@@ -5324,6 +5212,183 @@
   ]
  },
  {
+  "id": "rig-control-focus-aperture-by-name",
+  "file": "toonz/sources/toonz/automation_rig_controls.cpp",
+  "find": "  if (channel == \"focus_z\" || channel == \"aperture\") multiplaneDepth(channel);\n",
+  "replace": "\n",
+  "why": "control.publish refuses focus_z and aperture by name (multiplane_depth_not_exposed, D-AC-3).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "controls_publish_duplicate_rename_delete"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-layer-delete-weight-controls",
+  "file": "toonz/sources/toonz/automation_rig.cpp",
+  "find": "params.value(\"dependent_controls\").toString(\"refuse\") == \"refuse\"",
+  "replace": "false",
+  "why": "offset_layer.delete refuses while weight controls name the layer unless they are unpublished (RA-1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "controls_publish_duplicate_rename_delete"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-bake-disabled-layer",
+  "file": "toonz/sources/toonz/automation_rig_bake.cpp",
+  "find": "  if (!layer.m_enabled)\n",
+  "replace": "  if (false)\n",
+  "why": "offset_layer.bake refuses a disabled layer: native bake ignores the switch (RA-3).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "layer_bake_sampling_policy_and_deviation"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-pin-clear-extends-previous",
+  "file": "toonz/sources/toonz/automation_pins.cpp",
+  "find": "    before->setRange(first, last);\n",
+  "replace": "\n",
+  "why": "Under IK, removing a pinned range gives its frames to the previous pin so IK-COVER holds (RA-7).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "pin_clear_range_extends_previous"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-ik-residual-limit",
+  "file": "toonz/sources/toonz/automation_ik.cpp",
+  "find": "  if (outcome.residual > request.maxResidual)\n",
+  "replace": "  if (false)\n",
+  "why": "rig.ik.apply refuses to write a solve whose residual exceeds max_residual_inch (RA-9).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "unreachable_and_zero_length_unconverged"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "pose-unique-names",
+  "file": "toonz/sources/toonz/automation_pose.cpp",
+  "find": "  if (poseIndex(library, name) >= 0)\n",
+  "replace": "  if (false)\n",
+  "why": "Pose names are unique (rigging D10); native allows duplicates.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "pose_lifecycle_unique_names_reopen"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "pose-apply-zero-weight",
+  "file": "toonz/sources/toonz/automation_pose.cpp",
+  "find": "  if (weight == 0 || std::abs(weight) > MaxWeight)\n",
+  "replace": "  if (std::abs(weight) > MaxWeight)\n",
+  "why": "pose.apply refuses weight 0.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "pose_apply_exact_before_after_and_retry_once"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "remap-keys-write-source-row-plus-one",
+  "file": "toonz/sources/toonz/automation_remap.cpp",
+  "native": true,
+  "find": "row, TimeRemap::rowToValue(requiredRow(key, \"source_row\", 0)));",
+  "replace": "row, requiredRow(key, \"source_row\", 0));",
+  "why": "column.remap.set takes zero-based source rows and writes source_row + 1, the native 1-based value (D-TR-2, R-2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "remap_refusals_change_nothing",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cells-retime-refuses-active-remap",
+  "file": "toonz/sources/toonz/automation_cell_tools.cpp",
+  "native": true,
+  "find": "  requireRemapPolicy(targets, params);",
+  "replace": "",
+  "why": "cells.retime refuses a column with an active remap (time_remap_active) unless remap_policy is keep_curve (D-TR-5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "retime_under_a_remap_needs_keep_curve"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "remap-admission-two-states",
+  "file": "toonz/sources/toonz/automation_remap.cpp",
+  "native": true,
+  "find": "      return \"a disabled remap keeps keys or a cycle\";",
+  "replace": "      return {};",
+  "why": "Admission takes a column remap only active or cleared: a disabled remap with keys or a cycle is refused (R-3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "column-cells-remapped-reads-through-the-remap",
+  "file": "toonz/sources/toonz/automation_cells.cpp",
+  "native": true,
+  "find": "        remapped && active ? automationEffectiveSourceRow(*levels, row) : row;",
+  "replace": "        row;",
+  "why": "column.cells with evaluation remapped shows the cell the render shows (D-TR-4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "hold_loop_reverse_raw_unchanged_render_follows"
+    ]
+   }
+  ]
+ },
+ {
   "id": "rig-ik-cover-column-delete-precheck",
   "file": "toonz/sources/toonz/automation_columns.cpp",
   "native": true,
@@ -5351,6 +5416,154 @@
     "kind": "acceptance",
     "names": [
      "pose_entries_leave_with_dropped_columns"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-trailing-tokens-admitted",
+  "file": "toonz/sources/toonz/automation_expression_scan.cpp",
+  "find": "    if (upcoming().kind != ExpressionToken::Kind::End)",
+  "replace": "    if (false)",
+  "why": "Text after a complete expression must be refused before the native parser, which ignores it (P-21).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "expression_refusals_are_typed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-cycle-walk-skipped",
+  "file": "toonz/sources/toonz/automation_expression_graph.cpp",
+  "find": "            if (segment.status == \"ok\")\n              failSegment(segment, \"cycle\", \"cycle\",",
+  "replace": "            if (false)\n              failSegment(segment, \"cycle\", \"cycle\",",
+  "why": "A reference cycle must be refused before any native evaluation; the native evaluator overflows the stack on one (P-9).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "expression_cycles_are_refused_with_their_path"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-nesting-unbounded",
+  "file": "toonz/sources/toonz/automation_expression_scan.cpp",
+  "find": "    if (depth > MaxExpressionNesting)",
+  "replace": "    if (depth > 10 * MaxExpressionNesting)",
+  "why": "An expression nests at most 24 levels, measured before the native parser runs.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "expression_refusals_are_typed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-reopen-admission-skipped",
+  "file": "toonz/sources/toonz/automation_persistence.cpp",
+  "find": "  validateAutomationExpressions(scene);\n",
+  "replace": "",
+  "why": "Reopen must re-check every expression curve and refuse a cyclic one as invalid_package.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-fx-channel-admitted",
+  "file": "toonz/sources/toonz/automation_animation_keys.cpp",
+  "find": "  if (target.effect || target.layer >= 0 || isAnimationWeight(target) ||",
+  "replace": "  if (target.layer >= 0 || isAnimationWeight(target) ||",
+  "why": "Expression keys stay refused on effect channels (SA-8).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_channels_refuse_expression_keys"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-live-twin-admits-expressions",
+  "file": "toonz/sources/toonz/automation_live_curves.cpp",
+  "find": "  if (tool == AnimationKeyTool::SetKeys) refuseExpressionKeys(params);\n",
+  "replace": "",
+  "why": "live.animation.set_keys refuses expression and similar-shape keys by name until a live variant is qualified.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "expressionKeysAreNotLiveEdits"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-key-shape-unchecked",
+  "file": "toonz/sources/toonz/automation_animation.cpp",
+  "find": "  requireKeyShape(object, frame);\n",
+  "replace": "",
+  "why": "A key record with a field of another interpolation is invalid_params naming the field.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "key_records_refuse_fields_of_another_kind"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-bake-crossing-segment",
+  "file": "toonz/sources/toonz/automation_expression_edits.cpp",
+  "find": "    if (!inside)\n",
+  "replace": "    if (false)\n",
+  "why": "expression.bake refuses a segment that crosses its range instead of baking past it.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "bake_reports_range_and_loss"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-rebind-unchecked",
+  "file": "toonz/sources/toonz/automation_expression_edits.cpp",
+  "find": "  requireExpressionWrites(document, writes);\n  if (!rewrites.empty()) {",
+  "replace": "  if (!rewrites.empty()) {",
+  "why": "expression.rebind checks the rewritten curves as a write: a rebind that closes a reference cycle is refused before any change.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rebind_then_delete"
     ]
    }
   ]

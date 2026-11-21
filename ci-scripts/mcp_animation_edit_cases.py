@@ -471,7 +471,7 @@ def fx_remap_and_offset_layer_targets_are_described(case: NativeAcceptance) -> N
     )
     entry = _descriptor(remap, "time_remap")
     case.assertEqual(entry["kind"], "time_remap")
-    case.assertIsNone(entry["edit_via"])
+    case.assertEqual(entry["edit_via"], "column.remap.set")
     case.assertFalse(entry["writable"])
     case.assertFalse(remap["remap_enabled"])
     request = {

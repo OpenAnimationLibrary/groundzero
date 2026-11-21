@@ -84,6 +84,7 @@
 #include "automation_audio.h"
 #include "automation_ik.h"
 #include "automation_pose.h"
+#include "automation_remap.h"
 #include "automation_rig.h"
 #include "automation_shared.h"
 #include "automation_storyboard.h"
@@ -102,6 +103,7 @@
 #include "automation_drawing_digest.h"
 #include "automation_bake_report.h"
 #include "tests/automation_animation_test.h"
+#include "tests/automation_expression_test.h"
 #include "tests/automation_png_alpha_test.h"
 #endif
 
@@ -852,6 +854,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationSubxsheetProbes(context); }},
       {"AutomationSubxsheetTests",
        [&context] { runAutomationSubxsheetTests(context); }},
+      {"AutomationRemapTests",
+       [&context] { runAutomationRemapTests(context); }},
       {"AutomationPngAlphaTests",
        [&context] { runAutomationPngAlphaTests(context); }},
       {"AutomationVectorOpacityTests",
@@ -873,6 +877,8 @@ int domainTestResult(Context& context) {
       {"AutomationRasterTests",
        [&context] { runAutomationRasterTests(context); }},
       {"AutomationAnimationTests", [] { runAutomationAnimationTests(); }},
+      {"AutomationExpressionTests",
+       [&context] { runAutomationExpressionTests(context); }},
       {"AutomationBakeReportTests", [] { runAutomationBakeReportTests(); }},
       {"AutomationPathTests", [&context] { runAutomationPathTests(context); }},
       {"AutomationAudioTests",

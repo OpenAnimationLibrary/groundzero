@@ -336,6 +336,7 @@ QString domainToolset(const QString& name) {
       name.startsWith("palette.color_model."))
     return "shared-library";
   if (name == "fx.recipe.list") return "fx-finishing";
+  if (name.startsWith("expression.")) return "expressions";
   static const QSet<QString> animation{
       "animation.set_keys",         "animation.delete_keys",
       "animation.move_keys",        "animation.duplicate_keys",
@@ -362,6 +363,7 @@ QString domainToolset(const QString& name) {
       "level.rename",     "level.duplicate",    "level.remove",
       "drawing.merge",    "level.canvas.resize"};
   if (name.startsWith("cells.") || sheet.contains(name)) return "sheet";
+  if (name == "column.remap.set") return "sheet";
   if (name.startsWith("intake.")) return "intake";
   for (const QJsonValue& tool : vectorToolsetOperations())
     if (tool.toObject().value("name").toString() == name) return "vector";

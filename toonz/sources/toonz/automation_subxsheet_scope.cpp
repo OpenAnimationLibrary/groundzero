@@ -38,6 +38,7 @@ const QSet<QString>& scopedTools() {
                                    "cells.insert",
                                    "cells.copy",
                                    "cells.retime",
+                                   "column.remap.set",
                                    "cells.replace",
                                    "object.create",
                                    "object.parent",
@@ -52,7 +53,11 @@ const QSet<QString>& scopedTools() {
                                    "animation.set_cycle",
                                    "animation.sample",
                                    "animation.copy_curve",
-                                   "animation.retime_curve"};
+                                   "animation.retime_curve",
+                                   "expression.validate",
+                                   "expression.dependencies",
+                                   "expression.bake",
+                                   "expression.rebind"};
   return tools;
 }
 

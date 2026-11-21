@@ -10,6 +10,7 @@
 #include "automation_audio.h"
 #include "automation_drawing.h"
 #include "automation_drawing_digest.h"
+#include "automation_expression.h"
 #include "automation_fx.h"
 #include "automation_macro.h"
 #include "automation_meta_model.h"
@@ -22,6 +23,7 @@
 #include "automation_root_publish.h"
 #include "automation_scene_host.h"
 #include "automation_storyboard.h"
+#include "automation_remap.h"
 #include "automation_subxsheet.h"
 
 #include "timage.h"
@@ -1415,6 +1417,7 @@ void validateAutomationScene(ToonzScene& scene) {
   validateAutomationRig(scene);
   validateAutomationPoses(scene);
   validateAutomationStoryboard(scene);
+  validateAutomationExpressions(scene);
   TLevelSet* levels = scene.getLevelSet();
   if (levels->getLevelCount() > MaxLevels)
     throw Error("scene_limit", "The scene exceeds 256 levels.");
@@ -1440,6 +1443,7 @@ void validateAutomationScene(ToonzScene& scene) {
   validateCells(scene);
   validateAutomationHooks(scene);
   validateAutomationSubxsheets(scene);
+  validateAutomationRemaps(scene);
 }
 
 std::unique_ptr<ToonzScene> createRenderSnapshot(Context& context,

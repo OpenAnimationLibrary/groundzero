@@ -1740,6 +1740,54 @@
    }
   },
   {
+   "id": "subxsheet",
+   "name": "Sub-xsheet definition",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "subxsheet.inspect",
+      "scene.inventory"
+     ]
+    },
+    "create": {
+     "tools": [
+      "subxsheet.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "subxsheet.instance.set",
+      "subxsheet.rename"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "subxsheet.clone"
+     ],
+     "evidence": "mcp_subxsheet_cases.py"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "definitions live in the cast, which has no order; instance columns move with column.move"
+    },
+    "remove": {
+     "tools": [
+      "subxsheet.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_subxsheet_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
+    }
+   }
+  },
+  {
    "id": "control",
    "name": "Published control (a port on a stage object)",
    "cells": {
@@ -1837,50 +1885,103 @@
    }
   },
   {
-   "id": "subxsheet",
-   "name": "Sub-xsheet definition",
+   "id": "remap",
+   "name": "Column time remap",
    "cells": {
     "inspect": {
      "tools": [
-      "subxsheet.inspect",
-      "scene.inventory"
+      "animation.channels",
+      "animation.keys",
+      "animation.sample",
+      "column.cells"
      ]
     },
     "create": {
      "tools": [
-      "subxsheet.create"
+      "column.remap.set"
      ]
     },
     "modify": {
      "tools": [
-      "subxsheet.instance.set",
-      "subxsheet.rename"
+      "column.remap.set"
      ]
     },
     "duplicate": {
-     "tools": [
-      "subxsheet.clone"
-     ],
-     "evidence": "mcp_subxsheet_cases.py"
+     "disposition": "unsupported",
+     "reason": "a remap belongs to one column; column.duplicate copies it with the column"
     },
     "reorder": {
      "disposition": "unsupported",
-     "reason": "definitions live in the cast, which has no order; instance columns move with column.move"
+     "reason": "a column has one remap; its keys are ordered by row"
     },
     "remove": {
      "tools": [
-      "subxsheet.delete"
-     ]
+      "column.remap.set"
+     ],
+     "evidence": "mcp_remap_cases.py"
     },
     "persist": {
      "tools": [
       "scene.save_copy"
      ],
-     "evidence": "mcp_subxsheet_cases.py"
+     "evidence": "mcp_remap_cases.py"
     },
     "recover": {
      "disposition": "no_undo",
-     "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
+     "reason": "detached tools have no undo history; column.remap.set returns previous, its inverse, and a saved package reopens (w6-rigs D-W6R-1)"
+    }
+   }
+  },
+  {
+   "id": "expression",
+   "name": "Expression curve (expression and similar-shape keys)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "animation.keys",
+      "expression.dependencies",
+      "expression.validate"
+     ]
+    },
+    "create": {
+     "tools": [
+      "animation.set_keys"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "modify": {
+     "tools": [
+      "animation.set_keys",
+      "expression.rebind"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "animation.copy_curve refuses non-keyframe segments (scene-structure 5.2); write the same text to another channel with animation.set_keys"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "an expression segment is ordered by its key frame like any key; animation.move_keys refuses curves with expression keys"
+    },
+    "remove": {
+     "tools": [
+      "animation.set_keys",
+      "expression.bake"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_expression_cases.py"
     }
    }
   }

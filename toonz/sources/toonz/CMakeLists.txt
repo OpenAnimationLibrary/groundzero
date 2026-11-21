@@ -200,6 +200,9 @@ endif()
 set(HEADERS
     automation.h
     automation_animation.h
+    automation_expression.h
+    automation_expression_graph.h
+    automation_expression_scan.h
     automation_animation_keys.h
     automation_animation_targets.h
     automation_build_identity.h
@@ -212,6 +215,7 @@ set(HEADERS
     automation_live_fx.h
     automation_path.h
     automation_audio.h
+    automation_remap.h
     automation_rig.h
     automation_pose.h
     automation_retarget.h
@@ -365,9 +369,15 @@ set(SOURCES
     automation_animation.cpp
     automation_animation_keys.cpp
     automation_animation_targets.cpp
+    automation_expression.cpp
+    automation_expression_edits.cpp
+    automation_expression_graph.cpp
+    automation_expression_scan.cpp
+    automation_expression_tools.cpp
     automation_path.cpp
     automation_audio.cpp
     automation_audio_format.cpp
+    automation_remap.cpp
     automation_rig.cpp
     automation_ik.cpp
     automation_pins.cpp
@@ -1511,6 +1521,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_nested_group_probe_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_subxsheet_probe_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_subxsheet_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_remap_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_production_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_check_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_sheet_record_test.cpp)
@@ -1553,6 +1564,8 @@ if(BUILD_UI_PORT_TESTS)
         tests/automation_animation_test.cpp tests/automation_animation_test.h
         tests/automation_animation_targets_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_dispatch_test.cpp)
+    target_sources(OpenToonz PRIVATE
+        tests/automation_expression_test.cpp tests/automation_expression_test.h)
     target_sources(OpenToonz PRIVATE tests/automation_live_protocol_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_live_race_test.cpp)
     target_sources(OpenToonz PRIVATE

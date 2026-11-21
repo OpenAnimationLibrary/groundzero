@@ -27,6 +27,7 @@
   "details.native_binding",
   "details.next",
   "details.owner_tool",
+  "details.path",
   "details.plan_digest",
   "details.reason",
   "details.releasable",
@@ -36,6 +37,7 @@
   "details.stage",
   "details.status",
   "details.toolset",
+  "expression.references",
   "failure.cause",
   "failure.code",
   "formats.admitted",
@@ -645,6 +647,11 @@
    "toolset": "sheet",
    "writes": true
   },
+  "column.remap.set": {
+   "origin": "worker",
+   "toolset": "sheet",
+   "writes": true
+  },
   "column.update": {
    "origin": "worker",
    "toolset": "core",
@@ -744,6 +751,26 @@
    "origin": "worker",
    "toolset": "core",
    "writes": true
+  },
+  "expression.bake": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": true
+  },
+  "expression.dependencies": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": false
+  },
+  "expression.rebind": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": true
+  },
+  "expression.validate": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": false
   },
   "fx.catalog": {
    "origin": "worker",
@@ -2906,6 +2933,18 @@
    }
   },
   {
+   "id": "timeline.time_remap",
+   "domain": "Timeline and columns",
+   "outcome": "Hold, loop or reverse a column's drawings at render time through its remap curve, and read the raw and the remapped cells.",
+   "classification": "exposed",
+   "tools": [
+    "column.remap.set"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "timeline.child_sheets",
    "domain": "Timeline and columns",
    "outcome": "Create, inspect, time, edit in place, clone and delete child sheets and their instances with shared-definition rules.",
@@ -3130,9 +3169,24 @@
    }
   },
   {
-   "id": "animation.expressions_and_file_curves",
+   "id": "animation.expressions",
    "domain": "Stage, camera and animation",
-   "outcome": "Drive channels with expressions or file curves, with dependency-aware edits.",
+   "outcome": "Drive stage channels with expression and similar-shape keys inside a bounded, acyclic profile, validated before writing, with their reference graph reported, references moved between objects and segments baked to keys.",
+   "classification": "exposed",
+   "tools": [
+    "expression.bake",
+    "expression.dependencies",
+    "expression.rebind",
+    "expression.validate"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "animation.file_curves",
+   "domain": "Stage, camera and animation",
+   "outcome": "Drive channels with file curves read from imported data files, with dependency-aware edits.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {

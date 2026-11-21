@@ -1748,6 +1748,72 @@
     }
    ]
   },
+  "nest": {
+   "extends": "level",
+   "steps": [
+    {
+     "tool": "subxsheet.create",
+     "args": {
+      "name": "Nest",
+      "column_position": 0,
+      "start_row": 0,
+      "source": {
+       "kind": "empty",
+       "camera": "match_parent"
+      }
+     },
+     "save": {
+      "nest": "definition.level_id",
+      "nest_column": "instance_column_id"
+     }
+    },
+    {
+     "tool": "column.create",
+     "args": {
+      "name": "Inner",
+      "sheet_path": [
+       {
+        "column_id": "$nest_column",
+        "level_id": "$nest"
+       }
+      ]
+     },
+     "save": {
+      "nest_inner": "column_id"
+     }
+    },
+    {
+     "tool": "column.expose",
+     "args": {
+      "column_id": "$nest_inner",
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "start_frame": 0,
+      "length": 3,
+      "sheet_path": [
+       {
+        "column_id": "$nest_column",
+        "level_id": "$nest"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "nest_unused": {
+   "extends": "nest",
+   "steps": [
+    {
+     "tool": "column.delete",
+     "args": {
+      "column_id": "$nest_column"
+     }
+    }
+   ]
+  },
   "control": {
    "extends": "layer",
    "steps": [
@@ -1883,68 +1949,46 @@
     }
    ]
   },
-  "nest": {
-   "extends": "level",
+  "expression": {
+   "extends": "pegs",
    "steps": [
     {
-     "tool": "subxsheet.create",
+     "tool": "object.create",
      "args": {
-      "name": "Nest",
-      "column_position": 0,
-      "start_row": 0,
-      "source": {
-       "kind": "empty",
-       "camera": "match_parent"
-      }
+      "kind": "pegbar",
+      "name": "Other"
      },
      "save": {
-      "nest": "definition.level_id",
-      "nest_column": "instance_column_id"
+      "other": "object_id"
      }
     },
     {
-     "tool": "column.create",
+     "tool": "animation.set_keys",
      "args": {
-      "name": "Inner",
-      "sheet_path": [
+      "object_id": "$child",
+      "channel": "rotation",
+      "unit": "degree",
+      "bindings": [
        {
-        "column_id": "$nest_column",
-        "level_id": "$nest"
+        "name": "p",
+        "object_id": "$peg"
+       }
+      ],
+      "keys": [
+       {
+        "frame": 0,
+        "interpolation": "expression",
+        "expression": {
+         "text": "$p.rot + f",
+         "unit": "degree"
+        }
+       },
+       {
+        "frame": 10,
+        "value": 0,
+        "interpolation": "linear"
        }
       ]
-     },
-     "save": {
-      "nest_inner": "column_id"
-     }
-    },
-    {
-     "tool": "column.expose",
-     "args": {
-      "column_id": "$nest_inner",
-      "level_id": "$level",
-      "drawing_id": {
-       "number": 1,
-       "suffix": ""
-      },
-      "start_frame": 0,
-      "length": 3,
-      "sheet_path": [
-       {
-        "column_id": "$nest_column",
-        "level_id": "$nest"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  "nest_unused": {
-   "extends": "nest",
-   "steps": [
-    {
-     "tool": "column.delete",
-     "args": {
-      "column_id": "$nest_column"
      }
     }
    ]
@@ -4418,6 +4462,69 @@
      "before_position": 2
     },
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "column.remap.set": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "exposed",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "the render-time remap of one level column; raw cells unchanged",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "column_id": "$column",
+      "channel": "time_remap",
+      "unit": "frame_number"
+     }
+    },
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$column",
+     "remap": {
+      "kind": "preset",
+      "preset": "hold",
+      "row": 0,
+      "length": 3,
+      "source_row": 0
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "$column",
+      "remap": {
+       "kind": "preset",
+       "preset": "hold",
+       "row": 0,
+       "length": 3,
+       "source_row": 999
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "column_id": "$column",
+     "remap": {
+      "kind": "preset",
+      "preset": "hold",
+      "row": 0,
+      "length": 3,
+      "source_row": 0
+     }
+    },
+    "documented": "Stated: an identical state is a no-op that keeps the revision."
    }
   },
   "column.update": {
@@ -12726,6 +12833,190 @@
     }
    }
   },
+  "subxsheet.create": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "scene",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "a new sub-xsheet definition and its instance column",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "name": "Child",
+     "column_position": 0,
+     "start_row": 0,
+     "source": {
+      "kind": "empty",
+      "camera": "match_parent"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "name": "Child2",
+      "column_position": 7,
+      "start_row": 0,
+      "source": {
+       "kind": "empty",
+       "camera": "match_parent"
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "every call creates a definition; a repeat with the same name is name_conflict"
+  },
+  "subxsheet.instance.set": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "nest",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "the instance cells of an interval",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$nest",
+     "target": {
+      "kind": "existing_column",
+      "column_id": "$nest_column"
+     },
+     "start_row": 0,
+     "length": 3,
+     "timing": {
+      "mode": "hold",
+      "frame": 0
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$nest",
+      "target": {
+       "kind": "existing_column",
+       "column_id": "$nest_column"
+      },
+      "start_row": 0,
+      "length": 3,
+      "timing": {
+       "mode": "hold",
+       "frame": 5
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "subxsheet.rename": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "nest",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "the definition's name",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$nest",
+     "name": "Renamed"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "level_missing",
+      "name": "X"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "subxsheet.clone": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "nest",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "a new independent definition",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$nest",
+     "name": "Copy",
+     "nested_policy": "share"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$nest",
+      "name": "Nest",
+      "nested_policy": "share"
+     },
+     "code": "name_conflict"
+    }
+   ],
+   "no_noop": "every call creates a definition; a repeat with the same name is name_conflict"
+  },
+  "subxsheet.delete": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "nest_unused",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "removes an unused definition from the cast",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$nest"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "level_missing"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "no_noop": "a deleted definition is gone; a repeat is invalid_handle"
+  },
   "control.publish": {
    "group": "rigging",
    "kind": "document",
@@ -13276,189 +13567,115 @@
    ],
    "no_noop": "Every apply adds the offset again (a retry with the same operation_id replays instead), so there is no value to repeat."
   },
-  "subxsheet.create": {
-   "group": "scene",
+  "expression.bake": {
+   "group": "animation",
    "kind": "document",
-   "fixture": "scene",
-   "domain": "Timeline and columns",
+   "fixture": "expression",
+   "domain": "Stage and animation",
    "class": "content",
-   "changes": "a new sub-xsheet definition and its instance column",
+   "changes": "replaces expression segments of a channel with sampled keys",
    "bumps": "document revision",
    "reads": [
     {
-     "tool": "scene.summary"
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$child",
+      "channel": "rotation",
+      "unit": "degree"
+     }
     }
    ],
    "success": {
     "args": {
-     "name": "Child",
-     "column_position": 0,
-     "start_row": 0,
-     "source": {
-      "kind": "empty",
-      "camera": "match_parent"
-     }
-    }
-   },
-   "reject": [
-    {
-     "args": {
-      "name": "Child2",
-      "column_position": 7,
-      "start_row": 0,
-      "source": {
-       "kind": "empty",
-       "camera": "match_parent"
+     "targets": [
+      {
+       "object_id": "$child",
+       "channel": "rotation"
       }
+     ],
+     "range": {
+      "start_frame": 0,
+      "end_frame": 10
      },
-     "code": "invalid_params"
-    }
-   ],
-   "no_noop": "every call creates a definition; a repeat with the same name is name_conflict"
-  },
-  "subxsheet.instance.set": {
-   "group": "scene",
-   "kind": "document",
-   "fixture": "nest",
-   "domain": "Timeline and columns",
-   "class": "content",
-   "changes": "the instance cells of an interval",
-   "bumps": "document revision",
-   "reads": [
-    {
-     "tool": "scene.summary"
-    }
-   ],
-   "success": {
-    "args": {
-     "level_id": "$nest",
-     "target": {
-      "kind": "existing_column",
-      "column_id": "$nest_column"
-     },
-     "start_row": 0,
-     "length": 3,
-     "timing": {
-      "mode": "hold",
-      "frame": 0
-     }
+     "step": 1,
+     "new_key_interpolation": "linear"
     }
    },
    "reject": [
     {
      "args": {
-      "level_id": "$nest",
-      "target": {
-       "kind": "existing_column",
-       "column_id": "$nest_column"
+      "targets": [
+       {
+        "object_id": "$child",
+        "channel": "rotation"
+       }
+      ],
+      "range": {
+       "start_frame": 5,
+       "end_frame": 10
       },
-      "start_row": 0,
-      "length": 3,
-      "timing": {
-       "mode": "hold",
-       "frame": 5
-      }
+      "step": 1,
+      "new_key_interpolation": "linear"
      },
      "code": "invalid_params"
     }
    ],
    "noop": {
     "policy": "preserves",
-    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+    "documented": "A channel with no expression segment in the range is left unchanged and the revision kept."
    }
   },
-  "subxsheet.rename": {
-   "group": "scene",
+  "expression.rebind": {
+   "group": "animation",
    "kind": "document",
-   "fixture": "nest",
-   "domain": "Timeline and columns",
+   "fixture": "expression",
+   "domain": "Stage and animation",
    "class": "content",
-   "changes": "the definition's name",
+   "changes": "rewrites expression references from one object to another",
    "bumps": "document revision",
    "reads": [
     {
-     "tool": "scene.summary"
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$child",
+      "channel": "rotation",
+      "unit": "degree"
+     }
     }
    ],
    "success": {
     "args": {
-     "level_id": "$nest",
-     "name": "Renamed"
+     "from": {
+      "object_id": "$peg"
+     },
+     "to": {
+      "object_id": "$other"
+     },
+     "scope": {
+      "kind": "sheet"
+     }
     }
    },
    "reject": [
     {
      "args": {
-      "level_id": "level_missing",
-      "name": "X"
+      "from": {
+       "object_id": "$peg"
+      },
+      "to": {
+       "object_id": "$child"
+      },
+      "scope": {
+       "kind": "sheet"
+      }
      },
-     "code": "invalid_handle"
+     "code": "cycle"
     }
    ],
    "noop": {
     "policy": "preserves",
-    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+    "documented": "A rebind that finds no reference to rewrite changes nothing and keeps the revision."
    }
-  },
-  "subxsheet.clone": {
-   "group": "scene",
-   "kind": "document",
-   "fixture": "nest",
-   "domain": "Timeline and columns",
-   "class": "content",
-   "changes": "a new independent definition",
-   "bumps": "document revision",
-   "reads": [
-    {
-     "tool": "scene.summary"
-    }
-   ],
-   "success": {
-    "args": {
-     "level_id": "$nest",
-     "name": "Copy",
-     "nested_policy": "share"
-    }
-   },
-   "reject": [
-    {
-     "args": {
-      "level_id": "$nest",
-      "name": "Nest",
-      "nested_policy": "share"
-     },
-     "code": "name_conflict"
-    }
-   ],
-   "no_noop": "every call creates a definition; a repeat with the same name is name_conflict"
-  },
-  "subxsheet.delete": {
-   "group": "scene",
-   "kind": "document",
-   "fixture": "nest_unused",
-   "domain": "Timeline and columns",
-   "class": "content",
-   "changes": "removes an unused definition from the cast",
-   "bumps": "document revision",
-   "reads": [
-    {
-     "tool": "scene.summary"
-    }
-   ],
-   "success": {
-    "args": {
-     "level_id": "$nest"
-    }
-   },
-   "reject": [
-    {
-     "args": {
-      "level_id": "level_missing"
-     },
-     "code": "invalid_handle"
-    }
-   ],
-   "no_noop": "a deleted definition is gone; a repeat is invalid_handle"
   }
  },
  "known_violations": []
