@@ -8,6 +8,7 @@
 
 // TnzCore includes
 #include "tcommon.h"
+#include "tfilepath.h"
 
 // TnzBase includes
 #include "ttokenizer.h"
@@ -227,6 +228,12 @@ public:
   // grammar uses the documented 24 fps authoring default.
   void setFrameRateProvider(std::function<double()> provider);
   double getFrameRate() const;
+
+  // Scene-owned grammars decode the paths of file keys as the scene decodes
+  // level paths ($scenefolder and the other folder aliases). A standalone
+  // grammar returns the path as it is.
+  void setFilePathDecoder(std::function<TFilePath(const TFilePath&)> decoder);
+  TFilePath decodeFilePath(const TFilePath& path) const;
 
 private:
   // not implemented

@@ -1152,6 +1152,38 @@
               "maximum": 10000,
               "minimum": -10000,
               "type": "number"
+            },
+            "file": {
+              "additionalProperties": false,
+              "properties": {
+                "curve_data_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "field": {
+                  "maximum": 63,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "field_number": {
+                  "maximum": 64,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "curve_data_id",
+                "field",
+                "field_number",
+                "unit"
+              ],
+              "type": "object"
             }
           },
           "required": [],
@@ -2134,6 +2166,38 @@
               "maximum": 10000,
               "minimum": -10000,
               "type": "number"
+            },
+            "file": {
+              "additionalProperties": false,
+              "properties": {
+                "curve_data_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "field": {
+                  "maximum": 63,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "field_number": {
+                  "maximum": 64,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "curve_data_id",
+                "field",
+                "field_number",
+                "unit"
+              ],
+              "type": "object"
             }
           },
           "required": [],
@@ -3110,6 +3174,38 @@
               "maximum": 10000,
               "minimum": -10000,
               "type": "number"
+            },
+            "file": {
+              "additionalProperties": false,
+              "properties": {
+                "curve_data_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "field": {
+                  "maximum": 63,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "field_number": {
+                  "maximum": 64,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "curve_data_id",
+                "field",
+                "field_number",
+                "unit"
+              ],
+              "type": "object"
             }
           },
           "required": [
@@ -4089,6 +4185,38 @@
               "maximum": 10000,
               "minimum": -10000,
               "type": "number"
+            },
+            "file": {
+              "additionalProperties": false,
+              "properties": {
+                "curve_data_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "field": {
+                  "maximum": 63,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "field_number": {
+                  "maximum": 64,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "curve_data_id",
+                "field",
+                "field_number",
+                "unit"
+              ],
+              "type": "object"
             }
           },
           "required": [
@@ -4397,6 +4525,38 @@
               "maximum": 10000,
               "minimum": -10000,
               "type": "number"
+            },
+            "file": {
+              "additionalProperties": false,
+              "properties": {
+                "curve_data_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "field": {
+                  "maximum": 63,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "field_number": {
+                  "maximum": 64,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "curve_data_id",
+                "field",
+                "field_number",
+                "unit"
+              ],
+              "type": "object"
             }
           },
           "required": [],
@@ -5276,6 +5436,38 @@
               "maximum": 10000,
               "minimum": -10000,
               "type": "number"
+            },
+            "file": {
+              "additionalProperties": false,
+              "properties": {
+                "curve_data_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "field": {
+                  "maximum": 63,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "field_number": {
+                  "maximum": 64,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "curve_data_id",
+                "field",
+                "field_number",
+                "unit"
+              ],
+              "type": "object"
             }
           },
           "required": [
@@ -6331,6 +6523,38 @@
               "maximum": 10000,
               "minimum": -10000,
               "type": "number"
+            },
+            "file": {
+              "additionalProperties": false,
+              "properties": {
+                "curve_data_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "field": {
+                  "maximum": 63,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "field_number": {
+                  "maximum": 64,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "curve_data_id",
+                "field",
+                "field_number",
+                "unit"
+              ],
+              "type": "object"
             }
           },
           "required": [],
@@ -6749,6 +6973,38 @@
               "maximum": 10000,
               "minimum": -10000,
               "type": "number"
+            },
+            "file": {
+              "additionalProperties": false,
+              "properties": {
+                "curve_data_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "field": {
+                  "maximum": 63,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "field_number": {
+                  "maximum": 64,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "curve_data_id",
+                "field",
+                "field_number",
+                "unit"
+              ],
+              "type": "object"
             }
           },
           "required": [
@@ -7704,6 +7960,38 @@
               "maximum": 10000,
               "minimum": -10000,
               "type": "number"
+            },
+            "file": {
+              "additionalProperties": false,
+              "properties": {
+                "curve_data_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "field": {
+                  "maximum": 63,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "field_number": {
+                  "maximum": 64,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "curve_data_id",
+                "field",
+                "field_number",
+                "unit"
+              ],
+              "type": "object"
             }
           },
           "required": [
@@ -77405,6 +77693,42 @@
       "graphics": {
         "additionalProperties": false,
         "properties": {
+          "offscreen_gl": {
+            "additionalProperties": false,
+            "properties": {
+              "elapsed_ms": {
+                "maximum": 600000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "enum": [
+                  "qualified",
+                  "unavailable",
+                  "not_run"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason",
+              "elapsed_ms"
+            ],
+            "type": "object"
+          },
           "probe": {
             "additionalProperties": false,
             "properties": {
@@ -77536,6 +77860,7 @@
           }
         },
         "required": [
+          "offscreen_gl",
           "probe",
           "qpa_platform",
           "required_by",
@@ -82477,6 +82802,42 @@
       "graphics": {
         "additionalProperties": false,
         "properties": {
+          "offscreen_gl": {
+            "additionalProperties": false,
+            "properties": {
+              "elapsed_ms": {
+                "maximum": 600000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "enum": [
+                  "qualified",
+                  "unavailable",
+                  "not_run"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason",
+              "elapsed_ms"
+            ],
+            "type": "object"
+          },
           "probe": {
             "oneOf": [
               {
@@ -82508,7 +82869,8 @@
                       "readback_mismatch",
                       "crashed",
                       "timeout",
-                      "memory"
+                      "memory",
+                      "disk_full"
                     ],
                     "type": "string"
                   },
@@ -82649,7 +83011,8 @@
           "state",
           "qpa_platform",
           "probe",
-          "required_by"
+          "required_by",
+          "offscreen_gl"
         ],
         "type": "object"
       },
@@ -111066,6 +111429,468 @@
       "same_drawing_regions_before",
       "source_style_id",
       "style"
+    ],
+    "type": "object"
+  },
+  "curve_data.import": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "const": true
+      },
+      "curve_data": {
+        "additionalProperties": false,
+        "properties": {
+          "curve_data_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rows": {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "fields": {
+            "maximum": 64,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "canonical_sha256": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "copy": {
+            "enum": [
+              "verified",
+              "changed",
+              "missing"
+            ],
+            "type": "string"
+          },
+          "provenance": {
+            "additionalProperties": false,
+            "properties": {
+              "source_path": {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              "source_sha256": {
+                "maxLength": 64,
+                "minLength": 64,
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "source_bytes": {
+                "maximum": 4194304,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "imported_at_revision": {
+                "maxLength": 20,
+                "minLength": 1,
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              "source_root": {
+                "enum": [
+                  "workspace",
+                  "input_root"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "source_root",
+              "source_path",
+              "source_sha256",
+              "source_bytes",
+              "imported_at_revision"
+            ],
+            "type": "object"
+          },
+          "field_ranges": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "minimum": {
+                  "maximum": 1000000,
+                  "minimum": -1000000,
+                  "type": "number"
+                },
+                "maximum": {
+                  "maximum": 1000000,
+                  "minimum": -1000000,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "minimum",
+                "maximum"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          },
+          "users": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "sheet_path": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "column_id": {
+                        "maxLength": 128,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "level_id": {
+                        "maxLength": 128,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "column_id",
+                      "level_id"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 16,
+                  "minItems": 0,
+                  "type": "array"
+                },
+                "object_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "channel": {
+                  "enum": [
+                    "x",
+                    "y",
+                    "rotation",
+                    "scale_x",
+                    "scale_y",
+                    "scale"
+                  ],
+                  "type": "string"
+                },
+                "frame": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "sheet_path",
+                "object_id",
+                "channel",
+                "frame"
+              ],
+              "type": "object"
+            },
+            "maxItems": 1024,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "curve_data_id",
+          "name",
+          "rows",
+          "fields",
+          "canonical_sha256",
+          "copy",
+          "provenance",
+          "field_ranges",
+          "users"
+        ],
+        "type": "object"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "changed",
+      "curve_data",
+      "document_id",
+      "operation_id",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "curve_data.inspect": {
+    "additionalProperties": false,
+    "properties": {
+      "datasets": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "curve_data_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "rows": {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "fields": {
+              "maximum": 64,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "canonical_sha256": {
+              "maxLength": 64,
+              "minLength": 64,
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "copy": {
+              "enum": [
+                "verified",
+                "changed",
+                "missing"
+              ],
+              "type": "string"
+            },
+            "provenance": {
+              "additionalProperties": false,
+              "properties": {
+                "source_path": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "source_sha256": {
+                  "maxLength": 64,
+                  "minLength": 64,
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                "source_bytes": {
+                  "maximum": 4194304,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "imported_at_revision": {
+                  "maxLength": 20,
+                  "minLength": 1,
+                  "pattern": "^(0|[1-9][0-9]*)$",
+                  "type": "string"
+                },
+                "source_root": {
+                  "enum": [
+                    "workspace",
+                    "input_root"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source_root",
+                "source_path",
+                "source_sha256",
+                "source_bytes",
+                "imported_at_revision"
+              ],
+              "type": "object"
+            },
+            "field_ranges": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "minimum": {
+                    "maximum": 1000000,
+                    "minimum": -1000000,
+                    "type": "number"
+                  },
+                  "maximum": {
+                    "maximum": 1000000,
+                    "minimum": -1000000,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "minimum",
+                  "maximum"
+                ],
+                "type": "object"
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            },
+            "users": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "sheet_path": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "column_id": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "level_id": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "column_id",
+                        "level_id"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 16,
+                    "minItems": 0,
+                    "type": "array"
+                  },
+                  "object_id": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "channel": {
+                    "enum": [
+                      "x",
+                      "y",
+                      "rotation",
+                      "scale_x",
+                      "scale_y",
+                      "scale"
+                    ],
+                    "type": "string"
+                  },
+                  "frame": {
+                    "maximum": 1000000,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "sheet_path",
+                  "object_id",
+                  "channel",
+                  "frame"
+                ],
+                "type": "object"
+              },
+              "maxItems": 1024,
+              "minItems": 0,
+              "type": "array"
+            }
+          },
+          "required": [
+            "curve_data_id",
+            "name",
+            "rows",
+            "fields",
+            "canonical_sha256",
+            "copy",
+            "provenance",
+            "field_ranges",
+            "users"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "minItems": 0,
+        "type": "array"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      },
+      "values": {
+        "items": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "maxItems": 4096,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "datasets",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "curve_data.remove": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "const": true
+      },
+      "removed_curve_data_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "changed",
+      "removed_curve_data_id",
+      "document_id",
+      "operation_id",
+      "revision"
     ],
     "type": "object"
   }

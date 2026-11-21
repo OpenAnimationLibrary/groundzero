@@ -150,7 +150,7 @@ class ScopeAndPlatformTests(unittest.TestCase):
 
     def test_a_subset_run_cannot_be_labelled_complete(self) -> None:
         changed = data()
-        revision = matrix._stale_case("vector.edit")
+        revision = matrix.stale_case("vector.edit")
         self.assertIsNotNone(revision)
         changed["rows"]["vector.edit"]["pixels"] = {"status": "proven", "cases": [CASE + "2"]}
         passed = [matrix.case_test(CASE), matrix.case_test(revision or "")]
@@ -249,7 +249,7 @@ class RepositoryTests(unittest.TestCase):
     def test_the_stale_revision_cell_follows_the_revision_table(self) -> None:
         stored = matrix.load_data()
         for tool, row in stored["rows"].items():
-            if matrix._stale_case(tool) and row["stale_revision"]["status"] != "proven":
+            if matrix.stale_case(tool) and row["stale_revision"]["status"] != "proven":
                 self.fail(f"{tool} is in the revision table but its stale cell is not proven")
 
 

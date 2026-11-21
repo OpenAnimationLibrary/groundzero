@@ -4,7 +4,12 @@
 
 #include "tiio.h"
 #include "tlevel_io.h"
+#include "tofflinegl.h"
+#include "tpalette.h"
 #include "tsound_io.h"
+#include "tstroke.h"
+#include "tvectorimage.h"
+#include "tvectorrenderdata.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -22,7 +27,9 @@
 #include <QOpenGLFunctions>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QStorageInfo>
 #include <QSysInfo>
+#include <QThread>
 
 #include <algorithm>
 #include <cstdlib>
@@ -49,7 +56,11 @@ constexpr int GraphicsProbeSize    = 16;
 constexpr int MaxGraphicsElapsedMs = GraphicsProbeDeadlineMs;
 const QStringList GraphicsResults{
     "context_ready", "no_context", "no_framebuffer", "readback_mismatch",
-    "crashed",       "timeout",    "memory"};
+    "crashed",       "timeout",    "memory",         "disk_full"};
+// Below this much free space on the runtime volume a helper that died is
+// taken to have died for want of disk: it builds a private runtime folder
+// (settings, string table, caches) before it reaches OpenGL.
+constexpr qint64 ProbeHelperFreeBytes = 64 * 1024 * 1024;
 
 QJsonValue optionalBool(const std::optional<bool>& value) {
   return value ? QJsonValue(*value) : QJsonValue(QJsonValue::Null);
@@ -101,6 +112,13 @@ QJsonObject GraphicsProbe::toJson() const {
           {"renderer", renderer.left(256)},
           {"version", version.left(256)},
           {"renderer_class", classifyRenderer(vendor, renderer)},
+          {"elapsed_ms",
+           double(std::clamp<qint64>(elapsedMs, 0, MaxGraphicsElapsedMs))}};
+}
+
+QJsonObject InWorkerGraphicsCheck::toJson() const {
+  return {{"status", status},
+          {"reason", optionalText(reason)},
           {"elapsed_ms",
            double(std::clamp<qint64>(elapsedMs, 0, MaxGraphicsElapsedMs))}};
 }
@@ -178,7 +196,18 @@ bool mp4WriterRegistered() {
 bool ensureGraphicsProbe(Context& context, bool force) {
   RuntimeState& state = runtimeState(context);
   if (state.graphics && !force) return false;
-  const HelperProbeRun run = runProbeHelper(context, "gl_probe");
+  const auto diskFull = [&context] {
+    return QStorageInfo(context.runtimeDirectory).bytesAvailable() <
+           ProbeHelperFreeBytes;
+  };
+  HelperProbeRun run;
+  try {
+    run = runProbeHelper(context, "gl_probe");
+  } catch (const Error& error) {
+    // The helper's private folder could not be made.
+    if (error.code != "io_error" || !diskFull()) throw;
+    run.cause = "crashed";
+  }
   GraphicsProbe probe;
   probe.elapsedMs = run.elapsedMs;
   probe.result =
@@ -187,7 +216,8 @@ bool ensureGraphicsProbe(Context& context, bool force) {
   probe.vendor   = run.reply.value("vendor").toString();
   probe.renderer = run.reply.value("renderer").toString();
   probe.version  = run.reply.value("version").toString();
-  if (probe.result == "timeout") {
+  if (probe.result == "crashed" && diskFull()) probe.result = "disk_full";
+  if (probe.result == "timeout" || probe.result == "disk_full") {
     state.graphicsTimeout = probe;
     return true;
   }
@@ -195,6 +225,82 @@ bool ensureGraphicsProbe(Context& context, bool force) {
   state.graphicsTimeout.reset();
   state.graphicsFailedInWorker = false;
   return true;
+}
+
+namespace {
+
+constexpr int OffscreenCheckSize = 64;
+
+// A red bar in the upper right quadrant (stage units, origin at the centre):
+// the pixels show the colour order and that row 0 is the bottom row, as in
+// every native raster.
+TVectorImageP offscreenCheckDrawing() {
+  TVectorImageP image = new TVectorImage();
+  std::vector<TThickPoint> points{{8, 16, 3}, {16, 16, 3}, {24, 16, 3}};
+  auto* stroke = new TStroke(points);
+  stroke->setStyle(2);
+  image->addStroke(stroke);
+  return image;
+}
+
+bool offscreenCheckPixels(const TRaster32P& raster) {
+  if (!raster || raster->getLx() != OffscreenCheckSize ||
+      raster->getLy() != OffscreenCheckSize)
+    return false;
+  const auto at = [&raster](int x, int y) { return raster->pixels(y)[x]; };
+  // The bar's centre after the tracker's half-size translation: (47.5, 47.5).
+  const TPixel32 bar = at(47, 47);
+  if (bar.m < 250 || bar.r < 250 || bar.g > 5 || bar.b > 5) return false;
+  for (const auto& empty : {std::pair{47, 16}, std::pair{16, 47},
+                            std::pair{16, 16}, std::pair{0, 0}})
+    if (at(empty.first, empty.second).m != 0) return false;
+  return true;
+}
+
+InWorkerGraphicsCheck runOffscreenGlCheck() {
+  InWorkerGraphicsCheck check;
+  QElapsedTimer timer;
+  timer.start();
+  try {
+    TPaletteP palette = new TPalette();
+    palette->getPage(0)->addStyle(TPixel32(255, 0, 0, 255));
+    const TDimension size(OffscreenCheckSize, OffscreenCheckSize);
+    TVectorImageP image = offscreenCheckDrawing();
+    image->transform(TTranslation((size.lx - 1) * 0.5, (size.ly - 1) * 0.5),
+                     true);
+    const TVectorRenderData data(TVectorRenderData::ProductionSettings(),
+                                 TAffine(), size, palette.getPointer());
+    TOfflineGL offline(size);
+    offline.makeCurrent();
+    offline.clear(TPixel32(0, 0, 0, 0));
+    offline.draw(image, data);
+    const TRaster32P raster = offline.getRaster();
+    offline.doneCurrent();
+    check.status = offscreenCheckPixels(raster) ? "qualified" : "unavailable";
+    if (!check.qualified()) check.reason = "readback_mismatch";
+  } catch (const TException&) {
+    check.status = "unavailable";
+    check.reason = "no_context";
+  }
+  check.elapsedMs = timer.elapsed();
+  return check;
+}
+
+}  // namespace
+
+InWorkerGraphicsCheck ensureOffscreenGlCheck(Context& context, bool force) {
+  RuntimeState& state = runtimeState(context);
+  if (!QCoreApplication::instance() ||
+      QThread::currentThread() != QCoreApplication::instance()->thread())
+    return {"unavailable", "not_application_thread", 0};
+  if (!state.offscreenGl || force) state.offscreenGl = runOffscreenGlCheck();
+  return *state.offscreenGl;
+}
+
+bool graphicsProbeDiskFull(Context& context) {
+  const RuntimeState& state = runtimeState(context);
+  return !state.graphics && state.graphicsTimeout &&
+         state.graphicsTimeout->result == "disk_full";
 }
 
 void markGraphicsFailedInWorker(Context& context) {
@@ -205,8 +311,12 @@ CapabilityState graphicsState(Context& context) {
   const RuntimeState& state = runtimeState(context);
   CapabilityState capability;
   if (!state.graphics) {
-    capability.reasons =
-        QStringList{state.graphicsTimeout ? "probe_timeout" : "probe_not_run"};
+    if (!state.graphicsTimeout)
+      capability.reasons = QStringList{"probe_not_run"};
+    else if (state.graphicsTimeout->result == "disk_full")
+      capability.reasons = QStringList{"disk_full"};
+    else
+      capability.reasons = QStringList{"probe_timeout"};
     return capability;
   }
   if (state.graphicsFailedInWorker) {
@@ -224,13 +334,17 @@ CapabilityState graphicsState(Context& context) {
 
 QJsonObject graphicsReport(Context& context) {
   const RuntimeState& state = runtimeState(context);
+  const InWorkerGraphicsCheck offscreenGl =
+      state.offscreenGl ? *state.offscreenGl
+                        : InWorkerGraphicsCheck{"not_run", "probe_not_run", 0};
   return {{"state", graphicsState(context).toJson()},
           {"qpa_platform", QGuiApplication::platformName().left(32)},
           {"probe", state.graphics ? QJsonValue(state.graphics->toJson())
                     : state.graphicsTimeout
                         ? QJsonValue(state.graphicsTimeout->toJson())
                         : QJsonValue(QJsonValue::Null)},
-          {"required_by", "every_render"}};
+          {"required_by", "every_render"},
+          {"offscreen_gl", offscreenGl.toJson()}};
 }
 
 namespace {
@@ -600,7 +714,10 @@ QStringList requestedProbes(const QJsonObject& params) {
 
 QJsonValue inspect(Context& context, const QJsonObject& params) {
   const QStringList probes = requestedProbes(params);
-  if (probes.contains("graphics")) ensureGraphicsProbe(context, true);
+  if (probes.contains("graphics")) {
+    ensureGraphicsProbe(context, true);
+    ensureOffscreenGlCheck(context, true);
+  }
   if (probes.contains("media")) ensureMediaProbe(context, true);
   const QJsonObject result{
       {"worker", workerIdentity(context)},

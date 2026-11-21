@@ -397,6 +397,72 @@ def cell_retiming_follows_the_native_functions(case: NativeAcceptance) -> None:
     save_and_reopen(case, document, "retime")
 
 
+def _object_keys(case: NativeAcceptance, document: str, object_id: str) -> list[Any]:
+    target = {"object_id": object_id, "channel": "x", "unit": "inch"}
+    return case.success("animation.keys", {"document_id": document, **target})["keys"]
+
+
+@acceptance_case(shared_worker=True)
+def reframe_to_twos_with_blanks_shifts_later_rows_and_leaves_curves(
+    case: NativeAcceptance,
+) -> None:
+    """Reframing four rows that hold a blank to twos reports rows_delta, moves the later rows of
+    the column down by it, never moves a curve of this or another column, and a zero or negative
+    length is refused (SCN-08 #2, F1)."""
+    document, level, (column, other) = _fixture(case)
+    objects = {
+        item["column_id"]: item["object_id"]
+        for item in case.success("scene.summary", {"document_id": document})["columns"]
+    }
+    for name in (column, other):
+        keys = [{"frame": 0, "value": 0.1, "interpolation": "linear"}]
+        keys.append({"frame": 6, "value": 0.4, "interpolation": "linear"})
+        case.mutate(
+            "animation.set_keys",
+            document,
+            object_id=objects[name],
+            channel="x",
+            unit="inch",
+            keys=keys,
+        )
+    keys_before = [_object_keys(case, document, objects[name]) for name in (column, other)]
+    runs = [_run(level, ONE, 1), _run(level, ONE_A, 1), _blank(1), _run(level, TWO, 1)]
+    runs += [_run(level, ONE, 1)] * 4
+    case.mutate(
+        "cells.set",
+        document,
+        columns=[{"column_id": column, "start_frame": 0, "runs": runs}],
+        overwrite=False,
+    )
+    before = _numbers(_rows(case, document, column, 16))
+    case.assertEqual(before[:8], [10, 11, None, 20, 10, 10, 10, 10])
+    reframe = {
+        "kind": "reframe",
+        "step": 2,
+        "blank_entries": "keep",
+        "inserted_blank_steps": 0,
+        "extend_over_hold": False,
+    }
+    done = _retime(case, document, column, **reframe)
+    case.assertIs(done["curves_moved"], False)
+    [result] = done["columns"]
+    case.assertEqual((result["column_id"], result["rows_delta"]), (column, 4))
+    case.assertEqual(
+        _numbers(_rows(case, document, column, 16)),
+        [10, 10, 11, 11, None, None, 20, 20, 10, 10, 10, 10] + [None] * 4,
+    )
+    keys_after = [_object_keys(case, document, objects[name]) for name in (column, other)]
+    case.assertEqual(keys_after, keys_before)
+    for length in (0, -3):
+        params = {"column_ids": [column], "start_frame": 0, "length": length, "operation": reframe}
+        case.schema_failure("cells.retime", case.write_params(document, params))
+        case.assertEqual(
+            _numbers(_rows(case, document, column, 16)),
+            [10, 10, 11, 11, None, None, 20, 20, 10, 10, 10, 10] + [None] * 4,
+        )
+    save_and_reopen(case, document, "reframe")
+
+
 @acceptance_case(shared_worker=True)
 def a_batch_with_one_bad_target_is_refused_whole_by_every_tool_that_takes_a_list(
     case: NativeAcceptance,

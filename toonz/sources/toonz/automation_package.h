@@ -121,6 +121,9 @@ struct PackageExtras final {
   // The project a draft is bound to, written into the manifest as "project":
   // its id and the digest of its folder, never a path; empty for none.
   QJsonObject project;
+  // The manifest entries of the document's curve data (automation_curve_data.h
+  // automationCurveManifest), written as "curves"; empty for none.
+  QJsonArray curveData;
 };
 
 // A package written and verified in private storage.

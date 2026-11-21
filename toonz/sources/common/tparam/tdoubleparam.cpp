@@ -333,16 +333,19 @@ inline double getExpressionValue(const TActualDoubleKeyframe &k0,
 
 //---------------------------------------------------------
 
-inline double getFileValue(const TActualDoubleKeyframe &key, double frame,
-                           double defaultValue) {
+// The grammar of the owning sheet decodes the key's path.
+inline double getFileValue(const TActualDoubleKeyframe& key, double frame,
+                           double defaultValue,
+                           const TSyntax::Grammar* grammar) {
   if (checkedEvaluation) {
     std::string error;
     double value = defaultValue;
-    if (!key.m_fileData.getValueChecked(frame, defaultValue, value, error))
+    if (!key.m_fileData.getValueChecked(frame, defaultValue, value, error,
+                                        grammar))
       recordEvaluationFailure(error);
     return value;
   }
-  return key.m_fileData.getValue(frame, defaultValue);
+  return key.m_fileData.getValue(frame, defaultValue, grammar);
 }
 
 //---------------------------------------------------------
@@ -455,7 +458,7 @@ double TDoubleParam::Imp::getValue(int segmentIndex, double frame) {
     convertUnit = true;
     break;
   case TDoubleKeyframe::File:
-    value       = getFileValue(k0, frame, m_defaultValue);
+    value       = getFileValue(k0, frame, m_defaultValue, m_grammar);
     convertUnit = true;
     break;
   case TDoubleKeyframe::SimilarShape:
@@ -784,7 +787,7 @@ double TDoubleParam::getValue(double frame, bool leftmost) const {
       convertUnit = true;
       break;
     case TDoubleKeyframe::File:
-      value       = getFileValue(*a, frame, m_imp->m_defaultValue);
+      value = getFileValue(*a, frame, m_imp->m_defaultValue, m_imp->m_grammar);
       convertUnit = true;
       break;
     case TDoubleKeyframe::SimilarShape:

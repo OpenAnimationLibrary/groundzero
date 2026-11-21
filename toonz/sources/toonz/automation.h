@@ -35,6 +35,7 @@ struct RuntimeState;
 struct SelectionRegistry;
 struct RegionHandleRegistry;
 struct NoteHandleRegistry;
+struct CurveDataRegistry;
 
 // The levels of a cast, each once, in cast order. The native level set can list
 // one level twice: it keys levels by name, and a scene whose levels repeat a
@@ -135,6 +136,8 @@ struct Document final {
   std::shared_ptr<RegionHandleRegistry> regionHandles;
   // Note handles issued for this document's sheets.
   std::shared_ptr<NoteHandleRegistry> noteHandles;
+  // curve_data.import assets (automation_curve_data.h); null until the first.
+  std::shared_ptr<CurveDataRegistry> curveData;
 
   QString revisionText() const;
   QString idForLevel(TXshLevel* level);
@@ -346,6 +349,7 @@ void runAutomationFxFinishingTests(Context& context);
 void runAutomationFxPreflightTests(Context& context);
 void runAutomationFxAdmissionTests();
 void runAutomationDeformerTests(Context& context);
+void runAutomationTrackerTests(Context& context);
 void runAutomationGroupTests(Context& context);
 void runAutomationMediaProcessTests(Context& context);
 void runAutomationRasterTests(Context& context);
