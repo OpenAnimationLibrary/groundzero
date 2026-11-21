@@ -41,16 +41,16 @@ no run says so. A run on one platform is no evidence about another.
 LABELS = {"proven": "proven", "not_proven": "gap", "not_applicable": "n/a", "not_available": "none"}
 
 
-def _row(cells: list[str]) -> str:
+def row_of(cells: list[str]) -> str:
     return "| " + " | ".join(cells) + " |"
 
 
-def _table(header: list[str], rows: list[list[str]]) -> list[str]:
-    lines = [_row(header), _row(["---"] * len(header))]
-    return [*lines, *(_row(row) for row in rows), ""]
+def table(header: list[str], rows: list[list[str]]) -> list[str]:
+    lines = [row_of(header), row_of(["---"] * len(header))]
+    return [*lines, *(row_of(row) for row in rows), ""]
 
 
-def _platforms(data: dict[str, Any], summaries: dict[str, dict[str, Any]]) -> list[str]:
+def platforms_section(data: dict[str, Any], summaries: dict[str, dict[str, Any]]) -> list[str]:
     rows = []
     for platform, entry in data["platforms"].items():
         found = summaries[platform]
@@ -62,7 +62,7 @@ def _platforms(data: dict[str, Any], summaries: dict[str, dict[str, Any]]) -> li
         label = "complete" if found["complete"] else "incomplete"
         rows.append([platform, label, latest, commit, f"{found['verified']} of {found['cited']}"])
     header = ["Platform", "Label", "Latest run", "Commit", "Cited cases passed in both modes"]
-    lines = ["## Platforms", "", *_table(header, rows)]
+    lines = ["## Platforms", "", *table(header, rows)]
     for platform, found in summaries.items():
         if found["failed"]:
             names = ", ".join(f"`{case.partition('::')[2]}`" for case in found["failed"])
@@ -70,7 +70,7 @@ def _platforms(data: dict[str, Any], summaries: dict[str, dict[str, Any]]) -> li
     return lines
 
 
-def _identity(data: dict[str, Any]) -> list[str]:
+def identity_section(data: dict[str, Any]) -> list[str]:
     lines = ["## Identity of the latest runs", ""]
     recorded = [(p, e["latest_run"]) for p, e in data["platforms"].items() if e.get("latest_run")]
     if not recorded:
@@ -83,7 +83,7 @@ def _identity(data: dict[str, Any]) -> list[str]:
             f"Recorded {record['recorded']}: {record['reason']}",
             "",
         ]
-        lines += _table(
+        lines += table(
             ["Field", "Reported by `runtime.inspect`"],
             [[k, v] for k, v in record["identity"].items()],
         )
@@ -96,7 +96,9 @@ def _identity(data: dict[str, Any]) -> list[str]:
     return lines
 
 
-def _totals(columns: tuple[dict[str, Any], ...], counts: dict[str, Counter[str]]) -> list[str]:
+def totals_section(
+    columns: tuple[dict[str, Any], ...], counts: dict[str, Counter[str]]
+) -> list[str]:
     rows = [
         [
             column["title"],
@@ -106,7 +108,7 @@ def _totals(columns: tuple[dict[str, Any], ...], counts: dict[str, Counter[str]]
         for column in columns
     ]
     header = ["Proof", "What it shows", *LABELS.values()]
-    return ["## Totals", "", *_table(header, rows)]
+    return ["## Totals", "", *table(header, rows)]
 
 
 def _cell(cell: dict[str, Any]) -> str:
@@ -114,7 +116,7 @@ def _cell(cell: dict[str, Any]) -> str:
     return f"proven ({len(cell['cases'])})" if cell["status"] == "proven" else label
 
 
-def _matrix(
+def matrix_section(
     data: dict[str, Any], census: dict[str, Any], columns: tuple[dict[str, Any], ...]
 ) -> list[str]:
     header = ["Tool", "Toolset", *(column["title"] for column in columns)]
@@ -122,10 +124,10 @@ def _matrix(
         [f"`{tool}`", census["tools"][tool]["toolset"], *(_cell(row[c["id"]]) for c in columns)]
         for tool, row in data["rows"].items()
     ]
-    return ["## Matrix", "", *_table(header, rows)]
+    return ["## Matrix", "", *table(header, rows)]
 
 
-def _gaps(data: dict[str, Any], columns: tuple[dict[str, Any], ...]) -> list[str]:
+def gaps_section(data: dict[str, Any], columns: tuple[dict[str, Any], ...]) -> list[str]:
     lines = ["## Gaps", "", "The tools whose proof is still missing, by proof.", ""]
     for column in columns:
         if column["id"] == "undo":
@@ -140,7 +142,7 @@ def _gaps(data: dict[str, Any], columns: tuple[dict[str, Any], ...]) -> list[str
     return [*lines, ""]
 
 
-def _cases(data: dict[str, Any], reaches: dict[str, Reach | None]) -> list[str]:
+def cases_section(data: dict[str, Any], reaches: dict[str, Reach | None]) -> list[str]:
     cited: dict[str, list[str]] = {}
     for tool, row in data["rows"].items():
         for column, cell in row.items():
@@ -158,10 +160,10 @@ def _cases(data: dict[str, Any], reaches: dict[str, Reach | None]) -> list[str]:
                 str(len(cited[case])),
             ]
         )
-    return ["## Cases cited", "", *_table(["Case", "Module", "What it shows", "Cells"], rows)]
+    return ["## Cases cited", "", *table(["Case", "Module", "What it shows", "Cells"], rows)]
 
 
-def _capabilities(data: dict[str, Any]) -> list[str]:
+def capabilities_section(data: dict[str, Any]) -> list[str]:
     lines = [
         "## Capabilities not offered until proven",
         "",
@@ -171,7 +173,7 @@ def _capabilities(data: dict[str, Any]) -> list[str]:
     rows = [
         [f"`{name}`", entry["state"], entry["why"]] for name, entry in data["capabilities"].items()
     ]
-    return [*lines, *_table(["Capability", "State", "Why"], rows)]
+    return [*lines, *table(["Capability", "State", "Why"], rows)]
 
 
 def _scope(data: dict[str, Any]) -> list[str]:
@@ -184,7 +186,7 @@ def _scope(data: dict[str, Any]) -> list[str]:
     ]
     lines += ["Names: " + (", ".join(f"`{n}`" for n in scope["names"]) or "none") + ".", ""]
     rows = [[f"`{name}`", reason] for name, reason in scope["outside"].items()]
-    return [*lines, "Outside the scope:", "", *_table(["Tool or prefix", "Why"], rows)]
+    return [*lines, "Outside the scope:", "", *table(["Tool or prefix", "Why"], rows)]
 
 
 def render_document(
@@ -198,13 +200,13 @@ def render_document(
     """The document: platforms, identity, totals, the matrix, gaps, cases and capabilities."""
     parts = [HEADER, READING]
     for section in (
-        _platforms(data, summaries),
-        _identity(data),
-        _totals(columns, counts),
-        _matrix(data, census, columns),
-        _gaps(data, columns),
-        _cases(data, reaches),
-        _capabilities(data),
+        platforms_section(data, summaries),
+        identity_section(data),
+        totals_section(columns, counts),
+        matrix_section(data, census, columns),
+        gaps_section(data, columns),
+        cases_section(data, reaches),
+        capabilities_section(data),
         _scope(data),
     ):
         parts.append("\n".join(section))

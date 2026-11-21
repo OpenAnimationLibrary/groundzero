@@ -6330,5 +6330,101 @@
     ]
    }
   ]
+ },
+ {
+  "id": "rig-hook-renumber-skipped",
+  "file": "toonz/sources/toonz/automation_hook.cpp",
+  "native": true,
+  "find": "      records[{index, target.getNumber(), target.getLetter()}] =\n",
+  "replace": "      records[{index, key.frame.getNumber(), key.frame.getLetter()}] =\n",
+  "why": "A drawing renumber moves the level's hook keys with their drawings; a renumber that leaves them behind fails the native verification.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rig_hook_lifecycle_and_drawing_edits"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-hook-lock-check-skipped",
+  "file": "toonz/sources/toonz/automation_hook.cpp",
+  "native": true,
+  "find": "    if (columnLocked(document, index))\n      throw Error(\n          \"locked\",\n",
+  "replace": "    if (false)\n      throw Error(\n          \"locked\",\n",
+  "why": "hook.set and hook.delete refuse while any column that exposes the level is locked, because hooks are shared by all of its exposures.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rig_hook_lifecycle_and_drawing_edits"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-hook-sidecar-manifest-entry",
+  "file": "toonz/sources/toonz/automation_persistence.cpp",
+  "native": true,
+  "find": "                    {\"hooks_sha256\", hooks},\n",
+  "replace": "",
+  "why": "A level's hook sidecar is written with its digest in the package manifest, so a reopened package checks the file it reads.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rig_hook_attach_renders_and_reopens"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-hook-snap-check",
+  "file": "toonz/sources/toonz/automation_hook.cpp",
+  "native": true,
+  "find": "  if (key.a != key.b && tdistance2(key.a, key.b) <= 1)\n",
+  "replace": "  if (false)\n",
+  "why": "hook.set refuses a b point within one native unit of a, which native hooks would snap onto a.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rig_hook_lifecycle_and_drawing_edits"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-pivot-reset-reported",
+  "file": "toonz/sources/toonz/automation_rig.cpp",
+  "native": true,
+  "find": "{\"occurred\", plan.ownChanged && hookNumber(plan.own) != 0},",
+  "replace": "{\"occurred\", false},",
+  "why": "object.handles.set reports pivot_reset when a hook handle replaces the pivot.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rig_handles_and_pivot_report_world_changes"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-depth-64-check",
+  "file": "toonz/sources/toonz/automation_rig.cpp",
+  "native": true,
+  "find": "    if (++depth > MaxDepth)\n",
+  "replace": "    if (++depth > MaxDepth + 1)\n",
+  "why": "A stage hierarchy of more than 64 parent edges is refused with resource_limit.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rig_parent_policy_and_refusals"
+    ]
+   }
+  ]
  }
 ]
