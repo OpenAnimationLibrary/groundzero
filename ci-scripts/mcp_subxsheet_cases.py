@@ -1283,3 +1283,25 @@ def keys_of_every_kind_inside_a_definition_save_reopen_and_render(case: NativeAc
     case.assertEqual(_frames(case, reopened, frames), before)
     again = case.mutate("scene.save_copy", reopened, directory=str(case.workspace / "kinds-again"))
     case.assertTrue(again["package_directory"])
+
+
+@acceptance_case(shared_worker=True)
+def renders_refuse_an_orphan_definition_as_save_does(case: NativeAcceptance) -> None:
+    """W6J-3: a render of a scene with an orphan definition is refused as its save is."""
+    document, level = _scene(case)
+    created = _definition(case, document, "Shown")
+    _fill(case, document, _path(created), level, 2)
+    case.mutate(
+        "subxsheet.clone",
+        document,
+        level_id=created["definition"]["level_id"],
+        name="Orphan",
+        nested_policy="share",
+    )
+    save = _refused(
+        case, "scene.save_copy", document, "unsupported_level", directory=str(case.workspace / "o")
+    )
+    error = _refused(
+        case, "render.preview", document, "unsupported_level", frame=0, width=16, height=16
+    )
+    case.assertEqual(error["details"]["reason"], save["details"]["reason"])
