@@ -48,11 +48,19 @@ def require(condition: bool, message: str) -> None:
 class Bridge:
     """The SDK client process: one NDJSON line per MCP tool call."""
 
-    def __init__(self, node: Path, adapter: Path, executable: Path, session: Path, log: Path):
+    def __init__(
+        self,
+        node: Path,
+        adapter: Path,
+        executable: Path,
+        session: Path,
+        log: Path,
+        toolsets: str = LIVE_TOOLSETS,
+    ):
         environment = {**os.environ, "PATH": f"{node.parent}:{os.environ['PATH']}"}
         self.process = subprocess.Popen(
             [str(node), str(adapter / "fixtures/live-bridge.mjs"), "--executable", str(executable)]
-            + ["--session", str(session), "--toolsets", LIVE_TOOLSETS],
+            + ["--session", str(session), "--toolsets", toolsets],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=log.open("wb"),
