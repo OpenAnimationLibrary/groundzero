@@ -1,10 +1,12 @@
 #include "automation_animation.h"
 #include "automation.h"
+#include "automation_curve_data.h"
 
 #include "tdoubleparam.h"
 #include "texpression.h"
 #include "toonz/tstageobject.h"
 
+#include <QDir>
 #include <QJsonObject>
 #include <QMap>
 #include <QSet>
@@ -164,7 +166,8 @@ TDoubleKeyframe::Type interpolation(const QJsonObject& object, double frame) {
       {"ease_in_out", TDoubleKeyframe::EaseInOut},
       {"speed_in_out", TDoubleKeyframe::SpeedInOut},
       {"expression", TDoubleKeyframe::Expression},
-      {"similar_shape", TDoubleKeyframe::SimilarShape}};
+      {"similar_shape", TDoubleKeyframe::SimilarShape},
+      {"file", TDoubleKeyframe::File}};
   const auto found = types.find(value);
   if (found == types.end())
     invalid("Interpolation is not in the supported native profile.", frame,
@@ -224,7 +227,8 @@ void requireKeyShape(const QJsonObject& object, double frame) {
         {"value", "expression", "offset_frames"},
         {},
         {"text", "language"},
-        {"text"}}}};
+        {"text"}}},
+      {"file", {common + QStringList{"file"}, {"file"}, {}, {}, {}}}};
   const auto found = shapes.find(object.value("interpolation").toString());
   if (found == shapes.end()) return;
   const Shape& shape = found->second;
@@ -232,6 +236,11 @@ void requireKeyShape(const QJsonObject& object, double frame) {
     if (!shape.allowed.contains(field)) misshapen(frame, field);
   for (const QString& field : shape.required)
     if (!object.contains(field)) misshapen(frame, field);
+  if (found->first == "file" &&
+      (!object.value("file").isObject() ||
+       !sameFields(object.value("file").toObject(),
+                   {"curve_data_id", "field", "unit"})))
+    misshapen(frame, "file");
   if (!shape.outgoing.isEmpty() &&
       (!object.value("outgoing").isObject() ||
        !sameFields(object.value("outgoing").toObject(), shape.outgoing)))
@@ -283,6 +292,43 @@ void readExpression(const QJsonObject& object, TDoubleKeyframe& key,
                  {"units", QJsonArray::fromStringList(expressions.units)}});
 }
 
+// The curve data, field and unit of a file record (E3): the native key
+// names the worker's canonical copy, never a caller's path.
+void readFileKey(const QJsonObject& object, TDoubleKeyframe& key,
+                 const ExpressionKeys& expressions) {
+  if (!expressions.admitted || !expressions.curveData)
+    throw Error("unsupported_interpolation",
+                "File keys are admitted on x, y, rotation and the scales of "
+                "stage base channels only.",
+                {{"frame", key.m_frame},
+                 {"field", "interpolation"},
+                 {"reason", "expression_target"}});
+  const QJsonObject file      = object.value("file").toObject();
+  const QString id            = file.value("curve_data_id").toString();
+  const CurveDataset* dataset = expressions.curveData->byId(id);
+  if (!dataset)
+    throw Error("invalid_handle", "No curve data of this document has that id.",
+                {{"frame", key.m_frame},
+                 {"field", "file.curve_data_id"},
+                 {"curve_data_id", id}});
+  const double field =
+      number(file, "field", 0, MaxCurveDataFields - 1, key.m_frame);
+  if (field != std::floor(field) || field >= dataset->fields)
+    invalid("file.field must name a field of the curve data.", key.m_frame,
+            "file.field");
+  const QString unit = file.value("unit").toString();
+  key.m_unitName     = expressionNativeUnit(unit);
+  if (key.m_unitName.empty() || !expressions.units.contains(unit))
+    throw Error("invalid_unit",
+                "This channel's file keys take one of the units "
+                "animation.channels lists in expression_units.",
+                {{"frame", key.m_frame},
+                 {"field", "file.unit"},
+                 {"units", QJsonArray::fromStringList(expressions.units)}});
+  key.m_fileParams.m_path       = TFilePath(dataset->path.toStdWString());
+  key.m_fileParams.m_fieldIndex = static_cast<int>(field);
+}
+
 ProposedKey proposedKey(const QJsonValue& value,
                         const ExpressionKeys& expressions) {
   const auto object  = record(value, -1, "keys");
@@ -292,18 +338,21 @@ ProposedKey proposedKey(const QJsonValue& value,
   requireKeyShape(object, frame);
   fields(object,
          {"frame", "value", "interpolation", "step", "incoming", "outgoing",
-          "expression", "offset_frames"},
+          "expression", "offset_frames", "file"},
          frame, "");
   ProposedKey result;
   auto& key        = result.native;
   key.m_frame      = frame;
   key.m_type       = interpolation(object, frame);
-  key.m_value      = key.m_type == TDoubleKeyframe::Expression
+  key.m_value      = key.m_type == TDoubleKeyframe::Expression ||
+                             key.m_type == TDoubleKeyframe::File
                          ? 0
                          : number(object, "value", -MaxAnimationValue,
                                   MaxAnimationValue, frame);
   key.m_isKeyframe = true;
   if (expressionKind(key.m_type)) readExpression(object, key, expressions);
+  if (key.m_type == TDoubleKeyframe::File)
+    readFileKey(object, key, expressions);
   if (object.contains("step")) {
     const double step = number(object, "step", 1, 1000, frame);
     if (step != std::floor(step))
@@ -323,10 +372,24 @@ bool supportedType(TDoubleKeyframe::Type type) {
          type == TDoubleKeyframe::SpeedInOut;
 }
 
+// A file key names a canonical copy of the document's curve data.
+bool admittedFileKey(const TDoubleKeyframe& key,
+                     const ExpressionKeys& expressions) {
+  if (key.m_type != TDoubleKeyframe::File || !expressions.admitted ||
+      !expressions.curveData)
+    return false;
+  const CurveDataset* dataset = expressions.curveData->byPath(
+      QDir::cleanPath(key.m_fileParams.m_path.getQString()));
+  return dataset && key.m_fileParams.m_fieldIndex >= 0 &&
+         key.m_fileParams.m_fieldIndex < dataset->fields;
+}
+
 void validateNativeKey(const TDoubleKeyframe& key,
                        const ExpressionKeys& expressions) {
   const bool expression = expressionKind(key.m_type);
-  if (!supportedType(key.m_type) && !(expression && expressions.admitted))
+  const bool file       = admittedFileKey(key, expressions);
+  if (!supportedType(key.m_type) && !(expression && expressions.admitted) &&
+      !file)
     throw Error("unsupported_interpolation",
                 "The curve contains an unsupported key.",
                 {{"frame", key.m_frame}});
@@ -340,7 +403,7 @@ void validateNativeKey(const TDoubleKeyframe& key,
                 "Linked rich controls are not writable.",
                 {{"frame", key.m_frame}});
   if ((!expression && !key.m_expressionText.empty()) ||
-      !key.m_fileParams.m_path.isEmpty())
+      (!file && !key.m_fileParams.m_path.isEmpty()))
     throw Error("unsupported_interpolation",
                 "The curve contains external key metadata.");
 }
@@ -414,6 +477,10 @@ bool sameControls(const TDoubleKeyframe& left, const TDoubleKeyframe& right) {
 }
 
 bool sameExpression(const TDoubleKeyframe& left, const TDoubleKeyframe& right) {
+  if (left.m_type == TDoubleKeyframe::File)
+    return left.m_fileParams.m_path == right.m_fileParams.m_path &&
+           left.m_fileParams.m_fieldIndex == right.m_fileParams.m_fieldIndex &&
+           left.m_unitName == right.m_unitName;
   if (!expressionKind(left.m_type)) return true;
   return left.m_expressionText == right.m_expressionText &&
          (left.m_type == TDoubleKeyframe::SimilarShape ||
@@ -501,21 +568,28 @@ QString interpolationName(TDoubleKeyframe::Type type) {
     return "expression";
   case TDoubleKeyframe::SimilarShape:
     return "similar_shape";
+  case TDoubleKeyframe::File:
+    return "file";
   default:
     return "unsupported";
   }
 }
 
-QJsonObject keyJson(const TDoubleKeyframe& key, bool expressions) {
+QJsonObject keyJson(const TDoubleKeyframe& key,
+                    const ExpressionKeys& admitted) {
+  const bool expressions = admitted.admitted;
+  const bool file        = admittedFileKey(key, admitted);
   QJsonObject result{{"frame", key.m_frame},
                      {"value", key.m_value},
                      {"step", key.m_step},
                      {"linked_handles", key.m_linkedHandles}};
-  const bool previous = key.m_prevType == TDoubleKeyframe::None ||
-                        supportedType(key.m_prevType) ||
-                        (expressions && expressionKind(key.m_prevType));
-  const bool reported =
-      supportedType(key.m_type) || (expressions && expressionKind(key.m_type));
+  const bool previous =
+      key.m_prevType == TDoubleKeyframe::None ||
+      supportedType(key.m_prevType) ||
+      (expressions && (expressionKind(key.m_prevType) ||
+                       key.m_prevType == TDoubleKeyframe::File));
+  const bool reported = supportedType(key.m_type) || file ||
+                        (expressions && expressionKind(key.m_type));
   if (!reported || !previous) {
     result.insert("interpolation", "unsupported");
     result.insert("native_type", int(key.m_type));
@@ -531,6 +605,16 @@ QJsonObject keyJson(const TDoubleKeyframe& key, bool expressions) {
         "expression",
         QJsonObject{{"text", QString::fromStdString(key.m_expressionText)},
                     {"unit", expressionApiUnit(key.m_unitName)}});
+  }
+  if (file) {
+    result.remove("value");
+    const CurveDataset* dataset = admitted.curveData->byPath(
+        QDir::cleanPath(key.m_fileParams.m_path.getQString()));
+    result.insert(
+        "file", QJsonObject{{"curve_data_id", dataset->id},
+                            {"field", key.m_fileParams.m_fieldIndex},
+                            {"field_number", key.m_fileParams.m_fieldIndex + 1},
+                            {"unit", expressionApiUnit(key.m_unitName)}});
   }
   if (key.m_type == TDoubleKeyframe::SimilarShape) {
     result.insert(
@@ -1110,7 +1194,7 @@ QJsonArray inspectAnimationKeys(const TDoubleParam& curve,
   for (int index = 0; index < curve.getKeyframeCount(); ++index) {
     const auto& key = curve.getKeyframe(index);
     validateNumbers(key);
-    result.append(keyJson(key, expressions.admitted));
+    result.append(keyJson(key, expressions));
   }
   return result;
 }

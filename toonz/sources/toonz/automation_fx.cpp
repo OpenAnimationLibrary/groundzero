@@ -736,8 +736,19 @@ QJsonValue inspectGraph(Document& document, const QJsonObject& params) {
   return result;
 }
 
-// A generator replaces the empty column at `index` (insertGenerator): that
-// column's stage object goes away and no other column moves.
+// Where a generator goes: the first slot after the last used column that
+// holds no column object. The editor's placement (pasteFxs, AM-LF-1) takes
+// the first free index even when a column made there (column.create) is
+// still empty, which would drop that column's handle and keys (BUGS
+// W6E-9); such columns are kept and the generator goes after them.
+int generatorColumnIndex(TXsheet& sheet) {
+  int index = sheet.getFirstFreeColumnIndex();
+  while (index < sheet.getColumnCount() && sheet.getColumn(index)) ++index;
+  return index;
+}
+
+// A generator takes the empty slot at `index` (insertGenerator): that
+// slot's stage object goes away and no other column moves.
 std::vector<ExpressionTextRewrite> planGeneratorColumn(Document& document,
                                                        TXsheet& sheet,
                                                        int index) {
@@ -757,16 +768,12 @@ void assignGrammar(TParam* param, TXsheet* sheet) {
   }
 }
 
-TFx* insertGenerator(Document& document, TFx* fx, int frameCount,
+TFx* insertGenerator(Document& document, TFx* fx, int frameCount, int index,
                      const std::vector<ExpressionTextRewrite>& rewrites) {
   TXsheet* sheet             = document.scene->getXsheet();
   TXshZeraryFxColumnP column = new TXshZeraryFxColumn(frameCount);
   TZeraryColumnFx* wrapper   = column->getZeraryColumnFx();
   wrapper->setZeraryFx(fx);
-  // The editor's placement (pasteFxs, AM-LF-1): the first column after the
-  // last non-empty one, replacing an empty column there; trailing empty
-  // columns are not saved, so appending after them would leave a hole.
-  const int index = sheet->getFirstFreeColumnIndex();
   sheet->removeColumn(index);
   sheet->insertColumn(index, column.getPointer());
   applyExpressionTextRewrites(rewrites);
@@ -786,16 +793,16 @@ TFx* insertEffect(Context& context, Document& document, TFx* fx, int frames) {
   for (int index = 0; index < fx->getParams()->getParamCount(); ++index)
     assignGrammar(fx->getParams()->getParam(index), sheet);
   std::vector<ExpressionTextRewrite> rewrites;
+  const int generatorIndex = generatorColumnIndex(*sheet);
   if (dynamic_cast<TZeraryFx*>(fx))
-    rewrites =
-        planGeneratorColumn(document, *sheet, sheet->getFirstFreeColumnIndex());
+    rewrites = planGeneratorColumn(document, *sheet, generatorIndex);
   context.markMutationStarted();
   dag(document)->assignUniqueId(fx);
   fx->setNewIdentifier();
   if (auto* output = dynamic_cast<TOutputFx*>(fx))
     dag(document)->addOutputFx(output);
   else if (dynamic_cast<TZeraryFx*>(fx))
-    fx = insertGenerator(document, fx, frames, rewrites);
+    fx = insertGenerator(document, fx, frames, generatorIndex, rewrites);
   else
     dag(document)->getInternalFxs()->addFx(fx);
   if (graphMembers(document).count(fx) == 0)

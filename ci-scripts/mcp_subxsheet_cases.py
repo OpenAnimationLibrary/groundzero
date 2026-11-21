@@ -573,3 +573,105 @@ def a_failed_export_leaves_no_partial_directory(case: NativeAcceptance) -> None:
             case.assertEqual(staging_left(workspace), [])
             summary = case.success("scene.summary", {"document_id": document})
             case.assertEqual(summary["revision"], revision)
+
+
+def _read(case: NativeAcceptance, method: str, document: str, **params: Any) -> dict[str, Any]:
+    request = {"document_id": document, "expected_revision": case.revisions[document], **params}
+    return case.success(method, request)
+
+
+@acceptance_case(shared_worker=True)
+def summary_counts_definitions_and_nesting_depth(case: NativeAcceptance) -> None:
+    flat, _ink = _scene(case)
+    summary = case.success("scene.summary", {"document_id": flat})
+    case.assertEqual(
+        (summary["definitions"], summary["nesting_depth"], summary["expanded_instances"]),
+        (0, 0, 0),
+    )
+    document, _levels, walk, _blink = _walk(case)
+    summary = case.success("scene.summary", {"document_id": document})
+    case.assertEqual(
+        (summary["definitions"], summary["nesting_depth"], summary["expanded_instances"]),
+        (2, 2, 2),
+    )
+    row = next(row for row in summary["levels"] if row["level_id"] == walk)
+    case.assertEqual((row["format"], row["frame_count"]), ("subxsheet", 3))
+
+
+@acceptance_case(shared_worker=True)
+def level_inspect_reports_a_subxsheet_and_its_frames(case: NativeAcceptance) -> None:
+    document, (ink, _art), walk, _blink = _walk(case)
+
+    def inspect(level: str) -> dict[str, Any]:
+        return case.success("level.inspect", {"document_id": document, "level_id": level})
+
+    case.assertEqual((inspect(walk)["format"], inspect(walk)["frame_count"]), ("subxsheet", 3))
+    case.assertNotIn("frame_count", inspect(ink))
+
+
+@acceptance_case(shared_worker=True)
+def column_cells_report_the_child_frame_each_row_shows(case: NativeAcceptance) -> None:
+    document, _levels, walk, _blink = _walk(case)
+    placed = case.mutate(
+        "subxsheet.instance.set",
+        document,
+        level_id=walk,
+        target={"kind": "new_column", "column_position": 1, "name": "Timed"},
+        start_row=0,
+        length=4,
+        timing={"mode": "explicit", "frames": [2, 1, 0, None]},
+    )
+    request = {"document_id": document, "column_id": placed["column_id"]}
+    cells = case.success("column.cells", {**request, "start_frame": 0, "length": 4})["cells"]
+    case.assertEqual([cell.get("subxsheet_frame") for cell in cells], [2, 1, 0, None])
+
+
+@acceptance_case(shared_worker=True)
+def deleting_the_last_instance_reports_the_orphaned_definitions(case: NativeAcceptance) -> None:
+    document, _levels, walk, blink = _walk(case)
+    second = case.mutate(
+        "subxsheet.instance.set",
+        document,
+        level_id=walk,
+        target={"kind": "new_column", "column_position": 1, "name": "Again"},
+        start_row=0,
+        length=3,
+        timing={"mode": "play_once", "start_frame": 0},
+    )
+    first = _path_of(case, document, walk)[0]["column_id"]
+    case.assertEqual(
+        case.mutate("column.delete", document, column_id=first)["orphaned_definitions"], []
+    )
+    deleted = case.mutate("column.delete", document, column_id=second["column_id"])
+    # Walk lost its last instance, and Blink, shown only inside Walk, with it.
+    case.assertEqual(
+        sorted(deleted["orphaned_definitions"]), sorted([walk, blink["definition"]["level_id"]])
+    )
+    # The render preflight walks the child sheets too: an orphan fails its FX check.
+    report = _read(case, "render.preflight", document, kind="preview", frame=0, width=32, height=32)
+    check = next(check for check in report["checks"] if check["id"] == "fx_graph")
+    case.assertEqual((check["status"], check["code"]), ("fail", "unsupported_level"), check)
+    case.assertEqual(check["details"]["reason"], "orphan_definition")
+
+
+@acceptance_case(shared_worker=True)
+def usage_and_validate_walk_the_child_sheets(case: NativeAcceptance) -> None:
+    document, (ink, art), walk, blink = _walk(case)
+    spare = case.mutate("level.create", document, name="Spare", format="vector")["level_id"]
+    case.mutate("drawing.create", document, level_id=spare, drawing_id=ONE, format="vector")
+    usage = _read(case, "cast.usage", document, limit=128)
+    case.assertEqual((usage["scope"], usage["traversal_complete"]), ("all_sheets", True), usage)
+    case.assertNotIn("nested_sheet_expansion", usage["excluded_checks"])
+    walk_path = _path_of(case, document, walk)
+    used = {(row["level_id"], len(row.get("sheet_path", []))) for row in usage["items"]}
+    case.assertIn((walk, 0), used)
+    case.assertIn((art, 1), used)
+    case.assertIn((ink, 2), used)
+    case.assertIn((blink["definition"]["level_id"], 1), used)
+    rows = [row for row in usage["items"] if row["level_id"] == art]
+    case.assertEqual(rows[0]["sheet_path"], walk_path)
+    issues = _read(case, "scene.validate", document, limit=128)["items"]
+    codes = {(row["code"], row.get("level_id")) for row in issues}
+    case.assertNotIn("unsupportedLevel", {code for code, _level in codes})
+    case.assertIn(("unusedLevel", spare), codes)
+    case.assertNotIn(("unusedLevel", ink), codes)

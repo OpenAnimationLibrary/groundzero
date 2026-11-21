@@ -1,6 +1,8 @@
 #include "automation.h"
+#include "automation_subxsheet.h"
 #include "automation_audio.h"
 #include "automation_compare.h"
+#include "automation_curve_data.h"
 #include "automation_delivery.h"
 #include "automation_files.h"
 #include "automation_expression.h"
@@ -1388,6 +1390,8 @@ private:
       return check.skip("not_applicable", "read_only_render_profile");
     try {
       validateAutomationFxGraph(*m_document.scene);
+      // Every child sheet: its FX profile, the nesting bounds and orphans.
+      validateAutomationSubxsheets(*m_document.scene);
     } catch (const Error& error) {
       check.fail(error.code, error.message, error.details);
     }
@@ -1428,6 +1432,11 @@ private:
   void graphics(Check& check) {
     if (ensureGraphicsProbe(m_context)) m_probes.append("graphics");
     if (graphicsState(m_context).usable()) return;
+    if (graphicsProbeDiskFull(m_context))
+      return check.fail("io_error",
+                        "The disk is full: the graphics probe could not start "
+                        "its helper. Free space and submit again.",
+                        {{"cause", "disk_full"}});
     const QJsonObject probe =
         graphicsReport(m_context).value("probe").toObject();
     check.unavailable("gl_unavailable",
@@ -1748,6 +1757,9 @@ static QJsonValue submit(Context& context, const QJsonObject& params,
       job->snapshot =
           createRenderSnapshot(context, document, job->directory + "/snapshot",
                                &job->common.snapshotManifest);
+      // File keys fill their native table here, on the application thread,
+      // before any render thread can evaluate them (contract §4.2).
+      preReadAutomationFileCurves(*job->snapshot);
     }
     configureSnapshot(*job);
   } catch (...) {
@@ -1853,6 +1865,7 @@ static QJsonValue submitNeural(Context& context, const QJsonObject& params) {
     job->snapshot =
         createRenderSnapshot(context, document, job->directory + "/snapshot",
                              &job->common.snapshotManifest);
+    preReadAutomationFileCurves(*job->snapshot);
     checkNeuralDeadline(deadline);
     attachNeuralPreview(*job, preview);
     configureSnapshot(*job);

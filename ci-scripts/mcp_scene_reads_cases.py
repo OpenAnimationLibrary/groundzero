@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -176,6 +177,120 @@ def read_only_inventory_tells_instances_from_definitions(case: NativeAcceptance)
         },
     )
     case.assertEqual(rows["discovered"], 1)
+    access.discard(case, case.worker, document)
+
+
+def _tree_digest(folder: Path) -> dict[str, str]:
+    """The SHA-256 of every file under a folder, by relative path."""
+    return {
+        str(path.relative_to(folder)): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(folder.rglob("*"))
+        if path.is_file()
+    }
+
+
+def _nested_instances(case: NativeAcceptance) -> Path:
+    """A saved package with two instance columns of one definition, one of them with an empty
+    cell between its filled rows; returns its copy in a read root."""
+    document = case.create("Nest")
+    level = case.mutate("level.create", document, name="Ink", format="vector")["level_id"]
+    for number in (1, 2, 3):
+        drawing = {"number": number, "suffix": ""}
+        case.mutate("drawing.create", document, level_id=level, drawing_id=drawing, format="vector")
+    empty = {"kind": "empty", "camera": "match_parent"}
+    made = case.mutate(
+        "subxsheet.create", document, name="Walk", source=empty, column_position=0, start_row=0
+    )
+    definition = made["definition"]["level_id"]
+    path = [{"column_id": made["instance_column_id"], "level_id": definition}]
+    inner = case.mutate("column.create", document, name="Inner", sheet_path=path)["column_id"]
+    runs = [
+        {"level_id": level, "drawing_id": {"number": n, "suffix": ""}, "length": 1}
+        for n in (1, 2, 3)
+    ]
+    case.mutate(
+        "cells.set",
+        document,
+        sheet_path=path,
+        columns=[{"column_id": inner, "start_frame": 0, "runs": runs}],
+        overwrite=False,
+    )
+    timing = {"mode": "loop", "start_frame": 0}
+    own = {"kind": "existing_column", "column_id": made["instance_column_id"]}
+    case.mutate(
+        "subxsheet.instance.set",
+        document,
+        level_id=definition,
+        target={"kind": "new_column", "column_position": 1, "name": "Loop"},
+        start_row=0,
+        length=3,
+        timing=timing,
+    )
+    case.mutate(
+        "subxsheet.instance.set",
+        document,
+        level_id=definition,
+        target=own,
+        start_row=6,
+        length=2,
+        timing=timing,
+    )
+    cells = case.success(
+        "column.cells",
+        {
+            "document_id": document,
+            "column_id": made["instance_column_id"],
+            "start_frame": 0,
+            "length": 8,
+        },
+    )["cells"]
+    gap = [cell["empty"] for cell in cells]
+    case.assertTrue(gap[0] is False and gap[7] is False and True in gap, gap)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "nested"))
+    folder = case.inputs / "nested"
+    shutil.copytree(saved["package_directory"], folder)
+    return folder
+
+
+@acceptance_case
+def read_only_reads_of_nested_instances_leave_source_and_sheets_alone(
+    case: NativeAcceptance,
+) -> None:
+    """Two instance columns of one sub-xsheet, one with an empty cell between filled rows, read
+    through scene.inventory per sheet_path, scene.summary and fx.graph: the source files keep
+    their bytes and the source status stays unchanged, and no read adds a sheet, an instance or
+    a stage object (SCN-16 #2, COV-05 F2)."""
+    folder = _nested_instances(case)
+    bytes_before = _tree_digest(folder)
+    document = access.open_scene(case, case.worker, folder / "scene.tnz", "standalone")[
+        "document_id"
+    ]
+    sheets = inventory(case, document, "sheets")
+    case.assertTrue(sheets["traversal_complete"], sheets)
+    top, *children = sheets["items"]
+    case.assertEqual((top["sheet_path"], top["depth"]), ([], 0))
+    case.assertEqual(len(children), 2)
+    case.assertEqual(len({json.dumps(child["sheet_path"]) for child in children}), 2)
+    case.assertEqual(len({child["level_id"] for child in children}), 1)
+    case.assertEqual([child["instance_count"] for child in children], [2, 2])
+    objects = _count_objects(case, document)
+    status = {**source_status(case, document), "elapsed_ms": 0}
+    case.assertEqual(status["state"], "unchanged")
+    for child in children:
+        path = child["sheet_path"]
+        rows = inventory(case, document, "columns", sheet_path=path)["items"]
+        case.assertTrue(all(row["sheet_path"] == path for row in rows))
+        read(case, "fx.graph", document, sheet_path=path)
+        inventory(case, document, "stage_objects", sheet_path=path)
+    top_columns = inventory(case, document, "columns", sheet_path=[])["items"]
+    case.assertEqual([row["kind"] for row in top_columns], ["child", "child"])
+    case.assertEqual(top_columns[0]["last_frame"], 7)
+    read(case, "scene.summary", document)
+    read(case, "fx.graph", document)
+    case.assertEqual(inventory(case, document, "sheets"), sheets)
+    case.assertEqual(_count_objects(case, document), objects)
+    case.assertEqual({**source_status(case, document), "elapsed_ms": 0}, status)
+    case.assertEqual(_tree_digest(folder), bytes_before)
     access.discard(case, case.worker, document)
 
 

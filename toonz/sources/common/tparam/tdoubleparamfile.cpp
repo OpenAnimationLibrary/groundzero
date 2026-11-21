@@ -1,6 +1,7 @@
 
 
 #include "tdoubleparamfile.h"
+#include "tgrammar.h"
 #include "tfilepath_io.h"
 #include "tconvert.h"
 #include <QFileInfo>
@@ -87,10 +88,16 @@ void TDoubleParamFileData::invalidate() {
 
 //---------------------------------------------------------
 
-double TDoubleParamFileData::getValue(double frame, double defaultValue) {
+TFilePath TDoubleParamFileData::readPath(
+    const TSyntax::Grammar* grammar) const {
+  return grammar ? grammar->decodeFilePath(m_params.m_path) : m_params.m_path;
+}
+
+double TDoubleParamFileData::getValue(double frame, double defaultValue,
+                                      const TSyntax::Grammar* grammar) {
   if (frame < 0) return defaultValue;
   int intFrame = (int)frame;
-  if (m_dirtyFlag) read();
+  if (m_dirtyFlag) read(grammar);
   if (intFrame >= (int)m_values.size())
     return defaultValue;
   else
@@ -100,13 +107,14 @@ double TDoubleParamFileData::getValue(double frame, double defaultValue) {
 //---------------------------------------------------------
 
 bool TDoubleParamFileData::getValueChecked(double frame, double defaultValue,
-                                          double &value, std::string &error) {
-  const QFileInfo file(m_params.m_path.getQString());
+                                           double& value, std::string& error,
+                                           const TSyntax::Grammar* grammar) {
+  const QFileInfo file(readPath(grammar).getQString());
   if (!file.isFile() || !file.isReadable()) {
     error = "Animation data file is unavailable";
     return false;
   }
-  if (m_dirtyFlag) read();
+  if (m_dirtyFlag) read(grammar);
   error = m_readError;
   if (!error.empty()) return false;
   if (!std::isfinite(frame)) {
@@ -126,7 +134,7 @@ bool TDoubleParamFileData::getValueChecked(double frame, double defaultValue,
 
 //---------------------------------------------------------
 
-void TDoubleParamFileData::read() {
+void TDoubleParamFileData::read(const TSyntax::Grammar* grammar) {
   m_dirtyFlag = false;
   m_values.clear();
   m_readError.clear();
@@ -135,7 +143,7 @@ void TDoubleParamFileData::read() {
     m_readError = "Animation data field index is invalid";
     return;
   }
-  TFilePath fp = m_params.m_path;
+  TFilePath fp = readPath(grammar);
   Tifstream is(fp);
   if (!is) m_readError = "Animation data file is unavailable";
   char buffer[2048];

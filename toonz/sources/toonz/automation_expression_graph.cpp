@@ -1,5 +1,7 @@
 #include "automation_expression_graph.h"
 
+#include "automation_curve_data.h"
+
 #include "automation_animation.h"
 #include "automation_expression.h"
 
@@ -60,12 +62,40 @@ QString scanStatus(const ExpressionScan& scan) {
   return "unsupported_function";
 }
 
+// A file segment (E3) reads a canonical copy this worker wrote or verified;
+// it names no other curve.
+void checkFileSegment(int channel, const TDoubleKeyframe& key,
+                      ExpressionSegment& segment) {
+  if (!expressionChannel(channel))
+    return failSegment(segment, "unsupported_key", "file_curve",
+                       "File keys are admitted on x, y, rotation and the "
+                       "scales of stage channels only.");
+  const int fields =
+      verifiedCurveCopyFields(key.m_fileParams.m_path.getQString());
+  if (fields == 0)
+    return failSegment(segment, "unsupported_key", "file_curve",
+                       "The file key names no curve data this worker "
+                       "imported.");
+  if (key.m_fileParams.m_fieldIndex < 0 ||
+      key.m_fileParams.m_fieldIndex >= fields)
+    return failSegment(segment, "unsupported_key", "file_field",
+                       "The file key names a field its curve data lacks.");
+  if (segment.end <= segment.start)
+    return failSegment(segment, "missing_end_key", "missing_end_key",
+                       "A file segment must end at a following key.");
+  if (segment.end - segment.start > MaxExpressionSegment)
+    return failSegment(segment, "limit", "segment_length",
+                       "A file segment spans at most 10,000 frames.");
+  if (!expressionUnits(channel).contains(expressionApiUnit(key.m_unitName)))
+    return failSegment(segment, "invalid_unit", "unit",
+                       "The file key's unit is not one this channel admits.");
+}
+
 // The profile checks of one segment that need no other curve.
 void checkSegment(TXsheet& sheet, int channel, const TDoubleKeyframe& key,
                   ExpressionSegment& segment) {
   if (key.m_type == TDoubleKeyframe::File)
-    return failSegment(segment, "unsupported_key", "file_curve",
-                       "File curves are not admitted on this curve.");
+    return checkFileSegment(channel, key, segment);
   if (segment.text.rfind("seexpr1:", 0) == 0)
     return failSegment(segment, "unsupported_key", "seexpr",
                        "SeExpr keys are read only.");

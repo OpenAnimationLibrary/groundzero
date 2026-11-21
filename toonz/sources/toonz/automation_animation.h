@@ -36,10 +36,15 @@ std::string expressionNativeUnit(const QString& unit);
 // The API name of a stored unit name, or the stored name when it has none.
 QString expressionApiUnit(const std::string& native);
 
+struct CurveDataRegistry;
+
 struct ExpressionKeys final {
   bool admitted = false;
   // The units an expression key on the channel may name (expression_units).
   QStringList units;
+  // The document's curve data, which file keys name (E3); null where file
+  // keys are not admitted.
+  const CurveDataRegistry* curveData = nullptr;
 };
 
 struct AnimationKeyEdit final {
