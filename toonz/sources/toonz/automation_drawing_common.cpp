@@ -363,6 +363,12 @@ void validateFrameProfile(TXshSimpleLevel* level, const TFrameId& frame) {
     validateVectorProfile(level, frame);
 }
 
+// A sub-xsheet level holds no drawings or files: it costs nothing here.
+bool budgetFree(TLevelSet* levels, int index) {
+  TXshLevel* level = levels->getLevel(index);
+  return level->getSoundLevel() || level->getChildLevel();
+}
+
 TXshSimpleLevel* budgetLevel(TLevelSet* levels, int index) {
   auto* level = levels->getLevel(index)->getSimpleLevel();
   if (!level)
@@ -396,7 +402,7 @@ void requireAssetCounts(TLevelSet* levels, int additionalDrawings,
     throw Error("resource_limit", "The document admits at most 256 levels");
   qint64 drawings = additionalDrawings;
   for (int index = 0; index < levels->getLevelCount(); ++index)
-    if (!levels->getLevel(index)->getSoundLevel())
+    if (!budgetFree(levels, index))
       drawings += budgetLevel(levels, index)->getFrameCount();
   if (drawings < 0 || drawings > 4096)
     throw Error("resource_limit", "The document admits at most 4096 drawings");
@@ -409,6 +415,7 @@ qint64 sceneAssetBytes(TLevelSet* levels) {
       bytes += automationSoundBytes(*sound);
       continue;
     }
+    if (budgetFree(levels, index)) continue;
     bytes += automationLevelBytes(*budgetLevel(levels, index));
   }
   return bytes;
