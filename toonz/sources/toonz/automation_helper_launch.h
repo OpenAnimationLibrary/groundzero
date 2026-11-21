@@ -1,0 +1,111 @@
+#pragma once
+
+#include "automation.h"
+
+#include <QHash>
+#include <QStringList>
+#include <QVector>
+
+class QProcess;
+
+namespace GroundzeroAutomation {
+
+// The kinds of helper process the worker starts. Every start goes through
+// startHelper() under the policy its kind registers below; a kind that is
+// not registered is never started.
+namespace HelperKinds {
+// This executable parsing one private copy of a user file (palettes,
+// templates, pose sets, brushes, projects, media for scene checks).
+inline constexpr char ParseHelper[] = "parse_helper";
+// This executable creating a GL context to report the graphics capability.
+inline constexpr char GraphicsProbe[] = "graphics_probe";
+// This executable decoding one image for intake through its native reader.
+inline constexpr char ImageDecode[] = "image_decode";
+// This executable holding one read-only user scene (scene access).
+inline constexpr char SceneHost[] = "scene_host";
+// This executable converting or verifying drawings for a conversion job.
+inline constexpr char ConversionHelper[] = "conversion_helper";
+// The configured ffprobe checking a rendered movie.
+inline constexpr char MovieProbe[] = "movie_probe";
+// The configured FFmpeg programs reporting their versions and abilities.
+inline constexpr char MediaToolsProbe[] = "media_tools_probe";
+}  // namespace HelperKinds
+
+// What one kind of helper may do. The policy is declarative: the launcher
+// checks a start against it, and an OS sandbox applied inside startHelper()
+// restricts the process to it (reads, writes, network, GPU); the deadline,
+// memory and output bounds are enforced by the code that supervises the
+// helper, which reads them from here.
+struct HelperPolicy final {
+  QString kind;
+  // The process class tool effects name (automation_effects.cpp).
+  QString processClass;
+  // True when the program is one the user configured (FFmpeg, Rhubarb);
+  // false when it is this executable in a helper mode.
+  bool configuredProgram = false;
+  // What it reads: application (this executable and its bundle), staging
+  // (its staging directory), input_roots (the worker's input roots),
+  // media_tools (the configured media tools directory), named_files (files
+  // the start names in HelperLaunch::readPaths).
+  QStringList reads;
+  // True when its staging directory is its one writable directory; false
+  // when it writes no file.
+  bool writesStaging = false;
+  bool network       = false;
+  bool gpu           = false;
+  // Longest wall-clock run the supervisor allows; a scene host's bound is
+  // its start and open, each later request has its own.
+  int deadlineMs = 0;
+  // Memory and output bounds; -1 when the supervisor does not bound it.
+  qint64 memoryBytes = -1;
+  qint64 outputBytes = -1;
+};
+
+// One start of a helper.
+struct HelperLaunch final {
+  QString kind;
+  // The configured program's path; empty for this executable.
+  QString program;
+  QStringList arguments;
+  // The working directory, which the helper may write when its policy
+  // allows; empty for a helper that writes nothing.
+  QString stagingDirectory;
+  // Files outside its categories the helper reads (named_files).
+  QStringList readPaths;
+  // Variables added to the worker's environment, which the helper inherits
+  // without the worker's private control channel.
+  QHash<QString, QString> environment;
+  // True: standard input is a pipe the caller writes; false: null device.
+  bool standardInput = false;
+  // True: the caller reads standard error; false: it is discarded.
+  bool standardError = false;
+};
+
+// Every registered helper policy.
+const QVector<HelperPolicy>& helperPolicies();
+
+// The policy of a registered kind.
+//
+// Throws:
+//   Error: internal_error for a kind that is not registered.
+const HelperPolicy& helperPolicy(const QString& kind);
+
+// Configure `process` for `launch` under its kind's policy and start it.
+//
+// Args:
+//   process: A process that has not been started; the caller supervises it.
+//   launch: The start; its kind must be registered.
+// Returns:
+//   The policy the helper runs under, for its supervisor's bounds.
+// Throws:
+//   Error: internal_error, before anything starts, when the kind is not
+//   registered or the start does not fit the policy (a program for a
+//   self-launched kind or none for a configured one, no staging directory
+//   for a kind that writes it, named files the policy does not read).
+const HelperPolicy& startHelper(QProcess& process, const HelperLaunch& launch);
+
+#ifdef BUILD_UI_PORT_TESTS
+void runAutomationHelperLaunchTests();
+#endif
+
+}  // namespace GroundzeroAutomation

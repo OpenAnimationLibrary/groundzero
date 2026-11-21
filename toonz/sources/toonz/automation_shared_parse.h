@@ -12,6 +12,8 @@ class QProcess;
 
 namespace GroundzeroAutomation {
 
+struct HelperPolicy;
+
 // Wall-clock and memory bounds of one helper parse, start-up included.
 constexpr int SharedParseDeadlineMs     = 10000;
 // The graphics probe's bound: it starts a whole application and a GL context,
@@ -95,6 +97,7 @@ public:
 
 private:
   std::unique_ptr<QProcess> m_process;
+  const HelperPolicy* m_policy = nullptr;
   QElapsedTimer m_timer;
   QByteArray m_output;
   qint64 m_read = 0;

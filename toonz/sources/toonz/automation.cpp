@@ -1,6 +1,7 @@
 #include "automation.h"
 #include "automation_build_identity.h"
 #include "automation_drawing_analysis.h"
+#include "automation_helper_launch.h"
 #include "automation_jobs.h"
 #include "automation_journal.h"
 #include "automation_dispatch.h"
@@ -936,6 +937,7 @@ int domainTestResult(Context& context) {
       {"AutomationRenderProfileTests",
        [] { runAutomationRenderProfileTests(); }},
       {"AutomationCompareTests", [] { runAutomationCompareTests(); }},
+      {"AutomationHelperLaunchTests", [] { runAutomationHelperLaunchTests(); }},
       {"AutomationJobsTests", [&context] { runAutomationJobsTests(context); }},
       {"AutomationJournalTests",
        [&context] { runAutomationJournalTests(context); }},
