@@ -1,4 +1,5 @@
 #include "automation_dispatch.h"
+#include "automation_deformer.h"
 #include "automation_conversion.h"
 #include "automation_effects.h"
 #include "automation_grants.h"
@@ -198,6 +199,10 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"rigging",
        "Level hooks, object handles and pivots, additive offset layers, and "
        "rig inspection and placement evaluation."},
+      {"deformers",
+       "Deformer chains of level columns: per-frame live vector or raster "
+       "mode, Deformer Stack weight paintings, and baking a live vector "
+       "deformation into drawings. Deformer effects are fx.* nodes."},
       {"shared-library",
        "Read-only discovery of granted shared roots: studio palettes, "
        "Library templates and pose sets, with identities, revisions, "
@@ -415,6 +420,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(audioOperations(), executeAudio, "audio");
   add(rigOperations(), executeRig, "rigging");
   add(hookOperations(), executeHook, "rigging");
+  add(deformerOperations(), executeDeformer, "deformers");
   add(sharedOperations(), executeShared, "shared-library");
   add(paletteLinkOperations(), executePaletteLinks, "shared-library");
   add(colorModelOperations(), executeColorModel, "shared-library");

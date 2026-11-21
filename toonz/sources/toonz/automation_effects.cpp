@@ -40,6 +40,9 @@ const ToolEffects kFxEdit{
     "document_write", "writes", {}, "none", {}, true, true};
 const ToolEffects kFxAdd{
     "document_write", "writes", {}, "none", {}, false, true};
+// Overwrites, changes the FX graph, dry run offered (deformer.bake).
+const ToolEffects kFxEditPlanned{
+    "document_write", "writes", {}, "none", {}, true, true, true};
 const ToolEffects kFxEditFromFile{
     "document_write", "writes", {"reads_roots"}, "none", {}, true, true};
 const ToolEffects kImport{
@@ -377,6 +380,18 @@ const QHash<QString, Declaration>& declarations() {
         {"incompatible_column", "locked", "missing_drawing",
          "occupied_cells"}}},
       {"column.update", {kEdit, {"locked"}}},
+      {"deformer.bake",
+       {kFxEditPlanned,
+        {"asset_unavailable", "deadline_exceeded", "locked",
+         "losses_not_accepted", "name_conflict", "not_found", "plan_changed",
+         "unsupported_geometry", "unsupported_level", "unsupported_target",
+         "unsupported_type"}}},
+      {"deformer.chain.inspect",
+       {kInspect, {"revision_conflict", "unsupported_target"}}},
+      {"deformer.weights.get",
+       {kInspect,
+        {"resource_limit", "revision_conflict", "unsupported_target"}}},
+      {"deformer.weights.set", {kFxEdit, {"locked", "unsupported_target"}}},
       {"delivery.preflight",
        {ToolEffects{"read",
                     "none",

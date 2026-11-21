@@ -1146,6 +1146,73 @@
       "document_id"
     ]
   },
+  "deformer.bake": {
+    "handler": "bakeDeformers",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "column_id",
+      "content_digest",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "group_id",
+      "group_ids",
+      "hooks_kept",
+      "inverted_cells",
+      "kind",
+      "length",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "other_exposures",
+      "output",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "row",
+      "row_used",
+      "source",
+      "start_row",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "deformer.chain.inspect": {
+    "handler": "inspectDeformerChain",
+    "read": []
+  },
+  "deformer.weights.get": {
+    "handler": "getDeformerWeights",
+    "read": []
+  },
+  "deformer.weights.set": {
+    "handler": "setDeformerWeights",
+    "read": [
+      "x0",
+      "x1",
+      "y0",
+      "y1"
+    ]
+  },
   "delivery.preflight": {
     "handler": "preflight",
     "read": [

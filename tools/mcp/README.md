@@ -1489,6 +1489,48 @@ reopened. Whole-curve copy and retime still refuse objects with layers. IK, pins
 published channels, Plastic deformation, and hook tracker regions are outside this
 profile, and these tools have no live-editor or undo counterpart.
 
+The `deformers` toolset reads and bakes deformer chains; the deformer effects themselves
+(envelope, envelope plus, curve, free-form, bone, shape-aware and the deformer stack) are
+created, connected, reordered, enabled and removed with the `fx.*` tools.
+`deformer.chain.inspect` follows a level column's effect through Source ports, lists the
+chain with each node's `enabled` and `deform_strokes`, says whether it is `branched` (a node
+also rendered by the xsheet, or with two outputs) and whether the column's time remap is
+active, and gives for each requested frame the drawing the render reads (the remapped cell)
+and its mode: `live_vector` when every enabled node up to the last deforming deformer is a
+deformer with Deform Strokes on and the cell is a vector drawing; `raster_warp` with the
+first reason that is not so (`non_vector_drawing`, `subxsheet`, `plastic_parented`,
+`depth_blur`, `intervening_fx`, `deform_strokes_off`, `intervening_deformer_strokes_off`);
+or `no_active_deformer` (`rest_equals_deformed`, `empty_cell`, `no_enabled_deformer`,
+`source_disconnected`). Disabled nodes are transparent, as in the render.
+`deformer.weights.get` and `deformer.weights.set` read and write a Deformer Stack layer's
+painted weights (`layer` `a`, `b` or `c`) as a grid of 0–255 cells, at most 256 per side,
+listed row by row from the bottom, over a rectangle in inches (`rect` `inch`, or
+`editor_default`: the Source's box at a frame plus a quarter of its long side, as the
+editor's painter starts); `{"kind": "clear"}` removes them. Painted weights multiply the
+layer's own weight. The grid is written as the native writer writes it and read back by
+the native parser before it is stored; a grid the parser would not read back is refused.
+A painting the editor made with more than 256 cells on a side reads as `resource_limit`.
+`deformer.bake` bakes a column's live vector deformation into its drawings over
+`start_row`..`end_row` (at most 10,000 rows): each drawing takes the deformation of the
+first row that shows it, and the result lists for each the source and output drawing,
+`row_used`, every other exposure in the sheet, `inverted_cells` (of a 16 by 16 grid over the
+drawing, from a fold check the native code does not make), `hooks_kept` and the
+`content_digest` of the published drawing. It is refused before any change for a branched
+chain, an enabled effect that is not a deformer, a deformer with Deform Strokes off, an
+active time remap, any row in the range that does not render as `live_vector` (raster and
+sub-xsheet cells, Plastic-parented columns, multiplane depth blur), a fold with
+`fold_policy: "reject"`, an output point outside the drawing range, or a range the
+deformers leave unchanged. `output` `new_drawings` writes drawings numbered from
+`first_number` (refused when one exists) and points the range's cells at them, copying hook
+positions; `overwrite_drawings` replaces the drawings in place, for every exposure.
+`fx_policy` `disable_baked_deformers` disables the deformers that changed a baked drawing
+and lists in `unbaked_rows_changed` the rows of the column outside the range whose render
+that changes. It follows the consequence protocol: `dry_run` returns the plan and its
+`plan_digest`; the losses `overwritten_drawings`, `unbaked_rows_changed` and `folded_cells`
+must be quoted with the digest and listed in `accept_losses`. The drawings, the cells and
+the effects' enabled state change in one write (`graph_delta`); there is no undo, so
+recovery is the previous saved package.
+
 `animation.insert_breakdown` is the editor's Set Breakdown Key on a stage base channel
 (not `path_position`, weights or offset layers) or an effect channel: it adds a key at an integer `frame`
 strictly between two keys, with either `favour_percent` (-100 to 200) of the way from the
@@ -2920,6 +2962,8 @@ the adapter and the live editor bridge add the rest.
   `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
   `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,
   `conversion.to_toonz_raster`, `conversion.vectorize`
+- `deformers` toolset (4):
+  `deformer.bake`, `deformer.chain.inspect`, `deformer.weights.get`, `deformer.weights.set`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
 - `fx-finishing` toolset (1):

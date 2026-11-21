@@ -5121,5 +5121,101 @@
     ]
    }
   ]
+ },
+ {
+  "id": "deformer-bake-refuses-branched-chains",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "  if (chain.branched)\n    refuseChain(\"branched\",",
+  "replace": "  if (false && chain.branched)\n    refuseChain(\"branched\",",
+  "why": "A chain whose drawings render more than once (a split, or a node also rendered by the xsheet) is not baked.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "bake_refusals_before_change"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-bake-refuses-folds",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "      if (!request.reportFold)",
+  "replace": "      if (false && !request.reportFold)",
+  "why": "A bake whose deformation folds a drawing is refused under fold_policy reject.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "bake_refusals_before_change"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-bake-lists-unbaked-rows",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "  if (!request.disable || !chain.column->getRange(first, last)) return runs;",
+  "replace": "  if (true || !chain.column->getRange(first, last)) return runs;",
+  "why": "Disabling the baked deformers lists the unbaked rows whose render changes, a loss the call must accept.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_policy_required_and_unbaked_rows_listed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-bake-requires-accepted-plan",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "    requireAcceptedPlan(bake.plan, request.consequences);",
+  "replace": "    if (false) requireAcceptedPlan(bake.plan, request.consequences);",
+  "why": "A bake with losses runs only with the plan's digest and every loss accepted.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_policy_required_and_unbaked_rows_listed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-chain-strokes-off-is-raster",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "    if (link.deformer->deformsStrokes()) continue;",
+  "replace": "    if (true) continue;",
+  "why": "A deformer with Deform Strokes off warps the rendered image; the chain reports it as raster_warp.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "chain_modes_per_frame_with_reasons"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-weights-reparse",
+  "file": "toonz/sources/toonz/automation_deformer_weights.cpp",
+  "native": true,
+  "find": "  if (values.size() != width * height)",
+  "replace": "  if (false && values.size() != width * height)",
+  "why": "A weight grid whose cell count is not width times height is refused before the native writer sees it.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "weights_grid_bounds_and_roundtrip"
+    ]
+   }
+  ]
  }
 ]

@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "automation_deformer.h"
 #include "automation_fx.h"
 #include "automation_fx_profile.h"
 
@@ -225,6 +226,68 @@ void privateParametersAreNotPublic(Context& context, Document& document) {
         {"value", QJsonArray{1, 1}}});
 }
 
+QJsonObject weightsCall(Document& document, const QString& stack,
+                        const QString& layer) {
+  return {{"document_id", document.id},
+          {"expected_revision", document.revisionText()},
+          {"operation_id", "weights-" + layer},
+          {"fx_id", stack},
+          {"layer", layer}};
+}
+
+// Probe P9, pinned: a rectangle given in inches is stored in stage units
+// (53.33333 per inch), rows from the bottom, as the native writer writes it,
+// and reads back as given.
+void weightGridIsInStageUnits(Context& context, Document& document) {
+  const QString stack =
+      call(context, document, "fx.create", {{"type", "STD_deformerStackFx"}})
+          .value("fx_id")
+          .toString();
+  QJsonObject set = weightsCall(document, stack, "b");
+  set["grid"]     = QJsonObject{{"kind", "grid"},
+                                {"width", 3},
+                                {"height", 2},
+                                {"rect", QJsonObject{{"kind", "inch"},
+                                                     {"x0", -1.5},
+                                                     {"y0", -0.5},
+                                                     {"x1", 1.5},
+                                                     {"y1", 0.25}}},
+                                {"values", QJsonArray{0, 10, 20, 30, 40, 255}}};
+  executeDeformer(context, "deformer.weights.set", set);
+  TFx* fx = document.fx(stack);
+  auto* text =
+      dynamic_cast<TStringParam*>(fx->getParams()->getParam("b_paint"));
+  const std::wstring stored              = text->getValue();
+  const TDeformerWeightPainting painting = TDeformerWeightPainting::fromString(
+      std::string(stored.begin(), stored.end()));
+  require(painting.m_lx == 3 && painting.m_ly == 2,
+          "The stored painting lost its grid size");
+  require(painting.m_rect == TRectD(-1.5 * Stage::inch, -0.5 * Stage::inch,
+                                    1.5 * Stage::inch, 0.25 * Stage::inch),
+          "The painting rectangle is not in stage units");
+  require(painting.m_values[0] == 0 && painting.m_values[5] == 255,
+          "The cells are not stored row by row from the bottom");
+  require(std::abs(
+              painting.weightAt(TPointD(1.0 * Stage::inch, 0.1 * Stage::inch)) -
+              1.0) < 1e-9,
+          "The top right cell does not weigh 1 where the editor paints it");
+  const QJsonObject read = executeDeformer(context, "deformer.weights.get",
+                                           weightsCall(document, stack, "b"))
+                               .toObject()
+                               .value("weights")
+                               .toObject();
+  require(read.value("rect_inch").toObject().value("x0").toDouble() == -1.5 &&
+              read.value("rect_inch").toObject().value("y1").toDouble() == 0.25,
+          "The rectangle does not read back in inches");
+  require(read.value("values").toArray().size() == 6,
+          "The grid does not read back");
+  text->setValue(L"1 3 2 0 0 1 1 AAAA");
+  expectCode(
+      "PARAMETER_CONSTRAINT", [&] { validateAutomationFxProfile(fx); },
+      "a damaged painting left in the scene");
+  text->setValue(stored);
+}
+
 }  // namespace
 
 void runAutomationDeformerTests(Context& context) {
@@ -233,9 +296,10 @@ void runAutomationDeformerTests(Context& context) {
   weightPaintingsArePrivate();
   Document& document = context.addDocument(std::make_unique<ToonzScene>());
   privateParametersAreNotPublic(context, document);
+  weightGridIsInStageUnits(context, document);
   context.removeDocument(document.id);
   std::cout << "automation-deformer-test: profile descriptors, inactive layer "
-               "types and private weight paintings PASS\n";
+               "types, private weight paintings and stage-unit grids PASS\n";
 }
 
 }  // namespace GroundzeroAutomation

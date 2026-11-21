@@ -1747,6 +1747,69 @@
      }
     }
    ]
+  },
+  "deform_chain": {
+   "extends": "vec_exposed",
+   "steps": [
+    {
+     "tool": "fx.graph",
+     "args": {},
+     "save": {
+      "vcolfx": "effects.0.fx_id"
+     }
+    },
+    {
+     "tool": "fx.create",
+     "args": {
+      "type": "STD_deformerStackFx",
+      "name": "Stack"
+     },
+     "save": {
+      "stack": "fx_id"
+     }
+    },
+    {
+     "tool": "fx.parameter.set",
+     "args": {
+      "fx_id": "$stack",
+      "parameter": "deformStrokes",
+      "value": true
+     }
+    },
+    {
+     "tool": "fx.parameter.set",
+     "args": {
+      "fx_id": "$stack",
+      "parameter": "a_point1",
+      "value": [
+       -190,
+       -200
+      ]
+     }
+    },
+    {
+     "tool": "fx.connect",
+     "args": {
+      "fx_id": "$stack",
+      "port": "Source",
+      "source_fx_id": "$vcolfx"
+     }
+    },
+    {
+     "tool": "fx.terminal.set",
+     "args": {
+      "fx_id": "$vcolfx",
+      "enabled": false
+     }
+    },
+    {
+     "tool": "fx.terminal.set",
+     "args": {
+      "fx_id": "$stack",
+      "enabled": true
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -12437,6 +12500,133 @@
     "args": {
      "job_id": "$job"
     }
+   }
+  },
+  "deformer.bake": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "deform_chain",
+   "domain": "Effects",
+   "class": "content",
+   "changes": "bakes the live vector deformation into new drawings the column shows",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "deformer.chain.inspect",
+     "args": {
+      "column_id": "$vcolumn",
+      "frames": [
+       0,
+       1
+      ]
+     }
+    },
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$vcolumn",
+     "start_row": 0,
+     "end_row": 1,
+     "exposure_policy": "first_row_per_drawing",
+     "output": {
+      "kind": "new_drawings",
+      "first_number": 50
+     },
+     "fx_policy": "keep_enabled",
+     "fold_policy": "reject"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "column_missing",
+      "start_row": 0,
+      "end_row": 1,
+      "exposure_policy": "first_row_per_drawing",
+      "output": {
+       "kind": "new_drawings",
+       "first_number": 50
+      },
+      "fx_policy": "keep_enabled",
+      "fold_policy": "reject"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Not stated; the repeat is rejected (the new drawing numbers exist) and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "deformer.weights.set": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "deform_chain",
+   "domain": "Effects",
+   "class": "content",
+   "changes": "the painted weights of one Deformer Stack layer",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "deformer.weights.get",
+     "args": {
+      "fx_id": "$stack",
+      "layer": "a"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "fx_id": "$stack",
+     "layer": "a",
+     "grid": {
+      "kind": "grid",
+      "width": 1,
+      "height": 1,
+      "rect": {
+       "kind": "inch",
+       "x0": -1,
+       "y0": -1,
+       "x1": 1,
+       "y1": 1
+      },
+      "values": [
+       128
+      ]
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "fx_id": "$vcolfx",
+      "layer": "a",
+      "grid": {
+       "kind": "grid",
+       "width": 1,
+       "height": 1,
+       "rect": {
+        "kind": "inch",
+        "x0": -1,
+        "y0": -1,
+        "x1": 1,
+        "y1": 1
+       },
+       "values": [
+        128
+       ]
+      }
+     },
+     "code": "unsupported_target"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "tools/mcp/README.md: a grid equal to the stored painting changes nothing."
    }
   }
  },

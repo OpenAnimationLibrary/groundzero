@@ -318,6 +318,30 @@ def _delta(f: Fixture) -> list[Call]:
     ]
 
 
+def _deformer_chain(f: Fixture) -> list[Call]:
+    column = f.ids["arm_column"]
+    return [
+        Call("level column", _pinned(f, column_id=column, frames=[0, 1])),
+        Call("unknown", _pinned(f, column_id=_missing("column"), frames=[0]), "invalid_handle"),
+        Call("stale", _stale(f, column_id=column, frames=[0]), "revision_conflict"),
+    ]
+
+
+def _deformer_weights(f: Fixture) -> list[Call]:
+    return [
+        Call("painted", _pinned(f, fx_id=f.ids["stack"], layer="a")),
+        Call("unpainted", _pinned(f, fx_id=f.ids["stack"], layer="b")),
+        Call(
+            "not a stack",
+            _pinned(f, fx_id=f.ids["fx"], layer="a"),
+            "unsupported_target",
+            "not_a_deformer_stack",
+        ),
+        Call("unknown", _pinned(f, fx_id=_missing("fx"), layer="a"), "invalid_handle"),
+        Call("stale", _stale(f, fx_id=f.ids["stack"], layer="a"), "revision_conflict"),
+    ]
+
+
 def _recipes(_f: Fixture) -> list[Call]:
     return [
         Call("all", {}),
@@ -1131,6 +1155,8 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "motion_path.inspect": _path,
     "audio.inspect": _pinned_with("revision_conflict"),
     "rig.inspect": _pinned_with("revision_conflict"),
+    "deformer.chain.inspect": _deformer_chain,
+    "deformer.weights.get": _deformer_weights,
     "rig.evaluate": _evaluate,
     "rig.dependents": _dependents,
     "object.groups": _pinned_with("revision_conflict"),

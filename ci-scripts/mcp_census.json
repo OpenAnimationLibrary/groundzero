@@ -685,6 +685,26 @@
    "toolset": "conversion",
    "writes": true
   },
+  "deformer.bake": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": true
+  },
+  "deformer.chain.inspect": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": false
+  },
+  "deformer.weights.get": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": false
+  },
+  "deformer.weights.set": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": true
+  },
   "delivery.preflight": {
    "origin": "worker",
    "toolset": "delivery",
@@ -3206,12 +3226,16 @@
   {
    "id": "rig.deformer_chains_and_bake",
    "domain": "Rigging",
-   "outcome": "Stack deformers and bake them into vector drawings.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Read deformer chains and their per-frame render mode, paint Deformer Stack weights, and bake a live vector deformation into drawings.",
+   "classification": "exposed",
+   "tools": [
+    "deformer.chain.inspect",
+    "deformer.weights.get",
+    "deformer.weights.set",
+    "deformer.bake"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {
