@@ -1,4 +1,5 @@
 #include "automation_subxsheet.h"
+#include "automation_subxsheet_structure.h"
 #include "automation_expression.h"
 #include "automation_scene_host.h"
 #include "automation_scene_shared.h"
@@ -780,6 +781,8 @@ QJsonArray subxsheetOperations() {
       writeTool("subxsheet.delete",
                 "Remove a sub-xsheet definition that no instance shows.",
                 {{"level_id", level}}, {"level_id"}),
+      collapseOperation(),
+      explodeOperation(),
       exportPackageOperation(level)};
 }
 
@@ -792,6 +795,8 @@ QJsonValue executeSubxsheet(Context& context, const QString& method,
       {"subxsheet.rename", renameDefinition},
       {"subxsheet.clone", cloneDefinition},
       {"subxsheet.delete", deleteDefinition},
+      {"subxsheet.collapse", collapseColumns},
+      {"subxsheet.explode", explodeInstance},
       {"subxsheet.export_package", exportSubxsheetPackage}};
   const auto found = handlers.find(method);
   if (found == handlers.end())
