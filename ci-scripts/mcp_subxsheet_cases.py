@@ -1179,3 +1179,107 @@ def column_kinds_name_the_subxsheet_tools(case: NativeAcceptance) -> None:
     case.assertIsNone(row["reason"])
     deleted = case.mutate("column.delete", document, column_id=created["instance_column_id"])
     case.assertEqual(deleted["orphaned_definitions"], [created["definition"]["level_id"]])
+
+
+def _keys(object_id: str, channel: str, unit: str, keys: list[dict[str, Any]], path: list) -> dict:
+    return {
+        "object_id": object_id,
+        "channel": channel,
+        "unit": unit,
+        "keys": keys,
+        "sheet_path": path,
+    }
+
+
+@acceptance_case(shared_worker=True)
+def keys_of_every_kind_inside_a_definition_save_reopen_and_render(case: NativeAcceptance) -> None:
+    """W6J-2: speed, ease, linear, constant, expression, similar-shape and file keys in a child
+    sheet pass the definitions check of render and save, and reopen rendering the same."""
+    document = case.create("Kinds")
+    level = _quadrants(case, document)
+    created = _definition(case, document, "Keyed")
+    path = _path(created)
+    a, b, c = (_art_column(case, document, level, name, sheet_path=path) for name in "ABC")
+    x = [
+        {
+            "frame": 0,
+            "value": 0.01 / 3,
+            "interpolation": "speed_in_out",
+            "outgoing": {"frame_delta": 2, "value_delta": 0.001},
+        },
+        {
+            "frame": 4,
+            "value": 0.05,
+            "interpolation": "ease_in_out",
+            "incoming": {"kind": "speed", "frame_delta": -1, "value_delta": -0.002},
+            "outgoing": {"frames": 1},
+        },
+        {
+            "frame": 8,
+            "value": 0.02,
+            "interpolation": "linear",
+            "incoming": {"kind": "ease", "frames": 1},
+        },
+        {"frame": 10, "value": 0.07, "interpolation": "constant"},
+    ]
+    case.mutate("animation.set_keys", document, **_keys(a["object_id"], "x", "inch", x, path))
+    rotation = [
+        {"frame": 0, "value": 0, "interpolation": "linear"},
+        {"frame": 11, "value": 100 / 3, "interpolation": "linear"},
+    ]
+    case.mutate(
+        "animation.set_keys",
+        document,
+        **_keys(a["object_id"], "rotation", "degree", rotation, path),
+    )
+    expression = [
+        {
+            "frame": 0,
+            "interpolation": "expression",
+            "expression": {"text": "col1.rot*0.5", "unit": "degree"},
+        },
+        {"frame": 11, "value": 0, "interpolation": "linear"},
+    ]
+    case.mutate(
+        "animation.set_keys",
+        document,
+        **_keys(b["object_id"], "rotation", "degree", expression, path),
+    )
+    similar = [
+        {
+            "frame": 0,
+            "value": 5,
+            "interpolation": "similar_shape",
+            "expression": {"text": "col1.rot"},
+            "offset_frames": 0,
+        },
+        {"frame": 11, "value": 7, "interpolation": "linear"},
+    ]
+    case.mutate(
+        "animation.set_keys", document, **_keys(c["object_id"], "rotation", "degree", similar, path)
+    )
+    source = case.inputs / "kinds.csv"
+    source.write_bytes(b"0;0.01\n10;0.02\n20.25;0.03\n")
+    curve = case.mutate(
+        "curve_data.import",
+        document,
+        path=str(source),
+        name="Kinds",
+        format={"separator": "semicolon", "header_rows": 0},
+    )["curve_data"]
+    peg = case.mutate("object.create", document, kind="pegbar", name="Peg", sheet_path=path)
+    reference = {"curve_data_id": curve["curve_data_id"], "field": 1, "unit": "inch"}
+    file_keys = [
+        {"frame": 0, "interpolation": "file", "file": reference},
+        {"frame": 2, "value": 0, "interpolation": "linear"},
+    ]
+    case.mutate(
+        "animation.set_keys", document, **_keys(peg["object_id"], "y", "inch", file_keys, path)
+    )
+    frames = (0, 2, 5, 9)
+    before = _frames(case, document, frames)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "kinds"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    case.assertEqual(_frames(case, reopened, frames), before)
+    again = case.mutate("scene.save_copy", reopened, directory=str(case.workspace / "kinds-again"))
+    case.assertTrue(again["package_directory"])
