@@ -5057,5 +5057,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "level-kind-hook-refuses-other-kinds",
+  "file": "toonz/sources/toonz/automation_persistence.cpp",
+  "native": true,
+  "find": "void admitOtherLevel(TXshLevel&) {\n  throw Error(\"unsupported_level\",",
+  "replace": "void admitOtherLevel(TXshLevel&) {\n  if (false) throw Error(\"unsupported_level\",",
+  "why": "A level that is neither simple nor sound is refused at admission (unsupported_level) unless a lane admits its kind in the level-kind hook.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]
