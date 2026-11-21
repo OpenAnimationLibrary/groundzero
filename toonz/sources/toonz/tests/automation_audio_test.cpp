@@ -2,6 +2,8 @@
 #include "automation_audio.h"
 #include "automation_dispatch.h"
 
+#include "tdoublekeyframe.h"
+#include "tdoubleparam.h"
 #include "tsound.h"
 #include "toonz/levelset.h"
 #include "toonz/toonzscene.h"
@@ -227,7 +229,7 @@ QJsonObject request(Dispatcher& dispatcher, const QString& method,
                     QJsonObject params) {
   static int sequence = 0;
   if (method != "audio.inspect" && method != "scene.summary" &&
-      method != "column.cells")
+      method != "column.cells" && method != "audio.waveform")
     params.insert("operation_id", "audio-test-" + QString::number(++sequence));
   return dispatcher.dispatch(
       {{"id", "audio"}, {"method", method}, {"params", params}});
@@ -652,6 +654,127 @@ void soundColumnsNeverAllocateCells(Context& context) {
   context.removeDocument(document.id);
 }
 
+// ---------------------------------------------------------------------------
+// Gain curves: the 256-sample block midpoint rule, evaluated independently.
+
+struct ModelKey final {
+  int frame;
+  double value;
+  bool constant;
+};
+
+double modelGain(const std::vector<ModelKey>& keys, double frame) {
+  if (keys.size() == 1) return keys[0].value;
+  frame =
+      std::clamp(frame, double(keys.front().frame), double(keys.back().frame));
+  std::size_t after = 0;
+  while (keys[after].frame < frame) ++after;
+  std::size_t first = after == 0 ? 0 : after - 1;
+  if (keys[after].frame == frame && after + 1 < keys.size()) first = after;
+  const ModelKey& a = keys[first];
+  const ModelKey& b = keys[first + 1];
+  if (a.constant) return frame == b.frame ? b.value : a.value;
+  return a.value +
+         (frame - a.frame) * (b.value - a.value) / (b.frame - a.frame);
+}
+
+std::vector<int> modelGained(std::vector<int> track,
+                             const std::vector<ModelKey>& keys, int from,
+                             double perFrame) {
+  const int count = int(track.size());
+  for (int first = 0; first < count; first += 256) {
+    const int last    = std::min(count, first + 256) - 1;
+    const double raw  = modelGain(keys, from + 0.5 * (first + last) / perFrame);
+    const double gain = std::clamp(raw, 0.0, 1.0);
+    if (gain == 1.0) continue;
+    for (int index = first; index <= last; ++index)
+      track[index] = std::clamp(int(track[index] * gain), -32768, 32767);
+  }
+  return track;
+}
+
+QJsonArray gainKeys(const std::vector<ModelKey>& keys) {
+  QJsonArray result;
+  for (const ModelKey& key : keys)
+    result.append(
+        QJsonObject{{"frame", key.frame},
+                    {"value", key.value},
+                    {"interpolation", key.constant ? "constant" : "linear"}});
+  return result;
+}
+
+void gainBlockEvaluation(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document       = createDocument(context, dispatcher, 23.976);
+  const auto source    = ramp(16000, 11);
+  const QString level  = importSource(context, dispatcher, document, "Gain",
+                                      wavFile({}, samples16(source)));
+  const QString column = createColumn(dispatcher, document, 1000);
+  place(dispatcher, document, column, level, 0, 3, 20);
+  const std::vector<ModelKey> keys{
+      {1, 0.9, false}, {5, 0.25, true}, {9, 0.6, false}, {15, 0.0, false}};
+  const auto set = result(
+      dispatcher, "audio.gain.set",
+      addressed(document, {{"column_id", column}, {"keys", gainKeys(keys)}}));
+  require(set.value("previous_keys").toArray().isEmpty() &&
+              set.value("key_count").toInt() == 4 &&
+              !set.value("older_reader_compatible").toBool(),
+          "audio.gain.set reported a different curve");
+  TDoubleParam* curve =
+      document.column(column)->getSoundColumn()->getVolumeCurve();
+  require(curve->getKeyframeCount() == 4 &&
+              curve->getKeyframe(1).m_type == TDoubleKeyframe::Constant &&
+              curve->getKeyframe(2).m_type == TDoubleKeyframe::Linear &&
+              curve->getKeyframe(3).m_value == 0.0,
+          "The native volume curve differs from the gain keys");
+  const QString output = QDir(context.workspace()).filePath("gain-mix.wav");
+  result(dispatcher, "audio.mixdown",
+         addressed(document, {{"start_frame", 2},
+                              {"end_frame", 17},
+                              {"output_path", output},
+                              {"format_policy", "native_mix"}}));
+  const double perFrame = 8000 / 23.976;
+  const auto plain =
+      modelMix({{{{&source, 0, 3, 20}}, 1.0}}, 2, 18, 23.976, 8000);
+  require(decodedMix(output) == modelGained(plain, keys, 2, perFrame),
+          "The gained mixdown differs from the block midpoint model");
+  context.removeDocument(document.id);
+}
+
+void gainProfileAdmission(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document       = createDocument(context, dispatcher, 24);
+  const QString level  = importSource(context, dispatcher, document, "Ease",
+                                      wavFile({}, dc16(5, 8000)));
+  const QString column = createColumn(dispatcher, document, 1000);
+  place(dispatcher, document, column, level, 0, 0, 10);
+  require(
+      rejected(dispatcher, document, "audio.gain.set",
+               addressed(document, {{"column_id", column},
+                                    {"keys", gainKeys({{4, 0.5, false},
+                                                       {2, 0.5, false}})}})) ==
+          "invalid_params",
+      "Decreasing gain key frames were admitted");
+  TDoubleParam* curve =
+      document.column(column)->getSoundColumn()->getVolumeCurve();
+  require(!curve->hasKeyframes(), "A refused gain write changed the curve");
+  TDoubleKeyframe ease(2, 0.5);
+  ease.m_type = TDoubleKeyframe::EaseInOut;
+  curve->setKeyframe(ease);
+  curve->setKeyframe(TDoubleKeyframe(6, 1.0));
+  require(rejected(dispatcher, document, "audio.inspect",
+                   addressed(document)) == "unsupported_level",
+          "An ease gain key was admitted");
+  curve->clearKeyframes();
+  curve->setKeyframe(TDoubleKeyframe(2.5, 0.5));
+  require(rejected(dispatcher, document, "audio.inspect",
+                   addressed(document)) == "unsupported_level",
+          "A fractional gain key frame was admitted");
+  curve->clearKeyframes();
+  result(dispatcher, "audio.inspect", addressed(document));
+  context.removeDocument(document.id);
+}
+
 }  // namespace
 
 void runAutomationAudioTests(Context& context) {
@@ -666,6 +789,8 @@ void runAutomationAudioTests(Context& context) {
   offlineMatchesDeviceMix(context);
   packageRoundTrip(context);
   soundColumnsNeverAllocateCells(context);
+  gainBlockEvaluation(context);
+  gainProfileAdmission(context);
   std::cout << "automation-audio-test: parser, clips, mixdown and packages "
                "PASS\n";
 }

@@ -134,11 +134,71 @@ class Clip:
     count: int
 
 
+@dataclass(frozen=True)
+class GainKey:
+    """One key of a sound column's volume curve; its interpolation runs to the next key."""
+
+    frame: int
+    value: float
+    interpolation: str = "linear"
+
+    def json(self) -> dict[str, object]:
+        return {"frame": self.frame, "value": self.value, "interpolation": self.interpolation}
+
+
+def gain_value(keys: Sequence[GainKey], frame: float) -> float:
+    """Evaluate a constant and linear curve as TDoubleParam::getValue does."""
+    if len(keys) == 1:
+        return keys[0].value
+    frame = min(max(frame, keys[0].frame), keys[-1].frame)
+    after = next(index for index, key in enumerate(keys) if key.frame >= frame)
+    if keys[after].frame == frame and after + 1 < len(keys):
+        first, second = keys[after], keys[after + 1]
+    else:
+        first, second = keys[after - 1], keys[after]
+    if first.interpolation == "constant":
+        return second.value if frame == second.frame else first.value
+    return first.value + (frame - first.frame) * (second.value - first.value) / (
+        second.frame - first.frame
+    )
+
+
+GAIN_BLOCK = 256
+
+
+def _scaled(codec: str, value: float, gain: float) -> float:
+    if codec == "pcm_f32":
+        return _f32(value * gain)
+    if codec == "pcm_u8":
+        return float(min(max(int((value - 128) * gain + 128), 0), 255))
+    low, high = RANGES[codec]
+    return float(min(max(int(value * gain), low), high))
+
+
+def apply_gain(
+    track: list[Frame], keys: Sequence[GainKey], codec: str, start: int, rate: int, fps: float
+) -> list[Frame]:
+    """Scale 256-sample blocks by the curve at the block's midpoint frame, clamped to 0..1."""
+    if not keys:
+        return track
+    per_frame = rate / fps
+    result = list(track)
+    for first in range(0, len(track), GAIN_BLOCK):
+        last = min(len(track), first + GAIN_BLOCK) - 1
+        gain = min(max(gain_value(keys, start + 0.5 * (first + last) / per_frame), 0.0), 1.0)
+        if gain == 1.0:
+            continue
+        for index in range(first, last + 1):
+            result[index] = tuple(_scaled(codec, value, gain) for value in track[index])
+    return result
+
+
 @dataclass
 class Column:
     clips: list[Clip] = field(default_factory=list)
     volume_permille: int = 1000
     audible: bool = True
+    gain: tuple[GainKey, ...] = ()
 
     def natively_empty(self) -> bool:
         """Native sound columns are 'empty' when their clips span at most one frame."""
@@ -319,6 +379,7 @@ def offline_mix(columns: Sequence[Column], start: int, end: int, fps: float) -> 
             continue
         volume = columns[index].volume_permille / 1000
         track = _column_track(columns[index], mix, start, end + 1, count)
+        track = apply_gain(track, columns[index].gain, mix.codec, start, mix.rate, fps)
         result = [
             tuple(_combine(mix.codec, a, b, volume) for a, b in zip(old, new, strict=True))
             for old, new in zip(result, track, strict=True)
@@ -327,3 +388,38 @@ def offline_mix(columns: Sequence[Column], start: int, end: int, fps: float) -> 
     codec = "pcm_s16" if WIDTHS[mix.codec] == 1 else mix.codec
     frames = tuple(tuple(promote(value) for value in frame) for frame in result)
     return Mix(mix.rate, codec, mix.channels, frames, tuple(included), tuple(excluded))
+
+
+FULL_SCALE = {"pcm_u8": 128, "pcm_s8": 128, "pcm_s16": 32768, "pcm_s24": 8388608}
+
+
+def _permille(codec: str, value: float) -> int:
+    """Round value / full scale * 1000 half away from zero, exactly."""
+    if codec == "pcm_f32":
+        scaled = value * 1000
+        rounded = math.floor(abs(scaled) + 0.5)
+    else:
+        integer = int(value) - 128 if codec == "pcm_u8" else int(value)
+        scale = FULL_SCALE[codec]
+        rounded = (abs(integer) * 1000 + scale // 2) // scale
+        scaled = integer
+    return -rounded if scaled < 0 else rounded
+
+
+def waveform(frames: Sequence[Frame], codec: str, buckets: int) -> list[dict[str, list[int]]]:
+    """Per-bucket, per-channel minimum and maximum in full-scale per-mille.
+
+    Bucket b holds samples [b * N // B, (b + 1) * N // B); B is at most N.
+    """
+    count = min(buckets, len(frames))
+    result = []
+    for bucket in range(count):
+        part = frames[bucket * len(frames) // count : (bucket + 1) * len(frames) // count]
+        channels = range(len(part[0]))
+        result.append(
+            {
+                "max_permille": [_permille(codec, max(f[c] for f in part)) for c in channels],
+                "min_permille": [_permille(codec, min(f[c] for f in part)) for c in channels],
+            }
+        )
+    return result

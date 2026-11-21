@@ -941,7 +941,8 @@
    "cells": {
     "inspect": {
      "tools": [
-      "audio.inspect"
+      "audio.inspect",
+      "audio.waveform"
      ]
     },
     "create": {
@@ -951,7 +952,8 @@
     },
     "modify": {
      "tools": [
-      "audio.column.set_volume"
+      "audio.column.set_volume",
+      "audio.gain.set"
      ]
     },
     "duplicate": {

@@ -2638,6 +2638,27 @@ sample, as in the native mix. Mixdowns are limited to 600 seconds and 64 MiB of
 PCM, and a worker writes at most 128 files and 256 MiB. The written file is
 decoded again and compared with the mix before it is published.
 
+`audio.gain.set` replaces a sound column's gain curve, applied over its volume:
+0–4096 keys `{frame, value, interpolation}` at strictly increasing frames, values
+0–1, `constant` (hold until the next key) or `linear` (ramp to it); `[]` clears the
+curve. The native mix scales each block of 256 samples by the curve at the block's
+middle frame. The result returns `previous_keys`, the curve before the write:
+setting them again undoes it. A curve with keys makes `older_reader_compatible`
+false in the result and in `audio.inspect`, whose columns report `gain_keys` and
+`gain_sha256`, since builds without animated gain cannot read it. Expression, ease
+and speed keys are outside the profile: a document holding them is refused as
+`unsupported_level`. Saving refuses gain keys on a column without clips.
+
+`audio.waveform` reads the per-bucket minimum and maximum of each channel of a
+source (`target_kind: "source"`, `level_id`) or of the offline mix of frames
+`[start_frame, end_frame]` (`target_kind: "mix"`, the mix `audio.mixdown` writes),
+in per-mille of full scale rounded half away from zero (float samples can exceed
+±1000). `bucket_count` (1–4096, default 512, never more than the samples) splits
+the samples evenly: bucket b holds samples `[b·N/B, (b+1)·N/B)`. The result names
+the `pcm_sha256` it measured; `include_image: true` (at most 2048 buckets) adds a PNG
+`bucket_count` pixels wide and `image_height` (32–512, default 128) tall, one band
+per channel.
+
 Packages store each sound source as a byte-exact copy, and `scene.open` checks
 every source, clip, volume, mute and lock state and the frame rate. Saving refuses
 an empty sound column that is locked or muted, and a last sound column whose clips
@@ -3438,9 +3459,10 @@ the adapter and the live editor bridge add the rest.
   `note.create`, `note.delete`, `note.list`, `note.update`
 - `assistants` toolset (4):
   `assistants.edit`, `assistants.inspect`, `assistants.preview`, `assistants.types`
-- `audio` toolset (8):
+- `audio` toolset (10):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
-  `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
+  `audio.column.set_volume`, `audio.gain.set`, `audio.import`, `audio.inspect`, `audio.mixdown`,
+  `audio.waveform`
 - `brush-presets` toolset (11):
   `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`,
   `brush.preset.inspect`, `brush.preset.list`, `brush.preset.update`, `brush.resource.import`,

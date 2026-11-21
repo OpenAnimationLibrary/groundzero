@@ -387,6 +387,7 @@ set(SOURCES
     automation_path.cpp
     automation_audio.cpp
     automation_audio_format.cpp
+    automation_audio_gain.cpp
     automation_remap.cpp
     automation_timeline_retime.cpp
     automation_timing_planner.cpp

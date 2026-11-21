@@ -971,6 +971,20 @@ def _analysis(f: Fixture) -> list[Call]:
     ]
 
 
+def _waveform(f: Fixture) -> list[Call]:
+    mix: dict[str, Any] = {"target_kind": "mix", "start_frame": 0, "end_frame": 5}
+    return [
+        Call("source", _pinned(f, target_kind="source", level_id=f.ids["sound_source"])),
+        Call("mix", _pinned(f, **mix, bucket_count=16)),
+        Call(
+            "unknown source",
+            _pinned(f, target_kind="source", level_id=_missing("level")),
+            "invalid_handle",
+        ),
+        Call("stale", _stale(f, **mix), "revision_conflict"),
+    ]
+
+
 def _assistance(_f: Fixture) -> list[Call]:
     return [
         Call("all", {}),
@@ -1363,6 +1377,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "motion_path.list": _pinned_with("revision_conflict"),
     "motion_path.inspect": _path,
     "audio.inspect": _pinned_with("revision_conflict"),
+    "audio.waveform": _waveform,
     "rig.inspect": _pinned_with("revision_conflict"),
     "deformer.chain.inspect": _deformer_chain,
     "deformer.weights.get": _deformer_weights,

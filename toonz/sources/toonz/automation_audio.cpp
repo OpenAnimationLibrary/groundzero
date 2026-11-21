@@ -162,20 +162,6 @@ int volumePermille(const TXshSoundColumn& column) {
   return int(std::lround(column.getVolume() * 1000));
 }
 
-QString gainDigest(const TDoubleParam& curve) {
-  QJsonArray keys;
-  for (int index = 0; index < curve.getKeyframeCount(); ++index) {
-    const TDoubleKeyframe& key = curve.getKeyframe(index);
-    keys.append(QJsonArray{key.m_frame, key.m_value, int(key.m_type)});
-  }
-  const QJsonObject value{{"default", curve.getDefaultValue()}, {"keys", keys}};
-  return QString::fromLatin1(
-      QCryptographicHash::hash(
-          QJsonDocument(value).toJson(QJsonDocument::Compact),
-          QCryptographicHash::Sha256)
-          .toHex());
-}
-
 [[noreturn]] void outsideProfile(const QString& message,
                                  QJsonObject details = {}) {
   throw Error("unsupported_level", message, details);
@@ -218,9 +204,7 @@ void requireColumnProfile(ToonzScene& scene, TXshSoundColumn& column,
   const double volume = column.getVolume();
   if (volume != volumePermille(column) / 1000.0)
     outsideProfile("A sound column volume is not a whole per-mille value.");
-  if (column.getVolumeCurve()->hasKeyframes() ||
-      column.getVolumeCurve()->getDefaultValue() != 1.0)
-    outsideProfile("Animated sound column gain is not in this profile.");
+  requireAutomationGainProfile(*column.getVolumeCurve());
   int previousEnd = -1;
   for (int index = 0; index < column.getClipCount(); ++index) {
     requireClipProfile(scene, *column.getClip(index), previousEnd);
@@ -258,10 +242,12 @@ void requireSavableColumns(ToonzScene& scene) {
     TXshSoundColumn* column = soundColumnAt(sheet, index);
     const bool clipless     = column->getClipCount() == 0;
     if (clipless && (column->isLocked() || !column->isPreviewVisible() ||
-                     !column->isCamstandVisible()))
+                     !column->isCamstandVisible() ||
+                     column->getVolumeCurve()->hasKeyframes()))
       unsavable(index,
-                "Unlock and unmute the empty sound column, or delete it, "
-                "before saving; native scenes do not store its state.");
+                "Unlock and unmute the empty sound column and clear its gain "
+                "keys, or delete it, before saving; native scenes do not "
+                "store its state.");
     if (!clipless && index >= saved)
       unsavable(index,
                 "A last sound column whose clips span one frame is not "
@@ -306,7 +292,8 @@ QJsonObject columnJson(Document& document, TXshSoundColumn* column) {
           {"clips", clips},
           {"column_id", document.idForColumn(column)},
           {"gain_default", 1},
-          {"gain_keys", QJsonArray()},
+          {"gain_keys", automationGainKeys(*column->getVolumeCurve())},
+          {"gain_sha256", automationGainSha256(*column->getVolumeCurve())},
           {"locked", column->isLocked()},
           {"name", QString::fromStdString(object->getName())},
           {"object_id", document.idForObject(object)},
@@ -652,6 +639,15 @@ const ColumnLevel& requireWritten(TXshSoundColumn* column,
 // ---------------------------------------------------------------------------
 // Tools.
 
+// Builds without animated gain fail to load the volumeCurve tag.
+bool hasGainKeys(ToonzScene& scene) {
+  TXsheet* sheet = scene.getXsheet();
+  for (int index : soundColumnIndexes(sheet))
+    if (soundColumnAt(sheet, index)->getVolumeCurve()->hasKeyframes())
+      return true;
+  return false;
+}
+
 QJsonValue inspectAudio(Context& context, const QJsonObject& params) {
   Document& document = currentDocument(context, params);
   ToonzScene& scene  = *document.scene;
@@ -667,7 +663,7 @@ QJsonValue inspectAudio(Context& context, const QJsonObject& params) {
                      {"frame_rate", fps},
                      {"frame_rate_native_stable", stableRate(fps)},
                      {"mix", mixJson(planMix(document))},
-                     {"older_reader_compatible", true},
+                     {"older_reader_compatible", !hasGainKeys(scene)},
                      {"revision", document.revisionText()},
                      {"scene_frame_count", scene.getFrameCount()},
                      {"sources", sources}};
@@ -910,6 +906,10 @@ void requireMixBudget(const MixPlan& plan, const MixRequest& request) {
     throw Error("resource_limit",
                 "The mixdown's estimated peak memory exceeds 256 MiB.",
                 {{"estimate_bytes", double(memory)}});
+}
+
+void requireArtifactBudget(const MixPlan& plan, const MixRequest& request) {
+  const qint64 bytes = request.samples * blockBytes(plan.output);
   if (mixdownArtifacts.files >= MaxMixArtifacts ||
       mixdownArtifacts.bytes + bytes + WavHeaderBytes > MaxArtifactBytes)
     throw Error("resource_limit",
@@ -987,11 +987,11 @@ QByteArray stageMix(const TSoundTrackP& mix, const QString& staging) {
   return bytes;
 }
 
-MixRequest readMixRequest(Context& context, Document& document,
-                          const QJsonObject& params, const MixPlan& plan) {
+MixRequest planRange(Document& document, int start, int end,
+                     const MixPlan& plan) {
   MixRequest request;
-  request.start = params.value("start_frame").toInt();
-  request.end   = params.value("end_frame").toInt();
+  request.start = start;
+  request.end   = end;
   request.fps   = sceneRate(*document.scene);
   if (request.end < request.start)
     invalid("end_frame must be at least start_frame.");
@@ -1000,7 +1000,6 @@ MixRequest readMixRequest(Context& context, Document& document,
   request.samples = mixSamples(request.start, request.end + 1, request.fps,
                                plan.source.m_sampleRate);
   requireMixBudget(plan, request);
-  request.output = mixOutputPath(context, params);
   return request;
 }
 
@@ -1039,9 +1038,12 @@ QJsonObject mixResult(const MixPlan& plan, const MixRequest& request,
 QJsonValue mixdown(Context& context, const QJsonObject& params) {
   Document& document = currentDocument(context, params);
   requireStableRate(*document.scene);
-  const MixPlan plan       = planMix(document);
-  const MixRequest request = readMixRequest(context, document, params, plan);
-  const TSoundTrackP mix   = computeMix(plan, request);
+  const MixPlan plan = planMix(document);
+  MixRequest request = planRange(document, params.value("start_frame").toInt(),
+                                 params.value("end_frame").toInt(), plan);
+  requireArtifactBudget(plan, request);
+  request.output         = mixOutputPath(context, params);
+  const TSoundTrackP mix = computeMix(plan, request);
   PrivateDirectory staging(context.runtimeDirectory + "/mixdown-XXXXXX");
   if (!staging.isValid())
     throw Error("io_error", "Cannot create private mixdown staging storage.");
@@ -1122,7 +1124,78 @@ void addEditTools(QJsonArray& catalog) {
                       {{"clip", clipKeySchema()}}, true));
 }
 
+QJsonObject gainKeySchema() {
+  return strictObject(
+      {{"frame", integerSchema(0, MaxFrame)},
+       {"value",
+        QJsonObject{{"type", "number"}, {"minimum", 0}, {"maximum", 1}}},
+       {"interpolation",
+        QJsonObject{{"type", "string"},
+                    {"enum", QJsonArray{"constant", "linear"}}}}});
+}
+
+void addGainTools(QJsonArray& catalog) {
+  catalog.append(
+      tool("audio.gain.set",
+           "Replace a sound column's gain curve; the result holds the previous "
+           "keys.",
+           {{"column_id", stringSchema(128)},
+            {"keys", QJsonObject{{"type", "array"},
+                                 {"minItems", 0},
+                                 {"maxItems", 4096},
+                                 {"items", gainKeySchema()}}}},
+           true));
+  QJsonObject waveform = tool(
+      "audio.waveform",
+      "Read per-bucket sample minimum and maximum of a source or the mix.",
+      {{"target_kind",
+        QJsonObject{{"type", "string"}, {"enum", QJsonArray{"source", "mix"}}}},
+       {"level_id", stringSchema(128)},
+       {"start_frame", integerSchema(0, MaxFrame)},
+       {"end_frame", integerSchema(0, MaxFrame)},
+       {"bucket_count", integerSchema(1, 4096)},
+       {"include_image", QJsonObject{{"type", "boolean"}}},
+       {"image_height", integerSchema(32, 512)}},
+      false);
+  QJsonObject schema = waveform.value("inputSchema").toObject();
+  schema.insert("required",
+                QJsonArray{"document_id", "expected_revision", "target_kind"});
+  waveform.insert("inputSchema", schema);
+  catalog.append(waveform);
+}
+
 }  // namespace
+
+Document& automationAudioDocument(Context& context, const QJsonObject& params) {
+  return currentDocument(context, params);
+}
+
+void requireAutomationAudioRate(ToonzScene& scene) { requireStableRate(scene); }
+
+TXshSoundColumn* automationSoundColumn(Document& document, const QString& id) {
+  return soundColumn(document, id);
+}
+
+TXshSoundLevel* automationSoundSource(Document& document, const QString& id) {
+  return soundLevel(document, id);
+}
+
+void requireAutomationSoundEditable(Document& document,
+                                    TXshSoundColumn* column) {
+  requireEditable(document, column);
+}
+
+QJsonObject automationSoundFormat(const TSoundTrackFormat& format) {
+  return formatJson(format);
+}
+
+AutomationOfflineMix automationOfflineMix(Document& document, int start,
+                                          int end) {
+  requireStableRate(*document.scene);
+  const MixPlan plan       = planMix(document);
+  const MixRequest request = planRange(document, start, end, plan);
+  return {computeMix(plan, request), plan.included, plan.excluded};
+}
 
 QString automationSoundPcmSha256(Document& document, TXshLevel* level) {
   TXshSoundLevel* sound = level->getSoundLevel();
@@ -1200,7 +1273,7 @@ QJsonObject savedColumn(TXsheet* sheet, int position) {
           {"volume_permille", volumePermille(*column)},
           {"audible", column->isPreviewVisible()},
           {"locked", column->isLocked()},
-          {"gain_sha256", gainDigest(*column->getVolumeCurve())},
+          {"gain_sha256", automationGainSha256(*column->getVolumeCurve())},
           {"clips", clips}};
 }
 
@@ -1355,6 +1428,7 @@ QJsonArray audioOperations() {
             {"output_path", stringSchema(4096)},
             {"format_policy", QJsonObject{{"const", "native_mix"}}}},
            true));
+  addGainTools(catalog);
   return catalog;
 }
 
@@ -1368,7 +1442,9 @@ QJsonValue executeAudio(Context& context, const QString& method,
                {"audio.clip.place", placeClip},
                {"audio.clip.update", updateClip},
                {"audio.clip.remove", removeClip},
-               {"audio.mixdown", mixdown}};
+               {"audio.mixdown", mixdown},
+               {"audio.gain.set", setAutomationGain},
+               {"audio.waveform", automationWaveform}};
   const auto found = handlers.find(method);
   if (found == handlers.end())
     throw Error("unknown_method", "Unknown detached audio operation.");

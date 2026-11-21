@@ -10493,6 +10493,12 @@
             "minItems": 0,
             "type": "array"
           },
+          "gain_sha256": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
           "locked": {
             "type": "boolean"
           },
@@ -10599,6 +10605,94 @@
       "volume_permille"
     ],
     "type": "object"
+  },
+  "audio.gain.set": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "type": "boolean"
+      },
+      "column_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "gain_sha256": {
+        "maxLength": 64,
+        "minLength": 64,
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "key_count": {
+        "maximum": 4096,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "older_reader_compatible": {
+        "type": "boolean"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "previous_keys": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "frame": {
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interpolation": {
+              "enum": [
+                "constant",
+                "linear"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "frame",
+            "interpolation",
+            "value"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      }
+    },
+    "type": "object",
+    "required": [
+      "changed",
+      "column_id",
+      "document_id",
+      "gain_sha256",
+      "key_count",
+      "older_reader_compatible",
+      "operation_id",
+      "previous_keys",
+      "revision"
+    ]
   },
   "audio.import": {
     "additionalProperties": false,
@@ -10913,6 +11007,12 @@
               "maximum": 1000,
               "minimum": 0,
               "type": "integer"
+            },
+            "gain_sha256": {
+              "maxLength": 64,
+              "minLength": 64,
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
             }
           },
           "required": [],
@@ -11400,6 +11500,157 @@
       "start_frame"
     ],
     "type": "object"
+  },
+  "audio.waveform": {
+    "additionalProperties": false,
+    "properties": {
+      "bucket_count": {
+        "maximum": 4096,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "buckets": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "max_permille": {
+              "items": {
+                "maximum": 64000,
+                "minimum": -64000,
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 1,
+              "type": "array"
+            },
+            "min_permille": {
+              "items": {
+                "maximum": 64000,
+                "minimum": -64000,
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "max_permille",
+            "min_permille"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 1,
+        "type": "array"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "first_sample": {
+        "maximum": 96000000000,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "format": {
+        "additionalProperties": false,
+        "properties": {
+          "bits_per_sample": {
+            "enum": [
+              8,
+              16,
+              24,
+              32
+            ],
+            "type": "integer"
+          },
+          "channels": {
+            "maximum": 2,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "codec": {
+            "enum": [
+              "pcm_u8",
+              "pcm_s8",
+              "pcm_s16",
+              "pcm_s24",
+              "pcm_f32"
+            ],
+            "type": "string"
+          },
+          "sample_rate": {
+            "maximum": 96000,
+            "minimum": 8000,
+            "type": "integer"
+          },
+          "sample_type": {
+            "enum": [
+              "unsigned_int",
+              "signed_int",
+              "float"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "bits_per_sample",
+          "channels",
+          "codec",
+          "sample_rate",
+          "sample_type"
+        ],
+        "type": "object"
+      },
+      "normalization": {
+        "const": "full_scale_permille"
+      },
+      "pcm_sha256": {
+        "maxLength": 64,
+        "minLength": 64,
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      },
+      "sample_count": {
+        "maximum": 57600000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "samples_per_bucket": {
+        "maximum": 57600000,
+        "minimum": 1,
+        "type": "number"
+      },
+      "target_kind": {
+        "enum": [
+          "source",
+          "mix"
+        ],
+        "type": "string"
+      }
+    },
+    "type": "object",
+    "required": [
+      "bucket_count",
+      "buckets",
+      "document_id",
+      "first_sample",
+      "format",
+      "normalization",
+      "pcm_sha256",
+      "revision",
+      "sample_count",
+      "samples_per_bucket",
+      "target_kind"
+    ]
   },
   "brush.erase": {
     "additionalProperties": false,

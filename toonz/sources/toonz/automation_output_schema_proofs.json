@@ -553,6 +553,10 @@
     "handler": "setVolume",
     "read": []
   },
+  "audio.gain.set": {
+    "handler": "setAutomationGain",
+    "read": []
+  },
   "audio.import": {
     "handler": "importAudio",
     "read": []
@@ -567,6 +571,13 @@
     "carried": {
       "column_id": "cross_file_name"
     }
+  },
+  "audio.waveform": {
+    "handler": "automationWaveform",
+    "read": [
+      "max_permille",
+      "min_permille"
+    ]
   },
   "brush.erase": {
     "handler": "brushErase",

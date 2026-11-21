@@ -422,6 +422,11 @@
    "toolset": "audio",
    "writes": true
   },
+  "audio.gain.set": {
+   "origin": "worker",
+   "toolset": "audio",
+   "writes": true
+  },
   "audio.import": {
    "origin": "worker",
    "toolset": "audio",
@@ -436,6 +441,11 @@
    "origin": "worker",
    "toolset": "audio",
    "writes": true
+  },
+  "audio.waveform": {
+   "origin": "worker",
+   "toolset": "audio",
+   "writes": false
   },
   "automation.capabilities": {
    "origin": "worker",
@@ -4483,6 +4493,30 @@
    "classification": "exposed",
    "tools": [
     "audio.mixdown"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "audio.gain_curve",
+   "domain": "Production assets and timing",
+   "outcome": "Replace a sound column's constant and linear gain curve, read its keys, and undo a change with the previous keys the write returns.",
+   "classification": "exposed",
+   "tools": [
+    "audio.gain.set"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "audio.waveform",
+   "domain": "Production assets and timing",
+   "outcome": "Read the per-bucket minimum and maximum of a sound source or of the offline mix, with an optional image.",
+   "classification": "exposed",
+   "tools": [
+    "audio.waveform"
    ],
    "disposition": {
     "kind": "implemented"
