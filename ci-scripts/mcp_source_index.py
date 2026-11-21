@@ -545,9 +545,10 @@ def clang_calls(
 ) -> dict[tuple[int, int], list[Definition]]:
     """Map each call site clang resolved to the definitions it runs.
 
-    A call clang resolved to a function no indexed source defines maps to no definition, so a
-    library call (`QList::front`) never borrows a same-named worker function. A call whose
-    target clang defines in a body the text index did not find is left to the text resolver.
+    A call clang resolved to a function outside the worker's namespace maps to no definition,
+    so a library call (`QList::front`) never borrows a same-named worker function. A call to a
+    worker function without a body (a pure virtual method, whose overriders clang does not
+    name) or with a body the text index did not find is left to the text resolver.
 
     Args:
         index: The text index of the same sources, in the same order as paths.
@@ -586,7 +587,7 @@ def _resolved(
             key = unit.names.get(target)
             if key in bodies:
                 calls[(file, offsets(offset))] = [bodies[key]]
-            elif key is None or key not in defined:
+            elif key is None:
                 calls[(file, offsets(offset))] = []
     return calls
 
