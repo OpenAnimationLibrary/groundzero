@@ -31,8 +31,9 @@ constexpr int MaxMarkColumns    = 64;
 constexpr int CellMarkCount     = 12;
 constexpr int MaxMarkNameChars  = 64;
 
-[[noreturn]] void annotationInvalid(const QString& message, const QString& reason,
-                          QJsonObject details = {}) {
+[[noreturn]] void annotationInvalid(const QString& message,
+                                    const QString& reason,
+                                    QJsonObject details = {}) {
   details.insert("reason", reason);
   throw Error("invalid_params", message, details);
 }
@@ -154,27 +155,28 @@ std::vector<TextRun> readTextRuns(const QJsonObject& params) {
     run.text   = run.clears ? QString() : item.value("text").toString();
     if (run.start + qint64(run.length) - 1 > MaxNoteRow)
       annotationInvalid("A run reaches past row 999999.", "row_limit",
-              {{"start_row", run.start}});
+                        {{"start_row", run.start}});
     if (!run.clears && run.text.toUcs4().size() > MaxTextChars)
       annotationInvalid("A text holds at most 1024 characters.", "text_length");
     for (uint point : run.text.toUcs4())
       if ((point < 0x20 && point != '\n' && point != '\t') ||
           (point >= 0x7F && point <= 0x9F))
-        annotationInvalid("A text may not hold control characters other than LF and TAB.",
-                "control_character");
+        annotationInvalid(
+            "A text may not hold control characters other than LF and TAB.",
+            "control_character");
     rows += run.length;
     runs.push_back(run);
   }
   if (rows > MaxRowsPerCall)
     annotationInvalid("A call sets at most 10000 rows.", "rows_per_call",
-            {{"limit", MaxRowsPerCall}});
+                      {{"limit", MaxRowsPerCall}});
   std::sort(runs.begin(), runs.end(), [](const TextRun& a, const TextRun& b) {
     return a.start < b.start;
   });
   for (size_t index = 1; index < runs.size(); ++index)
     if (runs[index].start < runs[index - 1].start + runs[index - 1].length)
       annotationInvalid("Runs may not overlap.", "overlapping_runs",
-              {{"start_row", runs[index].start}});
+                        {{"start_row", runs[index].start}});
   return runs;
 }
 
@@ -348,7 +350,8 @@ QJsonValue setMarks(Context& context, const QJsonObject& params) {
                                ? -1
                                : mark.value("mark_id").toInt())
              .second)
-      annotationInvalid("A row is named twice.", "duplicate_row", {{"row", row}});
+      annotationInvalid("A row is named twice.", "duplicate_row",
+                        {{"row", row}});
   }
   int changed = 0;
   for (const auto& mark : wanted)
@@ -365,7 +368,8 @@ QJsonValue defineMark(Context& context, const QJsonObject& params) {
   ToonzScene& scene  = *document.scene;
   requireDefinitions(scene);
   if (!params.contains("name") && !params.contains("color"))
-    annotationInvalid("Give at least one of name or color.", "nothing_to_change");
+    annotationInvalid("Give at least one of name or color.",
+                      "nothing_to_change");
   const int id                    = params.value("mark_id").toInt();
   TSceneProperties::CellMark mark = scene.getProperties()->getCellMark(id);
   if (params.contains("name")) mark.name = params.value("name").toString();
@@ -386,8 +390,8 @@ QJsonValue defineMark(Context& context, const QJsonObject& params) {
 // ------------------------------------------------------------- admission
 
 [[noreturn]] void outside(const QString& reason, QJsonObject details = {}) {
-  annotationInvalid("Annotation content is outside the detached profile.", reason,
-          details);
+  annotationInvalid("Annotation content is outside the detached profile.",
+                    reason, details);
 }
 
 void checkMarks(TXshCellColumn* column, int position) {
