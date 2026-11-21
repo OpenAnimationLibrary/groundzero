@@ -50,24 +50,36 @@
 namespace GroundzeroAutomation {
 namespace {
 
-// The tools of a catalog that are (or are not) vector drawing writes, which
-// the vector toolset lists instead of their domain's toolset
-// (vectorWriteTools).
-QJsonArray selectVectorWrites(const QJsonArray& tools, bool wanted) {
+// The tools of a catalog that are (or are not) among `names`, which a toolset
+// other than their domain's lists.
+QJsonArray selectTools(const QJsonArray& tools, const QSet<QString>& names,
+                       bool wanted) {
   QJsonArray result;
   for (const QJsonValue& tool : tools)
-    if (vectorWriteTools().contains(tool.toObject().value("name").toString()) ==
-        wanted)
+    if (names.contains(tool.toObject().value("name").toString()) == wanted)
       result.append(tool);
   return result;
 }
 
+// The vector drawing writes go to the vector toolset (vectorWriteTools).
 QJsonArray vectorWritesOf(const QJsonArray& tools) {
-  return selectVectorWrites(tools, true);
+  return selectTools(tools, vectorWriteTools(), true);
 }
 
 QJsonArray withoutVectorWrites(const QJsonArray& tools) {
-  return selectVectorWrites(tools, false);
+  return selectTools(tools, vectorWriteTools(), false);
+}
+
+// The animation curve writes of the scene catalog, which the animation
+// toolset lists: core takes no new writes, and the curve reads
+// (animation.channels, .keys, .sample) stay in core.
+const QSet<QString>& animationWriteTools() {
+  static const QSet<QString> names{
+      "animation.set_keys",         "animation.delete_keys",
+      "animation.move_keys",        "animation.duplicate_keys",
+      "animation.insert_breakdown", "animation.set_cycle",
+      "animation.copy_curve",       "animation.retime_curve"};
+  return names;
 }
 
 constexpr int MaximumCapabilityPage   = 64;
@@ -178,6 +190,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"core",
        "Scenes, levels, drawings, palettes, animation, motion paths, FX, "
        "macros, text, inspection, assistance, rendering and packages."},
+      {"animation",
+       "Animation curve writes: keys, breakdowns, key moves and copies, "
+       "cycles, whole-curve copy and retime. The curve reads are in core."},
       {"audio",
        "Sound sources, sound columns, clips, column volume and exact offline "
        "WAV mixdown."},
@@ -360,7 +375,10 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
                                                        {"maxLength", 128}}}}}},
           {"names"}),
       toolDescriptionResultSchema(maximumDescribedTools)));
-  add(sceneOperations(), executeScene, "core");
+  add(selectTools(sceneOperations(), animationWriteTools(), false),
+      executeScene, "core");
+  add(selectTools(sceneOperations(), animationWriteTools(), true), executeScene,
+      "animation");
   add(sheetOperations(), executeSheet, "sheet");
   add(levelLifecycleOperations(), executeLevelLifecycle, "sheet");
   add(sceneAccessOperations(), executeSceneAccess, "core");
