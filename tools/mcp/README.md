@@ -2508,7 +2508,15 @@ columns show it and `shared`, true when the edit reaches more than one. Limits: 
 64 definitions, 4,096 expanded instances, checked without recursion; containment cycles
 are refused (`cycle`). Packages save every definition and record a digest of each
 definition's sheet that `scene.open` compares; a definition no instance shows is refused
-at save (`unsupported_level`, `orphan_definition`).
+at save (`unsupported_level`, `orphan_definition`). `scene.summary` reports `definitions`,
+`nesting_depth` and `expanded_instances`; level records of a sub-xsheet have format
+`subxsheet` and `frame_count`; `column.cells` adds `subxsheet_frame`, the zero-based child
+frame a cell shows; `column.delete` lists the `orphaned_definitions` no instance path reaches
+any more (the definition whose last instance went and the ones only it showed). For an
+editable document, `cast.usage` and `scene.validate` walk every child sheet once along its
+first instance path (`scope` `all_sheets`, rows carry `sheet_path`), and `render.preflight`'s
+`fx_graph` check applies the save check of nested sheets (their FX profile, the nesting
+bounds and orphans).
 
 The `annotations` toolset holds a sheet's sticky notes, the text of annotation columns and
 cell marks. `note.create` and `note.update` take a plain text (up to 4,096 characters) or typed

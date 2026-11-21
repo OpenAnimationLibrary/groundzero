@@ -4205,7 +4205,10 @@
       "camstand_visible",
       "color_filter_id",
       "column_id",
+      "definitions",
+      "expanded_instances",
       "last_frame",
+      "nesting_depth",
       "opacity",
       "position",
       "preview_visible",
@@ -4381,7 +4384,11 @@
   },
   "subxsheet.export_package": {
     "handler": "exportSubxsheetPackage",
-    "read": []
+    "read": [
+      "input_index",
+      "path",
+      "root_sha256"
+    ]
   },
   "subxsheet.inspect": {
     "handler": "inspectDefinition",

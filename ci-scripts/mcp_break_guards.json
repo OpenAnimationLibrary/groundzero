@@ -5925,5 +5925,69 @@
     ]
    }
   ]
+ },
+ {
+  "id": "subxsheet-export-no-cleanup",
+  "file": "toonz/sources/toonz/automation_subxsheet_export.cpp",
+  "find": "  const CopyRemoval removal{opened.copy};\n",
+  "replace": "",
+  "why": "A refused package nesting removes the private copy it opened.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "exports_and_package_sources_refuse_before_changing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subxsheet-insert-depth-unchecked",
+  "file": "toonz/sources/toonz/automation_subxsheet_export.cpp",
+  "find": "  if (place.depth + 1 + measure.height.value(inner.top) > SheetDepthLimit)",
+  "replace": "  if (false)",
+  "why": "A nested package counts its own nesting against the 16-deep bound before any change.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "exports_and_package_sources_refuse_before_changing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subxsheet-delete-orphans-unreported",
+  "file": "toonz/sources/toonz/automation_columns.cpp",
+  "find": "       lostDefinitions(document, shown,\n                       reachableDefinitions(*document.scene))}};",
+  "replace": "       QJsonArray()}};",
+  "why": "column.delete reports every definition its delete leaves unreachable.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "deleting_the_last_instance_reports_the_orphaned_definitions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "render-preflight-nested-unchecked",
+  "file": "toonz/sources/toonz/automation_render.cpp",
+  "find": "      validateAutomationSubxsheets(*m_document.scene);\n",
+  "replace": "",
+  "why": "render.preflight's fx_graph check applies the nested-sheet admission, so an orphan definition fails it.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "deleting_the_last_instance_reports_the_orphaned_definitions"
+    ]
+   }
+  ]
  }
 ]
