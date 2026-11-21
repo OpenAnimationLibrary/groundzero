@@ -1900,8 +1900,8 @@
  {
   "id": "live-stage-cycle-policy",
   "file": "toonz/sources/toonz/automation_live_scene.cpp",
-  "find": "  if (!readableKeys ||\n      (curve->isCycleEnabled() && cycles != CyclePolicy::Allow))",
-  "replace": "  if (!readableKeys || curve->isCycleEnabled())",
+  "find": "      (!curve->isCycleEnabled() || cycles == CyclePolicy::Allow) &&",
+  "replace": "      !curve->isCycleEnabled() &&",
   "why": "A cycle on a stage base channel keeps the scene inside the live profile, as the detached tools admit it.",
   "tests": [
    {
