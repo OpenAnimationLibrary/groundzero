@@ -201,18 +201,21 @@ def cell_bounds_are_refused_before_any_change(case: NativeAcceptance) -> None:
         start_frame=0,
         length=1,
     )
+    # X1 resolves sheet_path: a drawing level's column names no sub-xsheet instance, so the
+    # path is refused at its first step (replaces the pre-X1 unsupported_target with reason
+    # nested_sheet_editing). Editing inside a real instance: mcp_subxsheet_cases.
     nested = [{"column_id": column, "level_id": level}]
     error = _refused(
         case,
         "cells.remove",
         document,
-        "unsupported_target",
+        "invalid_handle",
         column_ids=[column],
         start_frame=0,
         length=1,
         sheet_path=nested,
     )
-    case.assertEqual(error["details"]["reason"], "nested_sheet_editing")
+    case.assertEqual(error["details"]["step"], 0)
     for length in (0, 100001):
         case.schema_failure(
             "cells.clear",
