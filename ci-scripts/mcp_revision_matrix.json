@@ -1992,6 +1992,31 @@
      }
     }
    ]
+  },
+  "retarget_pair": {
+   "extends": "keyed",
+   "steps": [
+    {
+     "tool": "object.create",
+     "args": {
+      "kind": "pegbar",
+      "name": "Copy"
+     },
+     "save": {
+      "peg2": "object_id"
+     }
+    },
+    {
+     "tool": "retarget.propose",
+     "args": {
+      "source_root_id": "$peg",
+      "target_root_id": "$peg2"
+     },
+     "save": {
+      "digest": "mapping_digest"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -4971,116 +4996,6 @@
     }
    ],
    "tool": "drawing.renumber"
-  },
-  "expression.bake": {
-   "group": "animation",
-   "kind": "document",
-   "fixture": "expression",
-   "domain": "Stage and animation",
-   "class": "content",
-   "changes": "replaces expression segments of a channel with sampled keys",
-   "bumps": "document revision",
-   "reads": [
-    {
-     "tool": "animation.keys",
-     "args": {
-      "object_id": "$child",
-      "channel": "rotation",
-      "unit": "degree"
-     }
-    }
-   ],
-   "success": {
-    "args": {
-     "targets": [
-      {
-       "object_id": "$child",
-       "channel": "rotation"
-      }
-     ],
-     "range": {
-      "start_frame": 0,
-      "end_frame": 10
-     },
-     "step": 1,
-     "new_key_interpolation": "linear"
-    }
-   },
-   "reject": [
-    {
-     "args": {
-      "targets": [
-       {
-        "object_id": "$child",
-        "channel": "rotation"
-       }
-      ],
-      "range": {
-       "start_frame": 5,
-       "end_frame": 10
-      },
-      "step": 1,
-      "new_key_interpolation": "linear"
-     },
-     "code": "invalid_params"
-    }
-   ],
-   "noop": {
-    "policy": "preserves",
-    "documented": "A channel with no expression segment in the range is left unchanged and the revision kept."
-   }
-  },
-  "expression.rebind": {
-   "group": "animation",
-   "kind": "document",
-   "fixture": "expression",
-   "domain": "Stage and animation",
-   "class": "content",
-   "changes": "rewrites expression references from one object to another",
-   "bumps": "document revision",
-   "reads": [
-    {
-     "tool": "animation.keys",
-     "args": {
-      "object_id": "$child",
-      "channel": "rotation",
-      "unit": "degree"
-     }
-    }
-   ],
-   "success": {
-    "args": {
-     "from": {
-      "object_id": "$peg"
-     },
-     "to": {
-      "object_id": "$other"
-     },
-     "scope": {
-      "kind": "sheet"
-     }
-    }
-   },
-   "reject": [
-    {
-     "args": {
-      "from": {
-       "object_id": "$peg"
-      },
-      "to": {
-       "object_id": "$child"
-      },
-      "scope": {
-       "kind": "sheet"
-      }
-     },
-     "code": "cycle"
-    }
-   ],
-   "noop": {
-    "policy": "preserves",
-    "documented": "A rebind that finds no reference to rewrite changes nothing and keeps the revision."
-   }
   },
   "fx.connect": {
    "group": "fx",
@@ -8698,6 +8613,67 @@
      "job_id": "$job"
     }
    }
+  },
+  "retarget.apply": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "retarget_pair",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "copies the keys of paired rig parts onto their targets",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$peg2",
+      "channel": "x",
+      "unit": "inch"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "source_root_id": "$peg",
+     "target_root_id": "$peg2",
+     "mapping_digest": "$digest",
+     "pairs": [
+      {
+       "source_object_id": "$peg",
+       "target_object_id": "$peg2"
+      }
+     ],
+     "channels": [
+      "x"
+     ],
+     "value_mode": "absolute",
+     "key_mode": "replace",
+     "frame_range": null
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "source_root_id": "$peg",
+      "target_root_id": "$peg2",
+      "mapping_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "pairs": [
+       {
+        "source_object_id": "$peg",
+        "target_object_id": "$peg2"
+       }
+      ],
+      "channels": [
+       "x"
+      ],
+      "value_mode": "absolute",
+      "key_mode": "replace",
+      "frame_range": null
+     },
+     "code": "stale_target"
+    }
+   ],
+   "no_noop": "A repeat quotes the digest taken before the copy, which the copy changed, so it is refused as stale_target; a retry with the same operation_id replays the receipt."
   },
   "scene.check.submit": {
    "group": "render",
@@ -13590,6 +13566,116 @@
     }
    ],
    "no_noop": "Every apply adds the offset again (a retry with the same operation_id replays instead), so there is no value to repeat."
+  },
+  "expression.bake": {
+   "group": "animation",
+   "kind": "document",
+   "fixture": "expression",
+   "domain": "Stage and animation",
+   "class": "content",
+   "changes": "replaces expression segments of a channel with sampled keys",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$child",
+      "channel": "rotation",
+      "unit": "degree"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "targets": [
+      {
+       "object_id": "$child",
+       "channel": "rotation"
+      }
+     ],
+     "range": {
+      "start_frame": 0,
+      "end_frame": 10
+     },
+     "step": 1,
+     "new_key_interpolation": "linear"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "targets": [
+       {
+        "object_id": "$child",
+        "channel": "rotation"
+       }
+      ],
+      "range": {
+       "start_frame": 5,
+       "end_frame": 10
+      },
+      "step": 1,
+      "new_key_interpolation": "linear"
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "A channel with no expression segment in the range is left unchanged and the revision kept."
+   }
+  },
+  "expression.rebind": {
+   "group": "animation",
+   "kind": "document",
+   "fixture": "expression",
+   "domain": "Stage and animation",
+   "class": "content",
+   "changes": "rewrites expression references from one object to another",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "animation.keys",
+     "args": {
+      "object_id": "$child",
+      "channel": "rotation",
+      "unit": "degree"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "from": {
+      "object_id": "$peg"
+     },
+     "to": {
+      "object_id": "$other"
+     },
+     "scope": {
+      "kind": "sheet"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "from": {
+       "object_id": "$peg"
+      },
+      "to": {
+       "object_id": "$child"
+      },
+      "scope": {
+       "kind": "sheet"
+      }
+     },
+     "code": "cycle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "A rebind that finds no reference to rewrite changes nothing and keeps the revision."
+   }
   }
  },
  "known_violations": []

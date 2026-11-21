@@ -3721,6 +3721,34 @@
     "handler": "submit",
     "read": []
   },
+  "retarget.apply": {
+    "handler": "retargetApply",
+    "read": [
+      "channel",
+      "curves_written",
+      "keys_written",
+      "object_id",
+      "reason",
+      "skipped_curves"
+    ]
+  },
+  "retarget.propose": {
+    "handler": "retargetPropose",
+    "read": [
+      "ambiguous_names",
+      "channel",
+      "confidence",
+      "default_names_unmatched",
+      "mapping_digest",
+      "object_id",
+      "pairs",
+      "reason",
+      "skipped_curves",
+      "source_object_id",
+      "target_object_id",
+      "unmatched"
+    ]
+  },
   "review.compare.submit": {
     "handler": "submitReview",
     "read": []

@@ -625,7 +625,8 @@
      "tools": [
       "animation.copy_curve",
       "animation.duplicate_keys",
-      "live.animation.duplicate_keys"
+      "live.animation.duplicate_keys",
+      "retarget.apply"
      ]
     },
     "reorder": {
