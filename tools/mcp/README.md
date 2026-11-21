@@ -1578,6 +1578,47 @@ delete keep the entries on their objects (a deleted column's entries go with it)
 poses need a base, unique names, existing top-sheet objects, native stage channel names and
 values within ±1,000,000. Pose sets (`.tposes`) are the Library's, not these tools'.
 
+The `inbetween` toolset makes vector inbetweens as the editor's Inbetween command does, with
+every choice explicit. `inbetween.review` reads two drawings of one vector level and returns
+the stroke correspondence the native engine uses: manual pairs first, then zone hints (the
+strokes whose control-point centroid lies in a rectangle of each drawing, nearest first), then
+automatic matching (`auto_match`, at most 512 unpaired strokes per drawing), then index order;
+each pair names its `source` (`manual`, `zone`, `automatic`, `index_diagonal` for (i, i),
+`index_leftover` for the leftovers paired in order). Manual pairs out of range or naming a
+stroke twice are refused with `invalid_params` listing each, where the editor skips them. It
+also reports the unmatched strokes, `fade_blocked_by_painted_boundaries`, whether fills
+transfer, and `review_digest`. `inbetween.generate` takes the same inputs, the
+`review_digest` (a changed key drawing or matching is `stale_target`), a curve named by its
+effect (`slow_start` t², `slow_end` t(2 − t), `slow_both` t²(3 − 2t), `linear`, or `custom`
+with `slow_start` and `slow_end` strengths: the native Ease In and Ease Out names are the
+other way round), an unmatched policy (`omit`, `hold`, `collapse`, `fade`) and 1 to 64
+targets, each a drawing id with 0 < t < 1. A target that exists is refused (`already_exists`)
+unless `on_existing` is `replace_if_unchanged` and the target carries its current
+`expected_content_digest` (otherwise `stale_target`); a replaced drawing shown in a locked
+column is `locked`, and the result lists the columns and rows that show it and the hook keys
+it keeps. Fade over strokes that bound painted regions is `unsupported_geometry`. Blended
+opacity and envelope knots are rounded to per-mille (`opacity_quantized`), every target is
+made canonical through the PLI writer and reader (`max_quantization_error` for coordinates and
+thickness), and a generated drawing must pass the group checks. Every target is computed
+before any is published; a refusal, or the 10 s compute deadline, changes nothing. The key
+drawings are never written.
+One call generates at most 32,768 strokes (targets times the larger key drawing's strokes).
+
+`inbetween.hints.list` and `inbetween.hints.set` read and write the morph hints a vector level
+keeps in the scene (the level's `morphHintsV1` attribute), the stroke pairs and zones the
+editor's Inbetween reads. `inbetween.hints.set` replaces the records of one drawing pair by
+stroke index: pair records, and zone records with their two rectangles and member strokes; an
+empty list clears the pair and the records of other pairs are kept. Each stroke is anchored by
+nine samples taken from the drawing as its saved package reopens it, so the hint still resolves
+after a reopen; a stroke with an identical twin cannot be anchored (`unsupported_geometry`,
+`ambiguous_anchor`) and two records on one stroke conflict. `inbetween.hints.list` reports
+every record, or with a drawing pair only that pair's records turned to it, as `resolved`,
+`stale` (no stroke matches), `ambiguous` or `drawing_missing`, with `reversed` for a record
+stored the other way round; hints that do not decode are reported (`decoded: false`) and never
+rewritten. `use_saved_hints` in the `matching` of `inbetween.review` and `inbetween.generate` adds the
+pair's saved records to the manual pairs (source `saved_hint`) and zone hints; a record that
+no longer resolves is `stale_target`, where the editor would skip it. `drawing.renumber`
+carries the records to the new drawing ids. A level's hints are admitted up to 2 MiB.
 The `deformers` toolset reads and bakes deformer chains; the deformer effects themselves
 (envelope, envelope plus, curve, free-form, bone, shape-aware and the deformer stack) are
 created, connected, reordered, enabled and removed with the `fx.*` tools.
@@ -3247,6 +3288,8 @@ the adapter and the live editor bridge add the rest.
 - `fx-graph` toolset (7):
   `fx.group.create`, `fx.group.remove`, `fx.group.rename`, `fx.layout.set`, `fx.link.add`,
   `fx.link.remove`, `fx.port_group.set`
+- `inbetween` toolset (4):
+  `inbetween.generate`, `inbetween.hints.list`, `inbetween.hints.set`, `inbetween.review`
 - `intake` toolset (3):
   `intake.import`, `intake.preflight`, `intake.provenance`
 - `lipsync` toolset (3):

@@ -31,7 +31,7 @@ no run says so. A run on one platform is no evidence about another.
 
 | Platform | Label | Latest run | Commit | Cited cases passed in both modes |
 | --- | --- | --- | --- | --- |
-| macOS | incomplete | macOS-20261120-213116 | 6a852a84d | 82 of 86 |
+| macOS | incomplete | macOS-20261120-213116 | 6a852a84d | 82 of 93 |
 | Linux | no run | none | none | 0 |
 | Windows | no run | none | none | 0 |
 
@@ -58,14 +58,14 @@ Recorded 2026-11-20 21:31:16: W5 closing run: every case the drawing matrix cite
 
 | Proof | What it shows | proven | gap | n/a | none |
 | --- | --- | --- | --- | --- | --- |
-| Reopen PLI | a vector drawing saved to a package and reopened, compared with the reader | 30 | 35 | 32 | 0 |
-| Reopen TLV | a Toonz raster drawing saved to a package and reopened, compared exactly | 20 | 33 | 44 | 0 |
-| Reopen PNG | an RGBA drawing saved to a package and reopened, compared exactly | 11 | 20 | 66 | 0 |
-| Pixels | rendered or read pixels compared with an expectation made another way | 24 | 51 | 22 | 0 |
-| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 63 | 12 | 22 | 0 |
-| Cancellation | a running job is cancelled and leaves the document as it was | 1 | 1 | 95 | 0 |
-| Whole on refusal | a refused call or batch leaves the drawing and its revision unchanged | 37 | 38 | 22 | 0 |
-| Undo | an editor undo restores the drawing: the live variant's undo and redo | 7 | 0 | 22 | 68 |
+| Reopen PLI | a vector drawing saved to a package and reopened, compared with the reader | 32 | 35 | 34 | 0 |
+| Reopen TLV | a Toonz raster drawing saved to a package and reopened, compared exactly | 20 | 33 | 48 | 0 |
+| Reopen PNG | an RGBA drawing saved to a package and reopened, compared exactly | 11 | 20 | 70 | 0 |
+| Pixels | rendered or read pixels compared with an expectation made another way | 25 | 51 | 25 | 0 |
+| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 65 | 12 | 24 | 0 |
+| Cancellation | a running job is cancelled and leaves the document as it was | 1 | 1 | 99 | 0 |
+| Whole on refusal | a refused call or batch leaves the drawing and its revision unchanged | 39 | 38 | 24 | 0 |
+| Undo | an editor undo restores the drawing: the live variant's undo and redo | 7 | 0 | 24 | 70 |
 
 ## Matrix
 
@@ -107,6 +107,10 @@ Recorded 2026-11-20 21:31:16: W5 closing run: every case the drawing matrix cite
 | `drawing.merge` | sheet | proven (1) | n/a | proven (1) | proven (2) | proven (1) | n/a | proven (1) | none |
 | `drawing.remove` | core | gap | gap | gap | gap | proven (1) | n/a | proven (1) | none |
 | `drawing.renumber` | core | proven (2) | proven (1) | proven (1) | proven (1) | proven (1) | n/a | proven (1) | none |
+| `inbetween.generate` | inbetween | proven (2) | n/a | n/a | proven (2) | proven (1) | n/a | proven (3) | none |
+| `inbetween.hints.list` | inbetween | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `inbetween.hints.set` | inbetween | proven (1) | n/a | n/a | n/a | proven (1) | n/a | proven (1) | none |
+| `inbetween.review` | inbetween | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `level.canvas.resize` | sheet | n/a | proven (1) | gap | proven (1) | proven (1) | n/a | proven (1) | none |
 | `palette.clone_style` | core | proven (1) | proven (1) | n/a | proven (1) | proven (1) | n/a | proven (1) | none |
 | `palette.color_model.inspect` | shared-library | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
@@ -208,11 +212,16 @@ The tools whose proof is still missing, by proof.
 | `test_drawing_remove_states_what_happens_to_exposures` | mcp_level_cases | drawing.remove refuses an exposed drawing by default, and with clear or remap rewrites | 1 |
 | `test_drawing_renumber_rejections_preserve_scene` | mcp_renumber_cases | Reject malformed, colliding and locked mappings without partial changes. | 1 |
 | `test_drawings_respect_native_format_number_limits` | mcp_drawing_cases | Persist native frame-number boundaries and reject overflowing PLI IDs. | 8 |
+| `test_fade_over_painted_boundaries_reported_and_refused` | mcp_inbetween_cases | Review reports a fade blocked by painted boundaries; generation refuses it. | 1 |
 | `test_fill_targets_and_policies` | mcp_vector_fill_cases | Fill by handle, point, area and stroke; empty-only skips paint; the render shows it. | 1 |
 | `test_fills_in_two_drawings_of_one_level_stay_apart` | mcp_vector_fill_cases | Each drawing has its own regions and handles; a save and reopen keeps both fills. | 1 |
 | `test_flat_group_copy_keeps_membership_and_paint` | mcp_group_cases | Copy a painted flat group within a level and to another level (DRW-06 #1, flat part). | 3 |
 | `test_gap_closure_never_beyond_stated_tolerance` | mcp_vector_fill_cases | A fill never closes a gap; the tolerance that would is reported, never applied. | 2 |
+| `test_generate_targets_curves_policies` | mcp_inbetween_cases | Curves by effect and the four unmatched policies; the result saves, reopens and renders. | 2 |
+| `test_generation_from_a_reopened_package_keeps_fills` | mcp_inbetween_cases | Key drawings loaded from a package still give filled inbetweens (P-DT-3). | 2 |
 | `test_grouping_over_a_range_that_touches_a_group_is_refused` | mcp_drawing_w5_cases | A range holding part of a group cannot be grouped, so no neighbour is reordered. | 1 |
+| `test_hints_refuse_ambiguous_and_conflicting_records` | mcp_inbetween_cases | A stroke with an identical twin cannot be anchored; conflicting records are refused. | 1 |
+| `test_hints_set_list_reopen_resolved` | mcp_inbetween_cases | Saved hints feed review and generate, resolve after reopen and follow a renumber. | 1 |
 | `test_native_decoder_failure_leaves_document_usable` | mcp_acceptance | no description | 1 |
 | `test_native_raster_pixels_and_atomic_patch_rejection` | mcp_acceptance | no description | 1 |
 | `test_nested_hole_fill_renders_as_the_batch_renderer` | mcp_vector_fill_cases | A painted nested hole renders as tcomposer renders it; the island and ring stay empty. | 1 |
@@ -231,8 +240,9 @@ The tools whose proof is still missing, by proof.
 | `test_raster_patch_changes_only_its_rectangle` | mcp_drawing_w5_cases | A patch leaves every other pixel, the size, DPI and level settings as they were. | 3 |
 | `test_raster_patch_refuses_bad_payloads_before_writing` | mcp_drawing_w5_cases | A wrong pixel count, an oversized rectangle and an invalid tone leave the drawing as it was. | 1 |
 | `test_raster_payloads_are_tagged_and_state_their_precision` | mcp_drawing_w5_cases | RGBA is premultiplied 8-bit; ink, paint and tone are indexes; neither is read as the other. | 2 |
+| `test_replace_if_unchanged_lists_exposures_and_locks` | mcp_inbetween_cases | A drawing is replaced only while its digest matches; exposures are listed; locks refuse. | 1 |
 | `test_resize_keeps_pixels_hooks_and_exposures_by_policy` | mcp_raster_cases | Expand, crop and shift a Toonz raster level's canvas; reopen and render it. | 2 |
-| `test_revision_matrix_drawing` | mcp_revision_cases | Run every tool of the `drawing` group of the revision table: stale revision, exact retry, no-op and late retry | 60 |
+| `test_revision_matrix_drawing` | mcp_revision_cases | Run every tool of the `drawing` group of the revision table: stale revision, exact retry, no-op and late retry | 62 |
 | `test_revision_matrix_lifecycle` | mcp_revision_cases | Run every tool of the `lifecycle` group of the revision table: stale revision, exact retry, no-op and late retry | 2 |
 | `test_revision_matrix_scene` | mcp_revision_cases | Run every tool of the `scene` group of the revision table: stale revision, exact retry, no-op and late retry | 1 |
 | `test_rgba_drawing_data_survives_native_roundtrip` | mcp_drawing_cases | Check premultiplied RGBA8 pixels and authored DPI across PNG persistence. | 7 |
@@ -242,6 +252,7 @@ The tools whose proof is still missing, by proof.
 | `test_shapes_are_editable_native_strokes` | mcp_vector_geometry_cases | Rectangles, polygons and ellipses arrive as closed native strokes, grouped and filled. | 1 |
 | `test_split_join_reverse_keep_fill_group_width_opacity` | mcp_vector_geometry_cases | Split a filled loop, reverse, group, join and close it: the paint stays, data travels. | 4 |
 | `test_stale_region_or_locked_drawing_refuses_batch` | mcp_vector_fill_cases | A stale handle refuses the whole batch; a read-only document accepts no fill. | 1 |
+| `test_stale_source_publishes_nothing` | mcp_inbetween_cases | A key drawing edited after the review refuses the pinned review; no target is written. | 1 |
 | `test_studio_palette_load_refusals_change_nothing` | mcp_palette_link_cases | Refuse stale pins, non-solid sources, missing ids for links and ambiguous on links. | 1 |
 | `test_studio_palette_merge_links_round_trip` | mcp_palette_link_cases | Merge a pinned studio palette with on links into vector and Toonz raster levels. | 2 |
 | `test_svg_export_of_the_largest_drawing_and_a_taken_destination` | mcp_drawing_w5_cases | The most strokes a drawing admits export in full; an existing file is never replaced. | 1 |
@@ -283,7 +294,7 @@ The check fails when a tool advertises a capability recorded as absent.
 
 ## Scope
 
-Prefixes: `drawing.`, `vector.`, `raster.`, `palette.`, `text.`, `brush.`, `assistants.`, `conversion.`, `cleanup.`.
+Prefixes: `drawing.`, `vector.`, `raster.`, `palette.`, `text.`, `brush.`, `assistants.`, `conversion.`, `cleanup.`, `inbetween.`.
 
 Names: `level.canvas.resize`.
 

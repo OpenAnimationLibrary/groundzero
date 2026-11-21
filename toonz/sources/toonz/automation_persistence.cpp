@@ -1,6 +1,7 @@
 #include "automation_hook.h"
 #include "automation_intake.h"
 #include "automation_path.h"
+#include "automation_morph_hints.h"
 #include "automation_pose.h"
 #include "automation_rig.h"
 #include "automation.h"
@@ -1442,6 +1443,7 @@ void validateAutomationScene(ToonzScene& scene) {
   validateAutomationPaths(scene);
   validateAutomationRig(scene);
   validateAutomationPoses(scene);
+  validateAutomationMorphHints(scene);
   validateAutomationStoryboard(scene);
   validateAutomationAnnotations(scene);
   validateAutomationExpressions(scene);

@@ -727,6 +727,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   expressions: 90_000,
   "fx-finishing": 100_800,
   "fx-graph": 104_600,
+  inbetween: 94_100,
   intake: 102_800,
   lipsync: 103_300,
   poses: 92_900,

@@ -717,6 +717,38 @@ def _skeleton(f: Fixture) -> list[Call]:
     ]
 
 
+def _inbetween_review(f: Fixture) -> list[Call]:
+    params = _pinned(
+        f,
+        level_id=f.ids["body_level"],
+        first_drawing_id=VECTOR_DRAWING,
+        last_drawing_id={"number": 2, "suffix": ""},
+        coordinate_space="drawing_native",
+        matching={"manual_pairs": [], "zone_hints": [], "auto_match": True},
+        unmatched_policy="hold",
+    )
+    same = {**params, "last_drawing_id": VECTOR_DRAWING}
+    return [
+        Call("two vector drawings", params),
+        Call("same drawing", same, "invalid_params", "same_drawing"),
+        Call("missing drawing", {**params, "last_drawing_id": MISSING_DRAWING}, "not_found"),
+        Call("toonz raster", {**params, "level_id": f.ids["toonz_level"]}, "unsupported_type"),
+        Call("stale revision", {**params, "expected_revision": "0"}, "stale_revision"),
+    ]
+
+
+def _inbetween_hints(f: Fixture) -> list[Call]:
+    params = _pinned(f, level_id=f.ids["body_level"])
+    pair = {**params, "first_drawing_id": VECTOR_DRAWING}
+    return [
+        Call("level", params),
+        Call("pair", {**pair, "last_drawing_id": {"number": 2, "suffix": ""}}),
+        Call("half pair", pair, "invalid_params", "half_pair"),
+        Call("toonz raster", {**params, "level_id": f.ids["toonz_level"]}, "unsupported_type"),
+        Call("stale revision", {**params, "expected_revision": "0"}, "stale_revision"),
+    ]
+
+
 def _poses(f: Fixture) -> list[Call]:
     return [
         Call("library", _pinned(f)),
@@ -1282,6 +1314,8 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "rig.dependents": _dependents,
     "rig.skeleton.inspect": _skeleton,
     "pose.inspect": _poses,
+    "inbetween.review": _inbetween_review,
+    "inbetween.hints.list": _inbetween_hints,
     "retarget.propose": _retarget,
     "object.groups": _pinned_with("revision_conflict"),
     "hook.inspect": _hooks,

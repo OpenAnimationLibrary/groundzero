@@ -5989,5 +5989,154 @@
     ]
    }
   ]
+ },
+ {
+  "id": "inbetween-manual-pair-conflict",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "    else if (!firsts.insert(first).second || !lasts.insert(last).second)\n",
+  "replace": "    else if (false)\n",
+  "why": "Manual pairs naming a stroke twice are refused, never skipped as the native review does (DRW-17 F1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "review_sources_unmatched_and_bad_pairs"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-review-digest",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "  if (params.value(\"review_digest\").toString() == reviewed.digest) return;",
+  "replace": "  return;",
+  "why": "A key drawing changed since the review refuses the pinned review (DRW-17 F3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "stale_source_publishes_nothing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-replace-digest",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "  if (!expected || value.value(\"expected_content_digest\").toString() !=",
+  "replace": "  if (false && value.value(\"expected_content_digest\").toString() !=",
+  "why": "An existing target is replaced only with its current content digest (DRW-17 #4, D-DT-5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "replace_if_unchanged_lists_exposures_and_locks"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-locked-exposure",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "  requireEditableUsage(document, usage);\n",
+  "replace": "",
+  "why": "A replaced drawing shown in a locked column refuses the call (DRW-17 #4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "replace_if_unchanged_lists_exposures_and_locks"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-generated-stroke-budget",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "  if (qint64(targets.size()) * widest > kMaxGeneratedStrokes)",
+  "replace": "  if (false)",
+  "why": "One call generates at most 32768 strokes (AM-W6I-1-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-deadline",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "    deadline.requireTime();\n",
+  "replace": "",
+  "why": "Generation stops at its compute deadline before anything is published (D-DT-6).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-group-tree",
+  "file": "toonz/sources/toonz/automation_inbetween.cpp",
+  "native": true,
+  "find": "  requireWritableTree(image, groupStructure(image));\n",
+  "replace": "",
+  "why": "A generated drawing must pass the nested-group checks before publication (IA-7).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-hint-ambiguous-anchor",
+  "file": "toonz/sources/toonz/automation_morph_hints.cpp",
+  "native": true,
+  "find": "      MorphHints::resolve(anchor, canonical) != index)",
+  "replace": "      false)",
+  "why": "A stroke with an identical twin cannot be anchored (I2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "hints_refuse_ambiguous_and_conflicting_records"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "inbetween-saved-hint-stale",
+  "file": "toonz/sources/toonz/automation_morph_hints.cpp",
+  "native": true,
+  "find": "    if (!complete)\n",
+  "replace": "    if (false)\n",
+  "why": "A saved hint that no longer resolves refuses a review that uses saved hints (I2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions",
+     "hints_set_list_reopen_resolved"
+    ]
+   }
+  ]
  }
 ]
