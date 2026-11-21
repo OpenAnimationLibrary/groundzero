@@ -46,7 +46,9 @@
 #include "toonz/tscenehandle.h"
 #include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
+#include "toonz/txshlevelcolumn.h"
 #include "toonz/txshzeraryfxcolumn.h"
+#include "toonz/tstageobject.h"
 
 // Every case builds the same small graph in a new scene (inspection is
 // limited to 256 parameters, so scenes stay small):
@@ -824,6 +826,56 @@ QJsonObject generatorUnlink() {
           {"reason", error.details.value("reason")}};
 }
 
+// W6L-1: a generator goes after an empty column the agent made, where
+// fx.create puts it (automationGeneratorColumnIndex), instead of in its place
+// as the editor's paste would: the column keeps its object, name and keys,
+// the generator is off the Xsheet, and Undo and Redo step it exactly. (No
+// saved-scene oracle route: a scene file drops a trailing empty column, so
+// the detached tool cannot start from the same scene; both tools place by
+// the same function.)
+QJsonObject generatorKeepsEmptyColumn() {
+  int kept = -1;
+  buildFixture([&kept]() {
+    kept = root()->getColumnCount();
+    root()->insertColumn(kept, new TXshLevelColumn());
+    TStageObject* object =
+        root()->getStageObject(TStageObjectId::ColumnId(kept));
+    object->setName("Kept");
+    object->getParam(TStageObject::T_X)->setValue(0, 3);
+  });
+  TXshColumn* column    = root()->getColumn(kept);
+  const auto keptIntact = [&]() {
+    TStageObject* object =
+        root()->getStageObject(TStageObjectId::ColumnId(kept));
+    return root()->getColumn(kept) == column && object->getName() == "Kept" &&
+           object->getParam(TStageObject::T_X)->getValue(0) == 3;
+  };
+  const QString before = savedDigest();
+  const History start  = history();
+  Session session;
+  const QJsonObject result = session.write(
+      "live.fx.create",
+      {{"type", "colorCardFx"}, {"name", "After kept"}, {"frame_count", 4}});
+  requireOneEntry(result, start, "generator after an empty column");
+  TXshColumn* generator = root()->getColumn(kept + 1);
+  require(keptIntact() && generator && generator->getZeraryFxColumn() &&
+              GroundzeroAutomation::automationParameterFx(generator->getFx())
+                      ->getName() == L"After kept" &&
+              !graph()->getTerminalFxs()->containsFx(generator->getFx()),
+          "The live generator did not go after the empty column");
+  const QString after = savedDigest();
+  TUndoManager::manager()->undo();
+  require(keptIntact() && root()->getColumnCount() == kept + 1 &&
+              savedDigest() == before,
+          "Undo of the live generator did not restore the sheet");
+  TUndoManager::manager()->redo();
+  require(keptIntact() && root()->getColumn(kept + 1) == generator &&
+              savedDigest() == after,
+          "Redo of the live generator did not place it again");
+  return {{"case", "generator_keeps_empty_column"},
+          {"generator_column", kept + 1}};
+}
+
 // setKeyIgnoresPreferences: the key is linear with step 1 whatever the
 // editor's keyframe type and step preferences are.
 QJsonObject keyIgnoresPreferences() {
@@ -1009,7 +1061,8 @@ QJsonObject run() {
   for (const auto& proof :
        {noChange, staleAfterPersonEdit, lockedCurve, lockedColumn,
         silentRefusal, secondRouteThrows, agentUndo, sceneSwitch, targetDeleted,
-        outputRefusals, generatorUnlink, keyIgnoresPreferences, busyGestures}) {
+        outputRefusals, generatorUnlink, generatorKeepsEmptyColumn,
+        keyIgnoresPreferences, busyGestures}) {
     progress(QString("proof %1").arg(++index));
     proofs.append(proof());
   }

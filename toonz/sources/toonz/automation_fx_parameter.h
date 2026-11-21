@@ -82,6 +82,10 @@ void automationRequireTerminalEditable(TFx* fx);
 // fx.delete's refusals: LAST_OUTPUT, the profile, locked columns, and
 // has_dependents for a generator column with stage children.
 void automationRequireFxDeletable(TXsheet* sheet, TFx* fx);
+// Where fx.create puts a generator's column: the first slot after the last
+// used column that holds no column object, so an empty column a caller made
+// keeps its place (BUGS W6E-9). The live fx.create uses it too (W6L-1).
+int automationGeneratorColumnIndex(TXsheet& sheet);
 
 // The animation write checks of one effect channel (W3 K1) without a
 // document, for the live key tools (W4 live sheet S7b); refusals name effects
