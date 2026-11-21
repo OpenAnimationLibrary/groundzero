@@ -114,19 +114,38 @@ def pose_lifecycle_unique_names_reopen(case: NativeAcceptance) -> None:
         [("rot", 30), ("x", 1)],
     )
     case.mutate("pose.delete", document, pose_id=pose["pose_id"])
-    _refused(case, "pose.inspect", document, "invalid_handle", pose_id=pose["pose_id"])
+    error = case.failure(
+        "pose.inspect",
+        {
+            "document_id": document,
+            "expected_revision": case.revisions[document],
+            "pose_id": pose["pose_id"],
+        },
+    )
+    case.assertEqual(error["code"], "invalid_handle")
 
 
 @acceptance_case(shared_worker=True)
-def pose_stale_target_and_removed_object(case: NativeAcceptance) -> None:
-    """A pose whose column was deleted loses those entries natively; an empty base refuses."""
-    rig = _pose_rig(case, "Pose stale")
+def pose_references_block_removal_until_updated(case: NativeAcceptance) -> None:
+    """A column a pose names is not deleted; once the pose and base drop it, it is."""
+    rig = _pose_rig(case, "Pose references")
     document = rig["document"]
     pose = _pose(case, document, "Reach", 5)
-    columns = case.success("scene.summary", {"document_id": document})["columns"]
-    case.mutate("column.delete", document, column_id=columns[0]["column_id"])
-    detail = _read(case, "pose.inspect", document, pose_id=pose["pose_id"])
-    case.assertEqual([item["channel"] for item in detail["pose"]["entries"]], ["x"])
+    column = next(
+        item["column_id"]
+        for item in case.success("scene.summary", {"document_id": document})["columns"]
+        if item["object_id"] == rig["arm"]
+    )
+    error = _refused(case, "column.delete", document, "has_dependents", column_id=column)
+    case.assertEqual(error["details"]["reason"], "pose_entries")
+    case.mutate("pose.base.set", document, object_ids=[rig["peg"]], frame=0)
+    case.mutate(
+        "pose.update",
+        document,
+        pose_id=pose["pose_id"],
+        entries=[{"object_id": rig["peg"], "channel": "x", "offset": 1}],
+    )
+    case.mutate("column.delete", document, column_id=column)
     applied = case.mutate(
         "pose.apply", document, pose_id=pose["pose_id"], frame=0, weight=1, mode=KEYS_MODE
     )

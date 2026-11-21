@@ -13122,10 +13122,7 @@
      "code": "invalid_handle"
     }
    ],
-   "noop": {
-    "policy": "bumps",
-    "documented": "Each new apply adds the offset again (a retry with the same operation_id replays instead)."
-   }
+   "no_noop": "Every apply adds the offset again (a retry with the same operation_id replays instead), so there is no value to repeat."
   }
  },
  "known_violations": []
