@@ -38,7 +38,59 @@ QJsonValue boundValue(double value) {
   return QJsonValue(value);
 }
 
-// Narrows `schema` at path[step..]; returns how many bounds it changed.
+// Removes every occurrence of `value` from `array`.
+void removeAll(QJsonArray& array, const QJsonValue& value) {
+  for (int index = array.size() - 1; index >= 0; --index)
+    if (array.at(index) == value) array.removeAt(index);
+}
+
+// Removes the narrowing's values from an enumeration.
+void removeValues(QJsonObject& schema, const SchemaNarrowing& narrowing) {
+  QJsonArray values = schema.value("enum").toArray();
+  for (const QString& value : narrowing.removed) {
+    if (!values.contains(value))
+      badNarrowing(narrowing, "names a value the enumeration lacks");
+    removeAll(values, value);
+  }
+  if (values.isEmpty()) badNarrowing(narrowing, "would empty the enumeration");
+  schema["enum"] = values;
+}
+
+// Removes the narrowing's properties from an object and its required list.
+void removeProperties(QJsonObject& schema, const SchemaNarrowing& narrowing) {
+  QJsonObject properties = schema.value("properties").toObject();
+  QJsonArray required    = schema.value("required").toArray();
+  for (const QString& name : narrowing.removed) {
+    if (!properties.contains(name))
+      badNarrowing(narrowing, "names a property the object lacks");
+    properties.remove(name);
+    removeAll(required, name);
+  }
+  schema["properties"] = properties;
+  if (schema.contains("required")) schema["required"] = required;
+}
+
+// Applies the narrowing where its path ends.
+int narrowHere(QJsonObject& schema, const SchemaNarrowing& narrowing) {
+  if (narrowing.keyword == "enum") {
+    if (!schema.value("enum").isArray()) return 0;
+    removeValues(schema, narrowing);
+    return 1;
+  }
+  if (narrowing.keyword == "properties") {
+    if (!schema.value("properties").isObject()) return 0;
+    removeProperties(schema, narrowing);
+    return 1;
+  }
+  const QJsonValue current = schema.value(narrowing.keyword);
+  if (!current.isDouble()) badNarrowing(narrowing, "names no detached bound");
+  if (narrowing.value > current.toDouble())
+    badNarrowing(narrowing, "would widen the detached bound");
+  schema[narrowing.keyword] = boundValue(narrowing.value);
+  return 1;
+}
+
+// Narrows `schema` at path[step..]; returns how many parts it changed.
 int narrow(QJsonObject& schema, const SchemaNarrowing& narrowing, int step) {
   if (schema.contains("oneOf")) {
     QJsonArray alternatives = schema.value("oneOf").toArray();
@@ -51,14 +103,7 @@ int narrow(QJsonObject& schema, const SchemaNarrowing& narrowing, int step) {
     schema["oneOf"] = alternatives;
     return changed;
   }
-  if (step == narrowing.path.size()) {
-    const QJsonValue current = schema.value(narrowing.keyword);
-    if (!current.isDouble()) badNarrowing(narrowing, "names no detached bound");
-    if (narrowing.value > current.toDouble())
-      badNarrowing(narrowing, "would widen the detached bound");
-    schema[narrowing.keyword] = boundValue(narrowing.value);
-    return 1;
-  }
+  if (step == narrowing.path.size()) return narrowHere(schema, narrowing);
   const QString& name     = narrowing.path.at(step);
   const QString container = name == "items" ? "items" : "properties";
   QJsonObject parent      = schema.value(container).toObject();
