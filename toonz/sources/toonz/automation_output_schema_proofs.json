@@ -1138,6 +1138,48 @@
       "sheet_path"
     ]
   },
+  "control.publish": {
+    "handler": "publishControl",
+    "read": [
+      "channel",
+      "control",
+      "control_id",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "resolved",
+      "target",
+      "unit"
+    ]
+  },
+  "control.unpublish": {
+    "handler": "unpublishControl",
+    "read": [
+      "control_id",
+      "object_id",
+      "removed_name"
+    ]
+  },
+  "control.update": {
+    "handler": "updateControl",
+    "read": [
+      "channel",
+      "control",
+      "control_id",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "resolved",
+      "target",
+      "unit"
+    ]
+  },
   "conversion.capabilities": {
     "handler": "capabilities",
     "read": [
@@ -2837,7 +2879,27 @@
   },
   "object.duplicate": {
     "handler": "duplicateObject",
-    "read": []
+    "read": [
+      "channel",
+      "control_id",
+      "control_map",
+      "controls",
+      "end_frame",
+      "independent",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "pinned_ranges",
+      "pins_inert",
+      "resolved",
+      "source_control_id",
+      "start_frame",
+      "target",
+      "unit"
+    ]
   },
   "object.group": {
     "handler": "createGroup",
@@ -2892,17 +2954,97 @@
     "handler": "dissolveGroup",
     "read": []
   },
+  "offset_layer.bake": {
+    "handler": "bakeLayer",
+    "read": [
+      "bake_report",
+      "channel",
+      "channels",
+      "default_folded",
+      "end_row",
+      "exact_at",
+      "interpolation_lost",
+      "keys_created",
+      "keys_updated",
+      "layer_cleared",
+      "layer_id",
+      "live_link_lost",
+      "max_abs_deviation",
+      "sampled_range",
+      "source_copy_layer_id",
+      "start_row"
+    ]
+  },
   "offset_layer.create": {
     "handler": "createLayer",
     "read": []
   },
   "offset_layer.delete": {
     "handler": "deleteLayer",
-    "read": []
+    "read": [
+      "channel",
+      "control_id",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "resolved",
+      "target",
+      "unit",
+      "unpublished_controls"
+    ]
+  },
+  "offset_layer.duplicate": {
+    "handler": "duplicateLayer",
+    "read": [
+      "channel",
+      "channels",
+      "enabled",
+      "independent",
+      "index",
+      "layer",
+      "layer_id",
+      "name",
+      "object_id",
+      "source_layer_id",
+      "unit",
+      "weight"
+    ]
+  },
+  "offset_layer.train": {
+    "handler": "trainLayer",
+    "read": [
+      "channel",
+      "channels",
+      "enabled",
+      "index",
+      "layer",
+      "layer_id",
+      "name",
+      "object_id",
+      "trained_channels",
+      "unit",
+      "weight"
+    ]
   },
   "offset_layer.update": {
     "handler": "updateLayer",
-    "read": []
+    "read": [
+      "channel",
+      "control_id",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "rebound_controls",
+      "resolved",
+      "target",
+      "unit"
+    ]
   },
   "operation.list": {
     "handler": "listOperations",
@@ -3349,6 +3491,74 @@
       "y_percent"
     ]
   },
+  "pose.apply": {
+    "handler": "applyPose",
+    "read": [
+      "after",
+      "before",
+      "channel",
+      "key_created",
+      "object_id",
+      "pose_id",
+      "reason",
+      "skipped",
+      "written"
+    ]
+  },
+  "pose.base.set": {
+    "handler": "setBase",
+    "read": [
+      "entries",
+      "objects"
+    ]
+  },
+  "pose.capture": {
+    "handler": "capturePose",
+    "read": [
+      "channel",
+      "entries",
+      "name",
+      "object_id",
+      "offset",
+      "offset_layers_ignored",
+      "pose",
+      "pose_id"
+    ]
+  },
+  "pose.delete": {
+    "handler": "deletePose",
+    "read": [
+      "pose_id"
+    ]
+  },
+  "pose.inspect": {
+    "handler": "inspectPoses",
+    "read": [
+      "base",
+      "channel",
+      "entries",
+      "entry_count",
+      "name",
+      "object_id",
+      "offset",
+      "pose",
+      "pose_id",
+      "poses",
+      "value"
+    ]
+  },
+  "pose.update": {
+    "handler": "updatePose",
+    "read": [
+      "channel",
+      "entries",
+      "name",
+      "object_id",
+      "offset",
+      "pose",
+      "pose_id"
+    ]
+  },
   "project.create": {
     "handler": "createProject",
     "read": []
@@ -3438,9 +3648,93 @@
     "handler": "evaluateRig",
     "read": []
   },
+  "rig.ik.apply": {
+    "handler": "applyIk",
+    "read": [
+      "column_id",
+      "converged",
+      "drags_used",
+      "dry_run",
+      "effector_stage_after",
+      "foot_correction",
+      "ik_enabled",
+      "joint_limits",
+      "joints",
+      "plan_digest",
+      "residual_inch",
+      "rotation_after",
+      "rotation_before",
+      "x",
+      "y"
+    ]
+  },
   "rig.inspect": {
     "handler": "inspectRig",
-    "read": []
+    "read": [
+      "channel",
+      "control_id",
+      "controls",
+      "end_frame",
+      "index",
+      "kind",
+      "layer_id",
+      "layer_name",
+      "name",
+      "object_id",
+      "pinned_ranges",
+      "pins_inert",
+      "resolved",
+      "start_frame",
+      "target",
+      "unit"
+    ]
+  },
+  "rig.pin.clear": {
+    "handler": "clearPin",
+    "read": [
+      "column_id",
+      "extended",
+      "first",
+      "ik_enabled",
+      "last",
+      "range",
+      "removed"
+    ]
+  },
+  "rig.pin.set": {
+    "handler": "setPin",
+    "read": [
+      "channel",
+      "column_id",
+      "first",
+      "frame",
+      "ik_enabled",
+      "keys_created",
+      "last",
+      "placement_captured",
+      "range",
+      "shortened"
+    ]
+  },
+  "rig.skeleton.inspect": {
+    "handler": "inspectSkeleton",
+    "read": [
+      "bones",
+      "column_id",
+      "end_frame",
+      "ik_cover",
+      "ik_enabled",
+      "joint_stage",
+      "object_id",
+      "parent_object_id",
+      "pinned",
+      "pinned_ranges",
+      "pins_inert",
+      "root_object_id",
+      "start_frame",
+      "x",
+      "y"
+    ]
   },
   "runtime.inspect": {
     "handler": "inspect",

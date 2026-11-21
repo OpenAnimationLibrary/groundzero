@@ -5210,5 +5210,117 @@
     ]
    }
   ]
+ },
+ {
+  "id": "rig-control-focus-aperture-by-name",
+  "file": "toonz/sources/toonz/automation_rig_controls.cpp",
+  "find": "  if (channel == \"focus_z\" || channel == \"aperture\") multiplaneDepth(channel);\n",
+  "replace": "\n",
+  "why": "control.publish refuses focus_z and aperture by name (multiplane_depth_not_exposed, D-AC-3).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "controls_publish_duplicate_rename_delete"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-layer-delete-weight-controls",
+  "file": "toonz/sources/toonz/automation_rig.cpp",
+  "find": "params.value(\"dependent_controls\").toString(\"refuse\") == \"refuse\"",
+  "replace": "false",
+  "why": "offset_layer.delete refuses while weight controls name the layer unless they are unpublished (RA-1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "controls_publish_duplicate_rename_delete"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-bake-disabled-layer",
+  "file": "toonz/sources/toonz/automation_rig_bake.cpp",
+  "find": "  if (!layer.m_enabled)\n",
+  "replace": "  if (false)\n",
+  "why": "offset_layer.bake refuses a disabled layer: native bake ignores the switch (RA-3).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "layer_bake_sampling_policy_and_deviation"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-pin-clear-extends-previous",
+  "file": "toonz/sources/toonz/automation_pins.cpp",
+  "find": "    before->setRange(first, last);\n",
+  "replace": "\n",
+  "why": "Under IK, removing a pinned range gives its frames to the previous pin so IK-COVER holds (RA-7).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "pin_clear_range_extends_previous"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-ik-residual-limit",
+  "file": "toonz/sources/toonz/automation_ik.cpp",
+  "find": "  if (outcome.residual > request.maxResidual)\n",
+  "replace": "  if (false)\n",
+  "why": "rig.ik.apply refuses to write a solve whose residual exceeds max_residual_inch (RA-9).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "unreachable_and_zero_length_unconverged"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "pose-unique-names",
+  "file": "toonz/sources/toonz/automation_pose.cpp",
+  "find": "  if (poseIndex(library, name) >= 0)\n",
+  "replace": "  if (false)\n",
+  "why": "Pose names are unique (rigging D10); native allows duplicates.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "pose_lifecycle_unique_names_reopen"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "pose-apply-zero-weight",
+  "file": "toonz/sources/toonz/automation_pose.cpp",
+  "find": "  if (weight == 0 || std::abs(weight) > MaxWeight)\n",
+  "replace": "  if (std::abs(weight) > MaxWeight)\n",
+  "why": "pose.apply refuses weight 0.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "pose_apply_exact_before_after_and_retry_once"
+    ]
+   }
+  ]
  }
 ]
