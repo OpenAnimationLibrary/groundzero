@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -142,9 +143,32 @@ def motion_path_lifecycle_handles_and_receipts(case: NativeAcceptance) -> None:
     case.assertEqual(error["code"], "invalid_handle")
 
 
+def _unused_closed_path_blocks_import(case: NativeAcceptance, directory: str) -> None:
+    """The package's scene with its unused path closed, as a scene of its own, opens read-only
+    and its import is blocked by the motion-path profile check."""
+    editable = _editable(case)
+    source = _edited_scene(case, directory, "unused-closed", _closed)
+    opened = case.mutate("scene.open_read_only", None, path=str(source), project_id="standalone")
+    plan = case.success("scene.import_plan", {"document_id": opened["document_id"]})
+    case.assertFalse(plan["importable"])
+    details = [sample["detail"] for item in plan["blockers"] for sample in item["samples"]]
+    case.assertTrue(any(BLOCKERS["closed"] in detail for detail in details), details)
+    request = {
+        "document_id": opened["document_id"],
+        "expected_revision": opened["revision"],
+        "plan_digest": plan["plan_digest"],
+        "accept_losses": [],
+    }
+    blocked = case.failure("scene.import_editable", case.write_params(None, request))
+    case.assertEqual(blocked["code"], "import_blocked")
+    case.assertEqual(_editable(case), editable)
+
+
 @acceptance_case(shared_worker=True)
 def motion_path_unused_geometry_and_name_roundtrip(case: NativeAcceptance) -> None:
-    """Preserve unused native path geometry and quoted Unicode names through package reopen."""
+    """Preserve unused native path geometry and quoted Unicode names through package reopen.
+    A hand edit that closes the unused path is refused by scene.open's package digest check;
+    the same scene opened read-only is blocked from import by the motion-path profile check."""
     document = case.create()
     name = '中 "quoted" <path> 🚀\nSecond line'
     path = _create(case, document, name)
@@ -160,13 +184,14 @@ def motion_path_unused_geometry_and_name_roundtrip(case: NativeAcceptance) -> No
     native_file = Path(saved["package_directory"]) / "scene.tnz"
     original = native_file.read_bytes()
     documents = case.success("automation.list_documents", {})
-    native_file.write_bytes(b"<scene><splines><malformed-native-path")
+    native_file.write_text(_closed(original.decode("utf-8")), encoding="utf-8")
     error = case.failure(
         "scene.open", case.write_params(None, {"path": saved["package_directory"]})
     )
-    case.assertEqual(error["code"], "invalid_package")
+    case.assertEqual((error["code"], error["details"]["file"]), ("invalid_package", "scene.tnz"))
     case.assertEqual(case.success("automation.list_documents", {}), documents)
     native_file.write_bytes(original)
+    _unused_closed_path_blocks_import(case, saved["package_directory"])
     recovered = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
     case.assertEqual(len(_read(case, "motion_path.list", recovered)["paths"]), 1)
 
@@ -295,6 +320,211 @@ def motion_path_geometry_percentage_and_revision_rejections(case: NativeAcceptan
         )["code"],
         "invalid_handle",
     )
+
+
+def _xy_placements(
+    case: NativeAcceptance, document: str, object_id: str, frames: Sequence[int]
+) -> list[tuple[float, float]]:
+    samples = _read(case, "rig.evaluate", document, object_ids=[object_id], frames=list(frames))
+    return [
+        (sample["placement"]["dx_inch"], sample["placement"]["dy_inch"])
+        for sample in samples["samples"]
+    ]
+
+
+def _xy_keys(case: NativeAcceptance, document: str, object_id: str) -> dict[str, list[Any]]:
+    return {
+        channel: case.success(
+            "animation.keys", {"document_id": document, **_target(object_id, channel)}
+        )["keys"]
+        for channel in ("x", "y", "path_position")
+    }
+
+
+@acceptance_case(shared_worker=True)
+def attach_refuses_position_key_updates_and_keeps_xy_keys(case: NativeAcceptance) -> None:
+    """update_position_keys true is a schema refusal that changes nothing; an attach and a detach
+    leave an object's x, y and path-position keys as they were and the detach gives back the
+    placement the xy keys made before the attach (SCN-12 F4, D-AC-2)."""
+    document = case.create()
+    peg = case.mutate("object.create", document, kind="pegbar", name="Rider")["object_id"]
+    path_id = _create(case, document)["path_id"]
+    for channel, value in (("x", 0.05), ("y", 0.02)):
+        keys = [_simple(0, 0), _simple(12, value)]
+        case.mutate("animation.set_keys", document, **_target(peg, channel), keys=keys)
+    keys_before = _xy_keys(case, document, peg)
+    case.assertEqual(len(keys_before["x"]), 2)
+    case.assertEqual(keys_before["path_position"], [])
+    placements = _xy_placements(case, document, peg, FRAMES)
+    case.assertAlmostEqual(placements[1][0], 0.025, delta=1e-4)
+    revision = case.revisions[document]
+    case.schema_failure(
+        "object.path.attach",
+        case.write_params(
+            document,
+            {
+                "object_id": peg,
+                "path_id": path_id,
+                "aim": False,
+                "position_policy": "use_path_percentage",
+                "update_position_keys": True,
+            },
+        ),
+    )
+    case.assertEqual(case.revisions[document], revision)
+    case.assertEqual(_xy_keys(case, document, peg), keys_before)
+    _attach(case, document, peg, path_id)
+    case.assertEqual(_xy_keys(case, document, peg), keys_before)
+    _detach(case, document, peg)
+    case.assertEqual(_xy_keys(case, document, peg), keys_before)
+    for actual, expected in zip(_xy_placements(case, document, peg, FRAMES), placements):
+        case.assertAlmostEqual(actual[0], expected[0], delta=1e-6)
+        case.assertAlmostEqual(actual[1], expected[1], delta=1e-6)
+
+
+def _edited_scene(case: NativeAcceptance, directory: str, name: str, change: Any) -> Path:
+    """The saved package's scene file rewritten through `change`, placed in a read root as a
+    scene of its own, which is how a foreign or hand-edited scene reaches the worker."""
+    folder = case.inputs / name
+    folder.mkdir()
+    scene = folder / "scene.tnz"
+    scene.write_text(change((Path(directory) / "scene.tnz").read_text(encoding="utf-8")), "utf-8")
+    return scene
+
+
+def _closed(text: str) -> str:
+    """Make the first path's last control point the first one's, as a closed spline is."""
+    match = re.search(r"<stroke>\s*(.*?)\s*</stroke>", text, re.S)
+    assert match, "the saved scene has no spline stroke"
+    numbers = match.group(1).split()
+    numbers[-3:] = numbers[1:4]
+    return text[: match.start(1)] + " ".join(numbers) + text[match.end(1) :]
+
+
+def _thick(text: str) -> str:
+    """Give the first path's middle control point a native thickness."""
+    match = re.search(r"<stroke>\s*(.*?)\s*</stroke>", text, re.S)
+    assert match, "the saved scene has no spline stroke"
+    numbers = match.group(1).split()
+    numbers[6] = "0.5"
+    return text[: match.start(1)] + " ".join(numbers) + text[match.end(1) :]
+
+
+def _consumer_with_layer(text: str) -> str:
+    """Add an offset layer to the pegbar that follows the path."""
+    layer = (
+        "<offsetLayers><layer><name>Extra</name><weight><default>1</default></weight>"
+        "</layer></offsetLayers>"
+    )
+    consumer = re.search(
+        r'<pegbar id="Peg\d+">(?:(?!</pegbar>).)*?<splinep>.*?</pegbar>', text, re.S
+    )
+    assert consumer, "the saved scene has no path consumer"
+    block = consumer.group(0)
+    return text.replace(block, block.replace("</sc>", "</sc>" + layer, 1), 1)
+
+
+BLOCKERS = {
+    "closed": "Motion paths must have distinct open endpoints.",
+    "thick": "zero native thickness",
+    "layered": "offset layers cannot consume motion paths",
+}
+
+
+def _editable(case: NativeAcceptance) -> list[str]:
+    documents = case.success("automation.list_documents", {})["documents"]
+    return sorted(item["document_id"] for item in documents if item["access"] == "editable")
+
+
+@acceptance_case(shared_worker=True)
+def hand_edited_path_data_is_refused_before_it_is_editable(case: NativeAcceptance) -> None:
+    """A package edited by hand after saving is refused at scene.open; a scene whose spline is
+    closed or carries thickness, or whose path consumer has an offset layer, opens read-only
+    but its import plan is blocked by the motion-path profile and scene.import_editable is
+    refused, so no editable document appears (SCN-12 F3)."""
+    document = case.create()
+    peg = case.mutate("object.create", document, kind="pegbar", name="Rider")["object_id"]
+    path_id = _create(case, document)["path_id"]
+    _attach(case, document, peg, path_id)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "foreign"))
+    directory, scene = saved["package_directory"], Path(saved["package_directory"]) / "scene.tnz"
+    original = scene.read_bytes()
+    scene.write_text(_closed(original.decode("utf-8")), encoding="utf-8")
+    refused = case.failure("scene.open", case.write_params(None, {"path": directory}))
+    case.assertEqual(
+        (refused["code"], refused["details"]["file"]), ("invalid_package", "scene.tnz")
+    )
+    scene.write_bytes(original)
+    editable = _editable(case)
+    for kind, change in (
+        ("intact", lambda text: text),
+        ("closed", _closed),
+        ("thick", _thick),
+        ("layered", _consumer_with_layer),
+    ):
+        source = _edited_scene(case, directory, kind, change)
+        opened = case.mutate(
+            "scene.open_read_only", None, path=str(source), project_id="standalone"
+        )
+        plan = case.success("scene.import_plan", {"document_id": opened["document_id"]})
+        case.assertEqual(plan["importable"], kind == "intact", (kind, plan["blockers"]))
+        if kind == "intact":
+            case.assertEqual(plan["blockers"], [])
+            continue
+        details = [sample["detail"] for item in plan["blockers"] for sample in item["samples"]]
+        case.assertTrue(any(BLOCKERS[kind] in detail for detail in details), (kind, details))
+        request = {
+            "document_id": opened["document_id"],
+            "expected_revision": opened["revision"],
+            "plan_digest": plan["plan_digest"],
+            "accept_losses": [],
+        }
+        blocked = case.failure("scene.import_editable", case.write_params(None, request))
+        case.assertEqual(blocked["code"], "import_blocked", kind)
+        case.assertEqual(_editable(case), editable)
+    reopened = case.mutate("scene.open", None, path=directory)["document_id"]
+    case.assertEqual(len(_read(case, "motion_path.list", reopened)["paths"]), 1)
+
+
+PROFILE_REASONS = {"motion_path_outside_profile", "rig_outside_profile"}
+
+
+@acceptance_case(shared_worker=True)
+def read_only_scene_reports_path_data_outside_the_profile(case: NativeAcceptance) -> None:
+    """scene.open_read_only lists a closed or thick spline, or a path consumer with an offset
+    layer, as content outside the profile, from the same profile checks scene.import_plan runs,
+    and does not report such a scene as renderable (W6C-4)."""
+    document = case.create()
+    peg = case.mutate("object.create", document, kind="pegbar", name="Rider")["object_id"]
+    _attach(case, document, peg, _create(case, document)["path_id"])
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "read-only"))
+    for kind, change in (
+        ("intact", lambda text: text),
+        ("closed", _closed),
+        ("thick", _thick),
+        ("layered", _consumer_with_layer),
+    ):
+        source = _edited_scene(case, saved["package_directory"], f"read-only-{kind}", change)
+        opened = case.mutate(
+            "scene.open_read_only", None, path=str(source), project_id="standalone"
+        )
+        rows = [row for row in opened["content"]["unsupported"] if row["reason"] in PROFILE_REASONS]
+        blockers = [row for row in opened["render"]["blockers"] if row["reason"] in PROFILE_REASONS]
+        case.assertEqual(opened["render"]["renderable"], kind == "intact", (kind, blockers))
+        if kind == "intact":
+            case.assertEqual((rows, blockers), ([], []))
+            continue
+        case.assertTrue(any(BLOCKERS[kind] in row["detail"] for row in rows), (kind, rows))
+        case.assertEqual({row["kind"] for row in rows}, {"scene"})
+        case.assertEqual([row["rule"] for row in blockers], ["anywhere"] * len(rows))
+        plan = case.success("scene.import_plan", {"document_id": opened["document_id"]})
+        planned = [
+            sample["detail"]
+            for item in plan["blockers"]
+            for sample in item["samples"]
+            if "profile check refuses" in sample["detail"]
+        ]
+        case.assertEqual(sorted(planned), sorted(row["detail"] for row in rows), kind)
 
 
 def _line(*anchors: float) -> list[dict[str, float]]:

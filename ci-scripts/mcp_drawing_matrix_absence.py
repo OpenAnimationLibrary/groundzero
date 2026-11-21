@@ -85,9 +85,7 @@ RULES: dict[str, Callable[[Descriptors], list[str]]] = {
 }
 
 
-def _entry_problems(
-    name: str, entry: dict[str, Any], hits: list[str], described: bool
-) -> list[str]:
+def entry_problems(name: str, entry: dict[str, Any], hits: list[str], described: bool) -> list[str]:
     found = []
     state = entry.get("state")
     if len(entry.get("why", "").strip()) < MINIMUM_REASON:
@@ -104,7 +102,7 @@ def _entry_problems(
     return found
 
 
-def _proof_problems(
+def proof_problems(
     name: str,
     entry: dict[str, Any],
     hits: list[str],
@@ -130,25 +128,37 @@ def check_capabilities(
     census: dict[str, Any],
     tools: Descriptors | None,
     reach_of: Callable[[str], Reach | None],
+    rules: dict[str, Callable[[Descriptors], list[str]]] | None = None,
+    rules_file: str = "mcp_drawing_matrix_absence.py",
 ) -> list[str]:
-    """Every capability must be recorded, and no absent one may be advertised."""
+    """Every capability must be recorded, and no absent one may be advertised.
+
+    Args:
+        data: The matrix data, with its `capabilities`.
+        census: The capability census.
+        tools: The live descriptors by name, or none when only the census is at hand.
+        reach_of: What a cited case can show.
+        rules: The rule of each capability; the drawing rules when not given.
+        rules_file: The module that holds the rules, named in the failure message.
+    """
+    rules = RULES if rules is None else rules
     recorded = data["capabilities"]
     found = [
-        f"capability {name} has no rule in mcp_drawing_matrix_absence.py"
-        for name in sorted(set(recorded) - set(RULES))
+        f"capability {name} has no rule in {rules_file}"
+        for name in sorted(set(recorded) - set(rules))
     ]
     found += [
         f"capability {name} is not recorded under capabilities"
-        for name in sorted(set(RULES) - set(recorded))
+        for name in sorted(set(rules) - set(recorded))
     ]
     described = tools is not None
     names = tools if tools is not None else {name: {"name": name} for name in census["tools"]}
-    for name, rule in RULES.items():
+    for name, rule in rules.items():
         if name not in recorded:
             continue
         hits = rule(names)
-        found += _entry_problems(name, recorded[name], hits, described)
-        found += _proof_problems(
+        found += entry_problems(name, recorded[name], hits, described)
+        found += proof_problems(
             name, recorded[name], hits if described else _names_only(recorded[name]), reach_of
         )
     return found

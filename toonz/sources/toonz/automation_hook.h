@@ -8,7 +8,9 @@
 #include <map>
 #include <vector>
 
-class TFrameId;
+#include "tfilepath.h"
+#include "tgeometry.h"
+
 class TXshSimpleLevel;
 class ToonzScene;
 
@@ -44,8 +46,9 @@ AutomationExposures automationExposures(ToonzScene& scene);
 bool automationHookDefined(TXshSimpleLevel& level, int hookNumber);
 
 // Require the bounded hook profile of every level: at most 99 hooks, finite
-// unsuffixed keys on existing drawings within 1000 inches, no tracker
-// regions, uniform raster DPI and the per-level and per-scene key budgets.
+// unsuffixed keys on existing drawings within 1000 inches, tracker regions as
+// TA-2 admits them, uniform raster DPI and the per-level
+// and per-scene key budgets.
 void validateAutomationHooks(ToonzScene& scene);
 
 // Write the native hooks sidecar next to a saved level file.
@@ -76,6 +79,42 @@ QJsonArray automationHookUsers(Document& document,
                                const AutomationExposures& exposures,
                                TXshSimpleLevel& level, int hookNumber);
 
+// Native hook units per inch: stage units for vector levels, the DPI for
+// raster ones. Throws unsupported_level for other levels.
+TPointD automationHookUnitsPerInch(TXshSimpleLevel& level);
+
+// One tracker region of tracker.regions.set, in list order.
+struct AutomationTrackerRegion final {
+  int hookNumber    = 0;
+  double widthInch  = 0;
+  double heightInch = 0;
+};
+// Replace the level's tracker regions: object ids 0..k-1 in list order, sizes
+// through two native sidecar round trips (TA-1, TA-2).
+//
+// Returns:
+//   {hook_number, tracker_object_id, width_inch, height_inch} per region.
+// Throws:
+//   Error: not_found for a hook without keys, locked, invalid_params.
+QJsonArray setAutomationTrackerRegions(
+    Context& context, Document& document, TXshSimpleLevel& level,
+    const std::vector<AutomationTrackerRegion>& regions);
+// One tracked A position for tracker.apply, in native hook units.
+struct AutomationTrackedKey final {
+  TFrameId frame;
+  TPointD a;
+};
+// Write tracked A positions with the native setAPos rule, canonicalized
+// through the hooks sidecar (TA-9), after every check passed.
+//
+// Returns:
+//   {hook_number, keys, users} per hook, keys in inches.
+QJsonArray applyAutomationTrackedKeys(
+    Context& context, Document& document, TXshSimpleLevel& level,
+    const std::map<int, std::vector<AutomationTrackedKey>>& positions);
+// Column ids of the root-sheet columns that expose the level.
+QJsonArray automationColumnsExposing(Document& document,
+                                     TXshSimpleLevel& level);
 // Count the hooks keyed on one drawing.
 int automationHookKeys(TXshSimpleLevel& level, const TFrameId& frame);
 

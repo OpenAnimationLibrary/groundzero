@@ -56,6 +56,12 @@ void automationRequireRemovable(ToonzScene& scene, AutomationNames& names,
 // The same check with a detached document's names.
 void automationRequireRemovable(Document& document, TStageObject& object);
 
+// The rows rig.dependents lists for a stage object, which object.delete and
+// column.delete name in their has_dependents refusals: children, the hook
+// parent handles and motion paths they use, pose entries and expression keys.
+QJsonArray automationObjectDependents(ToonzScene& scene, AutomationNames& names,
+                                      TStageObject& object);
+
 // object.delete's checks on a pegbar: kind, lock, children_policy and the
 // dependents scan. Changes nothing.
 void automationRequireDeletable(ToonzScene& scene, AutomationNames& names,

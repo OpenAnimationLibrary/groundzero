@@ -82,7 +82,11 @@ std::vector<TXshColumn*> columnOrder(TXsheet& sheet) {
 ColumnNames liveNames(SceneState& state) {
   return {
       [&state](TFx* fx) { return fxHandle(state, fx); },
-      [&state](TStageObject* object) { return objectHandle(state, object); }};
+      [&state](TStageObject* object) { return objectHandle(state, object); },
+      [&state](TStageObject* object) {
+        LiveNames names(state);
+        return automationObjectDependents(*sceneOf(state), names, *object);
+      }};
 }
 
 QJsonArray fxHandles(SceneState& state, const std::vector<TFx*>& effects) {

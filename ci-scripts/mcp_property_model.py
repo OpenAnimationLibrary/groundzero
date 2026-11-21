@@ -1157,6 +1157,10 @@ NOT_MODELLED: dict[str, str] = {
         "a remap changes which cell the render shows, not the stored cells the model holds; "
         "mcp_remap_cases checks it against raw-cell references and the batch renderer"
     ),
+    "timeline.retime": (
+        "one call moves cells, curves, remaps, sound, pins and annotations together; "
+        "mcp_timeline_retime_cases checks each track against its own expectation"
+    ),
 }
 
 

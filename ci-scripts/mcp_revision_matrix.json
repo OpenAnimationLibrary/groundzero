@@ -2121,55 +2121,6 @@
     }
    ]
   },
-  "mesh": {
-   "extends": "exposed",
-   "steps": [
-    {
-     "tool": "plastic.mesh.create",
-     "args": {
-      "column_id": "$column",
-      "name": "QMesh",
-      "edge_length_inch": 0.05,
-      "margin_px": 2,
-      "max_vertices": 1000
-     },
-     "save": {
-      "mlevel": "mesh_level_id",
-      "mcolumn": "mesh_column_id"
-     }
-    }
-   ]
-  },
-  "skeleton": {
-   "extends": "mesh",
-   "steps": [
-    {
-     "tool": "plastic.skeleton.create",
-     "args": {
-      "column_id": "$mcolumn",
-      "skeleton_id": 1,
-      "vertices": [
-       {
-        "name": "Root",
-        "parent": -1,
-        "position": {
-         "x": 0,
-         "y": -0.05
-        }
-       },
-       {
-        "name": "Tip",
-        "parent": 0,
-        "position": {
-         "x": 0,
-         "y": 0.05
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
   "inb_keys": {
    "extends": "vec",
    "steps": [
@@ -2296,6 +2247,228 @@
      },
      "save": {
       "inb_review": "review_digest"
+     }
+    }
+   ]
+  },
+  "curve_file": {
+   "extends": "pegs",
+   "steps": [
+    {
+     "file": "drive.csv",
+     "text": "0,10\n1,20.5\n2,-30\n3,45\n"
+    }
+   ]
+  },
+  "curve_data": {
+   "extends": "curve_file",
+   "steps": [
+    {
+     "tool": "curve_data.import",
+     "args": {
+      "path": "${inputs}/drive.csv",
+      "name": "Drive",
+      "format": {
+       "separator": "comma",
+       "header_rows": 0
+      }
+     },
+     "save": {
+      "curve": "curve_data.curve_data_id"
+     }
+    }
+   ]
+  },
+  "tracker_rows": {
+   "extends": "level",
+   "steps": [
+    {
+     "tool": "drawing.clone",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "destination_drawing_id": {
+       "number": 2,
+       "suffix": ""
+      }
+     }
+    },
+    {
+     "tool": "drawing.clone",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "destination_drawing_id": {
+       "number": 3,
+       "suffix": ""
+      }
+     }
+    },
+    {
+     "tool": "column.create",
+     "args": {
+      "name": "Tracked"
+     },
+     "save": {
+      "column": "column_id"
+     }
+    },
+    {
+     "tool": "column.expose",
+     "args": {
+      "column_id": "$column",
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "start_frame": 0,
+      "length": 1
+     }
+    },
+    {
+     "tool": "column.expose",
+     "args": {
+      "column_id": "$column",
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 2,
+       "suffix": ""
+      },
+      "start_frame": 1,
+      "length": 1
+     }
+    },
+    {
+     "tool": "column.expose",
+     "args": {
+      "column_id": "$column",
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 3,
+       "suffix": ""
+      },
+      "start_frame": 2,
+      "length": 1
+     }
+    },
+    {
+     "tool": "hook.set",
+     "args": {
+      "level_id": "$level",
+      "hook_number": 1,
+      "unit": "inch",
+      "positions": [
+       {
+        "drawing_id": {
+         "number": 1,
+         "suffix": ""
+        },
+        "a": {
+         "x": 0.02,
+         "y": 0.02
+        }
+       }
+      ],
+      "coordinate_policy": "native_roundtrip",
+      "max_coordinate_error_inch": 0.001
+     }
+    },
+    {
+     "tool": "tracker.regions.set",
+     "args": {
+      "level_id": "$level",
+      "regions": [
+       {
+        "hook_number": 1,
+        "width_inch": 0.05,
+        "height_inch": 0.05
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "tracker_done": {
+   "extends": "tracker_rows",
+   "steps": [
+    {
+     "tool": "tracker.analyze",
+     "args": {
+      "level_id": "$level",
+      "column_id": "$column",
+      "start_row": 0,
+      "end_row": 2,
+      "threshold": 0.2,
+      "sensitivity": 10
+     },
+     "save": {
+      "job": "job_id"
+     }
+    },
+    {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "until_terminal": true,
+     "save": {
+      "digest": "tracking.source_digest"
+     }
+    }
+   ]
+  },
+  "mesh": {
+   "extends": "exposed",
+   "steps": [
+    {
+     "tool": "plastic.mesh.create",
+     "args": {
+      "column_id": "$column",
+      "name": "QMesh",
+      "edge_length_inch": 0.05,
+      "margin_px": 2,
+      "max_vertices": 1000
+     },
+     "save": {
+      "mlevel": "mesh_level_id",
+      "mcolumn": "mesh_column_id"
+     }
+    }
+   ]
+  },
+  "skeleton": {
+   "extends": "mesh",
+   "steps": [
+    {
+     "tool": "plastic.skeleton.create",
+     "args": {
+      "column_id": "$mcolumn",
+      "skeleton_id": 1,
+      "vertices": [
+       {
+        "name": "Root",
+        "parent": -1,
+        "position": {
+         "x": 0,
+         "y": -0.05
+        }
+       },
+       {
+        "name": "Tip",
+        "parent": 0,
+        "position": {
+         "x": 0,
+         "y": 0.05
+        }
+       }
+      ]
      }
     }
    ]
@@ -14173,6 +14346,80 @@
     "documented": "A rebind that finds no reference to rewrite changes nothing and keeps the revision."
    }
   },
+  "curve_data.import": {
+   "group": "animation",
+   "kind": "document",
+   "fixture": "curve_file",
+   "domain": "Stage and animation",
+   "class": "content",
+   "changes": "adds curve data (an immutable canonical copy of a numeric table) to the document",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "curve_data.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "path": "${inputs}/drive.csv",
+     "name": "Drive",
+     "format": {
+      "separator": "comma",
+      "header_rows": 0
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "path": "${inputs}/missing.csv",
+      "name": "Drive",
+      "format": {
+       "separator": "comma",
+       "header_rows": 0
+      }
+     },
+     "code": "not_found"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Curve data names are unique per document; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "curve_data.remove": {
+   "group": "animation",
+   "kind": "document",
+   "fixture": "curve_data",
+   "domain": "Stage and animation",
+   "class": "content",
+   "changes": "removes curve data no file key uses",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "curve_data.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "curve_data_id": "$curve"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "curve_data_id": "curve_data_missing"
+     },
+     "code": "not_found"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "not_found",
+    "documented": "The removed handle names nothing; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
   "note.create": {
    "group": "scene",
    "kind": "document",
@@ -14582,6 +14829,263 @@
    "noop": {
     "policy": "preserves",
     "documented": "tools/mcp/README.md: a grid equal to the stored painting changes nothing."
+   }
+  },
+  "timeline.retime": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "exposed",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "rows of every track of the sheet: cells, curves, remaps, sound, pins, notes, marks and tags",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "column.cells",
+     "args": {
+      "column_id": "$column",
+      "start_frame": 0,
+      "length": 12
+     }
+    },
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": {
+    "args": {
+     "tracks": {
+      "kind": "all"
+     },
+     "curve_policy": {
+      "kind": "exact_only"
+     },
+     "sound_policy": "shift_only",
+     "annotation_policy": {
+      "notes": "move_with_rows",
+      "cell_marks": "move_with_rows",
+      "tags": "move_with_rows"
+     },
+     "interval": {
+      "start_row": 1,
+      "length": 1
+     },
+     "operation": {
+      "kind": "shift",
+      "rows": 2
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "tracks": {
+       "kind": "all"
+      },
+      "curve_policy": {
+       "kind": "exact_only"
+      },
+      "sound_policy": "shift_only",
+      "annotation_policy": {
+       "notes": "move_with_rows",
+       "cell_marks": "move_with_rows",
+       "tags": "move_with_rows"
+      },
+      "interval": {
+       "start_row": 1,
+       "length": 3
+      },
+      "operation": {
+       "kind": "shift",
+       "rows": -2
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "tracks": {
+      "kind": "all"
+     },
+     "curve_policy": {
+      "kind": "exact_only"
+     },
+     "sound_policy": "shift_only",
+     "annotation_policy": {
+      "notes": "move_with_rows",
+      "cell_marks": "move_with_rows",
+      "tags": "move_with_rows"
+     },
+     "interval": {
+      "start_row": 100,
+      "length": 1
+     },
+     "operation": {
+      "kind": "shift",
+      "rows": 2
+     }
+    },
+    "documented": "Stated: a retime that moves no track changes nothing and keeps the revision."
+   }
+  },
+  "tracker.regions.set": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "rig_hook",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "the tracker regions of a level's hooks, replaced as a whole list",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "hook.inspect",
+     "args": {
+      "level_id": "$level"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "regions": [
+      {
+       "hook_number": 1,
+       "width_inch": 0.05,
+       "height_inch": 0.05
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "regions": [
+       {
+        "hook_number": 9,
+        "width_inch": 0.05,
+        "height_inch": 0.05
+       }
+      ]
+     },
+     "code": "not_found"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Setting the regions a level already has changes nothing and leaves the revision alone."
+   }
+  },
+  "tracker.analyze": {
+   "group": "rigging",
+   "kind": "file",
+   "fixture": "tracker_rows",
+   "domain": "Rigging",
+   "class": "job",
+   "changes": "starts a tracker job over the rows of one column; the job reads the document and never edits it",
+   "bumps": "none; the job reads the document at its revision and never edits it",
+   "reads": [
+    {
+     "tool": "hook.inspect",
+     "args": {
+      "level_id": "$level"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "column_id": "$column",
+     "start_row": 0,
+     "end_row": 2,
+     "threshold": 0.2,
+     "sensitivity": 10
+    },
+    "save": {
+     "job": "job_id"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "column_id": "$column",
+      "start_row": 0,
+      "end_row": 0,
+      "threshold": 0.2,
+      "sensitivity": 10
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "effect": {
+    "read": {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "pick": "job_id"
+    }
+   },
+   "settle": {
+    "tool": "job.status",
+    "args": {
+     "job_id": "$job"
+    }
+   }
+  },
+  "tracker.apply": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "tracker_done",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "hook A positions at the selected rows' drawings, from a finished tracker job",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "hook.inspect",
+     "args": {
+      "level_id": "$level"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "job_id": "$job",
+     "source_digest": "$digest",
+     "selections": [
+      {
+       "hook_number": 1,
+       "rows": [
+        1
+       ]
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "job_id": "$job",
+      "source_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+      "selections": [
+       {
+        "hook_number": 1,
+        "rows": [
+         1
+        ]
+       }
+      ]
+     },
+     "code": "stale_target"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Applying positions the hooks already hold changes nothing and leaves the revision alone."
    }
   },
   "plastic.mesh.create": {

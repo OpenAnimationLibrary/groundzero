@@ -325,6 +325,20 @@ def _expression_dependencies(f: Fixture) -> list[Call]:
     ]
 
 
+def _curve_data_inspect(f: Fixture) -> list[Call]:
+    window = {"field": 0, "start_row": 0, "length": 4}
+    return [
+        Call("no curve data", _pinned(f)),
+        Call(
+            "unknown",
+            {**_pinned(f), "curve_data_id": _missing("curve_data")},
+            "not_found",
+        ),
+        Call("values without id", {**_pinned(f), "values": window}, "invalid_params"),
+        Call("stale", _stale(f), "stale_revision"),
+    ]
+
+
 def _parameter(f: Fixture) -> list[Call]:
     return [
         Call("keyed", _doc(f, fx_id=f.ids["fx"], frame=2)),
@@ -1299,6 +1313,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "animation.sample": _sample,
     "expression.validate": _expression_validate,
     "expression.dependencies": _expression_dependencies,
+    "curve_data.inspect": _curve_data_inspect,
     "fx.catalog": _no_arguments,
     "palette.style_types": _style_types,
     "column.kinds": _no_arguments,

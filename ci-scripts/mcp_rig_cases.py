@@ -835,6 +835,123 @@ def _swaying_rig(case: NativeAcceptance) -> tuple[str, str, str]:
     return document, peg, layer["layer_id"]
 
 
+def _layer_keys(
+    case: NativeAcceptance, document: str, peg: str, layer: str, channel: str
+) -> list[dict[str, Any]]:
+    unit = "scalar" if channel == "weight" else "inch"
+    target = {"object_id": peg, "layer_id": layer, "channel": channel, "unit": unit}
+    return case.success("animation.keys", {"document_id": document, **target})["keys"]
+
+
+def _base_keys(case: NativeAcceptance, document: str, peg: str, channel: str) -> list[Any]:
+    target = {"object_id": peg, "channel": channel, "unit": "inch"}
+    return case.success("animation.keys", {"document_id": document, **target})["keys"]
+
+
+@acceptance_case(shared_worker=True)
+def peg_duplicate_with_layers_and_curves_is_independent(case: NativeAcceptance) -> None:
+    """A copied peg takes its own layers and curves: edits to the copy leave the source's layer,
+    weight and base keys and its render as they were, and the copy keeps what it was given
+    (SCN-15 F5 in part, DRW-19 #2)."""
+    document, peg, layer = _swaying_rig(case)
+    base = [{"frame": 0, "value": 0.25, "interpolation": "linear"}]
+    case.mutate("animation.set_keys", document, object_id=peg, channel="y", unit="inch", keys=base)
+    source = {
+        "x": _layer_keys(case, document, peg, layer, "x"),
+        "weight": _layer_keys(case, document, peg, layer, "weight"),
+        "base_y": _base_keys(case, document, peg, "y"),
+    }
+    case.assertEqual(len(source["weight"]), 2)
+    before = _marker_at(case, document, 2, (0.5, 0.25))
+    copy = case.mutate("object.duplicate", document, object_id=peg, name="Rig copy")
+    case.assertTrue(copy["independent"])
+    copied = copy["objects"][0]["object_id"]
+    [mapped] = copy["layer_map"]
+    case.assertEqual(mapped["source_layer_id"], layer)
+    case.assertNotEqual(mapped["layer_id"], layer)
+    twin = mapped["layer_id"]
+    case.assertEqual(_layer_keys(case, document, copied, twin, "x"), source["x"])
+    case.assertEqual(_layer_keys(case, document, copied, twin, "weight"), source["weight"])
+    case.assertEqual(_base_keys(case, document, copied, "y"), source["base_y"])
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=copied,
+        layer_id=twin,
+        channel="x",
+        unit="inch",
+        keys=[{"frame": 0, "value": -0.5, "interpolation": "constant"}],
+    )
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=copied,
+        channel="y",
+        unit="inch",
+        keys=[{"frame": 0, "value": 1, "interpolation": "linear"}],
+    )
+    case.mutate(
+        "animation.delete_keys",
+        document,
+        object_id=copied,
+        layer_id=twin,
+        channel="weight",
+        unit="scalar",
+        frames=[2],
+    )
+    case.assertEqual(_layer_keys(case, document, peg, layer, "x"), source["x"])
+    case.assertEqual(_layer_keys(case, document, peg, layer, "weight"), source["weight"])
+    case.assertEqual(_base_keys(case, document, peg, "y"), source["base_y"])
+    _pixels_match(case, _render(case, document, 2), before)
+    edited = _layer_keys(case, document, copied, twin, "x")
+    case.assertEqual([key["value"] for key in edited], [-0.5])
+    case.assertEqual(len(_layer_keys(case, document, copied, twin, "weight")), 1)
+    case.mutate("offset_layer.delete", document, layer_id=layer)
+    case.assertEqual(
+        [key["value"] for key in _layer_keys(case, document, copied, twin, "x")], [-0.5]
+    )
+    case.assertEqual(_base_keys(case, document, copied, "y")[0]["value"], 1)
+
+
+@acceptance_case(shared_worker=True)
+def layers_and_path_followers_exclude_each_other(case: NativeAcceptance) -> None:
+    """offset_layer.create on an object that follows a path, and object.path.attach on an object
+    that has a layer, are refused with the revision unchanged; detaching lets the layer in
+    (SCN-15 F2)."""
+    document, peg, layer = _swaying_rig(case)
+    follower = case.mutate("object.create", document, name="Follower", kind="pegbar")["object_id"]
+    path_id = case.mutate(
+        "motion_path.create",
+        document,
+        name="Line",
+        unit="inch",
+        control_points=[{"x": 0, "y": 0}, {"x": 0.25, "y": 0}, {"x": 0.5, "y": 0}],
+        **PRECISION,
+    )["path_id"]
+    attach = {
+        "path_id": path_id,
+        "aim": False,
+        "position_policy": "use_path_percentage",
+        "update_position_keys": False,
+    }
+    case.mutate("object.path.attach", document, object_id=follower, **attach)
+    refused = _refused(
+        case, "offset_layer.create", document, "unsupported_target", object_id=follower, name="Sway"
+    )
+    case.assertIn("path", refused["message"])
+    refused = _refused(
+        case, "object.path.attach", document, "invalid_params", object_id=peg, **attach
+    )
+    case.assertIn("cannot use", refused["message"])
+    case.assertEqual(len(_layer_keys(case, document, peg, layer, "x")), 1)
+    case.mutate(
+        "object.path.detach", document, object_id=follower, position_policy="restore_existing_xy"
+    )
+    created = case.mutate("offset_layer.create", document, object_id=follower, name="Sway")
+    case.assertEqual(created["layer"]["object_id"], follower)
+    _refused(case, "object.path.attach", document, "invalid_params", object_id=follower, **attach)
+
+
 def _control_refusals(case: NativeAcceptance, document: str, peg: str, layer: str) -> None:
     lift = {"kind": "base_channel", "channel": "y"}
     _refused(
@@ -1048,3 +1165,58 @@ def layer_bake_sampling_policy_and_deviation(case: NativeAcceptance) -> None:
     case.assertEqual(trained["trained_channels"], ["x"])
     case.assertEqual(trained["layer"]["weight"]["default_value"], 0)
     case.assertEqual(_effective_x(case, document, peg, 3), after)
+
+
+def _layered_copy_is_addressable(
+    case: NativeAcceptance, document: str, source: str, copy: str
+) -> None:
+    """The copy's layer and weight control have their own handles, usable by the layer tools."""
+    original = _read(case, "rig.inspect", document, root_object_id=source)["objects"][0]
+    copied = _read(case, "rig.inspect", document, root_object_id=copy)["objects"][0]
+    layer = copied["offset_layers"][0]["layer_id"]
+    case.assertNotEqual(layer, original["offset_layers"][0]["layer_id"])
+    case.assertEqual(copied["controls"][0]["target"]["layer_id"], layer)
+    case.mutate("offset_layer.update", document, layer_id=layer, name="Copied sway")
+    names = [
+        _read(case, "rig.inspect", document, root_object_id=item)["objects"][0]["offset_layers"][0][
+            "name"
+        ]
+        for item in (source, copy)
+    ]
+    case.assertEqual(names, ["Sway", "Copied sway"])
+
+
+def _layer_with_control(case: NativeAcceptance, document: str, object_id: str) -> str:
+    layer = case.mutate("offset_layer.create", document, object_id=object_id, name="Sway")
+    layer_id = layer["layer"]["layer_id"]
+    _publish(
+        case, document, object_id, "Sway amount", {"kind": "layer_weight", "layer_id": layer_id}
+    )
+    return layer_id
+
+
+@acceptance_case(shared_worker=True)
+def duplicated_camera_and_column_layers_have_handles(case: NativeAcceptance) -> None:
+    """camera.duplicate and column.duplicate register the copied offset layers and controls, so
+    the duplicate's result, rig.inspect and the layer tools address the copies (W6R-1)."""
+    document = _scene(case, "Layered copies")
+    camera = case.success("camera.inspect", {"document_id": document})["camera_id"]
+    source_layer = _layer_with_control(case, document, camera)
+    duplicated = case.mutate(
+        "camera.duplicate", document, camera_id=camera, name="Copy", parent_policy="none"
+    )
+    copy = duplicated["camera"]["camera_id"]
+    case.assertEqual(duplicated["layer_map"][0]["source_layer_id"], source_layer)
+    _layered_copy_is_addressable(case, document, camera, copy)
+    level = _level(case, document, "Square", 1)
+    column = _column(case, document, "Square", level, [1])
+    _layer_with_control(case, document, column["object_id"])
+    copied = case.mutate(
+        "column.duplicate",
+        document,
+        column_id=column["column_id"],
+        name="Square copy",
+        parent_policy="table",
+        fx_policy="column_only",
+    )["column"]
+    _layered_copy_is_addressable(case, document, column["object_id"], copied["object_id"])

@@ -1,3 +1,4 @@
+#include "automation_curve_data.h"
 #include "automation_hook.h"
 #include "automation_intake.h"
 #include "automation_path.h"
@@ -414,6 +415,7 @@ QJsonObject writeScene(ToonzScene& scene, const QString& directory) {
   restore.rebase();
   const QJsonObject settings = levelSettings(scene);
   AutomationSoundPaths sounds(scene);
+  const AutomationCurvePaths curves(scene);
   const AutomationSavedPoses poses(scene);
   scene.saveCopy(
       TFilePath(QDir(directory).absoluteFilePath("scene.tnz").toStdWString()));
@@ -472,6 +474,8 @@ Package writePackage(const Context& context, ToonzScene& scene,
   step                     = {"sounds", QString()};
   const QJsonObject sounds = writeAutomationSounds(scene, directory);
   packageFault(context, "package:sounds", step);
+  step = {"curves", "assets/curves"};
+  writeAutomationCurves(scene, extras.curveData, directory);
   step                       = {"scene", "scene.tnz"};
   const QJsonObject settings = writeScene(scene, directory);
   packageFault(context, "package:scene", step);
@@ -495,6 +499,8 @@ Package writePackage(const Context& context, ToonzScene& scene,
   if (!tags.isEmpty()) package.manifest.insert("tags_sha256", tags);
   if (!definitions.isEmpty())
     package.manifest.insert("definitions", definitions);
+  if (!extras.curveData.isEmpty())
+    package.manifest.insert("curves", extras.curveData);
   if (!extras.intake.isEmpty())
     package.manifest.insert("intake", extras.intake);
   if (!extras.project.isEmpty())
@@ -700,6 +706,7 @@ std::unique_ptr<ToonzScene> reopenPackage(
   }
   PaletteTypes::requireTextureFiles(*scene);
   reopenAutomationSounds(*scene, package.manifest);
+  reopenAutomationCurves(*scene, package.manifest, directory);
   if (automationTagsDigest(*scene) !=
       package.manifest.value("tags_sha256").toString())
     throw Error("invalid_package",
@@ -876,6 +883,7 @@ Package publishPackage(Context& context, Document& document,
   PackageExtras written = extras;
   written.intake        = intakeManifest(document);
   written.project       = projectManifest(context, document);
+  written.curveData     = automationCurveManifest(document);
   return publishScene(context, *document.scene, document.revisionText(), target,
                       written);
 }
@@ -1171,6 +1179,7 @@ Document& openAdmitted(Context& context, const Admission& admission,
   context.markMutationStarted();
   Document& document    = context.addDocument(std::move(scene));
   document.soundSources = sounds;
+  adoptAutomationCurves(document, admission.package.manifest, copy);
   document.project      = project;
   document.privateCopies.append(copy);
   guard.keep = true;

@@ -39,6 +39,7 @@ const QSet<QString>& scopedTools() {
                                    "cells.copy",
                                    "cells.retime",
                                    "column.remap.set",
+                                   "timeline.retime",
                                    "cells.replace",
                                    "object.create",
                                    "object.parent",

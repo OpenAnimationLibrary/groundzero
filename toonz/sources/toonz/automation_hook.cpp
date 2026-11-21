@@ -40,6 +40,9 @@ constexpr int MaxLevelsExposed   = 256;
 constexpr double MaxCoordinate   = 1000;
 constexpr qint64 MaxCells        = 1000000;
 constexpr int MaxInspectionBytes = 1024 * 1024;
+// trackerpopup.cpp refuses more; CObjectTracker keeps 30 neighbours.
+constexpr int MaxTrackerRegions    = 30;
+constexpr double MaxRegionSideInch = 4;
 
 struct HookKey final {
   TFrameId frame;
@@ -132,8 +135,6 @@ void requireCoordinate(const HookSpace& space, const TPointD& native) {
 
 void validateHookKeys(Hook& hook, const HookSpace& space,
                       const HookKeys& keys) {
-  if (hook.getTrackerObjectId() >= 0)
-    invalid("Hook tracker regions are not admitted in this profile.");
   Hook remainder(hook);
   for (const auto& key : keys) remainder.eraseFrame(key.frame);
   if (!remainder.isEmpty())
@@ -145,6 +146,35 @@ void validateHookKeys(Hook& hook, const HookSpace& space,
     requireCoordinate(space, key.a);
     requireCoordinate(space, key.b);
   }
+}
+
+// TA-2: tracker regions on hooks with keys, positive sides of at most four
+// inches, at most 30 per level, object ids dense from 0. The native popup
+// dereferences a null for a gap in the ids (getObjectFromIndex).
+void validateTrackerRegions(HookSet& hooks, const HookSpace& space) {
+  std::set<int> ids;
+  int regions = 0;
+  for (int index = 0; index < hooks.getHookCount(); ++index) {
+    Hook* hook = hooks.getHook(index);
+    if (!hook || hook->getTrackerObjectId() < 0) continue;
+    const QJsonObject where{{"hook_number", index + 1}};
+    if (hook->isEmpty())
+      invalid("A tracker region needs a hook with keys.", where);
+    const double width  = hook->getTrackerRegionWidth() / space.perInch.x;
+    const double height = hook->getTrackerRegionHeight() / space.perInch.y;
+    if (!(width > 0 && width <= MaxRegionSideInch && height > 0 &&
+          height <= MaxRegionSideInch))
+      invalid("Tracker region sides must be positive and at most 4 inches.",
+              where);
+    ids.insert(hook->getTrackerObjectId());
+    ++regions;
+  }
+  if (regions > MaxTrackerRegions)
+    throw Error("resource_limit", "A level holds at most 30 tracker regions.");
+  if (!ids.empty() &&
+      (*ids.begin() != 0 || *ids.rbegin() + 1 != int(ids.size())))
+    invalid("Tracker object ids must run from 0 without gaps.",
+            {{"reason", "non_dense_tracker_ids"}});
 }
 
 int validateLevelHooks(TXshSimpleLevel& level) {
@@ -163,6 +193,7 @@ int validateLevelHooks(TXshSimpleLevel& level) {
     if (total > MaxLevelKeys)
       throw Error("resource_limit", "A level holds at most 8192 hook keys.");
   }
+  validateTrackerRegions(*hooks, space);
   return total;
 }
 
@@ -563,6 +594,15 @@ QJsonArray exposingJson(Document& document,
   return result;
 }
 
+// TA-3: the hook's tracker region in inches, or null.
+QJsonValue regionJson(Hook* hook, const HookSpace& space) {
+  if (!hook || hook->getTrackerObjectId() < 0) return QJsonValue();
+  return QJsonObject{
+      {"tracker_object_id", hook->getTrackerObjectId()},
+      {"width_inch", hook->getTrackerRegionWidth() / space.perInch.x},
+      {"height_inch", hook->getTrackerRegionHeight() / space.perInch.y}};
+}
+
 QString levelFormat(int type) {
   if (type == PLI_XSHLEVEL) return "vector";
   if (type == TZP_XSHLEVEL) return "toonzRaster";
@@ -581,6 +621,7 @@ QJsonValue inspectHooks(Context& context, const QJsonObject& params) {
     hooks.append(QJsonObject{
         {"hook_number", number},
         {"keys", hook ? keysJson(hookKeys(level, *hook), space) : QJsonArray()},
+        {"region", regionJson(hookAt(level, number), space)},
         {"users", hookUsers(document, exposures, &level, number)}});
   }
   const QJsonObject result{
@@ -599,15 +640,21 @@ QJsonValue inspectHooks(Context& context, const QJsonObject& params) {
   return result;
 }
 
-QByteArray hookDigest(TXshSimpleLevel& level) {
+// SHA-256 of every hook's keys; a hook with a tracker region also lists its
+// region last, so the digests of packages without regions are unchanged.
+QByteArray hookDigest(TXshSimpleLevel& level, HookSet* set) {
   QJsonArray hooks;
-  HookSet* set = level.getHookSet();
   for (int index = 0; index < set->getHookCount(); ++index) {
     QJsonArray keys;
-    if (Hook* hook = set->getHook(index))
+    Hook* hook = set->getHook(index);
+    if (hook)
       for (const auto& key : hookKeys(level, *hook))
         keys.append(QJsonArray{key.frame.getNumber(), key.frame.getLetter(),
                                key.a.x, key.a.y, key.b.x, key.b.y});
+    if (hook && hook->getTrackerObjectId() >= 0)
+      keys.append(QJsonArray{"tracker", hook->getTrackerObjectId(),
+                             hook->getTrackerRegionWidth(),
+                             hook->getTrackerRegionHeight()});
     hooks.append(keys);
   }
   return QCryptographicHash::hash(
@@ -768,7 +815,20 @@ QJsonValue writeAutomationHooks(TXshSimpleLevel& level,
   saveHooks(*level.getHookSet(), path);
   if (!QFileInfo(path.getQString()).isFile())
     throw Error("package_write_failed", "Cannot write a level hooks sidecar.");
-  return QString::fromLatin1(hookDigest(level));
+  const QByteArray digest = hookDigest(level, level.getHookSet());
+  // TA-2: read the sidecar back, as a reopen would, so a tracker field the
+  // native loader drops (a <frame> tag resets the tracker id) fails here.
+  HookSet written;
+  try {
+    loadHooks(written, path);
+  } catch (const TException&) {
+    throw Error("package_write_failed",
+                "A written hooks sidecar cannot be read.");
+  }
+  if (hookDigest(level, &written) != digest)
+    throw Error("package_write_failed",
+                "A written hooks sidecar reads back different hooks.");
+  return QString::fromLatin1(digest);
 }
 
 void readAutomationHooks(ToonzScene& scene, TXshSimpleLevel& level,
@@ -789,9 +849,172 @@ void readAutomationHooks(ToonzScene& scene, TXshSimpleLevel& level,
   } catch (const TException&) {
     throw Error("invalid_package", "A hooks sidecar cannot be parsed.");
   }
-  if (QString::fromLatin1(hookDigest(level)) != digest.toString())
+  if (QString::fromLatin1(hookDigest(level, level.getHookSet())) !=
+      digest.toString())
     throw Error("invalid_package",
                 "Reopened hooks differ from their source level.");
+}
+
+TPointD automationHookUnitsPerInch(TXshSimpleLevel& level) {
+  return hookSpace(level).perInch;
+}
+
+namespace {
+
+void clearTrackerRegions(HookSet& hooks) {
+  for (int index = 0; index < hooks.getHookCount(); ++index)
+    if (Hook* hook = hooks.getHook(index)) {
+      hook->setTrackerObjectId(-1);
+      hook->setTrackerRegionWidth(0);
+      hook->setTrackerRegionHeight(0);
+    }
+}
+
+// The hooks after one native sidecar save and load.
+std::unique_ptr<HookSet> savedAndLoaded(const HookSet& hooks,
+                                        const QString& file) {
+  HookSet copy(hooks);
+  saveHooks(copy, TFilePath(file.toStdWString()));
+  auto loaded = std::make_unique<HookSet>();
+  loadHooks(*loaded, TFilePath(file.toStdWString()));
+  return loaded;
+}
+
+std::vector<std::tuple<int, double, double>> trackerFields(HookSet& hooks) {
+  std::vector<std::tuple<int, double, double>> fields;
+  for (int index = 0; index < hooks.getHookCount(); ++index) {
+    Hook* hook = hooks.getHook(index);
+    fields.emplace_back(hook ? hook->getTrackerObjectId() : -1,
+                        hook ? hook->getTrackerRegionWidth() : 0,
+                        hook ? hook->getTrackerRegionHeight() : 0);
+  }
+  return fields;
+}
+
+// The requested regions through two native sidecar round trips, which must
+// agree, so a reopened package reads the published sizes.
+std::unique_ptr<HookSet> canonicalRegions(
+    Context& context, TXshSimpleLevel& level,
+    const std::vector<AutomationTrackerRegion>& regions,
+    const HookSpace& space) {
+  HookSet candidate(*level.getHookSet());
+  clearTrackerRegions(candidate);
+  for (std::size_t index = 0; index < regions.size(); ++index) {
+    Hook* hook = candidate.getHook(regions[index].hookNumber - 1);
+    hook->setTrackerObjectId(int(index));
+    hook->setTrackerRegionWidth(regions[index].widthInch * space.perInch.x);
+    hook->setTrackerRegionHeight(regions[index].heightInch * space.perInch.y);
+  }
+  QTemporaryDir directory(context.scratchDirectory() +
+                          "/tracker-canonical-XXXXXX");
+  if (!directory.isValid())
+    throw Error("io_error", "Cannot create private hook preparation storage.");
+  auto first     = savedAndLoaded(candidate, directory.filePath("first.xml"));
+  auto second    = savedAndLoaded(*first, directory.filePath("second.xml"));
+  const auto ids = [](HookSet& hooks) {
+    std::vector<int> result;
+    for (const auto& field : trackerFields(hooks))
+      result.push_back(std::get<0>(field));
+    return result;
+  };
+  if (trackerFields(*first) != trackerFields(*second) ||
+      ids(*first) != ids(candidate))
+    throw Error("native_error", "Native tracker regions are not stable.");
+  validateTrackerRegions(*first, space);
+  return first;
+}
+
+}  // namespace
+
+QJsonArray setAutomationTrackerRegions(
+    Context& context, Document& document, TXshSimpleLevel& level,
+    const std::vector<AutomationTrackerRegion>& regions) {
+  validateLevelHooks(level);
+  const HookSpace space = hookSpace(level);
+  std::set<int> seen;
+  for (const auto& region : regions) {
+    if (!seen.insert(region.hookNumber).second)
+      invalid("Each hook_number appears at most once in regions.",
+              {{"hook_number", region.hookNumber}});
+    if (!automationHookDefined(level, region.hookNumber))
+      throw Error("not_found", "A tracker region needs a hook with keys.",
+                  {{"hook_number", region.hookNumber}});
+  }
+  requireEditableLevel(document, automationExposures(*document.scene), &level);
+  const auto canonical = canonicalRegions(context, level, regions, space);
+  HookSet* hooks       = level.getHookSet();
+  if (trackerFields(*canonical) != trackerFields(*hooks)) {
+    context.markMutationStarted();
+    for (int index = 0; index < hooks->getHookCount(); ++index) {
+      Hook* hook   = hooks->getHook(index);
+      Hook* source = canonical->getHook(index);
+      if (!hook || !source) continue;
+      hook->setTrackerObjectId(source->getTrackerObjectId());
+      hook->setTrackerRegionWidth(source->getTrackerRegionWidth());
+      hook->setTrackerRegionHeight(source->getTrackerRegionHeight());
+    }
+  }
+  QJsonArray result;
+  for (const auto& region : regions) {
+    QJsonObject entry =
+        regionJson(hookAt(level, region.hookNumber), space).toObject();
+    entry.insert("hook_number", region.hookNumber);
+    result.append(entry);
+  }
+  return result;
+}
+
+QJsonArray applyAutomationTrackedKeys(
+    Context& context, Document& document, TXshSimpleLevel& level,
+    const std::map<int, std::vector<AutomationTrackedKey>>& positions) {
+  const int levelKeys   = validateLevelHooks(level);
+  const HookSpace space = hookSpace(level);
+  const auto exposures  = automationExposures(*document.scene);
+  requireEditableLevel(document, exposures, &level);
+  std::map<int, HookKeys> planned;
+  int added = 0;
+  for (const auto& [number, keys] : positions) {
+    const Hook* hook = hookAt(level, number);
+    if (!hook || hook->isEmpty())
+      throw Error("not_found", "The level has no keys on this hook number.",
+                  {{"hook_number", number}});
+    requireNoPlasticUsers(document, exposures, &level, number);
+    // setAPos as the native tracker writes it: B follows A only where they
+    // were equal, and A within one native unit of B snaps onto B.
+    Hook moved(*hook);
+    HookKeys result;
+    for (const auto& key : keys) {
+      requireCoordinate(space, key.a);
+      if (!hook->isKeyframe(key.frame)) ++added;
+      moved.setAPos(key.frame, key.a);
+      result.push_back(
+          {key.frame, moved.getAPos(key.frame), moved.getBPos(key.frame)});
+    }
+    planned[number] = canonicalKeys(context, result);
+  }
+  if (levelKeys + added > MaxLevelKeys)
+    throw Error("resource_limit", "A level holds at most 8192 hook keys.");
+  if (sceneHookKeys(*document.scene) + added > MaxSceneKeys)
+    throw Error("resource_limit", "A scene holds at most 65536 hook keys.");
+  bool changes = false;
+  for (const auto& [number, keys] : planned)
+    changes = changes || changesHook(level, number, keys);
+  if (changes) context.markMutationStarted();
+  QJsonArray applied;
+  for (const auto& [number, keys] : planned) {
+    if (changes) publishKeys(level, number, keys);
+    applied.append(
+        QJsonObject{{"hook_number", number},
+                    {"keys", keysJson(keys, space)},
+                    {"users", hookUsers(document, exposures, &level, number)}});
+  }
+  return applied;
+}
+
+QJsonArray automationColumnsExposing(Document& document,
+                                     TXshSimpleLevel& level) {
+  return columnsAffected(document, automationExposures(*document.scene),
+                         &level);
 }
 
 int automationHookKeys(TXshSimpleLevel& level, const TFrameId& frame) {

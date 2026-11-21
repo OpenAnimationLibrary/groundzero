@@ -1440,6 +1440,35 @@ suffixed IDs for them, `drawing.remove` removes them, and `drawing.clone` does n
 them; each reports the count. Scene packages carry each level's native
 `<level>_hooks.xml` sidecar in the manifest, and reopening compares it with the source.
 
+Hook tracking follows the editor's Tracker. `tracker.regions.set` replaces a level's
+tracker regions as one list of up to 30 `{hook_number, width_inch, height_inch}` entries:
+each region is on a hook with keys, its tracker object id is its place in the list (ids
+stay dense from 0, as the native tracker needs), each side is 0.01 to 4 inches, and the
+sizes go through the native hooks file; an empty list removes every region.
+`hook.inspect` reports each hook's `region` (or null), and packages carry the regions in
+the hooks sidecar. `tracker.analyze` starts a job (`tracker_analysis`, analysis lane, one
+active job) that tracks every region of the level through `start_row` to `end_row` of one
+column, from the hook positions at `start_row`'s drawing, with the native tracker and the
+Tracker popup's parameters: `threshold` 0 to 1, `sensitivity` 0 to 1,000 (divided by 1,000
+as natively), `variable_region_size`; occlusion and the popup's unused "Include
+Background" are off. Rows read raw cells: every row must show the next drawing number of
+the level (held, sparse or suffixed drawings are `unsupported_drawing_id`), a column with
+an active time remap is refused, at most 1,000 rows, and frames above 1,024 by 768 are
+downsampled as the popup does (`downsample_scale`). Regions outside the image, a cost
+above 2e9 comparisons per frame or 1e12 per job, and vector drawings of more than 2,048
+strokes are refused before the job. Vector frames are rasterized inside the worker
+through offscreen OpenGL (the `offscreen_gl` entry of `graphics` in `runtime.inspect`;
+without it they are `render_unavailable`). `job.status` reports the frames done and the
+`last_row`; `job.result` pages the proposals, one per row after `start_row` and region:
+`state` `tracked`, `warning` or `lost`, and a `position` in inches, null when lost (no
+position is predicted). `job.cancel` keeps the frames already tracked. `tracker.apply`
+writes selected proposals (`selections` of `{hook_number, rows}`) of a finished job of
+this worker, with the job's `source_digest`, as hook A positions with the native rule: B
+follows A where they were equal, and A within one native unit of B snaps onto it. A lost
+proposal is refused, and a selected drawing changed since the job is `stale_target`. A job
+of an earlier worker is `result_unavailable`, as for `job.result`. These tools have no
+undo; reopen a saved package to go back.
+
 `object.handles.set` sets an object's own handle (its pivot origin) and parent handle
 (its attachment point) to a peg-hole letter or a column hook, without compensation. As
 in the editor, an own hook handle resets the stored center and offset; `pivot_reset`
@@ -1811,6 +1840,32 @@ cells unless `evaluation: "remapped"`, which shows each row's rendered cell and 
 `remapped_rows_changed`; `live.cells.retime` always refuses it. Reopen admits a remap only
 active (enabled, keyed as above, default 1) or cleared.
 
+`timeline.retime` (in `sheet`) shifts or stretches one interval across the tracks of the
+current sheet (or of `sheet_path`) in one write. `interval` is `{start_row, length}`;
+`operation` is `{kind: "shift", rows}` (positive rows insert blank rows at `start_row`, whose
+`length` is then ignored; negative rows remove the interval, whose `length` must equal
+`-rows`) or `{kind: "stretch", new_length}`. `tracks` is `{kind: "all"}` or `{kind: "listed",
+column_ids, include_camera, include_objects}`; `curve_policy` is `exact_only` or
+`bake_inexact` with `new_key_interpolation`; `sound_policy` is `exclude` or `shift_only`;
+`annotation_policy` gives `notes`, `cell_marks` and `tags` each `move_with_rows` or
+`keep_rows`. Every policy is required. The plan lists each track the operation changes
+(cells, nested instances, stage, effect and offset-layer curves, remaps, sound, pins,
+notes, cell marks, tags) with its treatment (`exact`, `bake`, `blocked`, `excluded`) and
+reasons, its losses (`baked_curves`, `excluded_tracks`, `dropped_cell_marks`), budgets,
+`plan_digest` and `inverse`, the call that undoes an all-exact plan (null otherwise).
+Keys move with their rows; a curve whose keys do not land on whole rows, that loses a key
+in a removed span, or whose step would not stay whole is baked at every row of its moved
+span under `bake_inexact` (with the shared bake report) and blocked otherwise; a curve
+whose expression reads the frame, a file key, a cyclic curve that would need a bake, a
+remap under a stretch or whose rendered rows would change, pins under a stretch
+(`pin_stretch`) and a sound clip crossing the edit are blocked. Sound clips move by whole
+rows under `shift_only` and are excluded under a stretch (`sound_stretch`). Nested instance
+columns are retimed as cells; their definition's own time never changes
+(`nested_definition`). A blocked track refuses the write with `timing_conflict` and the
+plan; a locked track that would change refuses it with `locked` and every target; two tags
+on one row are `already_exists`. `dry_run` returns the plan and changes nothing; a plan
+with losses runs only with its `plan_digest` and each loss kind in `accept_losses`.
+
 Effect channels take the same key edits as stage channels: `animation.set_keys`,
 `delete_keys`, `move_keys`, `duplicate_keys`, `insert_breakdown`, `retime_curve` and
 `copy_curve` (on either side) accept `fx_id` with a `channel` and `unit` that
@@ -1900,6 +1955,29 @@ Rebind the dependents of an object before deleting it. The four expression tools
 `sheet_path` like the other scoped tools: references are local to their sheet, so each works on
 the expression curves of the sheet it names. Reopen and `render.preflight` check the expression
 curves of every sheet; a sub-xsheet's curves are evaluated at every frame of its own sheet.
+
+File curves drive a stage channel from a numeric table, one row per frame (row k is frame k;
+frames past the table read the channel default, as natively). `curve_data.import` reads one
+file from the workspace or an input root (`not_found`; `invalid_asset` for a directory, pipe
+or other non-regular file; `path_denied`): UTF-8
+or ASCII text of at most 4 MiB, at most 100,000 data rows of the same 1 to 64 fields separated
+by the declared `separator` of `format` (`comma`, `semicolon` or `tab`), its `header_rows` (0 or
+1) skipped, `#` and empty lines skipped, each value `-?digits[.digits]` with at most 12
+fractional digits and magnitude at most 1e6; anything else is `parse_error` with its `reason`,
+`row` and `column`. The worker writes a canonical copy (content-addressed by SHA-256) in
+private storage and never reads the source again; a document holds at most 64 curve data and
+1,000,000 values, under unique names. An `animation.set_keys` key with `interpolation: "file"`
+names `file: {curve_data_id, field, unit}` (field 0-based; `animation.keys` adds the 1-based
+`field_number`); it is admitted where expression keys are, with the same units, and needs an
+end key. `curve_data.inspect` lists each curve data's shape, field ranges, provenance (root,
+path inside it, source digest and size), the file keys using it, whether its copy is intact
+(`copy`), and on request a window of one field's values. `curve_data.remove` refuses curve data
+a file key uses (`in_use`, with the users). Packages carry the copies as
+`assets/curves/<sha256>.csv` under the manifest's `curves`; the scene file names
+`$scenefolder/assets/curves/<sha256>.csv`, which a worker's reopen rebases onto its copy and
+the editor decodes as it decodes level paths, so the package opens in the editor with its file
+curves. Renders read every file key once before their render threads start.
+`expression.bake` bakes file segments like expression segments.
 
 `scene.properties.inspect` reports the stored output and preview blocks (range,
 effective range at the current frame count, step, shrink, bpp, aspect export, frame rate),
@@ -2289,7 +2367,10 @@ project's file-path rules, no media tools and no shared roots. The result report
 the source revision and `source_fingerprint`, the project folders with their
 resolved paths (`null` with `authority: "outside_roots"` for a folder outside the
 roots, which is never read), counts, every unsupported item in `content` and the
-render admission in `render`. A worker holds at most 4 read-only documents; each
+render admission in `render`. The motion-path and rig checks `scene.import_plan` runs
+also classify the scene: a refusal (a closed spline or one with thickness, a path
+consumer with offset layers) is a `scene` row with reason `motion_path_outside_profile` or
+`rig_outside_profile` that blocks every render. A worker holds at most 4 read-only documents; each
 also counts toward the 32-document limit. Opening is a write: retry with the same
 `operation_id` to get the same document.
 
@@ -2883,8 +2964,8 @@ the next render, preflight or probe request tries again. A graphics helper that 
 while the runtime volume has less than 64 MiB free is no verdict either: the result
 is `disk_full`, the reason `disk_full`, and the render preflight's `graphics` check
 fails `io_error` with `details.cause: "disk_full"` instead of reporting missing OpenGL.
-The `graphics` report's `offscreen_gl` is a check the worker runs in its own process,
-on its application thread: it rasterizes a fixed vector drawing through the native
+The `offscreen_gl` entry of `graphics` is a check the worker runs in its own process, on its
+application thread: it rasterizes a fixed vector drawing through the native
 offscreen GL path (`TOfflineGL`, as the tracker reads a vector frame) and compares
 the pixels. It reports `status` (`qualified`, `unavailable`, or `not_run` until
 `probes: ["graphics"]` or a tool that needs it runs it), a `reason`
@@ -3351,8 +3432,9 @@ the adapter and the live editor bridge add the rest.
   `plastic.skeleton.delete`, `plastic.skeleton.edit`, `plastic.skeleton.inspect`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
-- `expressions` toolset (4):
-  `expression.bake`, `expression.dependencies`, `expression.rebind`, `expression.validate`
+- `expressions` toolset (7):
+  `curve_data.import`, `curve_data.inspect`, `curve_data.remove`, `expression.bake`,
+  `expression.dependencies`, `expression.rebind`, `expression.validate`
 - `fx-finishing` toolset (1):
   `fx.recipe.list`
 - `fx-graph` toolset (7):
@@ -3369,13 +3451,14 @@ the adapter and the live editor bridge add the rest.
   `retarget.apply`, `retarget.propose`
 - `raster` toolset (3):
   `raster.area.clear`, `raster.area.copy`, `raster.fill`
-- `rigging` toolset (28):
+- `rigging` toolset (31):
   `control.publish`, `control.unpublish`, `control.update`, `hook.delete`, `hook.inspect`,
   `hook.set`, `object.delete`, `object.duplicate`, `object.group`, `object.group.rename`,
   `object.groups`, `object.handles.set`, `object.pivot.set`, `object.rename`, `object.ungroup`,
   `offset_layer.bake`, `offset_layer.create`, `offset_layer.delete`, `offset_layer.duplicate`,
   `offset_layer.train`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.ik.apply`,
-  `rig.inspect`, `rig.pin.clear`, `rig.pin.set`, `rig.skeleton.inspect`
+  `rig.inspect`, `rig.pin.clear`, `rig.pin.set`, `rig.skeleton.inspect`, `tracker.analyze`,
+  `tracker.apply`, `tracker.regions.set`
 - `shared-library` toolset (26):
   `library.inspect`, `library.list`, `library.thumbnail`, `palette.color_model.inspect`,
   `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`,
@@ -3385,12 +3468,13 @@ the adapter and the live editor bridge add the rest.
   `studio_palette.import`, `studio_palette.inspect`, `studio_palette.list`,
   `studio_palette.move`, `studio_palette.preview`, `studio_palette.publish`,
   `studio_palette.reference_colors.apply`, `studio_palette.update`
-- `sheet` toolset (25):
+- `sheet` toolset (26):
   `camera.create`, `camera.duplicate`, `camera.list`, `camera.remove`, `camera.select`,
   `cells.clear`, `cells.copy`, `cells.insert`, `cells.remove`, `cells.replace`, `cells.retime`,
   `cells.set`, `column.duplicate`, `column.kinds`, `column.move`, `column.remap.set`,
   `drawing.merge`, `level.canvas.resize`, `level.duplicate`, `level.remove`, `level.rename`,
-  `level.settings.set`, `scene.guides.set`, `scene.output.set`, `scene.properties.inspect`
+  `level.settings.set`, `scene.guides.set`, `scene.output.set`, `scene.properties.inspect`,
+  `timeline.retime`
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`

@@ -442,7 +442,8 @@
       "cells.insert",
       "cells.retime",
       "live.cells.insert",
-      "live.cells.retime"
+      "live.cells.retime",
+      "timeline.retime"
      ]
     },
     "remove": {
@@ -1143,7 +1144,8 @@
     },
     "modify": {
      "tools": [
-      "hook.set"
+      "hook.set",
+      "tracker.apply"
      ]
     },
     "duplicate": {
@@ -1451,6 +1453,7 @@
       "render.submit",
       "scene.check.submit",
       "drawing.analysis.submit",
+      "tracker.analyze",
       "assistance.neural.preview",
       "review.compare.submit",
       "conversion.vectorize",
@@ -1904,7 +1907,8 @@
     },
     "modify": {
      "tools": [
-      "column.remap.set"
+      "column.remap.set",
+      "timeline.retime"
      ]
     },
     "duplicate": {
@@ -1969,6 +1973,54 @@
      "tools": [
       "animation.set_keys",
       "expression.bake"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    }
+   }
+  },
+  {
+   "id": "curve_data",
+   "name": "File curve data (curve_data assets and the file keys that read them)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "curve_data.inspect",
+      "animation.keys"
+     ]
+    },
+    "create": {
+     "tools": [
+      "curve_data.import"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "curve data is immutable (contract w6-structure 4.2): import the changed source as new curve data and point the file keys at it with animation.set_keys"
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "importing the same source again under another name yields the same canonical copy; a document needs no second handle for identical data"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "curve data has no order a tool or the renderer reads; curve_data.inspect lists it in import order"
+    },
+    "remove": {
+     "tools": [
+      "curve_data.remove"
      ],
      "evidence": "mcp_expression_cases.py"
     },
@@ -2226,6 +2278,51 @@
       "scene.open"
      ],
      "evidence": "mcp_inbetween_cases.py"
+    }
+   }
+  },
+  {
+   "id": "tracker_region",
+   "name": "Tracker region (on a level hook)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "hook.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "tracker.regions.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "tracker.regions.set"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "a region belongs to one hook; no tool copies it to another"
+    },
+    "reorder": {
+     "tools": [
+      "tracker.regions.set"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "tracker.regions.set"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_tracker_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
     }
    }
   },

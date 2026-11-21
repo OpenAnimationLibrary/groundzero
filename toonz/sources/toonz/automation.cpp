@@ -87,6 +87,8 @@
 #include "automation_inbetween.h"
 #include "automation_morph_hints.h"
 #include "automation_remap.h"
+#include "automation_timeline_retime.h"
+#include "automation_timing_plan.h"
 #include "automation_rig.h"
 #include "automation_shared.h"
 #include "automation_storyboard.h"
@@ -869,6 +871,9 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationAnnotationTests(context); }},
       {"AutomationRemapTests",
        [&context] { runAutomationRemapTests(context); }},
+      {"AutomationTimingPlanTests", [] { runAutomationTimingPlanTests(); }},
+      {"AutomationTimelineRetimeTests",
+       [&context] { runAutomationTimelineRetimeTests(context); }},
       {"AutomationPngAlphaTests",
        [&context] { runAutomationPngAlphaTests(context); }},
       {"AutomationVectorOpacityTests",

@@ -12,6 +12,7 @@
 #include <vector>
 
 class TFx;
+class ToonzScene;
 class TProject;
 class TXsheet;
 class TXshColumn;
@@ -156,6 +157,21 @@ struct ReadOnlyScene final {
 
   QJsonObject summarySource() const;
 };
+
+// One scene-wide check of the editable profile that scene.import_plan runs.
+// A check with a content reason also classifies a read-only scene: its
+// refusal is a content row that blocks every render.
+struct SceneProfileCheck final {
+  QString name;
+  QString contentReason;
+  void (*check)(ToonzScene& scene);
+};
+const std::vector<SceneProfileCheck>& sceneProfileChecks();
+// The message `check` refuses the scene with; empty when it admits it.
+QString sceneProfileRefusal(const SceneProfileCheck& check, ToonzScene& scene);
+// The text a refusal is reported with.
+QString sceneProfileDetail(const SceneProfileCheck& check,
+                           const QString& message);
 
 // Section 5.3 render admission: the blockers of the document's current output.
 std::vector<ContentRow> renderBlockers(Document& document);

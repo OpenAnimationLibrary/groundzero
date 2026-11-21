@@ -15,13 +15,18 @@
 #define DVVAR DV_IMPORT_VAR
 #endif
 
+namespace TSyntax {
+class Grammar;
+}
+
 class DVAPI TDoubleParamFileData {
   TDoubleKeyframe::FileParams m_params;
   std::vector<double> m_values;
   bool m_dirtyFlag;
   std::string m_readError;
 
-  void read();
+  void read(const TSyntax::Grammar* grammar);
+  TFilePath readPath(const TSyntax::Grammar* grammar) const;
 
 public:
   TDoubleParamFileData();
@@ -32,9 +37,13 @@ public:
 
   void invalidate();
 
-  double getValue(double frame, double defaultValue = 0);
-  bool getValueChecked(double frame, double defaultValue, double &value,
-                       std::string &error);
+  // `grammar`, when given, decodes the path ($scenefolder and the other
+  // folder aliases) as the owning scene decodes level paths.
+  double getValue(double frame, double defaultValue = 0,
+                  const TSyntax::Grammar* grammar = nullptr);
+  bool getValueChecked(double frame, double defaultValue, double& value,
+                       std::string& error,
+                       const TSyntax::Grammar* grammar = nullptr);
 };
 
 #endif

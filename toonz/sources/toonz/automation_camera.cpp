@@ -3,6 +3,7 @@
 #include "automation_object.h"
 #include "automation_path.h"
 #include "automation_rig.h"
+#include "automation_rig_controls.h"
 #include "automation_scene_host.h"
 #include "automation_scene_shared.h"
 
@@ -275,6 +276,8 @@ QJsonValue duplicateCamera(Context& context, const QJsonObject& params) {
   const CameraDuplicatePlan plan = planCameraDuplicate(stage, params);
   context.markMutationStarted();
   TStageObject* copy = applyCameraDuplicate(stage, plan);
+  registerAutomationLayers(document, *copy);
+  registerAutomationControls(document, *copy);
   return describeCameraDuplicate(stage, plan, copy);
 }
 

@@ -862,6 +862,22 @@ void expressionKeysAreNotLiveEdits() {
               refused.toStdString());
   require(cameraX()->getKeyframe(0).m_type == TDoubleKeyframe::Linear,
           "A refused live expression key changed the curve");
+  QJsonObject fileFields = fields;
+  fileFields.insert("keys",
+                    QJsonArray{QJsonObject{
+                        {"frame", 0},
+                        {"interpolation", "file"},
+                        {"file", QJsonObject{{"curve_data_id", "curve_data_x"},
+                                             {"field", 0},
+                                             {"unit", "inch"}}}}});
+  refused.clear();
+  try {
+    session.write("live.animation.set_keys", inspected, fileFields);
+  } catch (const Error& error) {
+    refused = error.code + "/" + error.details.value("reason").toString();
+  }
+  require(refused == "unsupported_interpolation/expression_keys_not_live",
+          "A live file key was not refused by name: " + refused.toStdString());
   for (const QJsonValue& entry : Live::domainCatalog()) {
     const QJsonObject tool = entry.toObject();
     if (tool.value("name") != "live.animation.set_keys") continue;
@@ -869,8 +885,11 @@ void expressionKeysAreNotLiveEdits() {
     const QJsonObject key   = input["properties"]["keys"]["items"].toObject();
     require(!input["properties"].toObject().contains("bindings") &&
                 !key["properties"].toObject().contains("expression") &&
+                !key["properties"].toObject().contains("file") &&
                 !key["properties"]["interpolation"]["enum"].toArray().contains(
-                    "expression"),
+                    "expression") &&
+                !key["properties"]["interpolation"]["enum"].toArray().contains(
+                    "file"),
             "live.animation.set_keys lists expression keys");
     return;
   }

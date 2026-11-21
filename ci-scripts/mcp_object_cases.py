@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from mcp_animation_cases import _pixels_match, _render
 from mcp_case import acceptance_case
 from mcp_png import Pixel
-from mcp_rig_cases import _column, _keys, _level, _read, _refused, _scene, _square
+from mcp_rig_cases import PRECISION, _column, _hook, _keys, _level, _read, _refused, _scene, _square
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -336,6 +336,119 @@ def object_delete_preflight_and_refusals(case: NativeAcceptance) -> None:
     case.assertEqual(error["code"], "invalid_handle", error)
 
 
+def _follower(
+    case: NativeAcceptance, document: str, parent: str, name: str, column: bool = False
+) -> str:
+    """A peg (or, under a column, a column's object) under `parent` that follows a motion path."""
+    path = case.mutate(
+        "motion_path.create",
+        document,
+        name=f"{name} path",
+        unit="inch",
+        control_points=[{"x": 0, "y": 0}, {"x": 0.25, "y": 0}, {"x": 0.5, "y": 0}],
+        **PRECISION,
+    )["path_id"]
+    peg = (
+        case.mutate("column.create", document, name=name)["object_id"]
+        if column
+        else _peg(case, document, name)
+    )
+    case.mutate(
+        "object.path.attach",
+        document,
+        object_id=peg,
+        path_id=path,
+        aim=False,
+        position_policy="use_path_percentage",
+        update_position_keys=False,
+    )
+    _link(case, document, peg, parent, "preserve_local")
+    return peg
+
+
+def _kinds(dependents: dict[str, Any]) -> list[tuple[str, str]]:
+    return sorted((item["kind"], item["object_id"]) for item in dependents["dependents"])
+
+
+@acceptance_case(shared_worker=True)
+def dependents_name_children_hook_users_and_path_consumers(case: NativeAcceptance) -> None:
+    """One rig.dependents plan lists a child, a parent-handle hook user and a path consumer of a
+    column, and column.delete refuses naming its children; a peg's children and path consumer are
+    refused by object.delete with that same list; the hook's own plan names the hook user
+    (SCN-11 F4, DRW-19 F1)."""
+    document = _scene(case, "Dependents")
+    level = _level(case, document, "Body", 2)
+    column = _column(case, document, "Body", level, [1, 2])
+    parent = column["object_id"]
+    _hook(case, document, level, 1, {1: (0.1, 0.2), 2: (0.3, 0.4)})
+    plain = case.mutate("column.create", document, name="Plain")["object_id"]
+    hooked = case.mutate("column.create", document, name="Hooked")["object_id"]
+    _link(case, document, plain, parent, "preserve_local")
+    case.mutate(
+        "object.parent",
+        document,
+        object_id=hooked,
+        parent_id=parent,
+        placement_policy="preserve_local",
+        parent_handle={"kind": "hook", "hook_number": 1},
+    )
+    rider = _follower(case, document, parent, "Rider", column=True)
+    plan = _read(case, "rig.dependents", document, target={"kind": "object", "object_id": parent})
+    case.assertTrue(plan["complete"])
+    case.assertEqual(
+        _kinds(plan),
+        sorted(
+            [
+                ("child_object", plain),
+                ("child_object", hooked),
+                ("child_object", rider),
+                ("child_parent_handle_hook_user", hooked),
+                ("path_consumer", rider),
+            ]
+        ),
+    )
+    refused = _refused(
+        case, "column.delete", document, "has_dependents", column_id=column["column_id"]
+    )
+    case.assertEqual(refused["details"]["reason"], "children")
+    case.assertEqual(set(refused["details"]["children"]), {plain, hooked, rider})
+    hook = _read(
+        case,
+        "rig.dependents",
+        document,
+        target={"kind": "hook", "level_id": level, "hook_number": 1},
+    )
+    case.assertEqual(
+        [(item["kind"], item["object_id"]) for item in hook["dependents"]],
+        [("child_parent_handle_hook_user", hooked)],
+    )
+    peg = _peg(case, document, "Anchor")
+    leaf = _peg(case, document, "Leaf")
+    _link(case, document, leaf, peg, "preserve_local")
+    flying = _follower(case, document, peg, "Flying")
+    pegs = _read(case, "rig.dependents", document, target={"kind": "object", "object_id": peg})
+    case.assertEqual(
+        _kinds(pegs),
+        sorted([("child_object", leaf), ("child_object", flying), ("path_consumer", flying)]),
+    )
+    error = _refused(
+        case,
+        "object.delete",
+        document,
+        "has_dependents",
+        object_id=peg,
+        children_policy="refuse",
+        report_frames=[0],
+    )
+    case.assertEqual(error["details"]["dependents"], pegs["dependents"])
+    case.assertEqual(
+        _kinds(
+            _read(case, "rig.dependents", document, target={"kind": "object", "object_id": peg})
+        ),
+        _kinds(pegs),
+    )
+
+
 def _table(case: NativeAcceptance, document: str) -> str:
     objects = case.success("scene.summary", {"document_id": document})["objects"]
     return next(item["object_id"] for item in objects if item["kind"] == "table")
@@ -354,3 +467,67 @@ def object_groups_refuses_a_stale_revision(case: NativeAcceptance) -> None:
     document = case.create("Stale groups")
     error = case.failure("object.groups", {"document_id": document, "expected_revision": "999"})
     case.assertEqual(error["code"], "revision_conflict", error)
+
+
+def _path_rider(case: NativeAcceptance, document: str, parent: str) -> str:
+    rider = case.mutate("column.create", document, name="Rider")["object_id"]
+    _link(case, document, rider, parent, "preserve_local")
+    points = [{"x": 0, "y": 0}, {"x": 0.1, "y": 0}, {"x": 0.2, "y": 0}]
+    path = case.mutate(
+        "motion_path.create",
+        document,
+        name="Ride",
+        unit="inch",
+        control_points=points,
+        coordinate_policy="native_roundtrip",
+        max_coordinate_error_inch=1e-4,
+    )["path_id"]
+    case.mutate(
+        "object.path.attach",
+        document,
+        object_id=rider,
+        path_id=path,
+        aim=False,
+        position_policy="use_path_percentage",
+        update_position_keys=False,
+    )
+    return rider
+
+
+@acceptance_case(shared_worker=True)
+def column_delete_names_every_dependent_kind(case: NativeAcceptance) -> None:
+    """column.delete refusing for has_dependents names the rows rig.dependents lists: a child
+    on a hook of the column and a child following a motion path, not only the children
+    (W6C-3)."""
+    document = _scene(case, "Column dependents")
+    level = _level(case, document, "Holder", 1)
+    _square(case, document, level, (0, 0))
+    holder = _column(case, document, "Holder", level, [1] * 3)
+    _hook(case, document, level, 1, {1: (0, 0.25)})
+    arm = _art(case, document, "Arm", rows=3)["object_id"]
+    _link(
+        case,
+        document,
+        arm,
+        holder["object_id"],
+        "preserve_local",
+        parent_handle={"kind": "hook", "hook_number": 1},
+        report_frames=[0],
+    )
+    rider = _path_rider(case, document, holder["object_id"])
+    target = {"kind": "object", "object_id": holder["object_id"]}
+    listed = _read(case, "rig.dependents", document, target=target)["dependents"]
+    case.assertEqual(
+        {(item["kind"], item["object_id"]) for item in listed},
+        {
+            ("child_object", arm),
+            ("child_parent_handle_hook_user", arm),
+            ("child_object", rider),
+            ("path_consumer", rider),
+        },
+    )
+    error = _refused(
+        case, "column.delete", document, "has_dependents", column_id=holder["column_id"]
+    )
+    case.assertEqual(error["details"]["reason"], "children")
+    case.assertEqual(error["details"]["dependents"], listed)

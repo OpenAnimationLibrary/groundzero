@@ -16,8 +16,10 @@
 #include "automation_audio.h"
 #include "automation_brush.h"
 #include "automation_brush_preset.h"
+#include "automation_curve_data.h"
 #include "automation_expression.h"
 #include "automation_hook.h"
+#include "automation_tracker.h"
 #include "automation_delivery.h"
 #include "automation_import.h"
 #include "automation_files.h"
@@ -30,6 +32,7 @@
 #include "automation_morph_hints.h"
 #include "automation_pose.h"
 #include "automation_remap.h"
+#include "automation_timeline_retime.h"
 #include "automation_retarget.h"
 #include "automation_rig.h"
 #include "automation_scene_host.h"
@@ -207,12 +210,13 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "Sound sources, sound columns, clips, column volume and exact offline "
        "WAV mixdown."},
       {"expressions",
-       "Expression diagnostics: validate expression keys before writing "
-       "them and report the reference graph of expression curves."},
+       "Expressions and file curves: validate, bake and rebind expression "
+       "keys, report the reference graph, and import curve data for file "
+       "keys."},
       {"rigging",
        "Level hooks, object handles and pivots, additive offset layers, "
-       "published controls, pins and inverse kinematics, and rig inspection "
-       "and placement evaluation."},
+       "published controls, pins and inverse kinematics, hook tracking, and "
+       "rig inspection and placement evaluation."},
       {"inbetween",
        "Vector inbetweens: the reviewed stroke correspondence of two key "
        "drawings, editable inbetween drawings generated from it, and the "
@@ -427,6 +431,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(rasterToolsetOperations(), executeDrawing, "raster");
   add(brushPresetOperations(), executeBrushPreset, "brush-presets");
   add(expressionOperations(), executeExpression, "expressions");
+  add(curveDataOperations(), executeCurveData, "expressions");
   add(brushResourceOperations(), executeBrushResource, "brush-presets");
   add(brushApplyOperations(), executeBrushApply, "brush-presets");
   add(brushImportOperations(), executeBrushImport, "brush-presets");
@@ -449,6 +454,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(audioOperations(), executeAudio, "audio");
   add(rigOperations(), executeRig, "rigging");
   add(hookOperations(), executeHook, "rigging");
+  add(trackerOperations(), executeTracker, "rigging");
   add(poseOperations(), executePose, "poses");
   add(inbetweenOperations(), executeInbetween, "inbetween");
   add(morphHintOperations(), executeMorphHints, "inbetween");
@@ -462,6 +468,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(subxsheetOperations(), executeSubxsheet, "subxsheets");
   add(annotationOperations(), executeAnnotations, "annotations");
   add(remapOperations(), executeRemap, "sheet");
+  add(timelineRetimeOperations(), executeTimelineRetime, "sheet");
   add(lipsyncOperations(), executeLipsync, "lipsync");
   add(
       assistanceOperations(),

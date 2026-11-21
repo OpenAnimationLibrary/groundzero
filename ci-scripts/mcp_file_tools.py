@@ -172,6 +172,10 @@ def _wav(_case: NativeAcceptance, _state: State, path: Path) -> None:
     path.write_bytes(wav_file(tone(48000, "pcm_s16", 24000)))
 
 
+def _csv(_case: NativeAcceptance, _state: State, path: Path) -> None:
+    path.write_bytes(b"0,1\n2,3\n")
+
+
 def _timing(_case: NativeAcceptance, _state: State, path: Path) -> None:
     path.write_bytes(tsv_file([Cue(0, "A"), Cue(500_000, "B")]))
 
@@ -453,6 +457,17 @@ def _audio_import(case: NativeAcceptance, state: State, path: str) -> dict[str, 
     return invoke(case, "audio.import", state["document"], path=path, name=_name(case, "Sound"))
 
 
+def _curve_import(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+    return invoke(
+        case,
+        "curve_data.import",
+        state["document"],
+        path=path,
+        name=_name(case, "Curve"),
+        format={"separator": "comma", "header_rows": 0},
+    )
+
+
 def _lipsync_import(case: NativeAcceptance, _state: State, path: str) -> dict[str, Any]:
     return invoke(
         case,
@@ -664,6 +679,16 @@ PATH_TOOLS: dict[str, PathTool] = {
         ),
         PathTool(
             "audio.import", ("path",), "read", ".wav", INPUT_MISSING, _document, _audio_import, _wav
+        ),
+        PathTool(
+            "curve_data.import",
+            ("path",),
+            "read",
+            ".csv",
+            INPUT_MISSING | {"not_found"},
+            _document,
+            _curve_import,
+            _csv,
         ),
         PathTool(
             "intake.preflight",
