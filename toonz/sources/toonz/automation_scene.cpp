@@ -367,8 +367,9 @@ struct AnimationFxTarget final {
 AnimationFxTarget readFxTarget(Document& document, const QJsonObject& params) {
   if (params.contains("column_id"))
     throw Error("unsupported_target",
-                "Time remap curves are read only; no animation tool writes "
-                "them.");
+                "Time remap curves are written by column.remap.set, which "
+                "replaces the whole remap.",
+                {{"edit_via", "column.remap.set"}});
   const AutomationFxChannel channel = automationFxChannel(document, params);
   AnimationKeyTarget target;
   target.curve      = channel.curve;
@@ -978,7 +979,7 @@ void addAnimationOperations(QJsonArray& catalog) {
       "lists that offset layer's channels and weight), the numeric parameters "
       "of fx_id, or the time remap curve of a level column_id. Name exactly "
       "one of object_id, fx_id and column_id. Effect channels are written by "
-      "the key tools named in edit_via; remap curves are read only.",
+      "the key tools named in edit_via; remaps by column.remap.set.",
       merge(documentSchema(), readTargets), {"document_id"}));
   QJsonObject animation = merge(
       object,
