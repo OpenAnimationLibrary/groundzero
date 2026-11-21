@@ -23,7 +23,8 @@ const QStringList& jobKinds() {
       "drawing_analysis", "scene_check",     "intake_import",
       "scene_import",     "image_review",    "vectorize",
       "rasterize",        "cleanup_preview", "cleanup",
-      "to_toonz_raster",  "svg_import",      "svg_export"};
+      "to_toonz_raster",  "svg_import",      "svg_export",
+      "tracker_analysis"};
   return kinds;
 }
 

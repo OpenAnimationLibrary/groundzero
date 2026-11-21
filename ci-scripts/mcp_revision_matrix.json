@@ -2120,6 +2120,151 @@
      }
     }
    ]
+  },
+  "tracker_rows": {
+   "extends": "level",
+   "steps": [
+    {
+     "tool": "drawing.clone",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "destination_drawing_id": {
+       "number": 2,
+       "suffix": ""
+      }
+     }
+    },
+    {
+     "tool": "drawing.clone",
+     "args": {
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "destination_drawing_id": {
+       "number": 3,
+       "suffix": ""
+      }
+     }
+    },
+    {
+     "tool": "column.create",
+     "args": {
+      "name": "Tracked"
+     },
+     "save": {
+      "column": "column_id"
+     }
+    },
+    {
+     "tool": "column.expose",
+     "args": {
+      "column_id": "$column",
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 1,
+       "suffix": ""
+      },
+      "start_frame": 0,
+      "length": 1
+     }
+    },
+    {
+     "tool": "column.expose",
+     "args": {
+      "column_id": "$column",
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 2,
+       "suffix": ""
+      },
+      "start_frame": 1,
+      "length": 1
+     }
+    },
+    {
+     "tool": "column.expose",
+     "args": {
+      "column_id": "$column",
+      "level_id": "$level",
+      "drawing_id": {
+       "number": 3,
+       "suffix": ""
+      },
+      "start_frame": 2,
+      "length": 1
+     }
+    },
+    {
+     "tool": "hook.set",
+     "args": {
+      "level_id": "$level",
+      "hook_number": 1,
+      "unit": "inch",
+      "positions": [
+       {
+        "drawing_id": {
+         "number": 1,
+         "suffix": ""
+        },
+        "a": {
+         "x": 0.02,
+         "y": 0.02
+        }
+       }
+      ],
+      "coordinate_policy": "native_roundtrip",
+      "max_coordinate_error_inch": 0.001
+     }
+    },
+    {
+     "tool": "tracker.regions.set",
+     "args": {
+      "level_id": "$level",
+      "regions": [
+       {
+        "hook_number": 1,
+        "width_inch": 0.05,
+        "height_inch": 0.05
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "tracker_done": {
+   "extends": "tracker_rows",
+   "steps": [
+    {
+     "tool": "tracker.analyze",
+     "args": {
+      "level_id": "$level",
+      "column_id": "$column",
+      "start_row": 0,
+      "end_row": 2,
+      "threshold": 0.2,
+      "sensitivity": 10
+     },
+     "save": {
+      "job": "job_id"
+     }
+    },
+    {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "until_terminal": true,
+     "save": {
+      "digest": "tracking.source_digest"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -14187,6 +14332,164 @@
    "noop": {
     "policy": "preserves",
     "documented": "tools/mcp/README.md: a grid equal to the stored painting changes nothing."
+   }
+  },
+  "tracker.regions.set": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "rig_hook",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "the tracker regions of a level's hooks, replaced as a whole list",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "hook.inspect",
+     "args": {
+      "level_id": "$level"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "regions": [
+      {
+       "hook_number": 1,
+       "width_inch": 0.05,
+       "height_inch": 0.05
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "regions": [
+       {
+        "hook_number": 9,
+        "width_inch": 0.05,
+        "height_inch": 0.05
+       }
+      ]
+     },
+     "code": "not_found"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Setting the regions a level already has changes nothing and leaves the revision alone."
+   }
+  },
+  "tracker.analyze": {
+   "group": "rigging",
+   "kind": "file",
+   "fixture": "tracker_rows",
+   "domain": "Rigging",
+   "class": "job",
+   "changes": "starts a tracker job over the rows of one column; the job reads the document and never edits it",
+   "bumps": "none; the job reads the document at its revision and never edits it",
+   "reads": [
+    {
+     "tool": "hook.inspect",
+     "args": {
+      "level_id": "$level"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "level_id": "$level",
+     "column_id": "$column",
+     "start_row": 0,
+     "end_row": 2,
+     "threshold": 0.2,
+     "sensitivity": 10
+    },
+    "save": {
+     "job": "job_id"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_id": "$level",
+      "column_id": "$column",
+      "start_row": 0,
+      "end_row": 0,
+      "threshold": 0.2,
+      "sensitivity": 10
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "effect": {
+    "read": {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "pick": "job_id"
+    }
+   },
+   "settle": {
+    "tool": "job.status",
+    "args": {
+     "job_id": "$job"
+    }
+   }
+  },
+  "tracker.apply": {
+   "group": "rigging",
+   "kind": "document",
+   "fixture": "tracker_done",
+   "domain": "Rigging",
+   "class": "content",
+   "changes": "hook A positions at the selected rows' drawings, from a finished tracker job",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "hook.inspect",
+     "args": {
+      "level_id": "$level"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "job_id": "$job",
+     "source_digest": "$digest",
+     "selections": [
+      {
+       "hook_number": 1,
+       "rows": [
+        1
+       ]
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "job_id": "$job",
+      "source_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+      "selections": [
+       {
+        "hook_number": 1,
+        "rows": [
+         1
+        ]
+       }
+      ]
+     },
+     "code": "stale_target"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Applying positions the hooks already hold changes nothing and leaves the revision alone."
    }
   }
  },

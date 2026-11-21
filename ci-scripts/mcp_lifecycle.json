@@ -1143,7 +1143,8 @@
     },
     "modify": {
      "tools": [
-      "hook.set"
+      "hook.set",
+      "tracker.apply"
      ]
     },
     "duplicate": {
@@ -1451,6 +1452,7 @@
       "render.submit",
       "scene.check.submit",
       "drawing.analysis.submit",
+      "tracker.analyze",
       "assistance.neural.preview",
       "review.compare.submit",
       "conversion.vectorize",
@@ -2175,6 +2177,51 @@
       "scene.open"
      ],
      "evidence": "mcp_deformer_cases.py"
+    }
+   }
+  },
+  {
+   "id": "tracker_region",
+   "name": "Tracker region (on a level hook)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "hook.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "tracker.regions.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "tracker.regions.set"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "a region belongs to one hook; no tool copies it to another"
+    },
+    "reorder": {
+     "tools": [
+      "tracker.regions.set"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "tracker.regions.set"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_tracker_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
     }
    }
   }

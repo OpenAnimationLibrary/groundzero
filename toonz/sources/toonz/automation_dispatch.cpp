@@ -17,6 +17,7 @@
 #include "automation_brush_preset.h"
 #include "automation_expression.h"
 #include "automation_hook.h"
+#include "automation_tracker.h"
 #include "automation_delivery.h"
 #include "automation_import.h"
 #include "automation_files.h"
@@ -208,8 +209,8 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "them and report the reference graph of expression curves."},
       {"rigging",
        "Level hooks, object handles and pivots, additive offset layers, "
-       "published controls, pins and inverse kinematics, and rig inspection "
-       "and placement evaluation."},
+       "published controls, pins and inverse kinematics, hook tracking, and "
+       "rig inspection and placement evaluation."},
       {"poses",
        "The scene's pose library: a base pose, named poses captured as "
        "offsets from it, and their application as keys or offset layers."},
@@ -442,6 +443,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(audioOperations(), executeAudio, "audio");
   add(rigOperations(), executeRig, "rigging");
   add(hookOperations(), executeHook, "rigging");
+  add(trackerOperations(), executeTracker, "rigging");
   add(poseOperations(), executePose, "poses");
   add(retargetOperations(), executeRetarget, "poses");
   add(deformerOperations(), executeDeformer, "deformers");

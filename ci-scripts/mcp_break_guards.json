@@ -5989,5 +5989,101 @@
     ]
    }
   ]
+ },
+ {
+  "id": "tracker-lost-has-no-position",
+  "file": "toonz/sources/toonz/automation_tracker_job.cpp",
+  "native": true,
+  "find": "      proposal.state == \"lost\"\n          ? QJsonValue()",
+  "replace": "      false\n          ? QJsonValue()",
+  "why": "A lost target is reported with a null position, never a stale or predicted one (TA-6, DRW-19 F6).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "lost_target_null_and_apply_refused"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tracker-apply-refuses-lost",
+  "file": "toonz/sources/toonz/automation_tracker.cpp",
+  "native": true,
+  "find": "      if (proposal.state == \"lost\")",
+  "replace": "      if (false)",
+  "why": "tracker.apply refuses a lost proposal before anything changes (TA-9).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "lost_target_null_and_apply_refused"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tracker-apply-checks-source-digests",
+  "file": "toonz/sources/toonz/automation_tracker.cpp",
+  "native": true,
+  "find": "  requireUnchangedSources(view, level, selection);\n",
+  "replace": "",
+  "why": "tracker.apply refuses a selected drawing that changed since the job (stale_target).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "sparse_suffixed_held_refused_and_stale_digest"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tracker-rows-consecutive",
+  "file": "toonz/sources/toonz/automation_tracker_job.cpp",
+  "native": true,
+  "find": "      if (frame.getNumber() != previous + 1)",
+  "replace": "      if (false)",
+  "why": "Held and sparse rows are refused, not collapsed into sequential rows as the popup does (DRW-19 F5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "sparse_suffixed_held_refused_and_stale_digest"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tracker-region-inside-image",
+  "file": "toonz/sources/toonz/automation_tracker_job.cpp",
+  "native": true,
+  "find": "  if (!inside)\n    refuse(\"region_outside_image\",",
+  "replace": "  if (false)\n    refuse(\"region_outside_image\",",
+  "why": "A region outside the tracked image is refused before the job (DRW-19 F4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "refusals_before_the_job"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tracker-ids-dense",
+  "file": "toonz/sources/toonz/automation_hook.cpp",
+  "native": true,
+  "find": "  if (!ids.empty() &&",
+  "replace": "  if (false &&",
+  "why": "Admission refuses non-dense tracker ids, which crash the native tracker (P-TK-2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]
