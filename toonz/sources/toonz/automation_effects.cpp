@@ -40,6 +40,9 @@ const ToolEffects kFxEdit{
     "document_write", "writes", {}, "none", {}, true, true};
 const ToolEffects kFxAdd{
     "document_write", "writes", {}, "none", {}, false, true};
+// Overwrites, changes the FX graph, dry run offered (deformer.bake).
+const ToolEffects kFxEditPlanned{
+    "document_write", "writes", {}, "none", {}, true, true, true};
 const ToolEffects kFxEditFromFile{
     "document_write", "writes", {"reads_roots"}, "none", {}, true, true};
 const ToolEffects kImport{
@@ -68,6 +71,17 @@ QStringList withFxKeyErrors(QStringList errors) {
 // (see commonErrors). A tool registered without a row stops the worker.
 const QHash<QString, Declaration>& declarations() {
   static const QHash<QString, Declaration> table{
+      {"annotation_column.set_text",
+       {kEdit, {"incompatible_column", "locked", "occupied_cells"}}},
+      {"cell_mark.define", {kEdit, {"unsupported_content"}}},
+      {"cell_mark.list",
+       {kInspect,
+        {"incompatible_column", "stale_revision", "unsupported_content"}}},
+      {"cell_mark.set", {kEdit, {"incompatible_column", "locked"}}},
+      {"note.create", {kAdd, {}}},
+      {"note.delete", {kEdit, {}}},
+      {"note.list", {kInspect, {"stale_revision", "unsupported_content"}}},
+      {"note.update", {kEdit, {}}},
       {"animation.channels",
        {kInspect,
         {"resource_limit", "unsupported_channel", "unsupported_target"}}},
@@ -405,6 +419,18 @@ const QHash<QString, Declaration>& declarations() {
       {"control.unpublish", {kEdit, {"locked"}}},
       {"control.update",
        {kEdit, {"locked", "name_conflict", "unsupported_channel"}}},
+      {"deformer.bake",
+       {kFxEditPlanned,
+        {"asset_unavailable", "deadline_exceeded", "locked",
+         "losses_not_accepted", "name_conflict", "not_found", "plan_changed",
+         "unsupported_geometry", "unsupported_level", "unsupported_target",
+         "unsupported_type"}}},
+      {"deformer.chain.inspect",
+       {kInspect, {"revision_conflict", "unsupported_target"}}},
+      {"deformer.weights.get",
+       {kInspect,
+        {"resource_limit", "revision_conflict", "unsupported_target"}}},
+      {"deformer.weights.set", {kFxEdit, {"locked", "unsupported_target"}}},
       {"delivery.preflight",
        {ToolEffects{"read",
                     "none",

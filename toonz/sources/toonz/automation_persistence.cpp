@@ -7,6 +7,7 @@
 #include "automation_files.h"
 #include "automation_jobs.h"
 #include "automation_journal.h"
+#include "automation_annotations.h"
 #include "automation_audio.h"
 #include "automation_drawing.h"
 #include "automation_drawing_digest.h"
@@ -1290,11 +1291,12 @@ QJsonObject removePackage(Context& context, const QJsonObject& params) {
 
 using DrawingIndex = std::map<TXshSimpleLevel*, std::set<TFrameId>>;
 
-// Sound columns are admitted by clip enumeration in validateAutomationAudio;
-// their getCell() allocates a cell per call.
+// Sound columns are admitted by clip enumeration in validateAutomationAudio,
+// annotation columns by validateAutomationAnnotations; their getCell()
+// allocates a cell per call or holds no drawing.
 std::pair<int, int> drawingColumnRange(TXshColumn* column) {
   if (!column || column->isEmpty() || column->getZeraryFxColumn() ||
-      column->getSoundColumn())
+      column->getSoundColumn() || column->getSoundTextColumn())
     return {0, -1};
   if (!column->getLevelColumn())
     throw Error("unsupported_column",
@@ -1361,6 +1363,8 @@ QJsonObject textSchema() { return {{"type", "string"}, {"minLength", 1}}; }
 void admitOtherLevel(TXshLevel& level) {
   // Sub-xsheets: validateAutomationSubxsheets checks their sheets.
   if (level.getChildLevel()) return;
+  // Annotation columns: the text levels their cells hold.
+  if (level.getSoundTextLevel()) return;
   throw Error("unsupported_level",
               "The scene contains an unsupported level type.");
 }
@@ -1417,6 +1421,7 @@ void validateAutomationScene(ToonzScene& scene) {
   validateAutomationRig(scene);
   validateAutomationPoses(scene);
   validateAutomationStoryboard(scene);
+  validateAutomationAnnotations(scene);
   validateAutomationExpressions(scene);
   TLevelSet* levels = scene.getLevelSet();
   if (levels->getLevelCount() > MaxLevels)

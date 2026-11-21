@@ -254,6 +254,11 @@ int readPosition(const QJsonObject& params, const QString& key, int fallback,
 // ---------------------------------------------------------------- create
 
 SheetOutcome createColumn(SceneState& state, const QJsonObject& params) {
+  if (params.value("kind").toString() == "annotation")
+    throw Error("invalid_params",
+                "Annotation columns are not created live; use the detached "
+                "column.create.",
+                {{"reason", "annotation_not_live"}});
   TXsheet* sheet  = rootSheet(state);
   const int count = sheet->getColumnCount();
   if (count >= MaxRootColumns)
@@ -625,8 +630,9 @@ QList<SheetTool> columnsTools() {
   return {
       columnTool("column.create",
                  "Insert an empty level column, named, at a position of the "
-                 "open scene's root sheet as one undo step.",
-                 {}, createColumn),
+                 "open scene's root sheet as one undo step. Annotation "
+                 "columns are made with the detached column.create.",
+                 {{{}, "properties", 0, {"kind"}}}, createColumn),
       columnTool("column.move",
                  "Move up to 16 columns of the open scene as one block before "
                  "a position, as one undo step.",

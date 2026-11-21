@@ -5062,8 +5062,8 @@
   "id": "level-kind-hook-refuses-other-kinds",
   "file": "toonz/sources/toonz/automation_persistence.cpp",
   "native": true,
-  "find": "  if (level.getChildLevel()) return;\n  throw Error(\"unsupported_level\",",
-  "replace": "  if (level.getChildLevel()) return;\n  if (false) throw Error(\"unsupported_level\",",
+  "find": "  throw Error(\"unsupported_level\",\n              \"The scene contains an unsupported level type.\");",
+  "replace": "  if (false) throw Error(\"unsupported_level\",\n              \"The scene contains an unsupported level type.\");",
   "why": "A level that is neither simple nor sound is refused at admission (unsupported_level) unless a lane admits its kind in the level-kind hook.",
   "tests": [
    {
@@ -5569,6 +5569,138 @@
   ]
  },
  {
+  "id": "note-follow-column-moves",
+  "file": "toonz/sources/toonz/automation_dispatch.cpp",
+  "native": true,
+  "find": "  notes.report(result);\n",
+  "replace": "",
+  "why": "A note stays with its column when a write inserts, moves or removes columns (D-SS-8).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "notes_stay_with_their_column",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "note-html-never-from-caller",
+  "file": "toonz/sources/toonz/automation_notes.cpp",
+  "native": true,
+  "find": "  requireNoteText(text, MaxNoteChars, \"text\");\n  ResourceFreeDocument document;\n  QTextCursor(&document).insertText(text);",
+  "replace": "  ResourceFreeDocument document;\n  document.setHtml(text);",
+  "why": "A note's text is plain text or typed runs; the worker never takes caller HTML (D-SS-9).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "notes_lifecycle_reopen",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "note-color-bound",
+  "file": "toonz/sources/toonz/automation_notes.cpp",
+  "native": true,
+  "find": "  if (colorIndex < 0 || colorIndex >= NoteColorCount) return \"color_index\";\n",
+  "replace": "",
+  "why": "A note's color index is checked before the native color table is read (SA-15).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "note-handle-resync-before-delete",
+  "file": "toonz/sources/toonz/automation_notes.cpp",
+  "native": true,
+  "find": "  noteIds(document, sheet).removeAt(index);\n  sheet->getNotes()->removeNote(index);",
+  "replace": "  sheet->getNotes()->removeNote(index);\n  noteIds(document, sheet).removeAt(index);",
+  "why": "The other notes keep their handles when one is deleted.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "stale_note_id",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "annotation-rebuild-clears-old-cells",
+  "file": "toonz/sources/toonz/automation_annotations.cpp",
+  "native": true,
+  "find": "  if (column->getRange(first, last))\n    column->clearCells(first, last - first + 1);\n",
+  "replace": "",
+  "why": "An annotation text edit rebuilds the column's cells, so cleared rows stay empty.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "annotation-occupied-rows-refused",
+  "file": "toonz/sources/toonz/automation_annotations.cpp",
+  "native": true,
+  "find": "      if (found != rows.end() && !overwrite) {",
+  "replace": "      if (false && found != rows.end() && !overwrite) {",
+  "why": "Rows that hold other text are refused unless overwrite is given.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "annotation_column_held_text",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cell-mark-id-bound",
+  "file": "toonz/sources/toonz/automation_annotations.cpp",
+  "native": true,
+  "find": "    if (it.key() < 0 || it.key() > MaxNoteRow || it.value() < 0 ||\n        it.value() >= CellMarkCount)",
+  "replace": "    if (it.key() < 0 || it.key() > MaxNoteRow)",
+  "why": "A cell mark on an id outside the 12 definitions is refused at the scene check (SA-15).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "scene-note-colors-bounded",
+  "file": "toonz/sources/toonzlib/sceneproperties.cpp",
+  "native": true,
+  "find": "        if (i >= m_notesColor.size())\n          throw TException(\"a scene lists more than seven note colors\");\n",
+  "replace": "",
+  "why": "A scene file with more than seven note colors fails to load instead of writing past the list.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
   "id": "column-renumber-skipped",
   "file": "toonz/sources/toonz/automation_expression.cpp",
   "find": "      if (after == it->index) continue;\n      text.replace(it->position, it->length, \"col\" + std::to_string(after + 1));",
@@ -5597,6 +5729,199 @@
     "kind": "acceptance",
     "names": [
      "delete_refuses_expression_dependents"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "retime-refuses-live-segments-without-bake",
+  "file": "toonz/sources/toonz/automation_scene.cpp",
+  "native": true,
+  "find": "  if (live && !policy.bake)",
+  "replace": "  if (false)",
+  "why": "animation.retime_curve refuses a curve with expression, similar-shape or file segments (non_keyframe_segment) unless bake_policy bakes it (SCN-08 F3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "expression_segment_refused_then_baked"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-stack-inactive-layer-defaults",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "  if (id == kInactiveLayers) requireInactiveLayerDefaults(fx);",
+  "replace": "  if (false && id == kInactiveLayers) requireInactiveLayerDefaults(fx);",
+  "why": "A Deformer Stack layer's unused types keep their defaults; otherwise an edit the native file does not save is lost at save and reopen.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-weight-painting-canonical",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "  if (ascii && TDeformerWeightPainting::fromString(bytes).toString() == bytes)\n    return;",
+  "replace": "  if (ascii)\n    return;",
+  "why": "A weight painting is admitted only as the native writer's exact text; the native parser reads a damaged one as no painting without a word.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-weight-painting-private",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "    if (entry->isHidden() || entry->isObsolete() ||\n        automationFxPrivateWriter(parameterFx(fx), entry->getName()))\n      continue;",
+  "replace": "    if (entry->isHidden() || entry->isObsolete())\n      continue;",
+  "why": "fx.parameter.* does not list the Deformer Stack's weight paintings; only the deformer weight tools read and write them.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-bake-refuses-branched-chains",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "  if (chain.branched)\n    refuseChain(\"branched\",",
+  "replace": "  if (false && chain.branched)\n    refuseChain(\"branched\",",
+  "why": "A chain whose drawings render more than once (a split, or a node also rendered by the xsheet) is not baked.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "bake_refusals_before_change"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-bake-refuses-folds",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "      if (!request.reportFold)",
+  "replace": "      if (false && !request.reportFold)",
+  "why": "A bake whose deformation folds a drawing is refused under fold_policy reject.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "bake_refusals_before_change"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-bake-lists-unbaked-rows",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "  if (!request.disable || !chain.column->getRange(first, last)) return runs;",
+  "replace": "  if (true || !chain.column->getRange(first, last)) return runs;",
+  "why": "Disabling the baked deformers lists the unbaked rows whose render changes, a loss the call must accept.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_policy_required_and_unbaked_rows_listed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-bake-requires-accepted-plan",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "    requireAcceptedPlan(bake.plan, request.consequences);",
+  "replace": "    if (false) requireAcceptedPlan(bake.plan, request.consequences);",
+  "why": "A bake with losses runs only with the plan's digest and every loss accepted.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_policy_required_and_unbaked_rows_listed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-chain-strokes-off-is-raster",
+  "file": "toonz/sources/toonz/automation_deformer.cpp",
+  "native": true,
+  "find": "    if (link.deformer->deformsStrokes()) continue;",
+  "replace": "    if (true) continue;",
+  "why": "A deformer with Deform Strokes off warps the rendered image; the chain reports it as raster_warp.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "chain_modes_per_frame_with_reasons"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-weights-reparse",
+  "file": "toonz/sources/toonz/automation_deformer_weights.cpp",
+  "native": true,
+  "find": "  if (values.size() != width * height)",
+  "replace": "  if (false && values.size() != width * height)",
+  "why": "A weight grid whose cell count is not width times height is refused before the native writer sees it.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "weights_grid_bounds_and_roundtrip"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-catalog-deformer-parameters-on-request",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "      full || !automationFxParametersOnRequest(type.toStdString());",
+  "replace": "      true || !automationFxParametersOnRequest(type.toStdString());",
+  "why": "The default fx.catalog leaves the deformers' long parameter lists out so it stays under 64 KiB; types lists them.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "catalog_lists_large_parameter_sets_on_request",
+     "fx_parameter_descriptors_separate_defaults_bounds_and_units"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-parameter-get-pages",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "  const int end = std::min<int>(all.size(), offset + limit);",
+  "replace": "  const int end = all.size();",
+  "why": "fx.parameter.get returns its parameters a page at a time, so a Deformer Stack's 268 do not make one large result.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "parameter_pages_join_to_the_whole_list"
     ]
    }
   ]

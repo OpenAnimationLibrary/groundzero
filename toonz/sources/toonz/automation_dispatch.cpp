@@ -1,4 +1,5 @@
 #include "automation_dispatch.h"
+#include "automation_deformer.h"
 #include "automation_conversion.h"
 #include "automation_effects.h"
 #include "automation_grants.h"
@@ -34,6 +35,8 @@
 #include "automation_palette_links.h"
 #include "automation_storyboard.h"
 #include "automation_subxsheet.h"
+#include "automation_annotations.h"
+#include "automation_notes.h"
 #include "automation_lipsync.h"
 #include "automation_meta.h"
 #include "automation_palette_types.h"
@@ -210,6 +213,10 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"poses",
        "The scene's pose library: a base pose, named poses captured as "
        "offsets from it, and their application as keys or offset layers."},
+      {"deformers",
+       "Deformer chains of level columns: per-frame live vector or raster "
+       "mode, Deformer Stack weight paintings, and baking a live vector "
+       "deformation into drawings. Deformer effects are fx.* nodes."},
       {"shared-library",
        "Read-only discovery of granted shared roots: studio palettes, "
        "Library templates and pose sets, with identities, revisions, "
@@ -226,6 +233,10 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"subxsheets",
        "Sub-xsheet definitions: create, inspect, instance timing, rename, "
        "independent clones and deletion."},
+      {"annotations",
+       "Sticky notes, annotation-column text and cell marks: the notes "
+       "of a sheet, per-frame text of annotation columns and the marks "
+       "set on cells."},
       {"sheet",
        "Cell ranges of level columns: set, clear, remove, insert, copy, "
        "retime and replace exposures."},
@@ -433,11 +444,13 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(hookOperations(), executeHook, "rigging");
   add(poseOperations(), executePose, "poses");
   add(retargetOperations(), executeRetarget, "poses");
+  add(deformerOperations(), executeDeformer, "deformers");
   add(sharedOperations(), executeShared, "shared-library");
   add(paletteLinkOperations(), executePaletteLinks, "shared-library");
   add(colorModelOperations(), executeColorModel, "shared-library");
   add(storyboardOperations(), executeStoryboard, "storyboard");
   add(subxsheetOperations(), executeSubxsheet, "subxsheets");
+  add(annotationOperations(), executeAnnotations, "annotations");
   add(remapOperations(), executeRemap, "sheet");
   add(lipsyncOperations(), executeLipsync, "lipsync");
   add(
@@ -561,8 +574,10 @@ QJsonValue Dispatcher::invoke(const Entry& entry, const QString& method,
   if (routeToSceneHost(m_context, method, params, entry.descriptor, routed))
     return routed;
   const SheetScope scope(m_context, method, params);
-  return scope.annotate(callHandler(entry.handler, m_context, method, params),
-                        entry.descriptor);
+  NoteFollow notes(m_context, entry.descriptor, params);
+  QJsonValue result = callHandler(entry.handler, m_context, method, params);
+  notes.report(result);
+  return scope.annotate(result, entry.descriptor);
 }
 
 // The receipt key: the arguments digest covers {method, params}; the

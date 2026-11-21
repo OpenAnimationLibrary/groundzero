@@ -3,7 +3,7 @@
  "claims": {
   "protocol_version": 5,
   "fx_profile": "builtin-2d-v2",
-  "fx_builtins": 31
+  "fx_builtins": 38
  },
  "platforms": {
   "qualified": [
@@ -357,6 +357,11 @@
    "toolset": "animation",
    "writes": true
   },
+  "annotation_column.set_text": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
   "artifact.read": {
    "origin": "worker",
    "toolset": "core",
@@ -567,6 +572,21 @@
    "toolset": "core",
    "writes": false
   },
+  "cell_mark.define": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
+  "cell_mark.list": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": false
+  },
+  "cell_mark.set": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
   "cells.clear": {
    "origin": "worker",
    "toolset": "sheet",
@@ -705,6 +725,26 @@
   "conversion.vectorize": {
    "origin": "worker",
    "toolset": "conversion",
+   "writes": true
+  },
+  "deformer.bake": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": true
+  },
+  "deformer.chain.inspect": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": false
+  },
+  "deformer.weights.get": {
+   "origin": "worker",
+   "toolset": "deformers",
+   "writes": false
+  },
+  "deformer.weights.set": {
+   "origin": "worker",
+   "toolset": "deformers",
    "writes": true
   },
   "delivery.preflight": {
@@ -1370,6 +1410,26 @@
   "motion_path.update": {
    "origin": "worker",
    "toolset": "core",
+   "writes": true
+  },
+  "note.create": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
+  "note.delete": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": true
+  },
+  "note.list": {
+   "origin": "worker",
+   "toolset": "annotations",
+   "writes": false
+  },
+  "note.update": {
+   "origin": "worker",
+   "toolset": "annotations",
    "writes": true
   },
   "object.create": {
@@ -2964,12 +3024,22 @@
   {
    "id": "timeline.notes_and_annotations",
    "domain": "Timeline and columns",
-   "outcome": "Add notes, annotation columns and reference views to the timeline.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Add sticky notes, annotation columns with per-frame text and cell marks to the timeline; reference views are out of scope.",
+   "classification": "exposed",
+   "tools": [
+    "note.list",
+    "note.create",
+    "note.update",
+    "note.delete",
+    "column.create",
+    "annotation_column.set_text",
+    "column.cells",
+    "cell_mark.list",
+    "cell_mark.set",
+    "cell_mark.define"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {
@@ -3407,12 +3477,16 @@
   {
    "id": "rig.deformer_chains_and_bake",
    "domain": "Rigging",
-   "outcome": "Stack deformers and bake them into vector drawings.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Read deformer chains and their per-frame render mode, paint Deformer Stack weights, and bake a live vector deformation into drawings.",
+   "classification": "exposed",
+   "tools": [
+    "deformer.chain.inspect",
+    "deformer.weights.get",
+    "deformer.weights.set",
+    "deformer.bake"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {

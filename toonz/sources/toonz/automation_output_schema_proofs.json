@@ -371,6 +371,16 @@
       "y"
     ]
   },
+  "annotation_column.set_text": {
+    "handler": "setText",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
   "artifact.read": {
     "handler": "artifactRead",
     "read": []
@@ -904,6 +914,27 @@
     "handler": null,
     "read": []
   },
+  "cell_mark.define": {
+    "handler": "defineMark",
+    "read": []
+  },
+  "cell_mark.list": {
+    "handler": "listMarks",
+    "read": [
+      "marks",
+      "row"
+    ]
+  },
+  "cell_mark.set": {
+    "handler": "setMarks",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
   "cells.clear": {
     "handler": "clearCells",
     "read": [
@@ -1305,6 +1336,73 @@
     "handler": "submit",
     "read": [
       "document_id"
+    ]
+  },
+  "deformer.bake": {
+    "handler": "bakeDeformers",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "column_id",
+      "content_digest",
+      "enabled",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "group_id",
+      "group_ids",
+      "hooks_kept",
+      "inverted_cells",
+      "kind",
+      "length",
+      "linked_group_id",
+      "macro",
+      "member_count_after",
+      "member_count_before",
+      "name",
+      "name_after",
+      "name_before",
+      "other_exposures",
+      "output",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "row",
+      "row_used",
+      "source",
+      "start_row",
+      "terminal",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "deformer.chain.inspect": {
+    "handler": "inspectDeformerChain",
+    "read": []
+  },
+  "deformer.weights.get": {
+    "handler": "getDeformerWeights",
+    "read": []
+  },
+  "deformer.weights.set": {
+    "handler": "setDeformerWeights",
+    "read": [
+      "x0",
+      "x1",
+      "y0",
+      "y1"
     ]
   },
   "delivery.preflight": {
@@ -2948,6 +3046,60 @@
       "object_id"
     ]
   },
+  "note.create": {
+    "handler": "createNote",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path",
+      "text"
+    ]
+  },
+  "note.delete": {
+    "handler": "deleteNote",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "note.list": {
+    "handler": "listNotes",
+    "read": [
+      "anchor",
+      "color",
+      "color_index",
+      "column_id",
+      "column_position",
+      "html_bytes",
+      "html_sha256",
+      "index",
+      "note_id",
+      "offset",
+      "plain_text",
+      "rich",
+      "row",
+      "text",
+      "x",
+      "y"
+    ]
+  },
+  "note.update": {
+    "handler": "updateNote",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path",
+      "text"
+    ]
+  },
   "object.create": {
     "handler": "createObject",
     "read": [
@@ -4081,15 +4233,33 @@
   },
   "storyboard.panel.create": {
     "handler": "createPanel",
-    "read": []
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
   },
   "storyboard.panel.delete": {
     "handler": "deletePanel",
-    "read": []
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
   },
   "storyboard.panel.update": {
     "handler": "updatePanel",
-    "read": []
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
   },
   "storyboard.panels": {
     "handler": "listPanels",

@@ -64,6 +64,58 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_channelMixerFx": {"red_to_green": 1, "green_to_green": 0},
     "STD_gammaFx": {"value": 2},
     "STD_iwa_AdjustExposureFx": {"scale": 1, "gammaAdjust": 1},
+    # Deformers: control points moved 4 native units (0.075 inch) off their rest pose.
+    "STD_envelopeDeformerFx": {
+        "point1": [-196, -200],
+        "point2": [4, -200],
+        "point3": [204, -200],
+        "point4": [204, 0],
+        "point5": [204, 200],
+        "point6": [4, 200],
+        "point7": [-196, 200],
+        "point8": [-196, 0],
+    },
+    "STD_envelopeDeformerPlusFx": {
+        "point1": [-196, -200],
+        "point2": [4, -200],
+        "point3": [204, -200],
+        "point4": [204, 0],
+        "point5": [204, 200],
+        "point6": [4, 200],
+        "point7": [-196, 200],
+        "point8": [-196, 0],
+    },
+    "STD_curveDeformerFx": {"point2": [-66.67, 4], "point3": [66.67, 4]},
+    "STD_freeFormDeformerFx": {
+        "point6": [-62.67, -66.67],
+        "point7": [70.67, -66.67],
+        "point10": [-62.67, 66.67],
+        "point11": [70.67, 66.67],
+    },
+    "STD_boneDeformerFx": {
+        "point1": [-196, 0],
+        "point2": [-96, 0],
+        "point3": [4, 0],
+        "point4": [104, 0],
+        "point5": [204, 0],
+    },
+    "STD_shapeAwareDeformerFx": {
+        "cageOn": True,
+        "cage1": [-146, -150],
+        "cage2": [154, -150],
+        "cage3": [154, 150],
+        "cage4": [-146, 150],
+    },
+    "STD_deformerStackFx": {
+        "a_point1": [-196, -200],
+        "a_point2": [4, -200],
+        "a_point3": [204, -200],
+        "a_point4": [204, 0],
+        "a_point5": [204, 200],
+        "a_point6": [4, 200],
+        "a_point7": [-196, 200],
+        "a_point8": [-196, 0],
+    },
 }
 
 ORIGINAL_TYPES = (

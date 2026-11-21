@@ -1,4 +1,5 @@
 #include "automation_subxsheet.h"
+#include "automation_annotations.h"
 #include "automation_audio.h"
 #include "automation_fx.h"
 #include "automation_path.h"
@@ -224,6 +225,7 @@ void validateAutomationSubxsheets(ToonzScene& scene) {
     validateAutomationPaths(scene);
     validateAutomationRig(scene);
     validateAutomationStoryboard(scene);
+    validateAutomationAnnotations(scene);
     validateAutomationAudio(scene);
   }
 }

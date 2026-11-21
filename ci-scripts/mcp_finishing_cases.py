@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
 
 PROFILE = "builtin-2d-v2"
-ADMITTED_TYPES = 31
+ADMITTED_TYPES = 38
 GENERATORS = {
     "STD_radialGradientFx",
     "STD_iwa_LinearGradientFx",

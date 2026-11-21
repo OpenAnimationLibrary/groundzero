@@ -683,12 +683,21 @@ AnimationCurveEdit retimeEdit(const TDoubleParam& curve,
                               const QJsonObject& mapping,
                               const RetimeBakePolicy& policy,
                               QJsonValue& report) {
-  try {
-    return prepareAnimationCurveRetime(curve, mapping);
-  } catch (const Error& error) {
-    if (!policy.bake ||
-        error.details.value("reason").toString() != "inexact_map")
-      throw;
+  const bool live = animationCurveHasLiveSegment(curve);
+  if (live && !policy.bake)
+    throw Error("invalid_params",
+                "The curve has expression, similar-shape or file segments, "
+                "which no retime moves exactly; bake_policy bake samples it "
+                "instead.",
+                {{"reason", "non_keyframe_segment"}});
+  if (!live) {
+    try {
+      return prepareAnimationCurveRetime(curve, mapping);
+    } catch (const Error& error) {
+      if (!policy.bake ||
+          error.details.value("reason").toString() != "inexact_map")
+        throw;
+    }
   }
   const auto baked = prepareAnimationCurveRetimeBake(
       curve, mapping, policy.range, policy.constant);
@@ -703,8 +712,14 @@ QJsonValue retimeAnimationCurve(Context& context, const QJsonObject& params) {
                             {"shift_frames", params.value("shift_frames")},
                             {"scale", params.value("scale")}};
   QJsonValue report;
-  const auto edit =
-      retimeEdit(*curve.curve, mapping, readRetimeBakePolicy(params), report);
+  const RetimeBakePolicy policy = readRetimeBakePolicy(params);
+  // A bake evaluates the expression segments at every row: E1's budget.
+  if (policy.bake && !curve.fx.fx && animationCurveHasLiveSegment(*curve.curve))
+    requireExpressionSample(
+        document, document.object(requiredString(params, "object_id")),
+        readAnimationChannel(params).native,
+        policy.range.endRow - policy.range.startRow + 1);
+  const auto edit = retimeEdit(*curve.curve, mapping, policy, report);
   validateWholeFxEdit(document, curve, edit);
   if (edit.changed) {
     context.markMutationStarted();

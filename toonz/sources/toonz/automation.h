@@ -34,6 +34,7 @@ struct SceneHostRegistry;
 struct RuntimeState;
 struct SelectionRegistry;
 struct RegionHandleRegistry;
+struct NoteHandleRegistry;
 
 // The levels of a cast, each once, in cast order. The native level set can list
 // one level twice: it keys levels by name, and a scene whose levels repeat a
@@ -132,6 +133,8 @@ struct Document final {
   std::shared_ptr<FxGraphJournal> fxJournal;
   // Region handles issued for this document's vector drawings.
   std::shared_ptr<RegionHandleRegistry> regionHandles;
+  // Note handles issued for this document's sheets.
+  std::shared_ptr<NoteHandleRegistry> noteHandles;
 
   QString revisionText() const;
   QString idForLevel(TXshLevel* level);
@@ -342,6 +345,7 @@ void runAutomationColorCompositeTests(Context& context);
 void runAutomationFxFinishingTests(Context& context);
 void runAutomationFxPreflightTests(Context& context);
 void runAutomationFxAdmissionTests();
+void runAutomationDeformerTests(Context& context);
 void runAutomationGroupTests(Context& context);
 void runAutomationMediaProcessTests(Context& context);
 void runAutomationRasterTests(Context& context);
