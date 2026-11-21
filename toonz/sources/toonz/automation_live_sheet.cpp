@@ -70,6 +70,35 @@ void removeProperties(QJsonObject& schema, const SchemaNarrowing& narrowing) {
   if (schema.contains("required")) schema["required"] = required;
 }
 
+// The constant `kind` of a oneOf alternative: a const or a one-value enum.
+QString alternativeKind(const QJsonObject& alternative) {
+  const QJsonObject kind =
+      alternative.value("properties").toObject().value("kind").toObject();
+  if (kind.value("const").isString()) return kind.value("const").toString();
+  const QJsonArray values = kind.value("enum").toArray();
+  return values.size() == 1 ? values.first().toString() : QString();
+}
+
+// Removes the oneOf alternatives whose kind the narrowing names.
+int removeAlternatives(QJsonObject& schema, const SchemaNarrowing& narrowing) {
+  if (!schema.value("oneOf").isArray()) return 0;
+  QJsonArray kept;
+  QSet<QString> matched;
+  for (const QJsonValue& alternative : schema.value("oneOf").toArray()) {
+    const QString kind = alternativeKind(alternative.toObject());
+    if (narrowing.removed.contains(kind))
+      matched.insert(kind);
+    else
+      kept.append(alternative);
+  }
+  for (const QString& kind : narrowing.removed)
+    if (!matched.contains(kind))
+      badNarrowing(narrowing, "names an alternative the oneOf lacks");
+  if (kept.isEmpty()) badNarrowing(narrowing, "would empty the oneOf");
+  schema["oneOf"] = kept;
+  return 1;
+}
+
 // Applies the narrowing where its path ends.
 int narrowHere(QJsonObject& schema, const SchemaNarrowing& narrowing) {
   if (narrowing.keyword == "enum") {
@@ -92,6 +121,8 @@ int narrowHere(QJsonObject& schema, const SchemaNarrowing& narrowing) {
 
 // Narrows `schema` at path[step..]; returns how many parts it changed.
 int narrow(QJsonObject& schema, const SchemaNarrowing& narrowing, int step) {
+  if (narrowing.keyword == "oneOf" && step == narrowing.path.size())
+    return removeAlternatives(schema, narrowing);
   if (schema.contains("oneOf")) {
     QJsonArray alternatives = schema.value("oneOf").toArray();
     int changed             = 0;
