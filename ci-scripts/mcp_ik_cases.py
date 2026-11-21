@@ -111,10 +111,12 @@ def _rotated(center: Point, point: Point, degrees: float) -> Point:
 
 @acceptance_case(shared_worker=True)
 def pins_then_ik_apply_foot_stays(case: NativeAcceptance) -> None:
-    """Pin the ankle at frame 0, move the hip, pose the knee by IK: the foot pixel stays."""
+    """Pin the ankle at frame 0, bend the knee, pose it by IK: the foot pixel stays."""
     leg = _leg(case, "Pinned leg")
     document = leg["document"]
-    _keys(case, document, leg["hip"]["object_id"], "x", "inch", f0=0, f2=0.5)
+    # The knee bends after the pin; under IK the hip moves so the ankle stays (the root's own
+    # x and y animation would move the whole rig, foot included, as in the editor).
+    _keys(case, document, leg["knee"]["object_id"], "rotation", "degree", f0=0, f2=40)
     pinned = _pin(case, leg, "ankle", 0)
     case.assertTrue(pinned["placement_captured"] and pinned["ik_enabled"])
     case.assertEqual(pinned["range"], {"first": 0, "last": 1000000})

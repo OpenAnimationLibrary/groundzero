@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
-from mcp_rig_cases import _keys, _read, _refused, _scene
+from mcp_rig_cases import _column, _keys, _level, _read, _refused, _scene
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -17,7 +17,8 @@ def _pose_rig(case: NativeAcceptance, name: str) -> dict[str, Any]:
     """A peg and a column whose x and rotation change between frames 0 and 5."""
     document = _scene(case, name)
     peg = case.mutate("object.create", document, name="Rig", kind="pegbar")["object_id"]
-    arm = case.mutate("column.create", document, name="Arm")["object_id"]
+    # A save drops trailing empty columns, so the arm shows a drawing.
+    arm = _column(case, document, "Arm", _level(case, document, "Art", 1), [1])["object_id"]
     _keys(case, document, peg, "x", "inch", f0=0, f5=1)
     _keys(case, document, arm, "rotation", "degree", f0=0, f5=30)
     case.mutate("pose.base.set", document, object_ids=[peg, arm], frame=0)
