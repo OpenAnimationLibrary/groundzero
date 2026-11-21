@@ -232,13 +232,13 @@ def _seed_cell(column: str, tool: str, entry: dict[str, Any], formats: list[str]
         return {"status": "not_applicable", "reason": READ_REASON}
     if column == "cancellation" and not tool.endswith(".submit"):
         return {"status": "not_applicable", "reason": SYNC_REASON}
-    stale = _stale_case(tool)
+    stale = stale_case(tool)
     if column == "stale_revision" and stale:
         return {"status": "proven", "cases": [stale]}
     return {"status": "not_proven", "reason": GAP_REASON}
 
 
-def _stale_case(tool: str) -> str | None:
+def stale_case(tool: str) -> str | None:
     """The revision-table case that sends a stale revision to this tool, if its entry does."""
     for group, tools in revision_groups(revision_table(), STALE_KINDS).items():
         if tool in tools:
@@ -254,19 +254,19 @@ def update_rows(data: dict[str, Any], census: dict[str, Any]) -> None:
         entry, formats = census["tools"][tool], formats_of(data, tool)
         rows[tool] = {
             column: old[column]
-            if column in old and not _is_seed_gap(old[column])
+            if column in old and not is_seed_gap(old[column])
             else _seed_cell(column, tool, entry, formats)
             for column in COLUMN_IDS
         }
     data["rows"] = rows
 
 
-def _is_seed_gap(cell: dict[str, Any]) -> bool:
+def is_seed_gap(cell: dict[str, Any]) -> bool:
     """A cell nobody filled: the gap `--update` itself wrote, which it may decide again."""
     return cell["status"] == "not_proven" and cell.get("reason") == GAP_REASON
 
 
-def _cell_shape(where: str, cell: dict[str, Any], column: str) -> list[str]:
+def cell_shape(where: str, cell: dict[str, Any], column: str) -> list[str]:
     status = cell.get("status")
     if status not in STATUSES:
         return [f"{where}: status {status!r} is not one of {list(STATUSES)}"]
@@ -297,7 +297,7 @@ def _live_undo_problems(where: str, tool: str, cell: dict[str, Any]) -> list[str
     return found
 
 
-def _case_problems(where: str, case_id: str, tool: str, column: dict[str, Any]) -> list[str]:
+def case_problems(where: str, case_id: str, tool: str, column: dict[str, Any]) -> list[str]:
     reach = reach_of(case_id)
     if reach is None:
         return [f"{where}: {case_id} is not an acceptance case of {ACCEPTANCE}"]
@@ -339,12 +339,12 @@ def check_rows(data: dict[str, Any], census: dict[str, Any]) -> list[str]:
             if name not in columns:
                 found.append(f"{where}: not a column")
                 continue
-            found += _cell_shape(where, cell, name)
+            found += cell_shape(where, cell, name)
             if name == "undo":
                 found += _live_undo_problems(where, tool, cell)
                 continue
             for case_id in cell.get("cases", []):
-                found += _case_problems(where, case_id, tool, columns[name])
+                found += case_problems(where, case_id, tool, columns[name])
     return found
 
 
@@ -533,8 +533,9 @@ def check_document(
     return []
 
 
-def suggest(tool: str) -> list[str]:
-    """The acceptance cases that name a tool, with what each one reaches."""
+def suggest(tool: str, columns: tuple[dict[str, Any], ...] = COLUMNS) -> list[str]:
+    """The acceptance cases that name a tool, with what each one reaches and which proofs of
+    `columns` it can show."""
     marked = mcp_census.marked_cases()
     names = [
         *marked,
@@ -545,7 +546,7 @@ def suggest(tool: str) -> list[str]:
         module, function = case_function(marked, name)
         reach = sources().reach(module, function)
         if reach and tool in reach.strings:
-            kinds = [c["id"] for c in COLUMNS if _satisfies(reach, c)]
+            kinds = [c["id"] for c in columns if satisfies(reach, c)]
             lines.append(f"{ACCEPTANCE}::{name}  [{', '.join(kinds)}]  {reach.summary}")
     return lines
 
@@ -553,7 +554,7 @@ def suggest(tool: str) -> list[str]:
 ACCEPTANCE_MODULE = "mcp_acceptance"
 
 
-def _satisfies(reach: Reach, column: dict[str, Any]) -> bool:
+def satisfies(reach: Reach, column: dict[str, Any]) -> bool:
     if column["id"] == "undo" or not reach.drives_a_worker:
         return False
     if column.get("refusal") and not reach.refuses:
