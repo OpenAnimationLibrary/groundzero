@@ -394,8 +394,8 @@ def _crossed(case: NativeAcceptance, document: str) -> tuple[str, int]:
             "drawing.create", document, level_id=level, drawing_id=_drawing(number), format="vector"
         )
     ink = style(case, document, level, INK)
-    _edit(case, document, level, 1, [_bar(-5.3, 2, 5.7, ink), _bar(5.1, 1.5, 4.9, ink)])
-    _edit(case, document, level, 3, [_bar(5.6, 2, 5.3, ink), _bar(-4.7, 1.5, 6.1, ink)])
+    _edit(case, document, level, 1, [_bar(-14.3, 2, 5.7, ink), _bar(14.1, 1.5, 4.9, ink)])
+    _edit(case, document, level, 3, [_bar(14.6, 2, 5.3, ink), _bar(-13.7, 1.5, 6.1, ink)])
     return level, ink
 
 
@@ -419,8 +419,8 @@ def hints_set_list_reopen_resolved(case: NativeAcceptance) -> None:
     level, ink = _crossed(case, document)
     zone = {
         "kind": "zone",
-        "first_rect": {"x0": -9, "y0": -3, "x1": -1, "y1": 3},
-        "last_rect": {"x0": -9, "y0": -3, "x1": -1, "y1": 3},
+        "first_rect": {"x0": -18, "y0": -3, "x1": -10, "y1": 3},
+        "last_rect": {"x0": -18, "y0": -3, "x1": -10, "y1": 3},
         "first_members": [0],
         "last_members": [1],
     }
@@ -461,7 +461,7 @@ def hints_set_list_reopen_resolved(case: NativeAcceptance) -> None:
     renumbered = _hints(case, reopened, again, pair=False)
     case.assertEqual({row["last_drawing_id"]["number"] for row in renumbered}, {5})
     case.assertEqual({row["status"] for row in renumbered}, {"resolved"})
-    _edit(case, document, level, 3, [_segment(-8, -7, -6, ink)])
+    _edit(case, document, level, 3, [_segment(-30, -29, -30, ink)])
     case.mutate(
         "vector.edit",
         document,
@@ -489,7 +489,7 @@ def hints_refuse_ambiguous_and_conflicting_records(case: NativeAcceptance) -> No
     """A stroke with an identical twin cannot be anchored; conflicting records are refused."""
     document = case.create("Twins")
     level, ink = _crossed(case, document)
-    _edit(case, document, level, 3, [_bar(5.6, 2, 5.3, ink)])
+    _edit(case, document, level, 3, [_bar(14.6, 2, 5.3, ink)])
     pair = {"level_id": level, "first_drawing_id": FIRST, "last_drawing_id": LAST}
     twin = [{"kind": "pair", "first_index": 0, "last_index": 0}]
     error = refused(
