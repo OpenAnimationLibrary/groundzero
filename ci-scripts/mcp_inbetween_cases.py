@@ -376,16 +376,26 @@ def stale_source_publishes_nothing(case: NativeAcceptance) -> None:
     case.assertEqual(error["details"]["reason"], "target_is_source")
 
 
+def _bar(x: float, half: float, thickness: float, ink: int) -> dict[str, Any]:
+    """An open, thick, slightly bent stroke centred on (x, 0): it bounds no region."""
+    points = [
+        {"x": x - half, "y": -0.3, "thickness": thickness},
+        {"x": x, "y": 0.4, "thickness": thickness},
+        {"x": x + half, "y": -0.2, "thickness": thickness},
+    ]
+    return {"action": "add", "style_id": ink, "closed": False, "points": points}
+
+
 def _crossed(case: NativeAcceptance, document: str) -> tuple[str, int]:
-    """Two thick squares on drawing 1 (left, right) and on drawing 3 (right, left)."""
+    """Two thick open strokes on drawing 1 (left, right) and on drawing 3 (right, left)."""
     level = case.mutate("level.create", document, name="Hints", format="vector")["level_id"]
     for number in (1, 3):
         case.mutate(
             "drawing.create", document, level_id=level, drawing_id=_drawing(number), format="vector"
         )
     ink = style(case, document, level, INK)
-    _edit(case, document, level, 1, [_square(-5.3, 2, 5.7, ink), _square(5.1, 1.5, 4.9, ink)])
-    _edit(case, document, level, 3, [_square(5.6, 2, 5.3, ink), _square(-4.7, 1.5, 6.1, ink)])
+    _edit(case, document, level, 1, [_bar(-5.3, 2, 5.7, ink), _bar(5.1, 1.5, 4.9, ink)])
+    _edit(case, document, level, 3, [_bar(5.6, 2, 5.3, ink), _bar(-4.7, 1.5, 6.1, ink)])
     return level, ink
 
 
@@ -479,7 +489,7 @@ def hints_refuse_ambiguous_and_conflicting_records(case: NativeAcceptance) -> No
     """A stroke with an identical twin cannot be anchored; conflicting records are refused."""
     document = case.create("Twins")
     level, ink = _crossed(case, document)
-    _edit(case, document, level, 3, [_square(5.6, 2, 5.3, ink)])
+    _edit(case, document, level, 3, [_bar(5.6, 2, 5.3, ink)])
     pair = {"level_id": level, "first_drawing_id": FIRST, "last_drawing_id": LAST}
     twin = [{"kind": "pair", "first_index": 0, "last_index": 0}]
     error = refused(
