@@ -41,7 +41,7 @@ constexpr double MaxNoteOffset = 1e6;
 constexpr int MaxPageBytes     = 700000;
 
 [[noreturn]] void noteInvalid(const QString& message, const QString& reason,
-                          QJsonObject details = {}) {
+                              QJsonObject details = {}) {
   details.insert("reason", reason);
   throw Error("invalid_params", message, details);
 }
@@ -70,13 +70,13 @@ void requireNoteText(const QString& text, int maxChars, const QString& field) {
   const QVector<uint> points = text.toUcs4();
   if (points.size() > maxChars)
     noteInvalid(field + " is too long.", "text_length",
-            {{"field", field}, {"limit", maxChars}});
+                {{"field", field}, {"limit", maxChars}});
   for (uint point : points)
     if (forbiddenPoint(point))
       noteInvalid(field +
-                  " may hold only text, LF and TAB: no other control "
-                  "character, line or paragraph separator.",
-              "control_character", {{"field", field}});
+                      " may hold only text, LF and TAB: no other control "
+                      "character, line or paragraph separator.",
+                  "control_character", {{"field", field}});
 }
 
 QString finishedHtml(const QTextDocument& document) {
@@ -274,10 +274,11 @@ QString noteHtmlFromRuns(const std::vector<NoteRun>& runs) {
   }
   if (total > MaxNoteRichChars)
     noteInvalid("A note's runs hold at most 16384 characters together.",
-            "text_length", {{"limit", MaxNoteRichChars}});
+                "text_length", {{"limit", MaxNoteRichChars}});
   ResourceFreeDocument document;
   QTextCursor cursor(&document);
-  for (const NoteRun& run : runs) cursor.insertText(run.text, noteFormatOf(run));
+  for (const NoteRun& run : runs)
+    cursor.insertText(run.text, noteFormatOf(run));
   return finishedHtml(document);
 }
 
@@ -326,7 +327,8 @@ QString noteProblem(int colorIndex, int row, int column, const QString& html) {
 
 void validateAutomationNotes(ToonzScene& scene) {
   if (scene.getProperties()->getNoteColors().size() != NoteColorCount)
-    noteInvalid("The scene must list exactly seven note colors.", "note_colors");
+    noteInvalid("The scene must list exactly seven note colors.",
+                "note_colors");
   const TXshNoteSet* notes = scene.getXsheet()->getNotes();
   if (notes->getCount() > MaxNotesPerSheet)
     throw Error("scene_limit", "A sheet holds at most 256 notes.");
@@ -341,7 +343,7 @@ void validateAutomationNotes(ToonzScene& scene) {
       problem = "offset";
     if (!problem.isEmpty())
       noteInvalid("A note is outside the notes profile.", problem,
-              {{"note_index", index}});
+                  {{"note_index", index}});
   }
 }
 
@@ -423,7 +425,7 @@ struct Placement final {
 };
 
 int noteColumnPosition(Document& document, TXsheet* sheet,
-                   const QJsonObject& column) {
+                       const QJsonObject& column) {
   if (column.value("kind").toString() == "position")
     return column.value("index").toInt();
   TXshColumn* target = document.column(column.value("column_id").toString());
@@ -434,7 +436,7 @@ int noteColumnPosition(Document& document, TXsheet* sheet,
 }
 
 Placement noteReadPlacement(Document& document, TXsheet* sheet,
-                        const QJsonObject& anchor, Placement placement) {
+                            const QJsonObject& anchor, Placement placement) {
   placement.row = anchor.value("row").toInt();
   placement.column =
       noteColumnPosition(document, sheet, anchor.value("column").toObject());
@@ -520,7 +522,7 @@ QJsonValue updateNote(Context& context, const QJsonObject& params) {
   if (!params.contains("anchor") && !params.contains("color_index") &&
       !params.contains("content"))
     noteInvalid("Give at least one of anchor, color_index or content.",
-            "nothing_to_change");
+                "nothing_to_change");
   const int index =
       noteIndex(document, sheet, requiredString(params, "note_id"));
   TXshNoteSet* notes              = sheet->getNotes();
@@ -529,8 +531,8 @@ QJsonValue updateNote(Context& context, const QJsonObject& params) {
   if (params.contains("anchor")) {
     Placement placement;
     placement.offset = current.m_pos;
-    placement  = noteReadPlacement(document, sheet,
-                               params.value("anchor").toObject(), placement);
+    placement = noteReadPlacement(document, sheet,
+                                  params.value("anchor").toObject(), placement);
     next.m_row = placement.row;
     next.m_col = placement.column;
     next.m_pos = placement.offset;
