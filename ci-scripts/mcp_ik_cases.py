@@ -233,3 +233,53 @@ def pin_clear_range_extends_previous(case: NativeAcceptance) -> None:
     rig = _read(case, "rig.inspect", document, root_object_id=leg["hip"]["object_id"])
     case.assertEqual(rig["objects"][0]["status"], "xy")
     case.assertTrue(all(not item["pinned_ranges"] for item in rig["objects"]))
+
+
+@acceptance_case(shared_worker=True)
+def ik_cover_breaking_edits_are_refused(case: NativeAcceptance) -> None:
+    """Column and parent edits that would leave a frame unpinned are refused before writing."""
+    leg = _leg(case, "Covered leg")
+    document = leg["document"]
+    _pin(case, leg, "ankle", 0)
+    ankle = leg["ankle"]
+    error = _refused(
+        case, "column.delete", document, "unsupported_target", column_id=ankle["column_id"]
+    )
+    case.assertEqual((error["details"]["reason"], error["details"]["frame"]), ("ik_cover", 0))
+    peg = case.mutate("object.create", document, name="Peg", kind="pegbar")["object_id"]
+    error = _refused(
+        case,
+        "object.parent",
+        document,
+        "unsupported_target",
+        object_id=ankle["object_id"],
+        parent_id=peg,
+        placement_policy="preserve_local",
+    )
+    case.assertEqual(error["details"]["reason"], "ik_cover")
+    copy = {"column_id": ankle["column_id"], "name": "Ankle copy", "fx_policy": "column_only"}
+    error = _refused(
+        case,
+        "column.duplicate",
+        document,
+        "unsupported_target",
+        parent_policy="same_parent",
+        **copy,
+    )
+    case.assertEqual(error["details"]["reason"], "ik_cover")
+    case.mutate("column.duplicate", document, parent_policy="table", **copy)
+    case.mutate("column.move", document, column_ids=[ankle["column_id"]], before_position=0)
+    reopened = _reopen(case, document, "covered-leg")
+    skeleton = _read(
+        case,
+        "rig.skeleton.inspect",
+        reopened,
+        column_id=_column_named(case, reopened, "Hip"),
+        frame=0,
+    )
+    case.assertTrue(skeleton["ik_enabled"] and skeleton["ik_cover"])
+
+
+def _column_named(case: NativeAcceptance, document: str, name: str) -> str:
+    columns = case.success("scene.summary", {"document_id": document})["columns"]
+    return next(item["column_id"] for item in columns if item["name"] == name)
