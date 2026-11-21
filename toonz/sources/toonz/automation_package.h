@@ -175,10 +175,12 @@ DefinitionScene automationDefinitionScene(Context& context, Document& document,
 // scene.save_copy does, registers it and returns the package record
 // (package_directory, scene_path, manifest_path, verified_drawings,
 // package_id, registered, location, staging, manifest_sha256, files, bytes,
-// save_mode).
+// save_mode). `curveData` lists the curve data its file keys name
+// (automationCurveManifest entries), carried as assets/curves/<sha256>.csv.
 QJsonObject publishAutomationScene(Context& context, ToonzScene& scene,
                                    const QString& revision,
-                                   const PackageTarget& target);
+                                   const PackageTarget& target,
+                                   const QJsonArray& curveData = {});
 
 // A registered package admitted as scene.open admits one (params: path and
 // optional root), copied in, reopened and verified, but adopted by no

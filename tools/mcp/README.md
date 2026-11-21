@@ -2658,6 +2658,32 @@ or cloned) and rebinds every copied curve to the copy's own sheet, so its expres
 never read the source; `retarget` points an instance at the copy. `subxsheet.delete`
 refuses `in_use`, listing every instance, while any cell shows the definition.
 
+`subxsheet.collapse` moves level columns of a sheet into a new definition shown by one
+instance column at the leftmost selected position, playing its frames from row 0;
+`subxsheet.explode` replaces one instance column with a copy of its definition's columns.
+Both take the consequence protocol: `dry_run` returns the plan (`admissible`, `blocking`,
+expression rewrites and breaks, `render_equivalence`, moves, `losses`) and keeps the
+revision; the write quotes the plan's `plan_digest` (`plan_changed` otherwise) and lists
+each loss kind in `accept_losses` (`baked_expressions`; explode also `dropped_notes`,
+`dropped_tags`, `dropped_cell_marks`). Every policy is required. Collapse takes
+`peg_policy` (`bring_parent_pegbars` copies the pegbar chains into the child,
+`columns_only` parents the columns to the child table) and `expression_policy`
+(`refuse_breaking`, or `bake_breaking` with `bake_range`: a curve whose expression names
+an object on the other side of the write is baked to keys at every frame). Effects fed
+only by the selection move with it; notes and cell marks on moved columns go into the
+child. Explode takes `peg_policy` (`bring_pegbars`, `columns_only`), `placement_policy`
+(`require_identity`, or `carry_instance_transform`: a new pegbar takes the instance
+column's own placement), `timing_policy` (`require_identity`, or `shift` for an instance
+that plays its whole definition once from a later row), `expression_policy` and
+`annotation_policy` (`refuse_if_present`, `drop`). The definition is never changed; when its
+last instance goes, `definition_orphaned` says so and it must be deleted before a save.
+Refused rather than lost: a parent chain that reaches a camera, objects outside the
+selection parented to it, locked columns, motion paths, pins and IK, offset layers and
+Plastic skeletons, effects that also feed something outside the selection, pose entries on
+a moved column, a definition holding effects or a camera unlike the parent's, an instance
+column with its own opacity, color filter, effects or time remap, and holds, loops or
+partial runs of the definition (`timing_conflict`).
+
 `subxsheet.export_package` publishes one definition as a new verified package whose root
 sheet is the definition's sheet (its levels and nested definitions only), through the same
 staging, no-replace publication and registry as `scene.save_copy`, with `directory` and
@@ -3483,9 +3509,10 @@ the adapter and the live editor bridge add the rest.
   `palette.keys.set`, `palette.style.remap`, `palette.style.replace_type`,
   `palette.style.sample`, `palette.style.set_params`, `palette.style_types`,
   `palette.texture_style.create`
-- `subxsheets` toolset (7):
-  `subxsheet.clone`, `subxsheet.create`, `subxsheet.delete`, `subxsheet.export_package`,
-  `subxsheet.inspect`, `subxsheet.instance.set`, `subxsheet.rename`
+- `subxsheets` toolset (9):
+  `subxsheet.clone`, `subxsheet.collapse`, `subxsheet.create`, `subxsheet.delete`,
+  `subxsheet.explode`, `subxsheet.export_package`, `subxsheet.inspect`,
+  `subxsheet.instance.set`, `subxsheet.rename`
 - `vector` toolset (16):
   `vector.edit`, `vector.fill`, `vector.gap_tolerance.set`, `vector.group.create`,
   `vector.group.remove`, `vector.opacity.profile.set`, `vector.opacity.set`,

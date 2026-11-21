@@ -1555,8 +1555,10 @@ DefinitionScene automationDefinitionScene(Context& context, Document& document,
                 "Cannot create a private export directory.",
                 {{"stage", "stage"}, {"published", false}});
   validateAutomationScene(*document.scene);
-  const Package whole = writeVerified(context, *document.scene,
-                                      document.revisionText(), work.path(), {});
+  PackageExtras extras;
+  extras.curveData    = automationCurveManifest(document);
+  const Package whole = writeVerified(
+      context, *document.scene, document.revisionText(), work.path(), extras);
   const TFilePath sub(work.filePath("definition.tnz").toStdWString());
   {
     // The native sub-xsheet save runs on a private reopened copy, never on
@@ -1604,8 +1606,12 @@ DefinitionScene automationDefinitionScene(Context& context, Document& document,
 
 QJsonObject publishAutomationScene(Context& context, ToonzScene& scene,
                                    const QString& revision,
-                                   const PackageTarget& target) {
-  const Package package = publishScene(context, scene, revision, target, {});
+                                   const PackageTarget& target,
+                                   const QJsonArray& curveData) {
+  PackageExtras extras;
+  extras.curveData = curveData;
+  const Package package =
+      publishScene(context, scene, revision, target, extras);
   return publishedRecord(context, package, target);
 }
 
