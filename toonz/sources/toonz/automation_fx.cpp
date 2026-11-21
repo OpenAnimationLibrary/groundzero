@@ -353,7 +353,9 @@ QJsonArray parameterDescriptions(TFx* fx, double frame) {
   TParamContainer* params = parameterFx(fx)->getParams();
   for (int index = 0; index < params->getParamCount(); ++index) {
     const TParamVar* entry = params->getParamVar(index);
-    if (entry->isHidden() || entry->isObsolete()) continue;
+    if (entry->isHidden() || entry->isObsolete() ||
+        automationFxPrivateWriter(parameterFx(fx), entry->getName()))
+      continue;
     result.append(parameterDescription(fx, entry->getParam(),
                                        QString::fromStdString(entry->getName()),
                                        frame));
@@ -1539,6 +1541,12 @@ TParam* editableParameter(TFx* fx, const QString& name) {
     throw Error("UNKNOWN_PARAMETER",
                 "Effect has no public parameter with this exact name.",
                 {{"parameter", name}});
+  if (const char* writer =
+          automationFxPrivateWriter(parameterFx(fx), entry->getName()))
+    throw Error("UNKNOWN_PARAMETER",
+                "Effect has no public parameter with this exact name; this "
+                "one is written only by its own tool.",
+                {{"parameter", name}, {"tool", writer}});
   if (profileSchema(fx, entry->getParam(), name).isEmpty())
     throw Error("UNSUPPORTED_PARAMETER",
                 "Complex or external-resource parameter is not editable.");

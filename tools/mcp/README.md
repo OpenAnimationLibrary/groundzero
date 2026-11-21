@@ -682,12 +682,19 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 31 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 38 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
 target spot, directional and local blur, posterize, solarize, sharpen, emboss,
-erode/dilate, matte choke, channel mixer, gamma and exposure. Consult the running
+erode/dilate, matte choke, channel mixer, gamma and exposure, and the seven deformers
+(envelope, envelope plus, curve, free-form, bone, shape-aware and the deformer stack).
+Deformer points and lengths are admitted within 1,000 inches of the origin (in the
+native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer
+stack layer keeps the parameters of the types it does not use at their defaults, since
+the native file saves only the active type's (`PARAMETER_CONSTRAINT`,
+`inactive_layer_parameters_default`); its weight paintings (`a_paint`, `b_paint`,
+`c_paint`) are not `fx.parameter.*` parameters. Consult the running
 catalog for exact native type, port and parameter names, ranges and versions. Many
 admitted ranges are narrower than the native ones: blur and glow radii are limited
 to 0–200, HSV percentage scales to 0–400 and multiply offsets to −255–255; multiply

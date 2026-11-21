@@ -36,6 +36,10 @@ QJsonObject automationFxChannelSchema(TFx* fx, TParam* param,
 // True when a constraint of the type reads the parameter, so its curves keep
 // linear keys with step 1.
 bool automationFxLinearOnly(TFx* fx, const std::string& name);
+// The tool that alone writes a private parameter of an admitted type (the
+// Deformer Stack's weight paintings), or null for a public parameter.
+// fx.parameter.* neither lists nor sets private parameters.
+const char* automationFxPrivateWriter(TFx* fx, const std::string& name);
 // The SC-4 descriptor fields of one parameter, beside its schema: kind,
 // default (native units; colors as 0..255 components), bounds {admitted,
 // native, slider, source}, measure, unit (as animation.channels names it),

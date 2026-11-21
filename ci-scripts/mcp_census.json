@@ -3,7 +3,7 @@
  "claims": {
   "protocol_version": 5,
   "fx_profile": "builtin-2d-v2",
-  "fx_builtins": 31
+  "fx_builtins": 38
  },
  "platforms": {
   "qualified": [

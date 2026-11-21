@@ -5073,5 +5073,53 @@
     ]
    }
   ]
+ },
+ {
+  "id": "deformer-stack-inactive-layer-defaults",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "  if (id == kInactiveLayers) requireInactiveLayerDefaults(fx);",
+  "replace": "  if (false && id == kInactiveLayers) requireInactiveLayerDefaults(fx);",
+  "why": "A Deformer Stack layer's unused types keep their defaults; otherwise an edit the native file does not save is lost at save and reopen.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-weight-painting-canonical",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "  if (ascii && TDeformerWeightPainting::fromString(bytes).toString() == bytes)\n    return;",
+  "replace": "  if (ascii)\n    return;",
+  "why": "A weight painting is admitted only as the native writer's exact text; the native parser reads a damaged one as no painting without a word.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deformer-weight-painting-private",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "    if (entry->isHidden() || entry->isObsolete() ||\n        automationFxPrivateWriter(parameterFx(fx), entry->getName()))\n      continue;",
+  "replace": "    if (entry->isHidden() || entry->isObsolete())\n      continue;",
+  "why": "fx.parameter.* does not list the Deformer Stack's weight paintings; only the deformer weight tools read and write them.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

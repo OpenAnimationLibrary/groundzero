@@ -28,9 +28,9 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 57 | 0 | 5 | 0 | 62 | 0 | macOS-20261120-141938 |
-| Linux | incomplete | 0 | 0 | 0 | 0 | 124 | 0 | none |
-| Windows | incomplete | 0 | 0 | 0 | 0 | 124 | 0 | none |
+| macOS | incomplete | 57 | 0 | 5 | 0 | 90 | 0 | macOS-20261120-141938 |
+| Linux | incomplete | 0 | 0 | 0 | 0 | 152 | 0 | none |
+| Windows | incomplete | 0 | 0 | 0 | 0 | 152 | 0 | none |
 
 ## Formats and the widest tolerance each may state
 
@@ -76,6 +76,13 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_channelMixerFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_gammaFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_iwa_AdjustExposureFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_envelopeDeformerFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_envelopeDeformerPlusFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_curveDeformerFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_freeFormDeformerFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_boneDeformerFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_shapeAwareDeformerFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_deformerStackFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 
 ## Tolerance and observed difference of every cell that ran
 
@@ -148,16 +155,18 @@ otherwise. A run on one platform is no evidence about another.
 
 | Status | Format | Platform | Cells | Reason |
 | --- | --- | --- | --- | --- |
-| not tested | exr_float | Linux | 31 | added to the grid; no run has covered it yet |
-| not tested | exr_float | Windows | 31 | added to the grid; no run has covered it yet |
-| not tested | exr_float | macOS | 31 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Linux | 31 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Windows | 31 | added to the grid; no run has covered it yet |
-| not tested | exr_half | macOS | 31 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Linux | 31 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Windows | 31 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Linux | 31 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Windows | 31 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Linux | 38 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Windows | 38 | added to the grid; no run has covered it yet |
+| not tested | exr_float | macOS | 38 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Linux | 38 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Windows | 38 | added to the grid; no run has covered it yet |
+| not tested | exr_half | macOS | 38 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Linux | 38 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Windows | 38 | added to the grid; no run has covered it yet |
+| not tested | mp4 | macOS | 7 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Linux | 38 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Windows | 38 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | macOS | 7 | added to the grid; no run has covered it yet |
 | unverified | mp4 | macOS | 1 | the block tolerance 15.0 does not separate this picture from screenFx's (block error 5.533); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_backlitFx's (block error 3.277); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from blendFx's (block error 3.491); the movie cannot confirm it, the PNG cell of the type is the check |
