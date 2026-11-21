@@ -92,6 +92,7 @@
 #include "automation_vector_opacity.h"
 #include "automation_vector_fill.h"
 #include "automation_vector_groups.h"
+#include "automation_subxsheet.h"
 #include "automation_vector_regions.h"
 #include "automation_style_keys.h"
 #include "automation_gradient.h"
@@ -844,6 +845,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationGroupTests(context); }},
       {"AutomationNestedGroupProbeTests",
        [&context] { runAutomationNestedGroupProbeTests(context); }},
+      {"AutomationSubxsheetProbes",
+       [&context] { runAutomationSubxsheetProbes(context); }},
       {"AutomationPngAlphaTests",
        [&context] { runAutomationPngAlphaTests(context); }},
       {"AutomationVectorOpacityTests",
