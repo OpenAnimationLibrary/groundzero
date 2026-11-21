@@ -705,6 +705,14 @@ bool insideMesh(const TMeshImage& image, const TPointD& point) {
   return false;
 }
 
+// A skeleton point (stage units) in a mesh's pixels, as PlasticDeformerFx
+// maps it.
+TPointD meshPoint(const TMeshImage& image, const TPointD& point) {
+  double x = 0, y = 0;
+  image.getDpi(x, y);
+  return TPointD(point.x * x / Stage::inch, point.y * y / Stage::inch);
+}
+
 // Skeleton vertices of every mesh column showing one of the rebuilt
 // drawings whose rest position no rebuilt mesh contains.
 QJsonArray verticesOutside(Document& document, TXshSimpleLevel* level,
@@ -726,7 +734,8 @@ QJsonArray verticesOutside(Document& document, TXshSimpleLevel* level,
       for (; id != end; ++id) {
         const PlasticSkeletonP skeleton = deformation->skeleton(*id);
         for (const auto& vertex : skeleton->vertices())
-          if (!insideMesh(*mesh.mesh, vertex.P())) names.insert(vertex.name());
+          if (!insideMesh(*mesh.mesh, meshPoint(*mesh.mesh, vertex.P())))
+            names.insert(vertex.name());
       }
     }
     for (const QString& name : names)

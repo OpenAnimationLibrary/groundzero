@@ -361,6 +361,10 @@ double automationStoredDouble(double value) {
 void validateAutomationMeshLevel(TXshSimpleLevel* level) {
   const std::vector<TFrameId> fids = level->getFids();
   if (int(fids.size()) > kMaxMeshDrawings)
+double automationPlasticInches(double native) {
+  return std::round(native / Stage::inch * 1e6) / 1e6;
+}
+
     throw Error("resource_limit",
                 "Persistence admits at most 4096 drawings per level");
   for (const TFrameId& fid : fids) {

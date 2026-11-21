@@ -51,6 +51,10 @@ double automationStoredDouble(double value);
 // with a positive DPI and 1 to 64 meshes of 3 to 4096 vertices and 1 to 8192
 // triangles, finite coordinates, valid vertex indices and rigidity exactly 1
 // or 10000.
+// Native stage units (a skeleton coordinate, a vertex distance) in inches to
+// 1e-6: the native value over Stage::inch, which the scene writer keeps to
+// six significant digits (automationStoredDouble).
+double automationPlasticInches(double native);
 //
 // Throws:
 //   Error: unsupported_level for anything else.
