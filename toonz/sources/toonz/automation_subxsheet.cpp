@@ -45,7 +45,7 @@ TXshChildLevel* definitionOf(Document& document, const QString& id) {
   return child;
 }
 
-void requireRevision(Document& document, const QJsonObject& params) {
+void requireDefinitionRevision(Document& document, const QJsonObject& params) {
   if (requiredString(params, "expected_revision") != document.revisionText())
     throw Error(
         "stale_revision", "Refresh scene.summary before continuing.",
@@ -97,7 +97,7 @@ QJsonObject describeDefinition(Document& document, TXshChildLevel* definition) {
       {"library_origin", QJsonValue()}};
 }
 
-QString columnKind(TXshColumn* column) {
+QString definitionColumnKind(TXshColumn* column) {
   if (column->getSoundColumn()) return "sound";
   if (column->getSoundTextColumn()) return "annotation";
   if (column->getZeraryFxColumn()) return "generator";
@@ -107,14 +107,14 @@ QString columnKind(TXshColumn* column) {
   return "level";
 }
 
-QJsonObject columnRecord(Document& document, TXsheet* sheet, int index) {
+QJsonObject definitionColumn(Document& document, TXsheet* sheet, int index) {
   TXshColumn* column   = sheet->getColumn(index);
   TStageObject* object = sheet->getStageObject(TStageObjectId::ColumnId(index));
   QJsonObject row{{"column_id", document.idForColumn(column)},
                   {"object_id", document.idForObject(object)},
                   {"position", index},
                   {"name", QString::fromStdString(object->getName())},
-                  {"kind", columnKind(column)},
+                  {"kind", definitionColumnKind(column)},
                   {"visible", column->isPreviewVisible()},
                   {"locked", column->isLocked()},
                   {"last_frame", column->getMaxFrame()}};
@@ -126,7 +126,7 @@ QJsonObject columnRecord(Document& document, TXsheet* sheet, int index) {
   return row;
 }
 
-QJsonObject cameraRecord(Document& document, TXsheet* sheet) {
+QJsonObject definitionCamera(Document& document, TXsheet* sheet) {
   const TStageObjectId id = sheet->getStageObjectTree()->getCurrentCameraId();
   TStageObject* object    = sheet->getStageObject(id);
   TCamera* camera         = object->getCamera();
@@ -142,13 +142,13 @@ QJsonObject cameraRecord(Document& document, TXsheet* sheet) {
            !animated && object->getPlacement(0) == TAffine()}};
 }
 
-QJsonObject sheetRecord(Document& document, TXsheet* sheet) {
+QJsonObject definitionSheet(Document& document, TXsheet* sheet) {
   QJsonArray columns;
   for (int index = 0; index < sheet->getColumnCount(); ++index)
     if (sheet->getColumn(index))
-      columns.append(columnRecord(document, sheet, index));
+      columns.append(definitionColumn(document, sheet, index));
   return {{"columns", columns},
-          {"camera", cameraRecord(document, sheet)},
+          {"camera", definitionCamera(document, sheet)},
           {"stage_objects", sheet->getStageObjectTree()->getStageObjectCount()},
           {"fx_nodes", sheet->getFxDag()->getInternalFxs()->getFxCount()},
           {"notes", sheet->getNotes()->getCount()},
@@ -157,17 +157,23 @@ QJsonObject sheetRecord(Document& document, TXsheet* sheet) {
 
 // Segments of child frames shown by consecutive rows: play (+1 a row), hold
 // (constant) or reverse (-1 a row); any other step starts a segment.
-QJsonArray segmentsOf(const std::vector<int>& frames, int firstRow) {
+QJsonArray timingSegments(const std::vector<int>& frames, int firstRow) {
   QJsonArray segments;
   size_t start = 0;
   while (start < frames.size()) {
+    if (frames[start] < 0) {  // An empty row belongs to no segment.
+      ++start;
+      continue;
+    }
     int step = 1;
-    if (start + 1 < frames.size()) {
+    if (start + 1 < frames.size() && frames[start + 1] >= 0) {
       const int delta = frames[start + 1] - frames[start];
       if (delta >= -1 && delta <= 1) step = delta;
     }
     size_t end = start + 1;
-    while (end < frames.size() && frames[end] - frames[end - 1] == step) ++end;
+    while (end < frames.size() && frames[end] >= 0 &&
+           frames[end] - frames[end - 1] == step)
+      ++end;
     segments.append(QJsonObject{{"parent_start_row", firstRow + int(start)},
                                 {"length", int(end - start)},
                                 {"child_start_frame", frames[start]},
@@ -184,7 +190,7 @@ struct Run final {
   std::vector<int> frames;
 };
 
-std::vector<Run> runsOf(TXsheet* sheet, int column, TXshLevel* level) {
+std::vector<Run> instanceRunsOf(TXsheet* sheet, int column, TXshLevel* level) {
   std::vector<Run> runs;
   TXshCellColumn* cells = sheet->getColumn(column)->getCellColumn();
   int first = 0, last = -1;
@@ -200,10 +206,10 @@ std::vector<Run> runsOf(TXsheet* sheet, int column, TXshLevel* level) {
   return runs;
 }
 
-QJsonObject runRecord(Document& document, const QJsonArray& path,
-                      TXsheet* sheet, int column, const Run& run,
-                      int frameCount) {
-  const QJsonArray segments = segmentsOf(run.frames, run.first);
+QJsonObject instanceRun(Document& document, const QJsonArray& path,
+                        TXsheet* sheet, int column, const Run& run,
+                        int frameCount) {
+  const QJsonArray segments = timingSegments(run.frames, run.first);
   if (segments.size() > MaxSegments)
     throw Error("resource_limit",
                 "An instance run has more than 4096 timing segments.",
@@ -221,9 +227,9 @@ QJsonObject runRecord(Document& document, const QJsonArray& path,
           {"segments_truncated", false}};
 }
 
-QJsonValue inspect(Context& context, const QJsonObject& params) {
+QJsonValue inspectDefinition(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
-  requireRevision(document, params);
+  requireDefinitionRevision(document, params);
   TXshChildLevel* definition =
       definitionOf(document, requiredString(params, "level_id"));
   const int offset      = integerParam(params, "offset", 0, 65535, 0);
@@ -236,11 +242,12 @@ QJsonValue inspect(Context& context, const QJsonObject& params) {
   int total = 0;
   for (const Instance& instance : instancesOf(graph, definition)) {
     if (!paths.contains(instance.sheet)) continue;
-    for (const Run& run : runsOf(instance.sheet, instance.column, definition)) {
+    for (const Run& run :
+         instanceRunsOf(instance.sheet, instance.column, definition)) {
       if (total >= offset && page.size() < limit)
-        page.append(runRecord(document, paths.value(instance.sheet),
-                              instance.sheet, instance.column, run,
-                              frameCount));
+        page.append(instanceRun(document, paths.value(instance.sheet),
+                                instance.sheet, instance.column, run,
+                                frameCount));
       ++total;
     }
   }
@@ -251,7 +258,7 @@ QJsonValue inspect(Context& context, const QJsonObject& params) {
       {"document_id", document.id},
       {"revision", document.revisionText()},
       {"definition", describeDefinition(document, definition)},
-      {"sheet", sheetRecord(document, definition->getXsheet())},
+      {"sheet", definitionSheet(document, definition->getXsheet())},
       {"instances", page},
       {"total_instance_runs", total},
       {"next_offset", end < total ? QJsonValue(end) : QJsonValue()},
@@ -519,7 +526,7 @@ QJsonValue setInstance(Context& context, const QJsonObject& params) {
                      {"parent_sheet_path", target.path},
                      {"rows", QJsonObject{{"start_row", startRow},
                                           {"end_row", startRow + length - 1}}},
-                     {"segments", segmentsOf(frames, startRow)},
+                     {"segments", timingSegments(frames, startRow)},
                      {"cells_changed", changed},
                      {"replaced_levels", replaced}};
 }
@@ -545,7 +552,8 @@ QJsonArray instanceRows(Document& document, const NestGraph& graph,
   const QHash<TXsheet*, QJsonArray> paths = sheetPaths(document, reasons);
   QJsonArray rows;
   for (const Instance& instance : instancesOf(graph, definition))
-    for (const Run& run : runsOf(instance.sheet, instance.column, definition))
+    for (const Run& run :
+         instanceRunsOf(instance.sheet, instance.column, definition))
       if (rows.size() < 256)
         rows.append(QJsonObject{
             {"parent_sheet_path", paths.value(instance.sheet)},
@@ -619,13 +627,14 @@ QJsonValue deleteDefinition(Context& context, const QJsonObject& params) {
 
 // ------------------------------------------------------------------ schemas
 
-QJsonObject idSchema() {
+QJsonObject subxsheetIdSchema() {
   return {{"type", "string"}, {"minLength", 1}, {"maxLength", 128}};
 }
 
-QJsonObject pathSchema() { return sheetPathSchema(); }
+QJsonObject subxsheetPathSchema() { return sheetPathSchema(); }
 
-QJsonObject object(const QJsonObject& properties, const QJsonArray& required) {
+QJsonObject subxsheetObjectSchema(const QJsonObject& properties,
+                                  const QJsonArray& required) {
   return {{"type", "object"},
           {"properties", properties},
           {"required", required},
@@ -638,48 +647,52 @@ QJsonObject timingSchema() {
   return {
       {"oneOf",
        QJsonArray{
-           object({{"mode", QJsonObject{{"const", "play_once"}}},
-                   {"start_frame", frame}},
-                  {"mode", "start_frame"}),
-           object({{"mode", QJsonObject{{"const", "loop"}}},
-                   {"start_frame", frame},
-                   {"end_frame", frame}},
-                  {"mode", "start_frame"}),
-           object({{"mode", QJsonObject{{"const", "hold"}}}, {"frame", frame}},
-                  {"mode", "frame"}),
-           object({{"mode", QJsonObject{{"const", "explicit"}}},
-                   {"frames",
-                    QJsonObject{{"type", "array"},
-                                {"items", QJsonObject{{"oneOf", frames}}},
-                                {"minItems", 1},
-                                {"maxItems", MaxRowsPerCall}}}},
-                  {"mode", "frames"})}}};
+           subxsheetObjectSchema({{"mode", QJsonObject{{"const", "play_once"}}},
+                                  {"start_frame", frame}},
+                                 {"mode", "start_frame"}),
+           subxsheetObjectSchema({{"mode", QJsonObject{{"const", "loop"}}},
+                                  {"start_frame", frame},
+                                  {"end_frame", frame}},
+                                 {"mode", "start_frame"}),
+           subxsheetObjectSchema(
+               {{"mode", QJsonObject{{"const", "hold"}}}, {"frame", frame}},
+               {"mode", "frame"}),
+           subxsheetObjectSchema(
+               {{"mode", QJsonObject{{"const", "explicit"}}},
+                {"frames",
+                 QJsonObject{{"type", "array"},
+                             {"items", QJsonObject{{"oneOf", frames}}},
+                             {"minItems", 1},
+                             {"maxItems", MaxRowsPerCall}}}},
+               {"mode", "frames"})}}};
 }
 
-QJsonObject targetSchema() {
-  return {
-      {"oneOf",
-       QJsonArray{object({{"kind", QJsonObject{{"const", "existing_column"}}},
-                          {"column_id", idSchema()},
-                          {"parent_sheet_path", pathSchema()}},
-                         {"kind", "column_id"}),
-                  object({{"kind", QJsonObject{{"const", "new_column"}}},
-                          {"column_position", integerSchema(0, 4096)},
-                          {"name", boundedNameSchema(128, true)},
-                          {"parent_sheet_path", pathSchema()}},
-                         {"kind", "column_position", "name"})}}};
+QJsonObject instanceTargetSchema() {
+  return {{"oneOf",
+           QJsonArray{subxsheetObjectSchema(
+                          {{"kind", QJsonObject{{"const", "existing_column"}}},
+                           {"column_id", subxsheetIdSchema()},
+                           {"parent_sheet_path", subxsheetPathSchema()}},
+                          {"kind", "column_id"}),
+                      subxsheetObjectSchema(
+                          {{"kind", QJsonObject{{"const", "new_column"}}},
+                           {"column_position", integerSchema(0, 4096)},
+                           {"name", boundedNameSchema(128, true)},
+                           {"parent_sheet_path", subxsheetPathSchema()}},
+                          {"kind", "column_position", "name"})}}};
 }
 
-QJsonObject sourceSchema() {
-  return object({{"kind", QJsonObject{{"const", "empty"}}},
-                 {"camera", QJsonObject{{"const", "match_parent"}}}},
-                {"kind", "camera"});
+QJsonObject createSourceSchema() {
+  return subxsheetObjectSchema(
+      {{"kind", QJsonObject{{"const", "empty"}}},
+       {"camera", QJsonObject{{"const", "match_parent"}}}},
+      {"kind", "camera"});
 }
 
 QJsonObject readTool(const QString& name, const QString& description,
                      QJsonObject properties, QJsonArray required) {
-  properties.insert("document_id", idSchema());
-  properties.insert("expected_revision", idSchema());
+  properties.insert("document_id", subxsheetIdSchema());
+  properties.insert("expected_revision", subxsheetIdSchema());
   required.append("document_id");
   required.append("expected_revision");
   return operation(name, description, properties, required, false);
@@ -687,7 +700,7 @@ QJsonObject readTool(const QString& name, const QString& description,
 
 QJsonObject writeTool(const QString& name, const QString& description,
                       QJsonObject properties, QJsonArray required) {
-  properties.insert("document_id", idSchema());
+  properties.insert("document_id", subxsheetIdSchema());
   required.append("document_id");
   return operation(name, description, properties, required, true);
 }
@@ -710,7 +723,7 @@ bool firstShowing(TXsheet* sheet, int column, TXshLevel* level) {
 }
 
 QJsonArray subxsheetOperations() {
-  const QJsonObject level = idSchema();
+  const QJsonObject level = subxsheetIdSchema();
   const QJsonObject name  = boundedNameSchema(128, true);
   return {
       readTool("subxsheet.inspect",
@@ -726,14 +739,14 @@ QJsonArray subxsheetOperations() {
                 {{"name", name},
                  {"column_position", integerSchema(0, 4096)},
                  {"start_row", integerSchema(0, MaxRow)},
-                 {"source", sourceSchema()},
-                 {"parent_sheet_path", pathSchema()}},
+                 {"source", createSourceSchema()},
+                 {"parent_sheet_path", subxsheetPathSchema()}},
                 {"name", "column_position", "start_row", "source"}),
       writeTool("subxsheet.instance.set",
                 "Write which child frame each parent row of an interval "
                 "shows: play once, loop, hold or explicit.",
                 {{"level_id", level},
-                 {"target", targetSchema()},
+                 {"target", instanceTargetSchema()},
                  {"start_row", integerSchema(0, MaxRow)},
                  {"length", integerSchema(1, MaxRowsPerCall)},
                  {"timing", timingSchema()},
@@ -753,7 +766,7 @@ QJsonArray subxsheetOperations() {
 QJsonValue executeSubxsheet(Context& context, const QString& method,
                             const QJsonObject& params) {
   static const std::map<QString, SceneHandler> handlers{
-      {"subxsheet.inspect", inspect},
+      {"subxsheet.inspect", inspectDefinition},
       {"subxsheet.create", createDefinition},
       {"subxsheet.instance.set", setInstance},
       {"subxsheet.rename", renameDefinition},

@@ -848,6 +848,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationNestedGroupProbeTests(context); }},
       {"AutomationSubxsheetProbes",
        [&context] { runAutomationSubxsheetProbes(context); }},
+      {"AutomationSubxsheetTests",
+       [&context] { runAutomationSubxsheetTests(context); }},
       {"AutomationPngAlphaTests",
        [&context] { runAutomationPngAlphaTests(context); }},
       {"AutomationVectorOpacityTests",

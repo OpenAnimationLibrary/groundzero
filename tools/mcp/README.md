@@ -1618,9 +1618,8 @@ generator or sub-xsheet column, a missing drawing, a cell past frame 999999 or m
 1,000,000 stored cells refuses the whole call. The worker computes the result with its
 own cell model, applies it natively, and compares every touched column with the model; a
 difference is `partially_applied`. Results list each column's `cells_changed`,
-`rows_delta` and cell range before and after. A non-empty `sheet_path` is refused with
-`unsupported_target` until nested sheets become editable. `column.expose` uses the same
-service.
+`rows_delta` and cell range before and after. A `sheet_path` edits a sub-xsheet's own
+sheet (see the `subxsheets` toolset). `column.expose` uses the same service.
 
 `level.inspect` reports a vector, Toonz raster or RGBA level's interpretation `settings`:
 `dpi_policy`, the image size, the native `dirty` flag, `hook_keys`, and for each of `dpi`,
@@ -2214,6 +2213,31 @@ every source, clip, volume, mute and lock state and the frame rate. Saving refus
 an empty sound column that is locked or muted, and a last sound column whose clips
 span a single frame, since native scene files drop them. Trailing empty columns
 are not saved. Renders mute sound columns, so movies stay video-only.
+
+The `subxsheets` toolset makes and times sub-xsheets. `subxsheet.create` adds an empty
+definition (its camera matches the parent sheet's current camera) and one instance
+column showing its frame 0 at `start_row`; `parent_sheet_path` nests it inside another
+definition. `subxsheet.instance.set` writes which zero-based child frame each parent row
+of an interval shows: `play_once` (holds the last frame after the end), `loop` (repeats
+`start_frame`..`end_frame`), `hold` or `explicit` (a frame or null per row), into a new
+column or an existing level column (`overwrite` to replace other levels).
+`subxsheet.inspect` reads a definition, its sheet and every instance run as segments
+(`play`, `hold`, `reverse`) in the parent's rows. `subxsheet.rename` renames it;
+`subxsheet.clone` copies it (columns, stage objects and curves, nested definitions shared
+or cloned) and rebinds every copied curve to the copy's own sheet, so its expressions
+never read the source; `retarget` points an instance at the copy. `subxsheet.delete`
+refuses `in_use`, listing every instance, while any cell shows the definition.
+
+The column, cell, camera, `object.create`, `.parent`, `.rename` and `animation.*` tools
+take `sheet_path`, the `{column_id, level_id}` steps `scene.inventory` reports, to edit
+inside a definition: the worker opens that sheet for the one request and closes it
+again, so no current sheet survives a call. Handles of another sheet are
+`invalid_handle`. Writes report `scope`: the path, the definition, how many instance
+columns show it and `shared`, true when the edit reaches more than one. Limits: 16 deep,
+64 definitions, 4,096 expanded instances, checked without recursion; containment cycles
+are refused (`cycle`). Packages save every definition and record a digest of each
+definition's sheet that `scene.open` compares; a definition no instance shows is refused
+at save (`unsupported_level`, `orphan_definition`).
 
 The `storyboard` toolset edits storyboard panels, which are the root sheet's
 navigation tags. A panel starts at `panel_frame` and runs to the frame before the
@@ -2954,6 +2978,9 @@ the adapter and the live editor bridge add the rest.
   `palette.keys.set`, `palette.style.remap`, `palette.style.replace_type`,
   `palette.style.sample`, `palette.style.set_params`, `palette.style_types`,
   `palette.texture_style.create`
+- `subxsheets` toolset (6):
+  `subxsheet.clone`, `subxsheet.create`, `subxsheet.delete`, `subxsheet.inspect`,
+  `subxsheet.instance.set`, `subxsheet.rename`
 - `vector` toolset (16):
   `vector.edit`, `vector.fill`, `vector.gap_tolerance.set`, `vector.group.create`,
   `vector.group.remove`, `vector.opacity.profile.set`, `vector.opacity.set`,

@@ -37,7 +37,7 @@ using SceneShared::integerSchema;
 
 namespace {
 
-QJsonObject idSchema() {
+QJsonObject cloneIdSchema() {
   return {{"type", "string"}, {"minLength", 1}, {"maxLength", 128}};
 }
 
@@ -256,7 +256,7 @@ int applyRetarget(const Retarget& retarget, TXshLevel* source,
   return changed;
 }
 
-QJsonArray sharedLevels(Document& document, TXsheet* sheet) {
+QJsonArray cloneSharedLevels(Document& document, TXsheet* sheet) {
   QJsonArray levels;
   for (int index = 0; index < sheet->getColumnCount(); ++index)
     if (TXshColumn* column = sheet->getColumn(index))
@@ -299,13 +299,13 @@ QJsonObject cloneSchemaProperties() {
                                  {"end_row", integerSchema(0, 999999)}}},
       {"required", QJsonArray{"start_row", "end_row"}},
       {"additionalProperties", false}};
-  return {{"level_id", idSchema()},
+  return {{"level_id", cloneIdSchema()},
           {"name", boundedNameSchema(128, true)},
           {"nested_policy", enumSchema({"share", "clone"})},
           {"retarget",
            QJsonObject{{"type", "object"},
                        {"properties",
-                        QJsonObject{{"column_id", idSchema()},
+                        QJsonObject{{"column_id", cloneIdSchema()},
                                     {"parent_sheet_path", sheetPathSchema()},
                                     {"rows", rows}}},
                        {"required", QJsonArray{"column_id"}},
@@ -369,7 +369,7 @@ QJsonValue cloneDefinition(Context& context, const QJsonObject& params) {
       {"object_map", objects},
       {"fx_map", effects},
       {"nested_map", nested},
-      {"shared_levels", sharedLevels(document, last.level->getXsheet())},
+      {"shared_levels", cloneSharedLevels(document, last.level->getXsheet())},
       {"grammar_rebound_curves", curves},
       {"independent", true}};
   if (retarget.sheet) result.insert("retargeted_rows", retargeted);

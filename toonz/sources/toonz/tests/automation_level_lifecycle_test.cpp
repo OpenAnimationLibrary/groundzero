@@ -350,23 +350,36 @@ void sharedNameSurvivesRemoval(Context& context) {
 // simple nor sound through its one level-kind hook (W6 base B2): a scene
 // whose cast holds only a sub-xsheet is refused with the error and message
 // the loop gave before the hook.
-void otherLevelKindsRefusedAtAdmission(Context& context) {
+// Sub-xsheet levels pass the level-kind hook (X1); a definition no instance
+// shows is refused by the nested-sheet admission.
+void subxsheetLevelsAdmittedWhenShown(Context& context) {
   Document& document = context.addDocument(std::make_unique<ToonzScene>());
   ToonzScene& scene  = *document.scene;
-  require(scene.createNewLevel(CHILD_XSHLEVEL, L"Sub")->getChildLevel(),
-          "cannot create the sub-xsheet");
-  QString code;
+  TXshLevel* child   = scene.createNewLevel(CHILD_XSHLEVEL, L"Sub");
+  require(child && child->getChildLevel(), "cannot create the sub-xsheet");
+  QString reason;
+  try {
+    validateAutomationScene(scene);
+  } catch (const Error& error) {
+    reason = error.code + ":" + error.details.value("reason").toString();
+  }
+  require(reason == "unsupported_level:orphan_definition",
+          "a sub-xsheet no instance shows was not refused as an orphan");
+  scene.getTopXsheet()->setCell(0, 0, TXshCell(child, TFrameId(1)));
+  validateAutomationScene(scene);
+  // Every other kind stays refused by the hook.
+  require(scene.createNewLevel(PLT_XSHLEVEL, L"Colors") != nullptr,
+          "cannot create the palette level");
   QString message;
   try {
     validateAutomationScene(scene);
   } catch (const Error& error) {
-    code    = error.code;
-    message = error.message;
+    message = error.code + ":" + error.message;
   }
+  require(message ==
+              "unsupported_level:The scene contains an unsupported level type.",
+          "a palette level was not refused as unsupported_level");
   context.removeDocument(document.id);
-  require(code == "unsupported_level" &&
-              message == "The scene contains an unsupported level type.",
-          "a sub-xsheet level was not refused as unsupported_level");
 }
 
 void runAutomationLevelLifecycleTests(Context& context) {
@@ -379,7 +392,7 @@ void runAutomationLevelLifecycleTests(Context& context) {
   hookChildrenBlockRemoval(context);
   duplicateIsIndependent(context);
   sharedNameSurvivesRemoval(context);
-  otherLevelKindsRefusedAtAdmission(context);
+  subxsheetLevelsAdmittedWhenShown(context);
   std::cout << "automation-level-lifecycle-test: usage, settings, removal, "
                "duplicate PASS"
             << std::endl;

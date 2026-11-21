@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_png import decode_png
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -25,9 +26,7 @@ def _scene(case: NativeAcceptance) -> tuple[str, str]:
     return document, level
 
 
-def _definition(
-    case: NativeAcceptance, document: str, name: str, **params: Any
-) -> dict[str, Any]:
+def _definition(case: NativeAcceptance, document: str, name: str, **params: Any) -> dict[str, Any]:
     params.setdefault("column_position", 0)
     params.setdefault("start_row", 0)
     return case.mutate("subxsheet.create", document, name=name, source=EMPTY, **params)
@@ -200,8 +199,16 @@ def containment_cycles_and_in_use_deletes_are_refused(case: NativeAcceptance) ->
         [(row["column_id"], row["start_row"]) for row in error["details"]["instances"]],
         [(outer["instance_column_id"], 0)],
     )
-    _refused(case, "subxsheet.create", document, "name_conflict", name="Inner", source=EMPTY,
-             column_position=0, start_row=0)
+    _refused(
+        case,
+        "subxsheet.create",
+        document,
+        "name_conflict",
+        name="Inner",
+        source=EMPTY,
+        column_position=0,
+        start_row=0,
+    )
     _refused(case, "subxsheet.rename", document, "name_conflict", level_id=outer_id, name="Ink")
     renamed = case.mutate("subxsheet.rename", document, level_id=outer_id, name="Renamed")
     case.assertEqual(renamed["definition"]["name"], "Renamed")
@@ -210,8 +217,11 @@ def containment_cycles_and_in_use_deletes_are_refused(case: NativeAcceptance) ->
     case.assertEqual(deleted["orphaned_definitions"], [inner["definition"]["level_id"]])
     case.handler_failure(
         "subxsheet.inspect",
-        {"document_id": document, "expected_revision": case.revisions[document],
-         "level_id": outer_id},
+        {
+            "document_id": document,
+            "expected_revision": case.revisions[document],
+            "level_id": outer_id,
+        },
         "invalid_handle",
     )
 
@@ -249,3 +259,96 @@ def a_clone_is_independent_of_its_source(case: NativeAcceptance) -> None:
     case.assertEqual(_inspect(case, document, source)["definition"]["instance_columns"], 0)
     case.assertEqual(_inspect(case, document, copy)["definition"]["frame_count"], 0)
     case.assertEqual(_inspect(case, document, source)["definition"]["frame_count"], 3)
+
+
+def _timing(case: NativeAcceptance, document: str, level: str) -> list[tuple]:
+    runs = _inspect(case, document, level)["instances"]
+    return [
+        (len(run["parent_sheet_path"]), run["start_row"], run["end_row"], run["segments"])
+        for run in runs
+    ]
+
+
+@acceptance_case(shared_worker=True)
+def nested_sheets_survive_save_and_reopen(case: NativeAcceptance) -> None:
+    document, level = _scene(case)
+    outer = _definition(case, document, "Outer")
+    path = _path(outer)
+    _fill(case, document, path, level, 3)
+    inner = _definition(case, document, "Inner", parent_sheet_path=path, column_position=1)
+    inner_path = path + _path(inner)
+    _fill(case, document, inner_path, level, 2)
+    outer_id = outer["definition"]["level_id"]
+    case.mutate(
+        "subxsheet.instance.set",
+        document,
+        level_id=outer_id,
+        target={"kind": "new_column", "column_position": 1, "name": "Again"},
+        start_row=4,
+        length=6,
+        timing={"mode": "explicit", "frames": [2, 1, 0, None, 0, 0]},
+    )
+    before = {
+        "outer": _timing(case, document, outer_id),
+        "inner": _timing(case, document, inner["definition"]["level_id"]),
+    }
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "nest"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    levels = {
+        row["name"]: row["level_id"]
+        for row in case.success("scene.summary", {"document_id": reopened})["levels"]
+    }
+    after = {
+        "outer": _timing(case, reopened, levels["Outer"]),
+        "inner": _timing(case, reopened, levels["Inner"]),
+    }
+    case.assertEqual(after, before)
+    case.assertEqual(_inspect(case, reopened, levels["Outer"])["definition"]["instance_columns"], 2)
+
+
+def _quadrants(case: NativeAcceptance, document: str) -> str:
+    return case.mutate("level.import", document, path=str(case.fixture), name="Quadrants", dpi=120)[
+        "level_id"
+    ]
+
+
+def _expose(case: NativeAcceptance, document: str, level: str, path: list[dict[str, str]]) -> None:
+    column = case.mutate("column.create", document, name="Art", sheet_path=path)["column_id"]
+    case.mutate(
+        "column.expose",
+        document,
+        column_id=column,
+        level_id=level,
+        drawing_id=ONE,
+        start_frame=0,
+        length=1,
+        sheet_path=path,
+    )
+
+
+@acceptance_case(shared_worker=True)
+def a_sixteen_deep_nest_renders_as_its_flat_equivalent(case: NativeAcceptance) -> None:
+    flat = case.create("Flat")
+    _expose(case, flat, _quadrants(case, flat), [])
+    nested = case.create("Nested")
+    art = _quadrants(case, nested)
+    path: list[dict[str, str]] = []
+    for depth in range(16):
+        created = _definition(case, nested, f"Depth{depth + 1}", parent_sheet_path=path)
+        path = path + _path(created)
+    _expose(case, nested, art, path)
+    error = _refused(
+        case,
+        "subxsheet.create",
+        nested,
+        "resource_limit",
+        name="Depth17",
+        source=EMPTY,
+        column_position=0,
+        start_row=0,
+        parent_sheet_path=path,
+    )
+    case.assertEqual(error["details"]["limit"], 16)
+    image = case.preview(nested)
+    case.assertEqual(image, case.preview(flat))
+    case.assertTrue(any(pixel[3] for pixel in decode_png(image)[2]))

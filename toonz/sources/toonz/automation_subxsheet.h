@@ -57,6 +57,21 @@ void requireNestBounds(const NestGraph& graph, const NestStats& stats,
 // Whether `target` is `from` or a sheet below it.
 bool reaches(const NestGraph& graph, TXsheet* from, TXsheet* target);
 
+// The editable admission of nested sheets (section 4.5), called once by
+// validateAutomationScene: bounds and cycles by an iterative walk, then every
+// per-sheet rule on every sub-xsheet's sheet through a native scope. A
+// definition no instance shows is refused (orphan_definition).
+void validateAutomationSubxsheets(ToonzScene& scene);
+
+// The manifest's `definitions`: per sub-xsheet, by name, the SHA-256 of its
+// sheet's canonical record (columns and cell runs, cameras, every stage
+// curve, effect, note and tag counts). Empty for a scene without sub-xsheets.
+QJsonArray automationDefinitionsRecord(ToonzScene& scene);
+// Reopen check: the reopened scene's record equals the manifest's
+// (invalid_package otherwise).
+void requireAutomationDefinitions(const QJsonObject& manifest,
+                                  ToonzScene& reopened);
+
 // Whether a cell of the column shows the level.
 bool firstShowing(TXsheet* sheet, int column, TXshLevel* level);
 
@@ -97,9 +112,9 @@ public:
                       const QJsonObject& descriptor) const;
 
 private:
-  void open(Document& document);
-  void close();
-  QJsonObject scope() const;
+  void openSteps(Document& document);
+  void closeSteps();
+  QJsonObject scopeRecord() const;
 
   bool m_scoped       = false;
   ToonzScene* m_scene = nullptr;
@@ -112,6 +127,7 @@ private:
 
 #ifdef BUILD_UI_PORT_TESTS
 void runAutomationSubxsheetProbes(Context& context);
+void runAutomationSubxsheetTests(Context& context);
 #endif
 
 }  // namespace GroundzeroAutomation

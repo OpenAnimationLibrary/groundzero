@@ -65,7 +65,7 @@ int firstRowShowing(TXshColumn* column, TXshLevel* level) {
   return -1;
 }
 
-int columnIndex(TXsheet* sheet, TXshColumn* column) {
+int scopeColumnIndex(TXsheet* sheet, TXshColumn* column) {
   for (int index = 0; index < sheet->getColumnCount(); ++index)
     if (sheet->getColumn(index) == column) return index;
   return -1;
@@ -112,14 +112,14 @@ SheetScope::SheetScope(Context& context, const QString& method,
     throw Error("internal_error",
                 "A sheet scope outlived its request; the worker must restart.");
   try {
-    open(document);
+    openSteps(document);
   } catch (...) {
-    close();
+    closeSteps();
     throw;
   }
 }
 
-void SheetScope::open(Document& document) {
+void SheetScope::openSteps(Document& document) {
   ChildStack* stack = m_scene->getChildStack();
   for (int step = 0; step < m_path.size(); ++step) {
     const QJsonObject entry = m_path.at(step).toObject();
@@ -128,7 +128,7 @@ void SheetScope::open(Document& document) {
         document.columns.value(entry.value("column_id").toString());
     TXshLevel* level =
         document.levels.value(entry.value("level_id").toString());
-    const int index = column ? columnIndex(sheet, column) : -1;
+    const int index = column ? scopeColumnIndex(sheet, column) : -1;
     const int row   = index >= 0 && level && level->getChildLevel()
                           ? firstRowShowing(column, level)
                           : -1;
@@ -147,16 +147,16 @@ void SheetScope::open(Document& document) {
   }
 }
 
-void SheetScope::close() {
+void SheetScope::closeSteps() {
   if (!m_scene) return;
   ChildStack* stack = m_scene->getChildStack();
   int row = 0, column = 0;
   for (; m_opened > 0; --m_opened) stack->closeChild(row, column);
 }
 
-SheetScope::~SheetScope() { close(); }
+SheetScope::~SheetScope() { closeSteps(); }
 
-QJsonObject SheetScope::scope() const {
+QJsonObject SheetScope::scopeRecord() const {
   return {{"sheet_path", m_path},
           {"definition_level_id",
            m_definition ? QJsonValue(m_definitionId) : QJsonValue()},
@@ -170,7 +170,7 @@ QJsonValue SheetScope::annotate(const QJsonValue& result,
       descriptor.value("annotations").toObject().value("readOnlyHint").toBool();
   if (!m_scoped || readOnly || !result.isObject()) return result;
   QJsonObject annotated = result.toObject();
-  annotated.insert("scope", scope());
+  annotated.insert("scope", scopeRecord());
   return annotated;
 }
 
