@@ -4998,7 +4998,7 @@
   "id": "bake-report-cycle-lost",
   "file": "toonz/sources/toonz/automation_bake_report.cpp",
   "native": true,
-  "find": "  if (repeated && !repeatsOver(baked, range))",
+  "find": "  if (repeated && !repeatsPast(baked, range))",
   "replace": "  if (false)",
   "why": "A bake of a repeating curve that no longer repeats reports cycle in interpolation_lost.",
   "tests": [
