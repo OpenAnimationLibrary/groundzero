@@ -56995,6 +56995,93 @@
         "minLength": 0,
         "type": "string"
       },
+      "percentage_keys": {
+        "enum": [
+          "keep",
+          "follow_control_points"
+        ],
+        "type": "string"
+      },
+      "percentage_keys_rewritten": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "default": {
+              "additionalProperties": false,
+              "properties": {
+                "after": {
+                  "maximum": 1.7976931348623157e+308,
+                  "minimum": -1.7976931348623157e+308,
+                  "type": "number"
+                },
+                "before": {
+                  "maximum": 1.7976931348623157e+308,
+                  "minimum": -1.7976931348623157e+308,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "after",
+                "before"
+              ],
+              "type": "object"
+            },
+            "keys": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "after": {
+                    "maximum": 1.7976931348623157e+308,
+                    "minimum": -1.7976931348623157e+308,
+                    "type": "number"
+                  },
+                  "before": {
+                    "maximum": 1.7976931348623157e+308,
+                    "minimum": -1.7976931348623157e+308,
+                    "type": "number"
+                  },
+                  "frame": {
+                    "maximum": 1.7976931348623157e+308,
+                    "minimum": -1.7976931348623157e+308,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "after",
+                  "before",
+                  "frame"
+                ],
+                "type": "object"
+              },
+              "maxItems": 1024,
+              "minItems": 0,
+              "type": "array"
+            },
+            "keys_rewritten": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "object_id": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            }
+          },
+          "required": [
+            "keys",
+            "keys_rewritten",
+            "object_id"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "percentage_keys_truncated": {
+        "type": "boolean"
+      },
       "revision": {
         "maxLength": 65536,
         "minLength": 0,
@@ -57016,6 +57103,9 @@
       "name",
       "operation_id",
       "path_id",
+      "percentage_keys",
+      "percentage_keys_rewritten",
+      "percentage_keys_truncated",
       "revision",
       "unit"
     ],

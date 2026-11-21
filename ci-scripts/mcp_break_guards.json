@@ -5073,5 +5073,55 @@
     ]
    }
   ]
+ },
+ {
+  "id": "motion-path-follow-refuses-topology-change",
+  "file": "toonz/sources/toonz/automation_path.cpp",
+  "native": true,
+  "find": "  if (follow && static_cast<int>(input.size()) != count)",
+  "replace": "  if (false && static_cast<int>(input.size()) != count)",
+  "why": "motion_path.update with percentage_keys follow_control_points refuses a control-point count change (unsupported_target, topology_changed) before any change (D-AC-2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "percentage_keys_keep_and_follow",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "motion-path-follow-rewrites-percentage-keys",
+  "file": "toonz/sources/toonz/automation_path.cpp",
+  "native": true,
+  "find": "    for (const auto& item : plan) {",
+  "replace": "    for (const auto& item : std::vector<PercentageRewrite>{}) {",
+  "why": "follow_control_points writes the planned percentage keys, so each key frame keeps its place between the same on-curve control points (D-AC-2, P-UPPK).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "percentage_keys_keep_and_follow",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "focus-aperture-refused-by-name",
+  "file": "toonz/sources/toonz/automation_animation_targets.cpp",
+  "native": true,
+  "find": "  if (channel == \"focus_z\" || channel == \"aperture\")",
+  "replace": "  if (false)",
+  "why": "The animation tools refuse focus_z and aperture on every object kind with unsupported_channel, reason multiplane_depth_not_exposed (D-AC-3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "focus_and_aperture_refused_by_name"
+    ]
+   }
+  ]
  }
 ]
