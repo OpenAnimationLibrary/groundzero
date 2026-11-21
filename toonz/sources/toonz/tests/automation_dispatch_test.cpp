@@ -368,6 +368,7 @@ QString domainToolset(const QString& name) {
       "drawing.merge",    "level.canvas.resize"};
   if (name.startsWith("cells.") || sheet.contains(name)) return "sheet";
   if (name == "column.remap.set") return "sheet";
+  if (name == "timeline.retime") return "sheet";
   if (name.startsWith("intake.")) return "intake";
   for (const QJsonValue& tool : vectorToolsetOperations())
     if (tool.toObject().value("name").toString() == name) return "vector";

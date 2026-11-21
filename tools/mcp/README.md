@@ -1719,6 +1719,32 @@ cells unless `evaluation: "remapped"`, which shows each row's rendered cell and 
 `remapped_rows_changed`; `live.cells.retime` always refuses it. Reopen admits a remap only
 active (enabled, keyed as above, default 1) or cleared.
 
+`timeline.retime` (in `sheet`) shifts or stretches one interval across the tracks of the
+current sheet (or of `sheet_path`) in one write. `interval` is `{start_row, length}`;
+`operation` is `{kind: "shift", rows}` (positive rows insert blank rows at `start_row`, whose
+`length` is then ignored; negative rows remove the interval, whose `length` must equal
+`-rows`) or `{kind: "stretch", new_length}`. `tracks` is `{kind: "all"}` or `{kind: "listed",
+column_ids, include_camera, include_objects}`; `curve_policy` is `exact_only` or
+`bake_inexact` with `new_key_interpolation`; `sound_policy` is `exclude` or `shift_only`;
+`annotation_policy` gives `notes`, `cell_marks` and `tags` each `move_with_rows` or
+`keep_rows`. Every policy is required. The plan lists each track the operation changes
+(cells, nested instances, stage, effect and offset-layer curves, remaps, sound, pins,
+notes, cell marks, tags) with its treatment (`exact`, `bake`, `blocked`, `excluded`) and
+reasons, its losses (`baked_curves`, `excluded_tracks`, `dropped_cell_marks`), budgets,
+`plan_digest` and `inverse`, the call that undoes an all-exact plan (null otherwise).
+Keys move with their rows; a curve whose keys do not land on whole rows, that loses a key
+in a removed span, or whose step would not stay whole is baked at every row of its moved
+span under `bake_inexact` (with the shared bake report) and blocked otherwise; a curve
+whose expression reads the frame, a file key, a cyclic curve that would need a bake, a
+remap under a stretch or whose rendered rows would change, pins under a stretch
+(`pin_stretch`) and a sound clip crossing the edit are blocked. Sound clips move by whole
+rows under `shift_only` and are excluded under a stretch (`sound_stretch`). Nested instance
+columns are retimed as cells; their definition's own time never changes
+(`nested_definition`). A blocked track refuses the write with `timing_conflict` and the
+plan; a locked track that would change refuses it with `locked` and every target; two tags
+on one row are `already_exists`. `dry_run` returns the plan and changes nothing; a plan
+with losses runs only with its `plan_digest` and each loss kind in `accept_losses`.
+
 Effect channels take the same key edits as stage channels: `animation.set_keys`,
 `delete_keys`, `move_keys`, `duplicate_keys`, `insert_breakdown`, `retime_curve` and
 `copy_curve` (on either side) accept `fx_id` with a `channel` and `unit` that
@@ -3264,12 +3290,13 @@ the adapter and the live editor bridge add the rest.
   `studio_palette.import`, `studio_palette.inspect`, `studio_palette.list`,
   `studio_palette.move`, `studio_palette.preview`, `studio_palette.publish`,
   `studio_palette.reference_colors.apply`, `studio_palette.update`
-- `sheet` toolset (25):
+- `sheet` toolset (26):
   `camera.create`, `camera.duplicate`, `camera.list`, `camera.remove`, `camera.select`,
   `cells.clear`, `cells.copy`, `cells.insert`, `cells.remove`, `cells.replace`, `cells.retime`,
   `cells.set`, `column.duplicate`, `column.kinds`, `column.move`, `column.remap.set`,
   `drawing.merge`, `level.canvas.resize`, `level.duplicate`, `level.remove`, `level.rename`,
-  `level.settings.set`, `scene.guides.set`, `scene.output.set`, `scene.properties.inspect`
+  `level.settings.set`, `scene.guides.set`, `scene.output.set`, `scene.properties.inspect`,
+  `timeline.retime`
 - `storyboard` toolset (4):
   `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
   `storyboard.panels`
