@@ -2828,8 +2828,18 @@ listed. Only the files in the `--media-tools` directory ever run; `PATH` is neve
 searched. Probe results are cached for the worker's life, except a graphics probe
 that does not finish within 20 seconds: that is no verdict, so graphics stays
 `verified: "not_run"` with reason `probe_timeout`, the probe's result is `timeout`, and
-the next render, preflight or probe request tries again. Native format lists are
-not admissions: `formats.admitted` names what each tool accepts.
+the next render, preflight or probe request tries again. A graphics helper that dies
+while the runtime volume has less than 64 MiB free is no verdict either: the result
+is `disk_full`, the reason `disk_full`, and the render preflight's `graphics` check
+fails `io_error` with `details.cause: "disk_full"` instead of reporting missing OpenGL.
+`graphics.offscreen_gl` is a check the worker runs in its own process, on its
+application thread: it rasterizes a fixed vector drawing through the native
+offscreen GL path (`TOfflineGL`, as the tracker reads a vector frame) and compares
+the pixels. It reports `status` (`qualified`, `unavailable`, or `not_run` until
+`probes: ["graphics"]` or a tool that needs it runs it), a `reason`
+(`no_context`, `readback_mismatch`) and `elapsed_ms`, and is cached for the worker's
+life. Native format lists are not admissions: `formats.admitted` names what each tool
+accepts.
 
 Every render requires usable graphics. `render.preflight` takes the arguments of
 `render.preview` (`kind: "preview"`, `frame`) or `render.submit`

@@ -1431,6 +1431,11 @@ private:
   void graphics(Check& check) {
     if (ensureGraphicsProbe(m_context)) m_probes.append("graphics");
     if (graphicsState(m_context).usable()) return;
+    if (graphicsProbeDiskFull(m_context))
+      return check.fail("io_error",
+                        "The disk is full: the graphics probe could not start "
+                        "its helper. Free space and submit again.",
+                        {{"cause", "disk_full"}});
     const QJsonObject probe =
         graphicsReport(m_context).value("probe").toObject();
     check.unavailable("gl_unavailable",
