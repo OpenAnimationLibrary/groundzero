@@ -1153,6 +1153,10 @@ NOT_MODELLED: dict[str, str] = {
         "an object on a motion path has a path position in place of x and y, and the model has "
         "no motion paths"
     ),
+    "column.remap.set": (
+        "a remap changes which cell the render shows, not the stored cells the model holds; "
+        "mcp_remap_cases checks it against raw-cell references and the batch renderer"
+    ),
 }
 
 

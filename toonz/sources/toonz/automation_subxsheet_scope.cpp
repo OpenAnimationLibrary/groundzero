@@ -64,7 +64,11 @@ const QSet<QString>& scopedTools() {
                                    "storyboard.panels",
                                    "storyboard.panel.create",
                                    "storyboard.panel.update",
-                                   "storyboard.panel.delete"};
+                                   "storyboard.panel.delete",
+                                   "expression.validate",
+                                   "expression.dependencies",
+                                   "expression.bake",
+                                   "expression.rebind"};
   return tools;
 }
 

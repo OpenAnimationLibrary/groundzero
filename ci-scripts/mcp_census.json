@@ -27,6 +27,7 @@
   "details.native_binding",
   "details.next",
   "details.owner_tool",
+  "details.path",
   "details.plan_digest",
   "details.reason",
   "details.releasable",
@@ -36,6 +37,7 @@
   "details.stage",
   "details.status",
   "details.toolset",
+  "expression.references",
   "failure.cause",
   "failure.code",
   "formats.admitted",
@@ -769,6 +771,26 @@
    "origin": "worker",
    "toolset": "core",
    "writes": true
+  },
+  "expression.bake": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": true
+  },
+  "expression.dependencies": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": false
+  },
+  "expression.rebind": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": true
+  },
+  "expression.validate": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": false
   },
   "fx.catalog": {
    "origin": "worker",
@@ -1764,6 +1786,16 @@
    "origin": "worker",
    "toolset": "core",
    "writes": true
+  },
+  "retarget.apply": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": true
+  },
+  "retarget.propose": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": false
   },
   "review.compare.submit": {
    "origin": "worker",
@@ -3187,9 +3219,24 @@
    }
   },
   {
-   "id": "animation.expressions_and_file_curves",
+   "id": "animation.expressions",
    "domain": "Stage, camera and animation",
-   "outcome": "Drive channels with expressions or file curves, with dependency-aware edits.",
+   "outcome": "Drive stage channels with expression and similar-shape keys inside a bounded, acyclic profile, validated before writing, with their reference graph reported, references moved between objects and segments baked to keys.",
+   "classification": "exposed",
+   "tools": [
+    "expression.bake",
+    "expression.dependencies",
+    "expression.rebind",
+    "expression.validate"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "animation.file_curves",
+   "domain": "Stage, camera and animation",
+   "outcome": "Drive channels with file curves read from imported data files, with dependency-aware edits.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {
@@ -3439,11 +3486,13 @@
    "id": "rig.retargeting",
    "domain": "Rigging",
    "outcome": "Map motion from one rig onto another by matching their parts.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "retarget.propose",
+    "retarget.apply"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {

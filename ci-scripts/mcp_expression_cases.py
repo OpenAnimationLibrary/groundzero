@@ -1,0 +1,518 @@
+"""Expression and similar-shape keys on stage channels, and the expressions toolset (E1).
+
+A channel driven by an expression is sampled against values computed here from the keys of the
+channel it references; the keys and samples survive save and reopen. Every refusal of the
+admission profile (contract w6-structure section 4.1) names its error and leaves the revision
+unchanged.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from mcp_case import acceptance_case
+
+if TYPE_CHECKING:
+    from mcp_acceptance import NativeAcceptance
+
+ROTATION = {"channel": "rotation", "unit": "degree"}
+SCALE = {"channel": "scale", "unit": "scalar"}
+TOLERANCE = 1e-6
+
+
+def _peg(case: NativeAcceptance, document: str, name: str) -> str:
+    return case.mutate("object.create", document, kind="pegbar", name=name)["object_id"]
+
+
+def _driver(case: NativeAcceptance, document: str) -> str:
+    """A pegbar whose rotation runs linearly from 0 at frame 0 to 90 at frame 24."""
+    driver = _peg(case, document, "Driver")
+    keys = [
+        {"frame": 0, "value": 0, "interpolation": "linear"},
+        {"frame": 24, "value": 90, "interpolation": "linear"},
+    ]
+    case.mutate("animation.set_keys", document, object_id=driver, **ROTATION, keys=keys)
+    return driver
+
+
+def _driver_value(frame: float) -> float:
+    return 90 * min(max(frame, 0), 24) / 24
+
+
+def _expression_keys(text: str, unit: str = "degree") -> list[dict[str, Any]]:
+    return [
+        {"frame": 0, "interpolation": "expression", "expression": {"text": text, "unit": unit}},
+        {"frame": 24, "value": 0, "interpolation": "linear"},
+    ]
+
+
+def _sample(
+    case: NativeAcceptance, document: str, object_id: str, channel: dict[str, str], frames: list
+) -> list[float]:
+    result = case.success(
+        "animation.sample",
+        {"document_id": document, "object_id": object_id, **channel, "frames": frames},
+    )
+    return [value["value"] for value in result["values"]]
+
+
+def _keys(case: NativeAcceptance, document: str, object_id: str, channel: dict[str, str]) -> list:
+    result = case.success(
+        "animation.keys", {"document_id": document, "object_id": object_id, **channel}
+    )
+    return result["keys"]
+
+
+def _assert_close(case: NativeAcceptance, actual: list[float], expected: list[float]) -> None:
+    case.assertEqual(len(actual), len(expected))
+    for left, right in zip(actual, expected, strict=True):
+        case.assertAlmostEqual(left, right, delta=TOLERANCE)
+
+
+def _reopen(case: NativeAcceptance, document: str, folder: str) -> tuple[str, dict[str, str]]:
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / folder))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    objects = case.success("scene.summary", {"document_id": reopened})["objects"]
+    return reopened, {item["name"]: item["object_id"] for item in objects}
+
+
+FRAMES = [0, 0.25, 1, 6, 11.5, 12, 17.75, 23]
+
+
+@acceptance_case(shared_worker=True)
+def expression_keys_follow_their_reference_and_reopen(case: NativeAcceptance) -> None:
+    """An expression and a similar-shape key sample as computed from the driver, and reopen."""
+    document = case.create()
+    driver = _driver(case, document)
+    follower = _peg(case, document, "Follower")
+    shaped = _peg(case, document, "Shaped")
+    binding = [{"name": "drv", "object_id": driver}]
+    written = case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=follower,
+        **ROTATION,
+        keys=_expression_keys("$drv.rot * 2 + 1"),
+        bindings=binding,
+    )
+    expression = written["keys"][0]["expression"]
+    case.assertEqual(written["keys"][0]["interpolation"], "expression")
+    case.assertNotIn("$", expression["text"])
+    case.assertEqual(expression["unit"], "degree")
+    case.assertEqual(expression["references"][0]["object_id"], driver)
+    case.assertEqual(expression["references"][0]["channel"], "rotation")
+    similar = [
+        {
+            "frame": 0,
+            "value": 1,
+            "interpolation": "similar_shape",
+            "expression": {"text": "$drv.rot"},
+            "offset_frames": 0,
+        },
+        {"frame": 24, "value": 2, "interpolation": "linear"},
+    ]
+    case.mutate(
+        "animation.set_keys", document, object_id=shaped, **SCALE, keys=similar, bindings=binding
+    )
+    expected = [2 * _driver_value(frame) + 1 for frame in FRAMES]
+    shape = [1 + _driver_value(frame) / 90 for frame in FRAMES]
+    _assert_close(case, _sample(case, document, follower, ROTATION, FRAMES), expected)
+    _assert_close(case, _sample(case, document, shaped, SCALE, FRAMES), shape)
+    reopened, objects = _reopen(case, document, "expression-reopen")
+    case.assertEqual(
+        _keys(case, reopened, objects["Follower"], ROTATION)[0]["expression"]["text"],
+        expression["text"],
+    )
+    _assert_close(case, _sample(case, reopened, objects["Follower"], ROTATION, FRAMES), expected)
+    _assert_close(case, _sample(case, reopened, objects["Shaped"], SCALE, FRAMES), shape)
+    plain = {"frame": 0, "value": 5, "interpolation": "linear"}
+    case.mutate("animation.set_keys", document, object_id=follower, **ROTATION, keys=[plain])
+    keys = _keys(case, document, follower, ROTATION)
+    case.assertEqual(keys[0]["interpolation"], "linear")
+    case.assertNotIn("expression", keys[0])
+    _assert_close(case, _sample(case, document, follower, ROTATION, [12]), [2.5])
+
+
+def _refused(
+    case: NativeAcceptance,
+    document: str,
+    object_id: str,
+    keys: list[dict[str, Any]],
+    channel: dict[str, str] = ROTATION,
+    bindings: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    revision = case.revisions[document]
+    request: dict[str, Any] = {"object_id": object_id, **channel, "keys": keys}
+    if bindings:
+        request["bindings"] = bindings
+    error = case.failure("animation.set_keys", case.write_params(document, request))
+    summary = case.success("scene.summary", {"document_id": document})
+    case.assertEqual(summary["revision"], revision)
+    return error
+
+
+@acceptance_case(shared_worker=True)
+def expression_refusals_are_typed(case: NativeAcceptance) -> None:
+    """Each refusal of the admission profile has its code and changes nothing."""
+    document = case.create()
+    driver = _driver(case, document)
+    follower = _peg(case, document, "Follower")
+    bind = [{"name": "drv", "object_id": driver}]
+    cases = [
+        ("1 2", "parse_error", "trailing_tokens"),
+        ("$drv.x", "unsupported_reference", "preference_dependent_unit"),
+        ("col9.cell", "unsupported_reference", "cell_row_convention"),
+        ("random(0, 1)", "invalid_params", "function_not_admitted"),
+        ("cycle(f)", "invalid_params", "cycle_period"),
+        ("peg99.rot", "unsupported_reference", "missing_object"),
+        ("1 / 0", "invalid_params", "non_finite"),
+        ("(" * 25 + "1" + ")" * 25, "resource_limit", "nesting"),
+    ]
+    for text, code, reason in cases:
+        error = _refused(case, document, follower, _expression_keys(text), bindings=bind)
+        case.assertEqual((error["code"], error["details"].get("reason")), (code, reason), text)
+    wrong_unit = _refused(case, document, follower, _expression_keys("1", "mm"))
+    case.assertEqual(wrong_unit["code"], "invalid_unit")
+    open_ended = [
+        {"frame": 0, "interpolation": "expression", "expression": {"text": "1", "unit": "degree"}}
+    ]
+    case.assertEqual(
+        _refused(case, document, follower, open_ended)["details"]["reason"], "missing_end_key"
+    )
+    depth = _refused(
+        case, document, follower, _expression_keys("1"), {"channel": "z", "unit": "native_z"}
+    )
+    case.assertEqual(depth["code"], "unsupported_interpolation")
+
+
+@acceptance_case(shared_worker=True)
+def expression_cycles_are_refused_with_their_path(case: NativeAcceptance) -> None:
+    """A reference cycle is refused before any native evaluation, naming the curves."""
+    document = case.create()
+    first = _peg(case, document, "First")
+    second = _peg(case, document, "Second")
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=first,
+        **ROTATION,
+        keys=_expression_keys("$other.rot + 1"),
+        bindings=[{"name": "other", "object_id": second}],
+    )
+    error = _refused(
+        case,
+        document,
+        second,
+        _expression_keys("$other.rot + 1"),
+        bindings=[{"name": "other", "object_id": first}],
+    )
+    case.assertEqual(error["code"], "cycle")
+    path = [(step["object_id"], step["channel"]) for step in error["details"]["path"]]
+    case.assertEqual(path[0], path[-1])
+    case.assertEqual({item[0] for item in path}, {first, second})
+    itself = _refused(
+        case,
+        document,
+        first,
+        _expression_keys("$me.rot(f - 1) + 1"),
+        bindings=[{"name": "me", "object_id": first}],
+    )
+    case.assertEqual(itself["code"], "cycle")
+
+
+@acceptance_case(shared_worker=True)
+def fx_channels_refuse_expression_keys(case: NativeAcceptance) -> None:
+    """Expression keys stay refused on effect channels (SA-8)."""
+    document = case.create()
+    blur = case.mutate("fx.create", document, type="STD_blurFx", name="Blur")["fx_id"]
+    revision = case.revisions[document]
+    error = case.failure(
+        "animation.set_keys",
+        case.write_params(
+            document,
+            {
+                "fx_id": blur,
+                "channel": "value",
+                "unit": "native_fxLength",
+                "keys": _expression_keys("1", "mm"),
+            },
+        ),
+    )
+    case.assertEqual(error["code"], "unsupported_interpolation")
+    case.assertEqual(error["details"]["reason"], "expression_target")
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
+
+
+@acceptance_case(shared_worker=True)
+def key_records_refuse_fields_of_another_kind(case: NativeAcceptance) -> None:
+    """A record with a field its interpolation does not take is invalid_params naming it."""
+    document = case.create()
+    peg = _peg(case, document, "Peg")
+    linear = [
+        {"frame": 0, "value": 0, "interpolation": "linear", "outgoing": {"frames": 2}},
+        {"frame": 10, "value": 1, "interpolation": "linear"},
+    ]
+    error = _refused(case, document, peg, linear)
+    case.assertEqual((error["code"], error["details"]["field"]), ("invalid_params", "outgoing"))
+    unvalued = [
+        {"frame": 0, "interpolation": "linear"},
+        {"frame": 10, "value": 1, "interpolation": "linear"},
+    ]
+    error = _refused(case, document, peg, unvalued)
+    case.assertEqual((error["code"], error["details"]["field"]), ("invalid_params", "value"))
+
+
+@acceptance_case(shared_worker=True)
+def expression_validate_and_dependencies_report_without_writing(case: NativeAcceptance) -> None:
+    """validate diagnoses each key and dependencies lists the edges; the revision is kept."""
+    document = case.create()
+    driver = _driver(case, document)
+    follower = _peg(case, document, "Follower")
+    bindings = [{"name": "drv", "object_id": driver}]
+    revision = case.revisions[document]
+    report = case.success(
+        "expression.validate",
+        {
+            "document_id": document,
+            "expected_revision": revision,
+            "object_id": follower,
+            "channel": "rotation",
+            "keys": _expression_keys("$drv.rot + 1"),
+            "bindings": bindings,
+        },
+    )
+    case.assertTrue(report["valid"])
+    first = report["diagnostics"][0]
+    case.assertEqual(first["status"], "ok")
+    case.assertEqual(first["references"][0]["object_id"], driver)
+    case.assertEqual(first["sampled"]["start_frame"], 0)
+    case.assertEqual(first["sampled"]["end_frame"], 23)
+    case.assertAlmostEqual(first["sampled"]["maximum"], _driver_value(23) + 1, delta=TOLERANCE)
+    case.assertEqual(report["reference_units"]["angle"], "degree")
+    bad = case.success(
+        "expression.validate",
+        {
+            "document_id": document,
+            "expected_revision": revision,
+            "object_id": follower,
+            "channel": "rotation",
+            "keys": _expression_keys("$drv.y"),
+            "bindings": bindings,
+        },
+    )
+    case.assertFalse(bad["valid"])
+    case.assertEqual(bad["diagnostics"][0]["status"], "unsupported_reference")
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=follower,
+        **ROTATION,
+        keys=_expression_keys("$drv.rot + 1"),
+        bindings=bindings,
+    )
+    graph = case.success(
+        "expression.dependencies",
+        {
+            "document_id": document,
+            "expected_revision": case.revisions[document],
+            "target": {"kind": "object", "object_id": driver},
+            "direction": "incoming",
+        },
+    )
+    case.assertEqual(graph["total"], 1)
+    edge = graph["edges"][0]
+    case.assertEqual(edge["from"], {"object_id": follower, "channel": "rotation", "frame": 0})
+    case.assertEqual(edge["to"]["object_id"], driver)
+    case.assertEqual((graph["complete"], graph["ignored"]), (True, []))
+    case.assertEqual(graph["curves"][0]["status"], "valid")
+
+
+@acceptance_case(shared_worker=True)
+def expression_sampling_budget_and_cost_limit(case: NativeAcceptance) -> None:
+    """Sampling past 20,000,000 node evaluations, or a curve over 100,000 nodes, is refused."""
+    document = case.create()
+    base = _peg(case, document, "Base")
+    wide = _peg(case, document, "Wide")
+    wider = _peg(case, document, "Wider")
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=base,
+        **ROTATION,
+        keys=_expression_keys("+".join(["1"] * 300)),
+    )
+    sum_of_base = "+".join(["$b.rot"] * 32)
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=wide,
+        **ROTATION,
+        keys=_expression_keys(sum_of_base),
+        bindings=[{"name": "b", "object_id": base}],
+    )
+    error = case.failure(
+        "animation.sample",
+        {"document_id": document, "object_id": wide, **ROTATION, "frames": list(range(400))},
+    )
+    case.assertEqual(error["code"], "resource_limit")
+    _assert_close(case, _sample(case, document, wide, ROTATION, [3]), [32 * 300])
+    error = _refused(
+        case,
+        document,
+        wider,
+        _expression_keys("$w.rot + $w.rot"),
+        bindings=[{"name": "w", "object_id": wide}],
+    )
+    case.assertEqual((error["code"], error["details"]["reason"]), ("resource_limit", "cost"))
+
+
+def _bake(case: NativeAcceptance, document: str, object_id: str, **request: Any) -> dict:
+    targets = [{"object_id": object_id, "channel": "rotation"}]
+    return case.mutate("expression.bake", document, targets=targets, **request)
+
+
+@acceptance_case(shared_worker=True)
+def bake_reports_range_and_loss(case: NativeAcceptance) -> None:
+    """A baked segment keeps its sampled values, reports its loss and drops the live link."""
+    document = case.create()
+    driver = _driver(case, document)
+    follower = _peg(case, document, "Follower")
+    squared = _peg(case, document, "Squared")
+    binding = [{"name": "drv", "object_id": driver}]
+    keys = _expression_keys("$drv.rot * 2")
+    case.mutate(
+        "animation.set_keys", document, object_id=follower, **ROTATION, keys=keys, bindings=binding
+    )
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=squared,
+        **ROTATION,
+        keys=_expression_keys("f * f"),
+    )
+    revision = case.revisions[document]
+    crossing = case.failure(
+        "expression.bake",
+        case.write_params(
+            document,
+            {
+                "targets": [{"object_id": follower, "channel": "rotation"}],
+                "range": {"start_frame": 5, "end_frame": 24},
+                "step": 1,
+                "new_key_interpolation": "linear",
+            },
+        ),
+    )
+    case.assertEqual(crossing["details"]["reason"], "segment_crosses_range")
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
+    whole = {"start_frame": 0, "end_frame": 24}
+    exact = _bake(case, document, follower, range=whole, step=1, new_key_interpolation="linear")
+    row = exact["baked"][0]
+    case.assertEqual(row["segments_removed"][0]["kind"], "expression")
+    case.assertEqual(row["sampled_frames"], 24)
+    report = row["bake_report"]
+    case.assertEqual(report["exact_at"], "all_integer_frames_in_range")
+    case.assertEqual(report["max_abs_deviation"], 0)
+    case.assertIn("expression", report["interpolation_lost"])
+    case.assertTrue(report["live_link_lost"])
+    integers = list(range(24))
+    _assert_close(
+        case,
+        _sample(case, document, follower, ROTATION, integers),
+        [2 * _driver_value(frame) for frame in integers],
+    )
+    interpolations = {key["interpolation"] for key in _keys(case, document, follower, ROTATION)}
+    case.assertEqual(interpolations, {"linear"})
+    stepped = _bake(case, document, squared, range=whole, step=4, new_key_interpolation="linear")
+    stepped_report = stepped["baked"][0]["bake_report"]
+    case.assertEqual(stepped_report["exact_at"], "sampled_frames_only")
+    case.assertGreater(stepped_report["max_abs_deviation"], 0)
+    case.assertEqual(stepped["baked"][0]["sampled_frames"], 6)
+    again = _bake(case, document, follower, range=whole, step=1, new_key_interpolation="linear")
+    case.assertEqual(again["baked"][0]["segments_removed"], [])
+    case.assertEqual(again["revision"], stepped["revision"])
+
+
+@acceptance_case(shared_worker=True)
+def rebind_then_delete(case: NativeAcceptance) -> None:
+    """Rebinding moves a dependent to another object; the old one can then be deleted."""
+    document = case.create()
+    first = _driver(case, document)
+    second = _peg(case, document, "Second")
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=second,
+        **ROTATION,
+        keys=[{"frame": 0, "value": 10, "interpolation": "constant"}],
+    )
+    follower = _peg(case, document, "Follower")
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=follower,
+        **ROTATION,
+        keys=_expression_keys("$a.rot + 1"),
+        bindings=[{"name": "a", "object_id": first}],
+    )
+    revision = case.revisions[document]
+    cyclic = case.failure(
+        "expression.rebind",
+        case.write_params(
+            document,
+            {
+                "from": {"object_id": first},
+                "to": {"object_id": follower},
+                "scope": {"kind": "sheet"},
+            },
+        ),
+    )
+    case.assertEqual(cyclic["code"], "cycle")
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
+    moved = case.mutate(
+        "expression.rebind",
+        document,
+        **{"from": {"object_id": first}, "to": {"object_id": second}, "scope": {"kind": "sheet"}},
+    )
+    case.assertEqual(len(moved["rewritten"]), 1)
+    rewrite = moved["rewritten"][0]
+    case.assertEqual((rewrite["object_id"], rewrite["frame"]), (follower, 0))
+    case.assertNotEqual(rewrite["before"], rewrite["after"])
+    references = _keys(case, document, follower, ROTATION)[0]["expression"]["references"]
+    case.assertEqual(references[0]["object_id"], second)
+    case.mutate(
+        "object.delete", document, object_id=first, children_policy="refuse", report_frames=[0]
+    )
+    _assert_close(case, _sample(case, document, follower, ROTATION, [0, 5, 23]), [11, 11, 11])
+
+
+@acceptance_case(shared_worker=True)
+def expression_reads_refuse_stale_revisions_and_unknown_objects(case: NativeAcceptance) -> None:
+    """The two expression reads refuse a stale revision and an unknown handle by name."""
+    document = case.create()
+    peg = _peg(case, document, "Peg")
+    current = case.revisions[document]
+    validate = {
+        "document_id": document,
+        "expected_revision": current,
+        "object_id": "object_missing",
+        "channel": "rotation",
+        "keys": _expression_keys("1"),
+    }
+    case.assertEqual(case.failure("expression.validate", validate)["code"], "invalid_handle")
+    stale = {**validate, "object_id": peg, "expected_revision": "0"}
+    case.assertEqual(case.failure("expression.validate", stale)["code"], "stale_revision")
+    graph = {
+        "document_id": document,
+        "expected_revision": "0",
+        "target": {"kind": "sheet"},
+        "direction": "both",
+    }
+    case.assertEqual(case.failure("expression.dependencies", graph)["code"], "stale_revision")
+    unknown = {
+        **graph,
+        "expected_revision": current,
+        "target": {"kind": "object", "object_id": "x"},
+    }
+    case.assertEqual(case.failure("expression.dependencies", unknown)["code"], "invalid_handle")

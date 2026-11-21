@@ -833,6 +833,50 @@ void cyclesFollowTheDetachedPolicy() {
           "A cycle on the path position stayed inside the profile");
 }
 
+// W6 decision 3: live.animation.set_keys lists no expression keys and
+// refuses them by name; the curve is left as it was.
+void expressionKeysAreNotLiveEdits() {
+  TUndoManager::manager()->reset();
+  Session session;
+  cameraX()->clearKeyframes();
+  setLinearKey(cameraX(), 0, 0);
+  setLinearKey(cameraX(), 10, 1);
+  const QJsonObject inspected = session.inspect();
+  const QJsonObject expression{
+      {"frame", 0},
+      {"interpolation", "expression"},
+      {"expression", QJsonObject{{"text", "1"}, {"unit", "inch"}}}};
+  const QJsonObject fields{
+      {"object_id", cameraTarget(inspected).value("object_id")},
+      {"channel", "x"},
+      {"unit", "inch"},
+      {"keys", QJsonArray{expression}}};
+  QString refused;
+  try {
+    session.write("live.animation.set_keys", inspected, fields);
+  } catch (const Error& error) {
+    refused = error.code + "/" + error.details.value("reason").toString();
+  }
+  require(refused == "unsupported_interpolation/expression_keys_not_live",
+          "A live expression key was not refused by name: " +
+              refused.toStdString());
+  require(cameraX()->getKeyframe(0).m_type == TDoubleKeyframe::Linear,
+          "A refused live expression key changed the curve");
+  for (const QJsonValue& entry : Live::domainCatalog()) {
+    const QJsonObject tool = entry.toObject();
+    if (tool.value("name") != "live.animation.set_keys") continue;
+    const QJsonObject input = tool.value("inputSchema").toObject();
+    const QJsonObject key   = input["properties"]["keys"]["items"].toObject();
+    require(!input["properties"].toObject().contains("bindings") &&
+                !key["properties"].toObject().contains("expression") &&
+                !key["properties"]["interpolation"]["enum"].toArray().contains(
+                    "expression"),
+            "live.animation.set_keys lists expression keys");
+    return;
+  }
+  throw std::runtime_error("The live catalog lacks live.animation.set_keys");
+}
+
 void named(const char* name, void (*test)()) {
   try {
     test();
@@ -855,5 +899,6 @@ void runNativeLiveSceneTests() {
   named("cyclesFollowTheDetachedPolicy", cyclesFollowTheDetachedPolicy);
   named("scopeCheckCatchesUndeclared", scopeCheckCatchesUndeclared);
   named("inspectAtDeclaredLimits", inspectAtDeclaredLimits);
+  named("expressionKeysAreNotLiveEdits", expressionKeysAreNotLiveEdits);
   TUndoManager::manager()->reset();
 }

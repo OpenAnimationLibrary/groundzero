@@ -1,0 +1,667 @@
+#include "tests/automation_expression_test.h"
+
+#include "automation.h"
+#include "automation_dispatch.h"
+#include "automation_animation.h"
+#include "automation_expression.h"
+#include "automation_expression_scan.h"
+
+#include "tdoublekeyframe.h"
+#include "tdoubleparam.h"
+#include "texpression.h"
+#include "tgrammar.h"
+#include "tparser.h"
+#include "ttokenizer.h"
+#include "toonz/toonzscene.h"
+#include "toonz/tstageobject.h"
+#include "toonz/tstageobjectid.h"
+#include "toonz/txsheet.h"
+#include "toonz/txsheetexpr.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QSet>
+
+#include <functional>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace GroundzeroAutomation {
+namespace {
+
+void require(bool condition, const std::string& message) {
+  if (!condition) throw std::runtime_error(message);
+}
+
+Error caught(const std::function<void()>& action) {
+  try {
+    action();
+  } catch (const Error& error) {
+    return error;
+  }
+  throw std::runtime_error("An expression request was not refused");
+}
+
+// ---- scan -----------------------------------------------------------------
+
+void scanAdmitsTheProfile() {
+  struct Row {
+    const char* text;
+    int references;
+  };
+  const Row rows[] = {{"1", 0},
+                      {"f * 2 + pi", 0},
+                      {"peg1.rot", 1},
+                      {"PEG1.Rot(f - 1) + col2.scalex", 2},
+                      {"COL1.SC * table.ang / cam1.sy", 3},
+                      {"pegbar1.path", 1},
+                      {"clamp(sin(f * 3), -0.5, 0.5)", 0},
+                      {"pulse(f; 12, 4) + wave(f; 24) + saw(8)", 0},
+                      {"cycle(3)", 0},
+                      {"f > 10 ? 1 : f < 2 ? -1 : 0", 0},
+                      {"not (f == 3) and r != 1 || !t", 0},
+                      {"1.5e3 + .5 + 3. + 2E-2", 0}};
+  for (const Row& row : rows) {
+    const ExpressionScan scan = scanExpression(row.text);
+    require(scan.admitted(), std::string("Refused an admitted text: ") +
+                                 row.text + " " + scan.reason.toStdString());
+    require(int(scan.references.size()) == row.references,
+            std::string("Wrong reference count: ") + row.text);
+  }
+  const ExpressionScan cased = scanExpression("PEG1.Rot(f - 1)");
+  require(cased.references.size() == 1 &&
+              cased.references[0].nativeToken() == "peg1" &&
+              cased.references[0].channel == "rotation" &&
+              cased.references[0].frameArgument &&
+              cased.references[0].position == 0 &&
+              cased.references[0].length == 4,
+          "A reference was read wrongly");
+  require(scanExpression("cycle(4) + cycle(2)").cycleDivisors ==
+              std::vector<double>{4, 2},
+          "cycle() divisors were not recorded");
+  require(scanExpression("f").usesFrame && !scanExpression("2").usesFrame,
+          "Frame use was not recorded");
+}
+
+void scanRefusesWithReasons() {
+  struct Row {
+    std::string text;
+    const char* code;
+    const char* reason;
+  };
+  const std::vector<Row> rows{
+      {"", "resource_limit", "text_size"},
+      {std::string(4097, '1'), "resource_limit", "text_size"},
+      {"1\t+ 1", "invalid_params", "character"},
+      {"1 2", "parse_error", "trailing_tokens"},
+      {"1)", "parse_error", "trailing_tokens"},
+      {"1 +", "parse_error", "incomplete"},
+      {"SIN(1)", "parse_error", "unknown_identifier"},
+      {"sin(1, 2)", "parse_error", "argument_count"},
+      {"peg1", "parse_error", "incomplete_reference"},
+      {"peg1.bogus", "parse_error", "unknown_channel"},
+      {"peg1.x", "unsupported_reference", "preference_dependent_unit"},
+      {"peg1.NS", "unsupported_reference", "preference_dependent_unit"},
+      {"peg1.zdepth", "unsupported_reference", "no_worker_measure"},
+      {"cam1.focus", "unsupported_reference", "outside_profile"},
+      {"col1.volume", "unsupported_reference", "outside_profile"},
+      {"col1.cell", "unsupported_reference", "cell_row_convention"},
+      {"col123456.rot", "unsupported_reference", "index_out_of_range"},
+      {"fx.blur1.value", "unsupported_reference", "fx_reference"},
+      {"vertex(1, \"a\").ang", "parse_error", "string_literal"},
+      {"vertex(1, 2).ang", "unsupported_reference", "plastic_vertex"},
+      {"seexpr1:1", "unsupported_reference", "seexpr"},
+      {"random", "invalid_params", "function_not_admitted"},
+      {"rnd_ps(1, 2)", "invalid_params", "function_not_admitted"},
+      {"cycle(f)", "invalid_params", "cycle_period"},
+      {"cycle(0)", "invalid_params", "cycle_period"},
+      {"cycle(1.5)", "invalid_params", "cycle_period"},
+      {"pulse(5, 0)", "invalid_params", "pulse_length"},
+      {"pulse(f; 5, f)", "invalid_params", "pulse_length"},
+      {"1e400", "invalid_params", "non_finite"},
+      {".", "invalid_params", "non_finite"},
+      {std::string(25, '(') + "1" + std::string(25, ')'), "resource_limit",
+       "nesting"},
+      {std::string(24, '(') + "1" + std::string(24, ')'), "", ""}};
+  for (const Row& row : rows) {
+    const ExpressionScan scan = scanExpression(row.text);
+    require(scan.code == row.code && scan.reason == row.reason,
+            "Text '" + row.text.substr(0, 40) + "' gave " +
+                scan.code.toStdString() + "/" + scan.reason.toStdString());
+  }
+  std::string many;
+  for (int i = 0; i < 33; ++i) many += i ? "+peg1.rot" : "peg1.rot";
+  require(scanExpression(many).reason == "references",
+          "33 references were admitted");
+  std::string tokens = "1";
+  for (int i = 0; i < 520; ++i) tokens += "+1";
+  require(scanExpression(tokens).reason == "tokens",
+          "More than 1024 tokens were admitted");
+}
+
+// ---- agreement with the native tokenizer and parser (P-12, P-21) -----------
+
+struct Sheet final {
+  std::unique_ptr<ToonzScene> scene = std::make_unique<ToonzScene>();
+  TXsheet* xsh                      = scene->getXsheet();
+  Sheet() {
+    for (const TStageObjectId& id :
+         {TStageObjectId::PegbarId(0), TStageObjectId::PegbarId(1),
+          TStageObjectId::ColumnId(0), TStageObjectId::ColumnId(1),
+          TStageObjectId::CameraId(0), TStageObjectId::TableId})
+      xsh->getStageObject(id);
+  }
+  const TSyntax::Grammar* grammar() const {
+    return xsh->getStageObject(TStageObjectId::PegbarId(0))
+        ->getParam(TStageObject::T_Angle)
+        ->getGrammar();
+  }
+};
+
+// A deterministic generator of texts over the admitted grammar.
+class Corpus final {
+public:
+  explicit Corpus(unsigned seed) : m_state(seed) {}
+
+  std::string expression(int depth) {
+    if (depth <= 0) return atom();
+    switch (next(7)) {
+    case 0:
+      return expression(depth - 1) + " " + pick(Operators) + " " +
+             expression(depth - 1);
+    case 1:
+      return "(" + expression(depth - 1) + ")";
+    case 2:
+      return pick(Unary) + expression(depth - 1);
+    case 3:
+      return expression(depth - 1) + " ? " + expression(depth - 1) + " : " +
+             expression(depth - 1);
+    case 4:
+      return call(depth);
+    default:
+      return atom();
+    }
+  }
+
+  unsigned next(unsigned bound) {
+    m_state = m_state * 1103515245u + 12345u;
+    return (m_state >> 16) % bound;
+  }
+
+  template <std::size_t N>
+  std::string pick(const char* const (&items)[N]) {
+    return items[next(N)];
+  }
+
+private:
+  unsigned m_state;
+  static constexpr const char* Operators[] = {
+      "+",  "-",  "*",  "/",  "^",  "%",  ">",   "<",
+      ">=", "<=", "==", "!=", "&&", "||", "and", "or"};
+  static constexpr const char* Unary[] = {"-", "!", "not "};
+  static constexpr const char* Atoms[] = {"1",
+                                          "2.5",
+                                          ".5",
+                                          "1e3",
+                                          "3.",
+                                          "f",
+                                          "frame",
+                                          "r",
+                                          "rframe",
+                                          "t",
+                                          "pi",
+                                          "peg1.rot",
+                                          "PEG2.Angle",
+                                          "col1.sc",
+                                          "Col2.scalex",
+                                          "table.ang",
+                                          "tab.sy",
+                                          "cam1.sx",
+                                          "pegbar1.pos",
+                                          "peg1.rot(f-1)",
+                                          "col2.hscale(frame + 2)"};
+
+  std::string atom() { return pick(Atoms); }
+
+  std::string call(int depth) {
+    const std::string a = expression(depth - 1);
+    const std::string b = expression(depth - 2);
+    switch (next(8)) {
+    case 0:
+      return "sin(" + a + ")";
+    case 1:
+      return "max(" + a + ", " + b + ")";
+    case 2:
+      return "clamp(" + a + ", " + b + ", 3)";
+    case 3:
+      return "pulse(" + a + "; " + b + ", 4)";
+    case 4:
+      return "wave(" + a + ")";
+    case 5:
+      return "saw(" + a + "; 6, " + b + ")";
+    case 6:
+      return "cycle(" + std::to_string(1 + next(4)) + ")";
+    default:
+      return "atan2(" + a + ", " + b + ")";
+    }
+  }
+};
+
+void tokensAgree(const std::string& text) {
+  TSyntax::Tokenizer native(text);
+  const std::vector<ExpressionToken> ours = tokenizeExpression(text);
+  require(int(ours.size()) == native.getTokenCount(),
+          "Token counts differ for " + text);
+  for (int index = 0; index + 1 < native.getTokenCount(); ++index)
+    require(native.getToken(index).getText() == ours[index].text &&
+                native.getToken(index).getPos() == ours[index].position,
+            "Token " + std::to_string(index) + " differs for " + text);
+}
+
+void nativeAccepts(const Sheet& sheet, const std::string& text,
+                   const ExpressionScan& scan) {
+  TSyntax::Parser checker(sheet.grammar());
+  std::vector<TSyntax::SyntaxToken> tokens;
+  require(checker.checkSyntax(tokens, text) == TSyntax::Parser::Correct,
+          "The native checkSyntax refused an admitted text: " + text);
+  TExpression expression;
+  expression.setGrammar(sheet.grammar());
+  expression.setText(text);
+  require(expression.isValid(),
+          "The native parser refused an admitted text: " + text);
+  QSet<int> columns;
+  QSet<TDoubleParam*> params;
+  referenceParams(expression, columns, params);
+  QSet<TDoubleParam*> ours;
+  for (const ExpressionReference& reference : scan.references) {
+    TStageObjectId id = TStageObjectId::TableId;
+    if (reference.object == ExpressionReference::Object::Column)
+      id = TStageObjectId::ColumnId(reference.index);
+    if (reference.object == ExpressionReference::Object::Pegbar)
+      id = TStageObjectId::PegbarId(reference.index);
+    if (reference.object == ExpressionReference::Object::Camera)
+      id = TStageObjectId::CameraId(reference.index);
+    const QString name            = reference.channel;
+    TStageObject::Channel channel = name == "rotation"  ? TStageObject::T_Angle
+                                    : name == "scale"   ? TStageObject::T_Scale
+                                    : name == "scale_x" ? TStageObject::T_ScaleX
+                                    : name == "scale_y" ? TStageObject::T_ScaleY
+                                                        : TStageObject::T_Path;
+    ours.insert(sheet.xsh->getStageObject(id)->getParam(channel));
+  }
+  require(ours == params,
+          "The native parser found other references than the scan: " + text);
+}
+
+// P-12: every generated text the scan admits is Correct for the native
+// checkSyntax, parses, and names the curves the scan names; the two
+// tokenizers agree token for token on every text, admitted or not.
+void scanAgreesWithTheNativeParser() {
+  const Sheet sheet;
+  Corpus corpus(20261120);
+  int admitted = 0, mutated = 0, mutatedAdmitted = 0;
+  static const char* const Noise[] = {")",    "(", ",",   ";",      "1", "?",
+                                      ":",    "+", "fx",  "random", "x", ".",
+                                      "col1", "$", "sin", "peg1.x"};
+  for (int index = 0; index < 4000; ++index) {
+    const std::string text = corpus.expression(1 + int(corpus.next(5)));
+    tokensAgree(text);
+    const ExpressionScan scan = scanExpression(text);
+    if (scan.admitted()) {
+      ++admitted;
+      nativeAccepts(sheet, text, scan);
+    }
+    std::string noisy = text;
+    noisy.insert(corpus.next(unsigned(noisy.size() + 1)),
+                 std::string(" ") + corpus.pick(Noise) + " ");
+    tokensAgree(noisy);
+    ++mutated;
+    const ExpressionScan noisyScan = scanExpression(noisy);
+    if (!noisyScan.admitted()) continue;
+    ++mutatedAdmitted;
+    nativeAccepts(sheet, noisy, noisyScan);
+  }
+  require(admitted > 2000, "The generated corpus admitted too few texts");
+  std::cerr << "automation-worker: expression corpus: " << admitted
+            << " of 4000 generated texts admitted, " << mutatedAdmitted
+            << " of " << mutated << " mutated texts admitted; all agree\n";
+}
+
+// P-21: constructs the native parser accepts (trailing tokens, a zero pulse
+// length) or mishandles (fx references to non-double parameters) are
+// refused by the scan, which runs first.
+void scanRefusesWhatTheNativeParserMishandles() {
+  const Sheet sheet;
+  const char* const texts[] = {"1 2",
+                               "1)",
+                               "(1))",
+                               "sin(1) cos(2)",
+                               "peg1.rot 3",
+                               "pulse(f;5,0)",
+                               "pulse(5,0)",
+                               "bump(f; 2, 0)",
+                               "fx.Glow1.color",
+                               "1+fx.a.b",
+                               "fx.a.b+1"};
+  for (const char* text : texts) {
+    require(!scanExpression(text).admitted(),
+            std::string("The scan admitted ") + text);
+    TSyntax::Parser checker(sheet.grammar());
+    std::vector<TSyntax::SyntaxToken> tokens;
+    const auto status = checker.checkSyntax(tokens, text);
+    require(status != TSyntax::Parser::Incomplete,
+            std::string("The native checker no longer accepts ") + text);
+  }
+}
+
+// ---- key records ----------------------------------------------------------
+
+QJsonObject expressionRecord(int frame, const QString& text,
+                             const QString& unit = "degree") {
+  return {{"frame", frame},
+          {"interpolation", "expression"},
+          {"expression", QJsonObject{{"text", text}, {"unit", unit}}}};
+}
+
+QJsonObject linearRecord(int frame, double value) {
+  return {{"frame", frame}, {"value", value}, {"interpolation", "linear"}};
+}
+
+ExpressionKeys rotationKeys() {
+  return {true, expressionUnits(TStageObject::T_Angle)};
+}
+
+void keyRecordsKeepTheirShape() {
+  TDoubleParamP curve(new TDoubleParam());
+  const auto refused = [&](const QJsonObject& record, const QString& code,
+                           const QString& field) {
+    const Error error = caught([&]() {
+      prepareAnimationKeyEdit(*curve, {record, linearRecord(10, 0)},
+                              CyclePolicy::Refuse, rotationKeys());
+    });
+    require(error.code == code && error.details.value("field") == field,
+            "Record refused as " + error.code.toStdString() + "/" +
+                error.details.value("field").toString().toStdString());
+  };
+  QJsonObject linear = linearRecord(0, 1);
+  linear.insert("outgoing", QJsonObject{{"frames", 2}});
+  refused(linear, "invalid_params", "outgoing");
+  QJsonObject speed      = linearRecord(0, 1);
+  speed["interpolation"] = "speed_in_out";
+  speed.insert("outgoing", QJsonObject{{"frames", 2}});
+  refused(speed, "invalid_params", "outgoing");
+  refused({{"frame", 0}, {"interpolation", "linear"}}, "invalid_params",
+          "value");
+  QJsonObject valued = expressionRecord(0, "1");
+  valued.insert("value", 3);
+  refused(valued, "invalid_params", "value");
+  refused({{"frame", 0},
+           {"interpolation", "expression"},
+           {"expression", QJsonObject{{"text", "1"}}}},
+          "invalid_params", "expression.unit");
+  refused(expressionRecord(0, "1", "mm"), "invalid_unit", "expression.unit");
+  const Error target = caught([&]() {
+    prepareAnimationKeyEdit(*curve,
+                            {expressionRecord(0, "1"), linearRecord(10, 0)});
+  });
+  require(target.code == "unsupported_interpolation" &&
+              target.details.value("reason") == "expression_target",
+          "An expression key was admitted where expressions are not");
+}
+
+void keyRecordsWriteAndReport() {
+  const TSyntax::Grammar grammar;
+  TDoubleParamP curve(new TDoubleParam());
+  curve->setGrammar(&grammar);
+  curve->setMeasureName("angle");
+  const AnimationKeyEdit edit = prepareAnimationKeyEdit(
+      *curve, {expressionRecord(0, "f * 2"), linearRecord(10, 0)},
+      CyclePolicy::Refuse, rotationKeys());
+  applyAnimationKeyEdit(*curve, edit);
+  const QJsonArray keys   = inspectAnimationKeys(*curve, rotationKeys());
+  const QJsonObject first = keys[0].toObject();
+  require(first.value("interpolation") == "expression" &&
+              !first.contains("value") &&
+              first["expression"]["text"] == "f * 2" &&
+              first["expression"]["unit"] == "degree",
+          "The expression key was not reported as written");
+  // f is the native 1-based frame: frame 4 evaluates f = 5.
+  require(curve->getValue(4) == 10, "The written expression did not evaluate");
+  require(!prepareAnimationKeyEdit(*curve, {expressionRecord(0, "f * 2")},
+                                   CyclePolicy::Refuse, rotationKeys())
+               .changed,
+          "An identical expression key was not a no-op");
+  require(prepareAnimationKeyEdit(*curve, {expressionRecord(0, "f * 3")},
+                                  CyclePolicy::Refuse, rotationKeys())
+              .changed,
+          "A changed expression text was taken for a no-op");
+  require(!animationUnsupportedReason(*curve).isEmpty(),
+          "A tool that takes no expressions admitted the curve");
+  const QJsonObject hidden = inspectAnimationKeys(*curve)[0].toObject();
+  require(hidden.value("interpolation") == "unsupported" &&
+              !hidden.contains("expression"),
+          "A curve that takes no expressions reported an expression text");
+  // A similar-shape key replaced in place takes its new text (the native
+  // setKeyframe(key) re-parses only expression keys).
+  const auto similar = [](const QString& text) {
+    return QJsonObject{{"frame", 0},
+                       {"value", 0},
+                       {"interpolation", "similar_shape"},
+                       {"expression", QJsonObject{{"text", text}}},
+                       {"offset_frames", 0}};
+  };
+  TDoubleParamP shaped(new TDoubleParam());
+  shaped->setGrammar(&grammar);
+  applyAnimationKeyEdit(
+      *shaped,
+      prepareAnimationKeyEdit(*shaped, {similar("f"), linearRecord(10, 10)},
+                              CyclePolicy::Refuse, rotationKeys()));
+  const double before = shaped->getValue(5);
+  applyAnimationKeyEdit(
+      *shaped, prepareAnimationKeyEdit(*shaped, {similar("f * f")},
+                                       CyclePolicy::Refuse, rotationKeys()));
+  require(shaped->getKeyframe(0).m_expressionText == "f * f" &&
+              shaped->getValue(5) != before,
+          "A replaced similar-shape key kept evaluating its old text");
+}
+
+// ---- graph and admission --------------------------------------------------
+
+TDoubleKeyframe nativeExpression(double frame, const std::string& text) {
+  TDoubleKeyframe key(frame, 0);
+  key.m_type           = TDoubleKeyframe::Expression;
+  key.m_expressionText = text;
+  key.m_unitName       = "\xc2\xb0";
+  key.m_isKeyframe     = true;
+  return key;
+}
+
+void drive(TStageObject* object, const std::string& text) {
+  TDoubleParam* curve = object->getParam(TStageObject::T_Angle);
+  curve->clearKeyframes();
+  curve->setKeyframe(nativeExpression(0, text));
+  TDoubleKeyframe end(10, 0);
+  end.m_type       = TDoubleKeyframe::Linear;
+  end.m_isKeyframe = true;
+  curve->setKeyframe(end);
+}
+
+TStageObject* peg(Document& document, int index) {
+  return document.scene->getXsheet()->getStageObject(
+      TStageObjectId::PegbarId(index));
+}
+
+void graphRefusesCyclesDepthAndCost() {
+  Document document(std::make_unique<ToonzScene>());
+  for (int index = 0; index < 12; ++index) peg(document, index);
+  drive(peg(document, 0), "peg2.rot + 1");
+  drive(peg(document, 1), "peg3.rot + 1");
+  TDoubleParamP back(
+      new TDoubleParam(*peg(document, 2)->getParam(TStageObject::T_Angle)));
+  back->clearKeyframes();
+  back->setKeyframe(nativeExpression(0, "peg1.rot"));
+  TDoubleKeyframe end(10, 0);
+  end.m_type       = TDoubleKeyframe::Linear;
+  end.m_isKeyframe = true;
+  back->setKeyframe(end);
+  const Error cycle = caught([&]() {
+    requireExpressionWrite(document, peg(document, 2), TStageObject::T_Angle,
+                           *back);
+  });
+  require(cycle.code == "cycle" &&
+              cycle.details.value("path").toArray().size() == 4,
+          "A three-curve cycle was not refused with its path");
+  // The cycle as loaded: refused at reopen without any evaluation.
+  drive(peg(document, 2), "peg1.rot");
+  const Error reopened =
+      caught([&]() { validateAutomationScene(*document.scene); });
+  require(reopened.code == "invalid_package" &&
+              reopened.details.value("cause") == "cycle",
+          "Reopen admitted a reference cycle");
+  for (int index = 0; index < 11; ++index)
+    drive(peg(document, index), "peg" + std::to_string(index + 2) + ".rot + 1");
+  drive(peg(document, 11), "1");
+  const Error deep =
+      caught([&]() { validateAutomationExpressions(*document.scene); });
+  require(deep.details.value("cause") == "resource_limit" &&
+              deep.details.value("reason") == "depth",
+          "A chain deeper than 8 was admitted");
+}
+
+void writesRefuseNonFiniteValues() {
+  Document document(std::make_unique<ToonzScene>());
+  TStageObject* object = peg(document, 0);
+  TDoubleParamP curve(
+      new TDoubleParam(*object->getParam(TStageObject::T_Angle)));
+  curve->setKeyframe(nativeExpression(0, "1 / (f - 4)"));
+  TDoubleKeyframe end(10, 0);
+  end.m_type       = TDoubleKeyframe::Linear;
+  end.m_isKeyframe = true;
+  curve->setKeyframe(end);
+  const Error error = caught([&]() {
+    requireExpressionWrite(document, object, TStageObject::T_Angle, *curve);
+  });
+  require(error.code == "invalid_params" &&
+              error.details.value("reason") == "non_finite" &&
+              error.details.value("frame").toInt() == 3,
+          "A non-finite expression value was not refused at its frame");
+}
+
+// ---- writes (E2) ----------------------------------------------------------
+
+QJsonObject call(Dispatcher& dispatcher, Document* document,
+                 const QString& method, QJsonObject params) {
+  static int sequence = 0;
+  if (document) {
+    params.insert("document_id", document->id);
+    params.insert("expected_revision", document->revisionText());
+  }
+  params.insert("operation_id",
+                "expression-test-" + QString::number(++sequence));
+  return dispatcher.dispatch(
+      {{"id", "expression"}, {"method", method}, {"params", params}});
+}
+
+QJsonObject succeeded(const QJsonObject& response) {
+  if (!response.contains("result"))
+    throw std::runtime_error("An expression write failed: " +
+                             QJsonDocument(response).toJson().toStdString());
+  return response.value("result").toObject();
+}
+
+QString writePeg(Dispatcher& dispatcher, Document& document,
+                 const QString& name) {
+  return succeeded(call(dispatcher, &document, "object.create",
+                        {{"name", name}, {"kind", "pegbar"}}))
+      .value("object_id")
+      .toString();
+}
+
+void setRotation(Dispatcher& dispatcher, Document& document,
+                 const QString& object, const QJsonArray& keys,
+                 const QJsonArray& bindings = {}) {
+  QJsonObject params{{"object_id", object},
+                     {"channel", "rotation"},
+                     {"unit", "degree"},
+                     {"keys", keys}};
+  if (!bindings.isEmpty()) params.insert("bindings", bindings);
+  succeeded(call(dispatcher, &document, "animation.set_keys", params));
+}
+
+TDoubleParam* rotationOf(Document& document, const QString& object) {
+  return document.object(object)->getParam(TStageObject::T_Angle);
+}
+
+// expression.rebind rewrites only the object token; expression.bake samples
+// the segment at every step and leaves keyframe-only curves alone.
+void rebindAndBake(Context& context) {
+  Dispatcher dispatcher(context);
+  const QJsonObject created =
+      succeeded(call(dispatcher, nullptr, "scene.create",
+                     {{"name", "Expression writes"},
+                      {"width_px", 32},
+                      {"height_px", 32},
+                      {"frame_rate", 24}}));
+  Document& document =
+      context.document(created.value("document_id").toString());
+  const QString first    = writePeg(dispatcher, document, "First");
+  const QString second   = writePeg(dispatcher, document, "Second");
+  const QString follower = writePeg(dispatcher, document, "Follower");
+  setRotation(
+      dispatcher, document, second,
+      {QJsonObject{{"frame", 0}, {"value", 7}, {"interpolation", "constant"}}});
+  setRotation(
+      dispatcher, document, follower,
+      {expressionRecord(0, "($a.ROT + 1) * cos(0)"), linearRecord(10, 0)},
+      {QJsonObject{{"name", "a"}, {"object_id", first}}});
+  const std::string before =
+      rotationOf(document, follower)->getKeyframe(0).m_expressionText;
+  const QJsonObject rebound =
+      succeeded(call(dispatcher, &document, "expression.rebind",
+                     {{"from", QJsonObject{{"object_id", first}}},
+                      {"to", QJsonObject{{"object_id", second}}},
+                      {"scope", QJsonObject{{"kind", "sheet"}}}}));
+  const std::string after =
+      rotationOf(document, follower)->getKeyframe(0).m_expressionText;
+  require(rebound.value("rewritten").toArray().size() == 1 &&
+              after.find(".ROT + 1) * cos(0)") != std::string::npos &&
+              after != before &&
+              rotationOf(document, follower)->getValue(3) == 8,
+          "A rebind changed more than the object token: " + after);
+  const QJsonObject baked = succeeded(
+      call(dispatcher, &document, "expression.bake",
+           {{"targets", QJsonArray{QJsonObject{{"object_id", follower},
+                                               {"channel", "rotation"}}}},
+            {"range", QJsonObject{{"start_frame", 0}, {"end_frame", 10}}},
+            {"step", 2},
+            {"new_key_interpolation", "constant"}}));
+  const TDoubleParam* curve = rotationOf(document, follower);
+  require(curve->getKeyframeCount() == 6 &&
+              curve->getKeyframe(0).m_type == TDoubleKeyframe::Constant &&
+              curve->getKeyframe(0).m_expressionText.empty() &&
+              curve->getValue(3) == 8,
+          "The bake did not leave constant keys every 2 frames");
+  const QJsonObject row = baked["baked"][0].toObject();
+  require(row["sampled_frames"].toInt() == 5 &&
+              row["bake_report"]["live_link_lost"].toBool(),
+          "The bake row miscounted or kept the live link");
+}
+
+}  // namespace
+
+void runAutomationExpressionTests(Context& context) {
+  scanAdmitsTheProfile();
+  scanRefusesWithReasons();
+  scanAgreesWithTheNativeParser();
+  scanRefusesWhatTheNativeParserMishandles();
+  keyRecordsKeepTheirShape();
+  keyRecordsWriteAndReport();
+  graphRefusesCyclesDepthAndCost();
+  writesRefuseNonFiniteValues();
+  rebindAndBake(context);
+}
+
+}  // namespace GroundzeroAutomation

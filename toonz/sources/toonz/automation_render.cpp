@@ -3,6 +3,7 @@
 #include "automation_compare.h"
 #include "automation_delivery.h"
 #include "automation_files.h"
+#include "automation_expression.h"
 #include "automation_fx.h"
 #include "automation_jobs.h"
 #include "automation_media.h"
@@ -1214,10 +1215,12 @@ static void configureSnapshot(RenderJob& job) {
 
 // Every check render.preflight reports, in the order render jobs apply them.
 static const QStringList CheckIds{
-    "frame_range", "dimensions",  "scene_numbering",  "fx_graph",
-    "fx_extent",   "graphics",    "writer",           "media_tools",
-    "encoder",     "conversions", "dependencies",     "storage",
-    "lane",        "retention",   "render_admission", "source_pins"};
+    "frame_range",      "dimensions",  "scene_numbering",
+    "fx_graph",         "fx_extent",   "expression_evaluation",
+    "graphics",         "writer",      "media_tools",
+    "encoder",          "conversions", "dependencies",
+    "storage",          "lane",        "retention",
+    "render_admission", "source_pins"};
 
 struct Check final {
   QString id;
@@ -1315,6 +1318,7 @@ private:
         {"scene_numbering", &RenderChecks::sceneNumbering},
         {"fx_graph", &RenderChecks::fxGraph},
         {"fx_extent", &RenderChecks::fxExtent},
+        {"expression_evaluation", &RenderChecks::expressionEvaluation},
         {"graphics", &RenderChecks::graphics},
         {"writer", &RenderChecks::writer},
         {"media_tools", &RenderChecks::mediaTools},
@@ -1399,6 +1403,23 @@ private:
       provenance =
           preflightAutomationRender(m_document, request.width, request.height,
                                     request.start, request.end, request.step);
+    } catch (const Error& error) {
+      check.fail(error.code, error.message, error.details);
+    }
+  }
+
+  // Every expression curve of an editable document, evaluated with checked
+  // evaluation at every rendered frame (contract w6-structure §4.1). A
+  // read-only document's expressions are classified statically
+  // (render_admission) and never evaluated by the worker.
+  void expressionEvaluation(Check& check) {
+    if (m_document.readOnly)
+      return check.skip("not_applicable", "read_only_static_analysis");
+    if (!m_plan.framesValid()) return check.skip("not_run", "request_invalid");
+    const Request& request = m_plan.request;
+    try {
+      preflightAutomationExpressions(m_document, request.start, request.end,
+                                     request.step);
     } catch (const Error& error) {
       check.fail(error.code, error.message, error.details);
     }

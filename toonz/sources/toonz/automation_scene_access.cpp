@@ -1008,6 +1008,8 @@ const QSet<QString>& forwardedTools() {
                                       "animation.channels",
                                       "animation.keys",
                                       "animation.sample",
+                                      "expression.validate",
+                                      "expression.dependencies",
                                       "vector.inspect",
                                       "vector.structure",
                                       "vector.opacity.inspect",

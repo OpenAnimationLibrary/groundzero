@@ -297,6 +297,34 @@ def _sample(f: Fixture) -> list[Call]:
     ]
 
 
+def _expression_keys() -> list[dict[str, Any]]:
+    return [
+        {"frame": 0, "interpolation": "expression", "expression": {"text": "f", "unit": "degree"}},
+        {"frame": 4, "value": 0, "interpolation": "linear"},
+    ]
+
+
+def _expression_validate(f: Fixture) -> list[Call]:
+    request = {"object_id": f.ids["peg"], "channel": "rotation", "keys": _expression_keys()}
+    return [
+        Call("pegbar rotation", {**_pinned(f), **request}),
+        Call(
+            "unknown", {**_pinned(f), **request, "object_id": _missing("object")}, "invalid_handle"
+        ),
+        Call("stale", _stale(f, **request), "stale_revision"),
+    ]
+
+
+def _expression_dependencies(f: Fixture) -> list[Call]:
+    sheet = {"target": {"kind": "sheet"}, "direction": "both"}
+    peg = {"target": {"kind": "object", "object_id": f.ids["peg"]}, "direction": "incoming"}
+    return [
+        Call("sheet", {**_pinned(f), **sheet}),
+        Call("pegbar", {**_pinned(f), **peg, "limit": 1}),
+        Call("stale", _stale(f, **sheet), "stale_revision"),
+    ]
+
+
 def _parameter(f: Fixture) -> list[Call]:
     return [
         Call("keyed", _doc(f, fx_id=f.ids["fx"], frame=2)),
@@ -674,6 +702,18 @@ def _poses(f: Fixture) -> list[Call]:
     ]
 
 
+def _retarget(f: Fixture) -> list[Call]:
+    rigs = {"source_root_id": f.ids["peg"], "target_root_id": f.ids["arm_object"]}
+    same = {"source_root_id": f.ids["arm_object"], "target_root_id": f.ids["arm_object"]}
+    unknown = {**rigs, "source_root_id": _missing("object")}
+    return [
+        Call("two rigs", _pinned(f, **rigs)),
+        Call("overlapping", _pinned(f, **same), "invalid_params"),
+        Call("unknown", _pinned(f, **unknown), "invalid_handle"),
+        Call("stale", _stale(f, **rigs), "revision_conflict"),
+    ]
+
+
 def _hooks(f: Fixture) -> list[Call]:
     return [
         Call("level with hooks", _pinned(f, level_id=f.ids["arm_level"])),
@@ -994,6 +1034,22 @@ def _ro_samples(f: Fixture, document: str) -> list[Call]:
     return [Call("x", sample)] if given else []
 
 
+def _ro_expression_validate(f: Fixture, document: str) -> list[Call]:
+    given = _ro_object(f, document)
+    request = {**given, "expected_revision": "0", "channel": "rotation"}
+    keys = {**request, "keys": _expression_keys()}
+    return [Call("first column", keys, EITHER)] if given else []
+
+
+def _ro_expression_dependencies(_f: Fixture, document: str) -> list[Call]:
+    pinned = {"document_id": document, "expected_revision": "0"}
+    sheet = {**pinned, "target": {"kind": "sheet"}, "direction": "both"}
+    return [
+        Call("sheet", sheet),
+        Call("stale", {**sheet, "expected_revision": "1"}, "stale_revision"),
+    ]
+
+
 def _ro_parameters(f: Fixture, document: str) -> list[Call]:
     effects = f.case.success("fx.graph", {"document_id": document})["effects"]
     calls = [
@@ -1105,6 +1161,8 @@ READ_ONLY_CALLS: dict[str, Callable[[Fixture, str], list[Call]]] = {
     "animation.channels": _ro_channels,
     "animation.keys": _ro_keys,
     "animation.sample": _ro_samples,
+    "expression.validate": _ro_expression_validate,
+    "expression.dependencies": _ro_expression_dependencies,
     "vector.inspect": _ro_inspect,
     "vector.structure": _ro_vectors,
     "vector.opacity.inspect": _ro_opacity,
@@ -1143,6 +1201,8 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "animation.channels": _channels,
     "animation.keys": _keys,
     "animation.sample": _sample,
+    "expression.validate": _expression_validate,
+    "expression.dependencies": _expression_dependencies,
     "fx.catalog": _no_arguments,
     "palette.style_types": _style_types,
     "column.kinds": _no_arguments,
@@ -1196,6 +1256,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "rig.dependents": _dependents,
     "rig.skeleton.inspect": _skeleton,
     "pose.inspect": _poses,
+    "retarget.propose": _retarget,
     "object.groups": _pinned_with("revision_conflict"),
     "hook.inspect": _hooks,
     "shared.roots": _roots,
