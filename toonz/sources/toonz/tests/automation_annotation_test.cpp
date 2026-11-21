@@ -110,23 +110,20 @@ struct Fixture final {
         .value("note")
         .toObject();
   }
-  QJsonObject list() {
-    return result(dispatcher, "note.list", at(document));
-  }
+  QJsonObject list() { return result(dispatcher, "note.list", at(document)); }
   TXsheet* sheet() { return document.scene->getXsheet(); }
 };
 
 void noteTextIsWrittenByTheWorker(Context& context) {
   Fixture fixture(context);
-  const QString hostile = "<b>x</b> & <img src=\"file:///etc/hosts\">";
+  const QString hostile  = "<b>x</b> & <img src=\"file:///etc/hosts\">";
   const QJsonObject made = fixture.note(anchor(2, position(1)), hostile, 3);
   require(made.value("plain_text").toString() == hostile,
           "caller markup was not kept as text");
-  require(!made.value("rich").isNull() &&
-              made.value("rich").toArray().size() == 1,
-          "a plain note has one run");
-  const TXshNoteSet::Note& stored =
-      fixture.sheet()->getNotes()->m_notes.at(0);
+  require(
+      !made.value("rich").isNull() && made.value("rich").toArray().size() == 1,
+      "a plain note has one run");
+  const TXshNoteSet::Note& stored = fixture.sheet()->getNotes()->m_notes.at(0);
   require(!stored.m_text.contains("<img"), "the worker stored caller HTML");
   require(code(fixture.dispatcher, "note.create",
                at(fixture.document, {{"anchor", anchor(0, position(0))},
@@ -134,27 +131,27 @@ void noteTextIsWrittenByTheWorker(Context& context) {
                                      {"content", plain("a\x01z")}})) ==
               "invalid_params",
           "a control character was accepted");
-  const QJsonObject runs = result(
-      fixture.dispatcher, "note.create",
-      at(fixture.document,
-         {{"anchor", anchor(0, position(0))},
-          {"color_index", 1},
-          {"content",
-           QJsonObject{
-               {"kind", "rich"},
-               {"runs",
-                QJsonArray{
-                    QJsonObject{{"text", "Big "},
-                                {"bold", true},
-                                {"point_size", 18}},
-                    QJsonObject{{"text", "red\nline"},
-                                {"italic", true},
-                                {"underline", true},
-                                {"color", QJsonObject{{"r", 255},
-                                                      {"g", 0},
-                                                      {"b", 0}}}}}}}}}))
-                              .value("note")
-                              .toObject();
+  const QJsonObject runs =
+      result(fixture.dispatcher, "note.create",
+             at(fixture.document,
+                {{"anchor", anchor(0, position(0))},
+                 {"color_index", 1},
+                 {"content",
+                  QJsonObject{
+                      {"kind", "rich"},
+                      {"runs",
+                       QJsonArray{
+                           QJsonObject{{"text", "Big "},
+                                       {"bold", true},
+                                       {"point_size", 18}},
+                           QJsonObject{{"text", "red\nline"},
+                                       {"italic", true},
+                                       {"underline", true},
+                                       {"color", QJsonObject{{"r", 255},
+                                                             {"g", 0},
+                                                             {"b", 0}}}}}}}}}))
+          .value("note")
+          .toObject();
   const QJsonArray back = runs.value("rich").toArray();
   require(back.size() == 2 && back.at(0).toObject().value("bold").toBool() &&
               back.at(0).toObject().value("point_size").toInt() == 18 &&
@@ -192,42 +189,42 @@ void editorHtmlOutsideTheModelReadsAsPlainText() {
 
 void handlesLimitsAndNoOps(Context& context) {
   Fixture fixture(context);
-  const QJsonObject first = fixture.note(anchor(0, position(0)), "one");
+  const QJsonObject first  = fixture.note(anchor(0, position(0)), "one");
   const QJsonObject second = fixture.note(anchor(1, position(0)), "two");
-  const QString firstId = first.value("note_id").toString();
-  const QString revision = fixture.document.revisionText();
-  result(fixture.dispatcher, "note.update",
-         at(fixture.document,
-            {{"note_id", firstId}, {"content", plain("one")}}));
+  const QString firstId    = first.value("note_id").toString();
+  const QString revision   = fixture.document.revisionText();
+  result(
+      fixture.dispatcher, "note.update",
+      at(fixture.document, {{"note_id", firstId}, {"content", plain("one")}}));
   require(fixture.document.revisionText() == revision,
           "an identical update advanced the revision");
   result(fixture.dispatcher, "note.update",
          at(fixture.document, {{"note_id", firstId}, {"color_index", 4}}));
   require(fixture.sheet()->getNotes()->getNoteColorIndex(0) == 4, "color");
-  require(code(fixture.dispatcher, "note.update",
-               at(fixture.document, {{"note_id", firstId}})) ==
-              "invalid_params",
-          "an empty update was accepted");
+  require(
+      code(fixture.dispatcher, "note.update",
+           at(fixture.document, {{"note_id", firstId}})) == "invalid_params",
+      "an empty update was accepted");
   result(fixture.dispatcher, "note.delete",
          at(fixture.document, {{"note_id", firstId}}));
-  require(code(fixture.dispatcher, "note.delete",
-               at(fixture.document, {{"note_id", firstId}})) ==
-              "invalid_handle",
-          "a deleted handle was accepted");
+  require(
+      code(fixture.dispatcher, "note.delete",
+           at(fixture.document, {{"note_id", firstId}})) == "invalid_handle",
+      "a deleted handle was accepted");
   const QJsonArray rest = fixture.list().value("notes").toArray();
-  require(rest.size() == 1 &&
-              rest.at(0).toObject().value("note_id") ==
-                  second.value("note_id") &&
-              rest.at(0).toObject().value("index").toInt() == 0,
-          "the other note lost its handle");
+  require(
+      rest.size() == 1 &&
+          rest.at(0).toObject().value("note_id") == second.value("note_id") &&
+          rest.at(0).toObject().value("index").toInt() == 0,
+      "the other note lost its handle");
   for (int index = 1; index < MaxNotesPerSheet; ++index)
     fixture.note(anchor(index, position(0)), "n");
-  require(code(fixture.dispatcher, "note.create",
-               at(fixture.document, {{"anchor", anchor(0, position(0))},
-                                     {"color_index", 0},
-                                     {"content", plain("x")}})) ==
-              "resource_limit",
-          "257 notes were accepted");
+  require(
+      code(fixture.dispatcher, "note.create",
+           at(fixture.document, {{"anchor", anchor(0, position(0))},
+                                 {"color_index", 0},
+                                 {"content", plain("x")}})) == "resource_limit",
+      "257 notes were accepted");
   const QJsonObject page = result(fixture.dispatcher, "note.list",
                                   at(fixture.document, {{"limit", 100}}));
   require(page.value("notes").toArray().size() == 100 &&
@@ -238,10 +235,10 @@ void handlesLimitsAndNoOps(Context& context) {
 
 void notesFollowTheirColumns(Context& context) {
   Fixture fixture(context);
-  const QJsonObject onSecond = fixture.note(
-      anchor(0, QJsonObject{{"kind", "column"},
-                            {"column_id", fixture.columns[1]}}),
-      "second");
+  const QJsonObject onSecond =
+      fixture.note(anchor(0, QJsonObject{{"kind", "column"},
+                                         {"column_id", fixture.columns[1]}}),
+                   "second");
   require(onSecond.value("anchor").toObject().value("column_position") == 1 &&
               onSecond.value("anchor").toObject().value("column_id") ==
                   fixture.columns[1],
@@ -261,9 +258,9 @@ void notesFollowTheirColumns(Context& context) {
   now = fixture.list().value("notes").toArray().at(0).toObject();
   require(now.value("anchor").toObject().value("column_position") == 0,
           "a move did not carry the note");
-  const QJsonObject deleted = result(
-      fixture.dispatcher, "column.delete",
-      at(fixture.document, {{"column_id", fixture.columns[1]}}));
+  const QJsonObject deleted =
+      result(fixture.dispatcher, "column.delete",
+             at(fixture.document, {{"column_id", fixture.columns[1]}}));
   require(deleted.value("notes_reanchored").toInt() == 1, "delete count");
   now = fixture.list().value("notes").toArray().at(0).toObject();
   require(now.value("anchor").toObject().value("column_position") == 0,
@@ -278,19 +275,17 @@ void notesBelongToTheirSheet(Context& context) {
          {{"name", "Inner"},
           {"column_position", 0},
           {"start_row", 0},
-          {"source", QJsonObject{{"kind", "empty"},
-                                 {"camera", "match_parent"}}}}));
+          {"source",
+           QJsonObject{{"kind", "empty"}, {"camera", "match_parent"}}}}));
   const QJsonArray path{QJsonObject{
       {"column_id", created.value("instance_column_id")},
-      {"level_id",
-       created.value("definition").toObject().value("level_id")}}};
-  const QJsonObject inner = result(
-      fixture.dispatcher, "note.create",
-      at(fixture.document,
-         {{"sheet_path", path},
-          {"anchor", anchor(3, position(0))},
-          {"color_index", 2},
-          {"content", plain("inside")}}));
+      {"level_id", created.value("definition").toObject().value("level_id")}}};
+  const QJsonObject inner =
+      result(fixture.dispatcher, "note.create",
+             at(fixture.document, {{"sheet_path", path},
+                                   {"anchor", anchor(3, position(0))},
+                                   {"color_index", 2},
+                                   {"content", plain("inside")}}));
   require(inner.value("scope").toObject().value("sheet_path") == path,
           "the write has no scope");
   require(fixture.list().value("notes").toArray().isEmpty(),
@@ -301,8 +296,8 @@ void notesBelongToTheirSheet(Context& context) {
   require(listed.value("notes").toArray().size() == 1, "the inner list");
   require(code(fixture.dispatcher, "note.delete",
                at(fixture.document,
-                  {{"note_id", inner.value("note").toObject().value("note_id")}})) ==
-              "invalid_handle",
+                  {{"note_id", inner.value("note").toObject().value(
+                                   "note_id")}})) == "invalid_handle",
           "a note of another sheet was reachable");
 }
 
@@ -318,10 +313,9 @@ TXshSoundTextColumn* annotation(Fixture& fixture, int index,
 
 QString rowText(TXsheet* sheet, int row, int column) {
   const TXshCell cell = sheet->getCell(row, column);
-  return cell.getSoundTextLevel()
-             ? cell.getSoundTextLevel()->getFrameText(
-                   cell.m_frameId.getNumber() - 1)
-             : QString("<empty>");
+  return cell.getSoundTextLevel() ? cell.getSoundTextLevel()->getFrameText(
+                                        cell.m_frameId.getNumber() - 1)
+                                  : QString("<empty>");
 }
 
 void annotationTextIsSetHeldAndSplit(Context& context) {
@@ -334,9 +328,9 @@ void annotationTextIsSetHeldAndSplit(Context& context) {
   require(code(fixture.dispatcher, "annotation_column.set_text",
                at(fixture.document,
                   {{"column_id", fixture.columns[0]},
-                   {"runs", QJsonArray{QJsonObject{{"start_row", 0},
-                                                   {"length", 1},
-                                                   {"text", "x"}}}}})) ==
+                   {"runs",
+                    QJsonArray{QJsonObject{
+                        {"start_row", 0}, {"length", 1}, {"text", "x"}}}}})) ==
               "incompatible_column",
           "a level column took annotation text");
   const QJsonObject set = result(
@@ -344,12 +338,11 @@ void annotationTextIsSetHeldAndSplit(Context& context) {
       at(fixture.document,
          {{"column_id", second},
           {"overwrite", true},
-          {"runs", QJsonArray{QJsonObject{{"start_row", 1},
-                                          {"length", 4},
-                                          {"text", "held"}},
-                              QJsonObject{{"start_row", 0},
-                                          {"length", 1},
-                                          {"text", "changed"}}}}}));
+          {"runs",
+           QJsonArray{
+               QJsonObject{{"start_row", 1}, {"length", 4}, {"text", "held"}},
+               QJsonObject{
+                   {"start_row", 0}, {"length", 1}, {"text", "changed"}}}}}));
   require(set.value("rows_changed").toInt() == 5, "rows changed");
   require(rowText(fixture.sheet(), 0, 0) == "alpha" &&
               rowText(fixture.sheet(), 1, 0) == "beta",
@@ -372,9 +365,9 @@ void annotationTextIsSetHeldAndSplit(Context& context) {
   result(fixture.dispatcher, "annotation_column.set_text",
          at(fixture.document,
             {{"column_id", handle},
-             {"runs", QJsonArray{QJsonObject{{"start_row", 0},
-                                             {"length", 2},
-                                             {"text", QJsonValue()}}}}}));
+             {"runs",
+              QJsonArray{QJsonObject{
+                  {"start_row", 0}, {"length", 2}, {"text", QJsonValue()}}}}}));
   require(fixture.sheet()->getCell(0, 0).isEmpty() &&
               fixture.sheet()->getCell(1, 0).isEmpty(),
           "a null text did not clear");
@@ -402,9 +395,9 @@ void cellMarksAreSetListedAndDefined(Context& context) {
             {{"column_id", fixture.columns[0]},
              {"marks", QJsonArray{QJsonObject{{"row", 5},
                                               {"mark_id", QJsonValue()}}}}}));
-  const QJsonObject listed = result(
-      fixture.dispatcher, "cell_mark.list",
-      at(fixture.document, {{"start_row", 0}, {"length", 10}}));
+  const QJsonObject listed =
+      result(fixture.dispatcher, "cell_mark.list",
+             at(fixture.document, {{"start_row", 0}, {"length", 10}}));
   const QJsonArray marks = listed.value("columns")
                                .toArray()
                                .at(0)
@@ -421,17 +414,16 @@ void cellMarksAreSetListedAndDefined(Context& context) {
               "unsupported_content",
           "a mark outside the definitions was listed");
   const QString revision = fixture.document.revisionText();
-  const QJsonObject defined = result(
-      fixture.dispatcher, "cell_mark.define",
-      at(fixture.document,
-         {{"mark_id", 3},
-          {"name", QString::fromUtf8("Caf\xc3\xa9")},
-          {"color", QJsonObject{{"r", 1}, {"g", 2}, {"b", 3}}}}));
-  require(!defined.value("is_default_set").toBool() &&
-              fixture.document.scene->getProperties()
-                      ->getCellMark(3)
-                      .color.b == 3,
-          "the definition was not written");
+  const QJsonObject defined =
+      result(fixture.dispatcher, "cell_mark.define",
+             at(fixture.document,
+                {{"mark_id", 3},
+                 {"name", QString::fromUtf8("Caf\xc3\xa9")},
+                 {"color", QJsonObject{{"r", 1}, {"g", 2}, {"b", 3}}}}));
+  require(
+      !defined.value("is_default_set").toBool() &&
+          fixture.document.scene->getProperties()->getCellMark(3).color.b == 3,
+      "the definition was not written");
   require(revision != fixture.document.revisionText(), "revision");
 }
 
@@ -459,8 +451,8 @@ void admissionRefusesWhatTheLoadersCannotHold(Context& context) {
   fixture.sheet()->getColumn(0)->getCellColumn()->clearCellMarks();
   TXshSoundTextColumn* column = annotation(fixture, 0, {"a"});
   validateAutomationAnnotations(*fixture.document.scene);
-  column->setCell(3, TXshCell(column->getCell(0).m_level.getPointer(),
-                              TFrameId(5)));
+  column->setCell(
+      3, TXshCell(column->getCell(0).m_level.getPointer(), TFrameId(5)));
   refuses("an annotation frame past its texts");
 }
 
@@ -484,9 +476,9 @@ void loadersRefuseOverlongLists(Context& context) {
     require(saved.contains(edit.first), "the saved scene lacks a list");
     QByteArray damaged = saved;
     damaged.replace(edit.first, edit.second);
-    const TFilePath target = scene.getProject()->getScenesPath() +
-                             ("lists-" + QString::number(++number) + ".tnz")
-                                 .toStdWString();
+    const TFilePath target =
+        scene.getProject()->getScenesPath() +
+        ("lists-" + QString::number(++number) + ".tnz").toStdWString();
     QFile out(target.getQString());
     require(out.open(QIODevice::WriteOnly), "cannot write a damaged scene");
     out.write(damaged);
@@ -513,22 +505,21 @@ void annotationColumnsAreMadeReadAndDeleted(Context& context) {
               made.value("position").toInt() == 1,
           "the new column is not an annotation column");
   const QString column = made.value("column_id").toString();
-  result(fixture.dispatcher, "annotation_column.set_text",
-         at(fixture.document,
-            {{"column_id", column},
-             {"runs", QJsonArray{QJsonObject{{"start_row", 2},
-                                             {"length", 3},
-                                             {"text", "hello"}},
-                                 QJsonObject{{"start_row", 5},
-                                             {"length", 1},
-                                             {"text", "bye"}}}}}));
-  const QJsonObject cells = result(
-      fixture.dispatcher, "column.cells",
-      {{"document_id", fixture.document.id},
-       {"column_id", column},
-       {"start_frame", 0},
-       {"length", 8}});
-  const QJsonArray runs = cells.value("text_runs").toArray();
+  result(
+      fixture.dispatcher, "annotation_column.set_text",
+      at(fixture.document,
+         {{"column_id", column},
+          {"runs",
+           QJsonArray{
+               QJsonObject{{"start_row", 2}, {"length", 3}, {"text", "hello"}},
+               QJsonObject{
+                   {"start_row", 5}, {"length", 1}, {"text", "bye"}}}}}));
+  const QJsonObject cells = result(fixture.dispatcher, "column.cells",
+                                   {{"document_id", fixture.document.id},
+                                    {"column_id", column},
+                                    {"start_frame", 0},
+                                    {"length", 8}});
+  const QJsonArray runs   = cells.value("text_runs").toArray();
   require(runs.size() == 2 &&
               runs.at(0).toObject().value("start_row").toInt() == 2 &&
               runs.at(0).toObject().value("end_row").toInt() == 4 &&
@@ -537,12 +528,11 @@ void annotationColumnsAreMadeReadAndDeleted(Context& context) {
           "the held text is not one run");
   require(!cells.value("cells").toArray().at(2).toObject().contains("level_id"),
           "an annotation cell shows a level handle");
-  const QJsonObject clipped = result(
-      fixture.dispatcher, "column.cells",
-      {{"document_id", fixture.document.id},
-       {"column_id", column},
-       {"start_frame", 3},
-       {"length", 2}});
+  const QJsonObject clipped = result(fixture.dispatcher, "column.cells",
+                                     {{"document_id", fixture.document.id},
+                                      {"column_id", column},
+                                      {"start_frame", 3},
+                                      {"length", 2}});
   require(clipped.value("text_runs").toArray().size() == 1 &&
               clipped.value("text_runs")
                       .toArray()
@@ -553,9 +543,7 @@ void annotationColumnsAreMadeReadAndDeleted(Context& context) {
           "the run is not clipped to the interval");
   bool listed = false;
   for (const QJsonValue& kind :
-       result(fixture.dispatcher, "column.kinds", {})
-           .value("kinds")
-           .toArray())
+       result(fixture.dispatcher, "column.kinds", {}).value("kinds").toArray())
     if (kind.toObject().value("kind") == "annotation")
       listed = kind.toObject().value("creatable").toBool() &&
                kind.toObject().value("create_tool") == "column.create";

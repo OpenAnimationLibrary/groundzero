@@ -107,9 +107,8 @@ struct Reference final {
 };
 
 Reference referenceFor(const QString& html) {
-  static const QRegularExpression bodyTag("<body\\b[^>]*>",
-                                          QRegularExpression::
-                                              CaseInsensitiveOption);
+  static const QRegularExpression bodyTag(
+      "<body\\b[^>]*>", QRegularExpression::CaseInsensitiveOption);
   ResourceFreeDocument canonical;
   QTextCursor(&canonical).insertText("x");
   ResourceFreeDocument parsed;
@@ -128,12 +127,10 @@ Reference referenceFor(const QString& html) {
 
 bool insideRunModel(const QTextCharFormat& format,
                     const QTextCharFormat& body) {
-  static const int runKeys[] = {QTextFormat::FontWeight,
-                                QTextFormat::FontItalic,
-                                QTextFormat::FontUnderline,
-                                QTextFormat::TextUnderlineStyle,
-                                QTextFormat::ForegroundBrush,
-                                QTextFormat::FontPointSize};
+  static const int runKeys[] = {
+      QTextFormat::FontWeight,      QTextFormat::FontItalic,
+      QTextFormat::FontUnderline,   QTextFormat::TextUnderlineStyle,
+      QTextFormat::ForegroundBrush, QTextFormat::FontPointSize};
   QMap<int, QVariant> own  = format.properties();
   QMap<int, QVariant> base = body.properties();
   for (int key : runKeys) {
@@ -156,7 +153,7 @@ bool runOf(const QTextCharFormat& format, const QTextCharFormat& body,
   run.italic    = format.fontItalic();
   run.underline = format.fontUnderline();
   run.hasColor  = format.foreground().style() == Qt::SolidPattern &&
-                 format.foreground() != body.foreground();
+                  format.foreground() != body.foreground();
   if (run.hasColor) run.color = format.foreground().color();
   run.pointSize = 0;
   if (!format.hasProperty(QTextFormat::FontPointSize)) return true;
@@ -184,8 +181,7 @@ void appendRun(NoteText& text, const NoteRun& run) {
 }
 
 bool withinRunLimits(const NoteText& text) {
-  if (text.runs.empty() || text.runs.size() > size_t(MaxNoteRuns))
-    return false;
+  if (text.runs.empty() || text.runs.size() > size_t(MaxNoteRuns)) return false;
   int total = 0;
   for (const NoteRun& run : text.runs) {
     const int chars = run.text.toUcs4().size();
@@ -229,8 +225,8 @@ QString newNoteId() {
 QStringList& noteIds(Document& document, TXsheet* sheet) {
   if (!document.noteHandles)
     document.noteHandles = std::make_shared<NoteHandleRegistry>();
-  QStringList& ids  = document.noteHandles->ids[sheet];
-  const int count   = sheet->getNotes()->getCount();
+  QStringList& ids = document.noteHandles->ids[sheet];
+  const int count  = sheet->getNotes()->getCount();
   if (ids.size() != count) {
     ids.clear();
     for (int index = 0; index < count; ++index) ids << newNoteId();
@@ -294,7 +290,7 @@ NoteText readNoteHtml(const QString& html) {
   QStringList lines;
   bool first = true;
   for (QTextBlock block = document.begin(); block.isValid();
-       block = block.next()) {
+       block            = block.next()) {
     lines << readableText(block.text());
     model = model && !block.textList() &&
             block.blockFormat().properties() == reference.block;
@@ -336,8 +332,8 @@ void validateAutomationNotes(ToonzScene& scene) {
     throw Error("scene_limit", "A sheet holds at most 256 notes.");
   for (int index = 0; index < notes->getCount(); ++index) {
     const TXshNoteSet::Note& note = notes->m_notes.at(index);
-    QString problem = noteProblem(note.m_colorIndex, note.m_row, note.m_col,
-                                  note.m_text);
+    QString problem =
+        noteProblem(note.m_colorIndex, note.m_row, note.m_col, note.m_text);
     if (problem.isEmpty() &&
         (!std::isfinite(note.m_pos.x) || !std::isfinite(note.m_pos.y) ||
          std::abs(note.m_pos.x) > MaxNoteOffset ||
@@ -369,36 +365,36 @@ QJsonObject noteRecord(Document& document, TXsheet* sheet, int index) {
   TXshColumn* column = note.m_col < sheet->getColumnCount()
                            ? sheet->getColumn(note.m_col)
                            : nullptr;
-  return {{"note_id", noteIds(document, sheet).at(index)},
-          {"index", index},
-          {"color_index", note.m_colorIndex},
-          {"color", QJsonObject{{"r", shade.r}, {"g", shade.g}, {"b", shade.b}}},
-          {"anchor",
-           QJsonObject{
-               {"row", note.m_row},
-               {"column_position", note.m_col},
-               {"column_id",
-                column ? QJsonValue(document.idForColumn(column))
-                       : QJsonValue()},
-               {"offset", QJsonObject{{"x", note.m_pos.x}, {"y", note.m_pos.y}}}}},
-          {"plain_text", text.plain},
-          {"rich", richJson(text)},
-          {"html_bytes", int(note.m_text.toUtf8().size())},
-          {"html_sha256", sha256Hex(note.m_text)}};
+  return {
+      {"note_id", noteIds(document, sheet).at(index)},
+      {"index", index},
+      {"color_index", note.m_colorIndex},
+      {"color", QJsonObject{{"r", shade.r}, {"g", shade.g}, {"b", shade.b}}},
+      {"anchor",
+       QJsonObject{
+           {"row", note.m_row},
+           {"column_position", note.m_col},
+           {"column_id",
+            column ? QJsonValue(document.idForColumn(column)) : QJsonValue()},
+           {"offset", QJsonObject{{"x", note.m_pos.x}, {"y", note.m_pos.y}}}}},
+      {"plain_text", text.plain},
+      {"rich", richJson(text)},
+      {"html_bytes", int(note.m_text.toUtf8().size())},
+      {"html_sha256", sha256Hex(note.m_text)}};
 }
 
 QJsonValue listNotes(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
   requireRevision(document, params);
-  TXsheet* sheet     = document.scene->getXsheet();
-  const int total    = sheet->getNotes()->getCount();
-  const int offset   = integerParam(params, "offset", 0, 255, 0);
-  const int limit    = integerParam(params, "limit", 1, MaxNotesPerSheet, 64);
+  TXsheet* sheet   = document.scene->getXsheet();
+  const int total  = sheet->getNotes()->getCount();
+  const int offset = integerParam(params, "offset", 0, 255, 0);
+  const int limit  = integerParam(params, "limit", 1, MaxNotesPerSheet, 64);
   if (offset > total)
     throw Error("invalid_params", "offset lies past the last note.",
                 {{"reason", "offset"}, {"total", total}});
   QJsonArray page;
-  int next = offset;
+  int next     = offset;
   qint64 bytes = 0;
   for (; next < total && page.size() < limit; ++next) {
     const QJsonObject record = noteRecord(document, sheet, next);
@@ -409,13 +405,13 @@ QJsonValue listNotes(Context& context, const QJsonObject& params) {
   QJsonArray colors;
   for (const TPixel32& shade : document.scene->getProperties()->getNoteColors())
     colors.append(QJsonObject{{"r", shade.r}, {"g", shade.g}, {"b", shade.b}});
-  return QJsonObject{{"document_id", document.id},
-                     {"revision", document.revisionText()},
-                     {"notes", page},
-                     {"note_colors", colors},
-                     {"total", total},
-                     {"next_offset",
-                      next < total ? QJsonValue(next) : QJsonValue()}};
+  return QJsonObject{
+      {"document_id", document.id},
+      {"revision", document.revisionText()},
+      {"notes", page},
+      {"note_colors", colors},
+      {"total", total},
+      {"next_offset", next < total ? QJsonValue(next) : QJsonValue()}};
 }
 
 // -------------------------------------------------------------- inputs
@@ -439,13 +435,13 @@ int columnPosition(Document& document, TXsheet* sheet,
 
 Placement readPlacement(Document& document, TXsheet* sheet,
                         const QJsonObject& anchor, Placement placement) {
-  placement.row    = anchor.value("row").toInt();
-  placement.column = columnPosition(document, sheet,
-                                    anchor.value("column").toObject());
+  placement.row = anchor.value("row").toInt();
+  placement.column =
+      columnPosition(document, sheet, anchor.value("column").toObject());
   if (anchor.contains("offset")) {
     const QJsonObject offset = anchor.value("offset").toObject();
-    placement.offset = TPointD(offset.value("x").toDouble(),
-                               offset.value("y").toDouble());
+    placement.offset =
+        TPointD(offset.value("x").toDouble(), offset.value("y").toDouble());
   }
   return placement;
 }
@@ -490,9 +486,9 @@ void writeNote(TXshNoteSet* notes, int index, const TXshNoteSet::Note& note) {
 }
 
 bool sameNote(const TXshNoteSet::Note& left, const TXshNoteSet::Note& right) {
-  return left.m_colorIndex == right.m_colorIndex && left.m_text == right.m_text &&
-         left.m_row == right.m_row && left.m_col == right.m_col &&
-         left.m_pos == right.m_pos;
+  return left.m_colorIndex == right.m_colorIndex &&
+         left.m_text == right.m_text && left.m_row == right.m_row &&
+         left.m_col == right.m_col && left.m_pos == right.m_pos;
 }
 
 QJsonObject noteResult(Document& document, TXsheet* sheet, int index) {
@@ -525,15 +521,16 @@ QJsonValue updateNote(Context& context, const QJsonObject& params) {
       !params.contains("content"))
     invalid("Give at least one of anchor, color_index or content.",
             "nothing_to_change");
-  const int index = noteIndex(document, sheet, requiredString(params, "note_id"));
-  TXshNoteSet* notes = sheet->getNotes();
+  const int index =
+      noteIndex(document, sheet, requiredString(params, "note_id"));
+  TXshNoteSet* notes              = sheet->getNotes();
   const TXshNoteSet::Note current = notes->m_notes.at(index);
   TXshNoteSet::Note next          = current;
   if (params.contains("anchor")) {
     Placement placement;
     placement.offset = current.m_pos;
-    placement = readPlacement(document, sheet, params.value("anchor").toObject(),
-                              placement);
+    placement  = readPlacement(document, sheet,
+                               params.value("anchor").toObject(), placement);
     next.m_row = placement.row;
     next.m_col = placement.column;
     next.m_pos = placement.offset;
@@ -563,20 +560,19 @@ QJsonValue deleteNote(Context& context, const QJsonObject& params) {
 // -------------------------------------------------------------- schemas
 
 QJsonObject offsetSchema() {
-  return annotationObject({{"x", numberSchema(0, 200)},
-                           {"y", numberSchema(0, 200)}},
-                          {"x", "y"});
+  return annotationObject(
+      {{"x", numberSchema(0, 200)}, {"y", numberSchema(0, 200)}}, {"x", "y"});
 }
 
 QJsonObject anchorSchema() {
-  const QJsonObject byColumn = annotationObject(
-      {{"kind", QJsonObject{{"const", "column"}}},
-       {"column_id", annotationId()}},
-      {"kind", "column_id"});
-  const QJsonObject byPosition = annotationObject(
-      {{"kind", QJsonObject{{"const", "position"}}},
-       {"index", integerSchema(0, MaxNoteColumn)}},
-      {"kind", "index"});
+  const QJsonObject byColumn =
+      annotationObject({{"kind", QJsonObject{{"const", "column"}}},
+                        {"column_id", annotationId()}},
+                       {"kind", "column_id"});
+  const QJsonObject byPosition =
+      annotationObject({{"kind", QJsonObject{{"const", "position"}}},
+                        {"index", integerSchema(0, MaxNoteColumn)}},
+                       {"kind", "index"});
   return annotationObject(
       {{"row", integerSchema(0, MaxNoteRow)},
        {"column", QJsonObject{{"oneOf", QJsonArray{byColumn, byPosition}}}},
@@ -585,28 +581,27 @@ QJsonObject anchorSchema() {
 }
 
 QJsonObject runSchema() {
-  return annotationObject(
-      {{"text", annotationText(1, MaxNoteChars)},
-       {"bold", QJsonObject{{"type", "boolean"}}},
-       {"italic", QJsonObject{{"type", "boolean"}}},
-       {"underline", QJsonObject{{"type", "boolean"}}},
-       {"color", annotationColor()},
-       {"point_size", integerSchema(6, 72)}},
-      {"text"});
+  return annotationObject({{"text", annotationText(1, MaxNoteChars)},
+                           {"bold", QJsonObject{{"type", "boolean"}}},
+                           {"italic", QJsonObject{{"type", "boolean"}}},
+                           {"underline", QJsonObject{{"type", "boolean"}}},
+                           {"color", annotationColor()},
+                           {"point_size", integerSchema(6, 72)}},
+                          {"text"});
 }
 
 QJsonObject contentSchema() {
-  const QJsonObject plain = annotationObject(
-      {{"kind", QJsonObject{{"const", "plain"}}},
-       {"text", annotationText(0, MaxNoteChars)}},
-      {"kind", "text"});
-  const QJsonObject rich = annotationObject(
-      {{"kind", QJsonObject{{"const", "rich"}}},
-       {"runs", QJsonObject{{"type", "array"},
-                            {"items", runSchema()},
-                            {"minItems", 1},
-                            {"maxItems", MaxNoteRuns}}}},
-      {"kind", "runs"});
+  const QJsonObject plain =
+      annotationObject({{"kind", QJsonObject{{"const", "plain"}}},
+                        {"text", annotationText(0, MaxNoteChars)}},
+                       {"kind", "text"});
+  const QJsonObject rich =
+      annotationObject({{"kind", QJsonObject{{"const", "rich"}}},
+                        {"runs", QJsonObject{{"type", "array"},
+                                             {"items", runSchema()},
+                                             {"minItems", 1},
+                                             {"maxItems", MaxNoteRuns}}}},
+                       {"kind", "runs"});
   return {{"oneOf", QJsonArray{plain, rich}}};
 }
 

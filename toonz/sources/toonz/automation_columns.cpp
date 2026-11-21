@@ -728,7 +728,8 @@ void addColumnDelete(QJsonArray& catalog, const QJsonObject& sheet) {
   const QJsonObject column = merge(sheet, {{"column_id", textSchema()}});
   catalog.append(operation(
       "column.delete",
-      "Delete an unlocked level, sound or annotation column. A column whose FX feeds "
+      "Delete an unlocked level, sound or annotation column. A column whose FX "
+      "feeds "
       "effects needs fx_policy (delete_exclusive removes the effects fed only "
       "by it; disconnect leaves them with an empty port); stage children need "
       "children_policy reattach_to_parent.",

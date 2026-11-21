@@ -879,12 +879,11 @@ def _ro_subxsheets(f: Fixture, document: str) -> list[Call]:
 
 
 def _marks(f: Fixture) -> list[Call]:
-    window = {"start_row": 0, "length": 4}
     return [
-        Call("main", _pinned(f, **window)),
-        Call("reopened", _pinned(f, f.reopened, **window)),
-        Call("without content", _pinned(f, f.bare, **window)),
-        Call("stale", _stale(f, **window), "stale_revision"),
+        Call("main", _pinned(f, start_row=0, length=4)),
+        Call("reopened", _pinned(f, f.reopened, start_row=0, length=4)),
+        Call("without content", _pinned(f, f.bare, start_row=0, length=4)),
+        Call("stale", _stale(f, start_row=0, length=4), "stale_revision"),
     ]
 
 

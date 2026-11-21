@@ -75,12 +75,12 @@ void probeHtml() {
   cursor.insertText("one\ntwo");
   RefusingDocument parsed;
   parsed.setHtml(built.toHtml());
-  report({{"probe", "P-15"},
-          {"built_blocks", built.blockCount()},
-          {"parsed_plain_text_equal",
-           parsed.toPlainText() == built.toPlainText()},
-          {"hostile_requests", hostile.requests},
-          {"hostile_plain_text", hostile.toPlainText()}});
+  report(
+      {{"probe", "P-15"},
+       {"built_blocks", built.blockCount()},
+       {"parsed_plain_text_equal", parsed.toPlainText() == built.toPlainText()},
+       {"hostile_requests", hostile.requests},
+       {"hostile_plain_text", hostile.toPlainText()}});
   require(parsed.toPlainText() == "one\ntwo", "built text did not parse back");
 }
 
@@ -89,7 +89,8 @@ QStringList samples() {
           "line one\nline two\n\nline four",
           "tab\there",
           "quotes \"double\" 'single' & <angle> ",
-          QString::fromUtf8("caf\xc3\xa9 \xe6\x97\xa5\xe6\x9c\xac \xf0\x9f\x98\x80"),
+          QString::fromUtf8(
+              "caf\xc3\xa9 \xe6\x97\xa5\xe6\x9c\xac \xf0\x9f\x98\x80"),
           "  leading and trailing  ",
           "double  space",
           QString::fromUtf8("nb\xc2\xa0sp")};
@@ -97,7 +98,7 @@ QStringList samples() {
 
 // P-16: note, annotation and mark text survive the scene stream.
 void probeRoundTrip(Context& context) {
-  auto scene = newScene(context, "p16");
+  auto scene     = newScene(context, "p16");
   TXsheet* sheet = scene->getTopXsheet();
   QStringList html;
   for (const QString& text : samples()) {
@@ -122,7 +123,7 @@ void probeRoundTrip(Context& context) {
   ToonzScene reopened;
   reopened.setProject(scene->getProject());
   reopened.loadNoResources(path);
-  TXsheet* back = reopened.getTopXsheet();
+  TXsheet* back   = reopened.getTopXsheet();
   bool notesEqual = back->getNotes()->getCount() == html.size();
   QStringList plain;
   for (int index = 0; notesEqual && index < html.size(); ++index) {
@@ -134,9 +135,9 @@ void probeRoundTrip(Context& context) {
   bool textsEqual = back->getColumn(0)->getSoundTextColumn() != nullptr;
   for (int row = 0; textsEqual && row < texts.size(); ++row) {
     const TXshCell cell = back->getCell(row, 0);
-    textsEqual = cell.getSoundTextLevel() &&
-                 cell.getSoundTextLevel()->getFrameText(
-                     cell.m_frameId.getNumber() - 1) == texts[row];
+    textsEqual          = cell.getSoundTextLevel() &&
+                          cell.getSoundTextLevel()->getFrameText(
+                              cell.m_frameId.getNumber() - 1) == texts[row];
   }
   const bool mark = back->getColumn(0)->getCellColumn() &&
                     back->getColumn(0)->getCellColumn()->getCellMark(2) == 11;
@@ -153,7 +154,7 @@ void probeRoundTrip(Context& context) {
 // P-17: a native clone of a sound-text column shares the level; replacing the
 // clone's level with a copy leaves the other column's text unchanged.
 void probeSplit(Context& context) {
-  auto scene = newScene(context, "p17");
+  auto scene     = newScene(context, "p17");
   TXsheet* sheet = scene->getTopXsheet();
   auto* column   = new TXshSoundTextColumn();
   column->setXsheet(sheet);
@@ -174,10 +175,10 @@ void probeSplit(Context& context) {
     clone->getCellColumn()->setCell(
         row, TXshCell(copy, sheet->getCell(row, 1).m_frameId));
   copy->setFrameText(0, "changed");
-  const bool firstKept = sheet->getCell(0, 0).getSoundTextLevel()->getFrameText(
-                             0) == "alpha";
-  const bool cloneEdited = sheet->getCell(0, 1).getSoundTextLevel()->getFrameText(
-                               0) == "changed";
+  const bool firstKept =
+      sheet->getCell(0, 0).getSoundTextLevel()->getFrameText(0) == "alpha";
+  const bool cloneEdited =
+      sheet->getCell(0, 1).getSoundTextLevel()->getFrameText(0) == "changed";
   report({{"probe", "P-17"},
           {"clone_shares_level", shared},
           {"first_column_unchanged_after_split", firstKept},

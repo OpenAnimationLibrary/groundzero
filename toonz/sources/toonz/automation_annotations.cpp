@@ -23,13 +23,13 @@ namespace {
 
 using namespace SceneShared;
 
-constexpr int MaxRowsPerCall      = 10000;
-constexpr int MaxRunsPerCall      = 1024;
-constexpr int MaxTextChars        = 1024;
-constexpr int MaxTextsPerColumn   = 10000;
-constexpr int MaxMarkColumns      = 64;
-constexpr int CellMarkCount       = 12;
-constexpr int MaxMarkNameChars    = 64;
+constexpr int MaxRowsPerCall    = 10000;
+constexpr int MaxRunsPerCall    = 1024;
+constexpr int MaxTextChars      = 1024;
+constexpr int MaxTextsPerColumn = 10000;
+constexpr int MaxMarkColumns    = 64;
+constexpr int CellMarkCount     = 12;
+constexpr int MaxMarkNameChars  = 64;
 
 [[noreturn]] void invalid(const QString& message, const QString& reason,
                           QJsonObject details = {}) {
@@ -101,7 +101,8 @@ int textCount(TXshCellColumn* column) {
 void rebuildColumn(TXshSoundTextColumn* column, const RowTexts& rows) {
   const std::wstring name = firstLevelName(column);
   int first = 0, last = -1;
-  if (column->getRange(first, last)) column->clearCells(first, last - first + 1);
+  if (column->getRange(first, last))
+    column->clearCells(first, last - first + 1);
   if (rows.empty()) return;
   TSmartPointerT<TXshSoundTextLevel> level = new TXshSoundTextLevel(name);
   level->setType(SND_TXT_XSHLEVEL);
@@ -204,13 +205,13 @@ int applyTextRuns(RowTexts& rows, const std::vector<TextRun>& runs,
 }
 
 TXshSoundTextColumn* annotationColumn(Document& document,
-                                      const QJsonObject& params,
-                                      bool writes) {
+                                      const QJsonObject& params, bool writes) {
   TXshColumn* column = document.column(requiredString(params, "column_id"));
   positionIn(document.scene->getXsheet(), column);
   TXshSoundTextColumn* annotation = column->getSoundTextColumn();
   if (!annotation)
-    throw Error("incompatible_column", "The column is not an annotation column.",
+    throw Error("incompatible_column",
+                "The column is not an annotation column.",
                 {{"reason", "not_annotation"}});
   if (writes && column->isLocked())
     throw Error("locked", "Unlock the column before changing it.");
@@ -233,7 +234,8 @@ QJsonValue setText(Context& context, const QJsonObject& params) {
   std::set<QString> distinct;
   for (const auto& row : rows) distinct.insert(row.second);
   if (distinct.size() > size_t(MaxTextsPerColumn))
-    throw Error("resource_limit", "A column holds at most 10000 distinct texts.",
+    throw Error("resource_limit",
+                "A column holds at most 10000 distinct texts.",
                 {{"limit", MaxTextsPerColumn}});
   if (changed > 0) {
     context.markMutationStarted();
@@ -277,8 +279,8 @@ TXshCellColumn* markColumn(Document& document, const QString& id) {
 QJsonArray marksIn(TXshCellColumn* column, int start, int length) {
   QJsonArray marks;
   const QMap<int, int> all = column->getCellMarks();
-  for (auto it = all.lowerBound(start); it != all.end() && it.key() < start + length;
-       ++it) {
+  for (auto it = all.lowerBound(start);
+       it != all.end() && it.key() < start + length; ++it) {
     if (it.value() < 0 || it.value() >= CellMarkCount)
       throw Error("unsupported_content",
                   "A cell mark names a definition outside 0 to 11.",
@@ -294,8 +296,8 @@ QJsonArray markColumns(Document& document, const QJsonObject& params) {
   if (params.contains("column_ids")) {
     handles = params.value("column_ids").toArray();
   } else {
-    for (int index = 0; index < sheet->getColumnCount() &&
-                        handles.size() < MaxMarkColumns;
+    for (int index = 0;
+         index < sheet->getColumnCount() && handles.size() < MaxMarkColumns;
          ++index)
       if (TXshColumn* column = sheet->getColumn(index))
         if (column->getCellColumn())
@@ -341,9 +343,10 @@ QJsonValue setMarks(Context& context, const QJsonObject& params) {
   for (const QJsonValue& value : params.value("marks").toArray()) {
     const QJsonObject mark = value.toObject();
     const int row          = mark.value("row").toInt();
-    if (!wanted.emplace(row, mark.value("mark_id").isNull()
-                                 ? -1
-                                 : mark.value("mark_id").toInt())
+    if (!wanted
+             .emplace(row, mark.value("mark_id").isNull()
+                               ? -1
+                               : mark.value("mark_id").toInt())
              .second)
       invalid("A row is named twice.", "duplicate_row", {{"row", row}});
   }
@@ -363,7 +366,7 @@ QJsonValue defineMark(Context& context, const QJsonObject& params) {
   requireDefinitions(scene);
   if (!params.contains("name") && !params.contains("color"))
     invalid("Give at least one of name or color.", "nothing_to_change");
-  const int id = params.value("mark_id").toInt();
+  const int id                    = params.value("mark_id").toInt();
   TSceneProperties::CellMark mark = scene.getProperties()->getCellMark(id);
   if (params.contains("name")) mark.name = params.value("name").toString();
   if (params.contains("color")) {
@@ -375,9 +378,9 @@ QJsonValue defineMark(Context& context, const QJsonObject& params) {
     context.markMutationStarted();
     scene.getProperties()->setCellMark(mark, id);
   }
-  return QJsonObject{{"definition", definitionRecord(scene, id)},
-                     {"is_default_set",
-                      scene.getProperties()->hasDefaultCellMarks()}};
+  return QJsonObject{
+      {"definition", definitionRecord(scene, id)},
+      {"is_default_set", scene.getProperties()->hasDefaultCellMarks()}};
 }
 
 // ------------------------------------------------------------- admission
@@ -420,16 +423,16 @@ void checkTexts(TXshSoundTextColumn* column, int position) {
 // ---------------------------------------------------------------- schemas
 
 QJsonObject runsSchema() {
-  const QJsonObject text{
-      {"oneOf", QJsonArray{annotationText(1, MaxTextChars),
-                           QJsonObject{{"type", "null"}}}}};
-  return {{"type", "array"},
-          {"items", annotationObject({{"start_row", integerSchema(0, MaxNoteRow)},
-                                      {"length", integerSchema(1, MaxRowsPerCall)},
-                                      {"text", text}},
-                                     {"start_row", "length", "text"})},
-          {"minItems", 1},
-          {"maxItems", MaxRunsPerCall}};
+  const QJsonObject text{{"oneOf", QJsonArray{annotationText(1, MaxTextChars),
+                                              QJsonObject{{"type", "null"}}}}};
+  return {
+      {"type", "array"},
+      {"items", annotationObject({{"start_row", integerSchema(0, MaxNoteRow)},
+                                  {"length", integerSchema(1, MaxRowsPerCall)},
+                                  {"text", text}},
+                                 {"start_row", "length", "text"})},
+      {"minItems", 1},
+      {"maxItems", MaxRunsPerCall}};
 }
 
 QJsonObject marksSchema() {
@@ -451,9 +454,8 @@ QJsonObject annotationId() {
 }
 
 QJsonObject annotationText(int minLength, int maxLength) {
-  return {{"type", "string"},
-          {"minLength", minLength},
-          {"maxLength", maxLength}};
+  return {
+      {"type", "string"}, {"minLength", minLength}, {"maxLength", maxLength}};
 }
 
 QJsonObject annotationColor() {
@@ -497,16 +499,15 @@ void insertAutomationAnnotationColumn(TXsheet& sheet, int index,
 QJsonArray annotationTextRuns(TXshColumn* column, int start, int length) {
   QJsonArray runs;
   TXshCellColumn* cells = column->getCellColumn();
-  int first = start;
+  int first             = start;
   for (int row = start; row <= start + length; ++row) {
     const bool end = row == start + length;
     if (!end && row > start && cells->getCell(row) == cells->getCell(first))
       continue;
     const TXshCell& held = cells->getCell(first);
     if (row > start && !held.isEmpty())
-      runs.append(QJsonObject{{"start_row", first},
-                              {"end_row", row - 1},
-                              {"text", textOf(held)}});
+      runs.append(QJsonObject{
+          {"start_row", first}, {"end_row", row - 1}, {"text", textOf(held)}});
     first = row;
   }
   return runs;
@@ -529,7 +530,7 @@ void validateAutomationAnnotations(ToonzScene& scene) {
 }
 
 QJsonArray annotationOperations() {
-  QJsonArray catalog = noteOperations();
+  QJsonArray catalog       = noteOperations();
   const QJsonObject column = annotationId();
   catalog.append(annotationTool(
       "annotation_column.set_text",
@@ -554,8 +555,8 @@ QJsonArray annotationOperations() {
       "cell_mark.set",
       "Set or clear cell marks on rows of one column. Marks belong to rows "
       "and do not move with cells.",
-      {{"column_id", column}, {"marks", marksSchema()}},
-      {"column_id", "marks"}, true));
+      {{"column_id", column}, {"marks", marksSchema()}}, {"column_id", "marks"},
+      true));
   catalog.append(annotationTool(
       "cell_mark.define",
       "Rename or recolor one of the scene's 12 cell-mark definitions.",
