@@ -120,6 +120,10 @@ public:
           {"layer_id", to.at(index).toObject().value("layer_id")}});
     return map;
   }
+  QJsonArray dependents(TStageObject& object) override {
+    DocumentNames names(m_document);
+    return automationObjectDependents(*m_document.scene, names, object);
+  }
 
 private:
   Document& m_document;
@@ -358,6 +362,7 @@ void requireChildren(CameraStage& stage, TStageObject* camera,
                 "reattach_to_parent or reparent them first.",
                 {{"reason", "children"},
                  {"children", listed},
+                 {"dependents", stage.dependents(*camera)},
                  {"count", int(children.size())}});
   // A child hung on a hook keeps that handle only under a parent that has
   // it; the table, which children of a parentless camera join, has none.

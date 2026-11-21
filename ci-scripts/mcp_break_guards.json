@@ -6980,5 +6980,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "camera-remove-names-dependents",
+  "file": "toonz/sources/toonz/automation_camera.cpp",
+  "native": true,
+  "find": "                 {\"dependents\", stage.dependents(*camera)},\n",
+  "replace": "",
+  "why": "camera.remove's has_dependents refusal names the rows rig.dependents lists (W6F-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "camera_remove_names_every_dependent_kind"
+    ]
+   }
+  ]
  }
 ]
