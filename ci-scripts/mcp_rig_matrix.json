@@ -2320,8 +2320,10 @@
     "reason": "one synchronous call applied whole or refused; no job exists to cancel"
    },
    "partial_failure": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_skeleton_vertex_handles_hang_and_retarget"
+    ]
    },
    "world_changes": {
     "status": "not_applicable",
@@ -2525,8 +2527,11 @@
     "reason": "one synchronous call applied whole or refused; no job exists to cancel"
    },
    "partial_failure": {
-    "status": "not_proven",
-    "reason": "no case in the suite shows this yet"
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_skeleton_vertex_handles_hang_and_retarget",
+     "ci-scripts/mcp_acceptance.py::test_plastic_channels_key_vertices_and_skeleton_ids"
+    ]
    },
    "world_changes": {
     "status": "not_applicable",

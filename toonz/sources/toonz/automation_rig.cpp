@@ -122,11 +122,16 @@ TPointD letterOffset(char letter) {
 
 TPointD handlePosition(TStageObjectTree& stage, const TStageObjectId& id,
                        const std::string& handle, int row) {
-  if (hookNumber(handle)) return stage.getHandlePos(id, handle, row);
+  // A skeleton-vertex handle is at the origin: its affine moves the child.
+  if (hookNumber(handle) || TStageObject::isSkeletonVertexHandle(handle))
+    return stage.getHandlePos(id, handle, row);
   return letterOffset(handle[0]);
 }
 
 std::string handleString(const QJsonObject& input) {
+  if (input.value("kind") == "skeleton_vertex")
+    return TStageObject::getSkeletonVertexHandle(
+        input.value("vertex_name").toString().toStdString());
   if (input.value("kind") == "hook")
     return "H" + std::to_string(input.value("hook_number").toInt());
   return input.value("letter").toString().toStdString();
@@ -137,12 +142,34 @@ bool parentIsColumn(const TStageObject& object) {
   return parent != TStageObjectId::NoneId && parent.isColumn();
 }
 
-void validateHandles(const TStageObject& object) {
+// A skeleton-vertex parent handle (H0:<name>) hangs an object from a vertex
+// of its parent's Plastic skeletons by name; the parent is a mesh column
+// with a deformation and one of its skeletons has the name.
+void requireSkeletonVertex(TStageObjectTree& stage, const TStageObjectId& parent,
+                           const std::string& handle) {
+  TStageObject* owner =
+      parent.isColumn() ? stage.getStageObject(parent, false) : nullptr;
+  if (!owner || !owner->getPlasticSkeletonDeformation())
+    invalid(
+        "Skeleton-vertex parent handles require a Plastic-deformed column "
+        "parent.",
+        {{"parent_handle", QString::fromStdString(handle)}});
+  std::vector<std::string> handles;
+  owner->getSkeletonVertexHandles(handles);
+  if (std::find(handles.begin(), handles.end(), handle) == handles.end())
+    invalid("The parent's skeletons have no vertex of that name.",
+            {{"vertex_name", QString::fromStdString(
+                                 TStageObject::getSkeletonVertexName(handle))}});
+}
+
+void validateHandles(TStageObjectTree& stage, const TStageObject& object) {
   const std::string& own = object.getHandle();
   if (!letterHandle(own) && !(hookNumber(own) && object.getId().isColumn()))
     invalid("Own handles must be peg-hole letters, or H1-H99 on columns.",
             {{"handle", QString::fromStdString(own)}});
   const std::string& parent = object.getParentHandle();
+  if (TStageObject::isSkeletonVertexHandle(parent))
+    return requireSkeletonVertex(stage, object.getParent(), parent);
   if (!letterHandle(parent) && !(hookNumber(parent) && parentIsColumn(object)))
     invalid(
         "Parent handles must be peg-hole letters, or H1-H99 under a column.",
@@ -223,10 +250,11 @@ struct Totals final {
   int controls = 0;
 };
 
-void validateObject(TStageObject& object, Totals& totals) {
+void validateObject(TStageObjectTree& stage, TStageObject& object,
+                    Totals& totals) {
   validateAutomationPins(object);
   validateAutomationPlasticObject(object);
-  validateHandles(object);
+  validateHandles(stage, object);
   validateObjectLayers(object, totals.layers);
   validateAutomationControls(object, totals.controls);
 }
@@ -601,6 +629,8 @@ void requireOwnHandle(ToonzScene& scene, AutomationNames& names,
 void requireParentHandle(ToonzScene& scene, AutomationNames& names,
                          const TStageObjectId& parent,
                          const std::string& handle) {
+  if (TStageObject::isSkeletonVertexHandle(handle))
+    return requireSkeletonVertex(stageOf(scene), parent, handle);
   const int number = hookNumber(handle);
   if (!number) return;
   if (parent == TStageObjectId::NoneId || !parent.isColumn())
@@ -839,6 +869,20 @@ QJsonObject arraySchema(const QJsonObject& items, int minimum, int maximum) {
 
 QJsonObject constant(const QString& value) { return {{"const", value}}; }
 
+// object.handles.set's parent handle: a peg hole, a column hook, or a vertex
+// of a Plastic parent's skeletons by name (native H0:<name>).
+QJsonObject parentHandleInputSchema() {
+  QJsonObject schema  = automationHandleInputSchema();
+  QJsonArray choices  = schema.value("oneOf").toArray();
+  const QJsonObject name{
+      {"type", "string"}, {"minLength", 1}, {"maxLength", 256}};
+  choices.append(strictSchema(
+      {{"kind", constant("skeleton_vertex")}, {"vertex_name", name}},
+      {"kind", "vertex_name"}));
+  schema["oneOf"] = choices;
+  return schema;
+}
+
 void addTool(QJsonArray& catalog, const QString& name,
              const QString& description, QJsonObject fields,
              QJsonArray required, bool writes) {
@@ -909,13 +953,14 @@ void addStageTools(QJsonArray& catalog) {
           {"object_ids", "frames"}, false);
   addTool(catalog, "object.handles.set",
           "Set an object's own handle (pivot origin: peg hole or column hook) "
-          "and/or its parent handle (attachment point on the parent). Native "
-          "semantics; no compensation.",
+          "and/or its parent handle (attachment point on the parent; also a "
+          "Plastic skeleton vertex by name). Native semantics; no "
+          "compensation.",
           {{"object_id", handleSchema()},
            {"placement_policy", constant("native_no_compensation")},
            {"report_frames", automationReportFramesSchema()},
            {"handle", automationHandleInputSchema()},
-           {"parent_handle", automationHandleInputSchema()}},
+           {"parent_handle", parentHandleInputSchema()}},
           {"object_id", "placement_policy", "report_frames"}, true);
   addTool(catalog, "object.pivot.set",
           "Set the stored pivot center (relative to the own handle). Either "
@@ -986,7 +1031,7 @@ void validateAutomationRig(ToonzScene& scene, bool ikCover) {
   for (int index = 0; index < stage.getStageObjectCount(); ++index) {
     TStageObject* object = stage.getStageObject(index);
     depthOf(stage, *object);
-    validateObject(*object, totals);
+    validateObject(stage, *object, totals);
   }
   if (ikCover) validateAutomationIkCover(scene);
 }
@@ -1150,6 +1195,11 @@ QJsonObject automationPivotResult(ToonzScene& scene, TStageObject& object,
 
 QJsonObject automationHandleRecord(const std::string& handle) {
   const QString native = QString::fromStdString(handle);
+  if (TStageObject::isSkeletonVertexHandle(handle))
+    return {{"kind", "skeleton_vertex"},
+            {"native", native},
+            {"vertex_name", QString::fromStdString(
+                                TStageObject::getSkeletonVertexName(handle))}};
   if (const int number = hookNumber(handle))
     return {{"kind", "hook"}, {"native", native}, {"hook_number", number}};
   return {{"kind", "peg_hole"},

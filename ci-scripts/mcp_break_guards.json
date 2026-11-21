@@ -7011,5 +7011,69 @@
     ]
    }
   ]
+ },
+ {
+  "id": "plastic-skeleton-in-stage-inches",
+  "file": "toonz/sources/toonz/automation_plastic_skeleton.cpp",
+  "native": true,
+  "find": "      automationStoredDouble(position.value(\"x\").toDouble() * Stage::inch),\n",
+  "replace": "      automationStoredDouble(position.value(\"x\").toDouble() * 120),\n",
+  "why": "Skeletons are in the column's stage units (Stage::inch per inch); a child hanging from a vertex moves by them (W6D-7).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "skeleton_vertex_handles_hang_and_retarget"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "skeleton-vertex-handle-names-a-vertex",
+  "file": "toonz/sources/toonz/automation_rig.cpp",
+  "native": true,
+  "find": "  if (std::find(handles.begin(), handles.end(), handle) == handles.end())\n",
+  "replace": "  if (false)\n",
+  "why": "A skeleton-vertex parent handle names a vertex one of the parent's skeletons has.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "skeleton_vertex_handles_hang_and_retarget"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-delete-keeps-hanging-children",
+  "file": "toonz/sources/toonz/automation_plastic_skeleton.cpp",
+  "native": true,
+  "find": "  requireNoChildrenOnlyOn(document, rig, *deformation->skeleton(id));\n",
+  "replace": "",
+  "why": "Deleting a skeleton whose vertex alone holds a hanging child would leave it hanging from nothing.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "skeleton_vertex_handles_hang_and_retarget"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "skeleton-vertex-handles-not-live",
+  "file": "toonz/sources/toonz/automation_live_objects.cpp",
+  "native": true,
+  "find": "      \"skeleton_vertex\")\n",
+  "replace": "      \"no_such_kind\")\n",
+  "why": "live.object.handles.set refuses a skeleton-vertex parent handle by name.",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "skeletonVertexHandlesAreNotLiveEdits"
+    ]
+   }
+  ]
  }
 ]

@@ -65658,6 +65658,11 @@
                 },
                 "required": [],
                 "type": "object"
+              },
+              "vertex_name": {
+                "maxLength": 65536,
+                "minLength": 0,
+                "type": "string"
               }
             },
             "required": [],
@@ -65790,6 +65795,11 @@
                 },
                 "required": [],
                 "type": "object"
+              },
+              "vertex_name": {
+                "maxLength": 65536,
+                "minLength": 0,
+                "type": "string"
               }
             },
             "required": [],
@@ -66341,6 +66351,11 @@
               "y"
             ],
             "type": "object"
+          },
+          "vertex_name": {
+            "maxLength": 65536,
+            "minLength": 0,
+            "type": "string"
           }
         },
         "required": [
@@ -66406,6 +66421,11 @@
               "y"
             ],
             "type": "object"
+          },
+          "vertex_name": {
+            "maxLength": 65536,
+            "minLength": 0,
+            "type": "string"
           }
         },
         "required": [
@@ -66668,6 +66688,11 @@
               "y"
             ],
             "type": "object"
+          },
+          "vertex_name": {
+            "maxLength": 65536,
+            "minLength": 0,
+            "type": "string"
           }
         },
         "required": [
@@ -83445,6 +83470,11 @@
                   },
                   "required": [],
                   "type": "object"
+                },
+                "vertex_name": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
                 }
               },
               "required": [],
@@ -83577,6 +83607,11 @@
                   },
                   "required": [],
                   "type": "object"
+                },
+                "vertex_name": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
                 }
               },
               "required": [],

@@ -391,7 +391,11 @@ QJsonArray dependents(Document& document, const Rig& rig) {
     const std::string handle = child->getParentHandle();
     const bool hooked        = handle.rfind("H", 0) == 0;
     QString detail           = QString::fromStdString(handle);
-    if (hooked && deformation) {
+    if (TStageObject::isSkeletonVertexHandle(handle))
+      detail = "parent handle " + detail + " on vertex " +
+               QString::fromStdString(
+                   TStageObject::getSkeletonVertexName(handle));
+    else if (hooked && deformation) {
       const int number = std::atoi(handle.c_str() + 1);
       detail           = "parent handle " + detail + " on vertex " +
                          deformation->vertexName(number);
@@ -638,6 +642,23 @@ void requireNoHookedChildren(Document& document, const Rig& rig) {
            {{"object_ids", objectIds(document, hooked)}});
 }
 
+// Children hanging by name (H0:<name>) from a vertex no other skeleton has
+// would hang from nothing once the skeleton is deleted.
+void requireNoChildrenOnlyOn(Document& document, const Rig& rig,
+                             const PlasticSkeleton& skeleton) {
+  const SkDP deformation = deformationOf(rig);
+  std::vector<TStageObject*> hanging;
+  for (const auto& vertex : skeleton.vertices()) {
+    if (nameUsers(deformation, vertex.name()) > 1) continue;
+    for (TStageObject* child : hookedChildren(rig, vertex.name(), 0))
+      hanging.push_back(child);
+  }
+  if (!hanging.empty())
+    refuse("has_dependents", "child_handles",
+           "Objects hang from vertices only this skeleton has.",
+           {{"object_ids", objectIds(document, hanging)}});
+}
+
 // Releases the skeleton's deformer data before detaching it, then clears an
 // empty deformation (plastictool_build.cpp removeSkeleton, crash #1967).
 void detachSkeleton(const Rig& rig, int id) {
@@ -658,6 +679,7 @@ QJsonValue deleteSkeleton(Context& context, const QJsonObject& params) {
   const std::vector<double> keys = selectingKeys(deformation, id);
   const bool last                = deformation->skeletonsCount() == 1;
   if (last) requireNoHookedChildren(document, rig);
+  requireNoChildrenOnlyOn(document, rig, *deformation->skeleton(id));
   if (!keys.empty() && params.value("keys_policy") == "refuse_if_selected")
     refuse("has_dependents", "selecting_keys",
            "Skeleton-id keys select this skeleton.",

@@ -943,6 +943,41 @@ void plasticChannelsAreNotLiveEdits() {
   require(seen == twins.size(), "The live catalog lacks a live key twin");
 }
 
+// Skeleton-vertex parent handles (contract w6-deformers) are not live edits:
+// live.object.handles.set lists no such alternative and refuses one by name.
+void skeletonVertexHandlesAreNotLiveEdits() {
+  TUndoManager::manager()->reset();
+  Session session;
+  const QJsonObject inspected = session.inspect();
+  const QJsonObject fields{
+      {"object_id", cameraTarget(inspected).value("object_id")},
+      {"placement_policy", "native_no_compensation"},
+      {"report_frames", QJsonArray{0}},
+      {"parent_handle",
+       QJsonObject{{"kind", "skeleton_vertex"}, {"vertex_name", "Tip"}}}};
+  QString refused;
+  try {
+    session.write("live.object.handles.set", inspected, fields);
+  } catch (const Error& error) {
+    refused = error.code + "/" + error.details.value("reason").toString();
+  }
+  require(refused == "unsupported_target/skeleton_vertex_not_live",
+          "A live skeleton-vertex handle was not refused by name: " +
+              refused.toStdString());
+  require(TUndoManager::manager()->getHistoryCount() == 0,
+          "A refused live skeleton-vertex handle left an undo entry");
+  for (const QJsonValue& entry : Live::domainCatalog()) {
+    const QJsonObject tool = entry.toObject();
+    if (tool.value("name") != "live.object.handles.set") continue;
+    for (const QJsonValue& choice :
+         tool["inputSchema"]["properties"]["parent_handle"]["oneOf"].toArray())
+      require(choice["properties"]["kind"]["const"] != "skeleton_vertex",
+              "live.object.handles.set lists skeleton_vertex");
+    return;
+  }
+  throw std::runtime_error("The live catalog lacks live.object.handles.set");
+}
+
 void named(const char* name, void (*test)()) {
   try {
     test();
@@ -968,5 +1003,8 @@ void runNativeLiveSceneTests() {
   named("expressionKeysAreNotLiveEdits", expressionKeysAreNotLiveEdits);
   TUndoManager::manager()->reset();
   named("plasticChannelsAreNotLiveEdits", plasticChannelsAreNotLiveEdits);
+  TUndoManager::manager()->reset();
+  named("skeletonVertexHandlesAreNotLiveEdits",
+        skeletonVertexHandlesAreNotLiveEdits);
   TUndoManager::manager()->reset();
 }

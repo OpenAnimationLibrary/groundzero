@@ -599,3 +599,106 @@ def rest_rigidity_keys_are_separate_writes(case: NativeAcceptance) -> None:
     _batch_matches(
         case, document, _worker_png(case, document, 1, case.directory / "final"), "keyed", 1
     )
+
+
+def _hang(case: NativeAcceptance, document: str, column: str) -> dict[str, Any]:
+    """A drawing column under the mesh column, hanging from the vertex Tip by name."""
+    level = case.mutate("level.create", document, name="Hat", format="rgba8")["level_id"]
+    target = {"level_id": level, "drawing_id": FIRST}
+    case.mutate("drawing.create", document, **target, format="rgba8", width=8, height=8, dpi=DPI)
+    hat = case.mutate("column.create", document, name="Hat")["column_id"]
+    case.mutate("column.expose", document, column_id=hat, **target, start_frame=0, length=2)
+    objects = _objects(case, document)
+    peg, mesh_object = objects[hat]["object_id"], objects[column]["object_id"]
+    case.mutate(
+        "object.parent",
+        document,
+        object_id=peg,
+        parent_id=mesh_object,
+        placement_policy="preserve_local",
+    )
+    hang = {
+        "object_id": peg,
+        "placement_policy": "native_no_compensation",
+        "report_frames": [0],
+        "parent_handle": {"kind": "skeleton_vertex", "vertex_name": "Tip"},
+    }
+    return {"peg": peg, "hang": hang, "hung": case.mutate("object.handles.set", document, **hang)}
+
+
+def _parent_handle(case: NativeAcceptance, document: str, name: str) -> dict[str, Any]:
+    objects = _read(case, document, "rig.inspect")["objects"]
+    return next(item["parent_handle"] for item in objects if item["name"] == name)
+
+
+def _hanging_refusals(case: NativeAcceptance, document: str, column: str, peg: str) -> None:
+    """Removing the vertex, renaming it without retargeting, deleting the last skeleton or
+    detaching the deformation would leave the column hanging from nothing."""
+    target = {"column_id": column, "skeleton_id": 1}
+    remove = {"kind": "remove_vertex", "name": "Tip", "dependents_policy": "refuse"}
+    attempts = [
+        ("plastic.skeleton.edit", {**target, "edit": remove}),
+        ("plastic.skeleton.edit", {**target, "edit": _rename("Tip", "End")}),
+        ("plastic.skeleton.delete", {**target, "keys_policy": "refuse_if_selected"}),
+        ("plastic.deformation.detach", {"column_id": column, "dependents_policy": "refuse"}),
+    ]
+    for tool, params in attempts:
+        error = _refused(case, document, tool, params, "has_dependents")
+        case.assertEqual(error["details"]["reason"], "child_handles", (tool, error))
+        case.assertEqual(error["details"]["object_ids"], [peg], (tool, error))
+
+
+@acceptance_case
+def skeleton_vertex_handles_hang_and_retarget(case: NativeAcceptance) -> None:
+    """DRW-20 #2, DRW-21 F2: object.handles.set hangs a column from a Plastic skeleton vertex by
+    name (native H0:<name>) and the column follows the vertex's keys; a vertex no skeleton has
+    or a parent without a deformation is refused; removing, renaming, deleting or detaching
+    is refused while it hangs, and a rename retargets it only on request; it survives reopen."""
+    document = case.create("VertexHandles")
+    rig = _rig(case, document)
+    column = rig["mesh_column"]
+    hanging = _hang(case, document, column)
+    peg, hang = hanging["peg"], hanging["hang"]
+    vertex = {"kind": "skeleton_vertex", "native": "H0:Tip", "vertex_name": "Tip"}
+    case.assertEqual(hanging["hung"]["parent_handle"], vertex)
+    case.assertEqual(_parent_handle(case, document, "Hat"), vertex)
+    elbow = {**hang, "parent_handle": {"kind": "skeleton_vertex", "vertex_name": "Elbow"}}
+    error = _refused(case, document, "object.handles.set", elbow, "invalid_params")
+    case.assertEqual(error["details"]["vertex_name"], "Elbow", error)
+    case.mutate(
+        "animation.set_keys",
+        document,
+        column_id=column,
+        plastic_vertex="Mid",
+        channel="vertex_angle",
+        unit="degree",
+        keys=[_key(0, 0), _key(1, 90)],
+    )
+    placed = _read(case, document, "rig.evaluate", object_ids=[peg], frames=[0, 1])["samples"]
+    rest, turned = (sample["placement"] for sample in placed)
+    # Hanging does not move the column at rest. Mid turning 90 degrees about Root turns the
+    # Mid-Tip bone with it: the column's origin, 0.08 below Tip, goes to (-0.08, -0.08).
+    case.assertEqual((rest["dx_inch"], rest["dy_inch"]), (0, 0))
+    case.assertAlmostEqual(turned["dx_inch"], -0.08, places=6)
+    case.assertAlmostEqual(turned["dy_inch"], -0.08, places=6)
+    _hanging_refusals(case, document, column, peg)
+    retarget = {**_rename("Tip", "End"), "handle_policy": "retarget_child_handles"}
+    renamed = _edit(case, document, column, retarget)
+    case.assertEqual(renamed["retargeted_handles"], [{"object_id": peg, "parent_handle": "H0:End"}])
+    moved = {"kind": "skeleton_vertex", "native": "H0:End", "vertex_name": "End"}
+    case.assertEqual(_parent_handle(case, document, "Hat"), moved)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "hang"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    case.assertEqual(_parent_handle(case, reopened, "Hat"), moved)
+    case.mutate(
+        "plastic.skeleton.create",
+        document,
+        column_id=column,
+        skeleton_id=2,
+        vertices=[_vertex("Root", -1, 0, -0.08), _vertex("Crown", 0, 0, 0.05)],
+    )
+    crown = {**hang, "parent_handle": {"kind": "skeleton_vertex", "vertex_name": "Crown"}}
+    case.mutate("object.handles.set", document, **crown)
+    only = {"column_id": column, "skeleton_id": 2, "keys_policy": "refuse_if_selected"}
+    error = _refused(case, document, "plastic.skeleton.delete", only, "has_dependents")
+    case.assertEqual(error["details"]["object_ids"], [peg], error)

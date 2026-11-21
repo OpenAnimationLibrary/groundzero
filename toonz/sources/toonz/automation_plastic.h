@@ -51,15 +51,15 @@ bool automationRowsUsePlastic(ToonzScene& scene, int start, int end);
 // meshes and skeletons are stored this way, so a saved and reopened scene
 // equals the document (BUGS W6D-4).
 double automationStoredDouble(double value);
+// Native stage units (a skeleton coordinate, a vertex distance) in inches to
+// 1e-6: the native value over Stage::inch, which the scene writer keeps to
+// six significant digits (automationStoredDouble).
+double automationPlasticInches(double native);
 
 // PA-6 admission of a mesh level: at most 4096 drawings, each a mesh image
 // with a positive DPI and 1 to 64 meshes of 3 to 4096 vertices and 1 to 8192
 // triangles, finite coordinates, valid vertex indices and rigidity exactly 1
 // or 10000.
-// Native stage units (a skeleton coordinate, a vertex distance) in inches to
-// 1e-6: the native value over Stage::inch, which the scene writer keeps to
-// six significant digits (automationStoredDouble).
-double automationPlasticInches(double native);
 //
 // Throws:
 //   Error: unsupported_level for anything else.
