@@ -1757,8 +1757,11 @@
     "modify": {
      "tools": [
       "subxsheet.instance.set",
-      "subxsheet.rename"
-     ]
+      "subxsheet.rename",
+      "subxsheet.collapse",
+      "subxsheet.explode"
+     ],
+     "evidence": "mcp_subxsheet_cases.py"
     },
     "duplicate": {
      "tools": [

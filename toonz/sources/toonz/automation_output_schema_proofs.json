@@ -4553,6 +4553,45 @@
       "to"
     ]
   },
+  "subxsheet.collapse": {
+    "handler": "collapseColumns",
+    "read": [
+      "bake_report",
+      "channel",
+      "column_count",
+      "column_map",
+      "curves_baked",
+      "definition",
+      "depth",
+      "direction",
+      "end_row",
+      "exact_at",
+      "expressions_rewritten",
+      "frame",
+      "frame_count",
+      "from",
+      "fx_map",
+      "instance_column_id",
+      "instance_columns",
+      "interpolation_lost",
+      "invalidated_handles",
+      "item_id",
+      "level_id",
+      "library_origin",
+      "live_link_lost",
+      "max_abs_deviation",
+      "message",
+      "nested_definitions",
+      "object_id",
+      "object_map",
+      "orphan",
+      "relationship",
+      "sampled_range",
+      "to",
+      "token",
+      "treatment"
+    ]
+  },
   "subxsheet.create": {
     "handler": "createDefinition",
     "read": [
@@ -4565,6 +4604,39 @@
   "subxsheet.delete": {
     "handler": "deleteDefinition",
     "read": []
+  },
+  "subxsheet.explode": {
+    "handler": "explodeInstance",
+    "read": [
+      "bake_report",
+      "cell_marks_dropped",
+      "channel",
+      "column_map",
+      "curves_baked",
+      "curves_shifted",
+      "definition_orphaned",
+      "direction",
+      "end_row",
+      "exact_at",
+      "expressions_rewritten",
+      "frame",
+      "from",
+      "inserted_pegbars",
+      "interpolation_lost",
+      "invalidated_handles",
+      "live_link_lost",
+      "max_abs_deviation",
+      "message",
+      "notes_dropped",
+      "object_map",
+      "removed_instance_column_id",
+      "sampled_range",
+      "start_row",
+      "tags_dropped",
+      "to",
+      "token",
+      "treatment"
+    ]
   },
   "subxsheet.export_package": {
     "handler": "exportSubxsheetPackage",

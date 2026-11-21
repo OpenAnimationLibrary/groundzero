@@ -2087,12 +2087,22 @@
    "toolset": "subxsheets",
    "writes": true
   },
+  "subxsheet.collapse": {
+   "origin": "worker",
+   "toolset": "subxsheets",
+   "writes": true
+  },
   "subxsheet.create": {
    "origin": "worker",
    "toolset": "subxsheets",
    "writes": true
   },
   "subxsheet.delete": {
+   "origin": "worker",
+   "toolset": "subxsheets",
+   "writes": true
+  },
+  "subxsheet.explode": {
    "origin": "worker",
    "toolset": "subxsheets",
    "writes": true
@@ -3055,6 +3065,8 @@
     "subxsheet.instance.set",
     "subxsheet.rename",
     "subxsheet.clone",
+    "subxsheet.collapse",
+    "subxsheet.explode",
     "subxsheet.delete",
     "subxsheet.export_package"
    ],
