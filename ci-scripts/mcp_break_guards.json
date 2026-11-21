@@ -6530,7 +6530,7 @@
  },
  {
   "id": "timing-plan-removed-key-is-a-cut",
-  "file": "toonz/sources/toonz/automation_timing_plan.cpp",
+  "file": "toonz/sources/toonz/automation_timing_planner.cpp",
   "native": true,
   "find": "    } else if (map.removes(qint64(frame))) {\n",
   "replace": "    } else if (false) {\n",
@@ -6546,7 +6546,7 @@
  },
  {
   "id": "timing-plan-time-reading-expression",
-  "file": "toonz/sources/toonz/automation_timing_plan.cpp",
+  "file": "toonz/sources/toonz/automation_timing_planner.cpp",
   "native": true,
   "find": "  if (!live.isEmpty()) {\n",
   "replace": "  if (false) {\n",

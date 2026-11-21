@@ -12,7 +12,7 @@
 #include "automation_rig.h"
 #include "automation_scene_host.h"
 #include "automation_scene_shared.h"
-#include "automation_timing_plan.h"
+#include "automation_timing_planner.h"
 
 #include "tdoubleparam.h"
 #include "tfx.h"

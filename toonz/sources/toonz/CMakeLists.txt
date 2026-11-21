@@ -217,7 +217,7 @@ set(HEADERS
     automation_audio.h
     automation_remap.h
     automation_timeline_retime.h
-    automation_timing_plan.h
+    automation_timing_planner.h
     automation_rig.h
     automation_pose.h
     automation_inbetween.h
@@ -389,7 +389,7 @@ set(SOURCES
     automation_audio_format.cpp
     automation_remap.cpp
     automation_timeline_retime.cpp
-    automation_timing_plan.cpp
+    automation_timing_planner.cpp
     automation_rig.cpp
     automation_ik.cpp
     automation_pins.cpp
