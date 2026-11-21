@@ -2335,6 +2335,10 @@ void automationRequireFxDeletable(TXsheet* sheet, TFx* fx) {
   requireDeletable(sheet, fx);
 }
 
+int automationGeneratorColumnIndex(TXsheet& sheet) {
+  return generatorColumnIndex(sheet);
+}
+
 QJsonObject automationDescribeFx(TFx* fx, FxDag* graph,
                                  const AutomationFxNames& names) {
   return describeNamedFx(fx, graph, names);

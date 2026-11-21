@@ -13,8 +13,11 @@
 #include "historytypes.h"
 #include "tapp.h"
 #include "tconst.h"
+#include "tdoubleparam.h"
 #include "tfx.h"
+#include "tfxattributes.h"
 #include "tparamcontainer.h"
+#include "tparamset.h"
 #include "tundo.h"
 #include "tzeraryfx.h"
 #include "toonz/fxcommand.h"
@@ -28,6 +31,7 @@
 #include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
 #include "toonz/txshcolumn.h"
+#include "toonz/txshzeraryfxcolumn.h"
 
 #include <QApplication>
 #include <QGraphicsScene>
@@ -653,8 +657,79 @@ TFx* createdNode(TFx* effect) {
   return zerary && zerary->getColumnFx() ? zerary->getColumnFx() : effect;
 }
 
+// W6L-1: a generator column the editor's paste would put in the place of an
+// empty column (its first free column), placed one slot on as fx.create
+// places it (automationGeneratorColumnIndex). The steps are the paste's
+// (UndoPasteFxs, FxCommandUndo::insertColumn: shown, not terminal) at that
+// slot; undo removes it, and a slot inside the sheet becomes a hole again.
+class LiveGeneratorUndo final : public LiveUndo {
+public:
+  LiveGeneratorUndo(TXsheet* sheet, TXshColumn* column, int index,
+                    std::shared_ptr<void> lease)
+      : LiveUndo("fx", "Create FX", std::move(lease))
+      , m_sheet(sheet)
+      , m_column(column)
+      , m_index(index)
+      , m_hole(index < sheet->getColumnCount()) {}
+  void place() const {
+    TFx* fx = m_column->getFx();
+    fx->getAttributes()->setIsOpened(
+        m_sheet->getFxDag()->getDagGridDimension() == 0);
+    if (auto* wrapper = dynamic_cast<TZeraryColumnFx*>(fx))
+      wrapper->getZeraryFx()->getAttributes()->passiveCacheDataIdx() = -1;
+    m_sheet->removeColumn(m_index);
+    m_sheet->insertColumn(m_index, m_column.getPointer());
+    m_sheet->getFxDag()->removeFromXsheet(fx);
+    m_sheet->updateFrameCount();
+  }
+  void undo() const override {
+    m_sheet->removeColumn(m_index);
+    if (m_hole) m_sheet->insertColumn(m_index);
+    m_sheet->updateFrameCount();
+    notifyXsheet();
+  }
+  void redo() const override {
+    place();
+    notifyXsheet();
+  }
+  int getSize() const override { return static_cast<int>(sizeof(*this)); }
+  int getHistoryType() override { return HistoryType::Schematic; }
+
+private:
+  TXsheet* m_sheet;
+  TXshColumnP m_column;
+  int m_index;
+  bool m_hole;
+};
+
+// The scene's grammar on every curve of a parameter (setParamsToCurrentScene).
+void assignGrammar(TParam* param, TXsheet* sheet) {
+  if (auto* curve = dynamic_cast<TDoubleParam*>(param))
+    sheet->getStageObjectTree()->setGrammar(curve);
+  else if (auto* group = dynamic_cast<TParamSet*>(param))
+    for (int index = 0; index < group->getParamCount(); ++index)
+      assignGrammar(group->getParam(index).getPointer(), sheet);
+}
+
+// The paste's initialization of a generator (UndoPasteFxs::initialize,
+// initializeFx): its column of `frames` rows, a unique id (and the default
+// name unless one was given), the scene's grammar, no schematic position.
+TXshColumnP generatorColumn(TXsheet* sheet, TFx* effect, int frames) {
+  TXshZeraryFxColumnP column = new TXshZeraryFxColumn(frames);
+  column->getZeraryColumnFx()->setZeraryFx(effect);
+  if (effect->getName() != L"" && effect->getName() == effect->getFxId())
+    effect->setName(L"");
+  sheet->getFxDag()->assignUniqueId(effect);
+  for (int index = 0; index < effect->getParams()->getParamCount(); ++index)
+    assignGrammar(effect->getParams()->getParam(index), sheet);
+  column->getZeraryColumnFx()->getAttributes()->setDagNodePos(TConst::nowhere);
+  return TXshColumnP(column.getPointer());
+}
+
 // fx.create through pasteFxs (D-LF-5): an explicit generator column size,
-// the editor's first free column, off the Xsheet, no current FX change.
+// off the Xsheet, no current FX change. A generator goes to fx.create's slot
+// (W6L-1): the paste's first free column, or one slot on through
+// LiveGeneratorUndo when an empty column holds that one.
 QJsonObject createFx(SceneState& state, const QJsonObject& params) {
   admit(state, params);
   const QString type = requiredString(params, "type");
@@ -670,34 +745,55 @@ QJsonObject createFx(SceneState& state, const QJsonObject& params) {
   if (params.contains("name"))
     effect->setName(automationFxName(params).toStdWString());
   const Names names(state);
-  const int column = rootSheet(state)->getFirstFreeColumnIndex();
+  TXsheet* sheet = rootSheet(state);
+  // fx.create's slot (W6L-1); the editor's paste takes the first free
+  // column, the same slot unless an empty column holds that one.
+  const int column  = automationGeneratorColumnIndex(*sheet);
+  const bool pasted = !generator || column == sheet->getFirstFreeColumnIndex();
   // The generator takes the slot at `column`: an expression naming that
   // slot is refused as the detached fx.create refuses it (AM-LC-2-2).
   if (generator)
     requireNoLiveExpressionRewrite(
         state, [column](int index) { return index == column ? -1 : index; },
-        rootSheet(state)->getStageObjectTree()->getStageObject(
+        sheet->getStageObjectTree()->getStageObject(
             TStageObjectId::ColumnId(column), false));
-  FxGraphChange change(rootSheet(state));
+  FxGraphChange change(sheet);
   QJsonObject context;
-  QJsonObject history = commitBlock(state, label(params, "Create FX"), [&]() {
-    Routes routes(state);
-    if (!faultFires("fx-route-noop"))
-      context = withPersonFx(state, [&](TFxHandle* person) {
-        TFxCommand::pasteFxs({effect}, {{effect.getPointer(), frames}}, {},
-                             TConst::nowhere, routes.sheet(), person);
-        return ContextRemap{};
-      });
+  const auto verify = [&]() {
     TFx* node = createdNode(effect.getPointer());
-    routes.requireApplied(members(rootSheet(state)).count(node) > 0);
-    routes.keep();
-    if (generator && rootSheet(state)->getColumn(column)->getFx() != node)
+    if (generator && sheet->getColumn(column)->getFx() != node)
       throw Error("native_error",
-                  "The generator column is not at the first free column.");
+                  "The generator column is not at fx.create's slot.");
     requireOnlyChanges(change, "fx.create", params, [&](const QJsonObject& e) {
       return isEntry(e, "node", node) && e.value("change") == "created";
     });
-  });
+  };
+  QJsonObject history;
+  if (pasted)
+    history = commitBlock(state, label(params, "Create FX"), [&]() {
+      Routes routes(state);
+      if (!faultFires("fx-route-noop"))
+        context = withPersonFx(state, [&](TFxHandle* person) {
+          TFxCommand::pasteFxs({effect}, {{effect.getPointer(), frames}}, {},
+                               TConst::nowhere, routes.sheet(), person);
+          return ContextRemap{};
+        });
+      routes.requireApplied(
+          members(sheet).count(createdNode(effect.getPointer())) > 0);
+      routes.keep();
+      verify();
+    });
+  else
+    history = commitUndo(state, label(params, "Create FX"), [&]() {
+      auto undo = std::make_unique<LiveGeneratorUndo>(
+          sheet,
+          generatorColumn(sheet, effect.getPointer(), frames).getPointer(),
+          column, sceneLease(state));
+      undo->place();
+      verify();
+      return std::unique_ptr<LiveUndo>(std::move(undo));
+    });
+  if (!pasted) notifyXsheet();
   const auto fields   = [&]() {
     QJsonObject result =
         describe(state, createdNode(effect.getPointer()), names);
