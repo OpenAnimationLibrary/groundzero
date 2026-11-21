@@ -556,7 +556,7 @@ const QHash<QString, Declaration>& declarations() {
       {"motion_path.inspect", {kInspect, {"revision_conflict"}}},
       {"motion_path.list", {kInspect, {"revision_conflict"}}},
       {"motion_path.rename", {kEdit, {}}},
-      {"motion_path.update", {kEdit, {"locked"}}},
+      {"motion_path.update", {kEdit, {"locked", "unsupported_target"}}},
       {"object.create", {kAdd, {}}},
       {"object.delete",
        {kEdit, {"has_dependents", "locked", "unsupported_kind"}}},

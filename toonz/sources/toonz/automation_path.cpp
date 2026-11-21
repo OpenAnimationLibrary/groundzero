@@ -443,26 +443,128 @@ QJsonValue readPath(Context& context, const QJsonObject& params) {
   return inspectPath(document, *getPath(document, params));
 }
 
+bool followsControlPoints(const QJsonObject& params) {
+  const QJsonValue policy = params.value("percentage_keys");
+  if (policy.isUndefined() || policy.toString() == "keep") return false;
+  if (policy.toString() == "follow_control_points") return true;
+  invalid("percentage_keys must be keep or follow_control_points.");
+}
+
+// Arc length from the start to each on-curve control point (the even native
+// indices, where one quadratic span ends and the next begins).
+std::vector<double> anchorLengths(const TStroke& stroke) {
+  std::vector<double> lengths;
+  for (int index = 0; index < stroke.getControlPointCount(); index += 2)
+    lengths.push_back(stroke.getLengthAtControlPoint(index));
+  return lengths;
+}
+
+// The percentage that keeps a point between the same two on-curve control
+// points, at the same fraction of the arc length between them. The admitted
+// geometry has no zero-length span, so every divisor is positive.
+double followedPercentage(double value, const std::vector<double>& before,
+                          const std::vector<double>& after) {
+  const double length = before.back() * value / 100;
+  std::size_t span    = 0;
+  while (span + 2 < before.size() && before[span + 1] <= length) ++span;
+  const double fraction = std::clamp(
+      (length - before[span]) / (before[span + 1] - before[span]), 0.0, 1.0);
+  const double moved = after[span] + fraction * (after[span + 1] - after[span]);
+  return std::clamp(moved * 100 / after.back(), 0.0, 100.0);
+}
+
+constexpr int MaxReportedKeys = 1024;
+
+// The rewritten percentage curve of one consumer and its report entry.
+struct PercentageRewrite final {
+  TStageObject* object;
+  TDoubleParamP curve;
+  QJsonObject record;
+};
+
+// Plans the percentage rewrite of every consumer on prospective copies, so a
+// refusal leaves the document unchanged. A curve without keys holds its
+// default at every frame, so its default follows instead.
+std::vector<PercentageRewrite> planPercentageKeys(Document& document,
+                                                  const Consumers& attached,
+                                                  const TStroke& previous,
+                                                  const TStroke& next,
+                                                  int& reported) {
+  const auto before = anchorLengths(previous), after = anchorLengths(next);
+  std::vector<PercentageRewrite> plan;
+  for (auto* object : attached) {
+    const TDoubleParam& native = *object->getParam(TStageObject::T_Path);
+    TDoubleParamP curve(new TDoubleParam(native));
+    QJsonArray keys;
+    int rewritten = 0;
+    for (int index = 0; index < curve->getKeyframeCount(); ++index) {
+      TDoubleKeyframe key = curve->getKeyframe(index);
+      const double value  = followedPercentage(key.m_value, before, after);
+      if (value == key.m_value) continue;
+      ++rewritten;
+      if (reported++ < MaxReportedKeys)
+        keys.append(QJsonObject{
+            {"frame", key.m_frame}, {"before", key.m_value}, {"after", value}});
+      key.m_value = value;
+      curve->setKeyframe(index, key);
+    }
+    QJsonObject record{{"object_id", document.idForObject(object)},
+                       {"keys_rewritten", rewritten},
+                       {"keys", keys}};
+    const double base = native.getDefaultValue();
+    const double held = followedPercentage(base, before, after);
+    if (curve->getKeyframeCount() == 0 && held != base) {
+      curve->setDefaultValue(held);
+      record.insert("default", QJsonObject{{"before", base}, {"after", held}});
+    } else if (rewritten == 0)
+      continue;
+    validateAutomationPathPosition(*curve);
+    plan.push_back({object, curve, record});
+  }
+  return plan;
+}
+
 QJsonValue updatePath(Context& context, const QJsonObject& params) {
   auto& document      = currentDocument(context, params);
   auto& stage         = *tree(*document.scene);
   auto* path          = getPath(document, params);
+  const bool follow   = followsControlPoints(params);
   const auto attached = consumers(stage, path);
   for (auto* object : attached) requireEditable(*document.scene, *object);
   const auto input = inputPoints(params);
-  requireGrowth(stage, 0,
-                static_cast<int>(input.size()) -
-                    path->getStroke()->getControlPointCount());
+  const int count  = path->getStroke()->getControlPointCount();
+  if (follow && static_cast<int>(input.size()) != count)
+    throw Error("unsupported_target",
+                "percentage_keys follow_control_points needs the same number "
+                "of control points; use keep to change the topology.",
+                {{"reason", "topology_changed"},
+                 {"control_point_count", count},
+                 {"requested_count", static_cast<int>(input.size())}});
+  requireGrowth(stage, 0, static_cast<int>(input.size()) - count);
   const auto geometry = canonicalGeometry(
       context, input, params.value("max_coordinate_error_inch").toDouble());
+  QJsonArray rewritten;
+  int reported = 0;
   if (geometry.points != nativePoints(*path)) {
     auto stroke = std::make_unique<TStroke>(geometry.points);
+    std::vector<PercentageRewrite> plan;
+    if (follow)
+      plan = planPercentageKeys(document, attached, *path->getStroke(), *stroke,
+                                reported);
     context.markMutationStarted();
     path->setStroke(stroke.release());
+    for (const auto& item : plan) {
+      item.object->getParam(TStageObject::T_Path)
+          ->copy(item.curve.getPointer());
+      rewritten.append(item.record);
+    }
     invalidateConsumers(stage, attached);
   }
   auto result = inspectPath(document, *path);
   result.insert("max_input_error_inch", geometry.error);
+  result.insert("percentage_keys", follow ? "follow_control_points" : "keep");
+  result.insert("percentage_keys_rewritten", rewritten);
+  result.insert("percentage_keys_truncated", reported > MaxReportedKeys);
   return result;
 }
 
@@ -580,8 +682,8 @@ QString toolDescription(const QString& name) {
       {"motion_path.inspect",
        "Inspect canonical inch coordinates and all native path consumers."},
       {"motion_path.update",
-       "Replace shared geometry after checking every consumer lock; preserve "
-       "percentage keys."},
+       "Replace shared geometry after checking every consumer lock; "
+       "percentage keys stay (keep) or follow the control points."},
       {"motion_path.rename",
        "Rename an owned motion path without changing its geometry or "
        "consumers."},
@@ -599,11 +701,15 @@ QString toolDescription(const QString& name) {
 }
 
 void addTool(QJsonArray& catalog, const QString& name, QJsonObject fields,
-             bool writes) {
+             bool writes, const QJsonObject& optional = {}) {
   fields.insert("document_id", handleSchema());
   fields.insert("expected_revision", handleSchema());
   if (writes) fields.insert("operation_id", handleSchema());
-  auto schema = objectSchema(fields);
+  auto schema     = objectSchema(fields);
+  auto properties = schema.value("properties").toObject();
+  for (auto field = optional.begin(); field != optional.end(); ++field)
+    properties.insert(field.key(), field.value());
+  schema.insert("properties", properties);
   auto tool   = operation(name, toolDescription(name), {}, {}, writes);
   tool.insert("inputSchema", schema);
   catalog.append(tool);
@@ -677,7 +783,11 @@ QJsonArray pathOperations() {
   geometry = geometrySchema();
   geometry.insert("path_id", handleSchema());
   geometry.insert("sharing", QJsonObject{{"const", "all_attached"}});
-  addTool(catalog, "motion_path.update", geometry, true);
+  addTool(
+      catalog, "motion_path.update", geometry, true,
+      {{"percentage_keys",
+        QJsonObject{{"type", "string"},
+                    {"enum", QJsonArray{"keep", "follow_control_points"}}}}});
   const QJsonObject named{{"path_id", handleSchema()}, {"name", nameSchema()}};
   addTool(catalog, "motion_path.rename", named, true);
   addTool(catalog, "motion_path.duplicate", named, true);

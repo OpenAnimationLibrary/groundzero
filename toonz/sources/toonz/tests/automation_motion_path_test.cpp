@@ -15,9 +15,11 @@
 
 #include <QJsonDocument>
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
 namespace GroundzeroAutomation {
 namespace {
@@ -379,9 +381,154 @@ void aggregateGeometryCapacity(Context& context) {
   context.removeDocument(document.id);
 }
 
+// Where a placement sits along a stroke, read from the placement itself: the
+// index of the quadratic span holding its nearest point plus the fraction of
+// that span's arc length before it. Continuous across span ends.
+double spanPosition(const TStroke& stroke, const TPointD& point) {
+  const double length = stroke.getLength(stroke.getW(point));
+  const int spans     = stroke.getControlPointCount() / 2;
+  int span            = 0;
+  while (span + 1 < spans &&
+         stroke.getLengthAtControlPoint(2 * span + 2) <= length)
+    ++span;
+  const double start = stroke.getLengthAtControlPoint(2 * span);
+  const double end   = stroke.getLengthAtControlPoint(2 * span + 2);
+  return span + (length - start) / (end - start);
+}
+
+std::vector<double> spanPositions(TStageObject& object, const TStroke& stroke,
+                                  int frames) {
+  std::vector<double> positions;
+  for (int frame = 0; frame < frames; ++frame) {
+    const TAffine placement = object.getPlacement(frame);
+    positions.push_back(
+        spanPosition(stroke, TPointD(placement.a13, placement.a23)));
+  }
+  return positions;
+}
+
+// A zig-zag of `count` control points with each off-curve point near the
+// middle of its span, so small moves keep every span regular. The same seed
+// gives the same shape, so scale and offset alone move it uniformly.
+QJsonArray zigzag(int count, unsigned seed, double scale = 1, double dx = 0,
+                  double dy = 0) {
+  auto jitter = [&seed](double size) {
+    seed = seed * 1103515245u + 12345u;
+    return size * ((seed >> 8) % 2001 / 1000.0 - 1);
+  };
+  QJsonArray controls;
+  for (int index = 0; index < count; ++index) {
+    const double x = index * 0.5 + jitter(0.05);
+    const double y = (index % 4 == 2 ? 0.6 : 0) + jitter(0.05);
+    controls.append(QJsonObject{{"x", x * scale + dx}, {"y", y * scale + dy}});
+  }
+  return controls;
+}
+
+QJsonArray percentageKeys() {
+  QJsonArray keys;
+  const double values[] = {0, 13, 37.5, 50, 61, 88.25, 100};
+  for (int frame = 0; frame < 7; ++frame)
+    keys.append(QJsonObject{{"frame", frame},
+                            {"value", values[frame]},
+                            {"interpolation", "linear"}});
+  return keys;
+}
+
+QJsonObject followParams(Document& document, const QString& path,
+                         const QJsonArray& controls, const char* policy) {
+  auto params = updatePathParams(document, path, controls);
+  params.insert("percentage_keys", policy);
+  return params;
+}
+
+double largestFollowDeviation = 0;
+
+// Updates the path with follow_control_points and requires every consumer's
+// placement at each key frame to keep its place relative to the control
+// points.
+void requireFollowed(Dispatcher& dispatcher, Document& document,
+                     const QString& path, const QJsonArray& controls,
+                     const std::vector<TStageObject*>& consumers) {
+  auto* stroke = document.paths.value(path)->getStroke();
+  std::vector<std::vector<double>> before;
+  for (auto* object : consumers)
+    before.push_back(spanPositions(*object, *stroke, 7));
+  const auto followed =
+      result(dispatcher, "motion_path.update",
+             followParams(document, path, controls, "follow_control_points"));
+  require(
+      followed.value("percentage_keys").toString() == "follow_control_points",
+      "follow_control_points was not reported");
+  stroke = document.paths.value(path)->getStroke();
+  for (std::size_t index = 0; index < consumers.size(); ++index) {
+    const auto after = spanPositions(*consumers[index], *stroke, 7);
+    for (std::size_t frame = 0; frame < after.size(); ++frame) {
+      near(after[frame], before[index][frame], 1e-4);
+      largestFollowDeviation =
+          std::max(largestFollowDeviation,
+                   std::abs(after[frame] - before[index][frame]));
+    }
+    require(consumers[index]->getStatus() == TStageObject::PATH &&
+                !consumers[index]->isUppkEnabled(),
+            "follow_control_points changed the consumer's path mode");
+  }
+}
+
+// P-UPPK: follow_control_points on uniform scale, translation and per-point
+// moves of 3- to 65-point paths keeps the placement at each key frame at the
+// same place relative to the control points (a keyed consumer and one that
+// holds its default); keep leaves keys alone; a control-point count change is
+// refused before any change.
+void percentageKeysFollowControlPoints(Context& context) {
+  Dispatcher dispatcher(context);
+  for (const int count : {3, 5, 9, 17, 33, 63, 65}) {
+    auto& document      = createDocument(context, dispatcher);
+    const unsigned seed = 7 + count;
+    const QString path  = createPath(dispatcher, document, zigzag(count, seed))
+                              .value("path_id")
+                              .toString();
+    const QString keyed = peg(dispatcher, document);
+    const QString held  = peg(dispatcher, document);
+    result(dispatcher, "animation.set_keys",
+           addressed(document, {{"object_id", keyed},
+                                {"channel", "path_position"},
+                                {"unit", "percent"},
+                                {"keys", percentageKeys()}}));
+    document.object(held)->getParam(TStageObject::T_Path)->setDefaultValue(42);
+    attach(dispatcher, document, keyed, path, false);
+    attach(dispatcher, document, held, path, false);
+    auto* curve = document.object(keyed)->getParam(TStageObject::T_Path);
+    TDoubleParamP original(new TDoubleParam(*curve));
+    const auto kept =
+        result(dispatcher, "motion_path.update",
+               followParams(document, path, zigzag(count, seed + 1), "keep"));
+    require(kept.value("percentage_keys_rewritten").toArray().isEmpty(),
+            "keep reported rewritten percentage keys");
+    for (int index = 0; index < curve->getKeyframeCount(); ++index)
+      require(curve->getKeyframe(index).m_value ==
+                  original->getKeyframe(index).m_value,
+              "keep changed a percentage key");
+    rejected(dispatcher, document, "motion_path.update",
+             followParams(document, path, zigzag(count + 2, seed),
+                          "follow_control_points"),
+             "unsupported_target");
+    const std::vector<TStageObject*> consumers{document.object(keyed),
+                                               document.object(held)};
+    requireFollowed(dispatcher, document, path, zigzag(count, seed + 1, 1.7),
+                    consumers);
+    requireFollowed(dispatcher, document, path,
+                    zigzag(count, seed + 1, 1.7, 0.37, -0.21), consumers);
+    requireFollowed(dispatcher, document, path, zigzag(count, seed + 2),
+                    consumers);
+    context.removeDocument(document.id);
+  }
+}
+
 }  // namespace
 
 void runAutomationPathTests(Context& context) {
+  percentageKeysFollowControlPoints(context);
   canonicalGeometryAndDegeneracy(context);
   sharedConsumersAndIndependentCopy(context);
   nestedConsumerInvalidation(context);
@@ -390,6 +537,7 @@ void runAutomationPathTests(Context& context) {
   aggregateGeometryCapacity(context);
   unattachedPercentageBeforePathAdmission(context);
   std::cout << "automation-motion-path-test: geometry, ownership, locks and "
-               "bounds PASS\n";
+               "bounds PASS; P-UPPK largest span-position change "
+            << largestFollowDeviation << "\n";
 }
 }  // namespace GroundzeroAutomation

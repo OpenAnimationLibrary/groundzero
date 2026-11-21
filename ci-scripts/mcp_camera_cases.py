@@ -302,3 +302,35 @@ def a_removed_parent_or_camera_leaves_no_usable_handle(case: NativeAcceptance) -
     }
     case.assertNotIn(side, objects)
     case.assertNotEqual(objects[peg]["parent_id"], side)
+
+
+@acceptance_case(shared_worker=True)
+def focus_and_aperture_refused_by_name(case: NativeAcceptance) -> None:
+    """Camera focus_z and aperture act only through Multiplane Depth, which no tool exposes:
+    animation.channels does not list them, and the key tools refuse them by name on every
+    object kind, the revision unchanged (SCN-10 F4, D-AC-3)."""
+    document = case.create("Focus")
+    case.mutate("object.create", document, name="Rig", kind="pegbar")
+    case.mutate("column.create", document, name="Artwork")
+    objects = case.success("scene.summary", {"document_id": document})["objects"]
+    kinds = {row["kind"] for row in objects}
+    case.assertTrue(kinds >= {"camera", "pegbar", "column", "table"}, objects)
+    keys = [{"frame": 0, "value": 1, "interpolation": "linear"}]
+    for row in objects:
+        listed = case.success(
+            "animation.channels", {"document_id": document, "object_id": row["object_id"]}
+        )
+        names = {channel["channel"] for channel in listed["channels"]}
+        case.assertFalse(names & {"focus_z", "aperture"}, names)
+        for channel in ("focus_z", "aperture"):
+            target = {"object_id": row["object_id"], "channel": channel, "unit": "scalar"}
+            for method, params in (
+                ("animation.set_keys", case.write_params(document, {**target, "keys": keys})),
+                ("animation.keys", {"document_id": document, **target}),
+                ("animation.sample", {"document_id": document, **target, "frames": [0]}),
+            ):
+                error = case.handler_failure(method, params, "unsupported_channel")
+                case.assertEqual(
+                    error["details"],
+                    {"reason": "multiplane_depth_not_exposed", "channel": channel},
+                )

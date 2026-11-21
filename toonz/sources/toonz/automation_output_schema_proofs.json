@@ -2812,7 +2812,14 @@
   },
   "motion_path.update": {
     "handler": "updatePath",
-    "read": []
+    "read": [
+      "after",
+      "before",
+      "frame",
+      "keys",
+      "keys_rewritten",
+      "object_id"
+    ]
   },
   "object.create": {
     "handler": "createObject",

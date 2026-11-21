@@ -731,6 +731,45 @@ void rejectedFor(TDoubleParam& curve, const QString& reason,
                            " did not happen");
 }
 
+// T2: an inexact retime is refused by name unless bake_policy asks for a
+// bake; the bake keys every integer row of a range that covers the retimed
+// keys, with the retimed original's value there.
+void wholeCurveRetimeBake() {
+  const auto curve = mixedCurve();
+  const auto bake  = [&curve](const BakeRange& range, bool constant) {
+    return prepareAnimationCurveRetimeBake(*curve, mapping(2, 5, 3), range,
+                                           constant);
+  };
+  rejectedFor(*curve, "inexact_map",
+              [&]() { prepareAnimationCurveRetime(*curve, mapping(2, 5, 3)); });
+  // The keys at 0, 12, 24 and 36 land at rows 3, 7.8, 12.6 and 17.4.
+  rejectedFor(*curve, "range_short_of_keys", [&]() { bake({4, 18}, false); });
+  rejectedFor(*curve, "range_short_of_keys", [&]() { bake({3, 17}, false); });
+  rejected(*curve, "resource_limit", [&]() { bake({0, 10000}, false); });
+  rejected(*curve, "invalid_params", [&]() { bake({5, 4}, false); });
+  for (const bool constant : {false, true}) {
+    const auto baked = bake({3, 18}, constant);
+    require(
+        baked.edit.changed && baked.edit.keys.size() == 16 && !baked.edit.cycle,
+        "The bake did not key every row of its range");
+    TDoubleParamP result(new TDoubleParam(*curve));
+    applyAnimationCurveEdit(*result, baked.edit);
+    for (int row = 0; row <= 24; ++row) {
+      const double value = curve->getValue((row - 3) * 2.5);
+      near(result->getValue(row), value);
+      if (constant) near(result->getValue(row + 0.5), value);
+    }
+    require(baked.report.maxAbsDeviation == 0 &&
+                baked.report.exactAt() == "all_integer_frames_in_range" &&
+                baked.report.sampledRange.startRow == 3 &&
+                baked.report.sampledRange.endRow == 18 &&
+                baked.report.interpolationLost.contains("speed_in_out") &&
+                baked.report.interpolationLost.contains("ease_in_out") &&
+                !baked.report.liveLinkLost,
+            "The bake report does not describe the bake");
+  }
+}
+
 void breakdownRefusals() {
   TDoubleParamP linear(new TDoubleParam());
   for (const int frame : {0, 10, 20})
@@ -1230,6 +1269,7 @@ void runAutomationAnimationTests() {
   wholeCurveInactiveMetadataAndDefaults();
   wholeCurveRetimeAndRoundTrip();
   wholeCurveStepsAndRejections();
+  wholeCurveRetimeBake();
   mixedSegmentControls();
   steppedFractionalSamples();
   mixedControlsRoundTrip();
