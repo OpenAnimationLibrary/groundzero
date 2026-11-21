@@ -647,9 +647,29 @@
    "toolset": "sheet",
    "writes": true
   },
+  "column.remap.set": {
+   "origin": "worker",
+   "toolset": "sheet",
+   "writes": true
+  },
   "column.update": {
    "origin": "worker",
    "toolset": "core",
+   "writes": true
+  },
+  "control.publish": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "control.unpublish": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "control.update": {
+   "origin": "worker",
+   "toolset": "rigging",
    "writes": true
   },
   "conversion.capabilities": {
@@ -1417,12 +1437,27 @@
    "toolset": "rigging",
    "writes": true
   },
+  "offset_layer.bake": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
   "offset_layer.create": {
    "origin": "worker",
    "toolset": "rigging",
    "writes": true
   },
   "offset_layer.delete": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "offset_layer.duplicate": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "offset_layer.train": {
    "origin": "worker",
    "toolset": "rigging",
    "writes": true
@@ -1602,6 +1637,36 @@
    "toolset": "core",
    "writes": true
   },
+  "pose.apply": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": true
+  },
+  "pose.base.set": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": true
+  },
+  "pose.capture": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": true
+  },
+  "pose.delete": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": true
+  },
+  "pose.inspect": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": false
+  },
+  "pose.update": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": true
+  },
   "project.create": {
    "origin": "worker",
    "toolset": "core",
@@ -1697,7 +1762,27 @@
    "toolset": "rigging",
    "writes": false
   },
+  "rig.ik.apply": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
   "rig.inspect": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": false
+  },
+  "rig.pin.clear": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "rig.pin.set": {
+   "origin": "worker",
+   "toolset": "rigging",
+   "writes": true
+  },
+  "rig.skeleton.inspect": {
    "origin": "worker",
    "toolset": "rigging",
    "writes": false
@@ -2838,6 +2923,18 @@
    }
   },
   {
+   "id": "timeline.time_remap",
+   "domain": "Timeline and columns",
+   "outcome": "Hold, loop or reverse a column's drawings at render time through its remap curve, and read the raw and the remapped cells.",
+   "classification": "exposed",
+   "tools": [
+    "column.remap.set"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "timeline.child_sheets",
    "domain": "Timeline and columns",
    "outcome": "Create, inspect, time, edit in place, clone and delete child sheets and their instances with shared-definition rules.",
@@ -3205,12 +3302,15 @@
   {
    "id": "rig.manage_offset_layers",
    "domain": "Rigging",
-   "outcome": "Add, edit and remove additive offset layers on pegs, columns and cameras.",
+   "outcome": "Add, edit, copy, bake into the base, train from base keys and remove additive offset layers on pegs, columns and cameras.",
    "classification": "exposed",
    "tools": [
     "offset_layer.create",
     "offset_layer.update",
-    "offset_layer.delete"
+    "offset_layer.delete",
+    "offset_layer.duplicate",
+    "offset_layer.bake",
+    "offset_layer.train"
    ],
    "disposition": {
     "kind": "implemented"
@@ -3255,14 +3355,32 @@
    }
   },
   {
-   "id": "rig.published_controls_and_pins",
+   "id": "rig.published_controls",
    "domain": "Rigging",
-   "outcome": "Publish channels as controls and add pins or inverse kinematics.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Publish base channels and offset-layer weights as named controls, rename and rebind them, and keep them through duplication and reopen.",
+   "classification": "exposed",
+   "tools": [
+    "control.publish",
+    "control.update",
+    "control.unpublish"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "rig.pins_and_ik",
+   "domain": "Rigging",
+   "outcome": "Pin skeleton bones, keep a pinned foot still under IK, and pose a column chain with inverse kinematics.",
+   "classification": "exposed",
+   "tools": [
+    "rig.skeleton.inspect",
+    "rig.pin.set",
+    "rig.pin.clear",
+    "rig.ik.apply"
+   ],
+   "disposition": {
+    "kind": "implemented"
    }
   },
   {
@@ -3288,9 +3406,26 @@
    }
   },
   {
-   "id": "rig.pose_libraries_and_retargeting",
+   "id": "rig.pose_libraries",
    "domain": "Rigging",
-   "outcome": "Save, apply and rename poses and map motion onto another rig.",
+   "outcome": "Set a base pose, capture, rename and delete named poses, and apply them as keys or offset layers.",
+   "classification": "exposed",
+   "tools": [
+    "pose.base.set",
+    "pose.capture",
+    "pose.inspect",
+    "pose.update",
+    "pose.delete",
+    "pose.apply"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "rig.retargeting",
+   "domain": "Rigging",
+   "outcome": "Map motion from one rig onto another by matching their parts.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {

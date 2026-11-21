@@ -1,5 +1,6 @@
 #include "automation_animation_keys.h"
 
+#include "automation_animation_targets.h"
 #include "automation_expression.h"
 #include "automation_path.h"
 #include "automation_scene_shared.h"
@@ -144,6 +145,7 @@ const std::map<QString, AnimationChannel>& animationChannels() {
 AnimationChannel readAnimationChannel(const QJsonObject& params) {
   const auto& channels = animationChannels();
   const QString name   = requiredString(params, "channel");
+  requireExposedStageChannel(name);
   const auto channel   = channels.find(name);
   if (channel == channels.end() && name != "weight")
     throw Error("unsupported_channel", "Unsupported animation channel.");

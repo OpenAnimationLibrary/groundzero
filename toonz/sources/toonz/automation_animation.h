@@ -1,5 +1,6 @@
 #pragma once
 
+#include "automation_bake_report.h"
 #include "tdoublekeyframe.h"
 
 #include <QJsonArray>
@@ -79,6 +80,35 @@ AnimationCurveEdit prepareAnimationCurveCopy(const TDoubleParam& source,
 //   Error: Nonintegral frame/step mapping or unsupported prospective content.
 AnimationCurveEdit prepareAnimationCurveRetime(const TDoubleParam& curve,
                                                const QJsonObject& mapping);
+
+// A whole-curve retime that bakes: the replacement records and the shared
+// bake report (w6-structure SA-11) of the original against them.
+struct AnimationCurveBake final {
+  AnimationCurveEdit edit;
+  BakeReport report;
+};
+
+// Prepare a retime whose map is not exact as a bake: one key at every integer
+// row of `range`, valued as the retimed original there, with `constant` or
+// linear interpolation and step 1; the default value stays, the cycle is
+// dropped. The range must cover the retimed keys, so the baked curve holds
+// the same values as the retimed original before and after it.
+//
+// Args:
+//   curve: Writable supported curve.
+//   mapping: Bounded origin_frame, shift_frames and positive rational scale.
+//   range: Rows to bake, at most MaxBakeRows.
+//   constant: Constant instead of linear interpolation between baked keys.
+// Returns:
+//   Validated replacement records and the report, the source unchanged.
+// Throws:
+//   Error: invalid_params with details.reason range_short_of_keys and the
+//   rows the retimed keys span; resource_limit beyond MaxBakeRows or the
+//   cycle budget; the errors of measureBake and of the whole-curve checks.
+AnimationCurveBake prepareAnimationCurveRetimeBake(const TDoubleParam& curve,
+                                                   const QJsonObject& mapping,
+                                                   const BakeRange& range,
+                                                   bool constant);
 
 // Apply prepared records to the existing destination, preserving its identity.
 void applyAnimationCurveEdit(TDoubleParam& destination,

@@ -633,7 +633,9 @@ qint64 scaleExactly(qint64 value, const TimeMapping& mapping) {
   const qint64 product = value * mapping.numerator;
   if (product % mapping.denominator != 0)
     throw Error("invalid_params",
-                "Time mapping produces a nonintegral key time or step.");
+                "Time mapping produces a nonintegral key time or step; "
+                "bake_policy bake samples the curve instead.",
+                {{"reason", "inexact_map"}});
   return product / mapping.denominator;
 }
 
@@ -977,6 +979,78 @@ AnimationCurveEdit prepareAnimationCurveRetime(const TDoubleParam& curve,
     edit.keys.push_back(retimedKey(curve.getKeyframe(index), time));
   validateCurveEdit(curve, edit);
   return edit;
+}
+
+namespace {
+
+// Requires the bake range to hold every retimed key: rows a and b with
+// a <= map(first key) and map(last key) <= b, in exact integer arithmetic.
+void requireBakeCovers(const TDoubleParam& curve, const TimeMapping& time,
+                       const BakeRange& range) {
+  const auto scaled = [&time](double frame) {
+    return (static_cast<qint64>(frame) - time.origin) * time.numerator;
+  };
+  const auto row = [&time](qint64 value) {
+    return (value - time.origin - time.shift) * time.denominator;
+  };
+  const double first = curve.getKeyframe(0).m_frame;
+  const double last  = curve.getKeyframe(curve.getKeyframeCount() - 1).m_frame;
+  if (row(range.startRow) <= scaled(first) && scaled(last) <= row(range.endRow))
+    return;
+  const double ratio = static_cast<double>(time.numerator) / time.denominator;
+  throw Error(
+      "invalid_params", "The bake range must cover the retimed keys.",
+      {{"reason", "range_short_of_keys"},
+       {"first_row",
+        std::floor(time.origin + time.shift + (first - time.origin) * ratio)},
+       {"last_row",
+        std::ceil(time.origin + time.shift + (last - time.origin) * ratio)}});
+}
+
+}  // namespace
+
+AnimationCurveBake prepareAnimationCurveRetimeBake(const TDoubleParam& curve,
+                                                   const QJsonObject& mapping,
+                                                   const BakeRange& range,
+                                                   bool constant) {
+  validateWholeCurve(curve, true);
+  const auto time = readTimeMapping(mapping);
+  if (range.startRow < 0 || range.endRow < range.startRow ||
+      range.endRow > MaxBakeRow)
+    throw Error("invalid_params",
+                "bake_policy needs 0 <= start_row <= end_row <= 999999.");
+  if (range.endRow - range.startRow + 1 > MaxBakeRows)
+    throw Error("resource_limit", "bake_policy bakes at most 10000 rows.");
+  if (curve.getKeyframeCount() > 0) requireBakeCovers(curve, time, range);
+  const auto source = [&time](double row) {
+    return time.origin + (row - time.origin - time.shift) * time.denominator /
+                             static_cast<double>(time.numerator);
+  };
+  std::vector<double> frames;
+  for (int row = range.startRow; row <= range.endRow; ++row)
+    frames.push_back(source(row));
+  requireAnimationSampleBudget(curve, frames);
+  TDoubleParamP original(new TDoubleParam(curve));
+  const BakeSampler sampler = [&original, &source](double row) {
+    return original->getValue(source(row));
+  };
+  TDoubleParamP baked(new TDoubleParam(curve));
+  baked->clearKeyframes();
+  baked->enableCycle(false);
+  for (int row = range.startRow; row <= range.endRow; ++row) {
+    TDoubleKeyframe key(row, sampler(row));
+    key.m_type = constant ? TDoubleKeyframe::Constant : TDoubleKeyframe::Linear;
+    key.m_step = 1;
+    baked->setKeyframe(key);
+  }
+  AnimationCurveBake result;
+  result.report = measureBake(sampler, {original.getPointer()}, *baked, range);
+  result.edit.defaultValue = curve.getDefaultValue();
+  result.edit.cycle        = false;
+  for (int index = 0; index < baked->getKeyframeCount(); ++index)
+    result.edit.keys.push_back(baked->getKeyframe(index));
+  validateCurveEdit(curve, result.edit);
+  return result;
 }
 
 void applyAnimationCurveEdit(TDoubleParam& destination,

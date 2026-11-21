@@ -5129,6 +5129,298 @@
   ]
  },
  {
+  "id": "motion-path-follow-refuses-topology-change",
+  "file": "toonz/sources/toonz/automation_path.cpp",
+  "native": true,
+  "find": "  if (follow && static_cast<int>(input.size()) != count)",
+  "replace": "  if (false && static_cast<int>(input.size()) != count)",
+  "why": "motion_path.update with percentage_keys follow_control_points refuses a control-point count change (unsupported_target, topology_changed) before any change (D-AC-2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "percentage_keys_keep_and_follow",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "motion-path-follow-rewrites-percentage-keys",
+  "file": "toonz/sources/toonz/automation_path.cpp",
+  "native": true,
+  "find": "    for (const auto& item : plan) {",
+  "replace": "    for (const auto& item : std::vector<PercentageRewrite>{}) {",
+  "why": "follow_control_points writes the planned percentage keys, so each key frame keeps its place between the same on-curve control points (D-AC-2, P-UPPK).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "percentage_keys_keep_and_follow",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "focus-aperture-refused-by-name",
+  "file": "toonz/sources/toonz/automation_animation_targets.cpp",
+  "native": true,
+  "find": "  if (channel == \"focus_z\" || channel == \"aperture\")",
+  "replace": "  if (false)",
+  "why": "The animation tools refuse focus_z and aperture on every object kind with unsupported_channel, reason multiplane_depth_not_exposed (D-AC-3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "focus_and_aperture_refused_by_name"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "retime-bake-range-covers-keys",
+  "file": "toonz/sources/toonz/automation_animation.cpp",
+  "native": true,
+  "find": "  if (curve.getKeyframeCount() > 0) requireBakeCovers(curve, time, range);",
+  "replace": "  if (false) requireBakeCovers(curve, time, range);",
+  "why": "A retime bake must cover every retimed key (range_short_of_keys), so the curve is unchanged outside the baked range (T2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "inexact_cut_refused_then_baked_with_report",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "retime-inexact-refused-without-bake",
+  "file": "toonz/sources/toonz/automation_scene.cpp",
+  "native": true,
+  "find": "    if (!policy.bake ||",
+  "replace": "    if (false ||",
+  "why": "animation.retime_curve refuses an inexact map (inexact_map) unless bake_policy asks for a bake (D-TR-7, SCN-08 F3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "inexact_cut_refused_then_baked_with_report"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-control-focus-aperture-by-name",
+  "file": "toonz/sources/toonz/automation_rig_controls.cpp",
+  "find": "  if (channel == \"focus_z\" || channel == \"aperture\") multiplaneDepth(channel);\n",
+  "replace": "\n",
+  "why": "control.publish refuses focus_z and aperture by name (multiplane_depth_not_exposed, D-AC-3).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "controls_publish_duplicate_rename_delete"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-layer-delete-weight-controls",
+  "file": "toonz/sources/toonz/automation_rig.cpp",
+  "find": "params.value(\"dependent_controls\").toString(\"refuse\") == \"refuse\"",
+  "replace": "false",
+  "why": "offset_layer.delete refuses while weight controls name the layer unless they are unpublished (RA-1).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "controls_publish_duplicate_rename_delete"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-bake-disabled-layer",
+  "file": "toonz/sources/toonz/automation_rig_bake.cpp",
+  "find": "  if (!layer.m_enabled)\n",
+  "replace": "  if (false)\n",
+  "why": "offset_layer.bake refuses a disabled layer: native bake ignores the switch (RA-3).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "layer_bake_sampling_policy_and_deviation"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-pin-clear-extends-previous",
+  "file": "toonz/sources/toonz/automation_pins.cpp",
+  "find": "    before->setRange(first, last);\n",
+  "replace": "\n",
+  "why": "Under IK, removing a pinned range gives its frames to the previous pin so IK-COVER holds (RA-7).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "pin_clear_range_extends_previous"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-ik-residual-limit",
+  "file": "toonz/sources/toonz/automation_ik.cpp",
+  "find": "  if (outcome.residual > request.maxResidual)\n",
+  "replace": "  if (false)\n",
+  "why": "rig.ik.apply refuses to write a solve whose residual exceeds max_residual_inch (RA-9).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "unreachable_and_zero_length_unconverged"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "pose-unique-names",
+  "file": "toonz/sources/toonz/automation_pose.cpp",
+  "find": "  if (poseIndex(library, name) >= 0)\n",
+  "replace": "  if (false)\n",
+  "why": "Pose names are unique (rigging D10); native allows duplicates.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "pose_lifecycle_unique_names_reopen"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "pose-apply-zero-weight",
+  "file": "toonz/sources/toonz/automation_pose.cpp",
+  "find": "  if (weight == 0 || std::abs(weight) > MaxWeight)\n",
+  "replace": "  if (std::abs(weight) > MaxWeight)\n",
+  "why": "pose.apply refuses weight 0.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "pose_apply_exact_before_after_and_retry_once"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "remap-keys-write-source-row-plus-one",
+  "file": "toonz/sources/toonz/automation_remap.cpp",
+  "native": true,
+  "find": "row, TimeRemap::rowToValue(requiredRow(key, \"source_row\", 0)));",
+  "replace": "row, requiredRow(key, \"source_row\", 0));",
+  "why": "column.remap.set takes zero-based source rows and writes source_row + 1, the native 1-based value (D-TR-2, R-2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "remap_refusals_change_nothing",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cells-retime-refuses-active-remap",
+  "file": "toonz/sources/toonz/automation_cell_tools.cpp",
+  "native": true,
+  "find": "  requireRemapPolicy(targets, params);",
+  "replace": "",
+  "why": "cells.retime refuses a column with an active remap (time_remap_active) unless remap_policy is keep_curve (D-TR-5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "retime_under_a_remap_needs_keep_curve"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "remap-admission-two-states",
+  "file": "toonz/sources/toonz/automation_remap.cpp",
+  "native": true,
+  "find": "      return \"a disabled remap keeps keys or a cycle\";",
+  "replace": "      return {};",
+  "why": "Admission takes a column remap only active or cleared: a disabled remap with keys or a cycle is refused (R-3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "column-cells-remapped-reads-through-the-remap",
+  "file": "toonz/sources/toonz/automation_cells.cpp",
+  "native": true,
+  "find": "        remapped && active ? automationEffectiveSourceRow(*levels, row) : row;",
+  "replace": "        row;",
+  "why": "column.cells with evaluation remapped shows the cell the render shows (D-TR-4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "hold_loop_reverse_raw_unchanged_render_follows"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rig-ik-cover-column-delete-precheck",
+  "file": "toonz/sources/toonz/automation_columns.cpp",
+  "native": true,
+  "find": "  automationRequireIkCoverAfter(*document.scene, {{object->getId()}, {}, {}});\n",
+  "replace": "",
+  "why": "column.delete refuses to remove a pinned bone an IK root's cover needs (unsupported_target, reason ik_cover; W6R-5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "ik_cover_breaking_edits_are_refused"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "pose-save-drops-entries-on-dropped-columns",
+  "file": "toonz/sources/toonz/automation_persistence.cpp",
+  "native": true,
+  "find": "  const AutomationSavedPoses poses(scene);\n",
+  "replace": "",
+  "why": "A save leaves out pose entries on the empty trailing columns it drops, so the reopened package passes pose admission (W6R-6).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "pose_entries_leave_with_dropped_columns"
+    ]
+   }
+  ]
+ },
+ {
   "id": "expression-trailing-tokens-admitted",
   "file": "toonz/sources/toonz/automation_expression_scan.cpp",
   "find": "    if (upcoming().kind != ExpressionToken::Kind::End)",

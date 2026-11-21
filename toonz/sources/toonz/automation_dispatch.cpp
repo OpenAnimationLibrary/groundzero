@@ -24,6 +24,8 @@
 #include "automation_jobs.h"
 #include "automation_journal.h"
 #include "automation_level_lifecycle.h"
+#include "automation_pose.h"
+#include "automation_remap.h"
 #include "automation_rig.h"
 #include "automation_scene_host.h"
 #include "automation_shared.h"
@@ -201,8 +203,12 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "Expression diagnostics: validate expression keys before writing "
        "them and report the reference graph of expression curves."},
       {"rigging",
-       "Level hooks, object handles and pivots, additive offset layers, and "
-       "rig inspection and placement evaluation."},
+       "Level hooks, object handles and pivots, additive offset layers, "
+       "published controls, pins and inverse kinematics, and rig inspection "
+       "and placement evaluation."},
+      {"poses",
+       "The scene's pose library: a base pose, named poses captured as "
+       "offsets from it, and their application as keys or offset layers."},
       {"shared-library",
        "Read-only discovery of granted shared roots: studio palettes, "
        "Library templates and pose sets, with identities, revisions, "
@@ -424,11 +430,13 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(audioOperations(), executeAudio, "audio");
   add(rigOperations(), executeRig, "rigging");
   add(hookOperations(), executeHook, "rigging");
+  add(poseOperations(), executePose, "poses");
   add(sharedOperations(), executeShared, "shared-library");
   add(paletteLinkOperations(), executePaletteLinks, "shared-library");
   add(colorModelOperations(), executeColorModel, "shared-library");
   add(storyboardOperations(), executeStoryboard, "storyboard");
   add(subxsheetOperations(), executeSubxsheet, "subxsheets");
+  add(remapOperations(), executeRemap, "sheet");
   add(lipsyncOperations(), executeLipsync, "lipsync");
   add(
       assistanceOperations(),

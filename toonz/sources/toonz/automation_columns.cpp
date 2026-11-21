@@ -512,6 +512,7 @@ QJsonValue deleteColumn(Context& context, const QJsonObject& params) {
   TXsheet& sheet          = *sheetOf(document);
   requireColumnDeletePolicies(sheet, object, fx, params, names);
   automationRequireRemovable(document, *object);
+  automationRequireIkCoverAfter(*document.scene, {{object->getId()}, {}, {}});
   const std::vector<int> frames = automationReportFrames(params);
   std::vector<Reattached> children;
   for (TStageObject* child : columnChildren(sheet, object))
@@ -616,6 +617,14 @@ QJsonValue duplicateColumn(Context& context, const QJsonObject& params) {
   const int from       = columnIndex(document, source);
   TStageObject* object = columnObject(document, from);
   requireDuplicableColumn(source, object);
+  automationRequireIkCoverAfter(
+      *document.scene,
+      {{},
+       {},
+       {{object->getId(),
+         params.value("parent_policy").toString() == "same_parent"
+             ? object->getParent()
+             : TStageObjectId::TableId}}});
   const QString name = nameParam(params);
   TXsheet* sheet     = sheetOf(document);
   if (sheet->getColumnCount() >= MaxEntities)

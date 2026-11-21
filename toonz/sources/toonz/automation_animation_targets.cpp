@@ -3,6 +3,7 @@
 #include "automation_animation.h"
 #include "automation_fx.h"
 #include "automation_fx_profile.h"
+#include "automation_remap.h"
 
 #include "tdoubleparam.h"
 #include "tfx.h"
@@ -173,7 +174,8 @@ QJsonObject describeRemap(const QJsonObject& params,
           {"unit", item.unit},
           {"kind", item.kind},
           {"target", targetRecord(params, item)},
-          {"edit_via", QJsonValue()},
+          {"edit_via", "column.remap.set"},
+          {"value_meaning", "source_row_one_based"},
           {"editor_locked", curve.isEditorLocked()},
           {"cycle", curve.isCycleEnabled()},
           {"cycle_supported", false},
@@ -181,7 +183,8 @@ QJsonObject describeRemap(const QJsonObject& params,
           {"writable", false},
           {"unsupported_reason",
            content.isEmpty()
-               ? QString("Read only: remap curves have no animation edit tool.")
+               ? QString("Keys are not written through animation.set_keys: "
+                         "column.remap.set replaces the whole remap.")
                : content},
           {"interpolations", QJsonArray()},
           {"frame_bounds", QJsonArray{0, MaxFrame}},
@@ -252,6 +255,15 @@ QJsonObject identity(const QJsonObject& params, const ExternalChannel& item) {
 }
 
 }  // namespace
+
+void requireExposedStageChannel(const QString& channel) {
+  if (channel == "focus_z" || channel == "aperture")
+    throw Error(
+        "unsupported_channel",
+        "Camera focus_z and aperture act only through Multiplane "
+        "Depth, which no tool exposes.",
+        {{"reason", "multiplane_depth_not_exposed"}, {"channel", channel}});
+}
 
 bool isAnimationExternalRequest(const QJsonObject& params) {
   const int named = int(params.contains("object_id")) +
@@ -359,7 +371,14 @@ QJsonObject sampleAnimationExternal(Document& document,
                   "Native animation evaluation failed: " +
                       QString::fromStdString(error),
                   {{"frame", frame}});
-    values.append(QJsonObject{{"frame", frame}, {"value", value}});
+    QJsonObject sample{{"frame", frame}, {"value", value}};
+    if (item.kind == "time_remap")
+      sample.insert(
+          "effective_source_row",
+          automationEffectiveSourceRow(
+              *levelColumn(document, requiredText(params, "column_id")),
+              frame));
+    values.append(sample);
   }
   QJsonObject result = identity(params, item);
   result.insert("value_space", item.valueSpace);

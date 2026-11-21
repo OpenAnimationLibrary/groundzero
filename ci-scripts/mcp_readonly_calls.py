@@ -683,6 +683,25 @@ def _dependents(f: Fixture) -> list[Call]:
     ]
 
 
+def _skeleton(f: Fixture) -> list[Call]:
+    column = f.ids["arm_column"]
+    return [
+        Call("column", _pinned(f, column_id=column, frame=0)),
+        Call("late frame", _pinned(f, column_id=column, frame=1000000)),
+        Call("unknown", _pinned(f, column_id=_missing("column"), frame=0), "invalid_handle"),
+        Call("stale", _stale(f, column_id=column, frame=0), "revision_conflict"),
+    ]
+
+
+def _poses(f: Fixture) -> list[Call]:
+    return [
+        Call("library", _pinned(f)),
+        Call("reopened", _pinned(f, f.reopened)),
+        Call("unknown", _pinned(f, pose_id=_missing("pose")), "invalid_handle"),
+        Call("stale", _stale(f), "revision_conflict"),
+    ]
+
+
 def _hooks(f: Fixture) -> list[Call]:
     return [
         Call("level with hooks", _pinned(f, level_id=f.ids["arm_level"])),
@@ -1204,6 +1223,8 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "rig.inspect": _pinned_with("revision_conflict"),
     "rig.evaluate": _evaluate,
     "rig.dependents": _dependents,
+    "rig.skeleton.inspect": _skeleton,
+    "pose.inspect": _poses,
     "object.groups": _pinned_with("revision_conflict"),
     "hook.inspect": _hooks,
     "shared.roots": _roots,
