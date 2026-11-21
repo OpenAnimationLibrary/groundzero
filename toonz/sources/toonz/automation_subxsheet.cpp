@@ -11,6 +11,7 @@
 #include "toonz/txshcell.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txshcolumn.h"
+#include "toonz/txshlevelcolumn.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshnoteset.h"
@@ -192,7 +193,7 @@ struct Run final {
 
 std::vector<Run> instanceRunsOf(TXsheet* sheet, int column, TXshLevel* level) {
   std::vector<Run> runs;
-  TXshCellColumn* cells = sheet->getColumn(column)->getCellColumn();
+  TXshLevelColumn* cells = sheet->getColumn(column)->getLevelColumn();
   int first = 0, last = -1;
   if (!cells || !cells->getRange(first, last)) return runs;
   for (int row = first; row <= last; ++row) {
@@ -712,8 +713,8 @@ QJsonObject definitionRecord(Document& document, TXshChildLevel* definition) {
 }
 
 bool firstShowing(TXsheet* sheet, int column, TXshLevel* level) {
-  TXshCellColumn* cells = sheet->getColumn(column)
-                              ? sheet->getColumn(column)->getCellColumn()
+  TXshLevelColumn* cells = sheet->getColumn(column)
+                              ? sheet->getColumn(column)->getLevelColumn()
                               : nullptr;
   int first = 0, last = -1;
   if (!cells || !cells->getRange(first, last)) return false;

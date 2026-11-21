@@ -7,6 +7,7 @@
 #include "toonz/txshcell.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txshcolumn.h"
+#include "toonz/txshlevelcolumn.h"
 #include "toonz/txsheet.h"
 
 #include <QSet>
@@ -57,7 +58,7 @@ const QSet<QString>& scopedTools() {
 
 // The first row of a column whose cell shows the level, or -1.
 int firstRowShowing(TXshColumn* column, TXshLevel* level) {
-  TXshCellColumn* cells = column ? column->getCellColumn() : nullptr;
+  TXshLevelColumn* cells = column ? column->getLevelColumn() : nullptr;
   int first = 0, last = -1;
   if (!cells || !cells->getRange(first, last)) return -1;
   for (int row = first; row <= last; ++row)

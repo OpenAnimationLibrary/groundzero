@@ -21,6 +21,7 @@
 #include "toonz/txshcell.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txshcolumn.h"
+#include "toonz/txshlevelcolumn.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshleveltypes.h"
 #include "toonzqt/stageobjectsdata.h"
@@ -177,8 +178,8 @@ std::vector<TXshChildLevel*> nestedBelow(const NestGraph& graph,
 
 void remapCells(TXsheet* sheet, const QMap<TXshLevel*, TXshLevel*>& map) {
   for (int column = 0; column < sheet->getColumnCount(); ++column) {
-    TXshCellColumn* cells = sheet->getColumn(column)
-                                ? sheet->getColumn(column)->getCellColumn()
+    TXshLevelColumn* cells = sheet->getColumn(column)
+                                ? sheet->getColumn(column)->getLevelColumn()
                                 : nullptr;
     int first = 0, last = -1;
     if (!cells || !cells->getRange(first, last)) continue;
@@ -239,8 +240,8 @@ Retarget retargetOf(Document& document, const QJsonObject& params) {
 int applyRetarget(const Retarget& retarget, TXshLevel* source,
                   TXshLevel* copy) {
   if (!retarget.sheet) return 0;
-  TXshCellColumn* cells =
-      retarget.sheet->getColumn(retarget.column)->getCellColumn();
+  TXshLevelColumn* cells =
+      retarget.sheet->getColumn(retarget.column)->getLevelColumn();
   int first = 0, last = -1;
   if (!cells || !cells->getRange(first, last)) return 0;
   int changed = 0;

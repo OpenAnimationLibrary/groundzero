@@ -19,6 +19,7 @@
 #include "toonz/txshcell.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txshcolumn.h"
+#include "toonz/txshlevelcolumn.h"
 #include "toonz/txsheet.h"
 
 #include <QCryptographicHash>
@@ -51,7 +52,7 @@ QHash<TXsheet*, Reached> firstPaths(const NestGraph& graph) {
 }
 
 int firstRow(TXsheet* sheet, int column, TXshLevel* level) {
-  TXshCellColumn* cells = sheet->getColumn(column)->getCellColumn();
+  TXshLevelColumn* cells = sheet->getColumn(column)->getLevelColumn();
   int first = 0, last = -1;
   cells->getRange(first, last);
   for (int row = first; row <= last; ++row)

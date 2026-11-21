@@ -6,6 +6,7 @@
 #include "toonz/txshcell.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txshcolumn.h"
+#include "toonz/txshlevelcolumn.h"
 #include "toonz/txsheet.h"
 
 #include <QHash>
@@ -19,8 +20,8 @@ namespace {
 void addEdges(NestGraph& graph, TXsheet* sheet) {
   std::vector<NestEdge>& edges = graph.edges[sheet];
   for (int index = 0; index < sheet->getColumnCount(); ++index) {
-    TXshCellColumn* cells = sheet->getColumn(index)
-                                ? sheet->getColumn(index)->getCellColumn()
+    TXshLevelColumn* cells = sheet->getColumn(index)
+                                ? sheet->getColumn(index)->getLevelColumn()
                                 : nullptr;
     int first = 0, last = -1;
     if (!cells || !cells->getRange(first, last)) continue;
