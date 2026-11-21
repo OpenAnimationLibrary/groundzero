@@ -4961,5 +4961,101 @@
     ]
    }
   ]
+ },
+ {
+  "id": "bake-report-every-integer-frame",
+  "file": "toonz/sources/toonz/automation_bake_report.cpp",
+  "native": true,
+  "find": "  for (int row = range.startRow; row <= range.endRow; ++row) {\n    const double was",
+  "replace": "  for (int row = range.startRow; row <= range.endRow; row += 2) {\n    const double was",
+  "why": "The bake report measures max_abs_deviation at every integer frame of the range, not a subset (SA-11).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "bake-report-exact-only-at-zero",
+  "file": "toonz/sources/toonz/automation_bake_report.cpp",
+  "native": true,
+  "find": "  return maxAbsDeviation == 0 ? \"all_integer_frames_in_range\"",
+  "replace": "  return maxAbsDeviation < 100 ? \"all_integer_frames_in_range\"",
+  "why": "exact_at claims every integer frame only when the measured deviation is 0.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "bake-report-cycle-lost",
+  "file": "toonz/sources/toonz/automation_bake_report.cpp",
+  "native": true,
+  "find": "  if (repeated && !repeatsOver(baked, range))",
+  "replace": "  if (false)",
+  "why": "A bake of a repeating curve that no longer repeats reports cycle in interpolation_lost.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "bake-report-live-link",
+  "file": "toonz/sources/toonz/automation_bake_report.cpp",
+  "native": true,
+  "find": "    report.liveLinkLost = report.liveLinkLost || readsElsewhere(type);",
+  "replace": "",
+  "why": "A baked expression, file or similar-shape segment sets live_link_lost.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "bake-report-span-bound",
+  "file": "toonz/sources/toonz/automation_bake_report.cpp",
+  "native": true,
+  "find": "  if (range.endRow - range.startRow + 1 > MaxBakeRows)",
+  "replace": "  if (false)",
+  "why": "A bake range covers at most 10,000 rows (resource_limit).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "bake-report-sample-profile",
+  "file": "toonz/sources/toonz/automation_bake_report.cpp",
+  "native": true,
+  "find": "  if (!std::isfinite(value) || std::abs(value) > MaxSample)",
+  "replace": "  if (!std::isfinite(value))",
+  "why": "A sample outside +-1,000,000 is refused by name (sample_outside_profile), never measured.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]
