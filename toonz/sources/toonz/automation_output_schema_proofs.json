@@ -4043,7 +4043,9 @@
   },
   "render.capabilities": {
     "handler": "renderCapabilities",
-    "read": []
+    "read": [
+      "status"
+    ]
   },
   "render.preflight": {
     "handler": "preflight",
@@ -4187,7 +4189,9 @@
   },
   "runtime.inspect": {
     "handler": "inspect",
-    "read": []
+    "read": [
+      "status"
+    ]
   },
   "scene.check.submit": {
     "handler": null,
