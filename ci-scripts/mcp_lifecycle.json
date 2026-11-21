@@ -1987,6 +1987,54 @@
    }
   },
   {
+   "id": "curve_data",
+   "name": "File curve data (curve_data assets and the file keys that read them)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "curve_data.inspect",
+      "animation.keys"
+     ]
+    },
+    "create": {
+     "tools": [
+      "curve_data.import"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "curve data is immutable (contract w6-structure 4.2): import the changed source as new curve data and point the file keys at it with animation.set_keys"
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "importing the same source again under another name yields the same canonical copy; a document needs no second handle for identical data"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "curve data has no order a tool or the renderer reads; curve_data.inspect lists it in import order"
+    },
+    "remove": {
+     "tools": [
+      "curve_data.remove"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_expression_cases.py"
+    }
+   }
+  },
+  {
    "id": "note",
    "name": "Sticky note",
    "cells": {

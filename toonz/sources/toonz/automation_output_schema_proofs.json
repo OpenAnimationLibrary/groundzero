@@ -1342,6 +1342,62 @@
       "document_id"
     ]
   },
+  "curve_data.import": {
+    "handler": "importCurveData",
+    "read": [
+      "canonical_sha256",
+      "channel",
+      "copy",
+      "curve_data_id",
+      "field_ranges",
+      "fields",
+      "frame",
+      "imported_at_revision",
+      "maximum",
+      "minimum",
+      "name",
+      "object_id",
+      "provenance",
+      "rows",
+      "sheet_path",
+      "source_bytes",
+      "source_path",
+      "source_root",
+      "source_sha256",
+      "users"
+    ]
+  },
+  "curve_data.inspect": {
+    "handler": "inspectCurveData",
+    "read": [
+      "canonical_sha256",
+      "channel",
+      "copy",
+      "curve_data_id",
+      "datasets",
+      "field_ranges",
+      "fields",
+      "frame",
+      "imported_at_revision",
+      "maximum",
+      "minimum",
+      "name",
+      "object_id",
+      "provenance",
+      "revision",
+      "rows",
+      "sheet_path",
+      "source_bytes",
+      "source_path",
+      "source_root",
+      "source_sha256",
+      "users"
+    ]
+  },
+  "curve_data.remove": {
+    "handler": "removeCurveData",
+    "read": []
+  },
   "deformer.bake": {
     "handler": "bakeDeformers",
     "read": [
