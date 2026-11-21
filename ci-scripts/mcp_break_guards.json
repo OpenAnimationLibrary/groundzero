@@ -6202,5 +6202,37 @@
     ]
    }
   ]
+ },
+ {
+  "id": "plastic-render-check-needs-pixels",
+  "file": "toonz/sources/toonz/automation_plastic.cpp",
+  "native": true,
+  "find": "  if (atRest.covered == 0 || deformed.covered == 0) return \"cleared_tile\";\n",
+  "replace": "",
+  "why": "A Plastic render without a surface leaves the tile cleared; the in-worker check (PA-2, P11) must not qualify blank frames.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "plastic_render_is_checked_inside_the_worker"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "plastic-render-check-is-cached",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "  state.plasticRender = check;\n",
+  "replace": "",
+  "why": "The Plastic render check runs once per worker; render preflights reuse its verdict instead of rendering the rig again.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]

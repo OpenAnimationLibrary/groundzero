@@ -10,6 +10,7 @@
 #include "automation_media.h"
 #include "automation_neural.h"
 #include "automation_ownership.h"
+#include "automation_plastic.h"
 #include "automation_scene_host.h"
 #include "automation_conversion.h"
 #include "automation_render_profile.h"
@@ -1430,7 +1431,7 @@ private:
 
   void graphics(Check& check) {
     if (ensureGraphicsProbe(m_context)) m_probes.append("graphics");
-    if (graphicsState(m_context).usable()) return;
+    if (graphicsState(m_context).usable()) return plasticRender(check);
     if (graphicsProbeDiskFull(m_context))
       return check.fail("io_error",
                         "The disk is full: the graphics probe could not start "
@@ -1442,6 +1443,21 @@ private:
                       "This worker has no usable OpenGL context; renders "
                       "need native OpenGL.",
                       {{"probe_result", probe.value("result")}});
+  }
+
+  // PA-2: a frame that reaches a PlasticDeformerFx renders only when the
+  // worker's own Plastic check passed; never a cleared tile.
+  void plasticRender(Check& check) {
+    if (!m_plan.framesValid() ||
+        !automationRowsUsePlastic(*m_document.scene, m_plan.request.start,
+                                  m_plan.request.end))
+      return;
+    const InWorkerGraphicsCheck plastic = ensurePlasticRenderCheck(m_context);
+    if (plastic.qualified()) return;
+    check.unavailable("plastic_render_unavailable",
+                      "This worker cannot render Plastic deformations: its "
+                      "own Plastic render check did not pass.",
+                      {{"plastic_render", plastic.toJson()}});
   }
 
   void writer(Check& check) {

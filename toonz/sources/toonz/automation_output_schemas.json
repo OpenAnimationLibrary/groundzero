@@ -77441,6 +77441,42 @@
             ],
             "type": "object"
           },
+          "plastic_render": {
+            "additionalProperties": false,
+            "properties": {
+              "elapsed_ms": {
+                "maximum": 600000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "enum": [
+                  "qualified",
+                  "unavailable",
+                  "not_run"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason",
+              "elapsed_ms"
+            ],
+            "type": "object"
+          },
           "probe": {
             "additionalProperties": false,
             "properties": {
@@ -77576,7 +77612,8 @@
           "probe",
           "qpa_platform",
           "required_by",
-          "state"
+          "state",
+          "plastic_render"
         ],
         "type": "object"
       },
@@ -82550,6 +82587,42 @@
             ],
             "type": "object"
           },
+          "plastic_render": {
+            "additionalProperties": false,
+            "properties": {
+              "elapsed_ms": {
+                "maximum": 600000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "enum": [
+                  "qualified",
+                  "unavailable",
+                  "not_run"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason",
+              "elapsed_ms"
+            ],
+            "type": "object"
+          },
           "probe": {
             "oneOf": [
               {
@@ -82724,7 +82797,8 @@
           "qpa_platform",
           "probe",
           "required_by",
-          "offscreen_gl"
+          "offscreen_gl",
+          "plastic_render"
         ],
         "type": "object"
       },

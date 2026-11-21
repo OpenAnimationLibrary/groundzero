@@ -225,6 +225,7 @@ set(HEADERS
     automation_rig_bake.h
     automation_rig_controls.h
     automation_deformer.h
+    automation_plastic.h
     automation_object.h
     automation_hook.h
     automation_storyboard.h
@@ -394,6 +395,7 @@ set(SOURCES
     automation_rig_controls.cpp
     automation_deformer.cpp
     automation_deformer_weights.cpp
+    automation_plastic.cpp
     automation_object.cpp
     automation_world.cpp
     automation_hook.cpp
@@ -1530,6 +1532,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_fx_preflight_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_fx_admission_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_deformer_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_plastic_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_tracker_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_group_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_nested_group_probe_test.cpp)
