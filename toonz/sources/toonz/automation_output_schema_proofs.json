@@ -371,6 +371,16 @@
       "y"
     ]
   },
+  "annotation_column.set_text": {
+    "handler": "setText",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
   "artifact.read": {
     "handler": "artifactRead",
     "read": []
@@ -903,6 +913,27 @@
   "cast.usage": {
     "handler": null,
     "read": []
+  },
+  "cell_mark.define": {
+    "handler": "defineMark",
+    "read": []
+  },
+  "cell_mark.list": {
+    "handler": "listMarks",
+    "read": [
+      "marks",
+      "row"
+    ]
+  },
+  "cell_mark.set": {
+    "handler": "setMarks",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
   },
   "cells.clear": {
     "handler": "clearCells",
@@ -2813,6 +2844,60 @@
   "motion_path.update": {
     "handler": "updatePath",
     "read": []
+  },
+  "note.create": {
+    "handler": "createNote",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path",
+      "text"
+    ]
+  },
+  "note.delete": {
+    "handler": "deleteNote",
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path"
+    ]
+  },
+  "note.list": {
+    "handler": "listNotes",
+    "read": [
+      "anchor",
+      "color",
+      "color_index",
+      "column_id",
+      "column_position",
+      "html_bytes",
+      "html_sha256",
+      "index",
+      "note_id",
+      "offset",
+      "plain_text",
+      "rich",
+      "row",
+      "text",
+      "x",
+      "y"
+    ]
+  },
+  "note.update": {
+    "handler": "updateNote",
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "scope",
+      "shared",
+      "sheet_path",
+      "text"
+    ]
   },
   "object.create": {
     "handler": "createObject",

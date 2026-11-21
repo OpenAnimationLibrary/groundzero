@@ -217,6 +217,8 @@ set(HEADERS
     automation_hook.h
     automation_storyboard.h
     automation_subxsheet.h
+    automation_annotations.h
+    automation_notes.h
     automation_lipsync.h
     automation_drawing_analysis.h
     automation_cleanup.h
@@ -369,6 +371,8 @@ set(SOURCES
     automation_hook.cpp
     automation_storyboard.cpp
     automation_subxsheet.cpp
+    automation_annotations.cpp
+    automation_notes.cpp
     automation_subxsheet_admission.cpp
     automation_subxsheet_clone.cpp
     automation_subxsheet_nest.cpp
@@ -1500,6 +1504,8 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_nested_group_probe_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_subxsheet_probe_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_subxsheet_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_annotation_probe_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_annotation_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_production_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_check_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_sheet_record_test.cpp)

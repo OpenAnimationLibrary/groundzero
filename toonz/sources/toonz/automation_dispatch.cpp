@@ -30,6 +30,8 @@
 #include "automation_palette_links.h"
 #include "automation_storyboard.h"
 #include "automation_subxsheet.h"
+#include "automation_annotations.h"
+#include "automation_notes.h"
 #include "automation_lipsync.h"
 #include "automation_meta.h"
 #include "automation_palette_types.h"
@@ -215,6 +217,10 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"subxsheets",
        "Sub-xsheet definitions: create, inspect, instance timing, rename, "
        "independent clones and deletion."},
+      {"annotations",
+       "Sticky notes, annotation-column text and cell marks: the notes "
+       "of a sheet, per-frame text of annotation columns and the marks "
+       "set on cells."},
       {"sheet",
        "Cell ranges of level columns: set, clear, remove, insert, copy, "
        "retime and replace exposures."},
@@ -424,6 +430,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(colorModelOperations(), executeColorModel, "shared-library");
   add(storyboardOperations(), executeStoryboard, "storyboard");
   add(subxsheetOperations(), executeSubxsheet, "subxsheets");
+  add(annotationOperations(), executeAnnotations, "annotations");
   add(lipsyncOperations(), executeLipsync, "lipsync");
   add(
       assistanceOperations(),
@@ -546,8 +553,10 @@ QJsonValue Dispatcher::invoke(const Entry& entry, const QString& method,
   if (routeToSceneHost(m_context, method, params, entry.descriptor, routed))
     return routed;
   const SheetScope scope(m_context, method, params);
-  return scope.annotate(callHandler(entry.handler, m_context, method, params),
-                        entry.descriptor);
+  NoteFollow notes(m_context, entry.descriptor, params);
+  QJsonValue result = callHandler(entry.handler, m_context, method, params);
+  notes.report(result);
+  return scope.annotate(result, entry.descriptor);
 }
 
 // The receipt key: the arguments digest covers {method, params}; the

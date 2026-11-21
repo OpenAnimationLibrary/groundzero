@@ -6,6 +6,7 @@
 #include "automation_files.h"
 #include "automation_jobs.h"
 #include "automation_journal.h"
+#include "automation_annotations.h"
 #include "automation_audio.h"
 #include "automation_drawing.h"
 #include "automation_drawing_digest.h"
@@ -1412,6 +1413,7 @@ void validateAutomationScene(ToonzScene& scene) {
   validateAutomationPaths(scene);
   validateAutomationRig(scene);
   validateAutomationStoryboard(scene);
+  validateAutomationAnnotations(scene);
   TLevelSet* levels = scene.getLevelSet();
   if (levels->getLevelCount() > MaxLevels)
     throw Error("scene_limit", "The scene exceeds 256 levels.");
