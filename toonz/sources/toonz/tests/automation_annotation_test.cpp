@@ -79,12 +79,14 @@ QJsonObject anchor(int row, const QJsonObject& column) {
 }
 
 struct Fixture final {
+  Context& context;
   Dispatcher dispatcher;
   Document& document;
   QStringList columns;
 
-  explicit Fixture(Context& context)
-      : dispatcher(context)
+  explicit Fixture(Context& owner)
+      : context(owner)
+      , dispatcher(owner)
       , document(context.document(
             result(dispatcher, "scene.create",
                    {{"name", "Notes"}, {"width_px", 32}, {"height_px", 32}})
@@ -96,6 +98,9 @@ struct Fixture final {
                      .value("column_id")
                      .toString();
   }
+  ~Fixture() { context.removeDocument(document.id); }
+  Fixture(const Fixture&)            = delete;
+  Fixture& operator=(const Fixture&) = delete;
   QJsonObject note(const QJsonObject& anchorValue, const QString& text,
                    int color = 0) {
     return result(dispatcher, "note.create",
