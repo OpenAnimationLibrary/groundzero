@@ -652,9 +652,15 @@ std::unique_ptr<ToonzScene> reopenPackage(
   const int sounds         = package.manifest.value("sounds").toArray().size();
   const int definitions =
       package.manifest.value("definitions").toArray().size();
+  // An editor scene lists its annotation text levels in the cast; the
+  // manifest does not name them, their columns carry their text.
+  int annotations = 0;
+  for (int index = 0; index < scene->getLevelSet()->getLevelCount(); ++index)
+    if (scene->getLevelSet()->getLevel(index)->getSoundTextLevel())
+      ++annotations;
   if (scene->hasUnrecognizedSceneData() ||
       scene->getLevelSet()->getLevelCount() !=
-          entries.size() + sounds + definitions)
+          entries.size() + sounds + definitions + annotations)
     throw Error("invalid_package",
                 "The reopened scene differs from the published scene.");
   int verified = 0;
