@@ -2017,6 +2017,46 @@
      }
     }
    ]
+  },
+  "note": {
+   "extends": "column",
+   "steps": [
+    {
+     "tool": "note.create",
+     "args": {
+      "anchor": {
+       "row": 1,
+       "column": {
+        "kind": "position",
+        "index": 0
+       }
+      },
+      "color_index": 1,
+      "content": {
+       "kind": "plain",
+       "text": "Hold"
+      }
+     },
+     "save": {
+      "note": "note.note_id"
+     }
+    }
+   ]
+  },
+  "annotation_column": {
+   "extends": "scene",
+   "steps": [
+    {
+     "tool": "column.create",
+     "args": {
+      "name": "Dialogue",
+      "kind": "annotation"
+     },
+     "save": {
+      "annotation": "column_id"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -13673,6 +13713,290 @@
    "noop": {
     "policy": "preserves",
     "documented": "A rebind that finds no reference to rewrite changes nothing and keeps the revision."
+   }
+  },
+  "note.create": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "scene",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "adds a sticky note",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "note.list"
+    }
+   ],
+   "success": {
+    "args": {
+     "anchor": {
+      "row": 0,
+      "column": {
+       "kind": "position",
+       "index": 0
+      }
+     },
+     "color_index": 2,
+     "content": {
+      "kind": "plain",
+      "text": "Note"
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "anchor": {
+       "row": 0,
+       "column": {
+        "kind": "position",
+        "index": 0
+       }
+      },
+      "color_index": 2,
+      "content": {
+       "kind": "plain",
+       "text": "bad\u0001"
+      }
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "no_noop": "Every call adds another note, so there is no value to repeat."
+  },
+  "note.update": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "note",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "a note's anchor, color or text",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "note.list"
+    }
+   ],
+   "success": {
+    "args": {
+     "note_id": "$note",
+     "color_index": 3
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "note_id": "note_missing",
+      "color_index": 1
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "note_id": "$note",
+     "color_index": 3
+    },
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "note.delete": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "note",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "removes a sticky note",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "note.list"
+    }
+   ],
+   "success": {
+    "args": {
+     "note_id": "$note"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "note_id": "note_missing"
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "invalid_handle",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "annotation_column.set_text": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "annotation_column",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "the text of annotation column rows",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "column.cells",
+     "args": {
+      "column_id": "$annotation",
+      "start_frame": 0,
+      "length": 8
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$annotation",
+     "runs": [
+      {
+       "start_row": 0,
+       "length": 3,
+       "text": "Held"
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "$annotation",
+      "runs": [
+       {
+        "start_row": 0,
+        "length": 2,
+        "text": "a"
+       },
+       {
+        "start_row": 1,
+        "length": 1,
+        "text": "b"
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "column_id": "$annotation",
+     "runs": [
+      {
+       "start_row": 0,
+       "length": 3,
+       "text": "Held"
+      }
+     ]
+    },
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "cell_mark.set": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "column",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "cell marks on rows of a column",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "cell_mark.list",
+     "args": {
+      "start_row": 0,
+      "length": 8
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$column",
+     "marks": [
+      {
+       "row": 0,
+       "mark_id": 1
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "$column",
+      "marks": [
+       {
+        "row": 1,
+        "mark_id": 1
+       },
+       {
+        "row": 1,
+        "mark_id": 2
+       }
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "column_id": "$column",
+     "marks": [
+      {
+       "row": 0,
+       "mark_id": 1
+      }
+     ]
+    },
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "cell_mark.define": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "scene",
+   "domain": "Timeline and columns",
+   "class": "content",
+   "changes": "a cell-mark definition's name or color",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "cell_mark.list",
+     "args": {
+      "start_row": 0,
+      "length": 8
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "mark_id": 0,
+     "name": "Brick"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "mark_id": 0
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "mark_id": 0,
+     "name": "Brick"
+    },
+    "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
    }
   }
  },

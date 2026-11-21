@@ -1984,6 +1984,142 @@
      "evidence": "mcp_expression_cases.py"
     }
    }
+  },
+  {
+   "id": "note",
+   "name": "Sticky note",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "note.list"
+     ]
+    },
+    "create": {
+     "tools": [
+      "note.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "note.update"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "note.create"
+     ],
+     "evidence": "mcp_annotation_cases.py"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "a sheet's notes are an unordered list; a note's place is its anchor, changed by note.update"
+    },
+    "remove": {
+     "tools": [
+      "note.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_annotation_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
+    }
+   }
+  },
+  {
+   "id": "annotation_column",
+   "name": "Annotation column",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "column.cells"
+     ]
+    },
+    "create": {
+     "tools": [
+      "column.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "annotation_column.set_text"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "column.duplicate copies level columns only; create the column and set its text"
+    },
+    "reorder": {
+     "tools": [
+      "column.move"
+     ]
+    },
+    "remove": {
+     "tools": [
+      "column.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_annotation_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
+    }
+   }
+  },
+  {
+   "id": "cell_mark",
+   "name": "Cell mark",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "cell_mark.list"
+     ]
+    },
+    "create": {
+     "tools": [
+      "cell_mark.set"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "cell_mark.set",
+      "cell_mark.define"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "a mark belongs to its row; set it on other rows with cell_mark.set"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "marks are keyed by row and do not move with cells"
+    },
+    "remove": {
+     "tools": [
+      "cell_mark.set"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_annotation_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
+    }
+   }
   }
  ],
  "outside": {

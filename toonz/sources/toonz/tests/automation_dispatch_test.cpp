@@ -320,6 +320,9 @@ QString domainToolset(const QString& name) {
   if (name.startsWith("assistants.")) return "assistants";
   if (name.startsWith("storyboard.")) return "storyboard";
   if (name.startsWith("subxsheet.")) return "subxsheets";
+  if (name.startsWith("note.") || name.startsWith("cell_mark.") ||
+      name == "annotation_column.set_text")
+    return "annotations";
   if (name.startsWith("lipsync.")) return "lipsync";
   if (name.startsWith("pose.") || name.startsWith("retarget.")) return "poses";
   if (name.startsWith("rig.") || name.startsWith("hook.") ||

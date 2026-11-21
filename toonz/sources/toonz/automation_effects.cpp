@@ -68,6 +68,17 @@ QStringList withFxKeyErrors(QStringList errors) {
 // (see commonErrors). A tool registered without a row stops the worker.
 const QHash<QString, Declaration>& declarations() {
   static const QHash<QString, Declaration> table{
+      {"annotation_column.set_text",
+       {kEdit, {"incompatible_column", "locked", "occupied_cells"}}},
+      {"cell_mark.define", {kEdit, {"unsupported_content"}}},
+      {"cell_mark.list",
+       {kInspect,
+        {"incompatible_column", "stale_revision", "unsupported_content"}}},
+      {"cell_mark.set", {kEdit, {"incompatible_column", "locked"}}},
+      {"note.create", {kAdd, {}}},
+      {"note.delete", {kEdit, {}}},
+      {"note.list", {kInspect, {"stale_revision", "unsupported_content"}}},
+      {"note.update", {kEdit, {}}},
       {"animation.channels",
        {kInspect,
         {"resource_limit", "unsupported_channel", "unsupported_target"}}},

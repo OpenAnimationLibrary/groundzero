@@ -96,6 +96,7 @@
 #include "automation_vector_fill.h"
 #include "automation_vector_groups.h"
 #include "automation_subxsheet.h"
+#include "automation_annotations.h"
 #include "automation_vector_regions.h"
 #include "automation_style_keys.h"
 #include "automation_gradient.h"
@@ -854,6 +855,10 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationSubxsheetProbes(context); }},
       {"AutomationSubxsheetTests",
        [&context] { runAutomationSubxsheetTests(context); }},
+      {"AutomationAnnotationProbes",
+       [&context] { runAutomationAnnotationProbes(context); }},
+      {"AutomationAnnotationTests",
+       [&context] { runAutomationAnnotationTests(context); }},
       {"AutomationRemapTests",
        [&context] { runAutomationRemapTests(context); }},
       {"AutomationPngAlphaTests",

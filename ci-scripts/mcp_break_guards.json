@@ -5567,5 +5567,137 @@
     ]
    }
   ]
+ },
+ {
+  "id": "note-follow-column-moves",
+  "file": "toonz/sources/toonz/automation_dispatch.cpp",
+  "native": true,
+  "find": "  notes.report(result);\n",
+  "replace": "",
+  "why": "A note stays with its column when a write inserts, moves or removes columns (D-SS-8).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "notes_stay_with_their_column",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "note-html-never-from-caller",
+  "file": "toonz/sources/toonz/automation_notes.cpp",
+  "native": true,
+  "find": "  requireNoteText(text, MaxNoteChars, \"text\");\n  ResourceFreeDocument document;\n  QTextCursor(&document).insertText(text);",
+  "replace": "  ResourceFreeDocument document;\n  document.setHtml(text);",
+  "why": "A note's text is plain text or typed runs; the worker never takes caller HTML (D-SS-9).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "notes_lifecycle_reopen",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "note-color-bound",
+  "file": "toonz/sources/toonz/automation_notes.cpp",
+  "native": true,
+  "find": "  if (colorIndex < 0 || colorIndex >= NoteColorCount) return \"color_index\";\n",
+  "replace": "",
+  "why": "A note's color index is checked before the native color table is read (SA-15).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "note-handle-resync-before-delete",
+  "file": "toonz/sources/toonz/automation_notes.cpp",
+  "native": true,
+  "find": "  noteIds(document, sheet).removeAt(index);\n  sheet->getNotes()->removeNote(index);",
+  "replace": "  sheet->getNotes()->removeNote(index);\n  noteIds(document, sheet).removeAt(index);",
+  "why": "The other notes keep their handles when one is deleted.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "stale_note_id",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "annotation-rebuild-clears-old-cells",
+  "file": "toonz/sources/toonz/automation_annotations.cpp",
+  "native": true,
+  "find": "  if (column->getRange(first, last)) column->clearCells(first, last - first + 1);\n",
+  "replace": "",
+  "why": "An annotation text edit rebuilds the column's cells, so cleared rows stay empty.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "annotation-occupied-rows-refused",
+  "file": "toonz/sources/toonz/automation_annotations.cpp",
+  "native": true,
+  "find": "      if (found != rows.end() && !overwrite) {",
+  "replace": "      if (false && found != rows.end() && !overwrite) {",
+  "why": "Rows that hold other text are refused unless overwrite is given.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "annotation_column_held_text",
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cell-mark-id-bound",
+  "file": "toonz/sources/toonz/automation_annotations.cpp",
+  "native": true,
+  "find": "    if (it.key() < 0 || it.key() > MaxNoteRow || it.value() < 0 ||\n        it.value() >= CellMarkCount)",
+  "replace": "    if (it.key() < 0 || it.key() > MaxNoteRow)",
+  "why": "A cell mark on an id outside the 12 definitions is refused at the scene check (SA-15).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "scene-note-colors-bounded",
+  "file": "toonz/sources/toonzlib/sceneproperties.cpp",
+  "native": true,
+  "find": "        if (i >= m_notesColor.size())\n          throw TException(\"a scene lists more than seven note colors\");\n",
+  "replace": "",
+  "why": "A scene file with more than seven note colors fails to load instead of writing past the list.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
  }
 ]
