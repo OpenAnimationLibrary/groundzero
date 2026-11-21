@@ -3,6 +3,7 @@
 #include "automation_audio.h"
 #include "automation_fx.h"
 #include "automation_fx_profile.h"
+#include "automation_fx_profile_types.h"
 #include "automation_expression.h"
 #include "automation_hook.h"
 #include "automation_path.h"
@@ -176,14 +177,30 @@ bool readsNamedFile(TFx* fx) {
          hasFileParameter(fx);
 }
 
+// Hidden declarations the scene builder or the renderer makes (w8-fx-families
+// D-FF-10): agents never create them, and a scene that stores one is reported
+// as it was while they counted as builtin_other.
+bool internalPlumbing(TFx* fx) {
+  static const QStringList types = {"affineFx",
+                                    "naAffineFx",
+                                    "columnColorEffectFx",
+                                    "columnColorFilterFx",
+                                    "columnDepthFx",
+                                    "timeShuffleFx",
+                                    "trFx",
+                                    "plasticDeformerFx"};
+  return types.contains(fxType(fx));
+}
+
 QString effectClass(TFx* fx) {
   if (dynamic_cast<TExternalProgramFx*>(fx) || !declaredByApplication(fx) ||
       runsOutsideProgram(fx))
     return "external_code";
   if (readsNamedFile(fx)) return "file_resource";
+  if (internalPlumbing(fx)) return "internal";
   QStringList violations;
-  return automationFxProfileViolations(fx, violations) ? "builtin_admitted"
-                                                       : "builtin_other";
+  if (!automationFxProfileViolations(fx, violations)) return "builtin_other";
+  return findAutomationFxTypeProfile(fx->getFxType())->admissionClass;
 }
 
 // The class of a graph node; a macro is classified by its worst member.
@@ -200,7 +217,7 @@ QString nodeClass(TFx* fx) {
 
 QString memberReason(const QString& kind) {
   if (kind == "external_code" || kind == "file_resource") return kind;
-  if (kind == "builtin_other") return "unsupported_fx";
+  if (kind == "builtin_other" || kind == "internal") return "unsupported_fx";
   if (kind == "unknown") return "unsupported_fx";
   return QString();
 }

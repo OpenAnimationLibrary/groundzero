@@ -2416,7 +2416,9 @@ advisories `authoringRangeExceeded`, `frameRateMismatch` and `resolutionMismatch
 texture images (`texture`; shipped library textures are `unsupported`), the project's
 raster drawing palette (`raster_drawing_palette`) and FX file resources
 (`fx_file_resource`). `fx.graph` gives every effect an `admission`:
-`class`, whether it renders, and the authoring ranges a builtin effect exceeds;
+`class` (`internal` for the eight hidden types the scene builder and renderer make,
+such as `affineFx` and `timeShuffleFx`), whether it renders, and the authoring ranges
+a builtin effect exceeds;
 effects outside `builtin-2d-v2` are described without parameters; `sheet_path`
 describes a sub-xsheet instance. Every other tool returns `read_only_document` before
 it reaches the host: `details.reason` is `mutation` for writes, including
@@ -3278,8 +3280,10 @@ Live inspection admits the detached FX profile, linked effects included: each ef
 reports `linked_group_id` (`fxlink_` and the handle of the group's first member in
 sheet order, or null) and its dynamic `port_groups`. Not live: output creation and
 deletion of the current output (`unsupported_target`, reasons
-`output_creation_not_live` and `current_output`), and unlinking a generator
-(`generator_unlink_undo`). A drag in the FX Schematic or a held button in FX Settings
+`output_creation_not_live` and `current_output`), unlinking a generator
+(`generator_unlink_undo`), and creating or setting a parameter of an admitted type the
+profile does not mark live (`type_not_live`, with `type`; every type admitted from W7 on
+is detached-only until a live variant is qualified). A drag in the FX Schematic or a held button in FX Settings
 is `gui_busy` (`fx_schematic_drag`, `fx_settings_drag`).
 
 With at least one granted folder the catalog adds `live.document.save` (`mode`:

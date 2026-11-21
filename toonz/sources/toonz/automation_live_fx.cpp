@@ -3,6 +3,7 @@
 #include "automation_fx.h"
 #include "automation_fx_journal.h"
 #include "automation_fx_parameter.h"
+#include "automation_fx_profile.h"
 #include "automation_live.h"
 #include "automation_live_core.h"
 #include "automation_live_history.h"
@@ -420,12 +421,30 @@ void requireRingInGraph(SceneState& state, TFx* fx) {
   }
 }
 
-// fx.parameter.set and .set_key's checks, in the detached handler's order.
+// The live FX tools take only the types the profile marks live (W7 file map
+// rule 16): a type admitted for detached documents but not qualified live is
+// refused by name. A type outside the profile keeps the detached refusal
+// (UNSUPPORTED_FX) that the later checks give.
+void requireLiveType(TFx* effect) {
+  const std::string type = effect->getFxType();
+  if (automationFxTypeLive(type) ||
+      !isAutomationFxTypeSupported(QString::fromStdString(type)))
+    return;
+  throw Error(
+      "unsupported_target",
+      "This effect type is admitted in detached documents but not "
+      "qualified for live editing.",
+      {{"reason", "type_not_live"}, {"type", QString::fromStdString(type)}});
+}
+
+// fx.parameter.set and .set_key's checks, in the detached handler's order,
+// after the live type check.
 ParameterEdit checkedParameter(SceneState& state, const QJsonObject& params,
                                bool key) {
   ParameterEdit edit;
   const QString id = requiredString(params, "fx_id");
   edit.fx          = memberFx(state, params, "fx_id");
+  requireLiveType(automationParameterFx(edit.fx));
   edit.name        = requiredString(params, "parameter");
   edit.param       = automationEditableParameter(edit.fx, edit.name);
   automationRequireLinkedUnlocked(rootSheet(state), edit.fx);
@@ -435,7 +454,7 @@ ParameterEdit checkedParameter(SceneState& state, const QJsonObject& params,
   edit.frame = key ? integerParam(params, "frame", 0, 999999, 0) : 0;
   edit.value = params.value("value");
   automationValidateParameterValue(
-      edit.value,
+      edit.param, edit.value,
       automationParameterValueSchema(edit.fx, edit.param, edit.name));
   automationValidateParameterKind(edit.param, key);
   try {
@@ -465,7 +484,9 @@ QJsonObject setParameter(SceneState& state, const QJsonObject& params,
   const ParameterEdit edit = checkedParameter(state, params, key);
   const Names names(state);
   const auto fields = [&]() { return parameterFields(state, edit, names); };
-  if (automationParameterUnchanged(edit.param, edit.value, edit.frame, key))
+  const AutomationFxEdit shape = automationFxEdit(
+      automationParameterFx(edit.fx), edit.name, edit.frame, key);
+  if (automationParameterUnchanged(edit.param, edit.value, shape))
     return unchanged(state, params, fields);
   std::set<QString> ring;
   for (TFx* node : automationLinkedNodes(edit.fx))
@@ -477,9 +498,8 @@ QJsonObject setParameter(SceneState& state, const QJsonObject& params,
         auto undo = std::make_unique<LiveParameterUndo>(
             edit.param, key ? "FX Key" : "FX Parameter", sceneLease(state));
         try {
-          automationApplyParameter(edit.param, edit.value, edit.frame, key);
-          automationVerifyParameterEdit(edit.param, edit.value, edit.frame,
-                                        key);
+          automationApplyParameter(edit.param, edit.value, shape);
+          automationVerifyParameterEdit(edit.param, edit.value, shape);
           requireOnlyChanges(change, tool, params, [&](const QJsonObject& e) {
             return e.value("kind") == "node" &&
                    ring.count(e.value("fx_id").toString()) &&
@@ -740,6 +760,7 @@ QJsonObject createFx(SceneState& state, const QJsonObject& params) {
                 {{"reason", "output_creation_not_live"}});
   const int frames     = integerParam(params, "frame_count", 1, 10000, 1);
   TFxP effect          = makeAutomationEffect(type);
+  requireLiveType(effect.getPointer());
   const bool generator = dynamic_cast<TZeraryFx*>(effect.getPointer());
   requireRoom(state, generator);
   if (params.contains("name"))
