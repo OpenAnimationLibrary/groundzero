@@ -1463,11 +1463,13 @@ with everything below it (`scope: "subtree"` with `level_sharing: "shared"`), as
 stage schematic's copy and paste does: curves and offset layers are independent, copied
 columns are appended to the sheet and show the same levels and cells, effects fed only by
 the copied columns are cloned, and the copy keeps the source's parent and handles. The
-result maps every source object to its copy. Objects that follow a motion path, cameras
+result maps every source object to its copy and, in `control_map`, every source control to
+the copy's, whose weight controls use the copy's own layers (`independent: true`). Objects
+that follow a motion path, cameras
 and non-level columns are refused. `object.rename` renames a pegbar or column; names
 need not be unique. `rig.dependents` lists what depends on an object (children, the hook
 parent handles they hold, motion paths evaluated in its space, pose entries), a hook (its
-users) or a layer. `object.delete` removes a pegbar after the same scan:
+users), a layer (its weight controls) or a control (nothing in this profile reads one). `object.delete` removes a pegbar after the same scan:
 `children_policy: "refuse"` refuses any child, `"reattach_to_parent"` moves the children
 to its parent with their local keys and reports their `world_changes`; pose entries
 always refuse. Columns are deleted with `column.delete`. `object.group`,
@@ -1485,9 +1487,92 @@ with `animation.keys`, `animation.set_keys`, and `animation.delete_keys` by pass
 `base_value`, `offset_value`, and the effective `value`; with `layer_id` it reports the
 curve value and `weighted_value`, which is 0 while the layer is disabled. Layer handles
 survive renames and reordering, expire on deletion, and are reissued when a package is
-reopened. Whole-curve copy and retime still refuse objects with layers. IK, pins,
-published channels, Plastic deformation, and hook tracker regions are outside this
-profile, and these tools have no live-editor or undo counterpart.
+reopened. Whole-curve copy and retime still refuse objects with layers.
+`offset_layer.duplicate` copies a layer with independent curves under a new unique name,
+onto its object or another one; never between a camera and another object (their z offsets
+use different measures, `reason: "camera_measure"`); controls are not copied.
+`offset_layer.bake` adds an enabled layer into its object's base curves and clears the
+layer's curves, keeping the layer and its weight (a disabled layer is refused: the
+editor's bake ignores the switch). `sampling` is `native_keys` (the editor's rule: the
+summed value is written at the union of the base, layer and weight keys; with nothing
+keyed the constant folds into the base default, `default_folded`) or `every_frame` with a
+`start_frame` and `end_frame` at most 10,000 frames apart; new keys take the stated
+`new_key_interpolation`. Each baked channel returns a `bake_report`: the deviation
+between the effective value before and the base after, measured at every integer frame
+from the first to the last sampled or key frame, `exact_at`
+(`all_integer_frames_in_range` only when it is 0), and the interpolation kinds lost. A
+base or layer with an expression, file or similar-shape segment, or a cyclic base, is
+refused with `unsupported_interpolation` (`non_keyframe_segment`, `cyclic_base`).
+`source_copy: {kind: "disabled_copy", name}` keeps a disabled copy of the layer first.
+`offset_layer.train` adds a layer at weight 0 that repeats the base keys of the seven
+exposed channels as offsets from their value at frame 0, with the same refusals.
+
+`control.publish` publishes a named control (the Rig view's published channel) on an
+object: one of the seven base channels or the weight of one of its offset layers, at most
+32 per object and 1024 per scene, with unique names. `focus_z` and `aperture` are refused
+by name (`unsupported_channel`, `reason: "multiplane_depth_not_exposed"`), as are saved
+scenes with controls or non-default base curves on them. A weight control finds its layer
+by name: renaming the layer with `offset_layer.update` moves the control with it
+(`rebound_controls`), and `offset_layer.delete` refuses with `has_dependents` while a weight
+control names the layer, unless `dependent_controls: "unpublish"` removes them too
+(`unpublished_controls`). `control.update` renames a control or changes its target and keeps
+its place in the list; `control.unpublish` removes it and leaves the curve. `rig.inspect`
+lists each object's `controls` with their targets and whether they resolve. Control handles
+follow renames and are reissued when a package is reopened.
+
+`rig.skeleton.inspect`, `rig.pin.set`, `rig.pin.clear` and `rig.ik.apply` work on the
+Skeleton tool's column skeletons: the columns below one top column, which is the root.
+`rig.skeleton.inspect` lists the bones with their joints in stage inches, whether each is
+`pinned`, `free` or the `root_implicit` pin (the root, when no bone is pinned at the frame),
+their pinned ranges, `ik_enabled` and `ik_cover`. `rig.pin.set` pins a bone from a frame as
+the tool does: it keys the seven channels of every bone there (with the stated
+`new_key_interpolation`; cyclic curves and curves with expression, file or similar-shape
+segments are refused), cuts the range of another bone pinned at that frame (`shortened`),
+and otherwise runs to the frame before the next pin or to frame 1,000,000; only a pin at
+frame 0 captures the bone's placement and turns IK on for the root. Pinning a bone that is
+pinned at the frame does nothing. Roots with offset layers or a motion path are refused.
+While a root is in IK, its skeleton must have exactly one pinned bone at every frame from 0
+to 1,000,000 (otherwise the editor switches the root back to XY when it evaluates an
+uncovered frame); scenes that break this are refused with `reason: "ik_cover"`.
+`rig.pin.clear` with `scope: {kind: "skeleton"}` is the editor's Reset Pinned Center (every
+range cleared, IK off) and also clears a skeleton that lost its cover;
+`{kind: "range", frame}` removes the range holding the frame, and under IK the previous pin
+takes its frames (`extended`); the range from frame 0 is cleared only with the skeleton
+(`reason: "first_pin"`). `rig.ik.apply` drags a grab point on the effector column (its
+joint, `handle`, or a `local` point in inches) toward a stage `target` with the editor's IK
+engine, keeping pinned bones still, up to `max_drags` (1–8, each one mouse move of 250
+solver steps), and keys the rotations of the chain's joints at the frame; on the first frame
+of a pin it corrects the captured placement as the tool does (`foot_correction`). Joints
+have no limits (`joint_limits: "none"`). The result reports each joint's rotation before and
+after, `residual_inch` and `converged` (at most 0.001 inch); an unreachable target or a
+zero-length bone stays unconverged. `dry_run: true` returns the plan and `plan_digest`
+without changing anything; a commit quoting a different digest is `plan_changed`, and one
+whose residual exceeds `max_residual_inch` is refused (`reason: "residual"`). `rig.inspect`
+reports status `ik`, each object's `pinned_ranges` and `pins_inert` (pins on a skeleton
+whose root is not in IK do nothing). Joints with offset layers are refused.
+
+Plastic deformation and hook tracker regions are outside this profile, and these tools have
+no live-editor or undo counterpart.
+
+The `poses` toolset holds the scene's pose library, as the editor's Poses pane edits it, on
+the top sheet's objects. `pose.base.set` stores the base pose: the values of the native pose
+channels (`x y z so sx sy sc rot pos shx shy`, read from the base curves) of up to 256
+objects at a frame. `pose.capture` stores the pose at a frame as offsets from the base
+(changes above 1e-9) under a unique name, with no thumbnail; it is refused without a base
+(`no_base`) or without a difference (`no_difference`), and `offset_layers_ignored` names
+objects whose enabled offset layers add to their channels at that frame. `pose.inspect`
+lists the poses and the base, or one pose's entries; `pose.update` renames a pose or
+replaces its entries; `pose.delete` removes it. `pose.apply` keys current + weight × offset
+at a frame (`weight` from -10 to 10, not 0; `mode: {kind: "keys",
+new_key_interpolation}`), or with `mode: {kind: "offset_layer", layer_name}` adds a new
+layer with that name on each object and keys weight × offset there (linear keys). The result
+lists each channel's exact `before` and `after` and whether a key was created; `pos`, `so`,
+`shx` and `shy` entries are `skipped` with their reason. A retry with the same
+`operation_id` replays the recorded result and never adds the offset twice. A pose whose
+object is gone is refused with `stale_target`; the editor's own column insert, move and
+delete keep the entries on their objects (a deleted column's entries go with it). Saved
+poses need a base, unique names, existing top-sheet objects, native stage channel names and
+values within ±1,000,000. Pose sets (`.tposes`) are the Library's, not these tools'.
 
 The `deformers` toolset reads and bakes deformer chains; the deformer effects themselves
 (envelope, envelope plus, curve, free-form, bone, shape-aware and the deformer stack) are
@@ -1568,6 +1653,30 @@ first key and past the last key match the native evaluator after `scene.save_cop
 `scene.open`. `animation.sample` on a cyclic curve refuses with `resource_limit` when its
 requested frames would need more than 2000000 repeats in total. Cyclic offset-layer,
 weight and path curves are still refused as before.
+
+`animation.retime_curve` maps every key exactly or refuses: a scale that would put a key or
+a step between frames is refused with `invalid_params`, reason `inexact_map`. Pass
+`bake_policy: {kind: "bake", start_row, end_row, new_key_interpolation}` (`linear` or
+`constant`) to bake such a retime instead: every integer row of the range (at most 10000)
+gets a key holding the retimed curve's value there, the default value stays and the cycle
+is dropped. The range must contain every retimed key (`range_short_of_keys` names the rows
+otherwise), so the curve is unchanged before and after it. The result's `bake_report`
+gives the sampled range, the largest difference at its integer frames (`max_abs_deviation`,
+`exact_at`) and the interpolation kinds lost between them; it is null when the retime was
+exact, which `bake_policy` never changes.
+
+`motion_path.update` replaces the geometry every consumer of a path shares. With
+`percentage_keys: "keep"` (the default) every `path_position` key keeps its value. With
+`"follow_control_points"` each key (or the default of a curve without keys) is rewritten so
+the object stays between the same two on-curve control points, at the same fraction of the
+arc length between them; `percentage_keys_rewritten` lists each consumer's keys before and
+after (at most 1024 keys, then `percentage_keys_truncated`). It needs the same number of
+control points: a different count is refused with `unsupported_target`, reason
+`topology_changed`. The editor's Update Position Keyframes mode is never switched on.
+
+Camera `focus_z` and `aperture` act only through Multiplane Depth, which no tool exposes:
+`animation.channels` does not list them, and the curve tools refuse them on every object
+with `unsupported_channel`, reason `multiplane_depth_not_exposed`.
 
 The curve reads (`animation.channels`, `animation.keys`, `animation.sample`) are in `core`;
 the eight curve writes (`animation.set_keys`, `.delete_keys`, `.move_keys`,
@@ -1667,9 +1776,8 @@ generator or sub-xsheet column, a missing drawing, a cell past frame 999999 or m
 1,000,000 stored cells refuses the whole call. The worker computes the result with its
 own cell model, applies it natively, and compares every touched column with the model; a
 difference is `partially_applied`. Results list each column's `cells_changed`,
-`rows_delta` and cell range before and after. A non-empty `sheet_path` is refused with
-`unsupported_target` until nested sheets become editable. `column.expose` uses the same
-service.
+`rows_delta` and cell range before and after. A `sheet_path` edits a sub-xsheet's own
+sheet (see the `subxsheets` toolset). `column.expose` uses the same service.
 
 `level.inspect` reports a vector, Toonz raster or RGBA level's interpretation `settings`:
 `dpi_policy`, the image size, the native `dirty` flag, `hook_keys`, and for each of `dpi`,
@@ -2263,6 +2371,31 @@ every source, clip, volume, mute and lock state and the frame rate. Saving refus
 an empty sound column that is locked or muted, and a last sound column whose clips
 span a single frame, since native scene files drop them. Trailing empty columns
 are not saved. Renders mute sound columns, so movies stay video-only.
+
+The `subxsheets` toolset makes and times sub-xsheets. `subxsheet.create` adds an empty
+definition (its camera matches the parent sheet's current camera) and one instance
+column showing its frame 0 at `start_row`; `parent_sheet_path` nests it inside another
+definition. `subxsheet.instance.set` writes which zero-based child frame each parent row
+of an interval shows: `play_once` (holds the last frame after the end), `loop` (repeats
+`start_frame`..`end_frame`), `hold` or `explicit` (a frame or null per row), into a new
+column or an existing level column (`overwrite` to replace other levels).
+`subxsheet.inspect` reads a definition, its sheet and every instance run as segments
+(`play`, `hold`, `reverse`) in the parent's rows. `subxsheet.rename` renames it;
+`subxsheet.clone` copies it (columns, stage objects and curves, nested definitions shared
+or cloned) and rebinds every copied curve to the copy's own sheet, so its expressions
+never read the source; `retarget` points an instance at the copy. `subxsheet.delete`
+refuses `in_use`, listing every instance, while any cell shows the definition.
+
+The column, cell, camera, `object.create`, `.parent`, `.rename` and `animation.*` tools
+take `sheet_path`, the `{column_id, level_id}` steps `scene.inventory` reports, to edit
+inside a definition: the worker opens that sheet for the one request and closes it
+again, so no current sheet survives a call. Handles of another sheet are
+`invalid_handle`. Writes report `scope`: the path, the definition, how many instance
+columns show it and `shared`, true when the edit reaches more than one. Limits: 16 deep,
+64 definitions, 4,096 expanded instances, checked without recursion; containment cycles
+are refused (`cycle`). Packages save every definition and record a digest of each
+definition's sheet that `scene.open` compares; a definition no instance shows is refused
+at save (`unsupported_level`, `orphan_definition`).
 
 The `storyboard` toolset edits storyboard panels, which are the root sheet's
 navigation tags. A panel starts at `panel_frame` and runs to the frame before the
@@ -2975,13 +3108,17 @@ the adapter and the live editor bridge add the rest.
   `intake.import`, `intake.preflight`, `intake.provenance`
 - `lipsync` toolset (3):
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
+- `poses` toolset (6):
+  `pose.apply`, `pose.base.set`, `pose.capture`, `pose.delete`, `pose.inspect`, `pose.update`
 - `raster` toolset (3):
   `raster.area.clear`, `raster.area.copy`, `raster.fill`
-- `rigging` toolset (18):
-  `hook.delete`, `hook.inspect`, `hook.set`, `object.delete`, `object.duplicate`,
-  `object.group`, `object.group.rename`, `object.groups`, `object.handles.set`,
-  `object.pivot.set`, `object.rename`, `object.ungroup`, `offset_layer.create`,
-  `offset_layer.delete`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.inspect`
+- `rigging` toolset (28):
+  `control.publish`, `control.unpublish`, `control.update`, `hook.delete`, `hook.inspect`,
+  `hook.set`, `object.delete`, `object.duplicate`, `object.group`, `object.group.rename`,
+  `object.groups`, `object.handles.set`, `object.pivot.set`, `object.rename`, `object.ungroup`,
+  `offset_layer.bake`, `offset_layer.create`, `offset_layer.delete`, `offset_layer.duplicate`,
+  `offset_layer.train`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.ik.apply`,
+  `rig.inspect`, `rig.pin.clear`, `rig.pin.set`, `rig.skeleton.inspect`
 - `shared-library` toolset (26):
   `library.inspect`, `library.list`, `library.thumbnail`, `palette.color_model.inspect`,
   `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`,
@@ -3005,6 +3142,9 @@ the adapter and the live editor bridge add the rest.
   `palette.keys.set`, `palette.style.remap`, `palette.style.replace_type`,
   `palette.style.sample`, `palette.style.set_params`, `palette.style_types`,
   `palette.texture_style.create`
+- `subxsheets` toolset (6):
+  `subxsheet.clone`, `subxsheet.create`, `subxsheet.delete`, `subxsheet.inspect`,
+  `subxsheet.instance.set`, `subxsheet.rename`
 - `vector` toolset (16):
   `vector.edit`, `vector.fill`, `vector.gap_tolerance.set`, `vector.group.create`,
   `vector.group.remove`, `vector.opacity.profile.set`, `vector.opacity.set`,

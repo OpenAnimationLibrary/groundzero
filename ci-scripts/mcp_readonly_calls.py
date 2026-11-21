@@ -679,6 +679,25 @@ def _dependents(f: Fixture) -> list[Call]:
     ]
 
 
+def _skeleton(f: Fixture) -> list[Call]:
+    column = f.ids["arm_column"]
+    return [
+        Call("column", _pinned(f, column_id=column, frame=0)),
+        Call("late frame", _pinned(f, column_id=column, frame=1000000)),
+        Call("unknown", _pinned(f, column_id=_missing("column"), frame=0), "invalid_handle"),
+        Call("stale", _stale(f, column_id=column, frame=0), "revision_conflict"),
+    ]
+
+
+def _poses(f: Fixture) -> list[Call]:
+    return [
+        Call("library", _pinned(f)),
+        Call("reopened", _pinned(f, f.reopened)),
+        Call("unknown", _pinned(f, pose_id=_missing("pose")), "invalid_handle"),
+        Call("stale", _stale(f), "revision_conflict"),
+    ]
+
+
 def _hooks(f: Fixture) -> list[Call]:
     return [
         Call("level with hooks", _pinned(f, level_id=f.ids["arm_level"])),
@@ -859,6 +878,28 @@ def _ro_levels(f: Fixture, document: str) -> list[Call]:
     ]
     missing = {"document_id": document, "level_id": _missing("level")}
     return [*calls, Call("unknown", missing, "invalid_handle")]
+
+
+def _subxsheet_inspect(f: Fixture) -> list[Call]:
+    plain = f.ids["arm_level"]
+    return [
+        Call("not a sub-xsheet", _pinned(f, level_id=plain), "unsupported_level"),
+        Call("unknown", _pinned(f, level_id=_missing("level")), "invalid_handle"),
+        Call("stale", _stale(f, level_id=plain), "stale_revision"),
+    ]
+
+
+def _ro_subxsheets(f: Fixture, document: str) -> list[Call]:
+    pinned = {"document_id": document, "expected_revision": "0"}
+    calls = [
+        Call(
+            row["name"],
+            {**pinned, "level_id": row["level_id"]},
+            None if row.get("kind") in ("child", "sub_xsheet") else "unsupported_level",
+        )
+        for row in _ro_summary_of(f, document)["levels"]
+    ]
+    return [*calls, Call("unknown", {**pinned, "level_id": _missing("level")}, "invalid_handle")]
 
 
 def _ro_pinned(_f: Fixture, document: str) -> list[Call]:
@@ -1055,6 +1096,7 @@ READ_ONLY_CALLS: dict[str, Callable[[Fixture, str], list[Call]]] = {
     "fx.graph": _ro_document,
     "fx.graph.delta": _ro_delta,
     "scene.inventory": _inventory,
+    "subxsheet.inspect": _ro_subxsheets,
     "scene.source_status": _ro_source_status,
     "column.cells": _ro_cells,
     "drawing.inspect": _ro_levels_with_drawings,
@@ -1159,6 +1201,8 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "deformer.weights.get": _deformer_weights,
     "rig.evaluate": _evaluate,
     "rig.dependents": _dependents,
+    "rig.skeleton.inspect": _skeleton,
+    "pose.inspect": _poses,
     "object.groups": _pinned_with("revision_conflict"),
     "hook.inspect": _hooks,
     "shared.roots": _roots,
@@ -1175,6 +1219,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "library.inspect": _library_inspect,
     "library.thumbnail": _library_thumbnail,
     "storyboard.panels": _pinned_with("revision_conflict"),
+    "subxsheet.inspect": _subxsheet_inspect,
     "lipsync.inspect": _analysis,
     "assistance.inspect": _assistance,
 }

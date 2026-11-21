@@ -82,6 +82,8 @@
 #include "automation_macro.h"
 #include "automation_path.h"
 #include "automation_audio.h"
+#include "automation_ik.h"
+#include "automation_pose.h"
 #include "automation_rig.h"
 #include "automation_shared.h"
 #include "automation_storyboard.h"
@@ -92,6 +94,7 @@
 #include "automation_vector_opacity.h"
 #include "automation_vector_fill.h"
 #include "automation_vector_groups.h"
+#include "automation_subxsheet.h"
 #include "automation_vector_regions.h"
 #include "automation_style_keys.h"
 #include "automation_gradient.h"
@@ -847,6 +850,10 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationGroupTests(context); }},
       {"AutomationNestedGroupProbeTests",
        [&context] { runAutomationNestedGroupProbeTests(context); }},
+      {"AutomationSubxsheetProbes",
+       [&context] { runAutomationSubxsheetProbes(context); }},
+      {"AutomationSubxsheetTests",
+       [&context] { runAutomationSubxsheetTests(context); }},
       {"AutomationPngAlphaTests",
        [&context] { runAutomationPngAlphaTests(context); }},
       {"AutomationVectorOpacityTests",
@@ -873,6 +880,8 @@ int domainTestResult(Context& context) {
       {"AutomationAudioTests",
        [&context] { runAutomationAudioTests(context); }},
       {"AutomationRigTests", [&context] { runAutomationRigTests(context); }},
+      {"AutomationIkTests", [&context] { runAutomationIkTests(context); }},
+      {"AutomationPoseTests", [&context] { runAutomationPoseTests(context); }},
       {"AutomationSharedTests",
        [&context] { runAutomationSharedTests(context); }},
       {"AutomationFilesTests",

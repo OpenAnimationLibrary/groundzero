@@ -623,13 +623,64 @@ QJsonValue copyAnimationCurve(Context& context, const QJsonObject& params) {
   return result;
 }
 
+// The bake_policy of a retime: absent or {kind: refuse}, or {kind: bake} with
+// the rows and the interpolation of the baked keys.
+struct RetimeBakePolicy final {
+  bool bake = false;
+  BakeRange range;
+  bool constant = false;
+};
+
+RetimeBakePolicy readRetimeBakePolicy(const QJsonObject& params) {
+  const QJsonObject policy = params.value("bake_policy").toObject();
+  const QString kind       = policy.value("kind").toString("refuse");
+  if (kind == "refuse") {
+    if (policy.size() > 1)
+      throw Error("invalid_params",
+                  "bake_policy refuse takes no rows or interpolation.");
+    return {};
+  }
+  const QString interpolation =
+      policy.value("new_key_interpolation").toString();
+  if (!policy.value("start_row").isDouble() ||
+      !policy.value("end_row").isDouble() ||
+      (interpolation != "linear" && interpolation != "constant"))
+    throw Error("invalid_params",
+                "bake_policy bake needs start_row, end_row and "
+                "new_key_interpolation linear or constant.");
+  return {true,
+          {policy.value("start_row").toInt(), policy.value("end_row").toInt()},
+          interpolation == "constant"};
+}
+
+// The exact retime, or the bake bake_policy asks for when the map is not
+// exact.
+AnimationCurveEdit retimeEdit(const TDoubleParam& curve,
+                              const QJsonObject& mapping,
+                              const RetimeBakePolicy& policy,
+                              QJsonValue& report) {
+  try {
+    return prepareAnimationCurveRetime(curve, mapping);
+  } catch (const Error& error) {
+    if (!policy.bake ||
+        error.details.value("reason").toString() != "inexact_map")
+      throw;
+  }
+  const auto baked = prepareAnimationCurveRetimeBake(
+      curve, mapping, policy.range, policy.constant);
+  report = baked.report.toJsonObject();
+  return baked.edit;
+}
+
 QJsonValue retimeAnimationCurve(Context& context, const QJsonObject& params) {
   Document& document     = getDocument(context, params);
   const WholeCurve curve = wholeCurveTarget(document, params, true);
   const QJsonObject mapping{{"origin_frame", params.value("origin_frame")},
                             {"shift_frames", params.value("shift_frames")},
                             {"scale", params.value("scale")}};
-  const auto edit = prepareAnimationCurveRetime(*curve.curve, mapping);
+  QJsonValue report;
+  const auto edit =
+      retimeEdit(*curve.curve, mapping, readRetimeBakePolicy(params), report);
   validateWholeFxEdit(document, curve, edit);
   if (edit.changed) {
     context.markMutationStarted();
@@ -643,6 +694,7 @@ QJsonValue retimeAnimationCurve(Context& context, const QJsonObject& params) {
                      {"cycle", curve.curve->isCycleEnabled()},
                      {"keys", inspectAnimationKeys(*curve.curve)},
                      {"time_mapping", mapping},
+                     {"bake_report", report},
                      {"affected_domains", QJsonArray{"target_channel"}}};
   addWholeFxAffected(document, curve, result);
   return result;
@@ -842,6 +894,17 @@ QJsonObject keyTargetSchema() {
        QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 64}}}};
 }
 
+// refuse (the default) or bake an inexact retime at every integer row of
+// start_row..end_row; the handler checks which fields each kind takes.
+QJsonObject bakePolicySchema() {
+  return strictObjectSchema(
+      {{"kind", enumSchema({"refuse", "bake"})},
+       {"start_row", integerSchema(0, MaxBakeRow)},
+       {"end_row", integerSchema(0, MaxBakeRow)},
+       {"new_key_interpolation", enumSchema({"linear", "constant"})}},
+      {"kind"});
+}
+
 void addWholeCurveOperations(QJsonArray& catalog) {
   const QJsonObject target = keyTargetSchema();
   const auto targetSchema  = strictObjectSchema(target, {"channel", "unit"});
@@ -851,7 +914,8 @@ void addWholeCurveOperations(QJsonArray& catalog) {
       "channel. Each side names one of object_id (a stage base channel) or "
       "fx_id (an effect channel from animation.channels).",
       merge(documentSchema(),
-            {{"source", targetSchema},
+            {{"sheet_path", sheetPathSchema()},
+             {"source", targetSchema},
              {"destination", targetSchema},
              {"destination_policy", QJsonObject{{"const", "replace_all"}}}}),
       {"document_id", "source", "destination", "destination_policy"}));
@@ -865,20 +929,24 @@ void addWholeCurveOperations(QJsonArray& catalog) {
       "and ownership; name object_id (a stage base channel) or fx_id (an "
       "effect channel).",
       merge(merge(documentSchema(), target),
-            {{"origin_frame", integerSchema(0, MaxFrame)},
+            {{"sheet_path", sheetPathSchema()},
+             {"origin_frame", integerSchema(0, MaxFrame)},
              {"shift_frames", integerSchema(-MaxFrame, MaxFrame)},
              {"scale", scale},
-             {"step_policy", QJsonObject{{"const", "scale_exact"}}}}),
+             {"step_policy", QJsonObject{{"const", "scale_exact"}}},
+             {"bake_policy", bakePolicySchema()}}),
       {"document_id", "channel", "unit", "origin_frame", "shift_frames",
        "scale", "step_policy"}));
 }
 
 void addAnimationOperations(QJsonArray& catalog) {
-  QJsonObject object = merge(documentSchema(), {{"object_id", textSchema()}});
+  const QJsonObject scoped =
+      merge(documentSchema(), {{"sheet_path", sheetPathSchema()}});
+  QJsonObject object = merge(scoped, {{"object_id", textSchema()}});
   catalog.append(operation(
       "object.create", "Create a native pegbar with a stable object handle.",
-      merge(documentSchema(), {{"name", boundedNameSchema(128)},
-                               {"kind", enumSchema({"pegbar"})}}),
+      merge(scoped, {{"name", boundedNameSchema(128)},
+                     {"kind", enumSchema({"pegbar"})}}),
       {"document_id", "name", "kind"}, true));
   catalog.append(operation(
       "object.parent",
@@ -901,7 +969,8 @@ void addAnimationOperations(QJsonArray& catalog) {
   const QJsonObject readTargets{{"object_id", textSchema()},
                                 {"layer_id", layer},
                                 {"fx_id", textSchema()},
-                                {"column_id", textSchema()}};
+                                {"column_id", textSchema()},
+                                {"sheet_path", sheetPathSchema()}};
   catalog.append(operation(
       "animation.channels",
       "Discover animation channels, units, bounds, edit admission and the "
@@ -941,7 +1010,8 @@ void addAnimationOperations(QJsonArray& catalog) {
       merge(readable, {{"frames", arraySchema(numberSchema(0, MaxFrame))}}),
       {"document_id", "channel", "unit", "frames"}));
   // The key writes take object_id or fx_id (an effect channel).
-  const QJsonObject keyed = merge(documentSchema(), keyTargetSchema());
+  const QJsonObject keyed = merge(merge(documentSchema(), keyTargetSchema()),
+                                  {{"sheet_path", sheetPathSchema()}});
   const QJsonArray keyRequired{"document_id", "channel", "unit"};
   QJsonArray keyFramesRequired = keyRequired;
   keyFramesRequired.append("frames");

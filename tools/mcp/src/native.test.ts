@@ -726,12 +726,14 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   "fx-graph": 104_600,
   intake: 102_800,
   lipsync: 103_300,
+  poses: 89_000,
   raster: 108_900,
-  rigging: 114_700,
+  rigging: 108_600,
   "shared-library": 107_500,
   sheet: 122_900,
   storyboard: 102_700,
   styles: 108_600,
+  subxsheets: 92_400,
   vector: 116_200,
 };
 // There is no whole-catalog budget: it only measured a client that loads every toolset at

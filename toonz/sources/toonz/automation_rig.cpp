@@ -2,7 +2,10 @@
 #include "automation.h"
 #include "automation_animation.h"
 #include "automation_hook.h"
+#include "automation_ik.h"
 #include "automation_object.h"
+#include "automation_rig_bake.h"
+#include "automation_rig_controls.h"
 
 #include "tdoubleparam.h"
 #include "tstream.h"
@@ -214,19 +217,19 @@ void validateObjectLayers(const TStageObject& object, int& total) {
   }
 }
 
-void validateObject(TStageObject& object, int& layers) {
-  if (isIk(object) || object.getPinnedRangeSet()->getRangeCount() != 0)
-    throw Error("unsupported_target",
-                "IK status and pinned ranges are not admitted in this "
-                "profile.");
+struct Totals final {
+  int layers   = 0;
+  int controls = 0;
+};
+
+void validateObject(TStageObject& object, Totals& totals) {
+  validateAutomationPins(object);
   if (object.getPlasticSkeletonDeformation())
     throw Error("unsupported_target",
                 "Plastic deformations are not admitted in this profile.");
-  if (object.hasPublishedChannels())
-    throw Error("unsupported_target",
-                "Published channels are not admitted in this profile.");
   validateHandles(object);
-  validateObjectLayers(object, layers);
+  validateObjectLayers(object, totals.layers);
+  validateAutomationControls(object, totals.controls);
 }
 
 bool objectLocked(ToonzScene& scene, const TStageObject& object) {
@@ -246,14 +249,15 @@ void requireUnlocked(ToonzScene& scene, const TStageObject& object) {
     throw Error("locked", "Unlock the object and its column first.");
 }
 
-Document& rigDocument(Context& context, const QJsonObject& params) {
+Document& rigDocument(Context& context, const QJsonObject& params,
+                      bool ikCover = true) {
   auto& document = context.document(requiredString(params, "document_id"));
   if (document.revisionText() != requiredString(params, "expected_revision"))
     throw Error(
         "revision_conflict",
         "The document changed; inspect its current revision first.",
         {{"document_id", document.id}, {"revision", document.revisionText()}});
-  validateAutomationRig(*document.scene);
+  validateAutomationRig(*document.scene, ikCover);
   return document;
 }
 
@@ -339,6 +343,7 @@ QString statusName(const TStageObject& object) {
   const int status = object.getStatus() & TStageObject::STATUS_MASK;
   if (status == TStageObject::PATH) return "path";
   if (status == TStageObject::PATH_AIM) return "path_aim";
+  if (status == TStageObject::IK) return "ik";
   return "xy";
 }
 
@@ -414,7 +419,10 @@ QJsonObject objectRecord(Document& document,
           {"locked", objectLocked(*document.scene, object)},
           {"levels_exposed", levels},
           {"hook_bindings", hookBindings(document, exposures, object)},
-          {"offset_layers", automationLayerSummaries(document, object)}};
+          {"offset_layers", automationLayerSummaries(document, object)},
+          {"controls", automationControlRecords(document, object)},
+          {"pinned_ranges", automationPinnedRanges(object)},
+          {"pins_inert", automationPinsInert(*document.scene, object)}};
 }
 
 bool inSubtree(TStageObjectTree& stage, const TStageObject& object,
@@ -527,10 +535,7 @@ std::vector<TStageObject*> evaluatedObjects(Document& document,
   for (const auto& value : params.value("object_ids").toArray()) {
     if (seen.contains(value.toString())) invalid("object_ids must be unique.");
     seen.insert(value.toString());
-    TStageObject* object = document.object(value.toString());
-    if (isIk(*object))
-      throw Error("unsupported_target", "IK evaluation is not qualified.");
-    objects.push_back(object);
+    objects.push_back(document.object(value.toString()));
   }
   return objects;
 }
@@ -722,14 +727,20 @@ QJsonValue updateLayer(Context& context, const QJsonObject& params) {
     invalid("index must name an existing layer position.");
   if (name == layer.m_name && enabled == layer.m_enabled &&
       index == target.index)
-    return QJsonObject{{"layer", layerRecord(document, object, index)}};
+    return QJsonObject{{"layer", layerRecord(document, object, index)},
+                       {"rebound_controls", QJsonArray()}};
   context.markMutationStarted();
-  if (name != layer.m_name) object.renameOffsetLayer(target.index, name);
+  const bool renamed = name != layer.m_name;
+  // The native rename moves the layer's weight controls to the new name.
+  if (renamed) object.renameOffsetLayer(target.index, name);
   if (enabled != object.getOffsetLayer(target.index).m_enabled)
     object.setOffsetLayerEnabled(target.index, enabled);
   if (index != target.index)
     object.insertOffsetLayer(index, object.removeOffsetLayer(target.index));
-  return QJsonObject{{"layer", layerRecord(document, object, index)}};
+  return QJsonObject{{"layer", layerRecord(document, object, index)},
+                     {"rebound_controls",
+                      renamed ? automationWeightControls(document, object, name)
+                              : QJsonArray()}};
 }
 
 bool contributes(const TDoubleParam& curve) {
@@ -752,14 +763,56 @@ QJsonValue deleteLayer(Context& context, const QJsonObject& params) {
     for (const auto& channel : Channels)
       if (contributes(*layer.m_channels[channel.native]))
         changed.append(channel.name);
+  const QJsonArray controls =
+      automationWeightControls(document, object, layer.m_name);
+  if (!controls.isEmpty() &&
+      params.value("dependent_controls").toString("refuse") == "refuse")
+    throw Error("has_dependents",
+                "Weight controls name this layer; unpublish them or pass "
+                "dependent_controls unpublish.",
+                {{"reason", "weight_controls"}, {"controls", controls}});
   context.markMutationStarted();
+  automationUnpublishWeightControls(document, object, layer.m_name);
   object.removeOffsetLayer(target.index);
   document.offsetLayers.remove(id);
   return QJsonObject{{"layer_id", id},
                      {"object_id", document.idForObject(&object)},
                      {"removed_name", QString::fromStdWString(layer.m_name)},
                      {"removed_key_count", keys},
-                     {"channels_changed", changed}};
+                     {"channels_changed", changed},
+                     {"unpublished_controls", controls}};
+}
+
+// Copy a layer under a new name with independent curves (cloneCurve), on its
+// object or another; controls are not copied (RA-5).
+QJsonValue duplicateLayer(Context& context, const QJsonObject& params) {
+  auto& document       = rigDocument(context, params);
+  const QString source = params.value("layer_id").toString();
+  const auto from      = automationLayer(document, source);
+  TStageObject& object =
+      params.contains("destination_object_id")
+          ? *document.object(requiredString(params, "destination_object_id"))
+          : *from.object;
+  // A camera's z offset is measured as camera depth (zdepth.cam).
+  if (from.object->getId().isCamera() != object.getId().isCamera())
+    throw Error("unsupported_target",
+                "Offset layers are not copied between cameras and other "
+                "objects: their z offsets use different measures.",
+                {{"reason", "camera_measure"}});
+  requireAutomationLayerRoom(*document.scene, object);
+  const QString name = layerName(params);
+  if (object.findOffsetLayer(name.toStdWString()) >= 0)
+    throw Error("name_conflict", "The object already has a layer named so.");
+  Layer layer =
+      object.cloneOffsetLayer(from.object->getOffsetLayer(from.index));
+  layer.m_name = name.toStdWString();
+  context.markMutationStarted();
+  const int index = object.getOffsetLayerCount();
+  object.insertOffsetLayer(index, layer);
+  registerLayer(document, layer.m_weight);
+  return QJsonObject{{"layer", layerRecord(document, object, index)},
+                     {"source_layer_id", source},
+                     {"independent", true}};
 }
 
 QJsonObject handleSchema() {
@@ -886,8 +939,22 @@ void addLayerTools(QJsonArray& catalog) {
           "unchanged.",
           layerFields(false), {"layer_id"}, true);
   addTool(catalog, "offset_layer.delete",
-          "Remove an offset layer and its curves from its object.",
-          {{"layer_id", handleSchema()}}, {"layer_id"}, true);
+          "Remove an offset layer and its curves from its object. Weight "
+          "controls on it refuse the delete unless dependent_controls is "
+          "unpublish.",
+          {{"layer_id", handleSchema()},
+           {"dependent_controls",
+            QJsonObject{{"type", "string"},
+                        {"enum", QJsonArray{"refuse", "unpublish"}}}}},
+          {"layer_id"}, true);
+  addTool(catalog, "offset_layer.duplicate",
+          "Copy an offset layer with independent curves under a new name, on "
+          "its object or another; never between a camera and another object. "
+          "Controls are not copied.",
+          {{"layer_id", handleSchema()},
+           {"name", boundedNameSchema(256, true)},
+           {"destination_object_id", handleSchema()}},
+          {"layer_id", "name"}, true);
 }
 
 }  // namespace
@@ -912,16 +979,17 @@ QJsonObject automationReportFramesSchema() {
   return arraySchema(integerSchema(0, 1000000), 1, 64);
 }
 
-void validateAutomationRig(ToonzScene& scene) {
+void validateAutomationRig(ToonzScene& scene, bool ikCover) {
   auto& stage = stageOf(scene);
   if (stage.getStageObjectCount() > MaxObjects)
     throw Error("resource_limit", "A scene holds at most 4096 stage objects.");
-  int layers = 0;
+  Totals totals;
   for (int index = 0; index < stage.getStageObjectCount(); ++index) {
     TStageObject* object = stage.getStageObject(index);
     depthOf(stage, *object);
-    validateObject(*object, layers);
+    validateObject(*object, totals);
   }
+  if (ikCover) validateAutomationIkCover(scene);
 }
 
 void initializeAutomationRig(Document& document) {
@@ -930,6 +998,7 @@ void initializeAutomationRig(Document& document) {
     TStageObject* object = stage.getStageObject(index);
     for (int layer = 0; layer < object->getOffsetLayerCount(); ++layer)
       registerLayer(document, object->getOffsetLayer(layer).m_weight);
+    registerAutomationControls(document, *object);
   }
 }
 
@@ -1171,8 +1240,37 @@ void registerAutomationLayers(Document& document, const TStageObject& object) {
     registerLayer(document, object.getOffsetLayer(layer).m_weight);
 }
 
-Document& automationRigDocument(Context& context, const QJsonObject& params) {
-  return rigDocument(context, params);
+QString automationLayerId(Document& document, const TStageObject& object,
+                          int index) {
+  return layerId(document, object.getOffsetLayer(index));
+}
+
+QJsonObject automationLayerRecord(Document& document, TStageObject& object,
+                                  int index) {
+  return layerRecord(document, object, index);
+}
+
+const std::vector<AutomationRigChannel>& automationRigChannels() {
+  static const std::vector<AutomationRigChannel> channels = [] {
+    std::vector<AutomationRigChannel> list;
+    for (const auto& channel : Channels)
+      list.push_back({channel.name, channel.native, channel.unit});
+    return list;
+  }();
+  return channels;
+}
+
+void requireAutomationLayerRoom(ToonzScene& scene, const TStageObject& object) {
+  requireLayerOwner(scene, object);
+  if (object.getOffsetLayerCount() >= MaxLayers)
+    throw Error("resource_limit", "An object holds at most 16 offset layers.");
+  if (sceneLayers(stageOf(scene)) >= MaxSceneLayers)
+    throw Error("resource_limit", "A scene holds at most 1024 offset layers.");
+}
+
+Document& automationRigDocument(Context& context, const QJsonObject& params,
+                                bool ikCover) {
+  return rigDocument(context, params, ikCover);
 }
 
 void requireAutomationName(const QString& name) { requireName(name); }
@@ -1230,6 +1328,10 @@ QJsonArray rigOperations() {
   QJsonArray catalog;
   addStageTools(catalog);
   addLayerTools(catalog);
+  for (const auto& tool : rigPinOperations()) catalog.append(tool);
+  for (const auto& tool : rigIkOperations()) catalog.append(tool);
+  for (const auto& tool : rigBakeOperations()) catalog.append(tool);
+  for (const auto& tool : rigControlOperations()) catalog.append(tool);
   for (const auto& tool : objectOperations()) catalog.append(tool);
   return catalog;
 }
@@ -1243,9 +1345,10 @@ QJsonValue executeRig(Context& context, const QString& method,
                {"object.pivot.set", setPivot},
                {"offset_layer.create", createLayer},
                {"offset_layer.update", updateLayer},
-               {"offset_layer.delete", deleteLayer}};
+               {"offset_layer.delete", deleteLayer},
+               {"offset_layer.duplicate", duplicateLayer}};
   const auto found = handlers.find(method);
-  if (found == handlers.end()) return executeObject(context, method, params);
+  if (found == handlers.end()) return executeRigPins(context, method, params);
   return found->second(context, params);
 }
 

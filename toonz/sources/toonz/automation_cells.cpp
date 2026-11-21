@@ -1,5 +1,6 @@
 #include "automation_cells.h"
 #include "automation_files.h"
+#include "automation_scene_host.h"
 #include "automation_scene_shared.h"
 
 #include "toonz/toonzscene.h"
@@ -373,7 +374,8 @@ QJsonValue inspectCells(Context& context, const QJsonObject& params) {
 }  // namespace
 
 void addCellOperations(QJsonArray& catalog) {
-  QJsonObject column = merge(documentSchema(), {{"column_id", textSchema()}});
+  QJsonObject column = merge(documentSchema(), {{"column_id", textSchema()},
+                                               {"sheet_path", sheetPathSchema()}});
   QJsonObject range = merge(column, {{"start_frame", integerSchema(0, LastRow)},
                                      {"length", integerSchema(1, MaxSpan)}});
   catalog.append(operation(

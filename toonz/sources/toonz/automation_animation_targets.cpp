@@ -253,6 +253,15 @@ QJsonObject identity(const QJsonObject& params, const ExternalChannel& item) {
 
 }  // namespace
 
+void requireExposedStageChannel(const QString& channel) {
+  if (channel == "focus_z" || channel == "aperture")
+    throw Error(
+        "unsupported_channel",
+        "Camera focus_z and aperture act only through Multiplane "
+        "Depth, which no tool exposes.",
+        {{"reason", "multiplane_depth_not_exposed"}, {"channel", channel}});
+}
+
 bool isAnimationExternalRequest(const QJsonObject& params) {
   const int named = int(params.contains("object_id")) +
                     int(params.contains("fx_id")) +

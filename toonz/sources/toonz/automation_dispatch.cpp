@@ -24,12 +24,14 @@
 #include "automation_jobs.h"
 #include "automation_journal.h"
 #include "automation_level_lifecycle.h"
+#include "automation_pose.h"
 #include "automation_rig.h"
 #include "automation_scene_host.h"
 #include "automation_shared.h"
 #include "automation_color_model.h"
 #include "automation_palette_links.h"
 #include "automation_storyboard.h"
+#include "automation_subxsheet.h"
 #include "automation_lipsync.h"
 #include "automation_meta.h"
 #include "automation_palette_types.h"
@@ -197,8 +199,12 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "Sound sources, sound columns, clips, column volume and exact offline "
        "WAV mixdown."},
       {"rigging",
-       "Level hooks, object handles and pivots, additive offset layers, and "
-       "rig inspection and placement evaluation."},
+       "Level hooks, object handles and pivots, additive offset layers, "
+       "published controls, pins and inverse kinematics, and rig inspection "
+       "and placement evaluation."},
+      {"poses",
+       "The scene's pose library: a base pose, named poses captured as "
+       "offsets from it, and their application as keys or offset layers."},
       {"deformers",
        "Deformer chains of level columns: per-frame live vector or raster "
        "mode, Deformer Stack weight paintings, and baking a live vector "
@@ -216,6 +222,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"lipsync",
        "Lip-sync timing import from Papagayo and Rhubarb files and exact "
        "application to drawing columns."},
+      {"subxsheets",
+       "Sub-xsheet definitions: create, inspect, instance timing, rename, "
+       "independent clones and deletion."},
       {"sheet",
        "Cell ranges of level columns: set, clear, remove, insert, copy, "
        "retime and replace exposures."},
@@ -420,11 +429,13 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(audioOperations(), executeAudio, "audio");
   add(rigOperations(), executeRig, "rigging");
   add(hookOperations(), executeHook, "rigging");
+  add(poseOperations(), executePose, "poses");
   add(deformerOperations(), executeDeformer, "deformers");
   add(sharedOperations(), executeShared, "shared-library");
   add(paletteLinkOperations(), executePaletteLinks, "shared-library");
   add(colorModelOperations(), executeColorModel, "shared-library");
   add(storyboardOperations(), executeStoryboard, "storyboard");
+  add(subxsheetOperations(), executeSubxsheet, "subxsheets");
   add(lipsyncOperations(), executeLipsync, "lipsync");
   add(
       assistanceOperations(),
@@ -546,7 +557,9 @@ QJsonValue Dispatcher::invoke(const Entry& entry, const QString& method,
   QJsonValue routed;
   if (routeToSceneHost(m_context, method, params, entry.descriptor, routed))
     return routed;
-  return callHandler(entry.handler, m_context, method, params);
+  const SheetScope scope(m_context, method, params);
+  return scope.annotate(callHandler(entry.handler, m_context, method, params),
+                        entry.descriptor);
 }
 
 // The receipt key: the arguments digest covers {method, params}; the

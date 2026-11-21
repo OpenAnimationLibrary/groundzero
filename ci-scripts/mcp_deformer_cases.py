@@ -694,6 +694,9 @@ def _weights_refusals(case: NativeAcceptance, document: str, stack: str, grid: d
         layer="a",
         grid=grid,
     )
+    pinned = {"document_id": document, "expected_revision": case.revisions[document]}
+    error = case.failure("deformer.weights.get", {**pinned, "fx_id": envelope, "layer": "a"})
+    case.assertEqual(error["code"], "unsupported_target")
     wide = {**grid, "width": 257, "values": [0] * 257}
     error = case.failure(
         method, case.write_params(document, {"fx_id": stack, "layer": "b", "grid": wide})
