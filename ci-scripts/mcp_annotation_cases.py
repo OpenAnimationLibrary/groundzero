@@ -4,9 +4,14 @@ text that holds across rows, cell marks, and what a saved package gives back."""
 
 from __future__ import annotations
 
+import shutil
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_import_cases import plan
+from mcp_import_job_cases import adopt, imported, save
+from mcp_scene_access_cases import discard, kept_base_package, open_scene
+from mcp_studio_palette_cases import call
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -257,6 +262,11 @@ def cell_marks_survive_reopen(case: NativeAcceptance) -> None:
         }
         return case.success("cell_mark.list", params)
 
+    case.handler_failure(
+        "cell_mark.list",
+        {"document_id": document, "expected_revision": "0", "start_row": 0, "length": 4},
+        "stale_revision",
+    )
     before = listed(document)
     case.assertEqual(
         before["columns"][0]["marks"], [{"row": 0, "mark_id": 11}, {"row": 3, "mark_id": 0}]
@@ -299,3 +309,53 @@ def storyboard_panels_take_a_sheet_path(case: NativeAcceptance) -> None:
     case.assertEqual([item["panel_frame"] for item in panels(sheet_path=path)], [4])
     case.mutate("storyboard.panel.delete", document, sheet_path=path, panel_frame=4)
     case.assertEqual(panels(sheet_path=path), [])
+
+
+def _annotated(text: str) -> str:
+    """The base scene with an annotation column holding "hello" in its first row."""
+    level = (
+        "<soundTextLevel id='2401'> Words <type> textSound </type> "
+        '<frame> "hello" </frame> </soundTextLevel>\n'
+    )
+    column = (
+        "<soundTextColumn id='2411'> <cells> <cell> 0 1 <soundTextLevel id='2401'/> "
+        "</cell> </cells> </soundTextColumn>\n"
+    )
+    text = text.replace("</levels>\n    <folder", level + "</levels>\n    <folder", 1)
+    return text.replace("<columns>", "<columns>\n" + column, 1)
+
+
+def _words(case: NativeAcceptance, worker: Any, document: str) -> list[dict[str, Any]]:
+    summary = call(case, worker, "scene.summary", {"document_id": document})
+    column = next(item["column_id"] for item in summary["columns"] if item["kind"] == "annotation")
+    cells = call(
+        case,
+        worker,
+        "column.cells",
+        {"document_id": document, "column_id": column, "start_frame": 0, "length": 4},
+    )
+    return cells["text_runs"]
+
+
+@acceptance_case
+def import_keeps_annotation_columns(case: NativeAcceptance) -> None:
+    """An editor scene's annotation column and its text come through the import, and a saved
+    copy of the imported scene reopens with the text (W6N-2)."""
+    base = kept_base_package(case)
+    folder = case.inputs / "admission" / "annotated"
+    shutil.copytree(base / "assets", folder / "assets")
+    (folder / "shot.tnz").write_text(_annotated((base / "scene.tnz").read_text()))
+    opened = open_scene(case, case.worker, folder / "shot.tnz", "standalone")
+    result = plan(case, case.worker, opened["document_id"])
+    kinds = {row["kind"] for row in [*result["losses"], *result["blockers"]]}
+    case.assertNotIn("column_not_admitted", kinds, result)
+    case.assertEqual(result["blockers"], [], result)
+    record = imported(case, case.worker, opened["document_id"])
+    adopted = adopt(case, case.worker, record["job_id"])["document_id"]
+    expected = [{"start_row": 0, "end_row": 0, "text": "hello"}]
+    case.assertEqual(_words(case, case.worker, adopted), expected)
+    revision = call(case, case.worker, "scene.summary", {"document_id": adopted})["revision"]
+    saved = save(case, case.worker, adopted, revision, "annotated_copy")
+    reopened = call(case, case.worker, "scene.open", {"path": str(saved)})["document_id"]
+    case.assertEqual(_words(case, case.worker, reopened), expected)
+    discard(case, case.worker, opened["document_id"])

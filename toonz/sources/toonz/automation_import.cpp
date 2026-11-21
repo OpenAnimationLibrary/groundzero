@@ -1,4 +1,5 @@
 #include "automation_import.h"
+#include "automation_annotations.h"
 
 #include "automation_audio.h"
 #include "automation_drawing.h"
@@ -202,6 +203,10 @@ private:
       return;
     }
     const RowRule& rule = found->second;
+    // Annotation columns are kept; the "annotations" check below blocks the
+    // import when their content is outside the profile.
+    if (rule.kind == "column_not_admitted" && isAnnotationColumn(row.column))
+      return;
     if (rule.kind == "level_not_admitted" || rule.kind == "level_load_failed")
       return dropLevel(rule, row);
     if (rule.kind == "fx_not_admitted" && !m_droppedFx.insert(row.fx).second)
@@ -225,7 +230,7 @@ private:
                     "sheet is not imported."));
       return true;
     }
-    if (state.kind == "sound") return true;
+    if (state.kind == "sound" || state.kind == "sound_text") return true;
     if (level->getSimpleLevel()) return false;
     m_dropped.insert(level);
     add("level_not_admitted", "emptied",
@@ -376,7 +381,7 @@ private:
       TXshColumn* column = m_sheet->getColumn(index);
       if (!keptColumn(column) || column->isEmpty() ||
           column->getLevelColumn() || column->getZeraryFxColumn() ||
-          column->getSoundColumn())
+          column->getSoundColumn() || column->getSoundTextColumn())
         continue;
       ImportItem item;
       item.column   = column;
@@ -424,6 +429,7 @@ private:
         {"rig", [&scene] { validateAutomationRig(scene); }},
         {"hooks", [&scene] { validateAutomationHooks(scene); }},
         {"storyboard", [&scene] { validateAutomationStoryboard(scene); }},
+        {"annotations", [&scene] { validateAutomationAnnotations(scene); }},
         {"sound", [&scene] { validateAutomationAudio(scene); }}};
     for (const auto& check : checks) {
       QString message;

@@ -363,10 +363,12 @@ void validateFrameProfile(TXshSimpleLevel* level, const TFrameId& frame) {
     validateVectorProfile(level, frame);
 }
 
-// A sub-xsheet level holds no drawings or files: it costs nothing here.
+// A sub-xsheet or annotation text level holds no drawings or files: it costs
+// nothing here.
 bool budgetFree(TLevelSet* levels, int index) {
   TXshLevel* level = levels->getLevel(index);
-  return level->getSoundLevel() || level->getChildLevel();
+  return level->getSoundLevel() || level->getChildLevel() ||
+         level->getSoundTextLevel();
 }
 
 TXshSimpleLevel* budgetLevel(TLevelSet* levels, int index) {
