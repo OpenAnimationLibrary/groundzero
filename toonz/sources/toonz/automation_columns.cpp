@@ -6,6 +6,7 @@
 #include "automation_scene_shared.h"
 
 #include "automation_rig.h"
+#include "automation_rig_controls.h"
 #include "automation_scene_host.h"
 #include "automation_subxsheet.h"
 
@@ -323,7 +324,9 @@ void requireColumnDeletePolicies(TXsheet& sheet, TStageObject* object, TFx* fx,
   throw Error("has_dependents",
               "Reparent the column's children, or give children_policy "
               "reattach_to_parent.",
-              {{"children", children}, {"reason", "children"}});
+              {{"children", children},
+               {"dependents", names.dependents(object)},
+               {"reason", "children"}});
 }
 
 ColumnDeleteFx planColumnDeleteFx(TXsheet& sheet, TFx* fx,
@@ -419,6 +422,10 @@ ColumnNames documentNames(Document& document) {
   return {[&document](TFx* fx) { return document.idForFx(fx); },
           [&document](TStageObject* object) {
             return document.idForObject(object);
+          },
+          [&document](TStageObject* object) {
+            DocumentNames names(document);
+            return automationObjectDependents(*document.scene, names, *object);
           }};
 }
 
@@ -674,6 +681,8 @@ QJsonValue duplicateColumn(Context& context, const QJsonObject& params) {
   context.markMutationStarted();
   const ColumnCopy copy =
       duplicateAutomationColumn(*sheet, from, index, options);
+  registerAutomationLayers(document, *copy.object);
+  registerAutomationControls(document, *copy.object);
   const int rewritten =
       applyExpressionTextRewrites(rewrites, {{object, copy.object}});
   QJsonArray map;

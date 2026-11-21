@@ -1165,3 +1165,58 @@ def layer_bake_sampling_policy_and_deviation(case: NativeAcceptance) -> None:
     case.assertEqual(trained["trained_channels"], ["x"])
     case.assertEqual(trained["layer"]["weight"]["default_value"], 0)
     case.assertEqual(_effective_x(case, document, peg, 3), after)
+
+
+def _layered_copy_is_addressable(
+    case: NativeAcceptance, document: str, source: str, copy: str
+) -> None:
+    """The copy's layer and weight control have their own handles, usable by the layer tools."""
+    original = _read(case, "rig.inspect", document, root_object_id=source)["objects"][0]
+    copied = _read(case, "rig.inspect", document, root_object_id=copy)["objects"][0]
+    layer = copied["offset_layers"][0]["layer_id"]
+    case.assertNotEqual(layer, original["offset_layers"][0]["layer_id"])
+    case.assertEqual(copied["controls"][0]["target"]["layer_id"], layer)
+    case.mutate("offset_layer.update", document, layer_id=layer, name="Copied sway")
+    names = [
+        _read(case, "rig.inspect", document, root_object_id=item)["objects"][0]["offset_layers"][0][
+            "name"
+        ]
+        for item in (source, copy)
+    ]
+    case.assertEqual(names, ["Sway", "Copied sway"])
+
+
+def _layer_with_control(case: NativeAcceptance, document: str, object_id: str) -> str:
+    layer = case.mutate("offset_layer.create", document, object_id=object_id, name="Sway")
+    layer_id = layer["layer"]["layer_id"]
+    _publish(
+        case, document, object_id, "Sway amount", {"kind": "layer_weight", "layer_id": layer_id}
+    )
+    return layer_id
+
+
+@acceptance_case(shared_worker=True)
+def duplicated_camera_and_column_layers_have_handles(case: NativeAcceptance) -> None:
+    """camera.duplicate and column.duplicate register the copied offset layers and controls, so
+    the duplicate's result, rig.inspect and the layer tools address the copies (W6R-1)."""
+    document = _scene(case, "Layered copies")
+    camera = case.success("camera.inspect", {"document_id": document})["camera_id"]
+    source_layer = _layer_with_control(case, document, camera)
+    duplicated = case.mutate(
+        "camera.duplicate", document, camera_id=camera, name="Copy", parent_policy="none"
+    )
+    copy = duplicated["camera"]["camera_id"]
+    case.assertEqual(duplicated["layer_map"][0]["source_layer_id"], source_layer)
+    _layered_copy_is_addressable(case, document, camera, copy)
+    level = _level(case, document, "Square", 1)
+    column = _column(case, document, "Square", level, [1])
+    _layer_with_control(case, document, column["object_id"])
+    copied = case.mutate(
+        "column.duplicate",
+        document,
+        column_id=column["column_id"],
+        name="Square copy",
+        parent_policy="table",
+        fx_policy="column_only",
+    )["column"]
+    _layered_copy_is_addressable(case, document, column["object_id"], copied["object_id"])
