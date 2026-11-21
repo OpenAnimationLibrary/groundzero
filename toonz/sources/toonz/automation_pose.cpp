@@ -534,8 +534,7 @@ QJsonObject poseFrameSchema() {
 Entries savedEntries(const Entries& entries, int firstFree) {
   Entries kept;
   for (const Entry& entry : entries)
-    if (!entry.m_objectId.isColumn() ||
-        entry.m_objectId.getIndex() < firstFree)
+    if (!entry.m_objectId.isColumn() || entry.m_objectId.getIndex() < firstFree)
       kept.push_back(entry);
   return kept;
 }
@@ -650,7 +649,7 @@ AutomationSavedPoses::AutomationSavedPoses(ToonzScene& scene)
     pose.m_entries         = savedEntries(pose.m_entries, firstFree);
     saved.addPose(pose);
   }
-  m_kept = std::make_unique<PoseLibrary>(*m_library);
+  m_kept     = std::make_unique<PoseLibrary>(*m_library);
   *m_library = saved;
 }
 
