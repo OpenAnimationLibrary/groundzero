@@ -6506,5 +6506,23 @@
     ]
    }
   ]
+ },
+ {
+  "id": "path-closed-endpoints",
+  "file": "toonz/sources/toonz/automation_path.cpp",
+  "native": true,
+  "find": "  if (points.front().x == points.back().x &&\n",
+  "replace": "  if (false && points.front().x == points.back().x &&\n",
+  "why": "A closed spline, even one nothing follows, blocks the import of a read-only scene and is a read-only content row (W6C-2, W6C-4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "motion_path_unused_geometry_and_name_roundtrip",
+     "read_only_scene_reports_path_data_outside_the_profile",
+     "hand_edited_path_data_is_refused_before_it_is_editable"
+    ]
+   }
+  ]
  }
 ]

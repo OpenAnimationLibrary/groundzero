@@ -143,9 +143,32 @@ def motion_path_lifecycle_handles_and_receipts(case: NativeAcceptance) -> None:
     case.assertEqual(error["code"], "invalid_handle")
 
 
+def _unused_closed_path_blocks_import(case: NativeAcceptance, directory: str) -> None:
+    """The package's scene with its unused path closed, as a scene of its own, opens read-only
+    and its import is blocked by the motion-path profile check."""
+    editable = _editable(case)
+    source = _edited_scene(case, directory, "unused-closed", _closed)
+    opened = case.mutate("scene.open_read_only", None, path=str(source), project_id="standalone")
+    plan = case.success("scene.import_plan", {"document_id": opened["document_id"]})
+    case.assertFalse(plan["importable"])
+    details = [sample["detail"] for item in plan["blockers"] for sample in item["samples"]]
+    case.assertTrue(any(BLOCKERS["closed"] in detail for detail in details), details)
+    request = {
+        "document_id": opened["document_id"],
+        "expected_revision": opened["revision"],
+        "plan_digest": plan["plan_digest"],
+        "accept_losses": [],
+    }
+    blocked = case.failure("scene.import_editable", case.write_params(None, request))
+    case.assertEqual(blocked["code"], "import_blocked")
+    case.assertEqual(_editable(case), editable)
+
+
 @acceptance_case(shared_worker=True)
 def motion_path_unused_geometry_and_name_roundtrip(case: NativeAcceptance) -> None:
-    """Preserve unused native path geometry and quoted Unicode names through package reopen."""
+    """Preserve unused native path geometry and quoted Unicode names through package reopen.
+    A hand edit that closes the unused path is refused by scene.open's package digest check;
+    the same scene opened read-only is blocked from import by the motion-path profile check."""
     document = case.create()
     name = '中 "quoted" <path> 🚀\nSecond line'
     path = _create(case, document, name)
@@ -161,13 +184,14 @@ def motion_path_unused_geometry_and_name_roundtrip(case: NativeAcceptance) -> No
     native_file = Path(saved["package_directory"]) / "scene.tnz"
     original = native_file.read_bytes()
     documents = case.success("automation.list_documents", {})
-    native_file.write_bytes(b"<scene><splines><malformed-native-path")
+    native_file.write_text(_closed(original.decode("utf-8")), encoding="utf-8")
     error = case.failure(
         "scene.open", case.write_params(None, {"path": saved["package_directory"]})
     )
-    case.assertEqual(error["code"], "invalid_package")
+    case.assertEqual((error["code"], error["details"]["file"]), ("invalid_package", "scene.tnz"))
     case.assertEqual(case.success("automation.list_documents", {}), documents)
     native_file.write_bytes(original)
+    _unused_closed_path_blocks_import(case, saved["package_directory"])
     recovered = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
     case.assertEqual(len(_read(case, "motion_path.list", recovered)["paths"]), 1)
 
