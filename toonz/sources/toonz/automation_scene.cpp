@@ -385,7 +385,11 @@ AnimationFxTarget readFxTarget(Document& document, const QJsonObject& params) {
 AnimationKeyTarget readTarget(Document& document, const QJsonObject& params) {
   TStageObject* object = document.object(requiredString(params, "object_id"));
   const AnimationChannel channel = readAnimationChannel(params);
-  if (!params.contains("layer_id")) return animationBaseTarget(object, channel);
+  if (!params.contains("layer_id")) {
+    AnimationKeyTarget target = animationBaseTarget(object, channel);
+    target.curveData          = document.curveData.get();
+    return target;
+  }
   const auto layer =
       automationLayer(document, requiredString(params, "layer_id"));
   if (layer.object != object)
@@ -902,8 +906,9 @@ QJsonObject incomingSchema() {
 
 // One key record for every interpolation: the fields each kind takes
 // (value; outgoing for speed and ease; expression for expression and
-// similar-shape keys; offset_frames for similar-shape keys) are checked by
-// the handler, which refuses a misfit as invalid_params naming the field.
+// similar-shape keys; offset_frames for similar-shape keys; file for file
+// keys) are checked by the handler, which refuses a misfit as invalid_params
+// naming the field.
 QJsonObject keyRecordSchema() {
   const QJsonObject outgoing{
       {"oneOf",
@@ -917,17 +922,26 @@ QJsonObject keyRecordSchema() {
         enumSchema({"inch", "cm", "mm", "degree", "percent", "factor"})},
        {"language", QJsonObject{{"const", "native"}}}},
       {"text"});
+  const QJsonObject handle{
+      {"type", "string"}, {"minLength", 1}, {"maxLength", 128}};
+  const QJsonObject file = strictObjectSchema(
+      {{"curve_data_id", handle},
+       {"field", integerSchema(0, 63)},
+       {"unit",
+        enumSchema({"inch", "cm", "mm", "degree", "percent", "factor"})}},
+      {"curve_data_id", "field", "unit"});
   return strictObjectSchema(
       {{"frame", integerSchema(0, MaxFrame)},
        {"value", numberSchema(-1000000, 1000000)},
        {"interpolation",
         enumSchema({"constant", "linear", "ease_in_out", "speed_in_out",
-                    "expression", "similar_shape"})},
+                    "expression", "similar_shape", "file"})},
        {"step", integerSchema(1, 1000)},
        {"incoming", incomingSchema()},
        {"outgoing", outgoing},
        {"expression", expression},
-       {"offset_frames", integerSchema(-10000, 10000)}},
+       {"offset_frames", integerSchema(-10000, 10000)},
+       {"file", file}},
       {"frame", "interpolation"});
 }
 

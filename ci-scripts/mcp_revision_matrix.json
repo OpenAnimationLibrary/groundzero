@@ -2120,6 +2120,34 @@
      }
     }
    ]
+  },
+  "curve_file": {
+   "extends": "pegs",
+   "steps": [
+    {
+     "file": "drive.csv",
+     "text": "0,10\n1,20.5\n2,-30\n3,45\n"
+    }
+   ]
+  },
+  "curve_data": {
+   "extends": "curve_file",
+   "steps": [
+    {
+     "tool": "curve_data.import",
+     "args": {
+      "path": "${inputs}/drive.csv",
+      "name": "Drive",
+      "format": {
+       "separator": "comma",
+       "header_rows": 0
+      }
+     },
+     "save": {
+      "curve": "curve_data.curve_data_id"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -13776,6 +13804,80 @@
    "noop": {
     "policy": "preserves",
     "documented": "A rebind that finds no reference to rewrite changes nothing and keeps the revision."
+   }
+  },
+  "curve_data.import": {
+   "group": "animation",
+   "kind": "document",
+   "fixture": "curve_file",
+   "domain": "Stage and animation",
+   "class": "content",
+   "changes": "adds curve data (an immutable canonical copy of a numeric table) to the document",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "curve_data.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "path": "${inputs}/drive.csv",
+     "name": "Drive",
+     "format": {
+      "separator": "comma",
+      "header_rows": 0
+     }
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "path": "${inputs}/missing.csv",
+      "name": "Drive",
+      "format": {
+       "separator": "comma",
+       "header_rows": 0
+      }
+     },
+     "code": "not_found"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Curve data names are unique per document; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "curve_data.remove": {
+   "group": "animation",
+   "kind": "document",
+   "fixture": "curve_data",
+   "domain": "Stage and animation",
+   "class": "content",
+   "changes": "removes curve data no file key uses",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "curve_data.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "curve_data_id": "$curve"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "curve_data_id": "curve_data_missing"
+     },
+     "code": "not_found"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "not_found",
+    "documented": "The removed handle names nothing; the repeat is rejected and the rule applies: a rejected call changes nothing."
    }
   },
   "note.create": {

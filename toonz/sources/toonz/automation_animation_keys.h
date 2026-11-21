@@ -54,6 +54,8 @@ struct AnimationKeyTarget final {
   QString valueSpace;
   int layer   = -1;
   bool effect = false;
+  // The document's curve data, which file keys on the channel name.
+  const CurveDataRegistry* curveData = nullptr;
 };
 
 /// A check the owner of an effect channel adds to the plan: the edit, run on

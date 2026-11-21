@@ -15,6 +15,7 @@
 #include "automation_audio.h"
 #include "automation_brush.h"
 #include "automation_brush_preset.h"
+#include "automation_curve_data.h"
 #include "automation_expression.h"
 #include "automation_hook.h"
 #include "automation_delivery.h"
@@ -204,8 +205,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "Sound sources, sound columns, clips, column volume and exact offline "
        "WAV mixdown."},
       {"expressions",
-       "Expression diagnostics: validate expression keys before writing "
-       "them and report the reference graph of expression curves."},
+       "Expressions and file curves: validate, bake and rebind expression "
+       "keys, report the reference graph, and import curve data for file "
+       "keys."},
       {"rigging",
        "Level hooks, object handles and pivots, additive offset layers, "
        "published controls, pins and inverse kinematics, and rig inspection "
@@ -420,6 +422,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(rasterToolsetOperations(), executeDrawing, "raster");
   add(brushPresetOperations(), executeBrushPreset, "brush-presets");
   add(expressionOperations(), executeExpression, "expressions");
+  add(curveDataOperations(), executeCurveData, "expressions");
   add(brushResourceOperations(), executeBrushResource, "brush-presets");
   add(brushApplyOperations(), executeBrushApply, "brush-presets");
   add(brushImportOperations(), executeBrushImport, "brush-presets");

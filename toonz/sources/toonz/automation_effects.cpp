@@ -20,6 +20,8 @@ struct Declaration {
 
 const ToolEffects kInspect{"read", "reads", {}, "none", {}, false};
 const ToolEffects kInspectWorker{"read", "none", {}, "none", {}, false};
+const ToolEffects kInspectPrivate{"read", "reads", {"reads_private"},
+                                  "none", {},      false};
 const ToolEffects kJobRead{"read", "none", {}, "reads", {}, false};
 const ToolEffects kListShared{"read", "none", {"reads_shared_roots"},
                               "none", {},     false};
@@ -129,6 +131,13 @@ const QHash<QString, Declaration>& declarations() {
                          "invalid_unit", "locked", "parse_error",
                          "unsupported_channel", "unsupported_interpolation",
                          "unsupported_reference"})}},
+      {"curve_data.import",
+       {kImport,
+        {"asset_unavailable", "invalid_path", "io_error", "name_conflict",
+         "not_found", "parse_error", "path_denied", "resource_limit"}}},
+      {"curve_data.inspect",
+       {kInspectPrivate, {"not_found", "parse_error", "stale_revision"}}},
+      {"curve_data.remove", {kEdit, {"in_use", "not_found"}}},
       {"expression.bake",
        {kEdit,
         {"cycle", "invalid_argument", "locked", "parse_error",

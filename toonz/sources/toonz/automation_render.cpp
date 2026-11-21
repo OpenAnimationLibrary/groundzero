@@ -1,6 +1,7 @@
 #include "automation.h"
 #include "automation_audio.h"
 #include "automation_compare.h"
+#include "automation_curve_data.h"
 #include "automation_delivery.h"
 #include "automation_files.h"
 #include "automation_expression.h"
@@ -1748,6 +1749,9 @@ static QJsonValue submit(Context& context, const QJsonObject& params,
       job->snapshot =
           createRenderSnapshot(context, document, job->directory + "/snapshot",
                                &job->common.snapshotManifest);
+      // File keys fill their native table here, on the application thread,
+      // before any render thread can evaluate them (contract §4.2).
+      preReadAutomationFileCurves(*job->snapshot);
     }
     configureSnapshot(*job);
   } catch (...) {
@@ -1853,6 +1857,7 @@ static QJsonValue submitNeural(Context& context, const QJsonObject& params) {
     job->snapshot =
         createRenderSnapshot(context, document, job->directory + "/snapshot",
                              &job->common.snapshotManifest);
+    preReadAutomationFileCurves(*job->snapshot);
     checkNeuralDeadline(deadline);
     attachNeuralPreview(*job, preview);
     configureSnapshot(*job);

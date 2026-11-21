@@ -144,7 +144,9 @@ QJsonObject keyDiagnostic(Document& document, const ExpressionCurveInfo* curve,
                                       "The expression has no finite value at a "
                                       "frame of its segment.")
                                 : segment.message;
-    result["native_text"] = QString::fromStdString(segment.text);
+    // A file segment (E3) has no text.
+    if (!segment.text.empty())
+      result["native_text"] = QString::fromStdString(segment.text);
     result["references"]  = referenceRows(document, segment);
     result["position"]    = segment.position < 0
                                 ? QJsonValue()
@@ -170,7 +172,8 @@ QJsonValue expressionValidate(Context& context, const QJsonObject& params) {
                 {{"reason", "expression_target"}});
   TDoubleParam* curve   = object->getParam(TStageObject::Channel(channel));
   const QJsonArray keys = bindExpressionKeys(document, params);
-  const ExpressionKeys kinds{true, expressionUnits(channel)};
+  const ExpressionKeys kinds{true, expressionUnits(channel),
+                             document.curveData.get()};
   const AnimationKeyEdit edit = prepareAnimationKeyEdit(
       *curve, keys, stageChannelCyclePolicy(channel), kinds);
   TDoubleParamP prospective(new TDoubleParam(*curve));

@@ -1809,6 +1809,28 @@ Rebind the dependents of an object before deleting it. The four expression tools
 the expression curves of the sheet it names. Reopen and `render.preflight` check the expression
 curves of every sheet; a sub-xsheet's curves are evaluated at every frame of its own sheet.
 
+File curves drive a stage channel from a numeric table, one row per frame (row k is frame k;
+frames past the table read the channel default, as natively). `curve_data.import` reads one
+file from the workspace or an input root (`not_found`, `invalid_path`, `path_denied`): UTF-8
+or ASCII text of at most 4 MiB, at most 100,000 data rows of the same 1 to 64 fields separated
+by the declared `separator` of `format` (`comma`, `semicolon` or `tab`), its `header_rows` (0 or
+1) skipped, `#` and empty lines skipped, each value `-?digits[.digits]` with at most 12
+fractional digits and magnitude at most 1e6; anything else is `parse_error` with its `reason`,
+`row` and `column`. The worker writes a canonical copy (content-addressed by SHA-256) in
+private storage and never reads the source again; a document holds at most 64 curve data and
+1,000,000 values, under unique names. An `animation.set_keys` key with `interpolation: "file"`
+names `file: {curve_data_id, field, unit}` (field 0-based; `animation.keys` adds the 1-based
+`field_number`); it is admitted where expression keys are, with the same units, and needs an
+end key. `curve_data.inspect` lists each curve data's shape, field ranges, provenance (root,
+path inside it, source digest and size), the file keys using it, whether its copy is intact
+(`copy`), and on request a window of one field's values. `curve_data.remove` refuses curve data
+a file key uses (`in_use`, with the users). Packages carry the copies as
+`assets/curves/<sha256>.csv` under the manifest's `curves`; the scene file names
+`$scenefolder/assets/curves/<sha256>.csv`, which a worker's reopen rebases onto its copy (the
+editor does not decode that path in file keys yet, so it reads no file curve values from a
+package). Renders read every file key once before their render threads start.
+`expression.bake` bakes file segments like expression segments.
+
 `scene.properties.inspect` reports the stored output and preview blocks (range,
 effective range at the current frame count, step, shrink, bpp, aspect export, frame rate),
 the color-settings sync flag, column filters, background color, field guide, markers and
@@ -3218,8 +3240,9 @@ the adapter and the live editor bridge add the rest.
   `deformer.bake`, `deformer.chain.inspect`, `deformer.weights.get`, `deformer.weights.set`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
-- `expressions` toolset (4):
-  `expression.bake`, `expression.dependencies`, `expression.rebind`, `expression.validate`
+- `expressions` toolset (7):
+  `curve_data.import`, `curve_data.inspect`, `curve_data.remove`, `expression.bake`,
+  `expression.dependencies`, `expression.rebind`, `expression.validate`
 - `fx-finishing` toolset (1):
   `fx.recipe.list`
 - `fx-graph` toolset (7):

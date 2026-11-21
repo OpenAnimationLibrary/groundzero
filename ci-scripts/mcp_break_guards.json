@@ -5925,5 +5925,101 @@
     ]
    }
   ]
+ },
+ {
+  "id": "curve-data-in-use",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "  if (!users.isEmpty())\n",
+  "replace": "  if (false)\n",
+  "why": "curve_data.remove refuses curve data a file key still uses.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_curve_import_units_diagnostics"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "curve-data-reopen-rebase",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "    setKeyPath(key, packageCurvePath(directory, sha));\n",
+  "replace": "",
+  "why": "A reopened file key is rebased onto the package's verified copy.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_curve_import_units_diagnostics"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "curve-data-name-conflict",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "    if (dataset.name == name)\n",
+  "replace": "    if (false)\n",
+  "why": "Curve data names are unique per document.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "curve_data_path_denied_missing_malformed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "curve-data-copy-check",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "      if (curveDataSha256(bytes) != sha || canonicalCurveData(table) != bytes ||\n",
+  "replace": "      if (false ||\n",
+  "why": "Reopen refuses a package curve copy that differs from its manifest.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_curve_import_units_diagnostics"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "file-key-field-bound",
+  "file": "toonz/sources/toonz/automation_animation.cpp",
+  "find": "  if (field != std::floor(field) || field >= dataset->fields)\n",
+  "replace": "  if (field != std::floor(field))\n",
+  "why": "A file key names a field its curve data has.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_curve_import_units_diagnostics"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "curve-data-render-pre-read",
+  "file": "toonz/sources/toonz/automation_curve_data.cpp",
+  "find": "    key.curve->getValue(key.curve->keyframeIndexToFrame(key.index));\n",
+  "replace": "",
+  "why": "Every file key of a render snapshot is read once before render threads start.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationExpressionTests"
+    ]
+   }
+  ]
  }
 ]
