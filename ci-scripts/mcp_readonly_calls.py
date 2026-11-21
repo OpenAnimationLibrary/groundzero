@@ -865,6 +865,28 @@ def _ro_levels(f: Fixture, document: str) -> list[Call]:
     return [*calls, Call("unknown", missing, "invalid_handle")]
 
 
+def _subxsheet_inspect(f: Fixture) -> list[Call]:
+    plain = f.ids["arm_level"]
+    return [
+        Call("not a sub-xsheet", _pinned(f, level_id=plain), "unsupported_level"),
+        Call("unknown", _pinned(f, level_id=_missing("level")), "invalid_handle"),
+        Call("stale", _stale(f, level_id=plain), "stale_revision"),
+    ]
+
+
+def _ro_subxsheets(f: Fixture, document: str) -> list[Call]:
+    pinned = {"document_id": document, "expected_revision": "0"}
+    calls = [
+        Call(
+            row["name"],
+            {**pinned, "level_id": row["level_id"]},
+            None if row.get("kind") in ("child", "sub_xsheet") else "unsupported_level",
+        )
+        for row in _ro_summary_of(f, document)["levels"]
+    ]
+    return [*calls, Call("unknown", {**pinned, "level_id": _missing("level")}, "invalid_handle")]
+
+
 def _ro_pinned(_f: Fixture, document: str) -> list[Call]:
     pinned = {"document_id": document, "expected_revision": "0"}
     return [
@@ -1075,6 +1097,7 @@ READ_ONLY_CALLS: dict[str, Callable[[Fixture, str], list[Call]]] = {
     "fx.graph": _ro_document,
     "fx.graph.delta": _ro_delta,
     "scene.inventory": _inventory,
+    "subxsheet.inspect": _ro_subxsheets,
     "scene.source_status": _ro_source_status,
     "column.cells": _ro_cells,
     "drawing.inspect": _ro_levels_with_drawings,
@@ -1197,6 +1220,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "library.inspect": _library_inspect,
     "library.thumbnail": _library_thumbnail,
     "storyboard.panels": _pinned_with("revision_conflict"),
+    "subxsheet.inspect": _subxsheet_inspect,
     "lipsync.inspect": _analysis,
     "assistance.inspect": _assistance,
 }

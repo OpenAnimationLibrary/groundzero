@@ -1731,6 +1731,54 @@
    }
   },
   {
+   "id": "subxsheet",
+   "name": "Sub-xsheet definition",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "subxsheet.inspect",
+      "scene.inventory"
+     ]
+    },
+    "create": {
+     "tools": [
+      "subxsheet.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "subxsheet.instance.set",
+      "subxsheet.rename"
+     ]
+    },
+    "duplicate": {
+     "tools": [
+      "subxsheet.clone"
+     ],
+     "evidence": "mcp_subxsheet_cases.py"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "definitions live in the cast, which has no order; instance columns move with column.move"
+    },
+    "remove": {
+     "tools": [
+      "subxsheet.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_subxsheet_cases.py"
+    },
+    "recover": {
+     "disposition": "no_undo",
+     "reason": "detached tools have no undo history; recover by reopening a saved package (w6-rigs D-W6R-1)"
+    }
+   }
+  },
+  {
    "id": "expression",
    "name": "Expression curve (expression and similar-shape keys)",
    "cells": {

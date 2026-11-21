@@ -19,6 +19,8 @@
       "before_fx_ids",
       "cause",
       "change",
+      "column_id",
+      "definition_level_id",
       "enabled",
       "entries",
       "evidence_kind",
@@ -28,6 +30,7 @@
       "graph_delta",
       "group_id",
       "group_ids",
+      "instance_columns",
       "kind",
       "linked_group_id",
       "macro",
@@ -42,6 +45,8 @@
       "port_names",
       "position",
       "revision",
+      "shared",
+      "sheet_path",
       "terminal",
       "tool",
       "total_entries",
@@ -61,6 +66,8 @@
       "before_fx_ids",
       "cause",
       "change",
+      "column_id",
+      "definition_level_id",
       "enabled",
       "entries",
       "evidence_kind",
@@ -70,7 +77,9 @@
       "graph_delta",
       "group_id",
       "group_ids",
+      "instance_columns",
       "kind",
+      "level_id",
       "linked_group_id",
       "macro",
       "member_count_after",
@@ -84,6 +93,8 @@
       "port_names",
       "position",
       "revision",
+      "shared",
+      "sheet_path",
       "terminal",
       "tool",
       "total_entries",
@@ -103,7 +114,9 @@
       "before_fx_ids",
       "cause",
       "change",
+      "column_id",
       "created_frames",
+      "definition_level_id",
       "enabled",
       "entries",
       "evidence_kind",
@@ -114,7 +127,9 @@
       "graph_delta",
       "group_id",
       "group_ids",
+      "instance_columns",
       "kind",
+      "level_id",
       "linked_group_id",
       "macro",
       "member_count_after",
@@ -128,6 +143,8 @@
       "port_names",
       "position",
       "revision",
+      "shared",
+      "sheet_path",
       "terminal",
       "tool",
       "total_entries",
@@ -147,6 +164,8 @@
       "before_fx_ids",
       "cause",
       "change",
+      "column_id",
+      "definition_level_id",
       "enabled",
       "entries",
       "evidence_kind",
@@ -159,7 +178,9 @@
       "group_ids",
       "inserted_frame",
       "inserted_value",
+      "instance_columns",
       "kind",
+      "level_id",
       "linked_group_id",
       "macro",
       "member_count_after",
@@ -173,6 +194,8 @@
       "port_names",
       "position",
       "revision",
+      "shared",
+      "sheet_path",
       "terminal",
       "tool",
       "total_entries",
@@ -196,6 +219,8 @@
       "before_fx_ids",
       "cause",
       "change",
+      "column_id",
+      "definition_level_id",
       "enabled",
       "entries",
       "evidence_kind",
@@ -206,7 +231,9 @@
       "graph_delta",
       "group_id",
       "group_ids",
+      "instance_columns",
       "kind",
+      "level_id",
       "linked_group_id",
       "macro",
       "member_count_after",
@@ -221,6 +248,8 @@
       "port_names",
       "position",
       "revision",
+      "shared",
+      "sheet_path",
       "terminal",
       "tool",
       "total_entries",
@@ -240,6 +269,8 @@
       "before_fx_ids",
       "cause",
       "change",
+      "column_id",
+      "definition_level_id",
       "enabled",
       "entries",
       "evidence_kind",
@@ -249,6 +280,7 @@
       "graph_delta",
       "group_id",
       "group_ids",
+      "instance_columns",
       "kind",
       "linked_group_id",
       "macro",
@@ -263,6 +295,8 @@
       "port_names",
       "position",
       "revision",
+      "shared",
+      "sheet_path",
       "terminal",
       "tool",
       "total_entries",
@@ -279,7 +313,13 @@
   "animation.set_cycle": {
     "handler": "setCycle",
     "read": [
-      "frame"
+      "column_id",
+      "definition_level_id",
+      "frame",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
     ]
   },
   "animation.set_keys": {
@@ -292,6 +332,8 @@
       "before_fx_ids",
       "cause",
       "change",
+      "column_id",
+      "definition_level_id",
       "enabled",
       "entries",
       "evidence_kind",
@@ -302,7 +344,9 @@
       "graph_delta",
       "group_id",
       "group_ids",
+      "instance_columns",
       "kind",
+      "level_id",
       "linked_group_id",
       "macro",
       "member_count_after",
@@ -316,6 +360,8 @@
       "port_names",
       "position",
       "revision",
+      "shared",
+      "sheet_path",
       "terminal",
       "tool",
       "total_entries",
@@ -791,11 +837,24 @@
   },
   "camera.create": {
     "handler": "createCamera",
-    "read": []
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
   },
   "camera.duplicate": {
     "handler": "duplicateCamera",
-    "read": []
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "shared",
+      "sheet_path"
+    ]
   },
   "camera.inspect": {
     "handler": "inspectCamera",
@@ -808,17 +867,34 @@
   "camera.remove": {
     "handler": "removeCamera",
     "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
       "new_parent_id",
-      "object_id"
+      "object_id",
+      "shared",
+      "sheet_path"
     ]
   },
   "camera.select": {
     "handler": "selectCamera",
-    "read": []
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "shared",
+      "sheet_path"
+    ]
   },
   "camera.update": {
     "handler": "updateCamera",
-    "read": []
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "shared",
+      "sheet_path"
+    ]
   },
   "cast.list": {
     "handler": null,
@@ -993,13 +1069,23 @@
   },
   "column.create": {
     "handler": "createColumn",
-    "read": []
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
   },
   "column.delete": {
     "handler": "deleteColumn",
     "read": [
+      "definition_level_id",
+      "instance_columns",
       "object_id",
-      "parent_id"
+      "parent_id",
+      "shared",
+      "sheet_path"
     ]
   },
   "column.duplicate": {
@@ -1011,7 +1097,12 @@
   },
   "column.expose": {
     "handler": "exposeColumn",
-    "read": []
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "shared",
+      "sheet_path"
+    ]
   },
   "column.kinds": {
     "handler": "columnKinds",
@@ -1040,7 +1131,12 @@
   },
   "column.update": {
     "handler": "updateColumn",
-    "read": []
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "shared",
+      "sheet_path"
+    ]
   },
   "conversion.capabilities": {
     "handler": "capabilities",
@@ -2770,7 +2866,13 @@
   },
   "object.create": {
     "handler": "createObject",
-    "read": []
+    "read": [
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
   },
   "object.delete": {
     "handler": "deleteObject",
@@ -2798,7 +2900,13 @@
   },
   "object.parent": {
     "handler": "parentObject",
-    "read": []
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "shared",
+      "sheet_path"
+    ]
   },
   "object.path.attach": {
     "handler": "attachPath",
@@ -2814,7 +2922,14 @@
   },
   "object.rename": {
     "handler": "renameObject",
-    "read": []
+    "read": [
+      "column_id",
+      "definition_level_id",
+      "instance_columns",
+      "level_id",
+      "shared",
+      "sheet_path"
+    ]
   },
   "object.ungroup": {
     "handler": "dissolveGroup",
@@ -3697,6 +3812,52 @@
   "studio_palette.update": {
     "handler": "updatePalette",
     "read": []
+  },
+  "subxsheet.clone": {
+    "handler": "cloneDefinition",
+    "read": [
+      "from",
+      "item_id",
+      "relationship",
+      "to"
+    ]
+  },
+  "subxsheet.create": {
+    "handler": "createDefinition",
+    "read": [
+      "item_id",
+      "relationship",
+      "renamed",
+      "source_name"
+    ]
+  },
+  "subxsheet.delete": {
+    "handler": "deleteDefinition",
+    "read": []
+  },
+  "subxsheet.inspect": {
+    "handler": "inspectDefinition",
+    "read": [
+      "end_row",
+      "item_id",
+      "parent_sheet_path",
+      "relationship",
+      "rows_beyond_definition",
+      "segments",
+      "segments_truncated",
+      "start_row"
+    ]
+  },
+  "subxsheet.instance.set": {
+    "handler": "setInstance",
+    "read": []
+  },
+  "subxsheet.rename": {
+    "handler": "renameDefinition",
+    "read": [
+      "item_id",
+      "relationship"
+    ]
   },
   "text.fonts": {
     "handler": "fonts",
