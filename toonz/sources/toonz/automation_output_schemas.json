@@ -148,6 +148,39 @@
             },
             "writable": {
               "type": "boolean"
+            },
+            "expression_admitted": {
+              "type": "boolean"
+            },
+            "expression_units": {
+              "items": {
+                "enum": [
+                  "inch",
+                  "cm",
+                  "mm",
+                  "degree",
+                  "percent",
+                  "factor"
+                ],
+                "type": "string"
+              },
+              "maxItems": 3,
+              "minItems": 0,
+              "type": "array"
+            },
+            "reference_unit": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "degree",
+                    "percent"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -1031,6 +1064,89 @@
               "maximum": 1.7976931348623157e+308,
               "minimum": -1.7976931348623157e+308,
               "type": "number"
+            },
+            "expression": {
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "maxLength": 4096,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "references": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "token": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "object_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "column_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "channel": {
+                        "enum": [
+                          "rotation",
+                          "scale_x",
+                          "scale_y",
+                          "scale",
+                          "path_position"
+                        ],
+                        "type": "string"
+                      },
+                      "frame_argument": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "maxItems": 32,
+                  "minItems": 0,
+                  "type": "array"
+                },
+                "status": {
+                  "enum": [
+                    "admitted",
+                    "invalid"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "offset_frames": {
+              "maximum": 10000,
+              "minimum": -10000,
+              "type": "number"
             }
           },
           "required": [],
@@ -1870,6 +1986,89 @@
               "maximum": 1.7976931348623157e+308,
               "minimum": -1.7976931348623157e+308,
               "type": "number"
+            },
+            "expression": {
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "maxLength": 4096,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "references": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "token": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "object_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "column_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "channel": {
+                        "enum": [
+                          "rotation",
+                          "scale_x",
+                          "scale_y",
+                          "scale",
+                          "path_position"
+                        ],
+                        "type": "string"
+                      },
+                      "frame_argument": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "maxItems": 32,
+                  "minItems": 0,
+                  "type": "array"
+                },
+                "status": {
+                  "enum": [
+                    "admitted",
+                    "invalid"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "offset_frames": {
+              "maximum": 10000,
+              "minimum": -10000,
+              "type": "number"
             }
           },
           "required": [],
@@ -2702,6 +2901,89 @@
             "value": {
               "maximum": 1.7976931348623157e+308,
               "minimum": -1.7976931348623157e+308,
+              "type": "number"
+            },
+            "expression": {
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "maxLength": 4096,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "references": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "token": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "object_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "column_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "channel": {
+                        "enum": [
+                          "rotation",
+                          "scale_x",
+                          "scale_y",
+                          "scale",
+                          "path_position"
+                        ],
+                        "type": "string"
+                      },
+                      "frame_argument": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "maxItems": 32,
+                  "minItems": 0,
+                  "type": "array"
+                },
+                "status": {
+                  "enum": [
+                    "admitted",
+                    "invalid"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "offset_frames": {
+              "maximum": 10000,
+              "minimum": -10000,
               "type": "number"
             }
           },
@@ -3539,6 +3821,89 @@
               "maximum": 1.7976931348623157e+308,
               "minimum": -1.7976931348623157e+308,
               "type": "number"
+            },
+            "expression": {
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "maxLength": 4096,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "references": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "token": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "object_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "column_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "channel": {
+                        "enum": [
+                          "rotation",
+                          "scale_x",
+                          "scale_y",
+                          "scale",
+                          "path_position"
+                        ],
+                        "type": "string"
+                      },
+                      "frame_argument": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "maxItems": 32,
+                  "minItems": 0,
+                  "type": "array"
+                },
+                "status": {
+                  "enum": [
+                    "admitted",
+                    "invalid"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "offset_frames": {
+              "maximum": 10000,
+              "minimum": -10000,
+              "type": "number"
             }
           },
           "required": [
@@ -3703,6 +4068,89 @@
             "value": {
               "maximum": 1.7976931348623157e+308,
               "minimum": -1.7976931348623157e+308,
+              "type": "number"
+            },
+            "expression": {
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "maxLength": 4096,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "references": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "token": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "object_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "column_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "channel": {
+                        "enum": [
+                          "rotation",
+                          "scale_x",
+                          "scale_y",
+                          "scale",
+                          "path_position"
+                        ],
+                        "type": "string"
+                      },
+                      "frame_argument": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "maxItems": 32,
+                  "minItems": 0,
+                  "type": "array"
+                },
+                "status": {
+                  "enum": [
+                    "admitted",
+                    "invalid"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "offset_frames": {
+              "maximum": 10000,
+              "minimum": -10000,
               "type": "number"
             }
           },
@@ -4499,6 +4947,89 @@
             "value": {
               "maximum": 1.7976931348623157e+308,
               "minimum": -1.7976931348623157e+308,
+              "type": "number"
+            },
+            "expression": {
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "maxLength": 4096,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "references": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "token": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "object_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "column_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "channel": {
+                        "enum": [
+                          "rotation",
+                          "scale_x",
+                          "scale_y",
+                          "scale",
+                          "path_position"
+                        ],
+                        "type": "string"
+                      },
+                      "frame_argument": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "maxItems": 32,
+                  "minItems": 0,
+                  "type": "array"
+                },
+                "status": {
+                  "enum": [
+                    "admitted",
+                    "invalid"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "offset_frames": {
+              "maximum": 10000,
+              "minimum": -10000,
               "type": "number"
             }
           },
@@ -5348,6 +5879,89 @@
               "maximum": 1.7976931348623157e+308,
               "minimum": -1.7976931348623157e+308,
               "type": "number"
+            },
+            "expression": {
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "maxLength": 4096,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "references": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "token": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "object_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "column_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "channel": {
+                        "enum": [
+                          "rotation",
+                          "scale_x",
+                          "scale_y",
+                          "scale",
+                          "path_position"
+                        ],
+                        "type": "string"
+                      },
+                      "frame_argument": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "maxItems": 32,
+                  "minItems": 0,
+                  "type": "array"
+                },
+                "status": {
+                  "enum": [
+                    "admitted",
+                    "invalid"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "offset_frames": {
+              "maximum": 10000,
+              "minimum": -10000,
+              "type": "number"
             }
           },
           "required": [],
@@ -5616,6 +6230,89 @@
             "value": {
               "maximum": 1.7976931348623157e+308,
               "minimum": -1.7976931348623157e+308,
+              "type": "number"
+            },
+            "expression": {
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "maxLength": 4096,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "references": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "token": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "object_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "column_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "channel": {
+                        "enum": [
+                          "rotation",
+                          "scale_x",
+                          "scale_y",
+                          "scale",
+                          "path_position"
+                        ],
+                        "type": "string"
+                      },
+                      "frame_argument": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "maxItems": 32,
+                  "minItems": 0,
+                  "type": "array"
+                },
+                "status": {
+                  "enum": [
+                    "admitted",
+                    "invalid"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "offset_frames": {
+              "maximum": 10000,
+              "minimum": -10000,
               "type": "number"
             }
           },
@@ -6428,6 +7125,89 @@
             "value": {
               "maximum": 1.7976931348623157e+308,
               "minimum": -1.7976931348623157e+308,
+              "type": "number"
+            },
+            "expression": {
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "maxLength": 4096,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "unit": {
+                  "maxLength": 64,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "references": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "token": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "object_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "column_id": {
+                        "oneOf": [
+                          {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "channel": {
+                        "enum": [
+                          "rotation",
+                          "scale_x",
+                          "scale_y",
+                          "scale",
+                          "path_position"
+                        ],
+                        "type": "string"
+                      },
+                      "frame_argument": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "maxItems": 32,
+                  "minItems": 0,
+                  "type": "array"
+                },
+                "status": {
+                  "enum": [
+                    "admitted",
+                    "invalid"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "offset_frames": {
+              "maximum": 10000,
+              "minimum": -10000,
               "type": "number"
             }
           },
@@ -22259,6 +23039,534 @@
       "operation_id",
       "revision",
       "sharing"
+    ],
+    "type": "object"
+  },
+  "expression.dependencies": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "edges": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "from": {
+              "additionalProperties": false,
+              "properties": {
+                "object_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "channel": {
+                  "enum": [
+                    "x",
+                    "y",
+                    "z",
+                    "rotation",
+                    "scale_x",
+                    "scale_y",
+                    "scale",
+                    "path_position"
+                  ],
+                  "type": "string"
+                },
+                "frame": {
+                  "maximum": 999999,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "object_id",
+                "channel",
+                "frame"
+              ],
+              "type": "object"
+            },
+            "to": {
+              "additionalProperties": false,
+              "properties": {
+                "object_id": {
+                  "oneOf": [
+                    {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "column_id": {
+                  "oneOf": [
+                    {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "channel": {
+                  "enum": [
+                    "rotation",
+                    "scale_x",
+                    "scale_y",
+                    "scale",
+                    "path_position"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "object_id",
+                "column_id",
+                "channel"
+              ],
+              "type": "object"
+            },
+            "token": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "from",
+            "to",
+            "token"
+          ],
+          "type": "object"
+        },
+        "maxItems": 512,
+        "minItems": 0,
+        "type": "array"
+      },
+      "curves": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "object_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "channel": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "status": {
+              "enum": [
+                "valid",
+                "invalid"
+              ],
+              "type": "string"
+            },
+            "reason": {
+              "oneOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "depth": {
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "cost": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "object_id",
+            "channel",
+            "status",
+            "reason",
+            "depth",
+            "cost"
+          ],
+          "type": "object"
+        },
+        "maxItems": 1024,
+        "minItems": 0,
+        "type": "array"
+      },
+      "ignored": {
+        "maxItems": 0,
+        "minItems": 0,
+        "type": "array",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "object_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "channel": {
+              "enum": [
+                "x",
+                "y",
+                "z",
+                "rotation",
+                "scale_x",
+                "scale_y",
+                "scale",
+                "path_position"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "object_id",
+            "channel"
+          ],
+          "type": "object"
+        }
+      },
+      "complete": {
+        "enum": [
+          true
+        ],
+        "type": "boolean"
+      },
+      "total": {
+        "maximum": 1000000,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "next_offset": {
+        "oneOf": [
+          {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "edges",
+      "curves",
+      "ignored",
+      "complete",
+      "total",
+      "next_offset"
+    ],
+    "type": "object"
+  },
+  "expression.validate": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "valid": {
+        "type": "boolean"
+      },
+      "diagnostics": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "frame": {
+              "maximum": 999999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "status": {
+              "enum": [
+                "ok",
+                "parse_error",
+                "unresolved_reference",
+                "unsupported_reference",
+                "unsupported_function",
+                "cycle",
+                "limit",
+                "non_finite",
+                "invalid_unit",
+                "missing_end_key",
+                "unsupported_channel",
+                "unsupported_key"
+              ],
+              "type": "string"
+            },
+            "message": {
+              "maxLength": 512,
+              "minLength": 0,
+              "type": "string"
+            },
+            "position": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "start": {
+                      "maximum": 4096,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "end": {
+                      "maximum": 4096,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "native_text": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "references": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "token": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "object_id": {
+                    "oneOf": [
+                      {
+                        "maxLength": 128,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "column_id": {
+                    "oneOf": [
+                      {
+                        "maxLength": 128,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "channel": {
+                    "enum": [
+                      "rotation",
+                      "scale_x",
+                      "scale_y",
+                      "scale",
+                      "path_position"
+                    ],
+                    "type": "string"
+                  },
+                  "frame_argument": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "token",
+                  "object_id",
+                  "column_id",
+                  "channel",
+                  "frame_argument"
+                ],
+                "type": "object"
+              },
+              "maxItems": 32,
+              "minItems": 0,
+              "type": "array"
+            },
+            "cycle_path": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "object_id": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "channel": {
+                    "enum": [
+                      "x",
+                      "y",
+                      "z",
+                      "rotation",
+                      "scale_x",
+                      "scale_y",
+                      "scale",
+                      "path_position"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "object_id",
+                  "channel"
+                ],
+                "type": "object"
+              },
+              "maxItems": 1025,
+              "minItems": 0,
+              "type": "array"
+            },
+            "sampled": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "start_frame": {
+                      "maximum": 999999,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "maximum": 999999,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "minimum": {
+                      "type": "number"
+                    },
+                    "maximum": {
+                      "type": "number"
+                    },
+                    "first_failing_frame": {
+                      "oneOf": [
+                        {
+                          "maximum": 999999,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "start_frame",
+                    "end_frame",
+                    "minimum",
+                    "maximum",
+                    "first_failing_frame"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "depth": {
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "cost": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "frame",
+            "status",
+            "message"
+          ],
+          "type": "object"
+        },
+        "maxItems": 10000,
+        "minItems": 0,
+        "type": "array"
+      },
+      "reference_units": {
+        "additionalProperties": false,
+        "properties": {
+          "length": {
+            "enum": [
+              "mm"
+            ],
+            "type": "string"
+          },
+          "angle": {
+            "enum": [
+              "degree"
+            ],
+            "type": "string"
+          },
+          "scale": {
+            "enum": [
+              "percent"
+            ],
+            "type": "string"
+          },
+          "path_position": {
+            "enum": [
+              "percent"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "length",
+          "angle",
+          "scale",
+          "path_position"
+        ],
+        "type": "object"
+      }
+    },
+    "required": [
+      "document_id",
+      "revision",
+      "valid",
+      "diagnostics",
+      "reference_units"
     ],
     "type": "object"
   },
@@ -69125,6 +70433,7 @@
                 "scene_numbering",
                 "fx_graph",
                 "fx_extent",
+                "expression_evaluation",
                 "graphics",
                 "writer",
                 "media_tools",
@@ -69152,8 +70461,8 @@
           "required": [],
           "type": "object"
         },
-        "maxItems": 16,
-        "minItems": 16,
+        "maxItems": 17,
+        "minItems": 17,
         "type": "array"
       },
       "document_id": {
@@ -69607,6 +70916,7 @@
               "scene_numbering",
               "fx_graph",
               "fx_extent",
+              "expression_evaluation",
               "graphics",
               "writer",
               "media_tools",
@@ -76593,7 +77903,8 @@
                     "level",
                     "column",
                     "fx",
-                    "style"
+                    "style",
+                    "curve"
                   ],
                   "type": "string"
                 },
@@ -76644,7 +77955,8 @@
                     "invalid_camera",
                     "unknown_level",
                     "unknown_fx",
-                    "unsupported_meta"
+                    "unsupported_meta",
+                    "expression_outside_profile"
                   ],
                   "type": "string"
                 },
@@ -77048,7 +78360,8 @@
                     "invalid_camera",
                     "unknown_level",
                     "unknown_fx",
-                    "unsupported_meta"
+                    "unsupported_meta",
+                    "expression_outside_profile"
                   ],
                   "type": "string"
                 },

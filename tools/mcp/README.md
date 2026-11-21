@@ -1552,6 +1552,61 @@ an effect's keys leaves its other channels and its default value unchanged. A cu
 expression, file or similar-shape keys is listed with its keys marked unsupported, without
 their text, and `animation.sample` refuses it with `unsupported_interpolation`.
 
+### Expression keys
+
+`animation.set_keys` writes two more key kinds on the `x`, `y`, `rotation`, `scale_x`,
+`scale_y` and `scale` base channels of a stage object (not on offset-layer curves, weights,
+`path_position`, `z` or effect channels, which refuse them with `unsupported_interpolation`,
+`reason: expression_target`). An `expression` key `{frame, interpolation: "expression",
+expression: {text, unit}}` drives its segment, up to the next key, with a text in the editor's
+own expression language; `unit` is the unit the text's result is in, one of the channel's
+`expression_units` in `animation.channels` (`inch`, `cm` or `mm` for x and y, `degree` for
+rotation, `percent` or `factor` for the scales). A `similar_shape` key `{frame, value,
+interpolation: "similar_shape", expression: {text}, offset_frames}` gives its segment the shape
+of the text between the two key values. Each record takes only the fields of its kind; another
+kind's field is `invalid_params` naming it. `$name` in a text stands for the native token of the
+object `bindings: [{name, object_id}]` names, so a caller passes handles; the stored text and
+`animation.keys` hold the native tokens (`table`, `col<n>`, `peg<n>`, `cam<n>`), and each key read
+back lists its `expression.references` with their handles.
+
+The worker checks every text with its own scanner before the editor's parser sees it: 1 to 4,096
+bytes of printable ASCII, at most 1,024 tokens, 24 levels of nesting and 32 references, no text
+after a complete expression (`parse_error`, `reason: trailing_tokens`), the editor's math
+functions without `random*` (`invalid_params`, `reason: function_not_admitted`), `cycle(n)` with
+an integer literal `n` of at least 1 and at most 32 folds in its segment, `pulse` lengths as
+non-zero literals. References name `rotation`, the scales or `path_position` of an object that
+exists in the sheet; references to `x` and `y` (whose value follows the user's length unit
+preference), `z`, shear, tilt, focus, aperture, `volume`, `cell`, `fx.` and `vertex(...)` are
+`unsupported_reference` with the reason. The references of all expression curves of a document
+form a graph: a cycle is refused with `cycle` and `details.path` (the curves in order) before
+anything is evaluated, a chain deeper than 8 curves or a curve whose one sample costs more than
+100,000 nodes is `resource_limit`, and a document holds at most 1,024 expression curves. A written
+segment must end at a following key, span at most 10,000 frames, and have a finite value at every
+integer frame (`invalid_params`, `reason: non_finite`, with the frame). `animation.sample` on an
+expression curve refuses more than 20,000,000 node evaluations (`resource_limit`) and stops after
+2 seconds (`deadline_exceeded`). Reopening a package re-checks every expression and refuses
+`invalid_package` with the cause. `render.preflight` adds the check `expression_evaluation`,
+which evaluates every expression curve at every rendered frame within 50,000,000 node
+evaluations and 10 seconds. A read-only scene's expressions are never parsed or evaluated by
+the worker: its render report lists a curve outside the profile as
+`expression_outside_profile` (blocking renders that reach its column, or every render for
+another object), a file curve as `external_file_reference` and a SeExpr key as `external_code`.
+The live twin `live.animation.set_keys` takes no expression keys and refuses them with
+`unsupported_interpolation`, `reason: expression_keys_not_live`.
+
+The `expressions` toolset (`--toolsets expressions`) adds two reads, which scene hosts also
+answer for read-only documents. `expression.validate` takes the `keys` (and `bindings`) of an
+`animation.set_keys` call on one channel and changes nothing: one diagnostic per key with its
+`status` (`ok`, `parse_error`, `unresolved_reference`, `unsupported_reference`,
+`unsupported_function`, `cycle`, `limit`, `non_finite`, `invalid_unit`, `missing_end_key`), the
+native text, its references, the cycle path, depth, cost and `sampled` (the minimum and maximum
+at every integer frame of the segment, and the first frame without a finite value; null for a
+read-only document), plus `reference_units` (`length` mm, `angle` degree, `scale` and
+`path_position` percent). `expression.dependencies` reports the reference edges of the sheet, an
+object, a column or one channel (`direction` `incoming`, `outgoing` or `both`; paged by `offset`
+and `limit`, at most 512) and each expression curve's `status`, `reason`, `depth` and `cost`;
+`ignored` is always empty and `complete` always true.
+
 `scene.properties.inspect` reports the stored output and preview blocks (range,
 effective range at the current frame count, step, shrink, bpp, aspect export, frame rate),
 the color-settings sync flag, column filters, background color, field guide, markers and
@@ -1972,7 +2027,7 @@ A read-only document's revision is always `"0"`. `scene.summary` (with optional
 `cast.usage`, `scene.dependencies`, `scene.validate`, `fx.graph`, `scene.inventory`,
 `scene.source_status`, `column.cells`, `drawing.inspect`, `palette.inspect`,
 `palette.pages`, `palette.style.sample`, `fx.parameter.get`, `animation.channels`, `animation.keys`,
-`animation.sample`, `vector.inspect`, `vector.structure`, `vector.opacity.inspect`,
+`animation.sample`, `expression.validate`, `expression.dependencies`, `vector.inspect`, `vector.structure`, `vector.opacity.inspect`,
 `raster.read_pixels`, `render.preview`, `render.submit` and `drawing.analysis.submit`
 run in its host; the job and
 artifact tools follow the job. Reads that decode drawings first re-check that level's
@@ -2473,9 +2528,9 @@ not admissions: `formats.admitted` names what each tool accepts.
 Every render requires usable graphics. `render.preflight` takes the arguments of
 `render.preview` (`kind: "preview"`, `frame`) or `render.submit`
 (`kind: "sequence"`, `start_frame`, `end_frame`, `step`, `profile`, `pipeline`,
-`accept_conversions`), plus `expected_revision`, and runs all 16 checks the job tools
+`accept_conversions`), plus `expected_revision`, and runs all 17 checks the job tools
 apply, in order: `frame_range`, `dimensions`, `scene_numbering`, `fx_graph`,
-`fx_extent`, `graphics`, `writer`, `media_tools`, `encoder`, `conversions`,
+`fx_extent`, `expression_evaluation`, `graphics`, `writer`, `media_tools`, `encoder`, `conversions`,
 `dependencies`, `storage`, `lane`, `retention`, `render_admission` and `source_pins`.
 Every check runs and reports its status, code and details, so one call lists every
 problem; `effective` describes the output (size, preview fit scale, frames, rate,
@@ -2915,6 +2970,8 @@ the adapter and the live editor bridge add the rest.
   `conversion.to_toonz_raster`, `conversion.vectorize`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
+- `expressions` toolset (2):
+  `expression.dependencies`, `expression.validate`
 - `fx-finishing` toolset (1):
   `fx.recipe.list`
 - `fx-graph` toolset (7):

@@ -1262,6 +1262,25 @@
     "handler": "renumberDrawing",
     "read": []
   },
+  "expression.dependencies": {
+    "handler": "dependencies",
+    "read": [
+      "frame",
+      "from",
+      "to"
+    ]
+  },
+  "expression.validate": {
+    "handler": "validate",
+    "read": [
+      "end_frame",
+      "first_failing_frame",
+      "frame",
+      "maximum",
+      "minimum",
+      "start_frame"
+    ]
+  },
   "fx.catalog": {
     "handler": "effectCatalog",
     "read": [

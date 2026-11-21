@@ -98,6 +98,7 @@
 #include "automation_vector_geometry.h"
 #include "automation_drawing_digest.h"
 #include "tests/automation_animation_test.h"
+#include "tests/automation_expression_test.h"
 #include "tests/automation_png_alpha_test.h"
 #endif
 
@@ -865,6 +866,7 @@ int domainTestResult(Context& context) {
       {"AutomationRasterTests",
        [&context] { runAutomationRasterTests(context); }},
       {"AutomationAnimationTests", [] { runAutomationAnimationTests(); }},
+      {"AutomationExpressionTests", [] { runAutomationExpressionTests(); }},
       {"AutomationPathTests", [&context] { runAutomationPathTests(context); }},
       {"AutomationAudioTests",
        [&context] { runAutomationAudioTests(context); }},

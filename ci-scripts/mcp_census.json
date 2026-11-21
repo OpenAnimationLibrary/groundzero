@@ -27,6 +27,7 @@
   "details.native_binding",
   "details.next",
   "details.owner_tool",
+  "details.path",
   "details.plan_digest",
   "details.reason",
   "details.releasable",
@@ -36,6 +37,7 @@
   "details.stage",
   "details.status",
   "details.toolset",
+  "expression.references",
   "failure.cause",
   "failure.code",
   "formats.admitted",
@@ -729,6 +731,16 @@
    "origin": "worker",
    "toolset": "core",
    "writes": true
+  },
+  "expression.dependencies": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": false
+  },
+  "expression.validate": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": false
   },
   "fx.catalog": {
    "origin": "worker",
@@ -3004,9 +3016,22 @@
    }
   },
   {
-   "id": "animation.expressions_and_file_curves",
+   "id": "animation.expressions",
    "domain": "Stage, camera and animation",
-   "outcome": "Drive channels with expressions or file curves, with dependency-aware edits.",
+   "outcome": "Drive stage channels with expression and similar-shape keys inside a bounded, acyclic profile, validated before writing, with their reference graph reported.",
+   "classification": "exposed",
+   "tools": [
+    "expression.dependencies",
+    "expression.validate"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "animation.file_curves",
+   "domain": "Stage, camera and animation",
+   "outcome": "Drive channels with file curves read from imported data files, with dependency-aware edits.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {

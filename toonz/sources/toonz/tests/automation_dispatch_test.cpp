@@ -333,6 +333,7 @@ QString domainToolset(const QString& name) {
       name.startsWith("palette.color_model."))
     return "shared-library";
   if (name == "fx.recipe.list") return "fx-finishing";
+  if (name.startsWith("expression.")) return "expressions";
   static const QSet<QString> animation{
       "animation.set_keys",         "animation.delete_keys",
       "animation.move_keys",        "animation.duplicate_keys",
