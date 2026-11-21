@@ -1159,7 +1159,8 @@ bool takesHandle(const QJsonObject& inputs) {
                                        "artifact_id"};
   for (const QString& input : inputs.keys())
     if (input.endsWith("_id") && !dedicated.contains(input)) return true;
-  return false;
+  // A sheet_path names columns and definitions by handle.
+  return inputs.contains("sheet_path") || inputs.contains("parent_sheet_path");
 }
 
 QStringList commonErrors(const ToolEffects& effects,

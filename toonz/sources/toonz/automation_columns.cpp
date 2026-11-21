@@ -768,7 +768,8 @@ void addColumnOperations(QJsonArray& catalog) {
                     {"position", integerSchema(0, MaxEntities)}}),
       {"document_id", "name"}, true));
   QJsonObject update =
-      merge(merge(documentSchema(), {{"column_id", textSchema()}}),
+      merge(merge(documentSchema(), {{"column_id", textSchema()},
+                                     {"sheet_path", sheetPathSchema()}}),
             {{"name", boundedNameSchema(128)},
              {"visible", boolean()},
              {"preview_visible", boolean()},

@@ -851,7 +851,8 @@ void addWholeCurveOperations(QJsonArray& catalog) {
       "channel. Each side names one of object_id (a stage base channel) or "
       "fx_id (an effect channel from animation.channels).",
       merge(documentSchema(),
-            {{"source", targetSchema},
+            {{"sheet_path", sheetPathSchema()},
+             {"source", targetSchema},
              {"destination", targetSchema},
              {"destination_policy", QJsonObject{{"const", "replace_all"}}}}),
       {"document_id", "source", "destination", "destination_policy"}));
@@ -865,7 +866,8 @@ void addWholeCurveOperations(QJsonArray& catalog) {
       "and ownership; name object_id (a stage base channel) or fx_id (an "
       "effect channel).",
       merge(merge(documentSchema(), target),
-            {{"origin_frame", integerSchema(0, MaxFrame)},
+            {{"sheet_path", sheetPathSchema()},
+             {"origin_frame", integerSchema(0, MaxFrame)},
              {"shift_frames", integerSchema(-MaxFrame, MaxFrame)},
              {"scale", scale},
              {"step_policy", QJsonObject{{"const", "scale_exact"}}}}),
@@ -874,11 +876,13 @@ void addWholeCurveOperations(QJsonArray& catalog) {
 }
 
 void addAnimationOperations(QJsonArray& catalog) {
-  QJsonObject object = merge(documentSchema(), {{"object_id", textSchema()}});
+  const QJsonObject scoped =
+      merge(documentSchema(), {{"sheet_path", sheetPathSchema()}});
+  QJsonObject object = merge(scoped, {{"object_id", textSchema()}});
   catalog.append(operation(
       "object.create", "Create a native pegbar with a stable object handle.",
-      merge(documentSchema(), {{"name", boundedNameSchema(128)},
-                               {"kind", enumSchema({"pegbar"})}}),
+      merge(scoped, {{"name", boundedNameSchema(128)},
+                     {"kind", enumSchema({"pegbar"})}}),
       {"document_id", "name", "kind"}, true));
   catalog.append(operation(
       "object.parent",
@@ -901,7 +905,8 @@ void addAnimationOperations(QJsonArray& catalog) {
   const QJsonObject readTargets{{"object_id", textSchema()},
                                 {"layer_id", layer},
                                 {"fx_id", textSchema()},
-                                {"column_id", textSchema()}};
+                                {"column_id", textSchema()},
+                                {"sheet_path", sheetPathSchema()}};
   catalog.append(operation(
       "animation.channels",
       "Discover animation channels, units, bounds, edit admission and the "
@@ -941,7 +946,8 @@ void addAnimationOperations(QJsonArray& catalog) {
       merge(readable, {{"frames", arraySchema(numberSchema(0, MaxFrame))}}),
       {"document_id", "channel", "unit", "frames"}));
   // The key writes take object_id or fx_id (an effect channel).
-  const QJsonObject keyed = merge(documentSchema(), keyTargetSchema());
+  const QJsonObject keyed = merge(merge(documentSchema(), keyTargetSchema()),
+                                  {{"sheet_path", sheetPathSchema()}});
   const QJsonArray keyRequired{"document_id", "channel", "unit"};
   QJsonArray keyFramesRequired = keyRequired;
   keyFramesRequired.append("frames");
