@@ -33,13 +33,28 @@ no run says so. A run on one platform is no evidence about another.
 
 | Platform | Label | Latest run | Commit | Cited cases passed in both modes |
 | --- | --- | --- | --- | --- |
-| macOS | no run | none | none | 0 |
+| macOS | incomplete | macOS-20261121-175133 | e45011ec1 | 104 of 105 |
 | Linux | no run | none | none | 0 |
 | Windows | no run | none | none | 0 |
 
 ## Identity of the latest runs
 
-No run is recorded.
+### macOS, macOS-20261121-175133
+
+Recorded 2026-11-21 17:51:33: W6 closing run: every acceptance case the matrix cites, in worker and SDK mode on macOS
+
+| Field | Reported by `runtime.inspect` |
+| --- | --- |
+| build | groundzero 1.8 digest f679d9d593bb3045673c4ae3c0bf59b054e137bd4a69b8c8dfe4085de31714d4 |
+| operating_system | macos 27.2 |
+| cpu | arm64 (built for arm64) |
+| qt | built 5.15.19, running 5.15.19 |
+| graphics_backend | cocoa, probe {'elapsed_ms': 460, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'} |
+| fonts | usable True |
+| codec | mp4 media tools configured False, encoder None, writer registered False |
+
+- worker: 191 passed, 0 failed, 0 skipped, binary `7978a5cafbd7`
+- sdk: 188 passed, 0 failed, 3 skipped, binary `7978a5cafbd7`
 
 ## Totals
 
