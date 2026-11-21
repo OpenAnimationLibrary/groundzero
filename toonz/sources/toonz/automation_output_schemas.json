@@ -17550,6 +17550,11 @@
         "minLength": 0,
         "type": "string"
       },
+      "expressions_rewritten": {
+        "maximum": 65536,
+        "minimum": 0,
+        "type": "integer"
+      },
       "kind": {
         "maxLength": 65536,
         "minLength": 0,
@@ -17595,9 +17600,6 @@
         "maxLength": 65536,
         "minLength": 0,
         "type": "string"
-      },
-      "visible": {
-        "type": "boolean"
       },
       "scope": {
         "additionalProperties": false,
@@ -17658,6 +17660,9 @@
           "shared"
         ],
         "type": "object"
+      },
+      "visible": {
+        "type": "boolean"
       }
     },
     "required": [
@@ -17665,6 +17670,7 @@
       "color_filter_id",
       "column_id",
       "document_id",
+      "expressions_rewritten",
       "kind",
       "last_frame",
       "locked",
@@ -17844,6 +17850,11 @@
         "minItems": 0,
         "type": "array"
       },
+      "expressions_rewritten": {
+        "maximum": 65536,
+        "minimum": 0,
+        "type": "integer"
+      },
       "fx_disconnected": {
         "items": {
           "maxLength": 65536,
@@ -17946,6 +17957,7 @@
       "deleted",
       "document_id",
       "expressions_blocking",
+      "expressions_rewritten",
       "fx_disconnected",
       "fx_removed",
       "notes_reanchored",
@@ -18047,6 +18059,11 @@
         "maxLength": 65536,
         "minLength": 0,
         "type": "string"
+      },
+      "expressions_rewritten": {
+        "maximum": 65536,
+        "minimum": 0,
+        "type": "integer"
       },
       "fx_map": {
         "items": {
@@ -18176,7 +18193,8 @@
       "shared_levels",
       "children_not_copied",
       "independent_curves",
-      "scope"
+      "scope",
+      "expressions_rewritten"
     ],
     "type": "object"
   },

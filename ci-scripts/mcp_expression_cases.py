@@ -516,3 +516,271 @@ def expression_reads_refuse_stale_revisions_and_unknown_objects(case: NativeAcce
         "target": {"kind": "object", "object_id": "x"},
     }
     case.assertEqual(case.failure("expression.dependencies", unknown)["code"], "invalid_handle")
+
+
+# ---- E1b: structural column writes renumber references (scene-structure 5.5, SA-9) ----
+
+
+def _column(case: NativeAcceptance, document: str, name: str, **params: Any) -> dict[str, Any]:
+    return case.mutate("column.create", document, name=name, **params)
+
+
+def _driven_scene(case: NativeAcceptance) -> tuple[str, dict[str, Any], str, list[float]]:
+    """A document whose column Driven animates rotation 0 to 90 and a pegbar that follows it."""
+    document = case.create()
+    driven = _column(case, document, "Driven")
+    keys = [
+        {"frame": 0, "value": 0, "interpolation": "linear"},
+        {"frame": 24, "value": 90, "interpolation": "linear"},
+    ]
+    case.mutate(
+        "animation.set_keys", document, object_id=driven["object_id"], **ROTATION, keys=keys
+    )
+    follower = _peg(case, document, "Follower")
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=follower,
+        **ROTATION,
+        keys=_expression_keys("$d.rot * 2 + 1"),
+        bindings=[{"name": "d", "object_id": driven["object_id"]}],
+    )
+    return document, driven, follower, [2 * _driver_value(frame) + 1 for frame in FRAMES]
+
+
+def _follows(
+    case: NativeAcceptance, document: str, follower: str, driven: str, expected: list[float]
+) -> str:
+    """The follower still names the driven object and samples as before; returns its text."""
+    expression = _keys(case, document, follower, ROTATION)[0]["expression"]
+    case.assertEqual(expression["references"][0]["object_id"], driven)
+    _assert_close(case, _sample(case, document, follower, ROTATION, FRAMES), expected)
+    return expression["text"]
+
+
+def _refused_write(
+    case: NativeAcceptance, method: str, document: str, code: str, **params: Any
+) -> dict[str, Any]:
+    before = case.revisions[document]
+    error = case.failure(method, case.write_params(document, params))
+    case.assertEqual(error["code"], code)
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], before)
+    return error
+
+
+def _expose(case: NativeAcceptance, document: str, columns: list[str]) -> None:
+    """One drawing in each column, so the save keeps them (it drops trailing empty columns)."""
+    level = case.mutate("level.create", document, name="Ink", format="vector")["level_id"]
+    drawing = {"number": 1, "suffix": ""}
+    case.mutate("drawing.create", document, level_id=level, drawing_id=drawing, format="vector")
+    run = {"level_id": level, "drawing_id": drawing, "length": 1}
+    case.mutate(
+        "cells.set",
+        document,
+        columns=[{"column_id": column, "start_frame": 0, "runs": [run]} for column in columns],
+        overwrite=False,
+    )
+
+
+@acceptance_case(shared_worker=True)
+def reorder_rewrites_references(case: NativeAcceptance) -> None:
+    """Column inserts, moves, duplicates and deletes renumber references to the moved columns.
+
+    Only the column token changes; samples equal the stored expectation after every write and
+    after save and reopen, and each result counts the keys it rewrote (copies included).
+    """
+    document, driven, follower, expected = _driven_scene(case)
+    target = driven["object_id"]
+    first = _column(case, document, "First", position=0)
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=first["object_id"],
+        **ROTATION,
+        keys=_expression_keys("$d.rot + 5"),
+        bindings=[{"name": "d", "object_id": target}],
+    )
+    case.assertEqual(_follows(case, document, follower, target, expected), "col2.rot * 2 + 1")
+    inserted = _column(case, document, "Before", position=0)
+    case.assertEqual(inserted["expressions_rewritten"], 2)
+    case.assertEqual(_follows(case, document, follower, target, expected), "col3.rot * 2 + 1")
+    moved = case.mutate(
+        "column.move", document, column_ids=[driven["column_id"]], before_position=0
+    )
+    case.assertEqual(moved["expressions_rewritten"], 2)
+    case.assertEqual(_follows(case, document, follower, target, expected), "col1.rot * 2 + 1")
+    unaffected = case.mutate(
+        "column.move", document, column_ids=[first["column_id"]], before_position=1
+    )
+    case.assertEqual(unaffected["expressions_rewritten"], 0)
+    copy = case.mutate(
+        "column.duplicate",
+        document,
+        column_id=first["column_id"],
+        name="Copy",
+        position=0,
+        parent_policy="table",
+        fx_policy="column_only",
+    )
+    case.assertEqual(copy["expressions_rewritten"], 3)
+    case.assertEqual(_follows(case, document, follower, target, expected), "col2.rot * 2 + 1")
+    copied = _keys(case, document, copy["column"]["object_id"], ROTATION)[0]["expression"]
+    case.assertEqual(copied["references"][0]["object_id"], target)
+    deleted = case.mutate("column.delete", document, column_id=copy["column"]["column_id"])
+    case.assertEqual(deleted["expressions_rewritten"], 2)
+    text = _follows(case, document, follower, target, expected)
+    case.assertEqual(text, "col1.rot * 2 + 1")
+    shifted = [_driver_value(frame) + 5 for frame in FRAMES]
+    _assert_close(case, _sample(case, document, first["object_id"], ROTATION, FRAMES), shifted)
+    _expose(case, document, [driven["column_id"], first["column_id"]])
+    reopened, objects = _reopen(case, document, "expression-reorder")
+    case.assertEqual(
+        _keys(case, reopened, objects["Follower"], ROTATION)[0]["expression"]["text"], text
+    )
+    _assert_close(case, _sample(case, reopened, objects["Follower"], ROTATION, FRAMES), expected)
+    _assert_close(case, _sample(case, reopened, objects["First"], ROTATION, FRAMES), shifted)
+
+
+@acceptance_case(shared_worker=True)
+def delete_refuses_expression_dependents(case: NativeAcceptance) -> None:
+    """Deleting a column or a pegbar an expression names is refused with the dependent keys.
+
+    rig.dependents lists the expression consumers; the revision is unchanged; after a rebind
+    the column can be deleted.
+    """
+    document, driven, follower, expected = _driven_scene(case)
+    error = _refused_write(
+        case, "column.delete", document, "has_dependents", column_id=driven["column_id"]
+    )
+    case.assertEqual(error["details"]["reason"], "expression_references")
+    consumers = [
+        row for row in error["details"]["dependents"] if row["kind"] == "expression_consumer"
+    ]
+    case.assertEqual([row["object_id"] for row in consumers], [follower])
+    read = case.success(
+        "rig.dependents",
+        {
+            "document_id": document,
+            "expected_revision": case.revisions[document],
+            "target": {"kind": "object", "object_id": driven["object_id"]},
+        },
+    )
+    case.assertIn(
+        ("expression_consumer", follower),
+        [(row["kind"], row["object_id"]) for row in read["dependents"]],
+    )
+    peg = _peg(case, document, "Peg")
+    reader = _peg(case, document, "Reader")
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=reader,
+        **ROTATION,
+        keys=_expression_keys("$p.rot"),
+        bindings=[{"name": "p", "object_id": peg}],
+    )
+    error = _refused_write(
+        case,
+        "object.delete",
+        document,
+        "has_dependents",
+        object_id=peg,
+        children_policy="refuse",
+        report_frames=[0],
+    )
+    case.assertEqual(error["details"]["reason"], "expression_references")
+    _follows(case, document, follower, driven["object_id"], expected)
+    spare = _column(case, document, "Spare")
+    case.mutate(
+        "expression.rebind",
+        document,
+        **{
+            "from": {"object_id": driven["object_id"]},
+            "to": {"object_id": spare["object_id"]},
+            "scope": {"kind": "sheet"},
+        },
+    )
+    case.mutate("column.delete", document, column_id=driven["column_id"])
+    keys = _keys(case, document, follower, ROTATION)
+    case.assertEqual(keys[0]["expression"]["references"][0]["object_id"], spare["object_id"])
+    case.assertEqual(keys[0]["expression"]["text"], "col1.rot * 2 + 1")
+
+
+@acceptance_case(shared_worker=True)
+def other_column_writes_renumber_or_refuse(case: NativeAcceptance) -> None:
+    """Every other tool that inserts or removes a column renumbers references or refuses.
+
+    A sub-xsheet instance column (subxsheet.create, subxsheet.instance.set), a generator
+    effect's column (fx.create, fx.delete) and an appended sound column keep the follower on
+    its column; a generator never replaces an empty column an expression names.
+    """
+    document, driven, follower, expected = _driven_scene(case)
+    target = driven["object_id"]
+    created = case.mutate(
+        "subxsheet.create",
+        document,
+        name="Nest",
+        source={"kind": "empty", "camera": "match_parent"},
+        column_position=0,
+        start_row=0,
+    )
+    case.assertEqual(created["expressions_rewritten"], 1)
+    case.assertEqual(_follows(case, document, follower, target, expected), "col2.rot * 2 + 1")
+    definition = created["definition"]["level_id"]
+    path = [{"column_id": created["instance_column_id"], "level_id": definition}]
+    level = case.mutate("level.create", document, name="Ink", format="vector")["level_id"]
+    drawing = {"number": 1, "suffix": ""}
+    case.mutate("drawing.create", document, level_id=level, drawing_id=drawing, format="vector")
+    inner = case.mutate("column.create", document, name="Inner", sheet_path=path)["column_id"]
+    case.mutate(
+        "cells.set",
+        document,
+        sheet_path=path,
+        columns=[
+            {
+                "column_id": inner,
+                "start_frame": 0,
+                "runs": [{"level_id": level, "drawing_id": drawing, "length": 1}],
+            }
+        ],
+        overwrite=False,
+    )
+    case.mutate(
+        "subxsheet.instance.set",
+        document,
+        level_id=definition,
+        target={"kind": "new_column", "column_position": 0, "name": "Again"},
+        start_row=0,
+        length=1,
+        timing={"mode": "loop", "start_frame": 0},
+    )
+    case.assertEqual(_follows(case, document, follower, target, expected), "col3.rot * 2 + 1")
+
+    document, driven, follower, expected = _driven_scene(case)
+    target = driven["object_id"]
+    error = _refused_write(
+        case, "fx.create", document, "has_dependents", type="colorCardFx", frame_count=5
+    )
+    case.assertEqual(error["details"]["dependents"][0]["object_id"], follower)
+    level = case.mutate("level.create", document, name="Ink", format="vector")["level_id"]
+    case.mutate("drawing.create", document, level_id=level, drawing_id=drawing, format="vector")
+    case.mutate(
+        "cells.set",
+        document,
+        columns=[
+            {
+                "column_id": driven["column_id"],
+                "start_frame": 0,
+                "runs": [{"level_id": level, "drawing_id": drawing, "length": 1}],
+            }
+        ],
+        overwrite=False,
+    )
+    generator = case.mutate("fx.create", document, type="colorCardFx", frame_count=5)
+    case.assertEqual(_follows(case, document, follower, target, expected), "col1.rot * 2 + 1")
+    case.mutate("column.move", document, column_ids=[generator["column_id"]], before_position=0)
+    case.assertEqual(_follows(case, document, follower, target, expected), "col2.rot * 2 + 1")
+    case.mutate("fx.delete", document, fx_id=generator["fx_id"])
+    case.assertEqual(_follows(case, document, follower, target, expected), "col1.rot * 2 + 1")
+    case.mutate("audio.column.create", document, name="Voice", volume_permille=1000)
+    case.assertEqual(_follows(case, document, follower, target, expected), "col1.rot * 2 + 1")

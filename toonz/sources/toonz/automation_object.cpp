@@ -1,5 +1,7 @@
 #include "automation_object.h"
 #include "automation.h"
+#include "automation_expression.h"
+#include "automation_expression_graph.h"
 #include "automation_hook.h"
 #include "automation_rig.h"
 #include "automation_rig_controls.h"
@@ -87,9 +89,10 @@ void appendPoseEntries(ToonzScene& scene, const TStageObjectId& id,
 }
 
 // Everything that depends on a stage object: its children, the hook parent
-// handles they hold on it, the motion paths evaluated in its space and the
-// pose entries that name it. Published controls, IK pins, Plastic handles and
-// deformer chains are outside the admitted profile, so none can exist.
+// handles they hold on it, the motion paths evaluated in its space, and the
+// pose entries and expression keys that name it. Published controls, IK pins,
+// Plastic handles and deformer chains are outside the admitted profile, so none
+// can exist.
 QJsonArray objectDependents(ToonzScene& scene, AutomationNames& names,
                             TStageObject& target) {
   QJsonArray list;
@@ -104,6 +107,12 @@ QJsonArray objectDependents(ToonzScene& scene, AutomationNames& names,
                       "follows a motion path in this object's space");
   }
   appendPoseEntries(scene, target.getId(), list);
+  for (const ExpressionDependent& key :
+       expressionDependents(*scene.getXsheet(), &target))
+    appendDependent(list, "expression_consumer", names.object(key.object),
+                    expressionChannelName(key.channel) +
+                        " expression key at frame " +
+                        QString::number(key.frame));
   return list;
 }
 
@@ -455,6 +464,16 @@ void automationRequireRemovable(Document& document, TStageObject& object) {
 void automationRequireRemovable(ToonzScene& scene, AutomationNames& names,
                                 TStageObject& object) {
   const QJsonArray dependents = objectDependents(scene, names, object);
+  const bool expressions =
+      std::any_of(dependents.begin(), dependents.end(), [](const auto& row) {
+        return row.toObject().value("kind") == "expression_consumer";
+      });
+  if (expressions)
+    throw Error(
+        "has_dependents",
+        "Expressions name this object; rebind them "
+        "(expression.rebind) or bake them (expression.bake) first.",
+        {{"reason", "expression_references"}, {"dependents", dependents}});
   if (std::any_of(dependents.begin(), dependents.end(), blocksDeletion))
     throw Error("has_dependents", "Pose entries name this object.",
                 {{"reason", "pose_entries"}, {"dependents", dependents}});

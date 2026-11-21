@@ -1,4 +1,5 @@
 #include "automation_intake.h"
+#include "automation_expression.h"
 
 #include "automation_cells.h"
 #include "automation_drawing.h"
@@ -1144,7 +1145,10 @@ QJsonValue exposeLevel(Context& context, Document& document,
   if (options.exposure != "new_column") return QJsonValue();
   TXsheet* sheet  = document.scene->getXsheet();
   const int index = sheet->getColumnCount();
+  const auto rewrites =
+      planColumnRenumbering(&document, *sheet, columnInsertRenumbering(index));
   sheet->insertColumn(index, new TXshLevelColumn());
+  applyExpressionTextRewrites(rewrites);
   TXshColumn* column = sheet->getColumn(index);
   column->setPreviewVisible(true);
   column->setCamstandVisible(true);

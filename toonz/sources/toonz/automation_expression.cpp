@@ -419,6 +419,138 @@ void preflightAutomationExpressions(Document& document, int start, int end,
     requireFiniteFrames(document, sheet, clock);
 }
 
+namespace {
+
+// Every admitted expression and similar-shape key of the sheet, scanned.
+template <class Visit>
+void forEachExpressionKey(TXsheet& sheet, Visit visit) {
+  TStageObjectTree* tree = sheet.getStageObjectTree();
+  for (int index = 0; index < tree->getStageObjectCount(); ++index) {
+    TStageObject* object = tree->getStageObject(index);
+    for (int channel = 0; channel < TStageObject::T_ChannelCount; ++channel) {
+      TDoubleParam* curve = object->getParam(TStageObject::Channel(channel));
+      if (!curve) continue;
+      for (int key = 0; key < curve->getKeyframeCount(); ++key) {
+        const TDoubleKeyframe& native = curve->getKeyframe(key);
+        if (native.m_type != TDoubleKeyframe::Expression &&
+            native.m_type != TDoubleKeyframe::SimilarShape)
+          continue;
+        const ExpressionScan scan = scanExpression(native.m_expressionText);
+        if (scan.admitted()) visit(object, channel, key, native, scan);
+      }
+    }
+  }
+}
+
+constexpr int MaxReferenceRows = 256;
+
+void appendReferenceRow(QJsonArray& rows, Document* document,
+                        TStageObject* object, int channel,
+                        const TDoubleKeyframe& key) {
+  if (rows.size() >= MaxReferenceRows) return;
+  rows.append(
+      QJsonObject{{"object_id", expressionObjectHandle(document, object)},
+                  {"channel", expressionChannelName(channel)},
+                  {"frame", int(key.m_frame)}});
+}
+
+}  // namespace
+
+std::vector<ExpressionTextRewrite> planColumnRenumbering(
+    Document* document, TXsheet& sheet, const ColumnRenumbering& renumber,
+    TStageObject* removed) {
+  std::vector<ExpressionTextRewrite> rewrites;
+  QJsonArray dependents;
+  forEachExpressionKey(sheet, [&](TStageObject* object, int channel, int key,
+                                  const TDoubleKeyframe& native,
+                                  const ExpressionScan& scan) {
+    if (object == removed) return;
+    std::string text = native.m_expressionText;
+    bool changed     = false;
+    for (auto it = scan.references.rbegin(); it != scan.references.rend();
+         ++it) {
+      if (it->object != ExpressionReference::Object::Column) continue;
+      const int after = renumber(it->index);
+      if (after < 0) {
+        appendReferenceRow(dependents, document, object, channel, native);
+        return;
+      }
+      if (after == it->index) continue;
+      text.replace(it->position, it->length, "col" + std::to_string(after + 1));
+      changed = true;
+    }
+    if (changed)
+      rewrites.push_back({object, channel, key, native.m_expressionText, text});
+  });
+  if (!dependents.isEmpty())
+    throw Error(
+        "has_dependents",
+        "Expressions name the column; rebind them "
+        "(expression.rebind) or bake them (expression.bake) first.",
+        {{"reason", "expression_references"}, {"dependents", dependents}});
+  return rewrites;
+}
+
+ColumnRenumbering columnInsertRenumbering(int index) {
+  return [index](int column) { return column >= index ? column + 1 : column; };
+}
+
+ColumnRenumbering columnRemovalRenumbering(int index) {
+  return [index](int column) {
+    if (column == index) return -1;
+    return column > index ? column - 1 : column;
+  };
+}
+
+ColumnRenumbering columnOrderRenumbering(const std::map<int, int>& moved) {
+  return [moved](int column) {
+    const auto found = moved.find(column);
+    return found == moved.end() ? column : found->second;
+  };
+}
+
+int applyExpressionTextRewrites(
+    const std::vector<ExpressionTextRewrite>& rewrites,
+    const std::map<TStageObject*, TStageObject*>& copies) {
+  int count = 0;
+  for (const ExpressionTextRewrite& rewrite : rewrites) {
+    std::vector<TStageObject*> owners{rewrite.object};
+    const auto copy = copies.find(rewrite.object);
+    if (copy != copies.end()) owners.push_back(copy->second);
+    for (TStageObject* owner : owners) {
+      TDoubleParam* curve =
+          owner->getParam(TStageObject::Channel(rewrite.channel));
+      TDoubleKeyframe key = curve->getKeyframe(rewrite.key);
+      if (key.m_expressionText != rewrite.before)
+        throw Error("native_error",
+                    "An expression changed during a column write.");
+      key.m_expressionText = rewrite.after;
+      curve->setKeyframe(rewrite.key, key);
+      ++count;
+    }
+  }
+  return count;
+}
+
+std::vector<ExpressionDependent> expressionDependents(TXsheet& sheet,
+                                                      TStageObject* object) {
+  std::vector<ExpressionDependent> found;
+  forEachExpressionKey(
+      sheet, [&](TStageObject* owner, int channel, int,
+                 const TDoubleKeyframe& native, const ExpressionScan& scan) {
+        if (owner == object) return;
+        if (!found.empty() && found.back().object == owner &&
+            found.back().channel == channel)
+          return;
+        for (const ExpressionReference& reference : scan.references)
+          if (resolveReference(sheet, reference) == object) {
+            found.push_back({owner, channel, native.m_frame});
+            return;
+          }
+      });
+  return found;
+}
+
 std::vector<ExpressionContentRow> readOnlyExpressionRows(TXsheet& sheet) {
   std::vector<ExpressionContentRow> rows;
   const ExpressionGraph graph(sheet);

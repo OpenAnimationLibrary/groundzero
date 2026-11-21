@@ -1,4 +1,5 @@
 #include "automation_subxsheet.h"
+#include "automation_expression.h"
 #include "automation_scene_host.h"
 #include "automation_scene_shared.h"
 
@@ -355,8 +356,11 @@ QJsonValue createDefinition(Context& context, const QJsonObject& params) {
     throw Error("invalid_params",
                 "column_position is past the sheet's last column.",
                 {{"column_position", position}});
+  const auto rewrites = planColumnRenumbering(
+      &document, *parent, columnInsertRenumbering(position));
   context.markMutationStarted();
   const int shifted = insertColumnAt(parent, position);
+  const int rewritten = applyExpressionTextRewrites(rewrites);
   TXshLevel* level  = scene.createNewLevel(CHILD_XSHLEVEL, name.toStdWString());
   if (!level || !level->getChildLevel() ||
       QString::fromStdWString(level->getName()) != name)
@@ -372,7 +376,7 @@ QJsonValue createDefinition(Context& context, const QJsonObject& params) {
       {"instance_rows",
        QJsonObject{{"start_row", startRow}, {"end_row", startRow}}},
       {"shifted_columns", shifted},
-      {"expressions_rewritten", 0},
+      {"expressions_rewritten", rewritten},
       {"level_map", QJsonArray()},
       {"dropped_source_data", QJsonArray()}};
 }
@@ -514,8 +518,11 @@ QJsonValue setInstance(Context& context, const QJsonObject& params) {
                 "The interval shows other levels; pass overwrite true.",
                 {{"levels", replaced}});
   if (create) {
+    const auto rewrites = planColumnRenumbering(
+        &document, *target.sheet, columnInsertRenumbering(target.column));
     context.markMutationStarted();
     insertColumnAt(target.sheet, target.column);
+    applyExpressionTextRewrites(rewrites);
     target.sheet->getStageObject(TStageObjectId::ColumnId(target.column))
         ->setName(targetParams.value("name").toString().toStdString());
   }

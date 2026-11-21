@@ -5567,5 +5567,38 @@
     ]
    }
   ]
+ },
+ {
+  "id": "column-renumber-skipped",
+  "file": "toonz/sources/toonz/automation_expression.cpp",
+  "find": "      if (after == it->index) continue;\n      text.replace(it->position, it->length, \"col\" + std::to_string(after + 1));",
+  "replace": "      if (after == it->index || after >= 0) continue;\n      text.replace(it->position, it->length, \"col\" + std::to_string(after + 1));",
+  "why": "A column write renumbers the expression references to the columns it moves, so every expression keeps naming the same column.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "reorder_rewrites_references",
+     "other_column_writes_renumber_or_refuse"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "column-delete-expression-dependents-ignored",
+  "file": "toonz/sources/toonz/automation_object.cpp",
+  "find": "  if (expressions)\n    throw Error(\n        \"has_dependents\",",
+  "replace": "  if (false)\n    throw Error(\n        \"has_dependents\",",
+  "why": "Deleting a column or pegbar that an expression names is refused with has_dependents and the dependent keys.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "delete_refuses_expression_dependents"
+    ]
+   }
+  ]
  }
 ]

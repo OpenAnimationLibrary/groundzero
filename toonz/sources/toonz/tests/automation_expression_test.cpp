@@ -3,7 +3,9 @@
 #include "automation.h"
 #include "automation_dispatch.h"
 #include "automation_animation.h"
+#include "automation_columns.h"
 #include "automation_expression.h"
+#include "automation_expression_graph.h"
 #include "automation_expression_scan.h"
 
 #include "tdoublekeyframe.h"
@@ -24,7 +26,9 @@
 
 #include <functional>
 #include <iostream>
+#include <map>
 #include <memory>
+#include <regex>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -650,6 +654,113 @@ void rebindAndBake(Context& context) {
           "The bake row miscounted or kept the live link");
 }
 
+// ---- structural column writes (E1b, P-18)
+// ------------------------------------
+
+std::string angleText(TStageObject* object) {
+  return object->getParam(TStageObject::T_Angle)
+      ->getKeyframe(0)
+      .m_expressionText;
+}
+
+// The editor's rewrite (expressionreferencemanager.cpp onChange and
+// replaceExpressionTexts): an id table from the column change, applied as a
+// replacement of the phrase "col<n>." in one pass.
+std::string editorRewrite(const std::string& text,
+                          const std::map<int, int>& ids) {
+  std::map<std::string, std::string> phrases;
+  for (const auto& entry : ids)
+    phrases["col" + std::to_string(entry.first + 1) + "."] =
+        "col" + std::to_string(entry.second + 1) + ".";
+  std::string result;
+  const std::regex phrase("col[0-9]+\\.");
+  auto last = text.cbegin();
+  for (std::sregex_iterator it(text.begin(), text.end(), phrase), end;
+       it != end; ++it) {
+    const auto found = phrases.find(it->str());
+    result.append(last, text.cbegin() + it->position());
+    result += found == phrases.end() ? it->str() : found->second;
+    last = text.cbegin() + it->position() + it->length();
+  }
+  result.append(last, text.cend());
+  return result;
+}
+
+std::map<int, int> editorIds(const ColumnRenumbering& renumber, int count) {
+  std::map<int, int> ids;
+  for (int column = 0; column < count; ++column)
+    if (renumber(column) >= 0 && renumber(column) != column)
+      ids[column] = renumber(column);
+  return ids;
+}
+
+int renumbered(TXsheet& sheet, const ColumnRenumbering& renumber,
+               const std::function<void()>& native, TStageObject* removed) {
+  const auto rewrites =
+      planColumnRenumbering(nullptr, sheet, renumber, removed);
+  native();
+  return applyExpressionTextRewrites(rewrites);
+}
+
+void columnWritesRenumberReferences() {
+  Document document(std::make_unique<ToonzScene>());
+  TXsheet& sheet = *document.scene->getXsheet();
+  for (int index = 0; index < 4; ++index)
+    insertAutomationColumn(sheet, index, "C" + std::to_string(index));
+  TStageObject* second    = sheet.getStageObject(TStageObjectId::ColumnId(1));
+  TStageObject* third     = sheet.getStageObject(TStageObjectId::ColumnId(2));
+  TStageObject* follower  = peg(document, 0);
+  TStageObject* canonical = peg(document, 1);
+  drive(follower, "col2.rot + Col3.ROT(f-1) * 2 + peg1.sx*0");
+  drive(canonical, "col2.rot + col3.rot * 2");
+  int count       = 0;
+  const auto step = [&](const ColumnRenumbering& renumber,
+                        const std::function<void()>& native,
+                        const std::string& expected) {
+    const std::string editor = editorRewrite(
+        angleText(canonical), editorIds(renumber, sheet.getColumnCount()));
+    count += renumbered(sheet, renumber, native, nullptr);
+    require(angleText(follower) == expected,
+            "Renumbered text " + angleText(follower) + ", wanted " + expected);
+    // P-18: on lowercase "col<n>." phrases, the only ones the editor
+    // rewrites, the worker's text equals the editor's.
+    require(
+        angleText(canonical) == editor,
+        "The worker wrote " + angleText(canonical) + ", the editor " + editor);
+    const ExpressionScan scan = scanExpression(angleText(follower));
+    require(resolveReference(sheet, scan.references[0]) == second &&
+                resolveReference(sheet, scan.references[1]) == third,
+            "A renumbered reference names another column");
+  };
+  step(
+      columnInsertRenumbering(0),
+      [&]() { insertAutomationColumn(sheet, 0, "New"); },
+      "col3.rot + col4.ROT(f-1) * 2 + peg1.sx*0");
+  step(
+      columnOrderRenumbering({{2, 3}, {3, 2}}),
+      [&]() { sheet.moveColumn(2, 3); },
+      "col4.rot + col3.ROT(f-1) * 2 + peg1.sx*0");
+  step(
+      columnRemovalRenumbering(0), [&]() { sheet.removeColumn(0); },
+      "col3.rot + col2.ROT(f-1) * 2 + peg1.sx*0");
+  require(count == 6, "A structural write miscounted its rewrites");
+  const Error refused = caught([&]() {
+    planColumnRenumbering(nullptr, sheet, columnRemovalRenumbering(2), second);
+  });
+  require(refused.code == "has_dependents" &&
+              refused.details.value("reason") == "expression_references" &&
+              refused.details.value("dependents").toArray().size() == 2,
+          "Removing a referenced column was not refused with its dependents");
+  // A removed column's own curves go with it and never block its removal.
+  TStageObject* last = sheet.getStageObject(TStageObjectId::ColumnId(3));
+  drive(last, "col4.sx");
+  planColumnRenumbering(nullptr, sheet, columnRemovalRenumbering(3), last);
+  const auto dependents = expressionDependents(sheet, third);
+  require(dependents.size() == 2 && (dependents[0].object == follower ||
+                                     dependents[1].object == follower),
+          "The dependents of a column miss its expression consumer");
+}
+
 }  // namespace
 
 void runAutomationExpressionTests(Context& context) {
@@ -662,6 +773,7 @@ void runAutomationExpressionTests(Context& context) {
   graphRefusesCyclesDepthAndCost();
   writesRefuseNonFiniteValues();
   rebindAndBake(context);
+  columnWritesRenumberReferences();
 }
 
 }  // namespace GroundzeroAutomation

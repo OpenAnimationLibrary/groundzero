@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "automation_expression.h"
 #include "automation_fx.h"
 #include "automation_files.h"
 #include "automation_scene_host.h"
@@ -703,6 +704,18 @@ QJsonValue inspectGraph(Document& document, const QJsonObject& params) {
   return result;
 }
 
+// A generator replaces the empty column at `index` (insertGenerator): that
+// column's stage object goes away and no other column moves.
+std::vector<ExpressionTextRewrite> planGeneratorColumn(Document& document,
+                                                       TXsheet& sheet,
+                                                       int index) {
+  return planColumnRenumbering(
+      &document, sheet,
+      [index](int column) { return column == index ? -1 : column; },
+      sheet.getStageObjectTree()->getStageObject(
+          TStageObjectId::ColumnId(index), false));
+}
+
 void assignGrammar(TParam* param, TXsheet* sheet) {
   if (auto* number = dynamic_cast<TDoubleParam*>(param)) {
     sheet->getStageObjectTree()->setGrammar(number);
@@ -712,7 +725,8 @@ void assignGrammar(TParam* param, TXsheet* sheet) {
   }
 }
 
-TFx* insertGenerator(Document& document, TFx* fx, int frameCount) {
+TFx* insertGenerator(Document& document, TFx* fx, int frameCount,
+                     const std::vector<ExpressionTextRewrite>& rewrites) {
   TXsheet* sheet             = document.scene->getXsheet();
   TXshZeraryFxColumnP column = new TXshZeraryFxColumn(frameCount);
   TZeraryColumnFx* wrapper   = column->getZeraryColumnFx();
@@ -723,6 +737,7 @@ TFx* insertGenerator(Document& document, TFx* fx, int frameCount) {
   const int index = sheet->getFirstFreeColumnIndex();
   sheet->removeColumn(index);
   sheet->insertColumn(index, column.getPointer());
+  applyExpressionTextRewrites(rewrites);
   // New nodes are deliberately disconnected; routing is a separate explicit
   // operation.
   dag(document)->removeFromXsheet(wrapper);
@@ -738,13 +753,17 @@ TFx* insertEffect(Context& context, Document& document, TFx* fx, int frames) {
   TXsheet* sheet = document.scene->getXsheet();
   for (int index = 0; index < fx->getParams()->getParamCount(); ++index)
     assignGrammar(fx->getParams()->getParam(index), sheet);
+  std::vector<ExpressionTextRewrite> rewrites;
+  if (dynamic_cast<TZeraryFx*>(fx))
+    rewrites =
+        planGeneratorColumn(document, *sheet, sheet->getFirstFreeColumnIndex());
   context.markMutationStarted();
   dag(document)->assignUniqueId(fx);
   fx->setNewIdentifier();
   if (auto* output = dynamic_cast<TOutputFx*>(fx))
     dag(document)->addOutputFx(output);
   else if (dynamic_cast<TZeraryFx*>(fx))
-    fx = insertGenerator(document, fx, frames);
+    fx = insertGenerator(document, fx, frames, rewrites);
   else
     dag(document)->getInternalFxs()->addFx(fx);
   if (graphMembers(document).count(fx) == 0)
@@ -1473,7 +1492,8 @@ void forgetEntity(QHash<QString, T*>& handles, T* value) {
   }
 }
 
-void removeGenerator(Document& document, TZeraryColumnFx* fx) {
+void removeGenerator(Document& document, TZeraryColumnFx* fx,
+                     const std::vector<ExpressionTextRewrite>& rewrites) {
   TXshColumn* column = fx->getXshColumn();
   dag(document)->removeFxId(fx->getZeraryFx());
   forgetEntity(document.effects, static_cast<TFx*>(fx->getZeraryFx()));
@@ -1482,6 +1502,7 @@ void removeGenerator(Document& document, TZeraryColumnFx* fx) {
   TXsheet* sheet = document.scene->getXsheet();
   sheet->removeColumn(fx->getColumnIndex());
   sheet->updateFrameCount();
+  applyExpressionTextRewrites(rewrites);
 }
 
 void requireDeletable(TXsheet* sheet, TFx* fx) {
@@ -1508,6 +1529,12 @@ QJsonValue deleteEffect(Context& context, Document& document,
   TFx* fx          = effect.getPointer();
   auto* output     = dynamic_cast<TOutputFx*>(fx);
   requireDeletable(document.scene->getXsheet(), fx);
+  std::vector<ExpressionTextRewrite> rewrites;
+  if (auto* generator = dynamic_cast<TZeraryColumnFx*>(fx))
+    rewrites = planColumnRenumbering(
+        &document, *document.scene->getXsheet(),
+        columnRemovalRenumbering(generator->getColumnIndex()),
+        columnObject(document, generator));
   context.markMutationStarted();
   // A member leaving the graph is unlinked first, as the editor does, so no
   // ring keeps an effect the scene no longer saves.
@@ -1521,7 +1548,7 @@ QJsonValue deleteEffect(Context& context, Document& document,
   if (output)
     dag(document)->removeOutputFx(output);
   else if (auto* generator = dynamic_cast<TZeraryColumnFx*>(fx))
-    removeGenerator(document, generator);
+    removeGenerator(document, generator, rewrites);
   else
     dag(document)->getInternalFxs()->removeFx(fx);
   if (graphMembers(document).count(fx) != 0)
