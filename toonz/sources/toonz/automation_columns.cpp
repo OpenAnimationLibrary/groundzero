@@ -1,5 +1,6 @@
 #include "automation_columns.h"
 #include "automation_annotations.h"
+#include "automation_expression.h"
 #include "automation_object.h"
 #include "automation_path.h"
 #include "automation_scene_shared.h"
@@ -89,12 +90,16 @@ QJsonValue createColumn(Context& context, const QJsonObject& params) {
   if (count >= MaxEntities)
     throw Error("resource_limit", "The document already has 4096 columns.");
   const int index = readPosition(params, "position", count, count);
+  const auto rewrites =
+      planColumnRenumbering(&document, *sheet, columnInsertRenumbering(index));
   context.markMutationStarted();
   if (params.value("kind").toString() == "annotation")
     insertAutomationAnnotationColumn(*sheet, index, name.toStdString());
   else
     insertAutomationColumn(*sheet, index, name.toStdString());
-  return describeColumn(document, sheet->getColumn(index));
+  QJsonObject result = describeColumn(document, sheet->getColumn(index));
+  result.insert("expressions_rewritten", applyExpressionTextRewrites(rewrites));
+  return result;
 }
 
 // --------------------------------------------------------------- update
@@ -528,6 +533,8 @@ QJsonValue deleteColumn(Context& context, const QJsonObject& params) {
       sheet, fx, params.value("fx_policy").toString(), names);
   const QJsonArray removed  = fxHandles(document, plan.removed);
   const QJsonArray detached = fxHandles(document, plan.disconnected);
+  const auto rewrites       = planColumnRenumbering(
+      &document, sheet, columnRemovalRenumbering(index), object);
   context.markMutationStarted();
   for (TFx* effect : plan.removed) removeEffect(document, effect);
   if (fx) {
@@ -541,9 +548,11 @@ QJsonValue deleteColumn(Context& context, const QJsonObject& params) {
   sheet.removeColumn(index);
   // removeColumn leaves the frame count of the removed cells in place.
   sheet.updateFrameCount();
+  const int rewritten = applyExpressionTextRewrites(rewrites);
   return QJsonObject{
       {"column_id", id},
       {"deleted", true},
+      {"expressions_rewritten", rewritten},
       {"fx_removed", removed},
       {"fx_disconnected", detached},
       {"children_reattached", reportReattached(document, children, frames)},
@@ -576,22 +585,28 @@ QJsonValue moveColumns(Context& context, const QJsonObject& params) {
   const std::vector<TXshColumn*> after =
       plannedColumnOrder(before, moving, target);
   QJsonArray moved;
+  std::map<int, int> positions;
   for (int index = 0; index < int(after.size()); ++index) {
     const int from = int(std::find(before.begin(), before.end(), after[index]) -
                          before.begin());
+    if (from != index) positions[from] = index;
     if (from != index && moved.size() < 4096)
       moved.append(
           QJsonObject{{"column_id", document.idForColumn(after[index])},
                       {"position_before", from},
                       {"position_after", index}});
   }
+  int rewritten = 0;
   if (!moved.isEmpty()) {
+    const auto rewrites = planColumnRenumbering(
+        &document, *sheetOf(document), columnOrderRenumbering(positions));
     context.markMutationStarted();
     applyColumnOrder(*sheetOf(document), after);
+    rewritten = applyExpressionTextRewrites(rewrites);
   }
   return QJsonObject{
       {"moved", moved},
-      {"expressions_rewritten", 0},
+      {"expressions_rewritten", rewritten},
       {"notes_reanchored", 0},
       {"scope", QJsonObject{{"sheet_path", QJsonArray()},
                             {"definition_level_id", QJsonValue()},
@@ -647,9 +662,13 @@ QJsonValue duplicateColumn(Context& context, const QJsonObject& params) {
                                          documentNames(document));
   const QJsonArray levels = sharedLevels(document, source);
   const int children      = int(columnChildren(*sheet, object).size());
+  const auto rewrites =
+      planColumnRenumbering(&document, *sheet, columnInsertRenumbering(index));
   context.markMutationStarted();
   const ColumnCopy copy =
       duplicateAutomationColumn(*sheet, from, index, options);
+  const int rewritten =
+      applyExpressionTextRewrites(rewrites, {{object, copy.object}});
   QJsonArray map;
   for (const auto& clone : copy.clones)
     map.append(QJsonObject{{"source_fx_id", document.idForFx(clone.first)},
@@ -661,6 +680,7 @@ QJsonValue duplicateColumn(Context& context, const QJsonObject& params) {
       {"shared_levels", levels},
       {"children_not_copied", children},
       {"independent_curves", true},
+      {"expressions_rewritten", rewritten},
       {"scope", QJsonObject{{"sheet_path", QJsonArray()},
                             {"definition_level_id", QJsonValue()},
                             {"instance_columns", 0},

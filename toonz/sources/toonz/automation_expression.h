@@ -14,6 +14,8 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -124,6 +126,57 @@ struct ExpressionContentRow final {
   TStageObject* object = nullptr;
 };
 std::vector<ExpressionContentRow> readOnlyExpressionRows(TXsheet& sheet);
+
+// One expression key's text before and after a structural write.
+struct ExpressionTextRewrite final {
+  TStageObject* object = nullptr;
+  int channel          = 0;
+  int key              = 0;
+  std::string before;
+  std::string after;
+};
+
+// Maps a column's index before a structural write to its index after it, or
+// -1 when the column goes away.
+using ColumnRenumbering = std::function<int(int)>;
+// Inserting a column at `index`: that column and later ones move up one.
+ColumnRenumbering columnInsertRenumbering(int index);
+// Removing the column at `index`: later columns move down one.
+ColumnRenumbering columnRemovalRenumbering(int index);
+// Reordering columns: `moved` maps each moved column's index to its new one.
+ColumnRenumbering columnOrderRenumbering(const std::map<int, int>& moved);
+
+// Plans the reference renumbering of a structural column write in `sheet`
+// (scene-structure §5.5, SA-9) before the native change. Only object tokens
+// change. Curves of `removed` (a removed column's object) are skipped: they
+// go with it. Objects are named by `document`'s handles, or by their native
+// tokens without one.
+//
+// Throws:
+//   Error: has_dependents (reason expression_references, `dependents` rows
+//   {object_id, channel, frame}) when an expression names a column that goes
+//   away.
+std::vector<ExpressionTextRewrite> planColumnRenumbering(
+    Document* document, TXsheet& sheet, const ColumnRenumbering& renumber,
+    TStageObject* removed = nullptr);
+
+// Writes planned texts after the native structural change; returns how many
+// keys changed. `copies` maps a copied object to its copy, whose curves took
+// the source's texts before the plan was applied (column.duplicate).
+int applyExpressionTextRewrites(
+    const std::vector<ExpressionTextRewrite>& rewrites,
+    const std::map<TStageObject*, TStageObject*>& copies = {});
+
+// A key whose expression names an object.
+struct ExpressionDependent final {
+  TStageObject* object = nullptr;
+  int channel          = 0;
+  double frame         = 0;
+};
+// The keys of `sheet`, outside `object`'s own curves, whose expressions name
+// `object`; one per curve.
+std::vector<ExpressionDependent> expressionDependents(TXsheet& sheet,
+                                                      TStageObject* object);
 
 QJsonArray expressionOperations();
 // expression.bake and expression.rebind (automation_expression_edits.cpp).
