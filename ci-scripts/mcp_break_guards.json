@@ -5639,7 +5639,7 @@
   "id": "annotation-rebuild-clears-old-cells",
   "file": "toonz/sources/toonz/automation_annotations.cpp",
   "native": true,
-  "find": "  if (column->getRange(first, last)) column->clearCells(first, last - first + 1);\n",
+  "find": "  if (column->getRange(first, last))\n    column->clearCells(first, last - first + 1);\n",
   "replace": "",
   "why": "An annotation text edit rebuilds the column's cells, so cleared rows stay empty.",
   "tests": [

@@ -262,6 +262,11 @@ def cell_marks_survive_reopen(case: NativeAcceptance) -> None:
         }
         return case.success("cell_mark.list", params)
 
+    case.handler_failure(
+        "cell_mark.list",
+        {"document_id": document, "expected_revision": "0", "start_row": 0, "length": 4},
+        "stale_revision",
+    )
     before = listed(document)
     case.assertEqual(
         before["columns"][0]["marks"], [{"row": 0, "mark_id": 11}, {"row": 3, "mark_id": 0}]
