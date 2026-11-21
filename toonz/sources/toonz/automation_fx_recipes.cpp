@@ -1044,6 +1044,7 @@ const char* const recipeTexts[] = {
    "scene.validate"
   ],
   "toolsets": [
+   "animation",
    "core"
   ],
   "grants": [
@@ -1407,6 +1408,7 @@ const char* const recipeTexts[] = {
    "render.preview"
   ],
   "toolsets": [
+   "animation",
    "core",
    "rigging"
   ],
