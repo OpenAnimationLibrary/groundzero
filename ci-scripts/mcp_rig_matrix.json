@@ -2300,6 +2300,290 @@
     "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
    }
   },
+  "plastic.deformation.detach": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.mesh.create": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.mesh.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "plastic.mesh.remesh": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.rigidity.set": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.skeleton.create": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.skeleton.delete": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.skeleton.edit": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "pixels": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_rigging"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "the result carries no world_changes report: the tool's output schema has none, so it names no stage placement that it moves"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none (D-W6R-1)"
+   }
+  },
+  "plastic.skeleton.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "pixels": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "world_changes": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
   "pose.apply": {
    "reopen": {
     "status": "not_proven",

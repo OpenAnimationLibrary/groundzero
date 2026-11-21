@@ -45,13 +45,13 @@ No run is recorded.
 
 | Proof | What it shows | proven | gap | n/a | none |
 | --- | --- | --- | --- | --- | --- |
-| Reopen | an edit saved to a package and reopened, compared with a native read | 49 | 17 | 22 | 0 |
-| Pixels | rendered or read pixels compared with an expectation made another way | 31 | 18 | 39 | 0 |
-| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 67 | 0 | 21 | 0 |
-| Cancellation | a running job is cancelled and leaves the document as it was | 1 | 0 | 87 | 0 |
-| Whole on refusal | a refused call or batch leaves the scene and its revision unchanged | 65 | 2 | 21 | 0 |
-| World-change report | the result reports the stage placement the edit moved, and it matches a render | 3 | 0 | 85 | 0 |
-| Undo | undo is not offered: the detached worker keeps no history (D-W6R-1) | 0 | 0 | 21 | 67 |
+| Reopen | an edit saved to a package and reopened, compared with a native read | 49 | 24 | 24 | 0 |
+| Pixels | rendered or read pixels compared with an expectation made another way | 31 | 25 | 41 | 0 |
+| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 74 | 0 | 23 | 0 |
+| Cancellation | a running job is cancelled and leaves the document as it was | 1 | 0 | 96 | 0 |
+| Whole on refusal | a refused call or batch leaves the scene and its revision unchanged | 65 | 9 | 23 | 0 |
+| World-change report | the result reports the stage placement the edit moved, and it matches a render | 3 | 0 | 94 | 0 |
+| Undo | undo is not offered: the detached worker keeps no history (D-W6R-1) | 0 | 0 | 23 | 74 |
 
 ## Matrix
 
@@ -119,6 +119,15 @@ No run is recorded.
 | `offset_layer.duplicate` | rigging | gap | proven (1) | proven (1) | n/a | proven (1) | n/a | none |
 | `offset_layer.train` | rigging | proven (1) | proven (1) | proven (1) | n/a | proven (1) | n/a | none |
 | `offset_layer.update` | rigging | proven (2) | proven (2) | proven (1) | n/a | proven (2) | n/a | none |
+| `plastic.deformation.detach` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
+| `plastic.mesh.create` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
+| `plastic.mesh.inspect` | deformers | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `plastic.mesh.remesh` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
+| `plastic.rigidity.set` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
+| `plastic.skeleton.create` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
+| `plastic.skeleton.delete` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
+| `plastic.skeleton.edit` | deformers | gap | gap | proven (1) | n/a | gap | n/a | none |
+| `plastic.skeleton.inspect` | deformers | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `pose.apply` | poses | gap | gap | proven (1) | n/a | proven (2) | n/a | none |
 | `pose.base.set` | poses | proven (2) | n/a | proven (1) | n/a | proven (2) | n/a | none |
 | `pose.capture` | poses | proven (2) | n/a | proven (1) | n/a | proven (2) | n/a | none |
@@ -150,11 +159,11 @@ No run is recorded.
 
 The tools whose proof is still missing, by proof.
 
-- **Reopen** (17): `animation.copy_curve`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.duplicate`, `motion_path.rename`, `note.delete`, `object.pivot.set`, `object.ungroup`, `offset_layer.duplicate`, `pose.apply`, `retarget.apply`, `rig.pin.clear`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.export_package`, `subxsheet.rename`
-- **Pixels** (18): `animation.copy_curve`, `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.move_keys`, `animation.set_cycle`, `cells.retime`, `deformer.weights.set`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.delete`, `pose.apply`, `retarget.apply`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.export_package`, `subxsheet.instance.set`, `tracker.apply`
+- **Reopen** (24): `animation.copy_curve`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.duplicate`, `motion_path.rename`, `note.delete`, `object.pivot.set`, `object.ungroup`, `offset_layer.duplicate`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `pose.apply`, `retarget.apply`, `rig.pin.clear`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.export_package`, `subxsheet.rename`
+- **Pixels** (25): `animation.copy_curve`, `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.move_keys`, `animation.set_cycle`, `cells.retime`, `deformer.weights.set`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.delete`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `pose.apply`, `retarget.apply`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.export_package`, `subxsheet.instance.set`, `tracker.apply`
 - **Stale revision, retry** (0): none
 - **Cancellation** (0): none
-- **Whole on refusal** (2): `object.ungroup`, `subxsheet.export_package`
+- **Whole on refusal** (9): `object.ungroup`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `subxsheet.export_package`
 - **World-change report** (0): none
 
 ## Cases cited
@@ -229,7 +238,7 @@ The tools whose proof is still missing, by proof.
 | `test_retime_under_a_remap_needs_keep_curve` | mcp_remap_cases | cells.retime on a remapped column is refused by name (time_remap_active) unless | 2 |
 | `test_revision_matrix_animation` | mcp_revision_cases | Run every tool of the `animation` group of the revision table: stale revision, exact retry, no-op and late retry | 19 |
 | `test_revision_matrix_lifecycle` | mcp_revision_cases | Run every tool of the `lifecycle` group of the revision table: stale revision, exact retry, no-op and late retry | 1 |
-| `test_revision_matrix_rigging` | mcp_revision_cases | Run every tool of the `rigging` group of the revision table: stale revision, exact retry, no-op and late retry | 33 |
+| `test_revision_matrix_rigging` | mcp_revision_cases | Run every tool of the `rigging` group of the revision table: stale revision, exact retry, no-op and late retry | 40 |
 | `test_revision_matrix_scene` | mcp_revision_cases | Run every tool of the `scene` group of the revision table: stale revision, exact retry, no-op and late retry | 14 |
 | `test_rich_animation_delete_keys_obeys_control_kinds` | mcp_animation_cases | Reject control reinterpretation and atomically handle first/last key deletion. | 1 |
 | `test_rich_animation_round_trips_and_renders` | mcp_animation_cases | Compare rich peg/camera motion with static native references and two saved generations. | 1 |
