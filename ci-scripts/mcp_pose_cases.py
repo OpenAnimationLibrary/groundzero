@@ -208,7 +208,7 @@ def retarget_propose_ambiguity_skipped_then_apply(case: NativeAcceptance) -> Non
     target_leg = _rig_part(case, document, "leg l", level, pelvis)
     _rig_part(case, document, "Finger", level, pelvis)
     keys = [
-        {"frame": 0, "value": 0, "interpolation": "ease_in_out"},
+        {"frame": 0, "value": 0, "interpolation": "constant"},
         {"frame": 10, "value": 1, "interpolation": "linear"},
     ]
     case.mutate("animation.set_keys", document, object_id=leg, channel="x", unit="inch", keys=keys)
@@ -229,17 +229,17 @@ def retarget_propose_ambiguity_skipped_then_apply(case: NativeAcceptance) -> Non
         "channels": ["x"],
         "value_mode": "relative",
         "key_mode": "replace",
-        "frame_range": None,
     }
     applied = case.mutate("retarget.apply", document, **params)
     case.assertEqual((applied["curves_written"], applied["keys_written"]), (1, 2))
     for frame in range(11):
         source = _value(case, document, leg, "x", frame)
         case.assertAlmostEqual(_value(case, document, target_leg, "x", frame), source + 2, 9)
-    written = _read(
-        case, "animation.keys", document, object_id=target_leg, channel="x", unit="inch"
+    written = case.success(
+        "animation.keys",
+        {"document_id": document, "object_id": target_leg, "channel": "x", "unit": "inch"},
     )
-    case.assertEqual([key["interpolation"] for key in written["keys"]], ["ease_in_out", "linear"])
+    case.assertEqual([key["interpolation"] for key in written["keys"]], ["constant", "linear"])
     error = _refused(case, "retarget.apply", document, "stale_target", **params)
     case.assertEqual(error["details"]["reason"], "mapping_changed")
     overlapping = case.failure(

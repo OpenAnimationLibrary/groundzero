@@ -558,19 +558,17 @@ QJsonArray retargetOperations() {
                 QJsonObject{{"enum", QJsonArray{"relative", "absolute"}}});
   fields.insert("key_mode",
                 QJsonObject{{"enum", QJsonArray{"replace", "merge"}}});
-  fields.insert(
-      "frame_range",
-      QJsonObject{{"oneOf", QJsonArray{QJsonObject{{"type", "null"}}, range}}});
+  fields.insert("frame_range", range);
   addAutomationRigTool(
       catalog, "retarget.apply",
       "Copy the keys of each source part's channels to its paired target "
       "part, as Rig Mapping: relative (offset; ratio for scales) or "
-      "absolute values, replacing or merging keys, optionally within a frame "
-      "range. Refused as stale_target when either rig changed since "
+      "absolute values, replacing or merging keys; frame_range limits the copy "
+      "to its keys. Refused as stale_target when either rig changed since "
       "retarget.propose.",
       fields,
       {"source_root_id", "target_root_id", "mapping_digest", "pairs",
-       "channels", "value_mode", "key_mode", "frame_range"},
+       "channels", "value_mode", "key_mode"},
       true);
   return catalog;
 }
