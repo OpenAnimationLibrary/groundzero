@@ -30,6 +30,7 @@ POLE_KEYS = {0: 0.0, 5: 50.0}
 CLOTH_TEXT = "$pole.rot * 2"
 INSTANCE_PLACES = {"Flag": (-0.5, -1.2), "Flag loop": (0.5, -1.2)}
 LOOP_REMAP = {"kind": "preset", "preset": "loop", "start_row": 0, "length": 3}
+BODY_HOLD = {"kind": "preset", "preset": "hold", "row": 0, "length": FRAMES, "source_row": 0}
 RAW_FRAMES = [row % FLAG_FRAMES for row in range(FRAMES)]
 REMAPPED_FRAMES = [row % 3 for row in range(FRAMES)]
 # Tracking: a textured 8-pixel block on a 64-pixel RGBA level at 64 DPI, one step per drawing.
@@ -235,17 +236,23 @@ def cells(session: Session, document: str, column: str, evaluation: str) -> list
     return [cell.get("subxsheet_frame") for cell in result["cells"]]
 
 
-def remap(session: Session, document: str, column: str) -> list[str]:
-    """Step 8: remap the loop instance column to a three-frame loop; raw cells stay."""
+def remap(session: Session, document: str, column: str, body: str) -> list[str]:
+    """Step 8: remap the loop instance column to a three-frame loop; raw cells stay. The
+    body's level column holds its drawing 1 under a hold remap, which renders the same."""
     result = session.write("column.remap.set", document, column_id=column, remap=LOOP_REMAP)
     require(result["raw_cells_changed"] == 0 and result["remap_active"], f"remap {result}")
+    held = session.write("column.remap.set", document, column_id=body, remap=BODY_HOLD)
+    require(held["remap_active"] and held["rows_showing_empty"] == [], f"body remap {held}")
     raw, shown = (
         cells(session, document, column, "raw"),
         cells(session, document, column, "remapped"),
     )
     require(raw == RAW_FRAMES, f"raw cells {raw}")
     require(shown == REMAPPED_FRAMES, f"remapped cells {shown}")
-    return [f"column.remap.set loop: raw child frames {raw}, remapped {shown}"]
+    return [
+        f"column.remap.set loop: raw child frames {raw}, remapped {shown}",
+        "column.remap.set hold on the Body level column (drawing 1 on every row)",
+    ]
 
 
 def block_pixels() -> list[dict[str, int]]:
@@ -569,12 +576,12 @@ def refuse_retimes(session: Session, document: str, scene: dict) -> str:
     targets = [row["track"] for row in error["details"]["targets"]]
     require({"column_id": foot} in targets, f"locked targets {targets}")
     session.write("column.update", document, column_id=foot, locked=False)
-    loop = scene["Flag loop"]["column_id"]
+    body = scene["Body"]["column_id"]
     error = session.refuse(
         "cells.retime",
         document,
         "unsupported_target",
-        column_ids=[loop],
+        column_ids=[body],
         start_frame=4,
         length=2,
         operation={"kind": "step", "factor": 2},
@@ -583,5 +590,5 @@ def refuse_retimes(session: Session, document: str, scene: dict) -> str:
     require(details.get("reason") == "time_remap_active", f"remapped retime {error}")
     return (
         "untargeted retimes: timeline.retime over a locked column refused locked naming it; "
-        "cells.retime on the remapped column without remap_policy refused time_remap_active"
+        "cells.retime on the remapped Body column without remap_policy refused time_remap_active"
     )

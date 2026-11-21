@@ -118,7 +118,12 @@ def nest_and_track(session: Session, journey: Journey, document: str) -> None:
         flag, proved = sheet.nest(session, document, parts, position)
         step["proved"] += proved
     with journey.step("remap one instance column to a loop") as step:
-        step["proved"] += sheet.remap(session, document, flag["columns"]["Flag loop"])
+        step["proved"] += sheet.remap(
+            session,
+            document,
+            flag["columns"]["Flag loop"],
+            journey.facts["columns"]["Body"]["column_id"],
+        )
     journey.facts["flag"] = flag
 
     def track() -> list[str]:
@@ -219,17 +224,19 @@ LEFT_LEG = (0, 130, 128, 205)
 TOP_RIGHT = (128, 0, 256, 128)
 
 
-def check_render(journey: Journey, frames: dict[int, list]) -> list[str]:
-    """The pinned foot's pixels stay put; the marker follows the tracked hook."""
-    ankle: Point = journey.facts["leg"]["ankle"]
-    foot = (ankle[0] + FOOT_SHAPE[0][0], ankle[1] + FOOT_SHAPE[0][1])
+def check_render(frames: dict[int, list], placement: list[float], tracked: bool) -> list[str]:
+    """The pinned foot renders where rig.evaluate places it, in every frame; the marker
+    follows the tracked hook."""
+    a11, a12, a21, a22, dx, dy = placement
+    x, y = FOOT_SHAPE[0]
+    foot: Point = (a11 * x + a12 * y + dx, a21 * x + a22 * y + dy)
     first = centroid(frames[0], BOOT, LEFT_LEG)
     require(near(first, camera_pixel(foot), 2), f"foot at {first}, wanted {camera_pixel(foot)}")
     assert first is not None
     for frame, pixels in frames.items():
         seen = centroid(pixels, BOOT, LEFT_LEG)
         require(near(seen, first, 0.75), f"the foot moved in frame {frame}: {seen} from {first}")
-        if "tracked" not in journey.facts:
+        if not tracked:
             continue
         marker = centroid(pixels, MARKER, TOP_RIGHT)
         wanted = camera_pixel(sheet.marker_expectation(frame))
@@ -271,7 +278,8 @@ def save_reopen(journey: Journey, session: Session, document: str) -> Session:
         before = samples(session, document, references(session, document))
         step["proved"].append(check_samples(before))
         frames = render(session, document, "saved")
-        step["proved"] += check_render(journey, frames)
+        tracked = "tracked" in journey.facts
+        step["proved"] += check_render(frames, before["foot"][0], tracked)
         saved = session.write(
             "scene.save_copy", document, directory=str(journey.workspace / "walker")
         )
@@ -281,6 +289,11 @@ def save_reopen(journey: Journey, session: Session, document: str) -> Session:
         reopened = session.write("scene.open", None, path=saved["package_directory"])
         document = reopened["document_id"]
         after = samples(session, document, references(session, document))
+        summary = session.read("scene.summary", {"document_id": document})
+        journey.facts["names"] = {
+            "levels": sorted(row["name"] for row in summary["levels"]),
+            "columns": [row["name"] for row in summary["columns"]],
+        }
         if after != before:
             (journey.output / "samples-before.json").write_text(json.dumps(before))
             (journey.output / "samples-after.json").write_text(json.dumps(after))
@@ -341,6 +354,7 @@ def run_mode(arguments: argparse.Namespace, mode: str) -> dict[str, Any]:
         status="failed" if journey.failures else "passed",
         failures=journey.failures,
         package=journey.facts.get("package"),
+        names=journey.facts.get("names"),
     )
     return journey.report
 
@@ -356,9 +370,10 @@ def run_live(arguments: argparse.Namespace, worker: dict[str, Any] | None) -> di
         "adapter": arguments.adapter,
     }
     try:
-        package = worker.get("package") if worker else None
-        require(bool(package), "the worker mode saved no package")
-        report["proved"] = live_journey(paths, Path(str(package)), output)
+        require(bool(worker and worker.get("package")), "the worker mode saved no package")
+        assert worker is not None
+        names = worker["names"]
+        report["proved"] = live_journey(paths, Path(worker["package"]), output, names)
         report["status"] = "passed"
     except Exception as error:
         report.update(status="failed", failures=[f"{type(error).__name__}: {error}"])
