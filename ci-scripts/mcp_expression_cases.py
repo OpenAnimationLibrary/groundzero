@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_png import write_fixture
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -998,3 +999,40 @@ def expression_on_a_dropped_column_is_refused_before_saving(case: NativeAcceptan
     _expose(case, document, [driven["column_id"]])
     reopened, objects = _reopen(case, document, "kept")
     _follows(case, reopened, objects["Follower"], objects["Driven"], expected)
+
+
+@acceptance_case(shared_worker=True)
+def intake_import_column_keeps_references(case: NativeAcceptance) -> None:
+    """An intake import exposed in a new column leaves every reference on its column."""
+    document, driven, follower, expected = _driven_scene(case)
+    source = case.inputs / "intake-sequence"
+    source.mkdir()
+    for number in (1, 2):
+        write_fixture(source / f"shot.{number:04d}.png")
+    request = {
+        "source_directory": str(source),
+        "sequence_prefix": "shot",
+        "sequence_extension": "png",
+        "name": "Shot",
+    }
+    plan = case.success("intake.preflight", {"document_id": document, **request})
+    result = case.mutate(
+        "intake.import",
+        document,
+        **request,
+        storage="copy",
+        on_existing="refuse",
+        dpi_policy="value",
+        dpi=150,
+        exposure="new_column",
+        start_frame=0,
+        on_gap="hold",
+        plan_digest=plan["plan_digest"],
+    )
+    case.assertEqual(result["outcome"], "created")
+    columns = _column_ids(case, document)
+    case.assertEqual(columns[0], driven["column_id"])
+    case.assertEqual(len(columns), 2)
+    case.assertEqual(
+        _follows(case, document, follower, driven["object_id"], expected), "col1.rot * 2 + 1"
+    )
