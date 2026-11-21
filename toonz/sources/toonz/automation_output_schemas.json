@@ -23042,6 +23042,171 @@
     ],
     "type": "object"
   },
+  "expression.bake": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "baked": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "object_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "channel": {
+              "enum": [
+                "x",
+                "y",
+                "z",
+                "rotation",
+                "scale_x",
+                "scale_y",
+                "scale",
+                "path_position"
+              ],
+              "type": "string"
+            },
+            "segments_removed": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "frame": {
+                    "maximum": 999999,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "enum": [
+                      "expression",
+                      "similar_shape",
+                      "file"
+                    ],
+                    "type": "string"
+                  },
+                  "text": {
+                    "maxLength": 4096,
+                    "minLength": 0,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "frame",
+                  "kind",
+                  "text"
+                ],
+                "type": "object"
+              },
+              "maxItems": 10000,
+              "minItems": 0,
+              "type": "array"
+            },
+            "keys_created": {
+              "maximum": 10001,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sampled_frames": {
+              "maximum": 10001,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "bake_report": {
+              "additionalProperties": false,
+              "properties": {
+                "sampled_range": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "start_row": {
+                      "maximum": 999999,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "end_row": {
+                      "maximum": 999999,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "end_row",
+                    "start_row"
+                  ],
+                  "type": "object"
+                },
+                "exact_at": {
+                  "enum": [
+                    "sampled_frames_only",
+                    "all_integer_frames_in_range"
+                  ],
+                  "type": "string"
+                },
+                "max_abs_deviation": {
+                  "maximum": 2000000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "interpolation_lost": {
+                  "items": {
+                    "maxLength": 32,
+                    "type": "string"
+                  },
+                  "maxItems": 16,
+                  "minItems": 0,
+                  "type": "array"
+                },
+                "live_link_lost": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "exact_at",
+                "interpolation_lost",
+                "live_link_lost",
+                "max_abs_deviation",
+                "sampled_range"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "object_id",
+            "channel",
+            "segments_removed",
+            "keys_created",
+            "sampled_frames",
+            "bake_report"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "baked",
+      "document_id",
+      "operation_id",
+      "revision"
+    ],
+    "type": "object"
+  },
   "expression.dependencies": {
     "additionalProperties": false,
     "properties": {
@@ -23279,6 +23444,84 @@
       "complete",
       "total",
       "next_offset"
+    ],
+    "type": "object"
+  },
+  "expression.rebind": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "rewritten": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "object_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "channel": {
+              "enum": [
+                "x",
+                "y",
+                "z",
+                "rotation",
+                "scale_x",
+                "scale_y",
+                "scale",
+                "path_position"
+              ],
+              "type": "string"
+            },
+            "frame": {
+              "maximum": 999999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "before": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "after": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "object_id",
+            "channel",
+            "frame",
+            "before",
+            "after"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "document_id",
+      "operation_id",
+      "revision",
+      "rewritten"
     ],
     "type": "object"
   },

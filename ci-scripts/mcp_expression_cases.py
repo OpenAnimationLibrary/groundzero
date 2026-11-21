@@ -365,3 +365,123 @@ def expression_sampling_budget_and_cost_limit(case: NativeAcceptance) -> None:
         bindings=[{"name": "w", "object_id": wide}],
     )
     case.assertEqual((error["code"], error["details"]["reason"]), ("resource_limit", "cost"))
+
+
+def _bake(case: NativeAcceptance, document: str, object_id: str, **request: Any) -> dict:
+    targets = [{"object_id": object_id, "channel": "rotation"}]
+    return case.mutate("expression.bake", document, targets=targets, **request)
+
+
+@acceptance_case(shared_worker=True)
+def bake_reports_range_and_loss(case: NativeAcceptance) -> None:
+    """A baked segment keeps its sampled values, reports its loss and drops the live link."""
+    document = case.create()
+    driver = _driver(case, document)
+    follower = _peg(case, document, "Follower")
+    squared = _peg(case, document, "Squared")
+    binding = [{"name": "drv", "object_id": driver}]
+    keys = _expression_keys("$drv.rot * 2")
+    case.mutate(
+        "animation.set_keys", document, object_id=follower, **ROTATION, keys=keys, bindings=binding
+    )
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=squared,
+        **ROTATION,
+        keys=_expression_keys("f * f"),
+    )
+    revision = case.revisions[document]
+    crossing = case.failure(
+        "expression.bake",
+        case.write_params(
+            document,
+            {
+                "targets": [{"object_id": follower, "channel": "rotation"}],
+                "range": {"start_frame": 5, "end_frame": 24},
+                "step": 1,
+                "new_key_interpolation": "linear",
+            },
+        ),
+    )
+    case.assertEqual(crossing["details"]["reason"], "segment_crosses_range")
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
+    whole = {"start_frame": 0, "end_frame": 24}
+    exact = _bake(case, document, follower, range=whole, step=1, new_key_interpolation="linear")
+    row = exact["baked"][0]
+    case.assertEqual(row["segments_removed"][0]["kind"], "expression")
+    case.assertEqual(row["sampled_frames"], 24)
+    report = row["bake_report"]
+    case.assertEqual(report["exact_at"], "all_integer_frames_in_range")
+    case.assertEqual(report["max_abs_deviation"], 0)
+    case.assertIn("expression", report["interpolation_lost"])
+    case.assertTrue(report["live_link_lost"])
+    integers = list(range(24))
+    _assert_close(
+        case,
+        _sample(case, document, follower, ROTATION, integers),
+        [2 * _driver_value(frame) for frame in integers],
+    )
+    interpolations = {key["interpolation"] for key in _keys(case, document, follower, ROTATION)}
+    case.assertEqual(interpolations, {"linear"})
+    stepped = _bake(case, document, squared, range=whole, step=4, new_key_interpolation="linear")
+    stepped_report = stepped["baked"][0]["bake_report"]
+    case.assertEqual(stepped_report["exact_at"], "sampled_frames_only")
+    case.assertGreater(stepped_report["max_abs_deviation"], 0)
+    case.assertEqual(stepped["baked"][0]["sampled_frames"], 6)
+    again = _bake(case, document, follower, range=whole, step=1, new_key_interpolation="linear")
+    case.assertEqual(again["baked"][0]["segments_removed"], [])
+    case.assertEqual(again["revision"], stepped["revision"])
+
+
+@acceptance_case(shared_worker=True)
+def rebind_then_delete(case: NativeAcceptance) -> None:
+    """Rebinding moves a dependent to another object; the old one can then be deleted."""
+    document = case.create()
+    first = _driver(case, document)
+    second = _peg(case, document, "Second")
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=second,
+        **ROTATION,
+        keys=[{"frame": 0, "value": 10, "interpolation": "constant"}],
+    )
+    follower = _peg(case, document, "Follower")
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=follower,
+        **ROTATION,
+        keys=_expression_keys("$a.rot + 1"),
+        bindings=[{"name": "a", "object_id": first}],
+    )
+    revision = case.revisions[document]
+    cyclic = case.failure(
+        "expression.rebind",
+        case.write_params(
+            document,
+            {
+                "from": {"object_id": first},
+                "to": {"object_id": follower},
+                "scope": {"kind": "sheet"},
+            },
+        ),
+    )
+    case.assertEqual(cyclic["code"], "cycle")
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
+    moved = case.mutate(
+        "expression.rebind",
+        document,
+        **{"from": {"object_id": first}, "to": {"object_id": second}, "scope": {"kind": "sheet"}},
+    )
+    case.assertEqual(len(moved["rewritten"]), 1)
+    rewrite = moved["rewritten"][0]
+    case.assertEqual((rewrite["object_id"], rewrite["frame"]), (follower, 0))
+    case.assertNotEqual(rewrite["before"], rewrite["after"])
+    references = _keys(case, document, follower, ROTATION)[0]["expression"]["references"]
+    case.assertEqual(references[0]["object_id"], second)
+    case.mutate(
+        "object.delete", document, object_id=first, children_policy="refuse", report_frames=[0]
+    )
+    _assert_close(case, _sample(case, document, follower, ROTATION, [0, 5, 23]), [11, 11, 11])

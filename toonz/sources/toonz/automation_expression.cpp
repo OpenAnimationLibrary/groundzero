@@ -248,18 +248,26 @@ QJsonArray bindExpressionKeys(Document& document, const QJsonObject& params) {
   return keys;
 }
 
+void requireExpressionWrites(Document& document,
+                             const std::vector<ExpressionWrite>& writes) {
+  ExpressionGraph::Replacements replaced;
+  for (const ExpressionWrite& write : writes)
+    replaced[{write.object, write.channel}] = write.prospective;
+  const ExpressionGraph graph(expressionSheet(document), replaced);
+  for (const ExpressionWrite& write : writes) {
+    const ExpressionCurveId id{write.object, write.channel};
+    if (graph.curveOf(id)) requireAdmitted(&document, graph, &id);
+  }
+  requireAdmitted(&document, graph, nullptr);
+  for (const ExpressionWrite& write : writes)
+    if (const ExpressionCurveInfo* curve =
+            graph.curveOf({write.object, write.channel}))
+      requireFinite(&document, *curve, *write.prospective);
+}
+
 void requireExpressionWrite(Document& document, TStageObject* object,
                             int channel, const TDoubleParam& prospective) {
-  const ExpressionCurveId id{object, channel};
-  const ExpressionGraph graph(expressionSheet(document), &id, &prospective);
-  const ExpressionCurveInfo* curve = graph.curveOf(id);
-  if (!curve) return;
-  requireAdmitted(&document, graph, &id);
-  if (curve->cost > MaxExpressionCost)
-    throw Error("resource_limit",
-                "One sample of this curve costs more than 100,000 nodes.",
-                {{"limit", MaxExpressionCost}, {"value", curve->cost}});
-  requireFinite(&document, *curve, prospective);
+  requireExpressionWrites(document, {{object, channel, &prospective}});
 }
 
 void addExpressionReferences(Document& document, TStageObject* object,
@@ -288,7 +296,7 @@ void addExpressionReferences(Document& document, TStageObject* object,
 double requireExpressionSample(Document& document, TStageObject* object,
                                int channel, int frames) {
   const ExpressionCurveId id{object, channel};
-  const ExpressionGraph graph(expressionSheet(document), nullptr, nullptr);
+  const ExpressionGraph graph(expressionSheet(document));
   const ExpressionCurveInfo* curve = graph.curveOf(id);
   if (!curve) return 1;
   requireAdmitted(&document, graph, &id);
@@ -316,7 +324,7 @@ QJsonObject expressionChannelFields(int channel, bool layered) {
 }
 
 void validateAutomationExpressions(ToonzScene& scene) {
-  const ExpressionGraph graph(*scene.getXsheet(), nullptr, nullptr);
+  const ExpressionGraph graph(*scene.getXsheet());
   try {
     requireAdmitted(nullptr, graph, nullptr);
     for (const ExpressionCurveInfo& curve : graph.curves())
@@ -339,7 +347,7 @@ void validateAutomationExpressions(ToonzScene& scene) {
 void preflightAutomationExpressions(Document& document, int start, int end,
                                     int step) {
   if (document.readOnly) return;
-  const ExpressionGraph graph(expressionSheet(document), nullptr, nullptr);
+  const ExpressionGraph graph(expressionSheet(document));
   requireAdmitted(&document, graph, nullptr);
   const double frames = std::floor(double(end - start) / std::max(step, 1)) + 1;
   double total        = 0;
@@ -378,7 +386,7 @@ void preflightAutomationExpressions(Document& document, int start, int end,
 
 std::vector<ExpressionContentRow> readOnlyExpressionRows(TXsheet& sheet) {
   std::vector<ExpressionContentRow> rows;
-  const ExpressionGraph graph(sheet, nullptr, nullptr);
+  const ExpressionGraph graph(sheet);
   for (const ExpressionCurveInfo& curve : graph.curves()) {
     for (const ExpressionSegment& segment : curve.segments) {
       if (segment.status == "ok") continue;

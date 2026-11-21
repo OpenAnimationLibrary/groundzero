@@ -71,6 +71,19 @@ QJsonArray bindExpressionKeys(Document& document, const QJsonObject& params);
 void requireExpressionWrite(Document& document, TStageObject* object,
                             int channel, const TDoubleParam& prospective);
 
+// One curve of a write that changes several at once: the object's channel
+// and the curve as the write leaves it.
+struct ExpressionWrite final {
+  TStageObject* object            = nullptr;
+  int channel                     = 0;
+  const TDoubleParam* prospective = nullptr;
+};
+
+// requireExpressionWrite for writes that change several curves together:
+// the graph is checked with every prospective curve in place.
+void requireExpressionWrites(Document& document,
+                             const std::vector<ExpressionWrite>& writes);
+
 // Adds, for each expression or similar-shape key of result.keys, the
 // references of its text with their handles (expression.references).
 void addExpressionReferences(Document& document, TStageObject* object,
@@ -113,6 +126,10 @@ struct ExpressionContentRow final {
 std::vector<ExpressionContentRow> readOnlyExpressionRows(TXsheet& sheet);
 
 QJsonArray expressionOperations();
+// expression.bake and expression.rebind (automation_expression_edits.cpp).
+void addExpressionEditOperations(QJsonArray& catalog);
+QJsonValue executeExpressionEdit(Context& context, const QString& method,
+                                 const QJsonObject& params);
 QJsonValue executeExpression(Context& context, const QString& method,
                              const QJsonObject& params);
 

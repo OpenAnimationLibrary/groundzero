@@ -175,8 +175,8 @@ QJsonValue expressionValidate(Context& context, const QJsonObject& params) {
   TDoubleParamP prospective(new TDoubleParam(*curve));
   applyAnimationKeyEdit(*prospective, edit);
   const ExpressionCurveId id{object, channel};
-  const ExpressionGraph graph(*document.scene->getXsheet(), &id,
-                              prospective.getPointer());
+  const ExpressionGraph graph(*document.scene->getXsheet(),
+                              {{id, prospective.getPointer()}});
   QJsonArray diagnostics;
   bool valid = true;
   for (const QJsonValue& key : keys) {
@@ -252,7 +252,7 @@ QJsonValue expressionDependencies(Context& context, const QJsonObject& params) {
   const bool incoming     = direction != "outgoing";
   const int offset        = integerParam(params, "offset", 0, 65535, 0);
   const int limit = integerParam(params, "limit", 1, MaxDependencyEdges, 256);
-  const ExpressionGraph graph(*document.scene->getXsheet(), nullptr, nullptr);
+  const ExpressionGraph graph(*document.scene->getXsheet());
   QJsonArray edges, curves;
   int total = 0;
   for (const ExpressionCurveInfo& curve : graph.curves()) {
@@ -343,6 +343,7 @@ QJsonArray expressionOperations() {
              {"offset", integerSchema(0, 65535)},
              {"limit", integerSchema(1, MaxDependencyEdges)}}),
       {"document_id", "expected_revision", "target", "direction"}));
+  addExpressionEditOperations(catalog);
   return catalog;
 }
 
@@ -352,6 +353,8 @@ QJsonValue executeExpression(Context& context, const QString& method,
     return expressionValidate(context, params);
   if (method == "expression.dependencies")
     return expressionDependencies(context, params);
+  if (method == "expression.bake" || method == "expression.rebind")
+    return executeExpressionEdit(context, method, params);
   throw Error("unknown_method", "Unknown expression operation: " + method);
 }
 

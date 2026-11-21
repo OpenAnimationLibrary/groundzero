@@ -67,11 +67,13 @@ struct ExpressionCurveInfo final {
 
 class ExpressionGraph final {
 public:
+  // A curve `replaced` names stands for the object's own curve (a write's
+  // prospective curves).
+  using Replacements = std::map<ExpressionCurveId, const TDoubleParam*>;
+
   // Every curve of the sheet's stage objects that holds an expression,
-  // similar-shape or file key; `replaced` stands for the curve of `id` when
-  // both are given.
-  ExpressionGraph(TXsheet& sheet, const ExpressionCurveId* id,
-                  const TDoubleParam* replaced);
+  // similar-shape or file key.
+  explicit ExpressionGraph(TXsheet& sheet, const Replacements& replaced = {});
 
   const std::vector<ExpressionCurveInfo>& curves() const { return m_curves; }
   const ExpressionCurveInfo* curveOf(const ExpressionCurveId& id) const;
@@ -82,8 +84,7 @@ private:
   std::vector<ExpressionCurveInfo> m_curves;
   std::map<ExpressionCurveId, std::size_t> m_index;
 
-  void collectCurves(TXsheet& sheet, const ExpressionCurveId* id,
-                     const TDoubleParam* replaced);
+  void collectCurves(TXsheet& sheet, const Replacements& replaced);
   void markReferenceCycles();
   void measureCurves();
   void measureExpressionCurve(ExpressionCurveInfo& curve) const;

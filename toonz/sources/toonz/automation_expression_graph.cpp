@@ -179,9 +179,8 @@ TStageObject* resolveReference(TXsheet& sheet,
   return sheet.getStageObjectTree()->getStageObject(id, false);
 }
 
-ExpressionGraph::ExpressionGraph(TXsheet& sheet, const ExpressionCurveId* id,
-                                 const TDoubleParam* replaced) {
-  collectCurves(sheet, id, replaced);
+ExpressionGraph::ExpressionGraph(TXsheet& sheet, const Replacements& replaced) {
+  collectCurves(sheet, replaced);
   markReferenceCycles();
   measureCurves();
 }
@@ -192,17 +191,17 @@ const ExpressionCurveInfo* ExpressionGraph::curveOf(
   return found == m_index.end() ? nullptr : &m_curves[found->second];
 }
 
-void ExpressionGraph::collectCurves(TXsheet& sheet, const ExpressionCurveId* id,
-                                    const TDoubleParam* replaced) {
+void ExpressionGraph::collectCurves(TXsheet& sheet,
+                                    const Replacements& replaced) {
   TStageObjectTree* tree = sheet.getStageObjectTree();
   for (int index = 0; index < tree->getStageObjectCount(); ++index) {
     TStageObject* object = tree->getStageObject(index);
     for (int channel = 0; channel < Stage::T_ChannelCount; ++channel) {
       const ExpressionCurveId curveId{object, channel};
+      const auto found = replaced.find(curveId);
       const TDoubleParam* curve =
-          id && replaced && *id == curveId
-              ? replaced
-              : object->getParam(Stage::Channel(channel));
+          found != replaced.end() ? found->second
+                                  : object->getParam(Stage::Channel(channel));
       if (!curve || !holdsNonKeyframe(*curve)) continue;
       ExpressionCurveInfo info;
       info.id         = curveId;

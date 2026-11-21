@@ -1607,6 +1607,21 @@ object, a column or one channel (`direction` `incoming`, `outgoing` or `both`; p
 and `limit`, at most 512) and each expression curve's `status`, `reason`, `depth` and `cost`;
 `ignored` is always empty and `complete` always true.
 
+Two writes of the `expressions` toolset change expression curves. `expression.bake` replaces the
+expression and similar-shape segments of up to 64 channels (`targets`) inside `range`
+(`start_frame` to `end_frame`, at most 10,000 frames) with keys sampled every `step` frames
+(1 to 100) and interpolated `linear` or `constant`. Each baked segment must lie in the range
+from its key to the next (`invalid_params`, `reason: segment_crosses_range`). Each `baked` row
+lists the `segments_removed` with their text, `keys_created`, `sampled_frames` and the shared
+`bake_report` (`sampled_range`, `max_abs_deviation` measured at every integer frame,
+`exact_at`, `interpolation_lost`, `live_link_lost`, which is true for a baked expression: the
+channel stops following what its text referenced). A channel with nothing to bake keeps the
+revision. `expression.rebind` rewrites every reference to the object or column `from` so it
+names `to`, in every expression curve of the sheet (`scope: {kind: "sheet"}`) or in listed
+curves (`kind: "curves"`), and checks the result as `animation.set_keys` does (a rebind that
+would close a reference cycle is `cycle`); `rewritten` lists each key's text before and after.
+Rebind the dependents of an object before deleting it.
+
 `scene.properties.inspect` reports the stored output and preview blocks (range,
 effective range at the current frame count, step, shrink, bpp, aspect export, frame rate),
 the color-settings sync flag, column filters, background color, field guide, markers and
@@ -2970,8 +2985,8 @@ the adapter and the live editor bridge add the rest.
   `conversion.to_toonz_raster`, `conversion.vectorize`
 - `delivery` toolset (2):
   `delivery.preflight`, `delivery.publish`
-- `expressions` toolset (2):
-  `expression.dependencies`, `expression.validate`
+- `expressions` toolset (4):
+  `expression.bake`, `expression.dependencies`, `expression.rebind`, `expression.validate`
 - `fx-finishing` toolset (1):
   `fx.recipe.list`
 - `fx-graph` toolset (7):

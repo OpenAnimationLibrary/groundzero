@@ -1749,7 +1749,8 @@
     },
     "modify": {
      "tools": [
-      "animation.set_keys"
+      "animation.set_keys",
+      "expression.rebind"
      ],
      "evidence": "mcp_expression_cases.py"
     },
@@ -1763,7 +1764,8 @@
     },
     "remove": {
      "tools": [
-      "animation.set_keys"
+      "animation.set_keys",
+      "expression.bake"
      ],
      "evidence": "mcp_expression_cases.py"
     },

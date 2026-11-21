@@ -5189,5 +5189,37 @@
     ]
    }
   ]
+ },
+ {
+  "id": "expression-bake-crossing-segment",
+  "file": "toonz/sources/toonz/automation_expression_edits.cpp",
+  "find": "    if (!inside)\n",
+  "replace": "    if (false)\n",
+  "why": "expression.bake refuses a segment that crosses its range instead of baking past it.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "bake_reports_range_and_loss"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "expression-rebind-unchecked",
+  "file": "toonz/sources/toonz/automation_expression_edits.cpp",
+  "find": "  requireExpressionWrites(document, writes);\n  if (!rewrites.empty()) {",
+  "replace": "  if (!rewrites.empty()) {",
+  "why": "expression.rebind checks the rewritten curves as a write: a rebind that closes a reference cycle is refused before any change.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "rebind_then_delete"
+    ]
+   }
+  ]
  }
 ]

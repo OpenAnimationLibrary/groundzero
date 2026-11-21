@@ -363,6 +363,7 @@ set(SOURCES
     automation_animation_keys.cpp
     automation_animation_targets.cpp
     automation_expression.cpp
+    automation_expression_edits.cpp
     automation_expression_graph.cpp
     automation_expression_scan.cpp
     automation_expression_tools.cpp

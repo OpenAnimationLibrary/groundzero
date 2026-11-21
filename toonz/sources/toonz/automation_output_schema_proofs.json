@@ -1262,12 +1262,43 @@
     "handler": "renumberDrawing",
     "read": []
   },
+  "expression.bake": {
+    "handler": "expressionBake",
+    "read": [
+      "bake_report",
+      "channel",
+      "end_row",
+      "exact_at",
+      "frame",
+      "interpolation_lost",
+      "keys_created",
+      "kind",
+      "live_link_lost",
+      "max_abs_deviation",
+      "object_id",
+      "sampled_frames",
+      "sampled_range",
+      "segments_removed",
+      "start_row",
+      "text"
+    ]
+  },
   "expression.dependencies": {
     "handler": "dependencies",
     "read": [
       "frame",
       "from",
       "to"
+    ]
+  },
+  "expression.rebind": {
+    "handler": "expressionRebind",
+    "read": [
+      "after",
+      "before",
+      "channel",
+      "frame",
+      "object_id"
     ]
   },
   "expression.validate": {

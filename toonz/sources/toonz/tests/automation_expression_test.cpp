@@ -1,6 +1,7 @@
 #include "tests/automation_expression_test.h"
 
 #include "automation.h"
+#include "automation_dispatch.h"
 #include "automation_animation.h"
 #include "automation_expression.h"
 #include "automation_expression_scan.h"
@@ -18,6 +19,7 @@
 #include "toonz/txsheetexpr.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QSet>
 
 #include <functional>
@@ -548,9 +550,109 @@ void writesRefuseNonFiniteValues() {
           "A non-finite expression value was not refused at its frame");
 }
 
+// ---- writes (E2) ----------------------------------------------------------
+
+QJsonObject call(Dispatcher& dispatcher, Document* document,
+                 const QString& method, QJsonObject params) {
+  static int sequence = 0;
+  if (document) {
+    params.insert("document_id", document->id);
+    params.insert("expected_revision", document->revisionText());
+  }
+  params.insert("operation_id",
+                "expression-test-" + QString::number(++sequence));
+  return dispatcher.dispatch(
+      {{"id", "expression"}, {"method", method}, {"params", params}});
+}
+
+QJsonObject succeeded(const QJsonObject& response) {
+  if (!response.contains("result"))
+    throw std::runtime_error("An expression write failed: " +
+                             QJsonDocument(response).toJson().toStdString());
+  return response.value("result").toObject();
+}
+
+QString writePeg(Dispatcher& dispatcher, Document& document,
+                 const QString& name) {
+  return succeeded(call(dispatcher, &document, "object.create",
+                        {{"name", name}, {"kind", "pegbar"}}))
+      .value("object_id")
+      .toString();
+}
+
+void setRotation(Dispatcher& dispatcher, Document& document,
+                 const QString& object, const QJsonArray& keys,
+                 const QJsonArray& bindings = {}) {
+  QJsonObject params{{"object_id", object},
+                     {"channel", "rotation"},
+                     {"unit", "degree"},
+                     {"keys", keys}};
+  if (!bindings.isEmpty()) params.insert("bindings", bindings);
+  succeeded(call(dispatcher, &document, "animation.set_keys", params));
+}
+
+TDoubleParam* rotationOf(Document& document, const QString& object) {
+  return document.object(object)->getParam(TStageObject::T_Angle);
+}
+
+// expression.rebind rewrites only the object token; expression.bake samples
+// the segment at every step and leaves keyframe-only curves alone.
+void rebindAndBake(Context& context) {
+  Dispatcher dispatcher(context);
+  const QJsonObject created =
+      succeeded(call(dispatcher, nullptr, "scene.create",
+                     {{"name", "Expression writes"},
+                      {"width_px", 32},
+                      {"height_px", 32},
+                      {"frame_rate", 24}}));
+  Document& document =
+      context.document(created.value("document_id").toString());
+  const QString first    = writePeg(dispatcher, document, "First");
+  const QString second   = writePeg(dispatcher, document, "Second");
+  const QString follower = writePeg(dispatcher, document, "Follower");
+  setRotation(
+      dispatcher, document, second,
+      {QJsonObject{{"frame", 0}, {"value", 7}, {"interpolation", "constant"}}});
+  setRotation(
+      dispatcher, document, follower,
+      {expressionRecord(0, "($a.ROT + 1) * cos(0)"), linearRecord(10, 0)},
+      {QJsonObject{{"name", "a"}, {"object_id", first}}});
+  const std::string before =
+      rotationOf(document, follower)->getKeyframe(0).m_expressionText;
+  const QJsonObject rebound =
+      succeeded(call(dispatcher, &document, "expression.rebind",
+                     {{"from", QJsonObject{{"object_id", first}}},
+                      {"to", QJsonObject{{"object_id", second}}},
+                      {"scope", QJsonObject{{"kind", "sheet"}}}}));
+  const std::string after =
+      rotationOf(document, follower)->getKeyframe(0).m_expressionText;
+  require(rebound.value("rewritten").toArray().size() == 1 &&
+              after.find(".ROT + 1) * cos(0)") != std::string::npos &&
+              after != before &&
+              rotationOf(document, follower)->getValue(3) == 8,
+          "A rebind changed more than the object token: " + after);
+  const QJsonObject baked = succeeded(
+      call(dispatcher, &document, "expression.bake",
+           {{"targets", QJsonArray{QJsonObject{{"object_id", follower},
+                                               {"channel", "rotation"}}}},
+            {"range", QJsonObject{{"start_frame", 0}, {"end_frame", 10}}},
+            {"step", 2},
+            {"new_key_interpolation", "constant"}}));
+  const TDoubleParam* curve = rotationOf(document, follower);
+  require(curve->getKeyframeCount() == 6 &&
+              curve->getKeyframe(0).m_type == TDoubleKeyframe::Constant &&
+              curve->getKeyframe(0).m_expressionText.empty() &&
+              curve->getValue(3) == 8,
+          "The bake did not leave constant keys every 2 frames");
+  const QJsonObject row = baked["baked"][0].toObject();
+  require(row["sampled_frames"].toInt() == 5 &&
+              row["bake_report"]["live_link_lost"].toBool(),
+          "The bake row miscounted or kept the live link");
+}
+
 }  // namespace
 
-void runAutomationExpressionTests() {
+void runAutomationExpressionTests(Context& context) {
   scanAdmitsTheProfile();
   scanRefusesWithReasons();
   scanAgreesWithTheNativeParser();
@@ -559,6 +661,7 @@ void runAutomationExpressionTests() {
   keyRecordsWriteAndReport();
   graphRefusesCyclesDepthAndCost();
   writesRefuseNonFiniteValues();
+  rebindAndBake(context);
 }
 
 }  // namespace GroundzeroAutomation

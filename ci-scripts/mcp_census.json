@@ -732,10 +732,20 @@
    "toolset": "core",
    "writes": true
   },
+  "expression.bake": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": true
+  },
   "expression.dependencies": {
    "origin": "worker",
    "toolset": "expressions",
    "writes": false
+  },
+  "expression.rebind": {
+   "origin": "worker",
+   "toolset": "expressions",
+   "writes": true
   },
   "expression.validate": {
    "origin": "worker",
@@ -3018,10 +3028,12 @@
   {
    "id": "animation.expressions",
    "domain": "Stage, camera and animation",
-   "outcome": "Drive stage channels with expression and similar-shape keys inside a bounded, acyclic profile, validated before writing, with their reference graph reported.",
+   "outcome": "Drive stage channels with expression and similar-shape keys inside a bounded, acyclic profile, validated before writing, with their reference graph reported, references moved between objects and segments baked to keys.",
    "classification": "exposed",
    "tools": [
+    "expression.bake",
     "expression.dependencies",
+    "expression.rebind",
     "expression.validate"
    ],
    "disposition": {
