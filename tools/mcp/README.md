@@ -1547,6 +1547,26 @@ whose root is not in IK do nothing). Joints with offset layers are refused.
 Plastic deformation and hook tracker regions are outside this profile, and these tools have
 no live-editor or undo counterpart.
 
+The `poses` toolset holds the scene's pose library, as the editor's Poses pane edits it, on
+the top sheet's objects. `pose.base.set` stores the base pose: the values of the native pose
+channels (`x y z so sx sy sc rot pos shx shy`, read from the base curves) of up to 256
+objects at a frame. `pose.capture` stores the pose at a frame as offsets from the base
+(changes above 1e-9) under a unique name, with no thumbnail; it is refused without a base
+(`no_base`) or without a difference (`no_difference`), and `offset_layers_ignored` names
+objects whose enabled offset layers add to their channels at that frame. `pose.inspect`
+lists the poses and the base, or one pose's entries; `pose.update` renames a pose or
+replaces its entries; `pose.delete` removes it. `pose.apply` keys current + weight × offset
+at a frame (`weight` from -10 to 10, not 0; `mode: {kind: "keys",
+new_key_interpolation}`), or with `mode: {kind: "offset_layer", layer_name}` adds a new
+layer with that name on each object and keys weight × offset there (linear keys). The result
+lists each channel's exact `before` and `after` and whether a key was created; `pos`, `so`,
+`shx` and `shy` entries are `skipped` with their reason. A retry with the same
+`operation_id` replays the recorded result and never adds the offset twice. A pose whose
+object is gone is refused with `stale_target`; the editor's own column insert, move and
+delete keep the entries on their objects (a deleted column's entries go with it). Saved
+poses need a base, unique names, existing top-sheet objects, native stage channel names and
+values within ±1,000,000. Pose sets (`.tposes`) are the Library's, not these tools'.
+
 `animation.insert_breakdown` is the editor's Set Breakdown Key on a stage base channel
 (not `path_position`, weights or offset layers) or an effect channel: it adds a key at an integer `frame`
 strictly between two keys, with either `favour_percent` (-100 to 200) of the way from the
@@ -2989,6 +3009,8 @@ the adapter and the live editor bridge add the rest.
   `intake.import`, `intake.preflight`, `intake.provenance`
 - `lipsync` toolset (3):
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
+- `poses` toolset (6):
+  `pose.apply`, `pose.base.set`, `pose.capture`, `pose.delete`, `pose.inspect`, `pose.update`
 - `raster` toolset (3):
   `raster.area.clear`, `raster.area.copy`, `raster.fill`
 - `rigging` toolset (28):

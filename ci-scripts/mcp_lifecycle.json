@@ -617,7 +617,8 @@
       "animation.move_keys",
       "animation.set_cycle",
       "live.animation.move_keys",
-      "live.animation.set_cycle"
+      "live.animation.set_cycle",
+      "pose.apply"
      ]
     },
     "duplicate": {
@@ -1784,6 +1785,53 @@
       "scene.open"
      ],
      "evidence": "mcp_rig_cases.py"
+    }
+   }
+  },
+  {
+   "id": "pose",
+   "name": "Pose (scene pose library entry)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "pose.inspect"
+     ]
+    },
+    "create": {
+     "tools": [
+      "pose.capture"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "pose.update",
+      "pose.base.set"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "no tool copies a pose; pose.capture stores the pose at another frame and pose.update sets entries"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "poses are listed in the order they were captured and are found by their unique names"
+    },
+    "remove": {
+     "tools": [
+      "pose.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_pose_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_pose_cases.py"
     }
    }
   }

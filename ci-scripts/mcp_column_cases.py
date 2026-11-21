@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_png import decode_png
+from mcp_rig_cases import _column as _rig_column
+from mcp_rig_cases import _level as _rig_level
 from mcp_sheet_record_cases import save_and_reopen
 
 if TYPE_CHECKING:
@@ -339,3 +341,46 @@ def column_lifecycle_refuses_macros_and_other_sheets(case: NativeAcceptance) -> 
         sheet_path=[{"column_id": column, "level_id": level}],
     )
     case.assertEqual(error["details"]["reason"], "nested_sheet_editing")
+
+
+@acceptance_case(shared_worker=True)
+def move_keeps_pose_references(case: NativeAcceptance) -> None:
+    """Moving columns keeps the pose entries on their objects through a reopen (SCN-06 #3)."""
+    document = case.mutate("scene.create", None, name="Pose columns")["document_id"]
+    level = _rig_level(case, document, "Art", 1)
+    created = [_rig_column(case, document, name, level, [1]) for name in ("A", "B", "C")]
+    arm = created[0]
+    case.mutate(
+        "animation.set_keys",
+        document,
+        object_id=arm["object_id"],
+        channel="rotation",
+        unit="degree",
+        keys=[
+            {"frame": 0, "value": 0, "interpolation": "linear"},
+            {"frame": 5, "value": 30, "interpolation": "linear"},
+        ],
+    )
+    case.mutate("pose.base.set", document, object_ids=[arm["object_id"]], frame=0)
+    pose = case.mutate("pose.capture", document, name="Swing", frame=5)["pose"]
+    case.mutate("column.move", document, column_ids=[arm["column_id"]], before_position=3)
+    case.assertEqual(_names(case, document), ["B", "C", "A"])
+    _pose_entries_on(case, document, pose["pose_id"], arm["object_id"])
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "posecol"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    listed = case.success(
+        "pose.inspect", {"document_id": reopened, "expected_revision": case.revisions[reopened]}
+    )["poses"]
+    moved = next(item for item in _summary(case, reopened)["objects"] if item["name"] == "A")
+    _pose_entries_on(case, reopened, listed[0]["pose_id"], moved["object_id"])
+
+
+def _pose_entries_on(case: NativeAcceptance, document: str, pose: str, object_id: str) -> None:
+    detail = case.success(
+        "pose.inspect",
+        {"document_id": document, "expected_revision": case.revisions[document], "pose_id": pose},
+    )
+    case.assertEqual(
+        [(item["object_id"], item["channel"]) for item in detail["pose"]["entries"]],
+        [(object_id, "rot")],
+    )

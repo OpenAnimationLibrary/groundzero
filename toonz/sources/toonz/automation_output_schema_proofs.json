@@ -3369,6 +3369,74 @@
       "y_percent"
     ]
   },
+  "pose.apply": {
+    "handler": "applyPose",
+    "read": [
+      "after",
+      "before",
+      "channel",
+      "key_created",
+      "object_id",
+      "pose_id",
+      "reason",
+      "skipped",
+      "written"
+    ]
+  },
+  "pose.base.set": {
+    "handler": "setBase",
+    "read": [
+      "entries",
+      "objects"
+    ]
+  },
+  "pose.capture": {
+    "handler": "capturePose",
+    "read": [
+      "channel",
+      "entries",
+      "name",
+      "object_id",
+      "offset",
+      "offset_layers_ignored",
+      "pose",
+      "pose_id"
+    ]
+  },
+  "pose.delete": {
+    "handler": "deletePose",
+    "read": [
+      "pose_id"
+    ]
+  },
+  "pose.inspect": {
+    "handler": "inspectPoses",
+    "read": [
+      "base",
+      "channel",
+      "entries",
+      "entry_count",
+      "name",
+      "object_id",
+      "offset",
+      "pose",
+      "pose_id",
+      "poses",
+      "value"
+    ]
+  },
+  "pose.update": {
+    "handler": "updatePose",
+    "read": [
+      "channel",
+      "entries",
+      "name",
+      "object_id",
+      "offset",
+      "pose",
+      "pose_id"
+    ]
+  },
   "project.create": {
     "handler": "createProject",
     "read": []

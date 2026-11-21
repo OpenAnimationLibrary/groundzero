@@ -1,6 +1,7 @@
 #include "automation_hook.h"
 #include "automation_intake.h"
 #include "automation_path.h"
+#include "automation_pose.h"
 #include "automation_rig.h"
 #include "automation.h"
 #include "automation_files.h"
@@ -1389,6 +1390,7 @@ void validateAutomationScene(ToonzScene& scene) {
   validateAutomationFxGraph(scene);
   validateAutomationPaths(scene);
   validateAutomationRig(scene);
+  validateAutomationPoses(scene);
   validateAutomationStoryboard(scene);
   TLevelSet* levels = scene.getLevelSet();
   if (levels->getLevelCount() > MaxLevels)

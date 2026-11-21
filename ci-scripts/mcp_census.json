@@ -1610,6 +1610,36 @@
    "toolset": "core",
    "writes": true
   },
+  "pose.apply": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": true
+  },
+  "pose.base.set": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": true
+  },
+  "pose.capture": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": true
+  },
+  "pose.delete": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": true
+  },
+  "pose.inspect": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": false
+  },
+  "pose.update": {
+   "origin": "worker",
+   "toolset": "poses",
+   "writes": true
+  },
   "project.create": {
    "origin": "worker",
    "toolset": "core",
@@ -3286,9 +3316,26 @@
    }
   },
   {
-   "id": "rig.pose_libraries_and_retargeting",
+   "id": "rig.pose_libraries",
    "domain": "Rigging",
-   "outcome": "Save, apply and rename poses and map motion onto another rig.",
+   "outcome": "Set a base pose, capture, rename and delete named poses, and apply them as keys or offset layers.",
+   "classification": "exposed",
+   "tools": [
+    "pose.base.set",
+    "pose.capture",
+    "pose.inspect",
+    "pose.update",
+    "pose.delete",
+    "pose.apply"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "rig.retargeting",
+   "domain": "Rigging",
+   "outcome": "Map motion from one rig onto another by matching their parts.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {

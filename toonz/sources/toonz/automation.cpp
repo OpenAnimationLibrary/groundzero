@@ -83,6 +83,7 @@
 #include "automation_path.h"
 #include "automation_audio.h"
 #include "automation_ik.h"
+#include "automation_pose.h"
 #include "automation_rig.h"
 #include "automation_shared.h"
 #include "automation_storyboard.h"
@@ -873,6 +874,7 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationAudioTests(context); }},
       {"AutomationRigTests", [&context] { runAutomationRigTests(context); }},
       {"AutomationIkTests", [&context] { runAutomationIkTests(context); }},
+      {"AutomationPoseTests", [&context] { runAutomationPoseTests(context); }},
       {"AutomationSharedTests",
        [&context] { runAutomationSharedTests(context); }},
       {"AutomationFilesTests",
