@@ -4204,7 +4204,11 @@
   },
   "subxsheet.export_package": {
     "handler": "exportSubxsheetPackage",
-    "read": []
+    "read": [
+      "input_index",
+      "path",
+      "root_sha256"
+    ]
   },
   "subxsheet.inspect": {
     "handler": "inspectDefinition",
