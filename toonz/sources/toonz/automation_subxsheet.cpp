@@ -1,4 +1,5 @@
 #include "automation_subxsheet.h"
+#include "automation_subxsheet_structure.h"
 #include "automation_expression.h"
 #include "automation_scene_host.h"
 #include "automation_scene_shared.h"
@@ -589,16 +590,7 @@ QJsonValue deleteDefinition(Context& context, const QJsonObject& params) {
     if (!elsewhere && !orphaned.contains(nested)) orphaned.append(nested);
   }
   context.markMutationStarted();
-  int invalidated = dropSheetHandles(document, sheet);
-  const TXshLevelP keep(definition);
-  document.scene->getLevelSet()->removeLevel(definition, false);
-  for (auto it = document.levels.begin(); it != document.levels.end();) {
-    if (it.value() == definition) {
-      it = document.levels.erase(it);
-      ++invalidated;
-    } else
-      ++it;
-  }
+  const int invalidated = removeDefinition(document, definition);
   return QJsonObject{{"removed_level_id", id},
                      {"orphaned_definitions", orphaned},
                      {"invalidated_handles", invalidated}};
@@ -726,6 +718,20 @@ int insertColumnAt(TXsheet* sheet, int position) {
   return shifted;
 }
 
+int removeDefinition(Document& document, TXshChildLevel* definition) {
+  int invalidated = dropSheetHandles(document, definition->getXsheet());
+  const TXshLevelP keep(definition);
+  document.scene->getLevelSet()->removeLevel(definition, false);
+  for (auto it = document.levels.begin(); it != document.levels.end();) {
+    if (it.value() == definition) {
+      it = document.levels.erase(it);
+      ++invalidated;
+    } else
+      ++it;
+  }
+  return invalidated;
+}
+
 QJsonObject definitionRecord(Document& document, TXshChildLevel* definition) {
   return describeDefinition(document, definition);
 }
@@ -780,6 +786,8 @@ QJsonArray subxsheetOperations() {
       writeTool("subxsheet.delete",
                 "Remove a sub-xsheet definition that no instance shows.",
                 {{"level_id", level}}, {"level_id"}),
+      collapseOperation(),
+      explodeOperation(),
       exportPackageOperation(level)};
 }
 
@@ -792,6 +800,8 @@ QJsonValue executeSubxsheet(Context& context, const QString& method,
       {"subxsheet.rename", renameDefinition},
       {"subxsheet.clone", cloneDefinition},
       {"subxsheet.delete", deleteDefinition},
+      {"subxsheet.collapse", collapseColumns},
+      {"subxsheet.explode", explodeInstance},
       {"subxsheet.export_package", exportSubxsheetPackage}};
   const auto found = handlers.find(method);
   if (found == handlers.end())

@@ -1,4 +1,5 @@
 #include "automation_subxsheet.h"
+#include "automation_animation.h"
 #include "automation_annotations.h"
 #include "automation_audio.h"
 #include "automation_fx.h"
@@ -115,15 +116,26 @@ QString definitionDigest(const QJsonValue& value) {
       QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
+// A key as the saver writes it: the unit only where the file keeps one (an
+// expression or file key); the native evaluator writes the current unit into
+// other keys on their first evaluation, which no save carries. An expression
+// or file key is saved without its value, and a file key's copy is named by
+// its field and the package's own path, so only the field is compared. Units
+// are compared by their API name: the stream writes the degree sign as the
+// six characters \u00b0 and reads them back verbatim.
 QJsonObject definitionKey(const TDoubleKeyframe& key) {
+  const bool unitSaved = key.m_type == TDoubleKeyframe::Expression ||
+                         key.m_type == TDoubleKeyframe::File;
+  const bool file = key.m_type == TDoubleKeyframe::File;
   return {{"frame", key.m_frame},
-          {"value", key.m_value},
+          {"value", unitSaved ? 0.0 : key.m_value},
           {"type", int(key.m_type)},
           {"step", key.m_step},
           {"speed_in", QJsonArray{key.m_speedIn.x, key.m_speedIn.y}},
           {"speed_out", QJsonArray{key.m_speedOut.x, key.m_speedOut.y}},
           {"expression", QString::fromStdString(key.m_expressionText)},
-          {"unit", QString::fromStdString(key.m_unitName)}};
+          {"unit", unitSaved ? expressionApiUnit(key.m_unitName) : ""},
+          {"file_field", file ? key.m_fileParams.m_fieldIndex : -1}};
 }
 
 // Every stage object of the current sheet: its name, parent and the keys and

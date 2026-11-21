@@ -110,6 +110,10 @@ QJsonObject exportPackageOperation(const QJsonObject& idSchema);
 QJsonValue exportSubxsheetPackage(Context& context, const QJsonObject& params);
 QJsonObject createFromPackage(Context& context, Document& document,
                               const QJsonObject& params, TXsheet* parent);
+// Removes a definition from the cast and forgets every handle of its sheet
+// and of the level; returns how many handles expired. The caller checks that
+// no instance shows it.
+int removeDefinition(Document& document, TXshChildLevel* definition);
 // The definition record shared by the subxsheet tools.
 QJsonObject definitionRecord(Document& document, TXshChildLevel* definition);
 

@@ -4,6 +4,7 @@
 // nests such a package (or any package this workspace registered) as a new
 // definition.
 #include "automation_subxsheet.h"
+#include "automation_curve_data.h"
 #include "automation_drawing.h"
 #include "automation_files.h"
 #include "automation_package.h"
@@ -12,11 +13,14 @@
 #include "automation_scene_shared.h"
 
 #include "tcolorstyles.h"
+#include "tdoublekeyframe.h"
+#include "tdoubleparam.h"
 #include "tpalette.h"
 #include "toonz/levelset.h"
 #include "toonz/poselibrary.h"
 #include "toonz/sceneproperties.h"
 #include "toonz/toonzscene.h"
+#include "toonz/tstageobject.h"
 #include "toonz/tstageobjecttree.h"
 #include "toonz/txshcell.h"
 #include "toonz/txshchildlevel.h"
@@ -24,6 +28,7 @@
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
 
+#include <QFileInfo>
 #include <QSet>
 
 #include <algorithm>
@@ -92,6 +97,61 @@ void requireSameSheets(ToonzScene& exported, ToonzScene& source,
                 {{"section", "definitions"}, {"published", false}});
 }
 
+// Calls `visit(curve, key)` for every file key of every sheet of `scene`.
+template <class Visit>
+void forEachFileKey(ToonzScene& scene, Visit visit) {
+  for (TXsheet* sheet : nestGraph(scene).sheets) {
+    TStageObjectTree* tree = sheet->getStageObjectTree();
+    for (int index = 0; index < tree->getStageObjectCount(); ++index)
+      for (int channel = 0; channel < TStageObject::T_ChannelCount; ++channel) {
+        TDoubleParam* curve = tree->getStageObject(index)->getParam(
+            TStageObject::Channel(channel));
+        for (int key = 0; curve && key < curve->getKeyframeCount(); ++key)
+          if (curve->getKeyframe(key).m_type == TDoubleKeyframe::File)
+            visit(*curve, key);
+      }
+  }
+}
+
+// The SHA-256 a canonical curve copy is named by (<sha256>.csv).
+QString copyDigest(const TDoubleKeyframe& key) {
+  return QFileInfo(key.m_fileParams.m_path.getQString()).completeBaseName();
+}
+
+// Points each file key of the exported scene at the document's own verified
+// copy of the same data: the copies the export read from are private and go
+// with its work directory.
+void rebaseFileKeys(Document& document, ToonzScene& exported) {
+  QHash<QString, TFilePath> copies;
+  forEachFileKey(*document.scene, [&](TDoubleParam& curve, int key) {
+    copies.insert(copyDigest(curve.getKeyframe(key)),
+                  curve.getKeyframe(key).m_fileParams.m_path);
+  });
+  forEachFileKey(exported, [&](TDoubleParam& curve, int index) {
+    TDoubleKeyframe key = curve.getKeyframe(index);
+    if (!copies.contains(copyDigest(key)))
+      throw Error("internal_error",
+                  "An exported file key names curve data the document lacks.");
+    key.m_fileParams.m_path = copies.value(copyDigest(key));
+    curve.setKeyframe(index, key);
+  });
+}
+
+// The document's curve data entries whose copies the file keys of
+// `exported` name, so the package carries assets/curves/<sha256>.csv for
+// each and nothing more.
+QJsonArray usedCurveData(Document& document, ToonzScene& exported) {
+  QSet<QString> used;
+  forEachFileKey(exported, [&](TDoubleParam& curve, int key) {
+    used.insert(copyDigest(curve.getKeyframe(key)));
+  });
+  QJsonArray entries;
+  for (const QJsonValue& entry : automationCurveManifest(document))
+    if (used.contains(entry.toObject().value("sha256").toString()))
+      entries.append(entry);
+  return entries;
+}
+
 }  // namespace
 
 QJsonValue exportSubxsheetPackage(Context& context, const QJsonObject& params) {
@@ -110,9 +170,11 @@ QJsonValue exportSubxsheetPackage(Context& context, const QJsonObject& params) {
   const QString name = QString::fromStdWString(definition->getName());
   const DefinitionScene exported =
       automationDefinitionScene(context, document, name);
+  rebaseFileKeys(document, *exported.scene);
   requireSameSheets(*exported.scene, *document.scene, name);
-  QJsonObject result = publishAutomationScene(context, *exported.scene,
-                                              document.revisionText(), target);
+  QJsonObject result =
+      publishAutomationScene(context, *exported.scene, document.revisionText(),
+                             target, usedCurveData(document, *exported.scene));
   definition->getXsheet()->updateFrameCount();
   result.insert("level_id", id);
   result.insert("included_levels", levelIds(document, levels, false));

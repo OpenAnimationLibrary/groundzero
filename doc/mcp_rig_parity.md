@@ -45,13 +45,13 @@ No run is recorded.
 
 | Proof | What it shows | proven | gap | n/a | none |
 | --- | --- | --- | --- | --- | --- |
-| Reopen | an edit saved to a package and reopened, compared with a native read | 49 | 24 | 24 | 0 |
-| Pixels | rendered or read pixels compared with an expectation made another way | 32 | 24 | 41 | 0 |
-| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 74 | 0 | 23 | 0 |
-| Cancellation | a running job is cancelled and leaves the document as it was | 1 | 0 | 96 | 0 |
-| Whole on refusal | a refused call or batch leaves the scene and its revision unchanged | 65 | 9 | 23 | 0 |
-| World-change report | the result reports the stage placement the edit moved, and it matches a render | 3 | 0 | 94 | 0 |
-| Undo | undo is not offered: the detached worker keeps no history (D-W6R-1) | 0 | 0 | 23 | 74 |
+| Reopen | an edit saved to a package and reopened, compared with a native read | 50 | 25 | 24 | 0 |
+| Pixels | rendered or read pixels compared with an expectation made another way | 35 | 23 | 41 | 0 |
+| Stale revision, retry | a call with an old revision is refused unchanged; an exact retry replays | 76 | 0 | 23 | 0 |
+| Cancellation | a running job is cancelled and leaves the document as it was | 1 | 0 | 98 | 0 |
+| Whole on refusal | a refused call or batch leaves the scene and its revision unchanged | 67 | 9 | 23 | 0 |
+| World-change report | the result reports the stage placement the edit moved, and it matches a render | 3 | 0 | 96 | 0 |
+| Undo | undo is not offered: the detached worker keeps no history (D-W6R-1) | 0 | 0 | 23 | 76 |
 
 ## Matrix
 
@@ -144,9 +144,11 @@ No run is recorded.
 | `rig.pin.set` | rigging | proven (2) | proven (2) | proven (1) | n/a | proven (2) | n/a | none |
 | `rig.skeleton.inspect` | rigging | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `subxsheet.clone` | subxsheets | gap | gap | proven (1) | n/a | proven (1) | n/a | none |
+| `subxsheet.collapse` | subxsheets | gap | proven (1) | proven (1) | n/a | proven (2) | n/a | none |
 | `subxsheet.create` | subxsheets | proven (1) | proven (1) | proven (1) | n/a | proven (2) | n/a | none |
 | `subxsheet.delete` | subxsheets | gap | gap | proven (1) | n/a | proven (1) | n/a | none |
-| `subxsheet.export_package` | subxsheets | gap | gap | proven (1) | n/a | gap | n/a | none |
+| `subxsheet.explode` | subxsheets | gap | proven (2) | proven (1) | n/a | gap | n/a | none |
+| `subxsheet.export_package` | subxsheets | proven (1) | proven (1) | proven (1) | n/a | proven (2) | n/a | none |
 | `subxsheet.inspect` | subxsheets | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `subxsheet.instance.set` | subxsheets | proven (1) | gap | proven (1) | n/a | proven (2) | n/a | none |
 | `subxsheet.rename` | subxsheets | gap | n/a | proven (1) | n/a | proven (1) | n/a | none |
@@ -159,11 +161,11 @@ No run is recorded.
 
 The tools whose proof is still missing, by proof.
 
-- **Reopen** (24): `animation.copy_curve`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.duplicate`, `motion_path.rename`, `note.delete`, `object.pivot.set`, `object.ungroup`, `offset_layer.duplicate`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `pose.apply`, `retarget.apply`, `rig.pin.clear`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.export_package`, `subxsheet.rename`
-- **Pixels** (24): `animation.copy_curve`, `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.move_keys`, `animation.set_cycle`, `cells.retime`, `deformer.weights.set`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.delete`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `pose.apply`, `retarget.apply`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.export_package`, `subxsheet.instance.set`
+- **Reopen** (25): `animation.copy_curve`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.duplicate`, `motion_path.rename`, `note.delete`, `object.pivot.set`, `object.ungroup`, `offset_layer.duplicate`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `pose.apply`, `retarget.apply`, `rig.pin.clear`, `subxsheet.clone`, `subxsheet.collapse`, `subxsheet.delete`, `subxsheet.explode`, `subxsheet.rename`
+- **Pixels** (23): `animation.copy_curve`, `animation.duplicate_keys`, `animation.insert_breakdown`, `animation.move_keys`, `animation.set_cycle`, `cells.retime`, `deformer.weights.set`, `expression.bake`, `expression.rebind`, `hook.delete`, `motion_path.delete`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `pose.apply`, `retarget.apply`, `subxsheet.clone`, `subxsheet.delete`, `subxsheet.instance.set`
 - **Stale revision, retry** (0): none
 - **Cancellation** (0): none
-- **Whole on refusal** (9): `object.ungroup`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `subxsheet.export_package`
+- **Whole on refusal** (9): `object.ungroup`, `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`, `plastic.skeleton.delete`, `plastic.skeleton.edit`, `subxsheet.explode`
 - **World-change report** (0): none
 
 ## Cases cited
@@ -172,6 +174,7 @@ The tools whose proof is still missing, by proof.
 | --- | --- | --- | --- |
 | `test_a_batch_with_one_bad_target_is_refused_whole_by_every_tool_that_takes_a_list` | mcp_cells_cases | Every tool of the sheet that names several columns refuses the whole list when one is | 1 |
 | `test_a_clone_is_independent_of_its_source` | mcp_subxsheet_cases | no description | 2 |
+| `test_a_failed_export_leaves_no_partial_directory` | mcp_subxsheet_cases | no description | 1 |
 | `test_a_sixteen_deep_nest_renders_as_its_flat_equivalent` | mcp_subxsheet_cases | no description | 1 |
 | `test_a_speed_segment_follows_its_bezier_whatever_its_handles` | mcp_property_cases | Sample speed segments with handles of every length against the Bezier, by hand. | 1 |
 | `test_analyze_known_translation_then_apply_selected` | mcp_tracker_cases | Track a block moving by a known step per drawing, then apply two selected rows. | 1 |
@@ -184,6 +187,8 @@ The tools whose proof is still missing, by proof.
 | `test_cancel_keeps_partial_results_and_never_writes` | mcp_tracker_cases | A canceled job keeps the frames it tracked and wrote nothing. | 1 |
 | `test_cell_marks_survive_reopen` | mcp_annotation_cases | no description | 4 |
 | `test_cell_retiming_follows_the_native_functions` | mcp_cells_cases | Reverse, step, each, roll and time stretch change the timing of an interval and shift | 1 |
+| `test_collapse_dry_run_then_commit_renders_equal` | mcp_subxsheet_cases | P-5: both peg policies on an animated pegbar, a moving camera and a blur chain. | 1 |
+| `test_collapse_rewrites_inner_references_and_bakes_breaking_ones` | mcp_subxsheet_cases | References inside the selection follow it; one crossing it blocks or bakes. | 1 |
 | `test_columns_insert_and_move_keep_their_identity` | mcp_column_cases | A column inserted at a position and a block moved to the end keep every handle, | 1 |
 | `test_containment_cycles_and_in_use_deletes_are_refused` | mcp_subxsheet_cases | no description | 2 |
 | `test_controls_publish_duplicate_rename_delete` | mcp_rig_cases | Publish base and weight controls, duplicate the rig, rename, reopen and delete. | 15 |
@@ -193,6 +198,10 @@ The tools whose proof is still missing, by proof.
 | `test_delete_after_detach_restores_from_package` | mcp_motion_path_cases | A path in use is not deleted; detach reports the state an attach restores; after | 5 |
 | `test_delete_refuses_expression_dependents` | mcp_expression_cases | Deleting a column or a pegbar an expression names is refused with the dependent keys. | 2 |
 | `test_duplicate_keys_copy_records_verbatim` | mcp_animation_edit_cases | Copy keys past the end and into a segment; existing keys and earlier samples stay. | 2 |
+| `test_explode_carries_the_instance_placement` | mcp_subxsheet_cases | An instance column with its own placement explodes render-equal under a new pegbar. | 1 |
+| `test_explode_policies_handle_each_native_loss` | mcp_subxsheet_cases | P-6: timing, the instance's own placement and child notes block or are handled exactly. | 1 |
+| `test_export_reopen_elsewhere_remove_instance` | mcp_subxsheet_cases | no description | 2 |
+| `test_exports_and_package_sources_refuse_before_changing` | mcp_subxsheet_cases | no description | 1 |
 | `test_expression_cycles_are_refused_with_their_path` | mcp_expression_cases | A reference cycle is refused before any native evaluation, naming the curves. | 1 |
 | `test_expression_keys_follow_their_reference_and_reopen` | mcp_expression_cases | An expression and a similar-shape key sample as computed from the driver, and reopen. | 1 |
 | `test_expression_refusals_are_typed` | mcp_expression_cases | Each refusal of the admission profile has its code and changes nothing. | 1 |
@@ -226,6 +235,7 @@ The tools whose proof is still missing, by proof.
 | `test_percentage_keys_keep_and_follow` | mcp_motion_path_cases | motion_path.update keeps percentage keys by default and, with follow_control_points, | 5 |
 | `test_pin_clear_range_extends_previous` | mcp_ik_cases | A pin cuts the previous one; clearing it hands the frames back; the skeleton resets. | 4 |
 | `test_pins_then_ik_apply_foot_stays` | mcp_ik_cases | Pin the ankle at frame 0, bend the knee, pose it by IK: the foot pixel stays. | 5 |
+| `test_policies_required_and_plan_changed` | mcp_subxsheet_cases | Missing policies are schema errors; a plan quoted after a change is plan_changed. | 1 |
 | `test_pose_apply_exact_before_after_and_retry_once` | mcp_pose_cases | Apply current + weight x offset, read exact before and after, and retry once. | 3 |
 | `test_pose_entries_leave_with_dropped_columns` | mcp_pose_cases | A save drops pose entries on the empty trailing columns it drops; the base must remain. | 2 |
 | `test_pose_lifecycle_unique_names_reopen` | mcp_pose_cases | Capture, rename, list, reopen and delete poses; names stay unique. | 4 |
@@ -239,7 +249,7 @@ The tools whose proof is still missing, by proof.
 | `test_revision_matrix_animation` | mcp_revision_cases | Run every tool of the `animation` group of the revision table: stale revision, exact retry, no-op and late retry | 19 |
 | `test_revision_matrix_lifecycle` | mcp_revision_cases | Run every tool of the `lifecycle` group of the revision table: stale revision, exact retry, no-op and late retry | 1 |
 | `test_revision_matrix_rigging` | mcp_revision_cases | Run every tool of the `rigging` group of the revision table: stale revision, exact retry, no-op and late retry | 40 |
-| `test_revision_matrix_scene` | mcp_revision_cases | Run every tool of the `scene` group of the revision table: stale revision, exact retry, no-op and late retry | 14 |
+| `test_revision_matrix_scene` | mcp_revision_cases | Run every tool of the `scene` group of the revision table: stale revision, exact retry, no-op and late retry | 16 |
 | `test_rich_animation_delete_keys_obeys_control_kinds` | mcp_animation_cases | Reject control reinterpretation and atomically handle first/last key deletion. | 1 |
 | `test_rich_animation_round_trips_and_renders` | mcp_animation_cases | Compare rich peg/camera motion with static native references and two saved generations. | 1 |
 | `test_rig_additive_scale_renders_and_reopens` | mcp_rig_cases | Render a 1 + 0.5 offset-layer scale, its disabled state, and both after reopen. | 5 |
