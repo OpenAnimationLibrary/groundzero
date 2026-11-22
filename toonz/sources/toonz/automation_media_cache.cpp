@@ -88,6 +88,8 @@ struct Scan final {
   qint64 budget       = 0;
   bool complete       = true;
   QStringList reasons;
+  int foreign = 0;
+  QStringList foreignSample;
 
   void incomplete(const QString& reason) {
     complete = false;
