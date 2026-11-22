@@ -160,12 +160,15 @@ bool declaredByApplication(TFx* fx) {
   return TFx::getFxInfo(declared->getId()).m_name == declared->getId();
 }
 
-// Compiled-in effects that run a program the scene or the user supplies: an
-// expression document, or the neural worker with a style model.
-bool runsOutsideProgram(TFx* fx) {
-  return dynamic_cast<TFxSeExprSource*>(fx) ||
-         fxType(fx) == "STD_neuralStyleFx";
-}
+// Compiled-in effects that run a program the scene supplies in the neural
+// worker, with a style model: external code.
+bool runsOutsideProgram(TFx* fx) { return fxType(fx) == "STD_neuralStyleFx"; }
+
+// Compiled-in effects that run an expression document the scene holds, in the
+// application's own evaluator (w8-procedures D-SE-5): procedures. An editable
+// document admits one that validates under procedure policy 1; a read-only
+// scene's blocks renders like external code, until it is imported.
+bool runsProcedure(TFx* fx) { return dynamic_cast<TFxSeExprSource*>(fx); }
 
 // Compiled-in effects that read a file through a plain string parameter or a
 // cache, which no parameter type shows.
@@ -197,6 +200,7 @@ QString effectClass(TFx* fx) {
   if (dynamic_cast<TExternalProgramFx*>(fx) || !declaredByApplication(fx) ||
       runsOutsideProgram(fx))
     return "external_code";
+  if (runsProcedure(fx)) return "procedure";
   if (readsNamedFile(fx)) return "file_resource";
   if (internalPlumbing(fx)) return "internal";
   QStringList violations;
@@ -218,6 +222,8 @@ QString nodeClass(TFx* fx) {
 
 QString memberReason(const QString& kind) {
   if (kind == "external_code" || kind == "file_resource") return kind;
+  // A procedure renders only in an editable document (fxAdmission).
+  if (kind == "procedure") return "external_code";
   if (kind == "builtin_other" || kind == "internal") return "unsupported_fx";
   if (kind == "unknown") return "unsupported_fx";
   return QString();
@@ -631,6 +637,9 @@ QString fxNodeClass(TFx* fx) { return nodeClass(fx); }
 QJsonObject fxAdmission(Document& document, TFx* fx) {
   const QString kind  = nodeClass(fx);
   QStringList reasons = nodeReasons(fx);
+  // An editable document admits a procedure through the effect profile, which
+  // compiles its program under the policy when the scene is validated.
+  if (kind == "procedure" && !document.readOnly) reasons.clear();
   QStringList violations;
   TFx* native = fx;
   if (auto* wrapper = dynamic_cast<TZeraryColumnFx*>(fx))

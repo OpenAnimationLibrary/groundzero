@@ -2636,6 +2636,22 @@
      }
     }
    ]
+  },
+  "seexpr_generator": {
+   "extends": "scene",
+   "steps": [
+    {
+     "tool": "fx.create",
+     "args": {
+      "type": "STD_seexprGeneratorFx",
+      "name": "Procedure",
+      "frame_count": 4
+     },
+     "save": {
+      "seexpr": "fx_id"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -6237,6 +6253,53 @@
    "noop": {
     "policy": "preserves",
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "fx.seexpr.apply": {
+   "group": "fx",
+   "kind": "document",
+   "fixture": "seexpr_generator",
+   "domain": "Effects",
+   "class": "content",
+   "changes": "the program of a SeExpr effect",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "fx.seexpr.inspect",
+     "args": {
+      "fx_id": "$seexpr"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "fx_id": "$seexpr",
+     "expected_source_sha256": "c1b581fa30fb4a90034e4e2ab7bbeb2d4718c74bc65dee42e2f7ffd2eaec766f",
+     "draft": "{\"alpha\":\"1\",\"controls\":[],\"rgb\":\"[$v,$u,0.5]\",\"version\":1}"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "fx_id": "fx_missing",
+      "expected_source_sha256": "c1b581fa30fb4a90034e4e2ab7bbeb2d4718c74bc65dee42e2f7ffd2eaec766f",
+      "draft": "{\"alpha\":\"1\",\"controls\":[],\"rgb\":\"[$v,$u,0.5]\",\"version\":1}"
+     },
+     "code": "invalid_handle"
+    },
+    {
+     "args": {
+      "fx_id": "$seexpr",
+      "expected_source_sha256": "c1b581fa30fb4a90034e4e2ab7bbeb2d4718c74bc65dee42e2f7ffd2eaec766f",
+      "draft": "{\"alpha\":\"1\",\"controls\":[],\"rgb\":\"[broken,\",\"version\":1}"
+     },
+     "code": "INVALID_DOCUMENT"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "DOCUMENT_CHANGED",
+    "documented": "The repeat names the program it replaced, which has changed; it is refused, and the rule applies: a rejected call changes nothing."
    }
   },
   "fx.terminal.set": {

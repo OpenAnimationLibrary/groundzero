@@ -32,7 +32,10 @@ namespace {
 //  internal  hidden declarations the scene builder or renderer makes (D-FF-10).
 //  file_resource  declared by the application but reads a file the scene names.
 //  external_code  an external program, a declaration made at run time, or an
-//      effect that runs a program the scene supplies.
+//      effect that runs a program the scene supplies in another process.
+//  procedure  an effect that runs an expression document the scene holds, in
+//      the application's own evaluator (w8-procedures D-SE-5); admitted in an
+//      editable document when its program validates under the policy.
 //  xsheet / output / column / macro / unknown  graph structure, not effects.
 const std::map<std::string, std::set<std::string>>& deliberateClasses() {
   static const std::map<std::string, std::set<std::string>> classes = {
@@ -245,9 +248,9 @@ const std::map<std::string, std::set<std::string>>& deliberateClasses() {
       {"file_resource",
        {"STD_glbModelFx", "STD_lut3DBakeFx", "STD_openExrAovFx",
         "STD_particleCacheFx"}},
-      {"external_code",
-       {"STD_neuralStyleFx", "STD_seexprColorFx", "STD_seexprGeneratorFx",
-        "STD_seexprSurfaceFx", "externalProgramFx"}},
+      {"external_code", {"STD_neuralStyleFx", "externalProgramFx"}},
+      {"procedure",
+       {"STD_seexprColorFx", "STD_seexprGeneratorFx", "STD_seexprSurfaceFx"}},
       {"xsheet", {"Toonz_xsheetFx"}},
       {"output", {"Toonz_outputFx"}},
       {"column", {"Toonz_columnFx", "Toonz_paletteColumnFx"}},

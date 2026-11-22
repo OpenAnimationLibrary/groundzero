@@ -1055,6 +1055,7 @@ const KindName kindNames[] = {{ErrorKind::None, "none"},
                               {ErrorKind::Nonfinite, "nonfinite"},
                               {ErrorKind::SampleRadius, "sample_radius"},
                               {ErrorKind::Cancelled, "cancelled"},
+                              {ErrorKind::UnsupportedDocument, "unsupported_document"},
                               {ErrorKind::Other, "other"}};
 }  // namespace
 

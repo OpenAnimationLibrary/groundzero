@@ -693,8 +693,9 @@ TSeExpr::ErrorKind failureKind(TRasterFx &fx, int size, const TRenderSettings &s
     TSeExprFailure::Tag tag;
     require(TSeExprFailure::parse(QString::fromStdWString(failure.getMessage()).toStdString(), tag),
             "a failure's message does not carry its tag");
-    require(tag.kind == failure.kind() && tag.channel == failure.channel(),
-            "a failure's tag differs from its kind and channel");
+    require(tag.kind == failure.kind() && tag.channel == failure.channel() &&
+                tag.fxId == failure.fxId(),
+            "a failure's tag differs from its kind, channel and effect");
     if (channel) *channel = failure.channel();
     return failure.kind();
   }
@@ -734,7 +735,16 @@ void checkFrameBudget() {
   document(color, "sample_rgb(100, 0)");
   require(failureKind(color, 3, unlimited) == TSeExpr::ErrorKind::SampleRadius,
           "a sample beyond the radius did not fail as sample_radius");
+  auto *native = dynamic_cast<TFxSeExprSource *>(&fx);
+  native->seExprDocumentParam()->setValue(
+      L"{\"version\":2,\"rgb\":\"[0,0,0]\",\"alpha\":\"1\",\"controls\":[]}");
+  require(failureKind(fx, 8, unlimited) == TSeExpr::ErrorKind::UnsupportedDocument,
+          "a document of an unknown version did not fail as unsupported_document");
   TSeExprFailure::Tag tag;
+  require(TSeExprFailure::parse("SeExpr RGB [budget] (seexprGeneratorFx3): spent", tag) &&
+              tag.fxId == "seexprGeneratorFx3" && tag.message == "spent" &&
+              tag.kind == TSeExpr::ErrorKind::InstructionBudget,
+          "a tag with an effect id did not parse");
   require(!TSeExprFailure::parse("SeExpr RGB: no tag", tag) &&
               !TSeExprFailure::parse("SeExpr RGB [nonsense]: x", tag),
           "an untagged message parsed as a tagged failure");

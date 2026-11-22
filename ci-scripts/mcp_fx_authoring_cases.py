@@ -241,6 +241,10 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_lut3DBakeFx": {"lutFile": {"resource_fixture": "warm_cube"}},
     "STD_openExrAovFx": {"exrFile": {"resource_fixture": "two_layer_exr"}},
     "STD_referenceColorMatchFx": {"profile": COLOR_MATCH_PROFILE},
+    # Procedures (w8-procedures S6): the default programs; a generator's canvas sets its u and v,
+    # and the colour effect's default program is the identity, so no value changes its pixels.
+    "STD_seexprGeneratorFx": {"width": 24, "height": 24},
+    "STD_seexprColorFx": {},
 }
 
 ORIGINAL_TYPES = (

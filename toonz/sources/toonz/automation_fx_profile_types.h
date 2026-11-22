@@ -22,7 +22,7 @@ struct AutomationFxParameterKind;
 
 // The number of admitted types. An admitting slice raises it with census
 // claim fx_builtins; the registry test fails when the table differs.
-constexpr int kAutomationFxAdmittedTypes = 111;
+constexpr int kAutomationFxAdmittedTypes = 113;
 
 // Admitted bounds that differ from the native range of a number, point (per
 // axis) or integer parameter. A nonzero coefficient makes the parameter an

@@ -4,6 +4,8 @@
 #include "automation_compare.h"
 #include "automation_curve_data.h"
 #include "automation_resources.h"
+#include "automation_expression_failure.h"
+#include "automation_fx_seexpr.h"
 #include "automation_delivery.h"
 #include "automation_files.h"
 #include "automation_expression.h"
@@ -490,6 +492,10 @@ public:
   QString workspace;
   QString mediaToolsDirectory;
   QString frameError;
+  // The first frame that failed, and the SeExpr effects of the submitted
+  // document by native id (expression_failed names the effect).
+  int failedFrame = -1;
+  QMap<QString, QString> procedureIds;
   Request request;
   QJsonObject assistance;
   QJsonObject effective;
@@ -750,9 +756,12 @@ public:
     }
   }
 
-  void fail(const QString& code, const QString& phase, const QString& message) {
-    common.failure = QJsonObject{
+  void fail(const QString& code, const QString& phase, const QString& message,
+            const QJsonObject& details = {}) {
+    QJsonObject failure{
         {"code", code}, {"phase", phase}, {"message", message.left(2048)}};
+    if (!details.isEmpty()) failure.insert("details", details);
+    common.failure = failure;
     artifacts.clear();
     audioPublished = false;
     status         = JobStatus::Failed;
@@ -953,6 +962,7 @@ public:
                          if (self->terminal() || !self->requested(frame))
                            return;
                          self->failed.insert(frame);
+                         if (self->failedFrame < 0) self->failedFrame = frame;
                          self->frameError = message;
                          if (glUnavailable(message))
                            markGraphicsFailedInWorker(*self->context);
@@ -1027,6 +1037,18 @@ public:
     return result;
   }
 
+  // A frame a SeExpr effect failed (a budget, a nonfinite result, a sample
+  // beyond its radius, a program that does not compile) ends the job as
+  // expression_failed with the effect, channel and cause.
+  bool failExpression(const QString& text) {
+    const QJsonObject details =
+        automationExpressionFailure(text, failedFrame, procedureIds);
+    if (details.isEmpty()) return false;
+    fail("expression_failed", "render", details.value("message").toString(),
+         details);
+    return true;
+  }
+
   void finish(MovieRenderer::CompletionStatus result,
               const QString& diagnostic) {
     if (terminal()) return;
@@ -1049,6 +1071,8 @@ public:
     }
 #endif
     if (result == MovieRenderer::CompletionStatus::Failed) {
+      if (failExpression(frameError.isEmpty() ? diagnostic : frameError))
+        return;
       const QString message =
           diagnostic.isEmpty() ? "Native rendering failed." : diagnostic;
       if (glUnavailable(diagnostic) || glUnavailable(frameError))
@@ -1060,6 +1084,7 @@ public:
       return;
     }
     if (int(completed.size()) != request.count() || !failed.empty()) {
+      if (failExpression(frameError)) return;
       fail(glUnavailable(frameError) ? "gl_unavailable" : "render_failed",
            "render",
            frameError.isEmpty()
@@ -1283,6 +1308,7 @@ static void configureSnapshot(RenderJob& job) {
   settings.m_shrinkX = settings.m_shrinkY = 1;
   settings.m_fieldPrevalence              = TRenderSettings::NoField;
   settings.m_stereoscopic                 = false;
+  settings.m_expressionStepsPerPixel      = kAutomationSeExprStepsPerPixel;
   settings.m_maxTileSize                  = TOutputProperties::SmallVal;
   output->setRenderSettings(settings);
   output->setRange(job.request.start, job.request.end, job.request.step);
@@ -1870,6 +1896,7 @@ static std::shared_ptr<RenderJob> newJob(Context& context, Document& document,
   if (plan.request.movie() && plan.request.audio == RenderAudio::SceneMix)
     job->audioCodec = context.runtimeState->media->muxerAudioCodec;
   job->pipeline           = plan.pipeline;
+  job->procedureIds       = automationProcedureFxIds(document);
   job->effective          = effectiveOutput(plan);
   job->workspace          = context.workspace();
   try {
