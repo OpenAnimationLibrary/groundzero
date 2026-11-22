@@ -547,17 +547,23 @@
     "handler": "importAudio",
     "read": [
       "codec",
+      "conversion",
       "decoder_sha256",
+      "kind",
+      "lossy",
       "lossy_source"
     ]
   },
   "audio.inspect": {
     "handler": "inspectAudio",
     "read": [
+      "codec",
       "container",
       "conversion",
+      "decoder_sha256",
       "kind",
       "lossy",
+      "lossy_source",
       "source_sha256"
     ]
   },
@@ -4637,12 +4643,18 @@
     "handler": null,
     "read": [
       "class",
+      "codec",
+      "container",
       "current",
+      "decoder_sha256",
       "input_index",
+      "kind",
+      "lossy_source",
       "path",
       "reason",
       "root",
       "root_sha256",
+      "source_sha256",
       "worker_instance_id"
     ]
   },
