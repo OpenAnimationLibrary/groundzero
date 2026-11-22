@@ -1,4 +1,5 @@
 #include "automation_production.h"
+#include "automation_cast.h"
 #include "automation_files.h"
 #include "automation_fx.h"
 #include "automation_scene_host.h"
@@ -380,7 +381,7 @@ QString loadStatus(Report& report, TXshLevel* level) {
   return status.isEmpty() ? "not_applicable" : status;
 }
 
-QJsonObject castRow(Report& report, TXshLevel* level) {
+QJsonObject castRow(Report& report, TXshLevel* level, const CastRoles& roles) {
   // A sound source has audio frames, not drawings.
   const int count        = level->getSoundLevel() ? 0 : level->getFrameCount();
   const QStringList tags = level->getCastTags();
@@ -413,12 +414,18 @@ QJsonObject castRow(Report& report, TXshLevel* level) {
           {"library", libraryMetadata(level)},
           {"kind", castKind(report, level)},
           {"load_status", loadStatus(report, level)},
-          {"cover_status", coverStatus}};
+          {"cover_status", coverStatus},
+          {"folder_id", automationCastFolderId(report.document, level)},
+          {"collection_ids",
+           automationCastCollectionIds(*report.document.scene, level)},
+          {"role", roles.roles.value(level, "other")}};
 }
 
 void castInventory(Report& report) {
+  const CastRoles roles = automationCastRoles(*report.document.scene);
+  if (!roles.complete) report.incomplete("role_" + roles.reason);
   for (TXshLevel* level : report.levels)
-    if (!report.append(castRow(report, level))) break;
+    if (!report.append(castRow(report, level, roles))) break;
 }
 
 bool adjacent(const QJsonObject& previous, const QJsonObject& next) {

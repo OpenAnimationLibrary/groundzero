@@ -1,4 +1,5 @@
 #include "automation_curve_data.h"
+#include "automation_cast.h"
 #include "automation_hook.h"
 #include "automation_intake.h"
 #include "automation_path.h"
@@ -497,6 +498,8 @@ Package writePackage(const Context& context, ToonzScene& scene,
     package.manifest.insert(entry.key(), entry.value());
   const QString tags = automationTagsDigest(scene);
   if (!tags.isEmpty()) package.manifest.insert("tags_sha256", tags);
+  const QJsonObject cast = automationCastOrganizationRecord(scene);
+  if (!cast.isEmpty()) package.manifest.insert("cast_organization", cast);
   if (!definitions.isEmpty())
     package.manifest.insert("definitions", definitions);
   if (!extras.curveData.isEmpty())
@@ -712,6 +715,7 @@ std::unique_ptr<ToonzScene> reopenPackage(
     throw Error("invalid_package",
                 "Reopened storyboard panels differ from the published scene.");
   validateAutomationScene(*scene);
+  requireAutomationCastOrganization(package.manifest, *scene);
   requireAutomationSheetRecord(package.manifest, *scene);
   requireAutomationDefinitions(package.manifest, *scene);
   requireLevelSettings(entries, *scene);

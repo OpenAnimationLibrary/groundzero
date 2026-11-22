@@ -15178,6 +15178,17 @@
               "minLength": 0,
               "type": "string"
             },
+            "collection_ids": {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "maxItems": 128,
+              "minItems": 0,
+              "type": "array"
+            },
             "cover": {
               "oneOf": [
                 {
@@ -15221,6 +15232,12 @@
               "maximum": 1.7976931348623157e+308,
               "minimum": -1.7976931348623157e+308,
               "type": "number"
+            },
+            "folder_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
             },
             "format": {
               "maxLength": 65536,
@@ -15301,6 +15318,15 @@
             "native_cast_id": {
               "maxLength": 65536,
               "minLength": 0,
+              "type": "string"
+            },
+            "role": {
+              "enum": [
+                "drawing",
+                "sound",
+                "reference",
+                "other"
+              ],
               "type": "string"
             },
             "source_expected_on_disk": {
@@ -89911,7 +89937,6 @@
             "class": {
               "enum": [
                 "reference_images",
-                "cast_collections",
                 "fx_external_resources",
                 "models",
                 "fonts",
@@ -89924,7 +89949,6 @@
             "reason": {
               "enum": [
                 "not_admitted_in_editable_profile",
-                "conversion_production_c1",
                 "not_admitted",
                 "never_packaged",
                 "not_used_by_worker_scenes",
@@ -89941,8 +89965,8 @@
           ],
           "type": "object"
         },
-        "maxItems": 8,
-        "minItems": 8,
+        "maxItems": 7,
+        "minItems": 7,
         "type": "array"
       },
       "package_id": {
@@ -91655,7 +91679,6 @@
             "class": {
               "enum": [
                 "reference_images",
-                "cast_collections",
                 "fx_external_resources",
                 "models",
                 "fonts",
@@ -91668,7 +91691,6 @@
             "reason": {
               "enum": [
                 "not_admitted_in_editable_profile",
-                "conversion_production_c1",
                 "not_admitted",
                 "never_packaged",
                 "not_used_by_worker_scenes",
@@ -91685,8 +91707,8 @@
           ],
           "type": "object"
         },
-        "maxItems": 8,
-        "minItems": 8,
+        "maxItems": 7,
+        "minItems": 7,
         "type": "array"
       },
       "plan": {
@@ -117898,6 +117920,1602 @@
       "recovery_folder",
       "retained",
       "warnings"
+    ],
+    "type": "object"
+  },
+  "cast.organization": {
+    "additionalProperties": false,
+    "properties": {
+      "collections": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "collection_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "dormant_members": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "level_ids": {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "maxItems": 256,
+              "minItems": 0,
+              "type": "array"
+            },
+            "name": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "collection_id",
+            "dormant_members",
+            "level_ids",
+            "name"
+          ],
+          "type": "object"
+        },
+        "maxItems": 128,
+        "minItems": 0,
+        "type": "array"
+      },
+      "complete": {
+        "type": "boolean"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "folders": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "folder_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "kind": {
+              "enum": [
+                "default",
+                "audio",
+                "user"
+              ],
+              "type": "string"
+            },
+            "level_ids": {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "maxItems": 256,
+              "minItems": 0,
+              "type": "array"
+            },
+            "name": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "native_path": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "parent_id": {
+              "oneOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "folder_id",
+            "kind",
+            "level_ids",
+            "name",
+            "native_path",
+            "parent_id"
+          ],
+          "type": "object"
+        },
+        "maxItems": 258,
+        "minItems": 2,
+        "type": "array"
+      },
+      "levels": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "collection_ids": {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "maxItems": 128,
+              "minItems": 0,
+              "type": "array"
+            },
+            "cover": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "number": {
+                      "maximum": 999999,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "suffix": {
+                      "maxLength": 8,
+                      "minLength": 0,
+                      "type": "string",
+                      "pattern": "^[a-z]{0,8}$"
+                    }
+                  },
+                  "required": [
+                    "number",
+                    "suffix"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "folder_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "level_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "name": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "native_cast_id": {
+              "maxLength": 128,
+              "minLength": 0,
+              "type": "string"
+            },
+            "role": {
+              "enum": [
+                "drawing",
+                "sound",
+                "reference",
+                "other"
+              ],
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "minItems": 0,
+              "type": "array"
+            }
+          },
+          "required": [
+            "collection_ids",
+            "cover",
+            "folder_id",
+            "level_id",
+            "name",
+            "native_cast_id",
+            "role",
+            "tags"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "reasons": {
+        "items": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 8,
+        "minItems": 0,
+        "type": "array"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)$"
+      }
+    },
+    "required": [
+      "collections",
+      "complete",
+      "document_id",
+      "folders",
+      "levels",
+      "reasons",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "cast.folder.create": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "const": true
+      },
+      "consumers": {
+        "additionalProperties": false,
+        "properties": {
+          "inventory_complete": {
+            "type": "boolean"
+          },
+          "other_open_documents": {
+            "const": "not_shared_private_copies"
+          },
+          "scope": {
+            "const": "this_document"
+          },
+          "shared_files_written": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "unopened_or_external": {
+            "enum": [
+              "none_possible_private_copies",
+              "unknown_for_linked_sources"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventory_complete",
+          "other_open_documents",
+          "scope",
+          "shared_files_written",
+          "unopened_or_external"
+        ],
+        "type": "object"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "folder": {
+        "additionalProperties": false,
+        "properties": {
+          "folder_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "kind": {
+            "enum": [
+              "default",
+              "audio",
+              "user"
+            ],
+            "type": "string"
+          },
+          "level_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "maxItems": 256,
+            "minItems": 0,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "native_path": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "parent_id": {
+            "oneOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "folder_id",
+          "kind",
+          "level_ids",
+          "name",
+          "native_path",
+          "parent_id"
+        ],
+        "type": "object"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "previous": {
+        "type": "null"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)$"
+      }
+    },
+    "required": [
+      "changed",
+      "consumers",
+      "document_id",
+      "folder",
+      "operation_id",
+      "previous",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "cast.folder.rename": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "type": "boolean"
+      },
+      "consumers": {
+        "additionalProperties": false,
+        "properties": {
+          "inventory_complete": {
+            "type": "boolean"
+          },
+          "other_open_documents": {
+            "const": "not_shared_private_copies"
+          },
+          "scope": {
+            "const": "this_document"
+          },
+          "shared_files_written": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "unopened_or_external": {
+            "enum": [
+              "none_possible_private_copies",
+              "unknown_for_linked_sources"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventory_complete",
+          "other_open_documents",
+          "scope",
+          "shared_files_written",
+          "unopened_or_external"
+        ],
+        "type": "object"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "folder": {
+        "additionalProperties": false,
+        "properties": {
+          "folder_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "kind": {
+            "enum": [
+              "default",
+              "audio",
+              "user"
+            ],
+            "type": "string"
+          },
+          "level_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "maxItems": 256,
+            "minItems": 0,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "native_path": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "parent_id": {
+            "oneOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "folder_id",
+          "kind",
+          "level_ids",
+          "name",
+          "native_path",
+          "parent_id"
+        ],
+        "type": "object"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "previous": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)$"
+      }
+    },
+    "required": [
+      "changed",
+      "consumers",
+      "document_id",
+      "folder",
+      "operation_id",
+      "previous",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "cast.folder.remove": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "const": true
+      },
+      "consumers": {
+        "additionalProperties": false,
+        "properties": {
+          "inventory_complete": {
+            "type": "boolean"
+          },
+          "other_open_documents": {
+            "const": "not_shared_private_copies"
+          },
+          "scope": {
+            "const": "this_document"
+          },
+          "shared_files_written": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "unopened_or_external": {
+            "enum": [
+              "none_possible_private_copies",
+              "unknown_for_linked_sources"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventory_complete",
+          "other_open_documents",
+          "scope",
+          "shared_files_written",
+          "unopened_or_external"
+        ],
+        "type": "object"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "moved_level_ids": {
+        "items": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "maxItems": 100000,
+        "minItems": 0,
+        "type": "array"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "previous": {
+        "additionalProperties": false,
+        "properties": {
+          "folders": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "folder_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                "name": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "native_path": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "parent_id": {
+                  "oneOf": [
+                    {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "folder_id",
+                "name",
+                "native_path",
+                "parent_id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 258,
+            "minItems": 1,
+            "type": "array"
+          },
+          "levels": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "folder_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                "level_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                }
+              },
+              "required": [
+                "folder_id",
+                "level_id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100000,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "folders",
+          "levels"
+        ],
+        "type": "object"
+      },
+      "removed_folders": {
+        "maximum": 258,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)$"
+      }
+    },
+    "required": [
+      "changed",
+      "consumers",
+      "document_id",
+      "moved_level_ids",
+      "operation_id",
+      "previous",
+      "removed_folders",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "cast.levels.update": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "type": "boolean"
+      },
+      "consumers": {
+        "additionalProperties": false,
+        "properties": {
+          "inventory_complete": {
+            "type": "boolean"
+          },
+          "other_open_documents": {
+            "const": "not_shared_private_copies"
+          },
+          "scope": {
+            "const": "this_document"
+          },
+          "shared_files_written": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "unopened_or_external": {
+            "enum": [
+              "none_possible_private_copies",
+              "unknown_for_linked_sources"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventory_complete",
+          "other_open_documents",
+          "scope",
+          "shared_files_written",
+          "unopened_or_external"
+        ],
+        "type": "object"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "levels": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "collection_ids": {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "maxItems": 128,
+              "minItems": 0,
+              "type": "array"
+            },
+            "cover": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "number": {
+                      "maximum": 999999,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "suffix": {
+                      "maxLength": 8,
+                      "minLength": 0,
+                      "type": "string",
+                      "pattern": "^[a-z]{0,8}$"
+                    }
+                  },
+                  "required": [
+                    "number",
+                    "suffix"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "folder_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "level_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "name": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "native_cast_id": {
+              "maxLength": 128,
+              "minLength": 0,
+              "type": "string"
+            },
+            "role": {
+              "enum": [
+                "drawing",
+                "sound",
+                "reference",
+                "other"
+              ],
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "minItems": 0,
+              "type": "array"
+            }
+          },
+          "required": [
+            "collection_ids",
+            "cover",
+            "folder_id",
+            "level_id",
+            "name",
+            "native_cast_id",
+            "role",
+            "tags"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 1,
+        "type": "array"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "previous": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "cover": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "number": {
+                      "maximum": 999999,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "suffix": {
+                      "maxLength": 8,
+                      "minLength": 0,
+                      "type": "string",
+                      "pattern": "^[a-z]{0,8}$"
+                    }
+                  },
+                  "required": [
+                    "number",
+                    "suffix"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "folder_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "level_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "tags": {
+              "items": {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "minItems": 0,
+              "type": "array"
+            }
+          },
+          "required": [
+            "cover",
+            "folder_id",
+            "level_id",
+            "tags"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 1,
+        "type": "array"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)$"
+      }
+    },
+    "required": [
+      "changed",
+      "consumers",
+      "document_id",
+      "levels",
+      "operation_id",
+      "previous",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "cast.collection.create": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "const": true
+      },
+      "collection": {
+        "additionalProperties": false,
+        "properties": {
+          "collection_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "dormant_members": {
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "level_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "maxItems": 256,
+            "minItems": 0,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "collection_id",
+          "dormant_members",
+          "level_ids",
+          "name"
+        ],
+        "type": "object"
+      },
+      "consumers": {
+        "additionalProperties": false,
+        "properties": {
+          "inventory_complete": {
+            "type": "boolean"
+          },
+          "other_open_documents": {
+            "const": "not_shared_private_copies"
+          },
+          "scope": {
+            "const": "this_document"
+          },
+          "shared_files_written": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "unopened_or_external": {
+            "enum": [
+              "none_possible_private_copies",
+              "unknown_for_linked_sources"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventory_complete",
+          "other_open_documents",
+          "scope",
+          "shared_files_written",
+          "unopened_or_external"
+        ],
+        "type": "object"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "previous": {
+        "type": "null"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)$"
+      }
+    },
+    "required": [
+      "changed",
+      "collection",
+      "consumers",
+      "document_id",
+      "operation_id",
+      "previous",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "cast.collection.update": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "type": "boolean"
+      },
+      "collection": {
+        "additionalProperties": false,
+        "properties": {
+          "collection_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "dormant_members": {
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "level_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "maxItems": 256,
+            "minItems": 0,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "collection_id",
+          "dormant_members",
+          "level_ids",
+          "name"
+        ],
+        "type": "object"
+      },
+      "consumers": {
+        "additionalProperties": false,
+        "properties": {
+          "inventory_complete": {
+            "type": "boolean"
+          },
+          "other_open_documents": {
+            "const": "not_shared_private_copies"
+          },
+          "scope": {
+            "const": "this_document"
+          },
+          "shared_files_written": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "unopened_or_external": {
+            "enum": [
+              "none_possible_private_copies",
+              "unknown_for_linked_sources"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventory_complete",
+          "other_open_documents",
+          "scope",
+          "shared_files_written",
+          "unopened_or_external"
+        ],
+        "type": "object"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "previous": {
+        "additionalProperties": false,
+        "properties": {
+          "collection_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "dormant_members": {
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "level_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "maxItems": 256,
+            "minItems": 0,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "collection_id",
+          "dormant_members",
+          "level_ids",
+          "name"
+        ],
+        "type": "object"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)$"
+      }
+    },
+    "required": [
+      "changed",
+      "collection",
+      "consumers",
+      "document_id",
+      "operation_id",
+      "previous",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "cast.collection.delete": {
+    "additionalProperties": false,
+    "properties": {
+      "changed": {
+        "const": true
+      },
+      "consumers": {
+        "additionalProperties": false,
+        "properties": {
+          "inventory_complete": {
+            "type": "boolean"
+          },
+          "other_open_documents": {
+            "const": "not_shared_private_copies"
+          },
+          "scope": {
+            "const": "this_document"
+          },
+          "shared_files_written": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "unopened_or_external": {
+            "enum": [
+              "none_possible_private_copies",
+              "unknown_for_linked_sources"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventory_complete",
+          "other_open_documents",
+          "scope",
+          "shared_files_written",
+          "unopened_or_external"
+        ],
+        "type": "object"
+      },
+      "deleted_collection_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "previous": {
+        "additionalProperties": false,
+        "properties": {
+          "collection_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "dormant_members": {
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "level_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "maxItems": 256,
+            "minItems": 0,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "collection_id",
+          "dormant_members",
+          "level_ids",
+          "name"
+        ],
+        "type": "object"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)$"
+      }
+    },
+    "required": [
+      "changed",
+      "consumers",
+      "deleted_collection_id",
+      "document_id",
+      "operation_id",
+      "previous",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "cast.removal.plan": {
+    "additionalProperties": false,
+    "properties": {
+      "blocked": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "column_id": {
+              "oneOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "first_frame": {
+              "oneOf": [
+                {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "level_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "reason": {
+              "enum": [
+                "exposed",
+                "keep_tag",
+                "reference_column",
+                "locked_column",
+                "inventory_incomplete",
+                "unsupported_level"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "column_id",
+            "first_frame",
+            "level_id",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "maxItems": 1536,
+        "minItems": 0,
+        "type": "array"
+      },
+      "collection_memberships": {
+        "maximum": 32768,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "consumers": {
+        "additionalProperties": false,
+        "properties": {
+          "inventory_complete": {
+            "type": "boolean"
+          },
+          "other_open_documents": {
+            "const": "not_shared_private_copies"
+          },
+          "scope": {
+            "const": "this_document"
+          },
+          "shared_files_written": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "unopened_or_external": {
+            "enum": [
+              "none_possible_private_copies",
+              "unknown_for_linked_sources"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventory_complete",
+          "other_open_documents",
+          "scope",
+          "shared_files_written",
+          "unopened_or_external"
+        ],
+        "type": "object"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "inventory": {
+        "additionalProperties": false,
+        "properties": {
+          "cells_scanned": {
+            "maximum": 2000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "cycle": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "items": {
+              "enum": [
+                "budget",
+                "cycle"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "cells_scanned",
+          "complete",
+          "cycle",
+          "reasons"
+        ],
+        "type": "object"
+      },
+      "levels": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "blockers": {
+              "items": {
+                "enum": [
+                  "exposed",
+                  "keep_tag",
+                  "reference_column",
+                  "locked_column",
+                  "inventory_incomplete",
+                  "unsupported_level"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "minItems": 0,
+              "type": "array"
+            },
+            "collection_memberships": {
+              "maximum": 128,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "level_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "removable": {
+              "type": "boolean"
+            },
+            "removal_digest": {
+              "oneOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 64,
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "blockers",
+            "collection_memberships",
+            "level_id",
+            "removable",
+            "removal_digest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "plan_digest": {
+        "oneOf": [
+          {
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "removable_level_ids": {
+        "items": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "source_revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)$"
+      }
+    },
+    "required": [
+      "blocked",
+      "collection_memberships",
+      "consumers",
+      "document_id",
+      "inventory",
+      "levels",
+      "plan_digest",
+      "removable_level_ids",
+      "source_revision"
     ],
     "type": "object"
   }

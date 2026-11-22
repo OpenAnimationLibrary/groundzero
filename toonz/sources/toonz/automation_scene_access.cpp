@@ -982,6 +982,7 @@ const QSet<QString>& forwardedTools() {
                                       "level.inspect",
                                       "cast.list",
                                       "cast.usage",
+                                      "cast.organization",
                                       "scene.dependencies",
                                       "scene.validate",
                                       "fx.graph",

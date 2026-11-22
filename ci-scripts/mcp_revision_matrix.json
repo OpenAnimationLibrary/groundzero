@@ -2494,6 +2494,50 @@
      }
     }
    ]
+  },
+  "cast_root": {
+   "extends": "vector_level",
+   "steps": [
+    {
+     "tool": "cast.organization",
+     "args": {},
+     "save": {
+      "cast_root": "folders.0.folder_id"
+     }
+    }
+   ]
+  },
+  "cast_folder": {
+   "extends": "cast_root",
+   "steps": [
+    {
+     "tool": "cast.folder.create",
+     "args": {
+      "parent_id": "$cast_root",
+      "name": "Episode"
+     },
+     "save": {
+      "cast_folder": "folder.folder_id"
+     }
+    }
+   ]
+  },
+  "cast_collection": {
+   "extends": "vector_level",
+   "steps": [
+    {
+     "tool": "cast.collection.create",
+     "args": {
+      "name": "Set",
+      "level_ids": [
+       "$vlevel"
+      ]
+     },
+     "save": {
+      "collection": "collection.collection_id"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -15631,6 +15675,245 @@
     }
    ],
    "no_noop": "every commit removes the instance column; dry_run keeps the revision"
+  },
+  "cast.folder.create": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "cast_root",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "adds an empty cast folder",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "cast.organization"
+    }
+   ],
+   "success": {
+    "args": {
+     "parent_id": "$cast_root",
+     "name": "Props"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "parent_id": "$cast_root",
+      "name": "Bad.Name"
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "cast.folder.rename": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "cast_folder",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "renames a user cast folder",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "cast.organization"
+    }
+   ],
+   "success": {
+    "args": {
+     "folder_id": "$cast_folder",
+     "name": "Season"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "folder_id": "$cast_root",
+      "name": "Season"
+     },
+     "code": "unsupported_target"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Stated: the same name is an exact no-op (changed false)."
+   }
+  },
+  "cast.folder.remove": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "cast_folder",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "removes a user cast folder",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "cast.organization"
+    }
+   ],
+   "success": {
+    "args": {
+     "folder_id": "$cast_folder",
+     "levels": "refuse_if_any"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "folder_id": "$cast_root",
+      "levels": "move_to_default"
+     },
+     "code": "unsupported_target"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "invalid_handle",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "cast.levels.update": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "cast_root",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "replaces a level's tags",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "cast.organization"
+    }
+   ],
+   "success": {
+    "args": {
+     "level_ids": [
+      "$vlevel"
+     ],
+     "tags": [
+      "Hero"
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_ids": [
+       "$vlevel"
+      ]
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Stated: values equal to the stored ones change nothing (changed false)."
+   }
+  },
+  "cast.collection.create": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "vector_level",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "adds a named collection",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "cast.organization"
+    }
+   ],
+   "success": {
+    "args": {
+     "name": "Heroes",
+     "level_ids": [
+      "$vlevel"
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "name": " Padded",
+      "level_ids": []
+     },
+     "code": "invalid_params"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "name_conflict",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "cast.collection.update": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "cast_collection",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "renames a collection",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "cast.organization"
+    }
+   ],
+   "success": {
+    "args": {
+     "collection_id": "$collection",
+     "name": "Renamed"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "collection_id": "missing"
+     },
+     "code": "not_found"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "documented": "Stated: a name and members equal to the stored ones change nothing (changed false)."
+   }
+  },
+  "cast.collection.delete": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "cast_collection",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "removes a collection; its levels stay",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "cast.organization"
+    }
+   ],
+   "success": {
+    "args": {
+     "collection_id": "$collection"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "collection_id": "missing"
+     },
+     "code": "not_found"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "not_found",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
   }
  },
  "known_violations": []

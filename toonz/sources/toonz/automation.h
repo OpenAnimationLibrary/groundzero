@@ -114,6 +114,9 @@ struct Document final {
   // Pose handles: each names a pose of the scene's pose library by its name,
   // which is unique in the library; a rename updates the entry.
   QHash<QString, QString> poses;
+  // Cast folder handles: each names a folder of the level set by its native
+  // path, which a folder rename updates for the folder and its descendants.
+  QHash<QString, QString> castFolders;
   // Set only for read-only documents opened from user scenes.
   std::shared_ptr<ReadOnlyScene> readOnly;
   // Private copies of packages this document was loaded from; removed with

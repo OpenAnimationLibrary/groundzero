@@ -5944,5 +5944,200 @@
       "scanned",
       "status"
     ]
+  },
+  "cast.organization": {
+    "handler": "organization",
+    "read": [
+      "collection_id",
+      "collection_ids",
+      "collections",
+      "complete",
+      "cover",
+      "dormant_members",
+      "folder_id",
+      "folders",
+      "kind",
+      "level_id",
+      "level_ids",
+      "levels",
+      "name",
+      "native_cast_id",
+      "native_path",
+      "number",
+      "parent_id",
+      "reasons",
+      "role",
+      "suffix",
+      "tags"
+    ]
+  },
+  "cast.folder.create": {
+    "handler": "createFolder",
+    "read": [
+      "changed",
+      "consumers",
+      "folder",
+      "folder_id",
+      "inventory_complete",
+      "kind",
+      "level_ids",
+      "name",
+      "native_path",
+      "other_open_documents",
+      "parent_id",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.folder.rename": {
+    "handler": "renameFolder",
+    "read": [
+      "changed",
+      "consumers",
+      "folder",
+      "folder_id",
+      "inventory_complete",
+      "kind",
+      "level_ids",
+      "name",
+      "native_path",
+      "other_open_documents",
+      "parent_id",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.folder.remove": {
+    "handler": "removeFolder",
+    "read": [
+      "changed",
+      "consumers",
+      "folder_id",
+      "folders",
+      "inventory_complete",
+      "level_id",
+      "levels",
+      "moved_level_ids",
+      "name",
+      "native_path",
+      "other_open_documents",
+      "parent_id",
+      "previous",
+      "removed_folders",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.levels.update": {
+    "handler": "updateLevels",
+    "read": [
+      "changed",
+      "collection_ids",
+      "consumers",
+      "cover",
+      "folder_id",
+      "inventory_complete",
+      "level_id",
+      "levels",
+      "name",
+      "native_cast_id",
+      "number",
+      "other_open_documents",
+      "previous",
+      "role",
+      "scope",
+      "shared_files_written",
+      "suffix",
+      "tags",
+      "unopened_or_external"
+    ]
+  },
+  "cast.collection.create": {
+    "handler": "createCollection",
+    "read": [
+      "changed",
+      "collection",
+      "collection_id",
+      "consumers",
+      "dormant_members",
+      "inventory_complete",
+      "level_ids",
+      "name",
+      "other_open_documents",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.collection.update": {
+    "handler": "updateCollection",
+    "read": [
+      "changed",
+      "collection",
+      "collection_id",
+      "consumers",
+      "dormant_members",
+      "inventory_complete",
+      "level_ids",
+      "name",
+      "other_open_documents",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.collection.delete": {
+    "handler": "deleteCollection",
+    "read": [
+      "changed",
+      "collection_id",
+      "consumers",
+      "deleted_collection_id",
+      "dormant_members",
+      "inventory_complete",
+      "level_ids",
+      "name",
+      "other_open_documents",
+      "previous",
+      "scope",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "cast.removal.plan": {
+    "handler": "removalPlan",
+    "read": [
+      "blocked",
+      "blockers",
+      "cells_scanned",
+      "collection_memberships",
+      "column_id",
+      "complete",
+      "consumers",
+      "cycle",
+      "first_frame",
+      "inventory",
+      "inventory_complete",
+      "level_id",
+      "levels",
+      "other_open_documents",
+      "plan_digest",
+      "reason",
+      "reasons",
+      "removable",
+      "removable_level_ids",
+      "removal_digest",
+      "scope",
+      "shared_files_written",
+      "source_revision",
+      "unopened_or_external"
+    ]
   }
 }
