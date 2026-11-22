@@ -2,15 +2,521 @@
 #include "automation_fx_kinds_titles.h"
 #include "automation_fx_profile_types.h"
 
-// The titles family (w8-fx-families S4): titles, gradients, levels and
-// palette-aware effects, and the parameter kinds they and the particles
-// family use (automation_fx_kinds_titles.cpp).
+#include "tdoubleparam.h"
+#include "tfx.h"
+#include "tparamcontainer.h"
+
+#include <QJsonArray>
+
+#include <iterator>
+#include <set>
+
+// The titles family (w8-fx-families S4, fx-finishing S4): gradients, clouds,
+// star glow, levels and the palette-aware effects (S4a), and the parameter
+// kinds they and the particles family use (automation_fx_kinds_titles.cpp).
+// None is live (rule 16 of the W7 file map).
 
 namespace GroundzeroAutomation {
+namespace {
+
+using Float    = AutomationFxFloat;
+using Platform = AutomationFxCrossPlatform;
+using Row      = AutomationFxTypeProfile;
+
+const char* const kCloudsOrder = "clouds_min_below_max";
+
+TDoubleParam* curve(TFx* fx, const char* name) {
+  auto* result = dynamic_cast<TDoubleParam*>(fx->getParams()->getParam(name));
+  if (!result)
+    throw Error("NATIVE_FAILURE", "A clouds parameter is missing.",
+                {{"parameter", name}});
+  return result;
+}
+
+// Both curves keep linear keys, so max - min is linear between the union of
+// their key frames: min < max there holds at every frame (the native divides
+// by max - min, stdfx/perlinnoise.cpp).
+void requireCloudsOrder(TFx* fx) {
+  TDoubleParam* low  = curve(fx, "min");
+  TDoubleParam* high = curve(fx, "max");
+  std::set<double> frames{0};
+  low->getKeyframes(frames);
+  high->getKeyframes(frames);
+  for (double frame : frames)
+    if (!(low->getValue(frame) < high->getValue(frame)))
+      throw Error("PARAMETER_CONSTRAINT",
+                  "Clouds min must stay below max at every frame.",
+                  {{"constraint", kCloudsOrder},
+                   {"parameters", QJsonArray{"min", "max"}},
+                   {"frame", frame}});
+}
+
+Row gradient(Row row) { return row.bound("size", 1, 1e4); }
+
+Row periodic(Row row) {
+  return row.bound("period", 0.01, 1e5)
+      .bound("count", 0, 1000)
+      .bound("cycle", 0, 1e5)
+      .dependsOn("time");
+}
+
+// Four streaks of 2 * length + 1 taps per pixel (stdfx/starglowfx.cpp).
+Row starGlow(Row row) {
+  row.bound("gain", 0, 100)
+      .bound("rotation", -3600, 3600)
+      .extent("highlightRadius", 0, 64, 1, 1024);
+  for (const char* length :
+       {"verticalLength", "horizontalLength", "diagonalLength"})
+    row.extent(length, 0, 64, 1, 1024);
+  return row;
+}
+
+Row levels(Row row) {
+  for (const char* gamma :
+       {"gamma_rgb", "gamma_r", "gamma_g", "gamma_b", "gamma_m"})
+    row.bound(gamma, 0.1, 10);
+  return row;
+}
+
+// Palette-aware types compute nothing themselves: they hand render data to a
+// Toonz raster or vector level column (toonzlib/tcolumnfx.cpp).
+Row palette(Row row) {
+  return row.dependsOn("palette").dependsOn("toonz_level_source");
+}
+
+// outBorder and calligraphic share sandor_fxs, which seeds the global rand()
+// (calligraph.cpp): Noise is pinned to 0, and they assume one render thread.
+Row sandor(Row row) {
+  return palette(row).pin("Noise", 0).dependsOn("single_render_thread");
+}
+
+std::vector<Row> rows() {
+  return {
+      gradient(
+          Row("STD_diamondGradientFx", 1, Float::Wrapper, Platform::Arith)),
+      gradient(Row("STD_squareGradientFx", 1, Float::Wrapper, Platform::Arith)),
+      periodic(
+          Row("STD_multiLinearGradientFx", 1, Float::Wrapper, Platform::Libm))
+          .bound("wave_amplitude", 0, 1e4)
+          .bound("wave_frequency", -1e4, 1e4)
+          .bound("wave_phase", -1e4, 1e4),
+      periodic(
+          Row("STD_multiRadialGradientFx", 1, Float::Wrapper, Platform::Libm)),
+      Row("STD_spiralFx", 1, Float::Wrapper, Platform::Libm)
+          .pin("type", 0)
+          .bound("phase", -1e4, 1e4)
+          .dependsOn("time"),
+      Row("STD_cloudsFx", 1, Float::Wrapper, Platform::Arith)
+          .bound("size", 1, 200)
+          .bound("evolution", 0, 1e6)
+          .constraint(kCloudsOrder)
+          .dependsOn("time"),
+      starGlow(Row("STD_starGlowFx", 1, Float::Float, Platform::Libm)),
+      levels(Row("STD_adjustLevelsFx", 1, Float::Float, Platform::Arith)),
+      palette(Row("STD_colourOverrideFx", 1, Float::Palette, Platform::Arith)),
+      sandor(Row("STD_outBorderFx", 1, Float::Palette, Platform::Arith)),
+      sandor(Row("STD_calligraphicFx", 1, Float::Palette, Platform::Arith))
+          .kind("Color_Index", "style_index_list"),
+      palette(Row("STD_paletteFilterFx", 1, Float::Palette, Platform::Arith))
+          .kind("indexes", "style_index_list")
+          .dependsOn("single_render_thread")};
+}
+
+// Recipe documents (grammar in automation_fx_recipes.cpp).
+const char* const kRecipes[] = {
+    R"json({
+ "id": "spectrum-backdrop",
+ "version": 1,
+ "title": "Spectrum backdrop",
+ "outcome": "The subject stands over a soft multi-colour radial backdrop.",
+ "category": "background",
+ "brief": "Adds a radial spectrum gradient column as a backdrop and composites the subject over it. The spectrum's stops set the colours from the centre outwards. The subject effect already exists; the recipe adds a generator and an over effect and rewires the current output to the over.",
+ "required_types": [
+  "STD_multiRadialGradientFx",
+  "overFx"
+ ],
+ "required_sources": [],
+ "required_capabilities": {
+  "tools": [
+   "fx.connect",
+   "fx.create",
+   "fx.graph",
+   "fx.parameter.set"
+  ],
+  "toolsets": [
+   "core"
+  ],
+  "grants": [
+   "draft",
+   "inspect"
+  ]
+ },
+ "preconditions": [
+  "document_id names an open draft document at its current revision.",
+  "source_fx_id names an effect in that document."
+ ],
+ "ownership": {
+  "creates": [
+   "backdrop",
+   "over"
+  ],
+  "edits": [
+   "document_id"
+  ],
+  "leaves_alone": "The subject effect keeps its own parameters; only the current output is reconnected to the over."
+ },
+ "inputs": [
+  {
+   "name": "document_id",
+   "schema": {
+    "type": "string",
+    "minLength": 1
+   }
+  },
+  {
+   "name": "source_fx_id",
+   "schema": {
+    "type": "string",
+    "minLength": 1
+   }
+  }
+ ],
+ "steps": [
+  {
+   "id": "graph",
+   "tool": "fx.graph",
+   "arguments": {
+    "document_id": "${input.document_id}"
+   }
+  },
+  {
+   "id": "backdrop",
+   "tool": "fx.create",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "type": "STD_multiRadialGradientFx",
+    "name": "Spectrum backdrop"
+   }
+  },
+  {
+   "id": "period",
+   "tool": "fx.parameter.set",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.backdrop.fx_id}",
+    "parameter": "period",
+    "value": 60
+   }
+  },
+  {
+   "id": "colors",
+   "tool": "fx.parameter.set",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.backdrop.fx_id}",
+    "parameter": "colors",
+    "value": [
+     {
+      "position": 0,
+      "color": [255, 214, 140, 255]
+     },
+     {
+      "position": 0.5,
+      "color": [214, 96, 120, 255]
+     },
+     {
+      "position": 1,
+      "color": [40, 36, 96, 255]
+     }
+    ]
+   }
+  },
+  {
+   "id": "over",
+   "tool": "fx.create",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "type": "overFx",
+    "name": "Subject over backdrop"
+   }
+  },
+  {
+   "id": "subject",
+   "tool": "fx.connect",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.over.fx_id}",
+    "port": "Source1",
+    "source_fx_id": "${input.source_fx_id}"
+   }
+  },
+  {
+   "id": "behind",
+   "tool": "fx.connect",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.over.fx_id}",
+    "port": "Source2",
+    "source_fx_id": "${steps.backdrop.fx_id}"
+   }
+  },
+  {
+   "id": "output",
+   "tool": "fx.connect",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.graph.current_output_fx_id}",
+    "port": "source",
+    "source_fx_id": "${steps.over.fx_id}"
+   }
+  }
+ ],
+ "controls": [
+  {
+   "name": "ring_width",
+   "step": "backdrop",
+   "parameter": "period"
+  },
+  {
+   "name": "colours",
+   "step": "backdrop",
+   "parameter": "colors"
+  }
+ ],
+ "seeds": [],
+ "checks": [
+  {
+   "kind": "diagnostics_clean"
+  },
+  {
+   "kind": "render_alpha_nonempty",
+   "frames": [
+    0
+   ]
+  },
+  {
+   "kind": "reopen_pixels_equal",
+   "frames": [
+    0
+   ]
+  }
+ ],
+ "units": {
+  "frame_origin": 0,
+  "frames": "zero-based scene frames; the check frame is 0",
+  "lengths": "native fxLength units where a parameter has that measure",
+  "frame_rate": "the scene's, unchanged"
+ },
+ "deliverables": [
+  {
+   "id": "effect",
+   "label": "editable",
+   "from": "steps.backdrop.fx_id",
+   "note": "The backdrop generator, a native effect the client can keep editing; its spectrum is static (2 to 16 stops)."
+  }
+ ],
+ "review": {
+  "kind": "checks"
+ },
+ "limits": [
+  "A spectrum takes no keys: to change colours over time, cross-fade two backdrops instead.",
+  "Generators compute in 16 bits in a float pipeline until the zerary float change N-W8-1 lands; the render reports the conversion."
+ ]
+})json",
+    R"json({
+ "id": "palette-recolor",
+ "version": 1,
+ "title": "Palette recolor",
+ "outcome": "One palette style of a Toonz level is drawn in another colour, without editing the palette.",
+ "category": "color",
+ "brief": "Adds a colour override after a Toonz raster or vector level column: the chosen style is drawn in the new colour at render time, and the level and its palette are left as they are. On any other source the override passes the image through unchanged and fx.graph reports TOONZ_LEVEL_SOURCE_REQUIRED. The level column already exists; the recipe adds one effect and rewires the current output to it.",
+ "required_types": [
+  "STD_colourOverrideFx"
+ ],
+ "required_sources": [
+  {
+   "input": "source_fx_id",
+   "kind": "toonz_level_column"
+  }
+ ],
+ "required_capabilities": {
+  "tools": [
+   "fx.connect",
+   "fx.create",
+   "fx.graph",
+   "fx.parameter.set"
+  ],
+  "toolsets": [
+   "core"
+  ],
+  "grants": [
+   "draft",
+   "inspect"
+  ]
+ },
+ "preconditions": [
+  "document_id names an open draft document at its current revision.",
+  "source_fx_id names the column effect of a Toonz raster or vector level column in that document."
+ ],
+ "ownership": {
+  "creates": [
+   "recolor"
+  ],
+  "edits": [
+   "document_id"
+  ],
+  "leaves_alone": "The level and its palette are not changed; only the current output is reconnected to the override."
+ },
+ "inputs": [
+  {
+   "name": "document_id",
+   "schema": {
+    "type": "string",
+    "minLength": 1
+   }
+  },
+  {
+   "name": "source_fx_id",
+   "schema": {
+    "type": "string",
+    "minLength": 1
+   }
+  },
+  {
+   "name": "style_id",
+   "schema": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 4095,
+    "default": 1
+   }
+  }
+ ],
+ "steps": [
+  {
+   "id": "graph",
+   "tool": "fx.graph",
+   "arguments": {
+    "document_id": "${input.document_id}"
+   }
+  },
+  {
+   "id": "recolor",
+   "tool": "fx.create",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "type": "STD_colourOverrideFx",
+    "name": "Palette recolor"
+   }
+  },
+  {
+   "id": "source",
+   "tool": "fx.connect",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.recolor.fx_id}",
+    "port": "Source",
+    "source_fx_id": "${input.source_fx_id}"
+   }
+  },
+  {
+   "id": "style",
+   "tool": "fx.parameter.set",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.recolor.fx_id}",
+    "parameter": "style1",
+    "value": "${input.style_id}"
+   }
+  },
+  {
+   "id": "color",
+   "tool": "fx.parameter.set",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.recolor.fx_id}",
+    "parameter": "color1",
+    "value": [40, 180, 255, 255]
+   }
+  },
+  {
+   "id": "output",
+   "tool": "fx.connect",
+   "arguments": {
+    "document_id": "${input.document_id}",
+    "fx_id": "${steps.graph.current_output_fx_id}",
+    "port": "source",
+    "source_fx_id": "${steps.recolor.fx_id}"
+   }
+  }
+ ],
+ "controls": [
+  {
+   "name": "new_colour",
+   "step": "recolor",
+   "parameter": "color1"
+  },
+  {
+   "name": "strength",
+   "step": "recolor",
+   "parameter": "globalIntensity"
+  }
+ ],
+ "seeds": [],
+ "checks": [
+  {
+   "kind": "diagnostics_clean"
+  },
+  {
+   "kind": "render_alpha_nonempty",
+   "frames": [
+    0
+   ]
+  },
+  {
+   "kind": "reopen_pixels_equal",
+   "frames": [
+    0
+   ]
+  }
+ ],
+ "units": {
+  "frame_origin": 0,
+  "frames": "zero-based scene frames; the check frame is 0",
+  "lengths": "none",
+  "frame_rate": "the scene's, unchanged"
+ },
+ "deliverables": [
+  {
+   "id": "effect",
+   "label": "editable",
+   "from": "steps.recolor.fx_id",
+   "note": "The colour override, a native effect the client can keep editing: up to eight styles, each with its colour and mode."
+  }
+ ],
+ "review": {
+  "kind": "checks"
+ },
+ "limits": [
+  "Acts only on Toonz raster and vector levels; full-colour and generated images pass through unchanged (TOONZ_LEVEL_SOURCE_REQUIRED).",
+  "The override is applied at render time; the palette file is not changed."
+ ]
+})json"};
+
+}  // namespace
 
 const AutomationFxFamily& automationFxFamilyTitles() {
   static const AutomationFxFamily family{
-      "titles", {}, {}, {}, automationFxTitleKinds(), {}};
+      "titles",
+      rows(),
+      {{kCloudsOrder,
+        "Clouds min stays below max at every frame.",
+        {"min", "max"},
+        {"min", "max"},
+        requireCloudsOrder}},
+      {},
+      automationFxTitleKinds(),
+      {std::begin(kRecipes), std::end(kRecipes)}};
   return family;
 }
 

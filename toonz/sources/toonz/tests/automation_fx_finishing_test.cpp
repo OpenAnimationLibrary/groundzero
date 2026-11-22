@@ -16,6 +16,7 @@
 #include <QRegularExpression>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -119,9 +120,13 @@ void requireWithinNative(TFx* fx) {
     if (!bounds.contains("minimum")) continue;
     const double minimum = bounds.value("minimum").toDouble();
     const double maximum = bounds.value("maximum").toDouble();
-    require(minimum <= maximum && std::fabs(minimum) <= 1e5 &&
-                std::fabs(maximum) <= 1e5,
-            "Every admitted bound must be finite and at most 1e5");
+    // Phases are admitted to 1e6 where the native code clamps them there
+    // (fx-finishing S2: motion and burst lines' wavePhase).
+    require(minimum <= maximum && std::fabs(minimum) <= 1e6 &&
+                std::fabs(maximum) <= 1e6,
+            ("Every admitted bound must be finite and at most 1e6: " +
+             entry->getName())
+                .c_str());
     auto* curve = dynamic_cast<TDoubleParam*>(entry->getParam());
     double low, high, step;
     if (curve && curve->getValueRange(low, high, step))
@@ -566,8 +571,8 @@ void recipeCatalog(Context& context) {
   require(listed.value("profile") == "builtin-2d-v2",
           "Recipes report the profile");
   const QJsonArray recipes = listed.value("recipes").toArray();
-  require(recipes.size() == 8 && recipes.size() <= 64,
-          "Eight recipes ship: five FX and three scene recipes");
+  require(recipes.size() == 10 && recipes.size() <= 64,
+          "Ten recipes ship: five FX, three scene and two titles recipes");
   std::map<QString, QSet<QString>> parameters;
   for (const QJsonValue& value : executeFx(context, "fx.catalog", {})
                                      .toObject()
@@ -616,11 +621,9 @@ void recipeCatalog(Context& context) {
     ids.insert(recipe.value("id").toString());
     requireRecipe(recipe, catalog, parameters);
   }
-  const std::map<QString, int> categories{{"transition", 2},
-                                          {"light", 3},
-                                          {"shot", 1},
-                                          {"rig", 1},
-                                          {"delivery", 1}};
+  const std::map<QString, int> categories{
+      {"transition", 2}, {"light", 3},      {"shot", 1}, {"rig", 1},
+      {"delivery", 1},   {"background", 1}, {"color", 1}};
   for (const auto& [category, count] : categories)
     require(listAutomationFxRecipes({{"category", category}})
                     .toObject()

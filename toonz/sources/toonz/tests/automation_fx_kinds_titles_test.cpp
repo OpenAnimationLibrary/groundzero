@@ -392,24 +392,68 @@ void kindsMatchByTypeOrName() {
           "Ranges take the range kind by native type");
 }
 
+// Every admitted titles type validates at its clamped native defaults, and
+// fx.parameter.* can edit each of its public parameters.
+void titlesRowsAdmitTheirDefaults() {
+  for (const AutomationFxFamily* family : automationFxFamilies()) {
+    if (std::string(family->name) != "titles") continue;
+    for (const AutomationFxTypeProfile& row : family->types) {
+      const TFxP fx = create(row.type);
+      clampAutomationFxValues(fx.getPointer());
+      validateAutomationFxProfile(fx.getPointer());
+      TParamContainer* params = fx->getParams();
+      for (int index = 0; index < params->getParamCount(); ++index) {
+        const TParamVar* entry = params->getParamVar(index);
+        if (entry->isHidden() || entry->isObsolete()) continue;
+        require(!automationFxParameterSchema(fx.getPointer(), entry->getParam(),
+                                             entry->getName())
+                     .isEmpty(),
+                std::string(row.type) + " admits " + entry->getName());
+      }
+    }
+  }
+}
+
+void cloudsKeepMinBelowMax() {
+  const TFxP clouds = create("STD_cloudsFx");
+  auto* low = dynamic_cast<TDoubleParam*>(clouds->getParams()->getParam("min"));
+  auto* high =
+      dynamic_cast<TDoubleParam*>(clouds->getParams()->getParam("max"));
+  validateAutomationFxProfile(clouds.getPointer());
+  low->setDefaultValue(0.6);
+  high->setDefaultValue(0.6);
+  requireCode([&] { validateAutomationFxProfile(clouds.getPointer()); },
+              "PARAMETER_CONSTRAINT", "Clouds min equal to max");
+  low->setDefaultValue(0.2);
+  key(high, 0, 0.9);
+  key(high, 10, 0.1);
+  requireCode([&] { validateAutomationFxProfile(clouds.getPointer()); },
+              "PARAMETER_CONSTRAINT", "Clouds max keyed below min");
+}
+
 }  // namespace
 
 void runAutomationFxTitleKindsTests() {
   kindsMatchByTypeOrName();
-  const AutomationFxFamily family = titleKindFamily();
-  ScopedAutomationFxFamilies scope({&family});
-  require(automationFxRegistryProblems().isEmpty(),
-          "The test rows are sound: " +
-              automationFxRegistryProblems().join("; ").toStdString());
-  rangeKind();
-  rangeSpeedHandles();
-  spectrumKind();
-  textKind();
-  fontKind();
-  styleIndexKind();
-  presetsKeepTheKinds();
+  {
+    const AutomationFxFamily family = titleKindFamily();
+    ScopedAutomationFxFamilies scope({&family});
+    require(automationFxRegistryProblems().isEmpty(),
+            "The test rows are sound: " +
+                automationFxRegistryProblems().join("; ").toStdString());
+    rangeKind();
+    rangeSpeedHandles();
+    spectrumKind();
+    textKind();
+    fontKind();
+    styleIndexKind();
+    presetsKeepTheKinds();
+  }
+  titlesRowsAdmitTheirDefaults();
+  cloudsKeepMinBelowMax();
   std::cout << "automation-fx-title-kinds-test: range, spectrum, text, font, "
-               "style index list and presets PASS\n";
+               "style index list, presets, titles rows and "
+               "clouds order PASS\n";
 }
 
 }  // namespace GroundzeroAutomation

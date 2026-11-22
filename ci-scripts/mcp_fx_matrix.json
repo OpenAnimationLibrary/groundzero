@@ -3450,6 +3450,702 @@
      "reason": "added to the grid; no run has covered it yet"
     }
    }
+  },
+  "STD_diamondGradientFx": {
+   "png_sequence": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_squareGradientFx": {
+   "png_sequence": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_multiLinearGradientFx": {
+   "png_sequence": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_multiRadialGradientFx": {
+   "png_sequence": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_spiralFx": {
+   "png_sequence": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_cloudsFx": {
+   "png_sequence": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_starGlowFx": {
+   "png_sequence": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_adjustLevelsFx": {
+   "png_sequence": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_colourOverrideFx": {
+   "png_sequence": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_outBorderFx": {
+   "png_sequence": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_calligraphicFx": {
+   "png_sequence": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_paletteFilterFx": {
+   "png_sequence": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
   }
  },
  "negative_test_gaps": {

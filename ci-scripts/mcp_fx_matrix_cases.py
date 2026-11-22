@@ -37,6 +37,7 @@ from mcp_fx_authoring_cases import (
 from mcp_fx_matrix import admitted_types, load_data
 from mcp_movie_cases import _binary, _frame_sync_args
 from mcp_png import Pixel, decode_png
+from mcp_titles_palette_cases import PALETTE, _toonz_source
 from mcp_worker import Worker
 
 if TYPE_CHECKING:
@@ -184,6 +185,10 @@ def measure_type(
         `skipped` reason; the PNG entry always carries the decoded-pixel digest.
     """
     document, artwork = _artwork_fixture(case)
+    # Palette types act only on a Toonz level: their fixture class is "Toonz level"
+    # (w8-fx-families section 5).
+    if kind in PALETTE:
+        artwork = _toonz_source(case, document)
     effect = _wired_effect(case, document, kind, artwork)
     _output(case, document, effect)
     for name, value in NATIVE_PRESETS[kind].items():

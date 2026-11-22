@@ -7386,5 +7386,43 @@
     ]
    }
   ]
+ },
+ {
+  "id": "fx-clouds-min-below-max",
+  "file": "toonz/sources/toonz/automation_fx_family_titles.cpp",
+  "native": true,
+  "find": "    if (!(low->getValue(frame) < high->getValue(frame)))\n",
+  "replace": "    if (false)\n",
+  "why": "Clouds keep min below max at every frame: the native divides by max - min (stdfx/perlinnoise.cpp).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxTitleKindsTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "titles_palette_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-sandor-noise-pinned",
+  "file": "toonz/sources/toonz/automation_fx_family_titles.cpp",
+  "native": true,
+  "find": "  return palette(row).pin(\"Noise\", 0).dependsOn(\"single_render_thread\");\n",
+  "replace": "  return palette(row).dependsOn(\"single_render_thread\");\n",
+  "why": "Out border and calligraphic keep Noise at 0: their noise seeds the shared global rand() (calligraph.cpp).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "titles_palette_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
  }
 ]

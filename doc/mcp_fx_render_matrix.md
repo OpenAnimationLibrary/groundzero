@@ -28,9 +28,9 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 71 | 0 | 5 | 0 | 76 | 62 | macOS-20261121-001707 |
-| Linux | incomplete | 0 | 0 | 0 | 0 | 152 | 0 | none |
-| Windows | incomplete | 0 | 0 | 0 | 0 | 152 | 0 | none |
+| macOS | incomplete | 71 | 0 | 5 | 0 | 124 | 62 | macOS-20261121-001707 |
+| Linux | incomplete | 0 | 0 | 0 | 0 | 200 | 0 | none |
+| Windows | incomplete | 0 | 0 | 0 | 0 | 200 | 0 | none |
 
 ## Formats and the widest tolerance each may state
 
@@ -83,6 +83,18 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_boneDeformerFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_shapeAwareDeformerFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_deformerStackFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_diamondGradientFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_squareGradientFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_multiLinearGradientFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_multiRadialGradientFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_spiralFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_cloudsFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_starGlowFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_adjustLevelsFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_colourOverrideFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_outBorderFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_calligraphicFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_paletteFilterFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 
 ## Tolerance and observed difference of every cell that ran
 
@@ -169,16 +181,18 @@ otherwise. A run on one platform is no evidence about another.
 
 | Status | Format | Platform | Cells | Reason |
 | --- | --- | --- | --- | --- |
-| not tested | exr_float | Linux | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_float | Windows | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_float | macOS | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Linux | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Windows | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_half | macOS | 38 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Linux | 38 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Windows | 38 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Linux | 38 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Windows | 38 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Linux | 50 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Windows | 50 | added to the grid; no run has covered it yet |
+| not tested | exr_float | macOS | 50 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Linux | 50 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Windows | 50 | added to the grid; no run has covered it yet |
+| not tested | exr_half | macOS | 50 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Linux | 50 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Windows | 50 | added to the grid; no run has covered it yet |
+| not tested | mp4 | macOS | 12 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Linux | 50 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Windows | 50 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | macOS | 12 | added to the grid; no run has covered it yet |
 | unverified | mp4 | macOS | 1 | the block tolerance 15.0 does not separate this picture from screenFx's (block error 5.533); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_backlitFx's (block error 3.277); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from blendFx's (block error 3.491); the movie cannot confirm it, the PNG cell of the type is the check |
