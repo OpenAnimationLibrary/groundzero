@@ -169,6 +169,7 @@ def reopened_package_reports_where_it_lives(case: NativeAcceptance) -> None:
     """scene.open of a package this workspace registered reports its `location`: the root it
     lies under and its path beneath that root (admission always records both)."""
     document = case.create("Located")
+    _level(case, document, length=1)
     saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "located"))
     case.mutate("scene.discard", document)
     opened = case.mutate("scene.open", None, path=saved["package_directory"])
