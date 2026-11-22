@@ -727,7 +727,7 @@ def _pinned_with(stale_code: str) -> Callable[[Fixture], list[Call]]:
 
 
 def _consolidation(f: Fixture) -> list[Call]:
-    plan = {
+    plan: dict[str, Any] = {
         "job_id": f.ids["cast_duplicates_job"],
         "survivor_level_id": f.ids["arm_level"],
         "duplicate_level_ids": [f.ids["toonz_level"]],
