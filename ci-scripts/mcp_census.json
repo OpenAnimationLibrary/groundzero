@@ -3017,11 +3017,12 @@
    "id": "scene.compare_revisions",
    "domain": "Projects and scenes",
    "outcome": "Compare two saved or live revisions of a scene.",
-   "classification": "not_exposed",
+   "classification": "optional",
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W10"
+    "milestone": "optional",
+    "reason": "No contract and no ledger row: the cheapest form compares two packages' manifests. Built only if the owner asks."
    }
   },
   {
@@ -3195,12 +3196,28 @@
   {
    "id": "level.import_other_media",
    "domain": "Levels, cast and drawings",
-   "outcome": "Import image sequences, layered files and other raster or vector formats, with a conversion plan.",
-   "classification": "not_exposed",
+   "outcome": "Import image sequences and raster files of other formats with a plan, and SVG files as vector levels.",
+   "classification": "exposed",
+   "tools": [
+    "intake.preflight",
+    "intake.import",
+    "intake.refresh",
+    "conversion.svg_import"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "level.import_layered_files",
+   "domain": "Levels, cast and drawings",
+   "outcome": "Import layered and multi-page files (PSD, multi-page TIFF) as levels or columns.",
+   "classification": "optional",
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W2"
+    "milestone": "optional",
+    "reason": "intake.preflight names these formats and intake.import refuses a multi-page or layered file (reason multi_page); how layers become levels needs an owner decision."
    }
   },
   {
@@ -3683,12 +3700,22 @@
   {
    "id": "stage.object_lifecycle",
    "domain": "Stage, camera and animation",
-   "outcome": "Delete, duplicate and group stage objects, and add other object kinds.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Create, delete, duplicate and group stage objects, cameras and columns.",
+   "classification": "exposed",
+   "tools": [
+    "object.create",
+    "object.delete",
+    "object.duplicate",
+    "object.group",
+    "object.ungroup",
+    "camera.create",
+    "camera.duplicate",
+    "camera.remove",
+    "column.duplicate",
+    "column.delete"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W6"
+    "kind": "implemented"
    }
   },
   {
@@ -3723,12 +3750,28 @@
   {
    "id": "animation.bake_and_reduce",
    "domain": "Stage, camera and animation",
-   "outcome": "Bake or reduce curves and compare them with the original.",
-   "classification": "not_exposed",
+   "outcome": "Bake expression, deformer and offset-layer motion into keys and compare it with the original.",
+   "classification": "exposed",
+   "tools": [
+    "expression.bake",
+    "deformer.bake",
+    "offset_layer.bake",
+    "animation.sample"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "animation.reduce_keys",
+   "domain": "Stage, camera and animation",
+   "outcome": "Reduce the keys of a curve within a tolerance and compare it with the original.",
+   "classification": "optional",
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W6"
+    "milestone": "optional",
+    "reason": "No tool reduces keys: the bakes keep every key they write. Built only if the owner asks."
    }
   },
   {
@@ -4105,12 +4148,28 @@
   {
    "id": "vector.region_tools",
    "domain": "Vector drawing",
-   "outcome": "Select by region, align, distribute and deform strokes.",
-   "classification": "not_exposed",
+   "outcome": "Select strokes by lasso, read a drawing's regions, isolate a region's style and transform strokes.",
+   "classification": "exposed",
+   "tools": [
+    "vector.select",
+    "vector.regions",
+    "vector.region.isolate_style",
+    "vector.transform"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "vector.align_and_distribute",
+   "domain": "Vector drawing",
+   "outcome": "Align and distribute strokes.",
+   "classification": "optional",
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W5"
+    "milestone": "optional",
+    "reason": "No tool aligns or distributes strokes: vector.transform moves them by an explicit matrix. Built only if the owner asks."
    }
   },
   {
@@ -4319,12 +4378,19 @@
   {
    "id": "palette.other_style_types",
    "domain": "Raster artwork and palettes",
-   "outcome": "Create textured, gradient and special styles, delete styles with a remap, and use reference images.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Create textured and gradient styles, change a style's type, remap and delete styles, and use a reference image as a colour model.",
+   "classification": "exposed",
+   "tools": [
+    "palette.style_types",
+    "palette.style.replace_type",
+    "palette.style.set_params",
+    "palette.texture_style.create",
+    "palette.gradient.set",
+    "palette.style.remap",
+    "palette.color_model.set"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W5"
+    "kind": "implemented"
    }
   },
   {
@@ -4591,7 +4657,7 @@
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W8"
+    "milestone": "W7"
    }
   },
   {
@@ -4616,7 +4682,7 @@
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W8"
+    "milestone": "W7"
    }
   },
   {
@@ -4627,7 +4693,7 @@
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W8"
+    "milestone": "W7"
    }
   },
   {
@@ -4638,7 +4704,8 @@
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W11"
+    "milestone": "optional",
+    "reason": "Plugin and shader effects run installed code and none is admitted. Built only if the owner asks."
    }
   },
   {
@@ -4781,7 +4848,7 @@
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W10"
+    "milestone": "W8"
    }
   },
   {
@@ -4801,33 +4868,53 @@
    "id": "export.atlas_and_spine",
    "domain": "Rendering and review",
    "outcome": "Export a texture atlas or a Spine skeleton with a loss report.",
-   "classification": "not_exposed",
+   "classification": "optional",
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W10"
+    "milestone": "optional",
+    "reason": "The export tools ship Lottie only (D-RX7-7); Spine and the texture atlas need a core split out of editor commands and offscreen GL. Built only if the owner asks."
    }
   },
   {
    "id": "render.preflight_and_gl_probe",
    "domain": "Rendering and review",
    "outcome": "Check graphics readiness, missing assets and codec availability before a job starts.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "render.preflight",
+    "runtime.inspect"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W1"
+    "kind": "implemented"
    }
   },
   {
    "id": "render.job_registry",
    "domain": "Rendering and review",
-   "outcome": "List and reconnect to jobs with a common status model.",
-   "classification": "not_exposed",
+   "outcome": "List jobs and read their status, result and cancellation with one status model.",
+   "classification": "exposed",
+   "tools": [
+    "job.list",
+    "job.status",
+    "job.result",
+    "job.cancel",
+    "job.discard"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "render.job_persistence",
+   "domain": "Rendering and review",
+   "outcome": "Keep a job and find it again after its worker restarts.",
+   "classification": "optional",
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W1"
+    "milestone": "optional",
+    "reason": "A job lives in its worker: a restart ends it, and the journal replays only the recorded result of a write. Built only if the owner asks."
    }
   },
   {
@@ -5049,11 +5136,12 @@
    "id": "audio.inline_preview",
    "domain": "Production assets and timing",
    "outcome": "Hear a short inline preview of a clip or the mix without leaving the conversation.",
-   "classification": "not_exposed",
+   "classification": "optional",
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W10"
+    "milestone": "optional",
+    "reason": "Audio decision D7 (a preview of at most 30 seconds and 4 MiB in the adapter) has no plan item; audio.mixdown writes a file the client can play. Built only if the owner asks."
    }
   },
   {
@@ -5150,7 +5238,8 @@
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W11"
+    "milestone": "optional",
+    "reason": "Scanners, cameras and recording need devices the worker never opens. Built only if the owner asks."
    }
   },
   {
@@ -5161,18 +5250,19 @@
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W11"
+    "milestone": "optional",
+    "reason": "External generation sends content to separately authorized services. Built only if the owner asks."
    }
   },
   {
    "id": "assistance.cadmium",
    "domain": "Production assets and timing",
    "outcome": "Prepare sources, read proposals and apply reviewed colorization.",
-   "classification": "optional",
+   "classification": "unsupported",
    "tools": [],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W9"
+    "kind": "unsupported",
+    "reason": "The owner excluded Cadmium from the MCP server: its design stays in contracts/assistance-3d and nothing is built."
    }
   },
   {

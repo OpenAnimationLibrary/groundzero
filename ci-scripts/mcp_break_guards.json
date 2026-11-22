@@ -10648,5 +10648,57 @@
     ]
    }
   ]
+ },
+ {
+  "id": "shared-guard-allows-undeclared-writers",
+  "file": "ci-scripts/mcp_shared_guard.py",
+  "find": "            if changes and needed not in allowed:",
+  "replace": "            if changes and needed not in allowed and not changes:",
+  "why": "A change under a granted root by a tool that does not declare writing there fails the call (W7 exit item on shared files).",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_shared_guard.py"
+   }
+  ]
+ },
+ {
+  "id": "shared-guard-trusts-size-and-time",
+  "file": "ci-scripts/mcp_shared_guard.py",
+  "find": "        key = (info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino)",
+  "replace": "        key = (info.st_size, info.st_mtime_ns, 0, info.st_ino)",
+  "why": "A file rewritten to the same size with its modification time put back is hashed again through its change time, so a tool cannot hide a write.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_shared_guard.py"
+   }
+  ]
+ },
+ {
+  "id": "shared-guard-never-ends-a-writer",
+  "file": "ci-scripts/mcp_shared_guard.py",
+  "find": "                self._writers.pop(job, None)",
+  "replace": "                pass",
+  "why": "A job that was seen ending no longer excuses changes under the root.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_shared_guard.py"
+   }
+  ]
+ },
+ {
+  "id": "shared-guard-skipped-by-the-worker",
+  "file": "ci-scripts/mcp_worker.py",
+  "find": "            self.guard.after(ticket, tool, response)",
+  "replace": "            pass",
+  "why": "Worker.call checks the shared-file guard after every call of a worker that grants a shared or output root.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_shared_guard.py"
+   }
+  ]
  }
 ]

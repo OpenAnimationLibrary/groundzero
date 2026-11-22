@@ -72,7 +72,10 @@ DISPOSITIONS = {
 OUTCOME_FIELDS = {"id", "domain", "outcome", "classification", "tools", "disposition"}
 OUTCOME_OPTIONAL_FIELDS = {"requires", "journey"}
 ORIGINS = ("worker", "adapter", "live_bridge")
-MILESTONE = re.compile(r"^W(?:[0-9]|1[0-2])$")
+# W9 was removed, W7 holds the old W8 and the old W10 to W12 are W8, the release; the old W11
+# extras are "optional": built only if the owner asks.
+MILESTONE = re.compile(r"^W[0-8]$")
+OPTIONAL_MILESTONE = "optional"
 UNSUPPORTED_FORMAT_TOKENS = frozenset(
     "TIF TIFF JPG JPEG GIF BMP TGA EXR HDR MOV AVI WEBM MKV MP3 FLAC OGG PSD PDF SVG XDTS SXF OCA "
     "GLB GLTF TLV WEBP".split()
@@ -131,11 +134,28 @@ def _disposition_problems(name: str, outcome: dict[str, Any]) -> list[str]:
     problems: list[str] = []
     if kind not in DISPOSITIONS[classification]:
         problems.append(f"{name}: a {classification} outcome cannot have disposition {kind!r}")
-    if kind == "planned" and not MILESTONE.match(str(disposition.get("milestone"))):
-        problems.append(f"{name}: a planned outcome needs a milestone label W0 to W12")
+    if kind == "planned":
+        problems.extend(_milestone_problems(name, classification, disposition))
     if kind in {"restricted", "unsupported"} and not str(disposition.get("reason", "")).strip():
         problems.append(f"{name}: a {kind} outcome needs a reason")
     return problems + _evidence_problems(name, outcome, kind)
+
+
+def _milestone_problems(name: str, classification: str, disposition: dict[str, Any]) -> list[str]:
+    milestone = str(disposition.get("milestone"))
+    if milestone == OPTIONAL_MILESTONE:
+        problems = []
+        if classification != "optional":
+            problems.append(f"{name}: only an optional outcome can be planned as optional")
+        if not str(disposition.get("reason", "")).strip():
+            problems.append(f"{name}: an outcome planned as optional needs a reason")
+        return problems
+    if MILESTONE.match(milestone):
+        return []
+    return [
+        f"{name}: a planned outcome needs a milestone label W0 to W8 or optional, not "
+        f"{milestone!r} (W9 was removed, W7 holds the old W8, W8 is the release)"
+    ]
 
 
 def _evidence_problems(name: str, outcome: dict[str, Any], kind: str) -> list[str]:

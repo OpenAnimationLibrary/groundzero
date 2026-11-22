@@ -1545,7 +1545,9 @@
       "conversion.svg_export",
       "cast.duplicates.submit",
       "cast.relink.probe",
-      "export.submit"
+      "export.submit",
+      "audio.decode",
+      "lipsync.analyze"
      ]
     },
     "modify": {
@@ -1568,11 +1570,11 @@
     },
     "persist": {
      "disposition": "planned",
-     "outcome": "render.job_registry"
+     "outcome": "render.job_persistence"
     },
     "recover": {
      "disposition": "planned",
-     "outcome": "render.job_registry"
+     "outcome": "render.job_persistence"
     }
    }
   },
@@ -2629,7 +2631,10 @@
      "tools": [
       "scene.import_editable"
      ],
-     "evidence": "mcp_recovery_cases.py"
+     "evidence": [
+      "mcp_recovery_cases.py",
+      "mcp_live.py"
+     ]
     },
     "reorder": {
      "disposition": "unsupported",
@@ -2650,7 +2655,10 @@
       "scene.import_plan",
       "scene.import_editable"
      ],
-     "evidence": "mcp_recovery_cases.py"
+     "evidence": [
+      "mcp_recovery_cases.py",
+      "mcp_live.py"
+     ]
     }
    }
   }

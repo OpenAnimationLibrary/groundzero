@@ -91,7 +91,8 @@ def _disposition(outcome: dict[str, Any]) -> str:
     disposition = outcome["disposition"]
     kind = disposition["kind"]
     if kind == "planned":
-        return f"planned, {disposition['milestone']}"
+        reason = f": {disposition['reason']}" if "reason" in disposition else ""
+        return f"planned, {disposition['milestone']}{reason}"
     if kind in {"restricted", "unsupported"}:
         return f"{kind}: {disposition['reason']}"
     if "requires" in outcome:
