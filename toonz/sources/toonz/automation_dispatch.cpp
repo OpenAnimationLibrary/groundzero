@@ -1,4 +1,5 @@
 #include "automation_dispatch.h"
+#include "automation_library_write.h"
 #include "automation_deformer.h"
 #include "automation_plastic.h"
 #include "automation_conversion.h"
@@ -466,6 +467,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(deformerOperations(), executeDeformer, "deformers");
   add(plasticOperations(), executePlastic, "deformers");
   add(sharedOperations(), executeShared, "shared-library");
+  add(libraryWriteOperations(), executeLibraryWrite, "shared-library");
   add(paletteLinkOperations(), executePaletteLinks, "shared-library");
   add(colorModelOperations(), executeColorModel, "shared-library");
   add(storyboardOperations(), executeStoryboard, "storyboard");
@@ -646,7 +648,7 @@ QJsonObject Dispatcher::capabilities(const QJsonObject& params) const {
     page.append(descriptor);
   }
   return QJsonObject{
-      {"protocol_version", 5},
+      {"protocol_version", 6},
       {"worker", workerIdentity(m_context)},
       {"workspace", m_context.workspace()},
       {"tools", page},

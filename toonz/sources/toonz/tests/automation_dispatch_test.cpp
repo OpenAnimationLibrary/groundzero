@@ -539,8 +539,8 @@ void toolsetCatalog(Context& context) {
   Dispatcher dispatcher(context);
   const QJsonObject capabilities =
       result(dispatcher, "automation.capabilities", {});
-  require(capabilities.value("protocol_version").toInt() == 5,
-          "The catalog reports protocol version 5");
+  require(capabilities.value("protocol_version").toInt() == 6,
+          "The catalog reports protocol version 6");
   QHash<QString, QString> listed;
   for (const QJsonValue& value : capabilities.value("toolsets").toArray()) {
     const QJsonObject toolset = value.toObject();

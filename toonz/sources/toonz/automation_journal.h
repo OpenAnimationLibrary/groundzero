@@ -91,6 +91,9 @@ public:
     QMap<QString, QString> outputRoots;
     // The output roots granted --output-modify.
     QStringList outputModify;
+    // The granted shared roots by role, with their canonical directories:
+    // a shared write's intent is judged only by a worker holding its root.
+    QMap<QString, QString> sharedRoots;
     // The shared build digest (runtime.inspect, the live handshake).
     QString buildDigest;
     JournalLimits limits;
@@ -134,6 +137,10 @@ public:
   // The absolute path of a location {root, path} in a root this worker
   // holds with the same canonical path, or empty.
   QString locatedPath(const QJsonObject& location) const;
+  // The verdict of a shared write from its intent (R-DUR): every planned file
+  // found at its planned revision (applied), at its expected revision
+  // (not_applied) or neither (mixed), judged by what is there now.
+  JournalVerdict sharedVerdict(const JournalOperation& operation) const;
   // The recorded response ({result} or {error}) of a completed or failed
   // operation; throws journal_unavailable when its blob is missing or altered.
   QJsonObject response(const JournalOperation& operation) const;
@@ -298,6 +305,25 @@ void recordPublicationIntentAt(Context& context, const QString& staged,
 // manifest_name among them names the manifest whose files recovery removes.
 void recordPublicationStage(Context& context, const QJsonObject& location,
                             const QString& container, const QJsonObject& extra);
+
+// R-DUR (contract w7-library-cast section 2): before the first file effect
+// of a write into a shared root, the durable intent naming the root's role,
+// every path the write may change, each {path, expected_revision,
+// planned_revision} (null for absent), and the recovery folder it keeps
+// previous bytes in. Nothing without a journal or outside a write; fires the
+// test fault point journal:shared-intent once the intent is on disk.
+void recordSharedIntent(Context& context, const QString& role,
+                        const QString& root, const QJsonArray& files,
+                        const QString& recoveryFolder);
+// One row of a shared intent's files.
+QJsonObject sharedIntentFile(const QString& path, const QJsonValue& expected,
+                             const QJsonValue& planned);
+// The revision sharedPathRevision gives an empty folder.
+QString emptyFolderRevision();
+// The revision of a shared path as an intent names it: sha256:<hex> for a
+// regular file, content:<hex> for a folder (journalContentDigest), empty when
+// nothing is there and "unreadable" when it cannot be read.
+QString sharedPathRevision(const QString& absolute);
 
 // Where a package or publication lies, with no absolute path:
 // {root: workspace | input | an output root's name, path (root-relative),

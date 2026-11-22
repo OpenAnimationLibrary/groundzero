@@ -2,6 +2,7 @@
 #include "automation_shared_parse.h"
 #include "automation_resources.h"
 #include "automation_brush_preset.h"
+#include "automation_helper_launch.h"
 #include "automation_media_decode.h"
 #include "automation_meta_model.h"
 #include "automation_runtime.h"
@@ -52,7 +53,6 @@
 namespace GroundzeroAutomation {
 namespace {
 
-constexpr qint64 MaxHelperOutput = 8 * 1024 * 1024;
 constexpr int MaxStyles          = 4096;
 constexpr int MaxPages           = 128;
 constexpr int MaxLevels          = 256;
@@ -347,27 +347,27 @@ QString exitCause(const QProcess& helper) {
 }
 
 QString breach(const QProcess& helper, const QElapsedTimer& timer,
-               qint64 output, int deadlineMs) {
-  if (output > MaxHelperOutput) return "crashed";
-  if (timer.elapsed() > deadlineMs) return "timeout";
-  if (processMemoryBytes(helper.processId()) > SharedParseMemoryBytes)
+               qint64 output, const HelperPolicy& policy) {
+  if (output > policy.outputBytes) return "crashed";
+  if (timer.elapsed() > policy.deadlineMs) return "timeout";
+  if (processMemoryBytes(helper.processId()) > policy.memoryBytes)
     return "memory";
   return {};
 }
 
-HelperRun superviseHelper(QProcess& helper, int deadlineMs) {
+HelperRun superviseHelper(QProcess& helper, const HelperLaunch& launch) {
   QElapsedTimer timer;
   timer.start();
-  helper.start();
+  const HelperPolicy& policy = startHelper(helper, launch);
   HelperRun run;
-  if (!helper.waitForStarted(deadlineMs)) {
+  if (!helper.waitForStarted(policy.deadlineMs)) {
     run.cause = "crashed";
     return run;
   }
   while (helper.state() != QProcess::NotRunning) {
     helper.waitForFinished(20);
     run.output += helper.readAllStandardOutput();
-    run.cause = breach(helper, timer, run.output.size(), deadlineMs);
+    run.cause = breach(helper, timer, run.output.size(), policy);
     if (run.cause.isEmpty()) continue;
     helper.kill();
     helper.waitForFinished(3000);
@@ -380,25 +380,22 @@ HelperRun superviseHelper(QProcess& helper, int deadlineMs) {
   return run;
 }
 
-void configureHelper(QProcess& helper, const Context& context,
-                     const QString& directory, const QString& kind) {
-  auto environment = QProcessEnvironment::systemEnvironment();
-  environment.remove("GROUNDZERO_AUTOMATION_CONTROL_FD");
-  helper.setProcessEnvironment(environment);
-  helper.setWorkingDirectory(directory);
-  helper.setProcessChannelMode(QProcess::SeparateChannels);
-  helper.setStandardInputFile(QProcess::nullDevice());
-  helper.setStandardErrorFile(QProcess::nullDevice());
-  helper.setProgram(QCoreApplication::applicationFilePath());
-  QStringList arguments{"--automation-worker", "--workspace", directory,
-                        "--parse-helper", kind};
+// The start of this executable in helper mode `kind` in `directory`.
+HelperLaunch helperLaunch(const Context& context, const QString& directory,
+                          const QString& kind) {
+  HelperLaunch launch;
+  launch.kind             = kind == "gl_probe" ? HelperKinds::GraphicsProbe
+                                               : HelperKinds::ParseHelper;
+  launch.stagingDirectory = directory;
+  launch.arguments        = QStringList{"--automation-worker", "--workspace",
+                                        directory, "--parse-helper", kind};
 #ifdef BUILD_UI_PORT_TESTS
   if (!context.childFault.isEmpty())
-    arguments << "--test-child-fault" << context.childFault;
+    launch.arguments << "--test-child-fault" << context.childFault;
 #else
   Q_UNUSED(context);
 #endif
-  helper.setArguments(arguments);
+  return launch;
 }
 
 QString causeText(const QString& cause) {
@@ -459,9 +456,8 @@ bool copyEntryTree(const QString& from, const QString& to) {
 ParseHelperRun::ParseHelperRun(Context& context, const QString& directory,
                                const QString& kind)
     : m_process(std::make_unique<QProcess>()) {
-  configureHelper(*m_process, context, directory, kind);
   m_timer.start();
-  m_process->start();
+  m_policy  = &startHelper(*m_process, helperLaunch(context, directory, kind));
   m_running = true;
 }
 
@@ -481,8 +477,7 @@ bool ParseHelperRun::poll() {
     m_running = false;
     return false;
   }
-  const QString cause =
-      breach(*m_process, m_timer, m_read, SharedParseDeadlineMs);
+  const QString cause = breach(*m_process, m_timer, m_read, *m_policy);
   if (cause.isEmpty()) return true;
   kill();
   m_cause = cause;
@@ -520,9 +515,9 @@ QJsonObject parseSharedFile(Context& context, const QString& kind,
     throw Error("io_error", "Cannot write the private parse copy.");
   copy.close();
   QProcess helper;
-  configureHelper(helper, context, directory.path(), kind);
-  return interpret(superviseHelper(helper, helperDeadlineMs(kind)),
-                   failureCode);
+  return interpret(
+      superviseHelper(helper, helperLaunch(context, directory.path(), kind)),
+      failureCode);
 }
 
 QJsonObject parseResourceEntry(Context& context, const QString& kind,
@@ -536,9 +531,9 @@ QJsonObject parseResourceEntry(Context& context, const QString& kind,
       !copyEntryTree(entry, QDir(input).filePath(QFileInfo(entry).fileName())))
     throw Error("io_error", "Cannot write the private parse copy.");
   QProcess helper;
-  configureHelper(helper, context, directory.path(), kind);
-  return interpret(superviseHelper(helper, helperDeadlineMs(kind)),
-                   "invalid_asset");
+  return interpret(
+      superviseHelper(helper, helperLaunch(context, directory.path(), kind)),
+      "invalid_asset");
 }
 
 HelperProbeRun runProbeHelper(Context& context, const QString& kind) {
@@ -549,8 +544,8 @@ HelperProbeRun runProbeHelper(Context& context, const QString& kind) {
   if (!directory.isValid())
     throw Error("io_error", "Cannot create the private probe directory.");
   QProcess helper;
-  configureHelper(helper, context, directory.path(), kind);
-  const HelperRun run = superviseHelper(helper, helperDeadlineMs(kind));
+  const HelperRun run =
+      superviseHelper(helper, helperLaunch(context, directory.path(), kind));
   HelperProbeRun result;
   result.cause              = run.cause;
   result.elapsedMs          = run.elapsedMs;

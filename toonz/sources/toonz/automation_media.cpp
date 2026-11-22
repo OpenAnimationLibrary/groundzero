@@ -1,4 +1,5 @@
 #include "automation_media.h"
+#include "automation_helper_launch.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -16,7 +17,6 @@
 namespace GroundzeroAutomation {
 namespace {
 
-constexpr int MaximumProbeBytes = 1024 * 1024;
 constexpr qint64 HashChunkBytes = 1024 * 1024;
 
 bool ratesMatch(double actual, double expected) {
@@ -107,6 +107,7 @@ class Verification final : public MovieVerification,
                            public std::enable_shared_from_this<Verification> {
   MovieVerificationConfig m_config;
   MovieVerificationCompletion m_completion;
+  const HelperPolicy& m_policy = helperPolicy(HelperKinds::MovieProbe);
   QProcess m_process;
   QTimer m_deadline;
   QFile m_file;
@@ -151,7 +152,7 @@ public:
                        if (auto self = weak.lock()) self->probed(code, status);
                      });
     m_deadline.setSingleShot(true);
-    m_deadline.start(60000);
+    m_deadline.start(m_policy.deadlineMs);
     beginHash();
   }
 
@@ -223,22 +224,24 @@ private:
         "-of",
         "json",
         m_config.moviePath};
-    m_process.setProgram(program);
-    m_process.setArguments(arguments);
-    m_process.setProcessChannelMode(QProcess::SeparateChannels);
-    m_process.setStandardInputFile(QProcess::nullDevice());
-    m_process.start();
+    HelperLaunch launch;
+    launch.kind          = HelperKinds::MovieProbe;
+    launch.program       = program;
+    launch.arguments     = arguments;
+    launch.readPaths     = QStringList{m_config.moviePath};
+    launch.standardError = true;
+    startHelper(m_process, launch);
   }
 
   void collect() {
     m_process.setReadChannel(QProcess::StandardOutput);
     m_stdout += m_process.read(
-        std::max<qint64>(0, MaximumProbeBytes + 1 - m_stdout.size()));
+        std::max<qint64>(0, m_policy.outputBytes + 1 - m_stdout.size()));
     m_process.setReadChannel(QProcess::StandardError);
     m_stderr += m_process.read(
-        std::max<qint64>(0, MaximumProbeBytes + 1 - m_stderr.size()));
-    if (m_stdout.size() > MaximumProbeBytes ||
-        m_stderr.size() > MaximumProbeBytes)
+        std::max<qint64>(0, m_policy.outputBytes + 1 - m_stderr.size()));
+    if (m_stdout.size() > m_policy.outputBytes ||
+        m_stderr.size() > m_policy.outputBytes)
       abort("The movie probe exceeded its diagnostic output bound.");
   }
 

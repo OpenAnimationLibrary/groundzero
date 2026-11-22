@@ -180,7 +180,7 @@ QJsonObject renderReport(Document& document);
 QJsonObject fxAdmission(Document& document, TFx* fx);
 // The admission class of a graph node: "xsheet", "output", "column", "macro",
 // "unknown" or, for an effect, "external_code", "file_resource",
-// "builtin_admitted" or "builtin_other".
+// "builtin_admitted", "builtin_other" or "internal".
 QString fxNodeClass(TFx* fx);
 // True when a read-only document may describe the node in full.
 bool fxAdmitted(TFx* fx);
@@ -292,6 +292,13 @@ bool routeToSceneHost(Context& context, const QString& method,
                       const QJsonObject& params, const QJsonObject& descriptor,
                       QJsonValue& result);
 QJsonObject readOnlyCapabilities(Context& context);
+// The reopen check of a staged Library template (AM-W7L-9): the private copy
+// at `scenePath` (inside the workspace) opens in a scene host of its own,
+// which loads every level natively, and the host's open report (counts,
+// load, content) is returned. No document is registered and the host ends
+// with the call. Throws the open's errors: invalid_scene when the host
+// fails, scene_limit, io_error.
+QJsonObject reopenInSceneHost(Context& context, const QString& scenePath);
 int readOnlyDocumentCount(Context& context);
 // Context::documents() with each row's host_state (null when editable).
 QJsonArray documentRows(Context& context);

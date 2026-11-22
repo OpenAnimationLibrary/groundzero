@@ -206,9 +206,12 @@ set(HEADERS
     automation_animation_keys.h
     automation_animation_targets.h
     automation_build_identity.h
+    automation_helper_launch.h
     automation_jobs.h
     automation_journal.h
+    automation_fx_parameter_kinds.h
     automation_fx_profile.h
+    automation_fx_profile_types.h
     automation_fx_journal.h
     automation_fx_parameter.h
     automation_live_drawing.h
@@ -482,7 +485,11 @@ set(SOURCES
     automation_fx_groups.cpp
     automation_fx_link.cpp
     automation_fx_preflight.cpp
+    automation_fx_family_core.cpp
+    automation_fx_family_deformers.cpp
+    automation_fx_parameter_kinds.cpp
     automation_fx_profile.cpp
+    automation_fx_profile_types.cpp
     automation_fx_recipes.cpp
     automation_drawing.cpp
     automation_render.cpp
@@ -515,12 +522,14 @@ set(SOURCES
     automation_studio_lifecycle.cpp
     automation_color_model.cpp
     automation_library.cpp
+    automation_library_write.cpp
     automation_scene_source.cpp
     automation_scene_access.cpp
     automation_scene_host.cpp
     automation_scene_content.cpp
     automation_scene_inventory.cpp
     automation_build_identity.cpp
+    automation_helper_launch.cpp
     automation_jobs.cpp
     automation_journal.cpp
     automation_journal_tools.cpp
@@ -1536,6 +1545,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_runtime_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_render_profile_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_compare_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_helper_launch_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_jobs_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_journal_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_drawing_analysis_test.cpp)
@@ -1546,6 +1556,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_fx_finishing_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_fx_preflight_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_fx_admission_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_fx_registry_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_deformer_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_plastic_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_tracker_test.cpp)
@@ -1573,6 +1584,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_shared_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_palette_links_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_studio_write_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_library_write_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_files_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_resources_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_host_test.cpp)

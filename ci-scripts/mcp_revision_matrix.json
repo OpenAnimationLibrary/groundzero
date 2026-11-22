@@ -8572,6 +8572,94 @@
     "documented": "palette.keys.set: identical canonical keys are a no-op and keep the revision."
    }
   },
+  "library.delete": {
+   "group": "drawing",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "kind": "file",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "unexercised": "the success path needs a Library root granted for writing at launch, which this harness worker has not; mcp_library_write_cases.py runs it",
+   "no_noop": "every write takes the plan digest of a preview; mcp_library_write_cases.py checks stale plans",
+   "changes": "a Library template, its sidecar, icon and unclaimed level folder moved into recovery",
+   "reject": [
+    {
+     "args": {
+      "name": "Rig",
+      "expected_file_revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "on_known_consumers": "reject",
+      "write_policy": "write_through",
+      "plan_digest": "plan:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "library.publish": {
+   "group": "drawing",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "kind": "file",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "unexercised": "the success path needs a Library root granted for writing at launch, which this harness worker has not; mcp_library_write_cases.py runs it",
+   "no_noop": "a new item never overwrites (on_collision reject refuses a repeat as already_exists); a revision takes the plan digest of a preview",
+   "changes": "a new template, sidecar and level folder in a granted Library root, or a new revision of one",
+   "reject": [
+    {
+     "args": {
+      "name": "Hero",
+      "kind": "rig",
+      "target": {
+       "mode": "new",
+       "on_collision": "reject"
+      }
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "library.rename": {
+   "group": "drawing",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "kind": "file",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "unexercised": "the success path needs a Library root granted for writing at launch, which this harness worker has not; mcp_library_write_cases.py runs it",
+   "no_noop": "every write takes the plan digest of a preview; mcp_library_write_cases.py checks stale plans",
+   "changes": "a Library template, its sidecar and icon renamed",
+   "reject": [
+    {
+     "args": {
+      "name": "Rig",
+      "new_name": "Other",
+      "expected_file_revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "write_policy": "write_through",
+      "plan_digest": "plan:0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
   "palette.update_style": {
    "group": "drawing",
    "kind": "document",

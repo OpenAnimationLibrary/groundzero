@@ -1,3 +1,4 @@
+#include "automation_library_items.h"
 #include "automation_shared.h"
 #include "automation_shared_parse.h"
 
@@ -9,6 +10,7 @@
 #include <QImage>
 #include <QRegularExpression>
 #include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 
 #include <algorithm>
 
@@ -44,19 +46,20 @@ QString itemName(const EntryInfo& info, const ItemKind& kind) {
   return name.endsWith(suffix) ? name.chopped(suffix.size()) : QString();
 }
 
-// Strict reading of the native libraryItem sidecar (LibraryCmd::readItemInfo).
-struct Sidecar final {
-  QString id, kind, sourceScene, levelFolder;
-  qint64 revision = 0;
-};
+using Sidecar = LibrarySidecar;
 
-bool sidecarText(QXmlStreamReader& xml, QHash<QString, QString>& values) {
+bool sidecarText(QXmlStreamReader& xml, QHash<QString, QString>& values,
+                 QStringList& superseded) {
   static const QStringList known{"id", "revision", "kind", "sourceScene",
                                  "levelFolder"};
   if (!xml.readNextStartElement() || xml.name() != QLatin1String("libraryItem"))
     return false;
   while (xml.readNextStartElement()) {
     const QString tag = xml.name().toString();
+    if (tag == QLatin1String("supersededLevelFolder")) {
+      superseded.append(xml.readElementText());
+      continue;
+    }
     if (!known.contains(tag)) {
       xml.skipCurrentElement();
       continue;
@@ -75,10 +78,17 @@ bool controlFree(const QString& value) {
 }
 
 bool parseSidecar(const QByteArray& bytes, Sidecar& sidecar) {
+  return parseLibrarySidecar(bytes, sidecar);
+}
+
+}  // namespace
+
+bool parseLibrarySidecar(const QByteArray& bytes, LibrarySidecar& sidecar) {
+  sidecar = LibrarySidecar();
   if (bytes.contains("<!DOCTYPE") || bytes.contains("<!ENTITY")) return false;
   QXmlStreamReader xml(bytes);
   QHash<QString, QString> values;
-  if (!sidecarText(xml, values)) return false;
+  if (!sidecarText(xml, values, sidecar.superseded)) return false;
   static const QRegularExpression digits(
       QRegularExpression::anchoredPattern("[0-9]{1,10}"));
   const QString revision = values.value("revision").trimmed();
@@ -87,6 +97,8 @@ bool parseSidecar(const QByteArray& bytes, Sidecar& sidecar) {
   sidecar.sourceScene    = values.value("sourceScene");
   sidecar.levelFolder    = values.value("levelFolder");
   sidecar.revision       = revision.toLongLong();
+  for (const QString& folder : sidecar.superseded)
+    if (!safeSharedName(folder)) return false;
   return !sidecar.id.isEmpty() && sidecar.id.size() <= 256 &&
          controlFree(sidecar.id) && digits.match(revision).hasMatch() &&
          sidecar.revision >= 1 && sidecar.revision <= 2000000000 &&
@@ -94,6 +106,28 @@ bool parseSidecar(const QByteArray& bytes, Sidecar& sidecar) {
          sidecar.sourceScene.size() <= 256 &&
          (sidecar.levelFolder.isEmpty() || safeSharedName(sidecar.levelFolder));
 }
+
+QByteArray librarySidecarBytes(const LibrarySidecar& sidecar) {
+  QByteArray bytes;
+  QXmlStreamWriter xml(&bytes);
+  xml.setAutoFormatting(true);
+  xml.writeStartDocument();
+  xml.writeStartElement("libraryItem");
+  xml.writeAttribute("version", "1");
+  xml.writeTextElement("id", sidecar.id);
+  xml.writeTextElement("revision", QString::number(sidecar.revision));
+  xml.writeTextElement("kind", sidecar.kind);
+  xml.writeTextElement("sourceScene", sidecar.sourceScene);
+  if (!sidecar.levelFolder.isEmpty())
+    xml.writeTextElement("levelFolder", sidecar.levelFolder);
+  for (const QString& folder : sidecar.superseded)
+    xml.writeTextElement("supersededLevelFolder", folder);
+  xml.writeEndElement();
+  xml.writeEndDocument();
+  return bytes;
+}
+
+namespace {
 
 struct Identity final {
   QString status;
@@ -217,6 +251,16 @@ bool pngSize(const QByteArray& bytes, QSize& size) {
   size = QSize(int(word(16)), int(word(20)));
   return size.width() >= 1 && size.height() >= 1;
 }
+
+}  // namespace
+
+bool libraryIconAdmissible(const QByteArray& bytes) {
+  QSize size;
+  return bytes.size() <= IconBytes && pngSize(bytes, size) &&
+         size.width() <= IconPixels && size.height() <= IconPixels;
+}
+
+namespace {
 
 struct Icon final {
   QString status = "missing";

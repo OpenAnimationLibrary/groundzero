@@ -219,6 +219,8 @@ public:
       , m_geometry(*document.scene, width, height)
       , m_frames(frames) {}
 
+  static bool known(const std::string& id) { return checks().count(id) > 0; }
+
   QJsonArray run() {
     QJsonArray provenance;
     for (TFx* node : renderedEffects(*m_document.scene))
@@ -245,17 +247,42 @@ private:
     return identity;
   }
 
+  // A named check of the profile table (AutomationFxTypeProfile::preflight):
+  // the node, its evaluated effect, the frame and the refusal details.
+  using NamedCheck = void (Preflight::*)(TFx* node, TFx* effect, int frame,
+                                         const QJsonObject& identity);
+
+  // The checks the table may name. A family that adds a reason adds its own
+  // member function and one row here.
+  static const std::map<std::string, NamedCheck>& checks() {
+    static const std::map<std::string, NamedCheck> named{
+        {"positive_determinant", &Preflight::requirePositiveDeterminant}};
+    return named;
+  }
+
+  static NamedCheck namedCheck(const std::string& id) {
+    const auto found = checks().find(id);
+    if (found == checks().end())
+      throw Error("internal_error",
+                  "An FX profile row names an unknown render preflight check.",
+                  {{"check", QString::fromStdString(id)}});
+    return found->second;
+  }
+
   void check(TFx* node, TFx* effect, const QJsonObject& identity) {
     const std::string type = effect->getFxType();
     const auto extents     = automationFxExtents(type);
-    const bool determinant = automationFxNeedsPositiveDeterminant(type);
-    if (extents.empty() && !determinant) return;
+    std::vector<NamedCheck> named;
+    for (const std::string& id : automationFxPreflightChecks(type))
+      named.push_back(namedCheck(id));
+    if (extents.empty() && named.empty()) return;
     for (int frame = m_frames.start; frame <= m_frames.end;
          frame += m_frames.step) {
       const double scale = m_geometry.scale(node, frame);
       for (const AutomationFxExtent& extent : extents)
         requireExtent(effect, extent, frame, scale, identity);
-      if (determinant) requirePositiveDeterminant(node, frame, identity);
+      for (NamedCheck check : named)
+        (this->*check)(node, effect, frame, identity);
     }
   }
 
@@ -275,7 +302,9 @@ private:
                 details);
   }
 
-  void requirePositiveDeterminant(TFx* node, int frame, QJsonObject details) {
+  void requirePositiveDeterminant(TFx* node, TFx*, int frame,
+                                  const QJsonObject& identity) {
+    QJsonObject details      = identity;
     const double determinant = m_geometry.minimumDeterminant(node, frame);
     if (determinant > 0) return;
     details.insert("reason", "positive_determinant");
@@ -292,6 +321,10 @@ private:
 double automationFxRenderScale(ToonzScene& scene, TFx* fx, int width,
                                int height, int frame) {
   return RenderGeometry(scene, width, height).scale(fx, frame);
+}
+
+bool isAutomationFxPreflightCheck(const std::string& id) {
+  return Preflight::known(id);
 }
 
 QJsonArray preflightAutomationRender(Document& document, int width, int height,

@@ -351,6 +351,7 @@ void runAutomationColorCompositeTests(Context& context);
 void runAutomationFxFinishingTests(Context& context);
 void runAutomationFxPreflightTests(Context& context);
 void runAutomationFxAdmissionTests();
+void runAutomationFxRegistryTests();
 void runAutomationDeformerTests(Context& context);
 void runAutomationTrackerTests(Context& context);
 void runAutomationPlasticTests(Context& context);

@@ -1,4 +1,5 @@
 #include "automation_drawing_common.h"
+#include "automation_journal.h"
 #include "automation_palette_links.h"
 #include "automation_shared.h"
 #include "automation_shared_parse.h"
@@ -350,6 +351,10 @@ Written writeNewPalette(Context& context, const QString& role,
       freeStem(sharedFolderNames(directory), stem, ".tpl", onCollision) +
       ".tpl";
   const QString target = QDir(directory).filePath(name);
+  recordSharedIntent(
+      context, role, root,
+      {sharedIntentFile(joined(folder, name), QJsonValue(), bytes.revision)},
+      {});
   publishNewFile(context, staged, target);
   if (hashSharedFile(target, PaletteBytes).revision != bytes.revision)
     throw Error("io_error", "The published palette changed during the commit.",
@@ -484,6 +489,9 @@ QJsonObject createFolder(Context& context, const QJsonObject& params) {
     throw Error("already_exists",
                 "A file, link or case-folded twin of this name exists.",
                 {{"path", path}});
+  recordSharedIntent(
+      context, role, root,
+      {sharedIntentFile(path, QJsonValue(), emptyFolderRevision())}, {});
   context.markMutationStarted();
   if (!QDir(directory).mkdir(name))
     throw Error("io_error", "Cannot create the folder.", {{"path", path}});

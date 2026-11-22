@@ -93,7 +93,7 @@ function respond(id, result) {
 const handlers = {
   "automation.capabilities": (id) =>
     respond(id, {
-      protocol_version: 5,
+      protocol_version: 6,
       tools: catalog,
       tool_count: catalog.length,
       next_offset: null,
