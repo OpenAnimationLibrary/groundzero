@@ -8,6 +8,7 @@ types (FXR-09 F2) and the two recipes.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
@@ -322,6 +323,11 @@ def titles_float_behaviour_matches_conversion_rows(case: NativeAcceptance) -> No
     _close_worker(case)
 
 
+def _source_inputs(case: NativeAcceptance) -> dict[str, Any]:
+    document, artwork = _artwork_fixture(case)
+    return {"document_id": document, "source_fx_id": artwork}
+
+
 def _disk_inputs(case: NativeAcceptance) -> dict[str, Any]:
     """A disk on transparency as the subject, so the backdrop shows around it."""
     document, _artwork = _artwork_fixture(case)
@@ -347,3 +353,159 @@ def recipe_spectrum_backdrop_runs_literally(case: NativeAcceptance) -> None:
 def recipe_palette_recolor_runs_literally(case: NativeAcceptance) -> None:
     """Run the palette recolor recipe as listed and qualify its checks."""
     run_recipe_literally(case, "palette-recolor", _toonz_inputs)
+
+
+# Text and Time Code (S4b).
+TEXT_TYPES = ("STD_iwa_TextFx", "STD_iwa_TimeCodeFx")
+
+
+def _installed_font(case: NativeAcceptance, pixel_size: int = 24) -> dict[str, Any]:
+    """The first family text.fonts lists, with its first style."""
+    page = case.success("text.fonts", {"family_prefix": "", "offset": 0, "limit": 1})
+    row = page["families"][0]
+    return {"family": row["family"], "style": row["styles"][0], "pixel_size": pixel_size}
+
+
+def _text_fixture(case: NativeAcceptance) -> tuple[str, str]:
+    document, _artwork = _artwork_fixture(case)
+    text = case.mutate("fx.create", document, type="STD_iwa_TextFx", frame_count=13)["fx_id"]
+    _set(case, document, text, "font", _installed_font(case))
+    _set(case, document, text, "text", "GZ")
+    _output(case, document, text)
+    return document, text
+
+
+@acceptance_case
+def text_and_timecode_bounds_and_refusals(case: NativeAcceptance) -> None:
+    """Both types are listed with their kinds; bounds, the pin and text rules hold."""
+    catalog = {
+        entry["type"]: entry
+        for entry in case.success("fx.catalog", {"types": list(TEXT_TYPES)})["effects"]
+    }
+    case.assertEqual(set(catalog), set(TEXT_TYPES))
+    kinds = {item["name"]: item["kind"] for item in catalog["STD_iwa_TextFx"]["parameters"]}
+    case.assertEqual((kinds["text"], kinds["font"]), ("text", "font"))
+    case.assertNotIn("columnIndex", kinds)
+    document, text = _text_fixture(case)
+    params = {"fx_id": text, "parameter": "targetType", "value": 0}
+    _reject_unchanged(case, document, "fx.parameter.set", params, "OUT_OF_RANGE")
+    for value, code in ((" \n ", "INVALID_PARAMS"), ("x" * 1001, "OUT_OF_RANGE")):
+        params = {"fx_id": text, "parameter": "text", "value": value}
+        _reject_unchanged(case, document, "fx.parameter.set", params, code)
+    keyed = {"fx_id": text, "parameter": "text", "frame": 2, "value": "Later"}
+    _reject_unchanged(case, document, "fx.parameter.set_key", keyed, "NOT_ANIMATABLE")
+    for name, value in (("width", 2001), ("height", 0.5)):
+        params = {"fx_id": text, "parameter": name, "value": value}
+        _reject_unchanged(case, document, "fx.parameter.set", params, "OUT_OF_RANGE")
+    code = case.mutate("fx.create", document, type="STD_iwa_TimeCodeFx", frame_count=13)
+    for name, value in (("frameRate", 0), ("frameRate", 241), ("size", 201)):
+        params = {"fx_id": code["fx_id"], "parameter": name, "value": value}
+        _reject_unchanged(case, document, "fx.parameter.set", params, "OUT_OF_RANGE")
+    _close_worker(case)
+
+
+@acceptance_case
+def missing_font_refused_before_mutation(case: NativeAcceptance) -> None:
+    """FXR-09 F1: a family or style that is not installed is refused with nothing changed."""
+    document, text = _text_fixture(case)
+    installed = _installed_font(case)
+    for field, value in (("family", "GroundZero No Such Family"), ("style", "No Such Style")):
+        font = {**installed, field: value}
+        params = {"fx_id": text, "parameter": "font", "value": font}
+        _reject_unchanged(case, document, "fx.parameter.set", params, "FONT_UNAVAILABLE")
+    entry = _parameters(case, document, text)["font"]
+    case.assertEqual(entry["value"], installed)
+    case.assertEqual(_diagnostics(case, document, text), [])
+    _close_worker(case)
+
+
+def _tnz(package: Path) -> Path:
+    return next(package.glob("*.tnz"))
+
+
+@acceptance_case
+def reopen_without_family_fails_preflight(case: NativeAcceptance) -> None:
+    """A package whose font is not installed on this host opens, is diagnosed and cannot render.
+
+    The saved scene records the family and style, never a font file; the reopened copy names a
+    family this host lacks, as on another host, so render preflight refuses missing_font.
+    """
+    document, text = _text_fixture(case)
+    family = _installed_font(case)["family"]
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "title"))
+    package = Path(saved["package_directory"])
+    scene = _tnz(package)
+    stored = scene.read_text(encoding="utf-8")
+    case.assertIn(family, stored)
+    case.assertEqual(list(package.rglob("*.ttf")) + list(package.rglob("*.otf")), [])
+    scene.write_text(stored.replace(family, "GroundZero No Such Family"), encoding="utf-8")
+    restored = case.mutate("scene.open", None, path=str(package))["document_id"]
+    node = _node_of_type(case, restored, "STD_iwa_TextFx")
+    case.assertEqual(_diagnostics(case, restored, node), ["FONT_UNAVAILABLE"])
+    error = case.failure(
+        "render.preflight",
+        {
+            "document_id": restored,
+            "expected_revision": case.revisions.get(restored, "0"),
+            "kind": "sequence",
+            "start_frame": 0,
+            "end_frame": 0,
+            "width": 32,
+            "height": 32,
+        },
+    )
+    case.assertEqual(
+        (error["code"], error["details"]["reason"], error["details"]["field"]),
+        ("fx_preflight_failed", "missing_font", "family"),
+        error,
+    )
+    _close_worker(case)
+
+
+def _alpha_box(pixels: list[Any], size: int = 32) -> tuple[int, int, int, int] | None:
+    points = [(index % size, index // size) for index, pixel in enumerate(pixels) if pixel[3]]
+    if not points:
+        return None
+    xs, ys = [x for x, _y in points], [y for _x, y in points]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+@acceptance_case
+def text_stays_in_place_under_an_enlarging_effect(case: NativeAcceptance) -> None:
+    """P-W8-3 through the worker: a blur after Text keeps the glyphs centred where they were.
+
+    The blur enlarges the Text tile; before N-W8-2 the content moved by half the enlargement.
+    """
+    document, text = _text_fixture(case)
+    direct = _alpha_box(_pixels(case, document, 0))
+    case.assertIsNotNone(direct)
+    blur = case.mutate("fx.create", document, type="STD_blurFx")["fx_id"]
+    case.mutate("fx.connect", document, fx_id=blur, port="Source", source_fx_id=text)
+    _set(case, document, blur, "value", 4)
+    _output(case, document, blur)
+    blurred = _alpha_box(_pixels(case, document, 0))
+    case.assertIsNotNone(blurred)
+    assert direct is not None and blurred is not None
+    for axis in (0, 1):
+        before = (direct[axis] + direct[axis + 2]) / 2
+        after = (blurred[axis] + blurred[axis + 2]) / 2
+        case.assertLessEqual(abs(before - after), 1, (direct, blurred))
+    _close_worker(case)
+
+
+@acceptance_case
+def text_and_timecode_presets_copy_and_reopen(case: NativeAcceptance) -> None:
+    """Presets of Text and Time Code replay on a copy and after a reopen with equal pixels."""
+    presets_cover_native_types(case, TEXT_TYPES)
+
+
+@acceptance_case
+def title_card_recipe_is_editable(case: NativeAcceptance) -> None:
+    """FXR-09 #1: the title card recipe runs as listed and stays an editable graph."""
+    run_recipe_literally(case, "title-card", _source_inputs)
+
+
+@acceptance_case
+def recipe_timecode_burn_in_runs_literally(case: NativeAcceptance) -> None:
+    """Run the timecode burn-in recipe as listed and qualify its checks."""
+    run_recipe_literally(case, "timecode-burn-in", _source_inputs)

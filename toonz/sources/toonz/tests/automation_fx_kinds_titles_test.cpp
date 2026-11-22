@@ -18,7 +18,9 @@
 #include "toonz/txshsimplelevel.h"
 #include "tstream.h"
 
+#include <QFont>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QTemporaryDir>
@@ -504,6 +506,53 @@ void diagnosedDependenciesAreDeclared() {
       "A row naming an undeclared dependency is reported");
 }
 
+bool hasCode(const QJsonArray& items, const char* code) {
+  for (const QJsonValue& item : items)
+    if (item.toObject().value("code") == code) return true;
+  return false;
+}
+
+// The font dependency (S4b): an installed font has no diagnostic and no
+// missing-font refusal; a stored family that is not installed is
+// FONT_UNAVAILABLE in fx.graph and named for the missing_font preflight;
+// Time Code reports a substitution exactly when the host draws another family.
+void fontDiagnostics() {
+  const TFxP fresh = create("STD_iwa_TextFx");
+  require(!QFontDatabase().families().contains(QFont().family()) ||
+              automationFxMissingFont(fresh.getPointer()).isEmpty(),
+          "The native default font, which names no style, renders when its "
+          "family is installed");
+  const TFxP text = create("STD_iwa_TextFx");
+  probe(text, "font", "font").write(installedFont(40));
+  require(automationFxMissingFont(text.getPointer()).isEmpty() &&
+              !hasCode(automationFxProfileDiagnostics(text.getPointer()),
+                       "FONT_UNAVAILABLE"),
+          "An installed font is neither missing nor diagnosed");
+  QFont absent("GroundZero No Such Family");
+  absent.setPixelSize(40);
+  static_cast<TFontParam*>(text->getParams()->getParam("font"))
+      ->setValue(absent.toString().toStdWString());
+  const QJsonObject missing = automationFxMissingFont(text.getPointer());
+  require(missing.value("family") == "GroundZero No Such Family" &&
+              missing.value("field") == "family",
+          "A stored family that is not installed is named as missing");
+  require(hasCode(automationFxProfileDiagnostics(text.getPointer()),
+                  "FONT_UNAVAILABLE"),
+          "fx.graph diagnoses a stored font that is not installed");
+  const TFxP timeCode = create("STD_iwa_TimeCodeFx");
+#ifdef _WIN32
+  const QFont fixed("Arial");
+#else
+  const QFont fixed("Helvetica");
+#endif
+  const bool substituted = QFontInfo(fixed).family() != fixed.family();
+  require(hasCode(automationFxProfileDiagnostics(timeCode.getPointer()),
+                  "FONT_SUBSTITUTED") == substituted,
+          "Time Code reports a substitution exactly when the host makes one");
+  require(automationFxMissingFont(timeCode.getPointer()).isEmpty(),
+          "Time Code's fixed family is reported, never refused");
+}
+
 }  // namespace
 
 void runAutomationFxTitleKindsTests() {
@@ -526,9 +575,10 @@ void runAutomationFxTitleKindsTests() {
   toonzLevelSourceDiagnostic();
   titlesRowsAdmitTheirDefaults();
   cloudsKeepMinBelowMax();
+  fontDiagnostics();
   std::cout << "automation-fx-title-kinds-test: range, spectrum, text, font, "
-               "style index list, presets, Toonz level source, titles rows and "
-               "clouds order PASS\n";
+               "style index list, presets, Toonz level source, titles rows, "
+               "clouds order and font diagnostics PASS\n";
 }
 
 }  // namespace GroundzeroAutomation

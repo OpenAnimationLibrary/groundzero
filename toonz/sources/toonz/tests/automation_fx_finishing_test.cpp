@@ -571,8 +571,8 @@ void recipeCatalog(Context& context) {
   require(listed.value("profile") == "builtin-2d-v2",
           "Recipes report the profile");
   const QJsonArray recipes = listed.value("recipes").toArray();
-  require(recipes.size() == 10 && recipes.size() <= 64,
-          "Ten recipes ship: five FX, three scene and two titles recipes");
+  require(recipes.size() == 12 && recipes.size() <= 64,
+          "Twelve recipes ship: five FX, three scene and four titles recipes");
   // Each type named, so types that list parameters only on request list them.
   std::map<QString, QSet<QString>> parameters;
   for (const QString& type : automationFxProfileTypes())
@@ -625,8 +625,8 @@ void recipeCatalog(Context& context) {
     requireRecipe(recipe, catalog, parameters);
   }
   const std::map<QString, int> categories{
-      {"transition", 2}, {"light", 3},      {"shot", 1}, {"rig", 1},
-      {"delivery", 1},   {"background", 1}, {"color", 1}};
+      {"transition", 2}, {"light", 3},      {"shot", 1},  {"rig", 1},
+      {"delivery", 1},   {"background", 1}, {"color", 1}, {"titles", 2}};
   for (const auto& [category, count] : categories)
     require(listAutomationFxRecipes({{"category", category}})
                     .toObject()

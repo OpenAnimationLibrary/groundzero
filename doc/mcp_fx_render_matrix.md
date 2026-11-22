@@ -28,9 +28,9 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 90 | 0 | 8 | 0 | 98 | 76 | macOS-20261121-204543 |
-| Linux | incomplete | 0 | 0 | 0 | 0 | 196 | 0 | none |
-| Windows | incomplete | 0 | 0 | 0 | 0 | 196 | 0 | none |
+| macOS | incomplete | 90 | 0 | 8 | 0 | 106 | 76 | macOS-20261121-204543 |
+| Linux | incomplete | 0 | 0 | 0 | 0 | 204 | 0 | none |
+| Windows | incomplete | 0 | 0 | 0 | 0 | 204 | 0 | none |
 
 ## Formats and the widest tolerance each may state
 
@@ -83,6 +83,8 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_boneDeformerFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_shapeAwareDeformerFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_deformerStackFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_TextFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_TimeCodeFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_diamondGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_squareGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_multiLinearGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
@@ -202,16 +204,18 @@ otherwise. A run on one platform is no evidence about another.
 
 | Status | Format | Platform | Cells | Reason |
 | --- | --- | --- | --- | --- |
-| not tested | exr_float | Linux | 49 | added to the grid; no run has covered it yet |
-| not tested | exr_float | Windows | 49 | added to the grid; no run has covered it yet |
-| not tested | exr_float | macOS | 49 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Linux | 49 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Windows | 49 | added to the grid; no run has covered it yet |
-| not tested | exr_half | macOS | 49 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Linux | 49 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Windows | 49 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Linux | 49 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Windows | 49 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Linux | 51 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Windows | 51 | added to the grid; no run has covered it yet |
+| not tested | exr_float | macOS | 51 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Linux | 51 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Windows | 51 | added to the grid; no run has covered it yet |
+| not tested | exr_half | macOS | 51 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Linux | 51 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Windows | 51 | added to the grid; no run has covered it yet |
+| not tested | mp4 | macOS | 2 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Linux | 51 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Windows | 51 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | macOS | 2 | added to the grid; no run has covered it yet |
 | unverified | mp4 | macOS | 2 | the block tolerance 1.0 does not separate this picture from STD_calligraphicFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_outBorderFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 15.0 does not separate this picture from screenFx's (block error 5.533); the movie cannot confirm it, the PNG cell of the type is the check |

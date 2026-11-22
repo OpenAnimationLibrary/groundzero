@@ -260,7 +260,7 @@ void recipeFactoryFailsLoudly() {
                   .toObject()
                   .value("recipes")
                   .toArray()
-                  .size() == 10,
+                  .size() == 12,
           "The product recipes return when the seam ends");
 }
 
