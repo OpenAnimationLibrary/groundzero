@@ -1,10 +1,16 @@
 #include "automation.h"
 #include "automation_fx_kinds_titles.h"
+#include "automation_fx_profile.h"
 #include "automation_fx_profile_types.h"
 
 #include "tdoubleparam.h"
 #include "tfx.h"
 #include "tparamcontainer.h"
+#include "toonz/tcolumnfx.h"
+#include "toonz/txshcell.h"
+#include "toonz/txshlevel.h"
+#include "toonz/txshlevelcolumn.h"
+#include "toonz/txshleveltypes.h"
 
 #include <QJsonArray>
 
@@ -24,6 +30,8 @@ using Platform = AutomationFxCrossPlatform;
 using Row      = AutomationFxTypeProfile;
 
 const char* const kCloudsOrder = "clouds_min_below_max";
+// Upstream effects followed from a palette effect's Source before giving up.
+constexpr int kMaximumSourceDepth = 256;
 
 TDoubleParam* curve(TFx* fx, const char* name) {
   auto* result = dynamic_cast<TDoubleParam*>(fx->getParams()->getParam(name));
@@ -49,6 +57,20 @@ void requireCloudsOrder(TFx* fx) {
                   {{"constraint", kCloudsOrder},
                    {"parameters", QJsonArray{"min", "max"}},
                    {"frame", frame}});
+}
+
+bool toonzLevelColumn(TLevelColumnFx* fx) {
+  TXshLevelColumn* column = fx->getColumn();
+  if (!column) return false;
+  int first = 0, last = -1;
+  column->getRange(first, last);
+  for (int row = first; row <= last; ++row) {
+    const TXshCell& cell = column->getCell(row);
+    if (cell.isEmpty() || !cell.m_level) continue;
+    const int type = cell.m_level->getType();
+    if (type == TZP_XSHLEVEL || type == PLI_XSHLEVEL) return true;
+  }
+  return false;
 }
 
 Row gradient(Row row) { return row.bound("size", 1, 1e4); }
@@ -504,6 +526,19 @@ const char* const kRecipes[] = {
 })json"};
 
 }  // namespace
+
+bool automationFxToonzLevelSourceReached(TFx* fx) {
+  TFx* current = fx;
+  for (int depth = 0; depth < kMaximumSourceDepth; ++depth) {
+    if (current->getInputPortCount() == 0) return false;
+    TFx* source = current->getInputPort(0)->getFx();
+    if (!source) return false;
+    if (auto* column = dynamic_cast<TLevelColumnFx*>(source))
+      return toonzLevelColumn(column);
+    current = source;
+  }
+  return false;
+}
 
 const AutomationFxFamily& automationFxFamilyTitles() {
   static const AutomationFxFamily family{

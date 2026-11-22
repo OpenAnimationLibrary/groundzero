@@ -2,7 +2,8 @@
 
 Twelve effect types of w8-fx-families S4a: their bounds, pins and constraint, the range and
 spectrum parameter kinds through the tools, presets through a copy and a reopen, the float
-behaviour each type states and the two recipes.
+behaviour each type states, TOONZ_LEVEL_SOURCE_REQUIRED for the palette types (FXR-09 F2) and
+the two recipes.
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ BOUNDS: dict[str, dict[str, tuple[float, float]]] = {
 }
 # Parameters held at one value: another is OUT_OF_RANGE.
 PINS = {"STD_spiralFx": ("type", 0, 1), "STD_outBorderFx": ("Noise", 0, 5)}
+TOONZ_SOURCE = "TOONZ_LEVEL_SOURCE_REQUIRED"
 HALF_EXR = "rgba-half-exr"
 INTERMEDIATE = "fx_integer_intermediate"
 
@@ -256,6 +258,41 @@ def titles_palette_presets_copy_and_reopen(case: NativeAcceptance) -> None:
     """Presets of the four palette types replay over a Toonz raster level, copied and reopened."""
     presets_cover_native_types(case, PALETTE, _toonz_source)
 
+
+def _diagnostics(case: NativeAcceptance, document: str, effect: str) -> list[str]:
+    node = next(item for item in _graph(case, document)["effects"] if item["fx_id"] == effect)
+    return [item["code"] for item in node["diagnostics"]]
+
+
+@acceptance_case
+def palette_effect_needs_toonz_source(case: NativeAcceptance) -> None:
+    """FXR-09 F2: on a generated source a palette effect is diagnosed and changes nothing.
+
+    On a Toonz raster level column the diagnostic clears and the effect changes the pixels.
+    """
+    document, _artwork = _artwork_fixture(case)
+    gradient = case.mutate("fx.create", document, type="STD_squareGradientFx", frame_count=13)
+    recolor = case.mutate("fx.create", document, type="STD_colourOverrideFx")["fx_id"]
+    case.assertEqual(_diagnostics(case, document, recolor), [TOONZ_SOURCE])
+    case.mutate(
+        "fx.connect", document, fx_id=recolor, port="Source", source_fx_id=gradient["fx_id"]
+    )
+    _set(case, document, recolor, "style1", 1)
+    _set(case, document, recolor, "color1", [255, 0, 0, 255])
+    case.assertEqual(_diagnostics(case, document, recolor), [TOONZ_SOURCE])
+    _output(case, document, gradient["fx_id"])
+    plain = _pixels(case, document, 0)
+    _output(case, document, recolor)
+    case.assertEqual(_pixels(case, document, 0), plain)
+    cel = _toonz_source(case, document)
+    _output(case, document, cel)
+    unchanged = _pixels(case, document, 0)
+    case.mutate("fx.connect", document, fx_id=recolor, port="Source", source_fx_id=cel)
+    case.assertEqual(_diagnostics(case, document, recolor), [])
+    _output(case, document, recolor)
+    recolored = _pixels(case, document, 0)
+    case.assertNotEqual(recolored, unchanged)
+    _close_worker(case)
 
 
 @acceptance_case

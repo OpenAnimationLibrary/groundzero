@@ -7424,5 +7424,43 @@
     ]
    }
   ]
+ },
+ {
+  "id": "fx-toonz-level-source-diagnostic",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "  if (listed(profile->dependencies, \"toonz_level_source\") &&\n",
+  "replace": "  if (false && listed(profile->dependencies, \"toonz_level_source\") &&\n",
+  "why": "A palette-aware effect whose Source chain reaches no Toonz raster or vector level column is diagnosed TOONZ_LEVEL_SOURCE_REQUIRED (FXR-09 F2).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxTitleKindsTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "palette_effect_needs_toonz_source"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-toonz-level-source-type",
+  "file": "toonz/sources/toonz/automation_fx_family_titles.cpp",
+  "native": true,
+  "find": "    if (type == TZP_XSHLEVEL || type == PLI_XSHLEVEL) return true;\n",
+  "replace": "    if (type == TZP_XSHLEVEL || type == PLI_XSHLEVEL || true) return true;\n",
+  "why": "Only a Toonz raster or vector level is a palette source; a full-colour level column is not.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxTitleKindsTests"
+    ]
+   }
+  ]
  }
 ]
