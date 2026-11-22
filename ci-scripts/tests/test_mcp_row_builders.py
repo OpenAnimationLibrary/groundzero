@@ -247,6 +247,64 @@ QJsonObject rowOf(int item) { return {{"name", item}}; }
         self.assertEqual(nested_keys({"automation_a.cpp": around(handler)}, rows("name")), set())
 
 
+class MemberTest(unittest.TestCase):
+    def test_an_array_declared_from_a_call_holds_the_rows_that_call_returns(self) -> None:
+        handler = """
+QJsonValue runDemo(Context&, const QJsonObject& params) {
+  const QJsonArray items = itemsOf(params);
+  return QJsonObject{{"items", items}};
+}
+QJsonArray itemsOf(const QJsonObject& params) {
+  QJsonArray out;
+  out.append(QJsonObject{{"name", 1}});
+  return out;
+}
+"""
+        schema = rows("name", "size")
+        self.assertEqual(nested_keys({"automation_a.cpp": around(handler)}, schema), {"name"})
+
+    def test_a_member_array_holds_what_the_reachable_code_appends(self) -> None:
+        handler = """
+struct Outcome { QJsonArray moved; };
+void retarget(Outcome& outcome) {
+  outcome.moved.append(QJsonObject{{"name", 1}, {"size", 2}});
+}
+QJsonValue runDemo(Context&, const QJsonObject& params) {
+  Outcome outcome;
+  retarget(outcome);
+  return QJsonObject{{"items", outcome.moved}};
+}
+"""
+        schema = rows("name", "size")
+        self.assertEqual(
+            nested_keys({"automation_a.cpp": around(handler)}, schema), {"name", "size"}
+        )
+
+    def test_a_member_array_passed_to_another_function_is_not_followed(self) -> None:
+        handler = """
+struct Outcome { QJsonArray moved; };
+void retarget(Outcome& outcome) {
+  outcome.moved.append(QJsonObject{{"name", 1}});
+  addMore(outcome.moved);
+}
+QJsonValue runDemo(Context&, const QJsonObject& params) {
+  Outcome outcome;
+  retarget(outcome);
+  return QJsonObject{{"items", outcome.moved}};
+}
+"""
+        self.assertEqual(nested_keys({"automation_a.cpp": around(handler)}, rows("name")), set())
+
+    def test_a_function_that_returns_itself_does_not_loop(self) -> None:
+        handler = """
+QJsonValue runDemo(Context&, const QJsonObject& params) {
+  return QJsonObject{{"items", again(params)}};
+}
+QJsonArray again(const QJsonObject& params) { return again(params); }
+"""
+        self.assertEqual(nested_keys({"automation_a.cpp": around(handler)}, rows("name")), set())
+
+
 class ResolutionTest(unittest.TestCase):
     """The row builder is the function the compiler would run (W6B-2, M36, M40)."""
 

@@ -3445,10 +3445,7 @@
   },
   "lipsync.apply": {
     "handler": "applyTiming",
-    "read": [],
-    "carried": {
-      "shape": "cross_file_name"
-    }
+    "read": []
   },
   "lipsync.import": {
     "handler": "importTiming",
@@ -4856,10 +4853,7 @@
     "handler": "importPalette",
     "read": [
       "style_id"
-    ],
-    "carried": {
-      "global_name": "if_block"
-    }
+    ]
   },
   "studio_palette.inspect": {
     "handler": "inspectPalette",
@@ -4922,10 +4916,7 @@
     "handler": "publishPalette",
     "read": [
       "style_id"
-    ],
-    "carried": {
-      "global_name": "cross_file_name"
-    }
+    ]
   },
   "studio_palette.reference_colors.apply": {
     "handler": "applyColors",
@@ -5051,13 +5042,7 @@
       "segments",
       "segments_truncated",
       "start_row"
-    ],
-    "carried": {
-      "child_start_frame": "lambda_or_virtual",
-      "length": "lambda_or_virtual",
-      "mode": "lambda_or_virtual",
-      "parent_start_row": "lambda_or_virtual"
-    }
+    ]
   },
   "subxsheet.instance.set": {
     "handler": "setInstance",
@@ -5780,11 +5765,7 @@
       "rest",
       "x",
       "y"
-    ],
-    "carried": {
-      "object_id": "if_block",
-      "parent_handle": "if_block"
-    }
+    ]
   },
   "plastic.skeleton.inspect": {
     "handler": "inspectSkeleton",

@@ -38,6 +38,8 @@ RETURN = re.compile(r"\breturn\b")
 LAMBDA = re.compile(r"\]\s*(?:\([^()]*\))?\s*(?:mutable\s*)?(?:->\s*[\w:<>&\s]+)?$")
 EMPTY = re.compile(r"QJsonValue\s*\(\s*\)|QJsonArray\s*(?:\(\s*\)|\{\s*\})|-?[\d.]+|true|false")
 IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
+COMPUTED = re.compile(r"insert\(\s*[A-Za-z_]\w*\s*,\s*|\[\s*[A-Za-z_]\w*\s*\]\s*=\s*")
+MEMBER = re.compile(r"(?:[A-Za-z_]\w*\s*(?:\.|->)\s*)+([A-Za-z_]\w*)")
 WRAPPER = re.compile(r"(?:QJsonValue|QJsonObject|QJsonArray|std::move)\s*\((?=.)", re.S)
 NOT_A_VALUE = frozenset({"QJsonValue", "QJsonObject", "QJsonArray", "QString", "int", "double"})
 SAFE_CALLEES = frozenset(
@@ -179,6 +181,7 @@ class Walk:
         self.definite = definite
         self.reach: dict[tuple[Definition, int], list[Definition]] = {}
         self.shapes: dict[Definition, frozenset[str]] = {}
+        self.active: set[tuple[Definition, int, int]] = set()
 
     def code(self, definition: Definition) -> str:
         """The masked source of a definition's file."""
@@ -268,6 +271,16 @@ class Walk:
 
     def value(self, definition: Definition, start: int, end: int) -> Value | None:
         """The objects an expression builds, or None when the walk cannot tell."""
+        where = (definition, start, end)
+        if where in self.active:
+            return None
+        self.active.add(where)
+        try:
+            return self._value(definition, start, end)
+        finally:
+            self.active.discard(where)
+
+    def _value(self, definition: Definition, start: int, end: int) -> Value | None:
         code = self.code(definition)
         while start < end and code[start].isspace():
             start += 1
@@ -285,8 +298,15 @@ class Walk:
         wrapped = WRAPPER.fullmatch(text)
         if wrapped and closing(code, start + wrapped.end(1) - 1, end) == end - 1:
             return self.value(definition, start + wrapped.end(1), end - 1)
+        return self._named_value(definition, start, end, text)
+
+    def _named_value(self, definition: Definition, start: int, end: int, text: str) -> Value | None:
+        """The objects a variable, a member, a literal or a call holds."""
+        member = MEMBER.fullmatch(text)
         if IDENTIFIER.fullmatch(text):
             return self.variable(definition, text, start)
+        if member:
+            return self.member(definition, member.group(1))
         literal = self._literal(definition, start, end)
         if literal is not None:
             return literal
@@ -346,10 +366,7 @@ class Walk:
         if self.escapes(definition, name, found[0].end()):
             return None
         if kind == "QJsonArray":
-            empty = terminator in ";," or (
-                terminator == "{" and closing(code, opening - 1, definition.end) == opening
-            )
-            return self._filled(definition, name) if empty else None
+            return self._array(definition, name, terminator, opening)
         if terminator == "=":
             end = expression_end(code, opening, definition.end)
             value = self.value(definition, opening, end)
@@ -362,14 +379,62 @@ class Walk:
             return value
         return self._with_edits(definition, name, (found[0].start(), use), value)
 
-    def escapes(self, definition: Definition, name: str, declared: int) -> bool:
+    def _array(
+        self, definition: Definition, name: str, terminator: str, opening: int
+    ) -> Value | None:
+        """An array variable: what it was declared with, if anything, and what was appended."""
+        code = self.code(definition)
+        if terminator in ";,":
+            return self._filled(definition, name)
+        if terminator == "{" and closing(code, opening - 1, definition.end) == opening:
+            return self._filled(definition, name)
+        if terminator != "=":
+            return None
+        initial = self.value(definition, opening, expression_end(code, opening, definition.end))
+        if initial is None or initial.array:
+            return None
+        rows = self.elements(initial.producers) if initial.producers else []
+        appended = self._filled(definition, name, required=False)
+        if rows is None or appended is None:
+            return None
+        return Value(rows + appended.producers, True)
+
+    def member(self, definition: Definition, name: str) -> Value | None:
+        """The objects held by a member of a struct: what the reachable code assigns to it or
+        appends to it, when it never leaves through a call that could change it."""
+        found: list[Producer] = []
+        assigned = re.compile(rf"(?<![\w])(?:\w+\s*(?:\.|->)\s*)*{name}\s*=(?!=)")
+        for code in self.reachable(definition):
+            if self.escapes(code, name, code.start, member=True):
+                return None
+            text = self.texts[code.file]
+            for write in assigned.finditer(text, code.start, code.end):
+                value = self.value(
+                    code, write.end(), expression_end(self.code(code), write.end(), code.end)
+                )
+                if value is None or value.array:
+                    return None
+                rows = self.elements(value.producers) if value.producers else []
+                if rows is None:
+                    return None
+                found += rows
+            filled = self._filled(code, name, required=False)
+            if filled is None:
+                return None
+            found += filled.producers
+        return Value(found, True) if found else None
+
+    def escapes(
+        self, definition: Definition, name: str, declared: int, member: bool = False
+    ) -> bool:
         """Whether a variable is assigned again, handed to a call that may change it, captured
         by a lambda, or loses a key the walk cannot name."""
         code, text = self.code(definition), self.texts[definition.file]
         dynamic = re.compile(rf'\b{name}\s*\.\s*(?:remove|take|erase)\s*\(\s*(?!")')
         if dynamic.search(text, declared, definition.end):
             return True
-        for use in re.finditer(rf"(?<![\w.>]){name}\b", code[declared : definition.end]):
+        before = r"(?<!\w)" if member else r"(?<![\w.>])"
+        for use in re.finditer(rf"{before}{name}\b", code[declared : definition.end]):
             position, after = declared + use.start(), code[declared + use.end() :][:60].lstrip()
             if re.match(r"=(?!=)", after):
                 return True
@@ -440,7 +505,7 @@ class Walk:
             ]
         )
 
-    def _filled(self, definition: Definition, name: str) -> Value | None:
+    def _filled(self, definition: Definition, name: str, required: bool = True) -> Value | None:
         """The values appended to an array variable; the array holds their objects."""
         code = self.code(definition)
         found: list[Producer] = []
@@ -452,7 +517,7 @@ class Walk:
             if item is None or item.array:
                 return None
             found += item.producers
-        return Value(found, True) if found else None
+        return Value(found, True) if found or not required else None
 
     def elements(self, producers: list[Producer], depth: int = 2) -> list[Producer] | None:
         """The objects in the arrays the functions of an array's builder return."""
@@ -472,7 +537,11 @@ class Walk:
         return found or None
 
     def named(self, states: list[Producer], name: str) -> Value | None:
-        """The objects built for the property `name` wherever the states' code writes it."""
+        """The objects built for the property `name` wherever the states' code writes it.
+
+        A property written under a computed name (`result.insert(setting, QJsonObject{...})`
+        in a loop) counts for every name: its object literal must carry the field as well.
+        """
         sites = re.compile(
             rf'\{{\s*"{name}"\s*,\s*|insert\(\s*"{name}"\s*,\s*|\[\s*"{name}"\s*\]\s*=\s*'
         )
@@ -489,9 +558,20 @@ class Walk:
                     found += value.producers
                     if value.producers:
                         arrays.add(value.array)
+                found += self._computed(code)
         if len(arrays) > 1:
             return None
         return Value(found, arrays.pop() if arrays else False)
+
+    def _computed(self, code: Definition) -> list[Producer]:
+        """The object literals a function writes under a name held in a variable."""
+        found: list[Producer] = []
+        for site in COMPUTED.finditer(self.texts[code.file], code.start, code.end):
+            end = expression_end(self.code(code), site.end(), code.end)
+            literal = self._literal(code, site.end(), end)
+            if literal is not None and not literal.array:
+                found += literal.producers
+        return found
 
     def search(self, state: Producer) -> list[Definition]:
         """The code to search for the properties of an object: its builder and its callees."""
