@@ -479,10 +479,36 @@ void cloudsKeepMinBelowMax() {
               "PARAMETER_CONSTRAINT", "Clouds max keyed below min");
 }
 
+// Every dependency fx.graph diagnoses is one rows may declare, and a row
+// naming a dependency nobody declares is a registry problem.
+void diagnosedDependenciesAreDeclared() {
+  for (const std::string& name : automationFxDiagnosedDependencies()) {
+    Row row("STD_blurFx", 1, AutomationFxFloat::Float,
+            AutomationFxCrossPlatform::Arith);
+    row.dependsOn(name.c_str());
+    const AutomationFxFamily family{"test", {row}, {}, {}, {}, {}};
+    ScopedAutomationFxFamilies scope({&family});
+    require(automationFxRegistryProblems().isEmpty(),
+            "Diagnosed dependency " + name + " is a declared dependency");
+  }
+  require(automationFxDiagnosedDependencies() ==
+              std::vector<std::string>{"font", "toonz_level_source"},
+          "fx.graph diagnoses the font and Toonz level source dependencies");
+  Row unknown("STD_blurFx", 1, AutomationFxFloat::Float,
+              AutomationFxCrossPlatform::Arith);
+  unknown.dependsOn("no_such_dependency");
+  const AutomationFxFamily family{"test", {unknown}, {}, {}, {}, {}};
+  ScopedAutomationFxFamilies scope({&family});
+  require(
+      automationFxRegistryProblems().join(" ").contains("no_such_dependency"),
+      "A row naming an undeclared dependency is reported");
+}
+
 }  // namespace
 
 void runAutomationFxTitleKindsTests() {
   kindsMatchByTypeOrName();
+  diagnosedDependenciesAreDeclared();
   {
     const AutomationFxFamily family = titleKindFamily();
     ScopedAutomationFxFamilies scope({&family});

@@ -2,9 +2,11 @@
 #include "automation_fx_kinds_titles.h"
 #include "automation_fx_profile.h"
 #include "automation_fx_profile_types.h"
+#include "automation_text.h"
 
 #include "tdoubleparam.h"
 #include "tfx.h"
+#include "tnotanimatableparam.h"
 #include "tparamcontainer.h"
 #include "toonz/tcolumnfx.h"
 #include "toonz/txshcell.h"
@@ -12,6 +14,9 @@
 #include "toonz/txshlevelcolumn.h"
 #include "toonz/txshleveltypes.h"
 
+#include <QFont>
+#include <QFontDatabase>
+#include <QFontInfo>
 #include <QJsonArray>
 
 #include <iterator>
@@ -72,6 +77,41 @@ bool toonzLevelColumn(TLevelColumnFx* fx) {
     if (type == TZP_XSHLEVEL || type == PLI_XSHLEVEL) return true;
   }
   return false;
+}
+
+// The family a type draws with: the Text effect's stored font, Time Code's
+// hard-coded one (stdfx/iwa_timecodefx.cpp). requested is false for a type
+// that draws no font.
+struct DrawnFont final {
+  bool requested = false;
+  bool stored    = false;
+  QFont font;
+  QString family;
+  QString style;
+};
+
+DrawnFont drawnFont(TFx* fx) {
+  DrawnFont result;
+  if (auto* param =
+          dynamic_cast<TFontParam*>(fx->getParams()->getParam("font"))) {
+    result.requested = true;
+    result.stored    = true;
+    result.font.fromString(QString::fromStdWString(param->getValue()));
+    result.family = result.font.family();
+    result.style  = result.font.styleName().isEmpty()
+                        ? QFontDatabase().styleString(result.font)
+                        : result.font.styleName();
+    return result;
+  }
+  if (fx->getFxType() != "STD_iwa_TimeCodeFx") return result;
+  result.requested = true;
+#ifdef _WIN32
+  result.font = QFont("Arial");
+#else
+  result.font = QFont("Helvetica");
+#endif
+  result.family = result.font.family();
+  return result;
 }
 
 Row gradient(Row row) { return row.bound("size", 1, 1e4); }
@@ -532,6 +572,34 @@ const char* const kRecipes[] = {
 })json"};
 
 }  // namespace
+
+QJsonObject automationFxMissingFont(TFx* fx) {
+  const DrawnFont drawn = drawnFont(fx);
+  if (!drawn.stored) return {};
+  const QString field = automationFontUnavailable(drawn.family, drawn.style);
+  if (field.isEmpty()) return {};
+  return {{"family", drawn.family}, {"style", drawn.style}, {"field", field}};
+}
+
+QJsonArray automationFxFontDiagnostics(TFx* fx) {
+  const DrawnFont drawn = drawnFont(fx);
+  if (!drawn.requested) return {};
+  const QJsonObject missing = automationFxMissingFont(fx);
+  if (!missing.isEmpty())
+    return {QJsonObject{
+        {"code", "FONT_UNAVAILABLE"},
+        {"message", QString("The font %1 %2 is not installed on this host; "
+                            "renders are refused (missing_font) until "
+                            "fx.parameter.set names an installed font.")
+                        .arg(drawn.family, drawn.style)}}};
+  const QString resolved = QFontInfo(drawn.font).family();
+  if (resolved == drawn.family) return {};
+  return {QJsonObject{
+      {"code", "FONT_SUBSTITUTED"},
+      {"message", QString("The effect asks for %1; this host draws it with "
+                          "%2, so the layout can differ on another host.")
+                      .arg(drawn.family, resolved)}}};
+}
 
 bool automationFxToonzLevelSourceReached(TFx* fx) {
   TFx* current = fx;
