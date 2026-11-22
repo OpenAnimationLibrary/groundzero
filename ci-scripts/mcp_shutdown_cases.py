@@ -34,9 +34,22 @@ if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
 
 
-def _openmp_registration(pid: int) -> Path:
-    """The file the OpenMP runtime registers each process in, outside the workspace."""
-    return Path(f"/tmp/__KMP_REGISTERED_LIB_{pid}")
+def _started_at(pid: int) -> float:
+    """When a live process began, from `ps`: whole seconds in local time."""
+    text = subprocess.run(
+        ["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    return time.mktime(time.strptime(text, "%a %b %d %H:%M:%S %Y"))
+
+
+def _left_registration(pid: int, started: float) -> bool:
+    """Whether a process left the file the OpenMP runtime registers it in, outside the workspace.
+
+    A file of that name older than the process is an earlier process's: a process that ends
+    without its destructors leaves its file, and a later process can get the same pid.
+    """
+    path = Path(f"/tmp/__KMP_REGISTERED_LIB_{pid}")
+    return path.exists() and path.stat().st_mtime >= started - 1
 
 
 def _held(marker: Path) -> bool:
@@ -71,10 +84,11 @@ def end_of_input_during_a_render_cleans_up(case: NativeAcceptance) -> None:
     running = case.mutate(
         "render.submit", document, start_frame=0, end_frame=119, width=256, height=256
     )["job_id"]
+    started = _started_at(case.worker.process.pid)
     elapsed, code = close_and_time(case, case.worker)
     case.assertEqual(code, 0)
     case.assertLess(elapsed, DEADLINE + SLACK)
-    case.assertFalse(_openmp_registration(case.worker.process.pid).exists())
+    case.assertFalse(_left_registration(case.worker.process.pid, started))
     renders = case.workspace / "renders"
     case.assertEqual(sorted(path.name for path in renders.iterdir()), [done["job_id"]])
     case.assertFalse((renders / running).exists())
@@ -128,9 +142,10 @@ def shutdown_deadline_ends_a_stuck_teardown(case: NativeAcceptance) -> None:
     )
     case.addCleanup(stuck.close)
     stuck.call("automation.capabilities", {})
+    started = _started_at(stuck.process.pid)
     elapsed, code = close_and_time(case, stuck)
     case.assertEqual(code, DEADLINE_EXIT)
-    case.assertFalse(_openmp_registration(stuck.process.pid).exists())
+    case.assertFalse(_left_registration(stuck.process.pid, started))
     case.assertLess(elapsed, DEADLINE + SLACK)
     case.assertIn("shutdown deadline passed", stuck.log_path.read_text(errors="replace"))
     case.assertEqual(len(list(workspace.glob("runtime_*"))), 1)
@@ -271,10 +286,11 @@ def end_of_input_during_an_analysis_job_is_bounded(case: NativeAcceptance) -> No
     running = mcp_analysis_cases._wait_running(case, job)
     case.assertEqual(running["lane"], "analysis")
     case.assertFalse(running["terminal"], f"no progress was published before the end: {running}")
+    started = _started_at(case.worker.process.pid)
     elapsed, code = close_and_time(case, case.worker)
     case.assertEqual(code, 0)
     case.assertLess(elapsed, DEADLINE + SLACK)
-    case.assertFalse(_openmp_registration(case.worker.process.pid).exists())
+    case.assertFalse(_left_registration(case.worker.process.pid, started))
 
 
 def _hosted_check(case: NativeAcceptance, scene: Path, name: str) -> tuple[str, int]:
@@ -333,9 +349,10 @@ def end_of_input_during_a_region_rebuild(case: NativeAcceptance) -> None:
     case.assertFalse(status["terminal"], (submitted, started, status["status"]))
     # The rebuild of this drawing runs about 1.2 s: the input ends in the middle of it.
     case.assertEqual(status["status"], "running", (submitted, started))
+    began_at = _started_at(case.worker.process.pid)
     elapsed, code = close_and_time(case, case.worker)
     case.assertEqual(code, 0)
     case.assertLess(elapsed, DEADLINE + SLACK)
-    case.assertFalse(_openmp_registration(case.worker.process.pid).exists())
+    case.assertFalse(_left_registration(case.worker.process.pid, began_at))
     case.assertEqual(_claims(case.workspace), [])
     case.assertEqual(list(case.workspace.glob("renders/*")), [])
