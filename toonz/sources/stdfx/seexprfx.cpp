@@ -1560,8 +1560,12 @@ public:
   void doCompute(TTile &tile, double frame, const TRenderSettings &settings) override {
     tile.getRaster()->clear();
     if (canceled(settings.m_isCanceled)) return;
+    // A document this build cannot run fails the frame as unsupported_document,
+    // as it does in render().
     const std::string schema = schemaError();
-    demand(schema.empty(), schema.c_str());
+    if (!schema.empty())
+      throw TSeExprFailure(TSeExpr::ErrorKind::UnsupportedDocument, "document", schema,
+                           QString::fromStdWString(this->getFxId()).toStdString());
     demand(std::isfinite(settings.m_affine.det()) && std::abs(settings.m_affine.det()) > 1e-12,
            "cannot evaluate a singular coordinate transform");
     demand(!settings.m_linearColorSpace ||
