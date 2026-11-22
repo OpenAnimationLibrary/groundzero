@@ -7433,5 +7433,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "brush-resource-staging-removed",
+  "file": "toonz/sources/toonz/automation_brush_import.cpp",
+  "native": true,
+  "find": "    ~Cleanup() { QFile::remove(staged); }\n",
+  "replace": "    ~Cleanup() {}\n",
+  "why": "W7L-4: a resource import removes its staged file on every exit, a failed staging included.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_resource_failed_staging_leaves_nothing"
+    ]
+   }
+  ]
  }
 ]

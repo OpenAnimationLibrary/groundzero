@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_brush_preset_cases import MYPAINT_BRUSH, abr_file, preset_root, stored
 from mcp_case import acceptance_case
-from mcp_studio_palette_cases import call, shared_worker
+from mcp_studio_palette_cases import call, refuse, shared_worker
 from mcp_worker import Worker
 
 if TYPE_CHECKING:
@@ -210,3 +210,31 @@ def brush_preset_lock_of_a_crashed_writer_is_reclaimed(case: NativeAcceptance) -
     case.assertEqual(created["file_revision_before"], revision)
     case.assertEqual(file_revision(root / "brush_vector.txt"), created["file_revision"])
     case.assertFalse((root / ".groundzero.lock").exists())
+
+
+@acceptance_case(worker_only=FAULTS)
+def brush_resource_failed_staging_leaves_nothing(case: NativeAcceptance) -> None:
+    """A resource import whose staging fails is refused io_error and leaves no staged file in
+    the Library root; the same import then succeeds (W7L-4)."""
+    library = case.directory / "stage-library"
+    library.mkdir()
+    pen = case.inputs / "stage-pen.myb"
+    pen.write_text(MYPAINT_BRUSH)
+    params = {"root": "library", "kind": "mypaint_brush", "path": str(pen)}
+    worker = Worker(
+        case.executable,
+        case.workspace,
+        case.inputs,
+        case.directory / "brush-stage-fault.stderr.log",
+        shared_roots={"library": library},
+        shared_write=LIBRARY,
+        test_arguments=("--test-write-fault", "brush:stage", "--test-fault-operation", "staged"),
+    )
+    case.addCleanup(worker.close)
+    refuse(case, worker, "brush.resource.import", {**params, "operation_id": "staged"}, "io_error")
+    case.assertEqual([path.name for path in library.rglob("*") if path.is_file()], [])
+    imported = call(case, worker, "brush.resource.import", {**params, "operation_id": "again"})
+    case.assertEqual(imported["path"], "mypaint brushes/stage-pen.myb")
+    case.assertEqual(
+        sorted(path.name for path in library.rglob("*") if path.is_file()), ["stage-pen.myb"]
+    )

@@ -96,14 +96,19 @@ QString publishResource(Context& context, const QString& root,
       ".groundzero-stage-" +
       QUuid::createUuid().toString(QUuid::WithoutBraces));
   recordSharedStage(context, "library", root, staged);
+  // The staged file goes on every exit, a failed staging included.
+  struct Cleanup final {
+    QString staged;
+    ~Cleanup() { QFile::remove(staged); }
+  } cleanup{staged};
   QFile stage(staged);
   if (!stage.open(QIODevice::WriteOnly | QIODevice::NewOnly) ||
+      writeFaultFires(context, "brush:stage") ||
       stage.write(bytes) != bytes.size() || !stage.flush())
     throw Error("io_error", "Cannot stage the resource.");
   stage.close();
   context.markMutationStarted();
   const PublishResult published = publishApproved(staged, target);
-  QFile::remove(staged);
   if (published == PublishResult::Exists)
     throw Error("already_exists", "A resource of this name appeared.",
                 {{"path", folder + "/" + name}});
