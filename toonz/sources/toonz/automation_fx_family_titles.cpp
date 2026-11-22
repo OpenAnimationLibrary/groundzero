@@ -868,7 +868,7 @@ const char* const kRecipes[] = {
  },
  "limits": [
   "A spectrum takes no keys: to change colours over time, cross-fade two backdrops instead.",
-  "Generators compute in 16 bits in a float pipeline until the zerary float change N-W8-1 lands; the render reports the conversion."
+  "A generator computes in float exactly when its effect does (N-W8-1); the render reports every conversion to 16 bits it still makes."
  ]
 })json",
     R"json({

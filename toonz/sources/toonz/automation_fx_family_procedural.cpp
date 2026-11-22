@@ -413,7 +413,7 @@ const char* const kRecipes[] = {
  "limits": [
   "The clouds use the Turbulent Smooth fractal with alpha rendering on; the fractal type admits 0, 1, 2, 3, 6 and 7 and the conical option stays off.",
   "Pixels are exact within one platform identity; nothing is claimed across platforms, sizes or tilings (w8-fx-families section 2).",
-  "Generators compute in 16 bits in a float pipeline until the zerary float change N-W8-1 lands; the render reports the conversion."
+  "A generator computes in float exactly when its effect does (N-W8-1); the render reports every conversion to 16 bits it still makes."
  ]
 })json",
     R"json({
@@ -646,7 +646,7 @@ const char* const kRecipes[] = {
  "limits": [
   "The warp reads the noise's luminance as its warper input; fx.graph reports REQUIRED_INPUT_MISSING while the warper port is open.",
   "Pixels are exact within one platform identity; nothing is claimed across platforms, sizes or tilings (w8-fx-families section 2).",
-  "Generators compute in 16 bits in a float pipeline until the zerary float change N-W8-1 lands; the render reports the conversion."
+  "A generator computes in float exactly when its effect does (N-W8-1); the render reports every conversion to 16 bits it still makes."
  ]
 })json",
     R"json({
@@ -899,7 +899,7 @@ const char* const kRecipes[] = {
  "limits": [
   "The gradient's four colours and points are the effect's own; edit them with fx.parameter.set.",
   "Pixels are exact within one platform identity; nothing is claimed across platforms, sizes or tilings (w8-fx-families section 2).",
-  "Generators compute in 16 bits in a float pipeline until the zerary float change N-W8-1 lands; the render reports the conversion."
+  "A generator computes in float exactly when its effect does (N-W8-1); the render reports every conversion to 16 bits it still makes."
  ]
 })json",
     R"json({
@@ -1152,7 +1152,7 @@ const char* const kRecipes[] = {
  "limits": [
   "The sweep's centre defaults to the origin; move it with fx.parameter.set on center.",
   "Pixels are exact within one platform identity; nothing is claimed across platforms, sizes or tilings (w8-fx-families section 2).",
-  "Generators compute in 16 bits in a float pipeline until the zerary float change N-W8-1 lands; the render reports the conversion."
+  "A generator computes in float exactly when its effect does (N-W8-1); the render reports every conversion to 16 bits it still makes."
  ]
 })json"};
 
