@@ -21,7 +21,8 @@
 // with its per-parameter admission, the two replay classes the profile derives
 // per node, the budgets and the recipes rain, snow and dust-motes. The Texture
 // port takes one level column, the Control ports are never connected, so every
-// *_ctrl parameter is pinned to 0.
+// *_ctrl parameter is pinned to 0. STD_particleCacheFx (S7) is the stateless
+// effect a bake produces.
 
 namespace GroundzeroAutomation {
 namespace {
@@ -555,8 +556,44 @@ const std::vector<const char*>& recipeTexts() {
   return pointers;
 }
 
+// The names of the attributes a cache effect reads, each text of 1 to 64 units.
+const char* const kAttributeNames[] = {
+    "positionAttribute", "velocityAttribute", "idAttribute",
+    "sizeAttribute",     "colorAttribute",    "opacityAttribute",
+    "rotationAttribute", "ageAttribute",      "lifetimeAttribute",
+    "sourceAttribute",   "drawingAttribute"};
+
+// A particle cache effect (w8-particles S7): its file is a resource of the
+// document, its mapping text is written by particles.cache.replace, and its
+// stale-source check runs before a render. Numbers the native range leaves
+// open are bounded.
+Row cacheEffect(Row row) {
+  row.kind("cacheFile", "resource_ref")
+      .kind("mappingJson", "text")
+      .hidden("mappingJson")
+      .bound("mappingJson", 0, 8192);
+  for (const char* name : kAttributeNames)
+    row.kind(name, "text").bound(name, 1, 64);
+  return row.bound("startFrame", -1e6, 1e6)
+      .bound("timeOffset", -1e6, 1e6)
+      .bound("speed", -100, 100)
+      .bound("positionX", -1e5, 1e5)
+      .bound("positionY", -1e5, 1e5)
+      .bound("rotation", -3600, 3600)
+      .bound("artworkStart", -1e6, 1e6)
+      .bound("artworkSpeed", -100, 100)
+      .requiredInput("Artwork1")
+      .refusedPort("Placement1")
+      .preflightCheck("particle_cache")
+      .dependsOn("particle_cache_source")
+      .dependsOn("time")
+      .listParametersOnRequest();
+}
+
 std::vector<Row> rows() {
-  return {particles(Row("STD_particlesFx", 1, Float::Effect, Platform::None))};
+  return {particles(Row("STD_particlesFx", 1, Float::Effect, Platform::None)),
+          cacheEffect(Row("STD_particleCacheFx", 1, Float::Float,
+                          Platform::Libm))};
 }
 
 }  // namespace

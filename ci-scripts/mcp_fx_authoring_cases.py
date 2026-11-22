@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_png import SIGNATURE, Pixel, decode_png, fixture_pixel
-from mcp_resource_fixtures import RESOURCE_FIXTURES
+from mcp_resource_fixtures import RESOURCE_FIXTURES, particle_cache
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -295,6 +295,11 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
         "lifetime": [20, 20],
         "gravity": 4,
         "opacity": [60, 100],
+    },
+    # Particle cache (w8-particles S7): its cache is a two-frame package of the resource fixtures.
+    "STD_particleCacheFx": {
+        "cacheFile": {"resource_fixture": "particle_cache"},
+        "defaultSize": 4,
     },
     # Procedures (w8-procedures S6): the default programs; a generator's canvas sets its u and v,
     # and the colour effect's default program is the identity, so no value changes its pixels.
@@ -794,17 +799,27 @@ def preset_value(case: NativeAcceptance, document: str, value: Any) -> Any:
     """A preset value, with a resource fixture written, imported and named by its resource_id."""
     if not (isinstance(value, dict) and "resource_fixture" in value):
         return value
-    kind, name, make = RESOURCE_FIXTURES[value["resource_fixture"]]
-    path = case.inputs / "preset-resources" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(make())
-    request = {"kind": kind, "path": str(path), "name": path.stem}
+    if value["resource_fixture"] == "particle_cache":
+        path = case.inputs / "preset-resources" / "particle-cache"
+        if not path.exists():
+            particle_cache(path)
+        request = {"kind": "particle_cache", "path": str(path), "name": "Cache"}
+    else:
+        kind, name, make = RESOURCE_FIXTURES[value["resource_fixture"]]
+        path = case.inputs / "preset-resources" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(make())
+        request = {"kind": kind, "path": str(path), "name": path.stem}
     resource = case.mutate("resource.import", document, **request)["resource"]
     return {"resource_id": resource["resource_id"]}
 
 
 # Input ports a type does not admit: a render with one connected is refused.
-UNADMITTED_PORTS = {"STD_inoBlurFx": ("Reference",), "STD_particlesFx": ("Control1",)}
+UNADMITTED_PORTS = {
+    "STD_inoBlurFx": ("Reference",),
+    "STD_particlesFx": ("Control1",),
+    "STD_particleCacheFx": ("Placement1",),
+}
 
 
 def _wired_effect(case: NativeAcceptance, document: str, kind: str, artwork: str) -> str:

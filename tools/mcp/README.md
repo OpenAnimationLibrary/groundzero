@@ -754,7 +754,7 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 150 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 151 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -1001,6 +1001,35 @@ render job of the document, with an optional `mask_resource_id` and normalized `
 helper decodes each sample, scales it to the native 1024 x 1024 bound (`scaled`) and returns
 both statistics and the sample digests the profile carries. A profile is a plain value: the
 samples are not render dependencies. The three effects are not live (`type_not_live`).
+
+A particle node can be baked into a cache that renders from any frame (the `fx-finishing`
+toolset). `particles.bake.submit` (job kind `particle_bake`, no document change) records an
+admitted `STD_particlesFx` node over at most 120 whole frames at the camera's bounds, at the width
+and height you give, from a private snapshot of the document: the node must pass the render
+preflight of its row, and every frame is a cold replay, so their order does not matter. The
+package is written whole into the job's own directory and published atomically; a canceled or
+failed job leaves none. The job runs on the application thread in one step, so the worker answers
+`job.status`, `job.cancel` and the other jobs' polls while it works but starts no other tool
+call until it ends. `job.result` pages the package's files and the job records the source
+digest: the SHA-256 of the node's type, version, parameters and keys and its Texture1 column
+(each exposed drawing's level and frame, and the column's placement). `particles.cache.replace`
+takes a completed bake of this document whose digest still matches (`INVALID_PARAMS`, reason
+`source_changed`, otherwise) or a `particle_cache` resource, admits the package into the resource
+store, and in one revision creates a `STD_particleCacheFx` generator column with the node's
+placement and exposure, writes its `cacheFile` (a `resource_ref`), mapping and start frame,
+connects the node's artwork to its Artwork1 port, rewires every consumer and Xsheet terminal link
+of the node to the cache and disables the node, which stays in the document. A cache is
+stateless: every frame renders the same in a preview, in any job and after a reopen. While the
+disabled node's digest differs from the one the cache was baked from, `fx.graph` reports
+`PARTICLE_CACHE_STALE` on the cache and every render is refused (`fx_preflight_failed`, reason
+`cache_stale`, with `fx_id`, `source_fx_id`, `baked_digest` and `current_digest`): bake and replace
+again, or remove the cache. `resource.list` detail `full` shows the cache's frames (`ok`,
+`missing_attribute`), motion, baked appearance and `source`. `particles.cache.export` (job kind
+`particle_export`) writes a cache resource in a format the installed Partio writers write (`bgeo`,
+`geo`, `pdb`, `ptc`, `prt`, `pda`, `pdc`, `bin`, `rib`; `unsupported_format` otherwise) into the
+job's own directory; a write that would lose attributes fails the job with
+`lossy_write_not_allowed` unless `allow_lossy` is true, and RenderMan points always need it.
+`delivery.publish` publishes the export's files (role `particles`) like a render's.
 
 The SeExpr generator and colour effects (`STD_seexprGeneratorFx`, `STD_seexprColorFx`) are
 procedures: effect class `procedure`, admitted in an editable document when their program
@@ -4202,9 +4231,10 @@ the adapter and the live editor bridge add the rest.
 - `expressions` toolset (7):
   `curve_data.import`, `curve_data.inspect`, `curve_data.remove`, `expression.bake`,
   `expression.dependencies`, `expression.rebind`, `expression.validate`
-- `fx-finishing` toolset (8):
+- `fx-finishing` toolset (11):
   `color.match.analyze`, `fx.recipe.list`, `fx.seexpr.apply`, `fx.seexpr.inspect`,
-  `fx.seexpr.validate`, `resource.import`, `resource.list`, `resource.remove`
+  `fx.seexpr.validate`, `particles.bake.submit`, `particles.cache.export`,
+  `particles.cache.replace`, `resource.import`, `resource.list`, `resource.remove`
 - `fx-graph` toolset (7):
   `fx.group.create`, `fx.group.remove`, `fx.group.rename`, `fx.layout.set`, `fx.link.add`,
   `fx.link.remove`, `fx.port_group.set`
