@@ -29368,6 +29368,16 @@
               "minLength": 0,
               "type": "string"
             },
+            "conditions": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
             "message": {
               "maxLength": 65536,
               "minLength": 0,
@@ -30345,6 +30355,16 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "conditions": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
             },
             "message": {
               "maxLength": 65536,
@@ -32017,6 +32037,16 @@
               "minLength": 0,
               "type": "string"
             },
+            "conditions": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
             "message": {
               "maxLength": 65536,
               "minLength": 0,
@@ -32997,6 +33027,16 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "conditions": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
             },
             "message": {
               "maxLength": 65536,
@@ -33993,6 +34033,16 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "conditions": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
             },
             "message": {
               "maxLength": 65536,
@@ -35061,6 +35111,16 @@
                     "maxLength": 65536,
                     "minLength": 0,
                     "type": "string"
+                  },
+                  "conditions": {
+                    "type": "array",
+                    "minItems": 0,
+                    "maxItems": 16,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
                   },
                   "message": {
                     "maxLength": 65536,
@@ -41431,6 +41491,16 @@
                   "maxLength": 65536,
                   "minLength": 0,
                   "type": "string"
+                },
+                "conditions": {
+                  "type": "array",
+                  "minItems": 0,
+                  "maxItems": 16,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
                 },
                 "message": {
                   "maxLength": 65536,
@@ -48043,6 +48113,16 @@
               "minLength": 0,
               "type": "string"
             },
+            "conditions": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
             "message": {
               "maxLength": 65536,
               "minLength": 0,
@@ -49029,6 +49109,16 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "conditions": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
             },
             "message": {
               "maxLength": 65536,
@@ -53778,7 +53868,7 @@
                 "type": "integer"
               },
               "storage_reserved_bytes": {
-                "maximum": 536870912,
+                "maximum": 671088640,
                 "minimum": 0,
                 "type": "integer"
               }
@@ -56894,7 +56984,7 @@
                         "type": "integer"
                       },
                       "storage_reserved_bytes": {
-                        "maximum": 536870912,
+                        "maximum": 671088640,
                         "minimum": 0,
                         "type": "integer"
                       }
@@ -61596,7 +61686,7 @@
                 "type": "integer"
               },
               "storage_reserved_bytes": {
-                "maximum": 536870912,
+                "maximum": 671088640,
                 "minimum": 0,
                 "type": "integer"
               }
@@ -132384,7 +132474,7 @@
             "type": "integer"
           },
           "storage_reserved_bytes": {
-            "maximum": 536870912,
+            "maximum": 671088640,
             "minimum": 0,
             "type": "integer"
           }
