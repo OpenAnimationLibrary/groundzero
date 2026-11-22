@@ -250,9 +250,7 @@ def preflight_separates_editable_and_flattened(case: NativeAcceptance) -> None:
     )
     case.assertEqual(embedded["flattened_alternative"]["tool"], "render.submit")
     case.assertIn("rgba8-png", embedded["flattened_alternative"]["profiles"])
-    case.assertEqual(
-        [row["code"] for row in embedded["possible_losses"]], ["raster_render_failed"]
-    )
+    case.assertEqual([row["code"] for row in embedded["possible_losses"]], ["raster_render_failed"])
     case.assertEqual(embedded["estimate"]["files"], 1)
     files = _plan(case, document, options={"images": "files", "name": "take"})
     kinds = {row["name"]: row["representations"] for row in files["representation"]}
@@ -274,7 +272,8 @@ def export_runs_verifies_and_matches_the_structure(case: NativeAcceptance) -> No
     and as files."""
     root, scene = _granted_scene(case)
     document = scene["document"]
-    for index, options in enumerate(({}, {"options": {"images": "files", "name": "take"}})):
+    variants: tuple[dict[str, Any], ...] = ({}, {"options": {"images": "files", "name": "take"}})
+    for index, options in enumerate(variants):
         plan = _plan(case, document, **options)
         started = _submit(case, document, plan, **options)
         case.assertEqual(started["kind"], "structured_export")
@@ -360,7 +359,9 @@ def export_losses_typed_and_required(case: NativeAcceptance) -> None:
     started = _submit(case, document, plan, tuple(sorted(rows)))
     record = _finished(case, started)
     case.assertEqual(record["status"], "completed", record)
-    case.assertEqual(case.success("job.result", {"job_id": started["job_id"]})["losses"], plan["losses"])
+    case.assertEqual(
+        case.success("job.result", {"job_id": started["job_id"]})["losses"], plan["losses"]
+    )
     case.assertEqual(record["export"]["losses_applied"], len(rows))
 
 
@@ -411,7 +412,9 @@ def export_publishes_only_through_delivery(case: NativeAcceptance) -> None:
     case.assertNotIn("never", os.listdir(root))
 
 
-@acceptance_case(worker_only="needs the --test-child-fault test hook, which the adapter never passes")
+@acceptance_case(
+    worker_only="needs the --test-child-fault test hook, which the adapter never passes"
+)
 def export_reports_unrenderable_raster(case: NativeAcceptance) -> None:
     """FXR-20 F3: a raster drawing the renderer cannot make is raster_render_failed, never a
     silent hole: the job fails unless the code was accepted, and then lists it."""

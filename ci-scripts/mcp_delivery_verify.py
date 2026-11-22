@@ -149,7 +149,8 @@ def wav_samples(data: bytes) -> tuple[bytes, int, int, int]:
             )
             layout = (channels, rate, block)
         elif name == b"data":
-            require(layout is not None, "a data chunk before the format chunk")
+            if layout is None:
+                raise DeliveryError("a data chunk before the format chunk")
             require(body + size <= len(data), "the data chunk is cut short")
             return (data[body : body + size], *layout)
         offset = body + size + (size & 1)
@@ -159,7 +160,8 @@ def wav_samples(data: bytes) -> tuple[bytes, int, int, int]:
 def _check_audio(data: bytes, folder: dict[str, Any]) -> None:
     """audio.wav holds exactly the samples, rate and channels the folder's record names."""
     record = folder.get("audio")
-    require(isinstance(record, dict), f"folder {folder['folder']} has audio.wav but no record")
+    if not isinstance(record, dict):
+        raise DeliveryError(f"folder {folder['folder']} has audio.wav but no record")
     samples, channels, rate, block = wav_samples(data)
     require(hashlib.sha256(samples).hexdigest() == record["pcm_sha256"], "audio.wav samples differ")
     require(len(samples) // block == record["sample_count"], "audio.wav sample count differs")

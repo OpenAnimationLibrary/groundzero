@@ -22,12 +22,10 @@ from mcp_png import decode_png
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
 
-DEFAULT_PROGRAM = ["[$u,$v,0.5]", "1"]
+DEFAULT_PROGRAM = ("[$u,$v,0.5]", "1")
 
 
-def _program(
-    rgb: str, alpha: str = "1", controls: list | None = None, **extra: Any
-) -> str:
+def _program(rgb: str, alpha: str = "1", controls: list | None = None, **extra: Any) -> str:
     """A document's text the way the worker stores it: compact JSON with sorted keys."""
     document = {"version": 1, "rgb": rgb, "alpha": alpha, "controls": controls or [], **extra}
     return json.dumps(document, separators=(",", ":"), sort_keys=True)
@@ -38,9 +36,9 @@ def _scene(case: NativeAcceptance) -> str:
 
 
 def _generator(case: NativeAcceptance, document: str, **extra: Any) -> str:
-    return case.mutate(
-        "fx.create", document, type="STD_seexprGeneratorFx", frame_count=4, **extra
-    )["fx_id"]
+    return case.mutate("fx.create", document, type="STD_seexprGeneratorFx", frame_count=4, **extra)[
+        "fx_id"
+    ]
 
 
 def _inspect(case: NativeAcceptance, document: str, effect: str) -> dict[str, Any]:
@@ -119,8 +117,10 @@ def invalid_draft_keeps_source_and_revision(case: NativeAcceptance) -> None:
     case.assertTrue(sampled["valid"])
     case.assertEqual([sample["frame"] for sample in sampled["samples"]], [0, 3])
     case.assertEqual(sampled["samples"][0]["rgb"], [0.5, 0.5, 0.5])
-    case.assertEqual(case.revisions[document], case.success(
-        "scene.summary", {"document_id": document})["revision"])
+    case.assertEqual(
+        case.revisions[document],
+        case.success("scene.summary", {"document_id": document})["revision"],
+    )
     applied = _apply(case, document, effect, good)
     case.assertEqual(_inspect(case, document, effect)["document_text"], good)
     stored = _inspect(case, document, effect)["document_sha256"]
@@ -150,8 +150,9 @@ def controls_keep_keys_across_rename_reorder_archive(case: NativeAcceptance) -> 
     renamed = {**gain, "name": "level", "label": "Level"}
     reordered = _program("[$u * level, tint, 0]", "1", [other, renamed])
     _apply(case, document, effect, reordered)
-    case.assertEqual([row["id"] for row in _inspect(case, document, effect)["controls"]],
-                     ["tint", "gain"])
+    case.assertEqual(
+        [row["id"] for row in _inspect(case, document, effect)["controls"]], ["tint", "gain"]
+    )
     case.assertEqual(
         _parameters(case, document, effect)["seexprControl_gain__value"]["keyframes"], [3.0]
     )
@@ -331,7 +332,7 @@ def _read_only(
     saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / name))
     text = (Path(saved["package_directory"]) / "scene.tnz").read_text(encoding="utf-8")
     if future:
-        spellings = ('&quot;version&quot;:1', '\\"version\\":1', '"version":1')
+        spellings = ("&quot;version&quot;:1", '\\"version\\":1', '"version":1')
         old = next((spelling for spelling in spellings if spelling in text), "")
         case.assertTrue(old, "the scene file does not hold the program's version")
         text = text.replace(old, old[:-1] + "2")
@@ -434,8 +435,10 @@ def duplicate_rebuilds_controls_not_macro(case: NativeAcceptance) -> None:
     saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "seexpr-pkg"))
     case.mutate("scene.discard", document)
     reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
-    names = {node["name"]: node["fx_id"] for node in case.success(
-        "fx.graph", {"document_id": reopened})["effects"]}
+    names = {
+        node["name"]: node["fx_id"]
+        for node in case.success("fx.graph", {"document_id": reopened})["effects"]
+    }
     case.assertEqual(_inspect(case, reopened, names["Twin"])["document_text"], program)
     kept = _parameters(case, reopened, names["Twin"])["seexprControl_gain__value"]
     case.assertEqual(kept["value"], 3)

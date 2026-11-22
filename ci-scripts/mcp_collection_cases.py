@@ -644,9 +644,7 @@ def preflight_names_a_missing_hook_sidecar(case: NativeAcceptance) -> None:
     _vector(case, document)
     package = case.workspace / "package"
     sidecar = next(
-        item
-        for item in _all_items(case, document, str(package))
-        if item["role"] == "hook_sidecar"
+        item for item in _all_items(case, document, str(package)) if item["role"] == "hook_sidecar"
     )
     saved = case.mutate("scene.save_copy", document, directory=str(package))
     opened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]

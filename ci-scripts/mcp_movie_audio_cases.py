@@ -31,6 +31,8 @@ from mcp_output_root_cases import _flags, _roots
 from mcp_worker import Worker
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from mcp_acceptance import NativeAcceptance
 
 WIDTH = 64
@@ -187,7 +189,7 @@ def _peaks(samples: list[int], centers: list[int], window: int) -> list[int]:
     return found
 
 
-def _click_centers(samples: list[int], window: int) -> list[int]:
+def _click_centers(samples: Sequence[float], window: int) -> list[int]:
     """The model's click positions: the largest sample of each run of loud ones."""
     loud = max(abs(value) for value in samples) // 2
     centers: list[int] = []
@@ -202,9 +204,7 @@ def _click_centers(samples: list[int], window: int) -> list[int]:
     return centers
 
 
-def _check_decoded_clicks(
-    case: NativeAcceptance, decoded: list[int], mix: Mix, name: str
-) -> None:
+def _check_decoded_clicks(case: NativeAcceptance, decoded: list[int], mix: Mix, name: str) -> None:
     """Every click of the model, the last frame's too, decoded within 2 ms of where it is."""
     expected = [frame[0] for frame in mix.frames]
     window = int(WINDOW_SECONDS * mix.rate)

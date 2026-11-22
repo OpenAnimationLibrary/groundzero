@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_cel_comic_cases import _parameters, _render, _seed_row, _value
+from mcp_finishing_cases import _preflight_failure
 from mcp_fx_authoring_cases import (
     _artwork_fixture,
     _close_worker,
@@ -22,10 +23,11 @@ from mcp_fx_authoring_cases import (
     _wired_effect,
     presets_cover_native_types,
 )
-from mcp_finishing_cases import _preflight_failure
 from mcp_recipe_cases import run_recipe_literally
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from mcp_acceptance import NativeAcceptance
 
 PROCEDURAL_TYPES = (
@@ -99,7 +101,7 @@ def check_bounds(
     document: str,
     effect: str,
     kind: str,
-    bounds: dict[str, tuple[float, float]],
+    bounds: Mapping[str, tuple[float, float]],
 ) -> None:
     """Advertised bounds, both endpoints accepted, just outside refused with nothing changed."""
     for name, (low, high) in bounds.items():

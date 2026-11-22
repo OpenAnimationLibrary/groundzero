@@ -96,9 +96,7 @@ def _set(
     case: NativeAcceptance, document: str, effect: str, values: dict[str, Any] | None = None
 ) -> None:
     for name, value in (values or {}).items():
-        case.mutate(
-            "fx.parameter.set", document, fx_id=effect, parameter=name, value=value
-        )
+        case.mutate("fx.parameter.set", document, fx_id=effect, parameter=name, value=value)
 
 
 def _scene(case: NativeAcceptance, values: dict[str, Any] | None = None) -> Fixture:
@@ -109,13 +107,13 @@ def _scene(case: NativeAcceptance, values: dict[str, Any] | None = None) -> Fixt
     """
     document, _object, artwork = _artwork(case)
     node = case.mutate("fx.create", document, type=PARTICLES, frame_count=13)["fx_id"]
-    case.mutate(
-        "fx.connect", document, fx_id=node, port="Texture1", source_fx_id=artwork
-    )
+    case.mutate("fx.connect", document, fx_id=node, port="Texture1", source_fx_id=artwork)
     _output(case, document, node)
     _set(case, document, node, values)
     column = next(
-        entry["column_id"] for entry in _graph(case, document)["effects"] if entry["fx_id"] == artwork
+        entry["column_id"]
+        for entry in _graph(case, document)["effects"]
+        if entry["fx_id"] == artwork
     )
     return document, node, artwork, column
 
@@ -186,7 +184,9 @@ def particles_catalog_pins_bounds_and_ports(case: NativeAcceptance) -> None:
     other = case.mutate("fx.create", document, type="colorCardFx", frame_count=13)["fx_id"]
     group = {"fx_id": node, "group": "Texture", "sources": [artwork, other]}
     _reject_unchanged(case, document, "fx.port_group.set", group, "resource_limit")
-    ports = case.mutate("fx.port_group.set", document, fx_id=node, group="Texture", sources=[artwork])
+    ports = case.mutate(
+        "fx.port_group.set", document, fx_id=node, group="Texture", sources=[artwork]
+    )
     case.assertEqual([port["name"] for port in ports["ports"]], ["Texture1"])
     _close_worker(case)
 

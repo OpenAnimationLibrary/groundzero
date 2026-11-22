@@ -92,7 +92,7 @@ def _copy(root: Path, name: str, **fields: Any) -> Path:
     folder.mkdir(parents=True)
     (folder / "Shot.tnz").write_text("<tnz/>")
     (folder / "scenes.xml").write_text('<parentProject type="projectFolder">".."</parentProject>')
-    manifest = {
+    manifest: dict[str, Any] = {
         "scene_file": "Shot.tnz",
         "scene_name": "Shot",
         "original": "/outside/scenes/Shot.tnz",

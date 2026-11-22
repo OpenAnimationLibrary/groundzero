@@ -229,12 +229,22 @@ def reference_column_pages_and_refuses_what_it_cannot_keep(case: NativeAcceptanc
     case.assertEqual((second["next_offset"], len(second["references"])), (None, 1))
     selection = {"source_directory": str(source), "file_names": ["one.png"], "name": "Refused"}
     error = _refused(
-        case, document, "invalid_params", **selection, exposure="reference_column",
-        reference_opacity=128, frame_count=4, storage="link",
+        case,
+        document,
+        "invalid_params",
+        **selection,
+        exposure="reference_column",
+        reference_opacity=128,
+        frame_count=4,
+        storage="link",
     )
     case.assertEqual(error["details"]["reason"], "reference_requires_copy")
     error = _refused(
-        case, document, "invalid_params", **selection, exposure="reference_column",
+        case,
+        document,
+        "invalid_params",
+        **selection,
+        exposure="reference_column",
         reference_opacity=128,
     )
     case.assertEqual(error["details"]["reason"], "reference_fields")
@@ -338,9 +348,7 @@ def snapshot_import_without_pureref(case: NativeAcceptance) -> None:
     case.assertEqual(record["source_kind"], "pureref_snapshot")
     case.assertEqual(record["snapshot"]["generation"], GENERATION)
     case.assertEqual(record["source_directory"], str(source.resolve()))
-    case.assertEqual(
-        [row["source_status"] for row in record["sources"]], ["unchanged"] * 3
-    )
+    case.assertEqual([row["source_status"] for row in record["sources"]], ["unchanged"] * 3)
     shown = _references(case, document)["references"][0]["shown"][0]
     case.assertEqual((shown["drawing_id"], shown["last_frame"]), (FIRST, 11))
 
@@ -372,15 +380,29 @@ def snapshot_path_grammar(case: NativeAcceptance) -> None:
         _manifest_refusal(case, document, source, code, reason)
 
     overview = {"file": "overview.png", "label": "Board overview"}
-    for bad in ("../x.png", "images/../x.png", "/etc/x.png", "images/sub/x.png", "images/x.jpg",
-                "images\\x.png", "images/", "other/x.png"):
+    for bad in (
+        "../x.png",
+        "images/../x.png",
+        "/etc/x.png",
+        "images/sub/x.png",
+        "images/x.jpg",
+        "images\\x.png",
+        "images/",
+        "other/x.png",
+    ):
         refuse([overview, {"file": bad, "label": "x"}], "invalid_asset", "manifest_item_path")
     refuse([{"file": "images/a.png", "label": "a"}], "invalid_asset", "manifest_overview")
-    refuse([overview, {"file": "images/a.png"}, {"file": "images/A.png"}], "invalid_asset",
-           "manifest_item_repeated")
+    refuse(
+        [overview, {"file": "images/a.png"}, {"file": "images/A.png"}],
+        "invalid_asset",
+        "manifest_item_repeated",
+    )
     refuse([overview, {"file": "images/a.png", "label": 5}], "invalid_asset", "manifest_item_label")
-    refuse([overview, {"file": "images/a.png", "label": "x" * 256}], "invalid_asset",
-           "manifest_item_label")
+    refuse(
+        [overview, {"file": "images/a.png", "label": "x" * 256}],
+        "invalid_asset",
+        "manifest_item_label",
+    )
     refuse([], "invalid_asset", "manifest_items")
     refuse(None, "unsupported_format", "manifest_version", version=2)
     refuse(None, "invalid_asset", "manifest_generation", generation="../evil")
@@ -432,9 +454,7 @@ def _sequence_level(case: NativeAcceptance, document: str, source: Path, **param
 def _refresh(
     case: NativeAcceptance, document: str, level: str, policy: str, **params: Any
 ) -> dict[str, Any]:
-    return case.mutate(
-        "intake.refresh", document, level_id=level, removed_policy=policy, **params
-    )
+    return case.mutate("intake.refresh", document, level_id=level, removed_policy=policy, **params)
 
 
 @acceptance_case
@@ -566,8 +586,11 @@ def renamed_member_is_removed_and_added(case: NativeAcceptance) -> None:
     source = case.inputs / "renamed"
     _snapshot(source, BOARD)
     level = _board_import(case, document, source)["level"]["level_id"]
-    renamed = {"overview.png": BOARD["overview.png"], "images/c.png": BOARD["images/a.png"],
-               "images/b.png": BOARD["images/b.png"]}
+    renamed = {
+        "overview.png": BOARD["overview.png"],
+        "images/c.png": BOARD["images/a.png"],
+        "images/b.png": BOARD["images/b.png"],
+    }
     _snapshot(source, renamed, generation="import-ef34ab")
     shutil.rmtree(source / GENERATION)
     refreshed = _refresh(case, document, level, "drop")

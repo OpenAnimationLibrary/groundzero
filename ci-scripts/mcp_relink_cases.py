@@ -41,7 +41,9 @@ def _images(
 
 def _sequence(directory: Path, prefix: str, numbers: dict[int, int]) -> dict[str, str]:
     """Write <prefix>.<number>.png for each number with its shade; return the SHA-256 by name."""
-    return _images(directory, {f"{prefix}.{number:04d}.png": shade for number, shade in numbers.items()})
+    return _images(
+        directory, {f"{prefix}.{number:04d}.png": shade for number, shade in numbers.items()}
+    )
 
 
 def _tree(directory: Path) -> dict[str, tuple[str, float]]:
@@ -173,9 +175,7 @@ def relink_probe_then_relink(case: NativeAcceptance) -> None:
     case.assertEqual(report["blockers"], [])
     case.assertEqual((report["type_match"], report["source_type"]), (True, "raster"))
     case.assertEqual(report["size"]["same"], True)
-    case.assertEqual(
-        {item["name"]: item["sha256"] for item in report["sources"]}, digests
-    )
+    case.assertEqual({item["name"]: item["sha256"] for item in report["sources"]}, digests)
     case.assertEqual(len(report["probe_digest"]), 64)
     case.assertEqual(_numbers(case, document, level), [1, 2, 3])
     expected = case.revisions[document]
@@ -192,18 +192,17 @@ def relink_probe_then_relink(case: NativeAcceptance) -> None:
     case.assertEqual(_numbers(case, document, level), [1, 2, 4])
     row = next(
         item
-        for item in case.success("cast.organization", {
-            "document_id": document, "expected_revision": case.revisions[document]
-        })["levels"]
+        for item in case.success(
+            "cast.organization",
+            {"document_id": document, "expected_revision": case.revisions[document]},
+        )["levels"]
         if item["level_id"] == level
     )
     case.assertEqual((row["name"], row["tags"]), ("Art", ["Hero"]))
     record = _provenance(case, document, level)
     case.assertEqual((record["storage"], record["level_path"]), ("copy", "private_store"))
     case.assertEqual(record["source_directory"], str(new.resolve()))
-    case.assertEqual(
-        {item["name"]: item["sha256"] for item in record["sources"]}, digests
-    )
+    case.assertEqual({item["name"]: item["sha256"] for item in record["sources"]}, digests)
     case.assertEqual(record["relinked_from"]["at_revision"], expected)
     case.assertEqual(record["relinked_from"]["source_directory"], str(new.resolve()))
     case.assertIsNone(record["made_local"])
@@ -305,7 +304,9 @@ def relink_refuses_changed_copy_and_document(case: NativeAcceptance) -> None:
     case.assertEqual(len(copies), 1)
     kept = copies[0].read_bytes()
     copies[0].write_bytes(kept[:-1] + bytes([kept[-1] ^ 1]))
-    error = _relink_refused(case, document, "artifacts_unavailable", level, job, report["probe_digest"])
+    error = _relink_refused(
+        case, document, "artifacts_unavailable", level, job, report["probe_digest"]
+    )
     case.assertEqual(error["details"]["reason"], "copy_changed")
     copies[0].write_bytes(kept)
     case.mutate("level.rename", document, level_id=level, name="Renamed")
@@ -413,7 +414,10 @@ def relink_probe_failure_is_typed(case: NativeAcceptance) -> None:
     source = case.inputs / "crash-source"
     _write(source / "boom.pli", CRASH_MARKER + b"\0" * 64)
     started = case.mutate(
-        "cast.relink.probe", document, level_id=level, source_directory=str(source),
+        "cast.relink.probe",
+        document,
+        level_id=level,
+        source_directory=str(source),
         file_names=["boom.pli"],
     )
     final = case.wait_job(started["job_id"])

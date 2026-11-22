@@ -1,9 +1,10 @@
 """Qualify particle caches (w8-particles S7): bake, replace, stale refusal, export.
 
-`particles.bake.submit` records a node into a package in its job directory, `particles.cache.replace`
-puts a `STD_particleCacheFx` in the node's place in one revision and disables the node, a changed
-source makes every render fail `cache_stale`, and `particles.cache.export` writes the cache in
-another particle format and publishes it through delivery. Probe P-PT-3 (bake order, cache against
+`particles.bake.submit` records a node into a package in its job directory,
+`particles.cache.replace` puts a `STD_particleCacheFx` in the node's place in one revision and
+disables the node, a changed source makes every render fail `cache_stale`, and
+`particles.cache.export` writes the cache in another particle format and publishes it through
+delivery. Probe P-PT-3 (bake order, cache against
 capture, cancel) is owed at the W7 close: `records/w7-probes/particles.md`.
 """
 
@@ -54,7 +55,7 @@ def _ready(case: NativeAcceptance) -> tuple[str, str, str]:
 
 @acceptance_case
 def particles_replace_keeps_source_and_one_revision(case: NativeAcceptance) -> None:
-    """Bake and replace: one revision, the node kept and disabled, consumers on the cache (#1, #2)."""
+    """Bake and replace: one revision, node kept and disabled, consumers on the cache (#1, #2)."""
     document, node, artwork = _ready(case)
     record = _bake(case, document, node)
     block = record["particle_cache"]
@@ -86,7 +87,7 @@ def particles_replace_keeps_source_and_one_revision(case: NativeAcceptance) -> N
 
 @acceptance_case
 def particles_stale_cache_refused(case: NativeAcceptance) -> None:
-    """An edit of the source node makes every render fail cache_stale; restoring it renders (D-PT-4)."""
+    """An edit of the source node fails renders as cache_stale; restoring it renders (D-PT-4)."""
     document, node, _artwork, _column = _scene(case, RANDOM_ACCESS)
     record = _bake(case, document, node)
     baked = record["particle_cache"]["source_digest"]
@@ -146,7 +147,9 @@ def particles_bake_cancel_leaves_no_package(case: NativeAcceptance) -> None:
         error = case.failure("job.result", {"job_id": started["job_id"]})
         case.assertEqual(error["code"], "result_unavailable", error)
         replace = case.write_params(document, {"fx_id": node, "job_id": started["job_id"]})
-        case.assertEqual(case.failure("particles.cache.replace", replace)["code"], "job_not_completed")
+        case.assertEqual(
+            case.failure("particles.cache.replace", replace)["code"], "job_not_completed"
+        )
     _close_worker(case)
 
 
