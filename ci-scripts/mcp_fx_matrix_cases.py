@@ -31,6 +31,7 @@ from mcp_case import acceptance_case
 from mcp_fx_authoring_cases import (
     NATIVE_PRESETS,
     _artwork_fixture,
+    _disk,
     _output,
     _wired_effect,
 )
@@ -49,6 +50,8 @@ SIZE = 256
 BLOCK = 32
 MARGIN = 1.25
 TYPES_PER_WORKER = 6
+# Cel color expand fills transparent pixels, so over the opaque artwork its picture is the artwork.
+DISK_SOURCE = ("STD_celColorExpandFx",)
 HOST = {"darwin": "macOS", "linux": "Linux", "win32": "Windows"}
 PNG_TOLERANCE = {"max_color": 0, "max_alpha": 0, "differing_pixels": 0, "why": ""}
 MP4_WHY = (
@@ -184,7 +187,8 @@ def measure_type(
         `skipped` reason; the PNG entry always carries the decoded-pixel digest.
     """
     document, artwork = _artwork_fixture(case)
-    effect = _wired_effect(case, document, kind, artwork)
+    source = _disk(case, document) if kind in DISK_SOURCE else artwork
+    effect = _wired_effect(case, document, kind, source)
     _output(case, document, effect)
     for name, value in NATIVE_PRESETS[kind].items():
         case.mutate("fx.parameter.set", document, fx_id=effect, parameter=name, value=value)
@@ -474,7 +478,7 @@ DROPPED = ("STD_blurFx", "invertFx", "STD_embossFx", "STD_hsvScaleFx")
 def fx_matrix_cells_match_their_record(case: NativeAcceptance) -> None:
     """Render every admitted type as PNG and MP4, compare each with its stored matrix cell, and
     show the movie check fails for another type's picture and for a dropped effect."""
-    catalog = case.success("fx.catalog", {})
+    catalog = case.fx_catalog()
     types = [effect["type"] for effect in catalog["effects"]]
     data = load_data()
     case.assertEqual(
