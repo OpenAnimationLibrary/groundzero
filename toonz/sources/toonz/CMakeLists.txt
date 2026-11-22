@@ -208,6 +208,7 @@ set(HEADERS
     automation_animation_targets.h
     automation_build_identity.h
     automation_helper_launch.h
+    automation_sandbox.h
     automation_configured_program.h
     automation_jobs.h
     automation_journal.h
@@ -552,6 +553,9 @@ set(SOURCES
     automation_scene_inventory.cpp
     automation_build_identity.cpp
     automation_helper_launch.cpp
+    automation_sandbox.cpp
+    automation_sandbox_macos.cpp
+    automation_sandbox_windows.cpp
     automation_configured_program.cpp
     automation_jobs.cpp
     automation_journal.cpp
@@ -1437,7 +1441,7 @@ if(APPLE)
 endif()
 if(WIN32)
     target_compile_definitions(OpenToonz PRIVATE SPDLOG_WCHAR_FILENAMES)
-    target_link_libraries(OpenToonz shell32 bcrypt advapi32)
+    target_link_libraries(OpenToonz shell32 bcrypt advapi32 userenv)
 endif()
 
 if(BUILD_UI_PORT_TESTS)
@@ -1591,6 +1595,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_render_profile_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_compare_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_helper_launch_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_sandbox_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_configured_program_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_jobs_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_journal_test.cpp)

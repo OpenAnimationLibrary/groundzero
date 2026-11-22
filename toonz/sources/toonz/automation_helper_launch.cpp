@@ -1,10 +1,10 @@
 #include "automation_helper_launch.h"
 
 #include "automation_conversion.h"
+#include "automation_sandbox.h"
 #include "automation_scene_host.h"
 #include "automation_shared_parse.h"
 
-#include <QCoreApplication>
 #include <QProcess>
 #include <QProcessEnvironment>
 
@@ -70,7 +70,7 @@ QVector<HelperPolicy> registeredPolicies() {
       selfHelper(SceneHost, "scene_host", true, SceneHostOpenDeadlineMs,
                  SceneHostMemoryBytes, 9 * MiB);
   host.reads.append("input_roots");
-  return {
+  QVector<HelperPolicy> policies{
       selfHelper(ParseHelper, "parse_helper", false, SharedParseDeadlineMs,
                  SharedParseMemoryBytes, 8 * MiB),
       selfHelper(GraphicsProbe, "parse_helper", true, GraphicsProbeDeadlineMs,
@@ -92,6 +92,12 @@ QVector<HelperPolicy> registeredPolicies() {
       jobProgram(ProgramRhubarb, "lipsync_tools", 600000, 2048 * MiB,
                  1 * MiB),
       lipsyncProbe()};
+#ifdef BUILD_UI_PORT_TESTS
+  policies.append(selfHelper(SandboxProbe, "parse_helper", false,
+                             SharedParseDeadlineMs, SharedParseMemoryBytes,
+                             1 * MiB));
+#endif
+  return policies;
 }
 
 [[noreturn]] void refuseLaunch(const HelperLaunch& launch,
@@ -110,7 +116,12 @@ void requireFits(const HelperPolicy& policy, const HelperLaunch& launch) {
                                               : "staging_not_allowed");
   if (!launch.readPaths.isEmpty() && !policy.reads.contains("named_files"))
     refuseLaunch(launch, "named_files_not_allowed");
+  if (!launch.inputRoots.isEmpty() && !policy.reads.contains("input_roots"))
+    refuseLaunch(launch, "input_roots_not_allowed");
   if (policy.configuredProgram && !launch.environment.isEmpty())
+    refuseLaunch(launch, "environment_not_allowed");
+  // No caller supplies or overrides a sandbox profile.
+  if (launch.environment.contains(SandboxProfileVariable))
     refuseLaunch(launch, "environment_not_allowed");
 }
 
@@ -142,6 +153,7 @@ QProcessEnvironment programEnvironment(const QString& staging) {
 QProcessEnvironment helperEnvironment(const HelperLaunch& launch) {
   auto environment = QProcessEnvironment::systemEnvironment();
   environment.remove("GROUNDZERO_AUTOMATION_CONTROL_FD");
+  environment.remove(SandboxProfileVariable);
   for (auto entry = launch.environment.cbegin();
        entry != launch.environment.cend(); ++entry)
     environment.insert(entry.key(), entry.value());
@@ -165,9 +177,18 @@ const HelperPolicy& helperPolicy(const QString& kind) {
 const HelperPolicy& startHelper(QProcess& process, const HelperLaunch& launch) {
   const HelperPolicy& policy = helperPolicy(launch.kind);
   requireFits(policy, launch);
-  process.setProcessEnvironment(
+  const SandboxPlan plan = planHelperSandbox(policy, launch);
+  QProcessEnvironment environment =
       policy.configuredProgram ? programEnvironment(launch.stagingDirectory)
-                               : helperEnvironment(launch));
+                               : helperEnvironment(launch);
+  if (!plan.profile.isEmpty()) {
+    environment.insert(SandboxProfileVariable, plan.profile);
+    // A contained helper cannot write the system temporary folder.
+    if (!policy.configuredProgram && !launch.stagingDirectory.isEmpty() &&
+        !launch.environment.contains("TMPDIR"))
+      environment.insert("TMPDIR", launch.stagingDirectory);
+  }
+  process.setProcessEnvironment(environment);
   if (!launch.stagingDirectory.isEmpty())
     process.setWorkingDirectory(launch.stagingDirectory);
   process.setProcessChannelMode(QProcess::SeparateChannels);
@@ -175,10 +196,11 @@ const HelperPolicy& startHelper(QProcess& process, const HelperLaunch& launch) {
     process.setStandardInputFile(QProcess::nullDevice());
   if (!launch.standardError)
     process.setStandardErrorFile(QProcess::nullDevice());
-  process.setProgram(launch.program.isEmpty()
-                         ? QCoreApplication::applicationFilePath()
-                         : launch.program);
-  process.setArguments(launch.arguments);
+  process.setProgram(plan.program);
+  process.setArguments(plan.arguments);
+#ifdef _WIN32
+  containHelperProcess(process, policy, launch);
+#endif
   process.start();
   return policy;
 }

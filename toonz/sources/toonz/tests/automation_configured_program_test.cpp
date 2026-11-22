@@ -22,6 +22,8 @@ void require(bool condition, const char* message) {
 
 #ifndef _WIN32
 // A run of /bin/sh standing in for a configured program in a job directory.
+// Under the helper sandbox (contract w7-helper-sandbox) a program executes
+// nothing but itself, so the scripts below use shell built-ins only.
 ProgramResult shell(const QString& directory, const QString& script,
                     ProgramRun run = {}) {
   run.kind      = HelperKinds::ProgramFfmpeg;
@@ -29,6 +31,16 @@ ProgramResult shell(const QString& directory, const QString& script,
   run.arguments = QStringList{"-c", script};
   run.directory = directory;
   return runProgram(run);
+}
+
+// Wait without a child process: until the supervisor ends the run.
+const QString Spin = "while :; do :; done";
+
+// The built-in equivalent of writing `count` hundred-byte blocks, as a
+// compound command whose output the caller redirects.
+QString blocks(int count) {
+  return "{ i=0; while [ $i -lt " + QString::number(count) +
+         " ]; do printf '%100s' x; i=$((i+1)); done; }";
 }
 
 void runsEndWithTheirCause() {
@@ -45,23 +57,22 @@ void runsEndWithTheirCause() {
           "A crash was not reported");
   ProgramRun bounded;
   bounded.deadlineMs = 300;
-  const ProgramResult late = shell(directory, "sleep 20", bounded);
+  const ProgramResult late = shell(directory, Spin, bounded);
   require(late.cause == "timeout" && late.elapsedMs < 5000,
           "A run past its deadline was not ended");
   bounded            = {};
   bounded.stdoutBytes = 1000;
-  require(shell(directory, "head -c 200000 /dev/zero; sleep 20", bounded)
+  require(shell(directory, blocks(2000) + "; " + Spin, bounded)
                   .cause == "output_limit",
           "Standard output past its bound was not ended");
   bounded             = {};
   bounded.stderrBytes = 1000;
-  require(shell(directory, "head -c 200000 /dev/zero >&2; sleep 20", bounded)
+  require(shell(directory, blocks(2000) + " >&2; " + Spin, bounded)
                   .cause == "output_limit",
           "Standard error past its bound was not ended");
   bounded             = {};
   bounded.outputFiles = {{"decoded.pcm", 1000}};
-  require(shell(directory, "head -c 5000 /dev/zero > decoded.pcm; sleep 20",
-                bounded)
+  require(shell(directory, blocks(50) + " > decoded.pcm; " + Spin, bounded)
                   .cause == "output_limit",
           "An output file past its bound was not ended");
   bounded.deadlineMs = 700000;
@@ -80,7 +91,7 @@ void stopWaitsForTheExit() {
   ProgramRun run;
   run.kind      = HelperKinds::ProgramFfmpeg;
   run.program   = "/bin/sh";
-  run.arguments = QStringList{"-c", "sleep 30"};
+  run.arguments = QStringList{"-c", Spin};
   run.directory = QDir(job.path()).canonicalPath();
   ProgramProcess process(run);
   process.waitMs(100);

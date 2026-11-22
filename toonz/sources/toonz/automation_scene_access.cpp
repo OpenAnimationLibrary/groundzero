@@ -3,6 +3,7 @@
 #include "automation_scene_host.h"
 #include "automation_jobs.h"
 #include "automation_library_items.h"
+#include "automation_sandbox.h"
 #include "automation_shared.h"
 #include "automation_shutdown.h"
 #include "automation_shared_parse.h"
@@ -438,6 +439,9 @@ QString exitCause(const QProcess& process) {
   if (process.exitStatus() == QProcess::NormalExit &&
       process.exitCode() == HostMemoryExit)
     return "memory";
+  if (process.exitStatus() == QProcess::NormalExit &&
+      isSandboxExit(process.exitCode()))
+    return SandboxFailedCause;
   return "crashed";
 }
 
@@ -575,6 +579,7 @@ std::unique_ptr<SceneHost> startHost(Context& context,
   launch.kind             = HelperKinds::SceneHost;
   launch.stagingDirectory = host->directory;
   launch.arguments        = hostArguments(context, host->directory, documentId);
+  launch.inputRoots       = readRoots(context);
   launch.environment = {{"GROUNDZERO_SCENE_HOST_PARENT",
                          QString::number(QCoreApplication::applicationPid())}};
   launch.standardInput       = true;

@@ -8,6 +8,7 @@
 #include "automation_intake_snapshot.h"
 #include "automation_jobs.h"
 #include "automation_path.h"
+#include "automation_sandbox.h"
 #include "automation_scene_shared.h"
 #include "automation_shared_parse.h"
 
@@ -920,7 +921,10 @@ QByteArray superviseDecode(QProcess& helper, const HelperLaunch& launch,
   output += helper.readAllStandardOutput();
   if (cause.isEmpty() &&
       (helper.exitStatus() != QProcess::NormalExit || helper.exitCode() != 0))
-    cause = "crashed";
+    cause = helper.exitStatus() == QProcess::NormalExit &&
+                    isSandboxExit(helper.exitCode())
+                ? QString(SandboxFailedCause)
+                : QString("crashed");
   if (cause == "canceled") throw Error("canceled", "The import was canceled.");
   if (!cause.isEmpty())
     throw Error("invalid_asset", "The contained decoder did not finish.",

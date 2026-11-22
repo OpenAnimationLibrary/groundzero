@@ -83,7 +83,10 @@ int main(int argc, char* argv[]) {
     const bool contained =
         GroundzeroAutomation::establishAutomationContainment();
     const pid_t helper = requestedHelper(contained, mode);
-    std::cout << "{\"contained\":" << (contained ? "true" : "false")
+    std::cout << "{\"sandbox\":"
+              << (GroundzeroAutomation::helperSandboxAvailable() ? "true"
+                                                                  : "false")
+              << ",\"contained\":" << (contained ? "true" : "false")
               << ",\"pid\":" << getpid() << ",\"group\":" << getpgrp()
               << ",\"session\":" << getsid(0) << ",\"helper\":" << helper
               << "}\n";

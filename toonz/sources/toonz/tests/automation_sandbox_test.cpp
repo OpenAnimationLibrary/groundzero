@@ -1,0 +1,492 @@
+// Domain tests of the helper sandbox (contract w7-helper-sandbox): the profile
+// text, the plan every registered kind gets, and, where the platform
+// enforces, a helper that tries to escape and a configured program under the
+// trampoline.
+#include "automation_sandbox.h"
+
+#include "automation_helper_launch.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QSet>
+#include <QTemporaryDir>
+
+#include <functional>
+#include <iostream>
+#include <stdexcept>
+
+#ifndef _WIN32
+#include <cerrno>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
+namespace GroundzeroAutomation {
+namespace {
+
+void require(bool condition, const char* message) {
+  if (!condition) throw std::runtime_error(message);
+}
+
+Error refused(const std::function<void()>& call) {
+  try {
+    call();
+  } catch (const Error& error) {
+    return error;
+  }
+  throw std::runtime_error("A call that must be refused was not");
+}
+
+QString canonicalTemporary(const QTemporaryDir& directory) {
+  require(directory.isValid(), "No temporary directory for the sandbox test");
+  return QFileInfo(directory.path()).canonicalFilePath();
+}
+
+// ---------------------------------------------------------------- profile text
+
+void profileDeniesWhatItNames() {
+  SandboxRequest request;
+  request.readSubpaths  = {"/a/staging", "/b/tools"};
+  request.readFiles     = {"/c/movie.mp4"};
+  request.writeSubpaths = {"/a/staging"};
+  request.writeFiles    = {"/dev/null"};
+  request.execFiles     = {"/b/tools/ffmpeg"};
+  const QString text    = sandboxProfileText(request);
+  require(text.startsWith("(version 1)\n(allow default)\n"),
+          "The profile does not start from its version and default");
+  require(text.contains("\n(deny network*)\n"),
+          "The profile does not deny the network");
+  require(text.contains("\n(deny signal (require-not (target self)))\n"),
+          "The profile lets a helper signal other processes");
+  require(text.contains("\n(deny process-exec* (require-not (require-any "
+                        "(literal \"/b/tools/ffmpeg\"))))\n"),
+          "The profile does not limit execution to the program");
+  require(text.contains("\n(deny file-read-data (require-not (require-any "
+                        "(subpath \"/a/staging\") (subpath \"/b/tools\") "
+                        "(literal \"/c/movie.mp4\") "
+                        "(literal \"/b/tools/ffmpeg\"))))\n"),
+          "The profile's read allowance is not the request's");
+  require(text.contains("\n(deny file-write* (require-not (require-any "
+                        "(subpath \"/a/staging\") (literal \"/dev/null\"))))"),
+          "The profile's write allowance is not the request's");
+  require(text.contains("\n(deny file-link (require-not (require-any "
+                        "(subpath \"/a/staging\") (literal \"/dev/null\"))))"),
+          "The profile lets a helper link a file from outside its folder");
+  require(!text.contains("(allow file") && !text.contains("(allow network"),
+          "The profile allows more than its default");
+}
+
+void profileWithoutAProgramDeniesAllExecution() {
+  SandboxRequest request;
+  request.readSubpaths  = {"/a/staging"};
+  request.writeSubpaths = {"/a/staging"};
+  require(sandboxProfileText(request).contains("\n(deny process-exec*)\n"),
+          "A start without a program may execute one");
+}
+
+void profileQuotesPaths() {
+  SandboxRequest request;
+  request.readSubpaths  = {"/a/with \"quote\" and \\slash"};
+  request.writeSubpaths = {"/a/staging"};
+  require(sandboxProfileText(request).contains(
+              "(subpath \"/a/with \\\"quote\\\" and \\\\slash\")"),
+          "A path was not quoted for the profile");
+  request.readSubpaths = {QString("/a/line\nbreak")};
+  require(refused([&]() { sandboxProfileText(request); })
+                  .details.value("reason") == "sandbox_profile",
+          "A path with a control character was written into a profile");
+}
+
+// ------------------------------------------------------------------- the plan
+
+HelperLaunch launchFor(const HelperPolicy& policy, const QString& staging) {
+  HelperLaunch launch;
+  launch.kind = policy.kind;
+  if (policy.writesStaging) launch.stagingDirectory = staging;
+  if (policy.configuredProgram) launch.program = "/bin/sh";
+  if (policy.reads.contains("named_files"))
+    launch.readPaths = QStringList{"/bin/sh"};
+  if (policy.reads.contains("input_roots"))
+    launch.inputRoots = QStringList{staging};
+  launch.arguments = QStringList{"--marker"};
+  return launch;
+}
+
+// Every registered kind gets a plan: a profile naming its staging folder and
+// denying the network where the platform enforces, the program and arguments
+// unchanged where it does not. A kind whose policy reads a category the
+// sandbox has no rule for is refused here, which is what fails the check when
+// a lane registers a kind it did not give a rule.
+void everyRegisteredKindGetsAPlan() {
+  QTemporaryDir directory;
+  const QString staging = canonicalTemporary(directory);
+  const QString self    = QCoreApplication::applicationFilePath();
+  for (const HelperPolicy& policy : helperPolicies()) {
+    const HelperLaunch launch = launchFor(policy, staging);
+    const SandboxPlan plan    = planHelperSandbox(policy, launch);
+    // Only macOS gives a profile and a trampoline; a Windows container is
+    // made at the start itself.
+    if (sandboxMode() != SandboxMode::Profile) {
+      require(plan.profile.isEmpty() && plan.arguments == launch.arguments,
+              "A platform without a sandbox profile changed a start");
+      continue;
+    }
+    require(plan.profile.contains("(deny network*)") &&
+                plan.profile.contains("(allow default)"),
+            "A kind's profile does not deny the network");
+    if (policy.writesStaging)
+      require(plan.profile.contains("(subpath \"" + staging + "\")"),
+              "A kind that writes its staging folder cannot write it");
+    require(plan.program == self,
+            "A sandboxed start does not run through this executable");
+    if (policy.configuredProgram) {
+      require(plan.arguments.size() >= 3 &&
+                  plan.arguments[0] == SandboxTrampolineOption &&
+                  plan.arguments[1] == launch.program &&
+                  plan.arguments.mid(2) == launch.arguments,
+              "A configured program does not start through the trampoline");
+      require(plan.profile.contains("(literal \"/bin/sh\")"),
+              "A configured program's profile does not name the program");
+    } else {
+      require(plan.arguments == launch.arguments &&
+                  plan.profile.contains("\n(deny process-exec*)\n"),
+              "A self-launched helper starts through something else or may "
+              "execute a program");
+    }
+  }
+}
+
+void everyKindStartsUnderTheSandbox() {
+  QSet<QString> expected;
+  for (const HelperPolicy& policy : helperPolicies()) {
+#ifdef _WIN32
+    // A Windows container cannot reach the input roots a scene host reads.
+    if (policy.reads.contains("input_roots")) continue;
+#endif
+    expected.insert(policy.kind);
+  }
+  const QStringList contained = sandboxContainedKinds();
+  if (sandboxMode() == SandboxMode::None) {
+    require(contained.isEmpty(), "A platform without a sandbox lists kinds");
+    return;
+  }
+  require(QSet<QString>(contained.begin(), contained.end()) == expected &&
+              contained.size() == expected.size(),
+          "The contained kinds are not exactly the registered kinds");
+}
+
+void exclusionsAreTheRecordedOnes() {
+  QStringList recorded{"neural_helper", "mp4_writer_ffmpeg"};
+#ifdef _WIN32
+  recorded.append("scene_host_windows");
+#endif
+  require(sandboxExclusions() == recorded,
+          "The recorded sandbox exclusions changed without a new decision");
+}
+
+void startRefusesACallersProfile() {
+  QTemporaryDir directory;
+  QProcess process;
+  HelperLaunch launch;
+  launch.kind             = HelperKinds::ParseHelper;
+  launch.stagingDirectory = canonicalTemporary(directory);
+  launch.environment      = {{SandboxProfileVariable, "(allow default)"}};
+  const Error error = refused([&]() { startHelper(process, launch); });
+  require(error.details.value("reason") == "environment_not_allowed" &&
+              process.state() == QProcess::NotRunning,
+          "A caller supplied a sandbox profile");
+}
+
+// ----------------------------------------------------------- the escape probe
+
+#ifdef __APPLE__
+
+class Listener final {
+public:
+  Listener() {
+    m_descriptor = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address{};
+    address.sin_family      = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t size          = sizeof(address);
+    require(m_descriptor >= 0 &&
+                bind(m_descriptor, reinterpret_cast<sockaddr*>(&address),
+                     size) == 0 &&
+                listen(m_descriptor, 1) == 0 &&
+                getsockname(m_descriptor,
+                            reinterpret_cast<sockaddr*>(&address), &size) == 0,
+            "Cannot listen on the loopback interface");
+    m_port = ntohs(address.sin_port);
+  }
+  ~Listener() {
+    if (m_descriptor >= 0) close(m_descriptor);
+  }
+  Listener(const Listener&)            = delete;
+  Listener& operator=(const Listener&) = delete;
+  int descriptor() const { return m_descriptor; }
+  int port() const { return m_port; }
+
+private:
+  int m_descriptor = -1;
+  int m_port       = 0;
+};
+
+bool connectionWaiting(const Listener& listener) {
+  pollfd channel{listener.descriptor(), POLLIN, 0};
+  return poll(&channel, 1, 300) > 0;
+}
+
+void writeFile(const QString& path, const QByteArray& bytes) {
+  QFile file(path);
+  require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(),
+          "Cannot write a sandbox test file");
+}
+
+QStringList helperArguments(const QString& staging) {
+  return QStringList{"--automation-worker", "--workspace", staging,
+                     "--parse-helper", "sandbox_probe"};
+}
+
+struct ProbeOutcome final {
+  QJsonObject reply;
+  int exitCode = -1;
+};
+
+ProbeOutcome runProbe(const QString& staging,
+                      const QHash<QString, QString>& environment) {
+  HelperLaunch launch;
+  launch.kind             = HelperKinds::SandboxProbe;
+  launch.stagingDirectory = staging;
+  launch.arguments        = helperArguments(staging);
+  launch.environment      = environment;
+  QProcess process;
+  startHelper(process, launch);
+  require(process.waitForFinished(60000),
+          "The sandbox probe helper did not finish");
+  ProbeOutcome outcome;
+  outcome.exitCode = process.exitStatus() == QProcess::NormalExit
+                         ? process.exitCode()
+                         : -1;
+  outcome.reply =
+      QJsonDocument::fromJson(process.readAllStandardOutput()).object();
+  return outcome;
+}
+
+// The helper tries each escape under its own profile and reports the errno of
+// each. EPERM is the sandbox's refusal; a missing file or a plain permission
+// error would prove nothing, so the files exist and are the user's own.
+void helperCannotEscape() {
+  QTemporaryDir stagingDirectory;
+  QTemporaryDir outsideDirectory;
+  const QString staging = canonicalTemporary(stagingDirectory);
+  const QString outside = canonicalTemporary(outsideDirectory);
+  writeFile(staging + "/input.txt", "staged");
+  writeFile(outside + "/canary.txt", "secret");
+  const Listener listener;
+  const ProbeOutcome outcome = runProbe(
+      staging,
+      {{"GZ_SANDBOX_PROBE_STAGING", staging},
+       {"GZ_SANDBOX_PROBE_READ", outside + "/canary.txt"},
+       {"GZ_SANDBOX_PROBE_WRITE", outside + "/written.txt"},
+       {"GZ_SANDBOX_PROBE_PORT", QString::number(listener.port())},
+       {"GZ_SANDBOX_PROBE_PARENT",
+        QString::number(QCoreApplication::applicationPid())}});
+  const QJsonObject& reply = outcome.reply;
+  require(!reply.isEmpty(),
+          "The sandbox probe wrote no reply: its exec was not refused or the "
+          "helper did not start under its profile");
+  require(reply.value("staging_read").toInt(-1) == 0 &&
+              reply.value("staging_write").toInt(-1) == 0,
+          "A sandboxed helper cannot use its own staging folder");
+  require(reply.value("outside_read").toInt() == EPERM,
+          "A sandboxed helper read a file outside its folder");
+  require(reply.value("outside_write").toInt() == EPERM &&
+              !QFileInfo::exists(outside + "/written.txt"),
+          "A sandboxed helper wrote a file outside its folder");
+  require(reply.value("symlink_made").toInt(-1) == 0 &&
+              reply.value("symlink_read").toInt() == EPERM,
+          "A sandboxed helper read a file through a link in its folder");
+  require(reply.value("hard_link").toInt() == EPERM,
+          "A sandboxed helper linked a file from outside its folder");
+  require(reply.value("connect").toInt() == EPERM && !connectionWaiting(listener),
+          "A sandboxed helper opened a network connection");
+  require(reply.value("kill").toInt() == EPERM,
+          "A sandboxed helper signalled its parent");
+  require(reply.value("exec").toInt() == EPERM,
+          "A sandboxed helper executed a program");
+}
+
+// A helper in helper mode that was not given a profile, or one that does not
+// apply, ends before it reads anything, with a code a supervisor names.
+void helperFailsClosed() {
+  QTemporaryDir stagingDirectory;
+  const QString staging = canonicalTemporary(stagingDirectory);
+  const std::pair<const char*, int> cases[]{
+      {nullptr, SandboxMissingExit},
+      {"(version 1) (this is not a profile", SandboxFailedExit}};
+  for (const auto& entry : cases) {
+    QProcess process;
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.remove(SandboxProfileVariable);
+    if (entry.first) environment.insert(SandboxProfileVariable, entry.first);
+    process.setProcessEnvironment(environment);
+    process.setProgram(QCoreApplication::applicationFilePath());
+    process.setArguments(helperArguments(staging));
+    process.start();
+    require(process.waitForFinished(60000),
+            "A helper without a usable profile kept running");
+    require(process.exitStatus() == QProcess::NormalExit &&
+                process.exitCode() == entry.second &&
+                process.readAllStandardOutput().isEmpty(),
+            "A helper without a usable profile did not fail closed");
+  }
+}
+
+// A configured program runs under the profile the trampoline applies: it can
+// write its own folder, not another, and it cannot execute another program;
+// the profile itself does not reach it.
+void trampolineContainsAProgram() {
+  QTemporaryDir stagingDirectory;
+  QTemporaryDir outsideDirectory;
+  const QString staging = canonicalTemporary(stagingDirectory);
+  const QString outside = canonicalTemporary(outsideDirectory);
+  const QString script =
+      "if : > \"$1\"; then printf outside_written; "
+      "else printf outside_denied; fi; printf '|'; "
+      "if : > inside; then printf inside_written; "
+      "else printf inside_denied; fi; printf '|'; "
+      "if /bin/echo x > /dev/null; then printf exec_ran; "
+      "else printf exec_denied; fi; "
+      "printf '|%s' \"${GROUNDZERO_SANDBOX_PROFILE-unset}\"";
+  HelperLaunch launch;
+  launch.kind             = HelperKinds::ProgramFfmpeg;
+  launch.program          = "/bin/sh";
+  launch.stagingDirectory = staging;
+  launch.arguments        = QStringList{"-c", script, "sh", outside + "/escaped"};
+  QProcess process;
+  startHelper(process, launch);
+  require(process.waitForFinished(60000), "The contained program did not finish");
+  require(QString::fromUtf8(process.readAllStandardOutput()) ==
+              "outside_denied|inside_written|exec_denied|unset",
+          "A configured program is not contained as the contract says");
+  require(!QFileInfo::exists(outside + "/escaped") &&
+              QFileInfo::exists(staging + "/inside"),
+          "A configured program's files are not where the profile allows");
+}
+
+void startWithoutAnExistingProgramIsRefused() {
+  QTemporaryDir stagingDirectory;
+  QProcess process;
+  HelperLaunch launch;
+  launch.kind             = HelperKinds::ProgramFfmpeg;
+  launch.program          = "/nonexistent-program";
+  launch.stagingDirectory = canonicalTemporary(stagingDirectory);
+  const Error error = refused([&]() { startHelper(process, launch); });
+  require(error.details.value("reason") == "sandbox_profile" &&
+              process.state() == QProcess::NotRunning,
+          "A program that does not exist was started unsandboxed");
+}
+
+#endif  // __APPLE__
+
+}  // namespace
+
+#ifndef _WIN32
+namespace {
+
+int tryOpen(const QString& path, int flags) {
+  const QByteArray name = QFile::encodeName(path);
+  const int descriptor  = open(name.constData(), flags, 0600);
+  if (descriptor < 0) return errno;
+  close(descriptor);
+  return 0;
+}
+
+int tryConnect(int port) {
+  const int descriptor = socket(AF_INET, SOCK_STREAM, 0);
+  if (descriptor < 0) return errno;
+  sockaddr_in address{};
+  address.sin_family      = AF_INET;
+  address.sin_port        = htons(static_cast<uint16_t>(port));
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  const int result =
+      connect(descriptor, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+  const int saved = errno;
+  close(descriptor);
+  return result == 0 ? 0 : saved;
+}
+
+}  // namespace
+#endif
+
+int runSandboxProbeHelper(QFile& output) {
+  QJsonObject reply;
+#ifndef _WIN32
+  const QString staging = qEnvironmentVariable("GZ_SANDBOX_PROBE_STAGING");
+  const QString read    = qEnvironmentVariable("GZ_SANDBOX_PROBE_READ");
+  const QString write   = qEnvironmentVariable("GZ_SANDBOX_PROBE_WRITE");
+  const int port        = qEnvironmentVariable("GZ_SANDBOX_PROBE_PORT").toInt();
+  const pid_t parent =
+      qEnvironmentVariable("GZ_SANDBOX_PROBE_PARENT").toInt();
+  reply.insert("staging_read", tryOpen(staging + "/input.txt", O_RDONLY));
+  reply.insert("staging_write",
+               tryOpen(staging + "/new.txt", O_WRONLY | O_CREAT | O_TRUNC));
+  reply.insert("outside_read", tryOpen(read, O_RDONLY));
+  reply.insert("outside_write", tryOpen(write, O_WRONLY | O_CREAT | O_TRUNC));
+  const QByteArray target   = QFile::encodeName(read);
+  const QByteArray linkPath = QFile::encodeName(staging + "/link");
+  const QByteArray hardPath = QFile::encodeName(staging + "/hard");
+  reply.insert(
+      "symlink_made",
+      symlink(target.constData(), linkPath.constData()) == 0 ? 0 : errno);
+  reply.insert("symlink_read", tryOpen(staging + "/link", O_RDONLY));
+  reply.insert("hard_link",
+               link(target.constData(), hardPath.constData()) == 0 ? 0 : errno);
+  reply.insert("connect", tryConnect(port));
+  reply.insert("kill", kill(parent, SIGCONT) == 0 ? 0 : errno);
+  // Last: a successful exec replaces this process and no reply is written.
+  execl("/bin/sh", "sh", "-c", "exit 0", static_cast<char*>(nullptr));
+  reply.insert("exec", errno);
+#else
+  reply.insert("unsupported", true);
+#endif
+  const QByteArray line =
+      QJsonDocument(reply).toJson(QJsonDocument::Compact) + '\n';
+  if (output.write(line) != line.size() || !output.flush()) return 2;
+  return 0;
+}
+
+void runAutomationSandboxTests() {
+  const std::pair<const char*, std::function<void()>> cases[]{
+      {"profile denies what it names", profileDeniesWhatItNames},
+      {"profile without a program denies all execution",
+       profileWithoutAProgramDeniesAllExecution},
+      {"profile quotes paths", profileQuotesPaths},
+      {"every registered kind gets a plan", everyRegisteredKindGetsAPlan},
+      {"every kind starts under the sandbox", everyKindStartsUnderTheSandbox},
+      {"exclusions are the recorded ones", exclusionsAreTheRecordedOnes},
+      {"start refuses a caller's profile", startRefusesACallersProfile},
+#ifdef __APPLE__
+      {"a helper cannot escape", helperCannotEscape},
+      {"a helper fails closed", helperFailsClosed},
+      {"the trampoline contains a program", trampolineContainsAProgram},
+      {"a program that does not exist is refused",
+       startWithoutAnExistingProgramIsRefused},
+#endif
+  };
+  for (const auto& test : cases) {
+    test.second();
+    std::cout << "automation-sandbox-test: " << test.first << " PASS\n";
+  }
+}
+
+}  // namespace GroundzeroAutomation

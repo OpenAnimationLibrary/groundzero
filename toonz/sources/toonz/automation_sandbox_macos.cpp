@@ -1,0 +1,251 @@
+// macOS containment of helper processes (contract w7-helper-sandbox section 3):
+// the sandbox profile a start gets, the call that applies it, and the
+// trampoline that applies it before a configured program starts.
+#ifdef __APPLE__
+
+#include "automation_sandbox.h"
+
+#include "automation_helper_launch.h"
+
+#include <QCoreApplication>
+#include <QFile>
+#include <QFileInfo>
+
+#include <mach-o/dyld.h>
+#include <sandbox.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <string>
+
+namespace GroundzeroAutomation {
+namespace {
+
+// What every Qt process reads while it runs (fonts, frameworks, the time
+// zone database). The first revision of the profile lists only what is known
+// to be needed; probe P-SB-1 adds what the sandbox log shows denied.
+const QStringList SystemReadSubpaths{
+    "/System",          "/usr/lib",           "/usr/share",
+    "/Library/Apple",   "/Library/Frameworks", "/Library/Fonts",
+    "/Library/ColorSync", "/private/var/db/timezone"};
+const QStringList SystemReadFiles{"/private/etc/localtime", "/dev/null",
+                                  "/dev/zero", "/dev/random", "/dev/urandom"};
+// Where a package manager keeps the libraries a configured program links by
+// absolute path (probe P-AU-5: the pinned FFmpeg is a Homebrew build).
+const QStringList PackagePrefixes{
+    "/opt/homebrew/lib", "/opt/homebrew/opt", "/opt/homebrew/Cellar",
+    "/usr/local/lib",    "/usr/local/opt",    "/usr/local/Cellar"};
+const QStringList FixedWriteFiles{"/dev/null", "/dev/dtracehelper"};
+
+// A path the sandbox compares: the resolved one.
+QString canonicalPath(const QString& path, const char* role,
+                      const QString& kind) {
+  const QString resolved = QFileInfo(path).canonicalFilePath();
+  if (resolved.isEmpty())
+    throw Error("internal_error",
+                "A path the helper's sandbox profile needs does not exist.",
+                {{"reason", "sandbox_profile"},
+                 {"kind", kind},
+                 {"role", QString::fromLatin1(role)}});
+  return resolved;
+}
+
+QStringList existing(const QStringList& paths) {
+  QStringList result;
+  for (const QString& path : paths)
+    if (QFileInfo::exists(path)) result.append(path);
+  return result;
+}
+
+QStringList existingDirectories(const QStringList& paths) {
+  QStringList result;
+  for (const QString& path : paths) {
+    const QString resolved = QFileInfo(path).canonicalFilePath();
+    if (!resolved.isEmpty()) result.append(resolved);
+  }
+  return result;
+}
+
+bool coveredBy(const QString& path, const QStringList& roots) {
+  for (const QString& root : roots)
+    if (path == root || path.startsWith(root + '/')) return true;
+  return false;
+}
+
+// The application bundle, or the folder of a bare executable.
+QString applicationRoot(const QString& executable) {
+  const int bundle = executable.indexOf(".app/");
+  if (bundle > 0) return executable.left(bundle + 4);
+  return QFileInfo(executable).absolutePath();
+}
+
+// The application, the folders of every library it has loaded (a build tree
+// keeps Qt outside the bundle) and Qt's own library paths, minus what the
+// system paths already cover.
+QStringList applicationReadSubpaths() {
+  QStringList paths{applicationRoot(
+      QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath())};
+  paths += existingDirectories(QCoreApplication::libraryPaths());
+  for (uint32_t index = 0; index < _dyld_image_count(); ++index) {
+    const char* name = _dyld_get_image_name(index);
+    if (!name) continue;
+    const QString directory =
+        QFileInfo(QFileInfo(QFile::decodeName(name)).absolutePath())
+            .canonicalFilePath();
+    if (!directory.isEmpty() && !coveredBy(directory, SystemReadSubpaths))
+      paths.append(directory);
+  }
+  paths.removeDuplicates();
+  return paths;
+}
+
+// The folder where the graphics driver keeps its shader caches.
+QStringList gpuCacheSubpaths() {
+  char buffer[PATH_MAX];
+  if (confstr(_CS_DARWIN_USER_CACHE_DIR, buffer, sizeof(buffer)) == 0)
+    return {};
+  return existingDirectories({QFile::decodeName(buffer)});
+}
+
+// The program, and the interpreter a script names on its first line: a
+// script is executed through its interpreter.
+QStringList executableFiles(const QString& program, const QString& kind) {
+  QStringList files{canonicalPath(program, "program", kind)};
+  QFile file(files.first());
+  if (!file.open(QIODevice::ReadOnly)) return files;
+  const QByteArray head = file.read(256);
+  if (!head.startsWith("#!")) return files;
+  const QByteArray line = head.mid(2).split('\n').first().trimmed();
+  const QString interpreter =
+      QFileInfo(QString::fromUtf8(line.split(' ').first()))
+          .canonicalFilePath();
+  if (!interpreter.isEmpty()) files.append(interpreter);
+  return files;
+}
+
+[[noreturn]] void unknownCategory(const HelperPolicy& policy,
+                                  const QString& category) {
+  throw Error("internal_error",
+              "A helper policy reads a category the sandbox has no rule for.",
+              {{"reason", "sandbox_profile"},
+               {"kind", policy.kind},
+               {"category", category}});
+}
+
+void addReads(SandboxRequest& request, const HelperPolicy& policy,
+              const HelperLaunch& launch) {
+  for (const QString& category : policy.reads) {
+    if (category == "application") {
+      request.readSubpaths += applicationReadSubpaths();
+    } else if (category == "staging") {
+      request.readSubpaths.append(
+          canonicalPath(launch.stagingDirectory, "staging", policy.kind));
+    } else if (category == "input_roots") {
+      for (const QString& root : launch.inputRoots)
+        request.readSubpaths.append(
+            canonicalPath(root, "input_root", policy.kind));
+    } else if (category == "media_tools" || category == "lipsync_tools") {
+      request.readSubpaths.append(canonicalPath(
+          QFileInfo(launch.program).absolutePath(), "tools", policy.kind));
+      request.readSubpaths += existingDirectories(PackagePrefixes);
+    } else if (category == "named_files") {
+      for (const QString& path : launch.readPaths)
+        request.readFiles.append(
+            canonicalPath(path, "named_file", policy.kind));
+    } else {
+      unknownCategory(policy, category);
+    }
+  }
+}
+
+SandboxRequest requestFor(const HelperPolicy& policy,
+                          const HelperLaunch& launch) {
+  SandboxRequest request;
+  request.readSubpaths = existing(SystemReadSubpaths);
+  request.readFiles    = existing(SystemReadFiles);
+  addReads(request, policy, launch);
+  request.writeFiles = existing(FixedWriteFiles);
+  if (policy.writesStaging)
+    request.writeSubpaths.append(
+        canonicalPath(launch.stagingDirectory, "staging", policy.kind));
+  if (policy.gpu) request.writeSubpaths += gpuCacheSubpaths();
+  if (policy.configuredProgram)
+    request.execFiles = executableFiles(launch.program, policy.kind);
+  request.readSubpaths.removeDuplicates();
+  return request;
+}
+
+[[noreturn]] void failClosed(int exitCode, const QString& message) {
+  std::cerr << "automation-sandbox: " << message.toStdString() << '\n';
+  std::_Exit(exitCode);
+}
+
+// sandbox_init is marked deprecated in the SDK header, and no other call
+// applies a profile text to the calling process (it is what the major
+// browsers use). The error text is the profile compiler's.
+std::string applyProfile(const char* profile) {
+  char* error = nullptr;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  const int result = sandbox_init(profile, 0, &error);
+#pragma clang diagnostic pop
+  if (result == 0) return {};
+  std::string message = error ? error : "sandbox_init failed";
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  if (error) sandbox_free_error(error);
+#pragma clang diagnostic pop
+  return message.substr(0, 256);
+}
+
+[[noreturn]] void trampolineFailure(const std::string& reason) {
+  std::cerr << SandboxFailureMarker << ' ' << reason << '\n';
+  std::_Exit(SandboxFailedExit);
+}
+
+}  // namespace
+
+SandboxPlan planHelperSandbox(const HelperPolicy& policy,
+                              const HelperLaunch& launch) {
+  SandboxPlan plan;
+  plan.profile = sandboxProfileText(requestFor(policy, launch));
+  plan.program = QCoreApplication::applicationFilePath();
+  if (policy.configuredProgram) {
+    plan.arguments = QStringList{SandboxTrampolineOption, launch.program};
+    plan.arguments += launch.arguments;
+  } else {
+    plan.arguments = launch.arguments;
+  }
+  return plan;
+}
+
+void enterHelperSandbox() {
+  const char* profile = std::getenv(SandboxProfileVariable);
+  if (!profile || !*profile)
+    failClosed(SandboxMissingExit, "no sandbox profile was given to this helper");
+  const std::string text = profile;
+  unsetenv(SandboxProfileVariable);
+  const std::string failure = applyProfile(text.c_str());
+  if (!failure.empty())
+    failClosed(SandboxFailedExit, QString::fromStdString(failure));
+}
+
+int runSandboxTrampoline(int argc, char* argv[]) {
+  if (argc < 3) trampolineFailure("no program was named");
+  const char* profile = std::getenv(SandboxProfileVariable);
+  if (!profile || !*profile) trampolineFailure("no sandbox profile was given");
+  const std::string text = profile;
+  unsetenv(SandboxProfileVariable);
+  const std::string failure = applyProfile(text.c_str());
+  if (!failure.empty()) trampolineFailure(failure);
+  execv(argv[2], argv + 2);
+  trampolineFailure(std::string("exec failed: ") + std::strerror(errno));
+}
+
+}  // namespace GroundzeroAutomation
+
+#endif  // __APPLE__

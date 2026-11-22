@@ -227,4 +227,12 @@ bool establishAutomationContainment() {
 #endif
 }
 
+bool helperSandboxAvailable() {
+#if defined(__APPLE__) || defined(_WIN32)
+  return true;
+#else
+  return false;
+#endif
+}
+
 }  // namespace GroundzeroAutomation

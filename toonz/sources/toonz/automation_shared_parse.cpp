@@ -7,6 +7,7 @@
 #include "automation_media_decode.h"
 #include "automation_meta_model.h"
 #include "automation_runtime.h"
+#include "automation_sandbox.h"
 #include "automation_scene_host.h"
 #include "librarycommand.h"
 
@@ -444,6 +445,7 @@ QString exitCause(const QProcess& helper) {
   if (helper.exitStatus() == QProcess::CrashExit) return "crashed";
   if (helper.exitCode() == TimeoutExit) return "timeout";
   if (helper.exitCode() == MemoryExit) return "memory";
+  if (isSandboxExit(helper.exitCode())) return SandboxFailedCause;
   return helper.exitCode() == 0 ? QString() : QString("crashed");
 }
 
@@ -462,7 +464,8 @@ QString breach(const QProcess& helper, const QElapsedTimer& timer,
 void recordEnding(HelperEnding& ending, const QProcess& helper,
                   const QElapsedTimer& timer, const QByteArray& standardError,
                   const QString& how) {
-  const bool exited = how == "exited" || how == "exit_status";
+  const bool exited =
+      how == "exited" || how == "exit_status" || how == "sandbox_failed";
   ending.how          = how;
   ending.exitCode     = exited ? helper.exitCode() : -1;
   ending.signal       = noteSignal(standardError);
@@ -510,7 +513,9 @@ HelperRun superviseHelper(QProcess& helper, const HelperLaunch& launch) {
   const bool crashed = helper.exitStatus() == QProcess::CrashExit;
   recordEnding(run.ending, helper, timer, standardError,
                crashed ? "crashed"
-                       : helper.exitCode() == 0 ? "exited" : "exit_status");
+               : helper.exitCode() == 0 ? "exited"
+               : isSandboxExit(helper.exitCode()) ? "sandbox_failed"
+                                                  : "exit_status");
   run.ending.peakMemoryBytes = peakMemory;
   return run;
 }
@@ -539,6 +544,7 @@ HelperLaunch helperLaunch(const Context& context, const QString& directory,
 QString causeText(const QString& cause) {
   if (cause == "timeout") return "did not finish within 10 seconds";
   if (cause == "memory") return "exceeded its 1 GiB memory bound";
+  if (cause == SandboxFailedCause) return "could not start under its sandbox";
   return "terminated abnormally";
 }
 
@@ -730,6 +736,9 @@ int runSharedParseHelper(Context& context, const QString& kind, QFile& output) {
   injectChildFault(context.childFault);
 #endif
   if (kind == "media") return runMediaDecodeHelper(context, output);
+#ifdef BUILD_UI_PORT_TESTS
+  if (kind == "sandbox_probe") return runSandboxProbeHelper(output);
+#endif
   const QJsonObject reply =
       kind == "gl_probe" ? graphicsProbeReply() : helperReply(context, kind);
   const QByteArray line =

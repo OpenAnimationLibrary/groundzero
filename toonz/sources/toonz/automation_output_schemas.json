@@ -17840,7 +17840,8 @@
                   "memory",
                   "rejected",
                   "unverified",
-                  "native"
+                  "native",
+                  "sandbox_failed"
                 ],
                 "type": "string"
               },
@@ -18302,7 +18303,8 @@
                   "memory",
                   "rejected",
                   "unverified",
-                  "native"
+                  "native",
+                  "sandbox_failed"
                 ],
                 "type": "string"
               },
@@ -21240,7 +21242,8 @@
                   "memory",
                   "rejected",
                   "unverified",
-                  "native"
+                  "native",
+                  "sandbox_failed"
                 ],
                 "type": "string"
               },
@@ -21702,7 +21705,8 @@
                   "memory",
                   "rejected",
                   "unverified",
-                  "native"
+                  "native",
+                  "sandbox_failed"
                 ],
                 "type": "string"
               },
@@ -22164,7 +22168,8 @@
                   "memory",
                   "rejected",
                   "unverified",
-                  "native"
+                  "native",
+                  "sandbox_failed"
                 ],
                 "type": "string"
               },
@@ -22626,7 +22631,8 @@
                   "memory",
                   "rejected",
                   "unverified",
-                  "native"
+                  "native",
+                  "sandbox_failed"
                 ],
                 "type": "string"
               },
@@ -23088,7 +23094,8 @@
                   "memory",
                   "rejected",
                   "unverified",
-                  "native"
+                  "native",
+                  "sandbox_failed"
                 ],
                 "type": "string"
               },
@@ -53114,7 +53121,8 @@
                       "memory",
                       "rejected",
                       "unverified",
-                      "native"
+                      "native",
+                      "sandbox_failed"
                     ],
                     "type": "string"
                   },
@@ -53786,7 +53794,8 @@
                       "memory",
                       "rejected",
                       "unverified",
-                      "native"
+                      "native",
+                      "sandbox_failed"
                     ],
                     "type": "string"
                   },
@@ -54529,7 +54538,8 @@
                       "memory",
                       "rejected",
                       "unverified",
-                      "native"
+                      "native",
+                      "sandbox_failed"
                     ],
                     "type": "string"
                   },
@@ -56048,7 +56058,8 @@
                               "memory",
                               "rejected",
                               "unverified",
-                              "native"
+                              "native",
+                              "sandbox_failed"
                             ],
                             "type": "string"
                           },
@@ -56663,7 +56674,8 @@
                               "memory",
                               "rejected",
                               "unverified",
-                              "native"
+                              "native",
+                              "sandbox_failed"
                             ],
                             "type": "string"
                           },
@@ -57234,7 +57246,8 @@
                               "memory",
                               "rejected",
                               "unverified",
-                              "native"
+                              "native",
+                              "sandbox_failed"
                             ],
                             "type": "string"
                           },
@@ -59354,7 +59367,8 @@
                       "memory",
                       "rejected",
                       "unverified",
-                      "native"
+                      "native",
+                      "sandbox_failed"
                     ],
                     "type": "string"
                   },
@@ -60047,7 +60061,8 @@
                       "memory",
                       "rejected",
                       "unverified",
-                      "native"
+                      "native",
+                      "sandbox_failed"
                     ],
                     "type": "string"
                   },
@@ -60811,7 +60826,8 @@
                       "memory",
                       "rejected",
                       "unverified",
-                      "native"
+                      "native",
+                      "sandbox_failed"
                     ],
                     "type": "string"
                   },
@@ -86468,7 +86484,8 @@
                       "crashed",
                       "timeout",
                       "memory",
-                      "disk_full"
+                      "disk_full",
+                      "sandbox_failed"
                     ],
                     "type": "string"
                   },
@@ -87087,6 +87104,51 @@
         ],
         "type": "object"
       },
+      "sandbox": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contained_kinds": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "enforced": {
+            "type": "boolean"
+          },
+          "excluded": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "helpers_contained": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "profile",
+              "app_container",
+              "none"
+            ]
+          }
+        },
+        "required": [
+          "mode",
+          "enforced",
+          "helpers_contained",
+          "contained_kinds",
+          "excluded"
+        ]
+      },
       "stuff": {
         "additionalProperties": false,
         "properties": {
@@ -87275,6 +87337,7 @@
       "media",
       "formats",
       "plugins",
+      "sandbox",
       "stuff",
       "fonts",
       "components",

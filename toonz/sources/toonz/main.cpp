@@ -6,6 +6,7 @@
 #include "automation_live_startup.h"
 #include "automation_build_identity.h"
 #include "automation_live_security.h"
+#include "automation_sandbox.h"
 #include "autosaverecovery.h"
 #include "mainwindow.h"
 #include "flipbook.h"
@@ -24,6 +25,7 @@
 #include "themeapplication.h"
 #include "texception.h"
 #include <QDir>
+#include <cstring>
 #include <exception>
 #include <iostream>
 #ifdef BUILD_UI_PORT_TESTS
@@ -318,6 +320,10 @@ static void startLiveUi(GroundzeroAutomation::Live::LiveUi& owner) {
 //-----------------------------------------------------------------------------
 
 int main(int argc, char *argv[]) {
+  // The sandbox trampoline runs before anything else in this process.
+  if (argc > 1 &&
+      std::strcmp(argv[1], GroundzeroAutomation::SandboxTrampolineOption) == 0)
+    return GroundzeroAutomation::runSandboxTrampoline(argc, argv);
   if (argc > 1 && QString::fromLocal8Bit(argv[1]) == "--automation-live-connect")
     return GroundzeroAutomation::Live::runConnector(argc, argv);
   if (argc == 2 &&
