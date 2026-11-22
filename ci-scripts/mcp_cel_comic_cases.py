@@ -15,6 +15,7 @@ from mcp_case import acceptance_case
 from mcp_fx_authoring_cases import (
     _artwork_fixture,
     _close_worker,
+    _disk,
     _graph,
     _output,
     _pixels,
@@ -129,20 +130,6 @@ def cel_comic_catalog_bounds_and_refusals(case: NativeAcceptance) -> None:
 def cel_comic_presets_copy_and_reopen_first_half(case: NativeAcceptance) -> None:
     """Presets of six cel types replay on a copy and after a reopen with equal pixels."""
     presets_cover_native_types(case, CEL_TYPES[:1] + CEL_TYPES[2:7])
-
-
-def _disk(case: NativeAcceptance, document: str) -> str:
-    """A disk on transparency: color expansion fills transparent pixels, which artwork lacks."""
-    disk = case.mutate("fx.create", document, type="STD_radialGradientFx", frame_count=13)
-    values = {
-        "period": 3,
-        "innerperiod": 3,
-        "color1": [240, 200, 120, 255],
-        "color2": [0, 0, 0, 0],
-    }
-    for name, value in values.items():
-        case.mutate("fx.parameter.set", document, fx_id=disk["fx_id"], parameter=name, value=value)
-    return disk["fx_id"]
 
 
 @acceptance_case

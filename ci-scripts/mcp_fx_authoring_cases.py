@@ -326,6 +326,20 @@ def _artwork_fixture(case: NativeAcceptance) -> tuple[str, str]:
     return document, source
 
 
+def _disk(case: NativeAcceptance, document: str) -> str:
+    """A disk on transparency: color expansion fills transparent pixels, which artwork lacks."""
+    disk = case.mutate("fx.create", document, type="STD_radialGradientFx", frame_count=13)
+    values = {
+        "period": 3,
+        "innerperiod": 3,
+        "color1": [240, 200, 120, 255],
+        "color2": [0, 0, 0, 0],
+    }
+    for name, value in values.items():
+        case.mutate("fx.parameter.set", document, fx_id=disk["fx_id"], parameter=name, value=value)
+    return disk["fx_id"]
+
+
 def _blur_fixture(case: NativeAcceptance) -> tuple[str, str, str]:
     document, source = _artwork_fixture(case)
     blur = case.mutate("fx.create", document, type="STD_blurFx", name="Original blur")["fx_id"]
@@ -638,6 +652,6 @@ def presets_cover_native_types(
 @acceptance_case
 def fx_presets_cover_each_admitted_native_type(case: NativeAcceptance) -> None:
     """Require the full admitted catalog and replay presets for the original six factories."""
-    catalog = case.success("fx.catalog", {})
+    catalog = case.fx_catalog()
     case.assertEqual({effect["type"] for effect in catalog["effects"]}, set(NATIVE_PRESETS))
     presets_cover_native_types(case, ORIGINAL_TYPES)

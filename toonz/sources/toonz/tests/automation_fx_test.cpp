@@ -30,6 +30,7 @@
 #include "toonz/txshzeraryfxcolumn.h"
 
 #include <QElapsedTimer>
+#include <QJsonDocument>
 
 #include <algorithm>
 #include <array>
@@ -129,8 +130,9 @@ void expectNoMutation(Context& context, const std::function<void()>& action) {
 }
 
 void testCatalog(Context& context, Document& document) {
-  const QJsonObject catalog = executeFx(context, "fx.catalog", {}).toObject();
-  const QJsonArray effects  = catalog.value("effects").toArray();
+  const QJsonObject catalog =
+      automationFxCatalog(makeAutomationEffect).toObject();
+  const QJsonArray effects = catalog.value("effects").toArray();
   require(effects.size() == kAutomationFxAdmittedTypes,
           "Builtin profile must expose only its qualified effects");
   require(catalog.value("external_dependencies").toArray().isEmpty(),
@@ -152,6 +154,59 @@ void testCatalog(Context& context, Document& document) {
               "Qualified builtin constructors must expose only supported "
               "public parameter types");
   }
+}
+
+// With no types the catalog is summaries, paged; the pages join to every
+// admitted type and stay small however many types are admitted.
+void testCatalogPages(Context& context) {
+  const QJsonObject full = automationFxCatalog(makeAutomationEffect).toObject();
+  QStringList expected;
+  for (const QJsonValue& entry : full.value("effects").toArray())
+    expected.append(entry.toObject().value("type").toString());
+  const QJsonObject standard = executeFx(context, "fx.catalog", {}).toObject();
+  require(
+      QJsonDocument(standard).toJson(QJsonDocument::Compact).size() < 64 * 1024,
+      "The default catalog page must stay under 64 KiB");
+  QStringList joined;
+  int offset = 0, pages = 0;
+  while (true) {
+    const QJsonObject page =
+        executeFx(context, "fx.catalog", {{"offset", offset}, {"limit", 20}})
+            .toObject();
+    ++pages;
+    for (const QJsonValue& value : page.value("effects").toArray()) {
+      const QJsonObject entry = value.toObject();
+      require(!entry.contains("parameters") && !entry.contains("ports") &&
+                  !entry.value("parameters_listed").toBool() &&
+                  entry.contains("parameter_count") &&
+                  entry.contains("replay_class") &&
+                  entry.contains("seed_parameters"),
+              "An unnamed catalog entry is a summary");
+      joined.append(entry.value("type").toString());
+    }
+    const QJsonValue next = page.value("next_offset");
+    if (next.isNull()) break;
+    require(next.toInt() == joined.size(), "next_offset follows the page");
+    offset = next.toInt();
+  }
+  require(joined == expected && pages == (expected.size() + 19) / 20,
+          "Catalog pages join to every admitted type, in catalog order");
+  expectError(context, "invalid_params", [&] {
+    executeFx(context, "fx.catalog", {{"offset", expected.size()}});
+  });
+  expectError(context, "invalid_params", [&] {
+    executeFx(context, "fx.catalog",
+              {{"types", QJsonArray{"STD_blurFx"}}, {"limit", 5}});
+  });
+  const QJsonObject named =
+      executeFx(context, "fx.catalog", {{"types", QJsonArray{"STD_blurFx"}}})
+          .toObject();
+  const QJsonObject entry = named.value("effects").toArray().first().toObject();
+  require(named.value("next_offset").isNull() &&
+              entry.value("parameters_listed").toBool() &&
+              entry.value("parameters").toArray().size() ==
+                  entry.value("parameter_count").toInt(),
+          "A named type lists its parameters in one page");
 }
 
 void testCatalogWithFailingFactory() {
@@ -205,7 +260,8 @@ QStringList parameterNames(const QJsonArray& parameters) {
 }
 
 void testHiddenParametersAreNotPublic(Context& context, Document& document) {
-  const QJsonObject catalog = executeFx(context, "fx.catalog", {}).toObject();
+  const QJsonObject catalog =
+      automationFxCatalog(makeAutomationEffect).toObject();
   int hidden = 0, obsolete = 0;
   for (const QJsonValue& entry : catalog.value("effects").toArray()) {
     const QString type = entry.toObject().value("type").toString();
@@ -1107,6 +1163,7 @@ void runAutomationFxTests(Context& context) {
   testNativeKeyframePredecessors();
   Document& document = context.addDocument(std::make_unique<ToonzScene>());
   testCatalog(context, document);
+  testCatalogPages(context);
   testHiddenParametersAreNotPublic(context, document);
   testCatalogWithFailingFactory();
   testGenerator(context, document);

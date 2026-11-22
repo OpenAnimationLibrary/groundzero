@@ -743,10 +743,11 @@ where the id is the value. `fx.parameter.get` also gives the result's `revision`
 `edit_constraint`: null, `locked_column` (via the column), `outside_profile`,
 `unsupported_type`, or `linked_parameters` (via the group: a write changes every member).
 Parameters still carry `value` and `keyframes`; their removal waits for the next protocol
-version. Each catalog entry gives `parameter_count`; a call without `types` lists every type's
-parameters except the deformers' (`parameters_listed: false` and an empty list, since the
-seven have 457 parameters), and `types` (up to 64 type names) returns those entries with
-every parameter. `fx.parameter.get` returns 64 parameters a page by default (`limit` up to
+version. A call to `fx.catalog` without `types` returns summary entries (type, origin, `hidden`,
+`parameter_count`, `replay_class`, `seed_parameters`, `parameters_listed: false`), 64 a page
+(`limit` up to 64, `offset`), with `next_offset` null on the last page; `types` (up to 64 type
+names, not combined with `offset` or `limit`) returns those entries in full: ports, authoring
+operations, every parameter and the profile's rules. `fx.parameter.get` returns 64 parameters a page by default (`limit` up to
 512, `offset`), with `next_offset` null on the last page. There is no live editor connection or undo history in this profile.
 
 A linear gradient's start and end points must be equal or at least 0.001 apart at

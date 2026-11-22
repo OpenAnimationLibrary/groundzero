@@ -28730,6 +28730,18 @@
         ],
         "type": "string"
       },
+      "next_offset": {
+        "oneOf": [
+          {
+            "maximum": 4096,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "output_creation_type": {
         "maxLength": 65536,
         "minLength": 0,

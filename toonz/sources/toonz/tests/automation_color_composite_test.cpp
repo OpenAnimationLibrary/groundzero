@@ -446,7 +446,7 @@ void retainedCurvePolicy(Context& context) {
 }  // namespace
 namespace GroundzeroAutomation {
 void runAutomationColorCompositeTests(Context& context) {
-  require(executeFx(context, "fx.catalog", {})
+  require(automationFxCatalog(makeAutomationEffect)
                   .toObject()
                   .value("effects")
                   .toArray()

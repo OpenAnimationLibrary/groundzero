@@ -714,28 +714,32 @@ def _weights_refusals(case: NativeAcceptance, document: str, stack: str, grid: d
 
 @acceptance_case
 def catalog_lists_large_parameter_sets_on_request(case: NativeAcceptance) -> None:
-    """The default fx.catalog lists the parameters of every type as before except the
-    deformers', which naming types lists (AM-W6D-1-8)."""
-    default = case.success("fx.catalog", {})
-    case.assertLess(len(json.dumps(default)), 64 * 1024)
-    entries = {entry["type"]: entry for entry in default["effects"]}
-    full = case.success("fx.catalog", {"types": sorted(entries)})
-    case.assertEqual([entry["type"] for entry in full["effects"]], list(entries))
+    """The default fx.catalog is summaries in pages of at most 64 that join to every admitted
+    type, each page under 64 KiB; naming types gives the full entries, with every parameter
+    (AM-W6D-1-8, S2)."""
+    first = case.success("fx.catalog", {})
+    case.assertLess(len(json.dumps(first)), 64 * 1024)
+    case.assertLessEqual(len(first["effects"]), 64)
+    summaries = case.fx_catalog()
+    entries = {entry["type"]: entry for entry in summaries["effects"]}
+    case.assertEqual(len(entries), len(summaries["effects"]))
+    case.assertTrue(set(DEFORMER_TYPES) <= set(entries))
+    full = case.success("fx.catalog", {"types": sorted(entries)[:64]})
     for entry in full["effects"]:
         kind = entry["type"]
         case.assertTrue(entry["parameters_listed"], kind)
         case.assertEqual(len(entry["parameters"]), entry["parameter_count"], kind)
         listed = entries[kind]
-        if kind in DEFORMER_TYPES:
-            case.assertFalse(listed["parameters_listed"], kind)
-            case.assertEqual(listed["parameters"], [], kind)
-            case.assertGreater(listed["parameter_count"], 0, kind)
-            case.assertEqual(listed["parameter_count"], entry["parameter_count"], kind)
-        else:
-            case.assertEqual(listed, entry, kind)
+        case.assertFalse(listed["parameters_listed"], kind)
+        case.assertNotIn("parameters", listed, kind)
+        case.assertEqual(listed["parameter_count"], entry["parameter_count"], kind)
     error = case.failure("fx.catalog", {"types": ["STD_noSuchFx"]})
     case.assertEqual(error["code"], "invalid_params")
     case.assertEqual(error["details"]["types"], ["STD_noSuchFx"])
+    paged = case.failure("fx.catalog", {"types": ["STD_blurFx"], "limit": 5})
+    case.assertEqual(paged["code"], "invalid_params")
+    past = case.failure("fx.catalog", {"offset": len(entries)})
+    case.assertEqual(past["code"], "invalid_params")
 
 
 @acceptance_case
@@ -761,7 +765,7 @@ def parameter_pages_join_to_the_whole_list(case: NativeAcceptance) -> None:
     case.assertEqual((len(first["parameters"]), first["next_offset"]), (64, 64))
     past = {"document_id": document, "fx_id": stack, "offset": 268}
     case.assertEqual(case.failure("fx.parameter.get", past)["code"], "invalid_params")
-    for entry in case.success("fx.catalog", {})["effects"]:
+    for entry in case.fx_catalog()["effects"]:
         if entry["type"] in DEFORMER_TYPES:
             continue
         effect = case.mutate("fx.create", document, type=entry["type"])["fx_id"]

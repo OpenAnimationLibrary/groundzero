@@ -28,7 +28,7 @@ import mcp_revision_cases
 from mcp_case import MARK
 from mcp_png import decode_png, fixture_pixel, write_fixture
 from mcp_shared_worker import SharedWorkers
-from mcp_worker import FULL_AUTHORITY, Worker, joined_capabilities
+from mcp_worker import FULL_AUTHORITY, Worker, joined_capabilities, joined_fx_catalog
 from run_harness_tests import Tee, annotation
 
 REQUIRED_TOOLS = {
@@ -164,6 +164,10 @@ class NativeAcceptance(unittest.TestCase):
     def capabilities(self) -> dict[str, Any]:
         """Return automation.capabilities with every page of tool descriptors joined."""
         return joined_capabilities(lambda params: self.success("automation.capabilities", params))
+
+    def fx_catalog(self, *, full: bool = False) -> dict[str, Any]:
+        """Return fx.catalog with every page joined; `full` swaps summaries for full entries."""
+        return joined_fx_catalog(lambda params: self.success("fx.catalog", params), full=full)
 
     def failure(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         """Require a structured actionable failure, never process termination."""

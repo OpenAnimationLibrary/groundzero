@@ -326,7 +326,7 @@ def fx_every_admitted_type_meets_every_write_result_schema(case: NativeAcceptanc
     """Every admitted effect type goes through create, connect, terminal, enable, rename,
     parameter, layout, duplicate, disconnect and delete; the harness checks each result
     against its tool's output schema, so a result shape one type produces cannot slip by."""
-    catalog = case.success("fx.catalog", {})["effects"]
+    catalog = case.fx_catalog(full=True)["effects"]
     available = [entry for entry in catalog if entry["available"]]
     case.assertGreaterEqual(len(available), 31)
     document = case.create("Every type")

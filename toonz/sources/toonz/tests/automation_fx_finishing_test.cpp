@@ -135,8 +135,9 @@ void requireWithinNative(TFx* fx) {
   }
 }
 
-void catalogProfile(Context& context) {
-  const QJsonObject catalog = executeFx(context, "fx.catalog", {}).toObject();
+void catalogProfile(Context&) {
+  const QJsonObject catalog =
+      automationFxCatalog(makeAutomationEffect).toObject();
   require(catalog.value("profile") == "builtin-2d-v2",
           "The tightened profile must be builtin-2d-v2");
   const QJsonArray effects = catalog.value("effects").toArray();
@@ -619,7 +620,7 @@ void recipeCatalog(Context& context) {
           "Twelve recipes ship: five FX, three scene and four seeded cel "
           "finishing recipes");
   std::map<QString, QSet<QString>> parameters;
-  for (const QJsonValue& value : executeFx(context, "fx.catalog", {})
+  for (const QJsonValue& value : automationFxCatalog(makeAutomationEffect)
                                      .toObject()
                                      .value("effects")
                                      .toArray())

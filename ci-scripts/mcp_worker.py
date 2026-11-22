@@ -178,6 +178,32 @@ def joined_capabilities(fetch: Callable[[dict[str, Any]], dict[str, Any]]) -> di
     return {**result, "tools": tools, "next_offset": None}
 
 
+def joined_fx_catalog(
+    fetch: Callable[[dict[str, Any]], dict[str, Any]], *, full: bool = False
+) -> dict[str, Any]:
+    """Return fx.catalog with every page of summaries joined, or with full entries.
+
+    Without types the catalog is summaries, 64 a page. With `full` every type is then named,
+    64 at a time, and its full entry (ports, authoring operations, parameter descriptors,
+    profile rules) replaces its summary.
+
+    Args:
+        fetch: Calls fx.catalog with the given arguments and returns its result.
+        full: Whether to return the full entry of every type.
+    """
+    page = fetch({})
+    effects = list(page["effects"])
+    while page["next_offset"] is not None:
+        page = fetch({"offset": page["next_offset"]})
+        effects.extend(page["effects"])
+    if full:
+        names = [entry["type"] for entry in effects]
+        effects = []
+        for start in range(0, len(names), 64):
+            effects.extend(fetch({"types": names[start : start + 64]})["effects"])
+    return {**page, "effects": effects, "next_offset": None}
+
+
 class Worker:
     """Own one native process and retain its stderr for CI failure diagnosis.
 

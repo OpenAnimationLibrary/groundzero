@@ -104,7 +104,7 @@ def _check_bound(
 
 
 def _check_catalog(case: NativeAcceptance) -> None:
-    catalog = case.success("fx.catalog", {})
+    catalog = case.fx_catalog(full=True)
     case.assertEqual(catalog["profile"], PROFILE)
     effects = {entry["type"]: entry for entry in catalog["effects"]}
     case.assertEqual(len(effects), ADMITTED_TYPES)

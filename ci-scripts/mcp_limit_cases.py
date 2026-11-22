@@ -248,7 +248,7 @@ def hidden_fx_parameters_are_neither_listed_nor_writable(case: NativeAcceptance)
     Args:
         case: A fresh native-worker acceptance fixture.
     """
-    catalog = case.success("fx.catalog", {})
+    catalog = case.fx_catalog(full=True)
     entry = next(item for item in catalog["effects"] if item["type"] == "STD_blurFx")
     case.assertEqual([item["name"] for item in entry["parameters"]], ["value"])
     document = case.create("Hidden parameters")
