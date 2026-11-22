@@ -1088,6 +1088,11 @@
    "toolset": "intake",
    "writes": false
   },
+  "intake.refresh": {
+   "origin": "worker",
+   "toolset": "intake",
+   "writes": true
+  },
   "job.cancel": {
    "origin": "worker",
    "toolset": "core",
@@ -1976,6 +1981,11 @@
   "raster.read_pixels": {
    "origin": "worker",
    "toolset": "core",
+   "writes": false
+  },
+  "reference.list": {
+   "origin": "worker",
+   "toolset": "cast",
    "writes": false
   },
   "render.capabilities": {
@@ -4878,12 +4888,16 @@
   {
    "id": "reference.images",
    "domain": "Production assets and timing",
-   "outcome": "Manage reference images and external reference viewers.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Import reference images and PureRef board snapshots as reference columns that never render, list them with the operations that change their view, and refresh copied sources from their files.",
+   "classification": "exposed",
+   "tools": [
+    "intake.preflight",
+    "intake.import",
+    "intake.refresh",
+    "reference.list"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {
@@ -5014,12 +5028,13 @@
   {
    "id": "level.intake_png_sequences",
    "domain": "Levels, cast and drawings",
-   "outcome": "Preflight PNG files or a numbered sequence (formats, sizes, gaps, alpha, DPI, collisions), import them as one level with an explicit copy or link choice, and read the import's provenance.",
+   "outcome": "Preflight PNG files or a numbered sequence (formats, sizes, gaps, alpha, DPI, collisions), import them as one level with an explicit copy or link choice, read the import's provenance and refresh a copied level from its source.",
    "classification": "exposed",
    "tools": [
     "intake.preflight",
     "intake.import",
-    "intake.provenance"
+    "intake.provenance",
+    "intake.refresh"
    ],
    "disposition": {
     "kind": "implemented"

@@ -11126,6 +11126,32 @@
     "documented": "on_existing refuse: a repeat under a new operation_id is refused and changes nothing; reuse_identical returns the level without a revision change."
    }
   },
+  "intake.refresh": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "scene",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "replaces, adds and drops the drawings of a level imported with copy storage from its source folder",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "unexercised": "the success path needs a level imported by intake.import and a source file changed afterwards, which a fixture cannot arrange; mcp_reference_cases.py runs it",
+   "no_noop": "a refresh whose source matches the record returns outcome unchanged and keeps the revision; every other refresh changes a drawing",
+   "reject": [
+    {
+     "args": {
+      "level_id": "level_absent",
+      "removed_policy": "keep"
+     },
+     "code": "invalid_handle"
+    }
+   ]
+  },
   "vector.export_svg": {
    "group": "lifecycle",
    "kind": "file",

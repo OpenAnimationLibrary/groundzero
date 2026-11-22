@@ -35,7 +35,6 @@ CHECKS = [
     "external_paths",
 ]
 NOT_CONTAINED = [
-    {"class": "reference_images", "reason": "not_admitted_in_editable_profile"},
     {"class": "models", "reason": "never_packaged"},
     {"class": "fonts", "reason": "not_used_by_worker_scenes"},
     {"class": "plugins", "reason": "builtin_only"},

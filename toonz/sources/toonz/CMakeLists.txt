@@ -296,6 +296,7 @@ set(HEADERS
     automation_cells.h
     automation_cell_retime.h
     automation_intake.h
+    automation_intake_snapshot.h
     automation_level_lifecycle.h
     automation_sheet_record.h
     automation_runtime.h
@@ -407,6 +408,7 @@ set(SOURCES
     automation_cast.cpp
     automation_cast_collection.cpp
     automation_cast_removal.cpp
+    automation_reference.cpp
     automation_cast_consolidate.cpp
     automation_inbetween.cpp
     automation_morph_hints.cpp
@@ -489,6 +491,8 @@ set(SOURCES
     automation_cell_retime.cpp
     automation_intake.cpp
     automation_intake_formats.cpp
+    automation_intake_refresh.cpp
+    automation_intake_snapshot.cpp
     automation_output.cpp
     automation_fx.cpp
     automation_fx_journal.cpp

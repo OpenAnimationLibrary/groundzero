@@ -34,6 +34,11 @@ QJsonArray castRemovalOperations();
 QJsonValue executeCastRemoval(Context& context, const QString& method,
                               const QJsonObject& params);
 
+// reference.list (automation_reference.cpp).
+QJsonArray castReferenceOperations();
+QJsonValue executeCastReference(Context& context, const QString& method,
+                                const QJsonObject& params);
+
 // cast.duplicates.submit, cast.consolidation.plan and cast.consolidate
 // (automation_cast_consolidate.cpp).
 QJsonArray castConsolidateOperations();

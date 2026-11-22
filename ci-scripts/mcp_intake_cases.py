@@ -729,3 +729,26 @@ def intake_provenance_refuses_an_unknown_level(case: NativeAcceptance) -> None:
     document = case.create("No such level")
     error = case.failure("intake.provenance", {"document_id": document, "level_id": "level_none"})
     case.assertEqual(error["code"], "invalid_handle", error)
+
+
+@acceptance_case
+def intake_reference_column_refuses_corrupt_and_oversized_png(case: NativeAcceptance) -> None:
+    """A reference column import refuses a lying or oversized PNG as any import does (PRD-14 F3).
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    document = case.create("Reference refusals")
+    bad = case.inputs / "reference-bad"
+    bad.mkdir()
+    (bad / "lying.png").write_bytes(png(size=(4, 4), header_size=(64, 64)))
+    (bad / "huge.png").write_bytes(png(size=(4, 4), header_size=(9000, 9000)))
+    reference = {"exposure": "reference_column", "reference_opacity": 128, "frame_count": 8}
+    selection = _source(bad, file_names=["lying.png"])
+    error = _refused(case, document, "invalid_asset", **selection, **reference)
+    case.assertIn(error["details"]["reason"], {"header_mismatch", "decode_failed"})
+    selection = _source(bad, file_names=["huge.png"])
+    error = _refused(case, document, "resource_limit", **selection, **reference)
+    case.assertEqual(error["details"]["reason"], "pixels")
+    summary = case.success("scene.summary", {"document_id": document})
+    case.assertEqual(summary["levels"], [])

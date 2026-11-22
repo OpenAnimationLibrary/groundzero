@@ -940,6 +940,7 @@ QJsonArray castOperations() {
   for (const QJsonValue& tool : castRemovalOperations()) catalog.append(tool);
   for (const QJsonValue& tool : castConsolidateOperations())
     catalog.append(tool);
+  for (const QJsonValue& tool : castReferenceOperations()) catalog.append(tool);
   return catalog;
 }
 
@@ -957,6 +958,8 @@ QJsonValue executeCast(Context& context, const QString& method,
     return executeCastCollection(context, method, params);
   if (method == "cast.removal.plan")
     return executeCastRemoval(context, method, params);
+  if (method == "reference.list")
+    return executeCastReference(context, method, params);
   return executeCastConsolidate(context, method, params);
 }
 
