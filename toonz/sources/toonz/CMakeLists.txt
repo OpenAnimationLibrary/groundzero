@@ -523,6 +523,8 @@ set(SOURCES
     automation_fx_family_compositing.cpp
     automation_fx_family_core.cpp
     automation_fx_family_deformers.cpp
+    automation_fx_family_particles.cpp
+    automation_fx_particles.cpp
     automation_fx_family_filters.cpp
     automation_fx_family_procedural.cpp
     automation_fx_family_titles.cpp

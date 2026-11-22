@@ -289,6 +289,13 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_lut3DBakeFx": {"lutFile": {"resource_fixture": "warm_cube"}},
     "STD_openExrAovFx": {"exrFile": {"resource_fixture": "two_layer_exr"}},
     "STD_referenceColorMatchFx": {"profile": COLOR_MATCH_PROFILE},
+    # Particles (w8-particles S5): a random_access node, the matrix fixture of the contract.
+    "STD_particlesFx": {
+        "top_layer": 1,
+        "lifetime": [20, 20],
+        "gravity": 4,
+        "opacity": [60, 100],
+    },
     # Procedures (w8-procedures S6): the default programs; a generator's canvas sets its u and v,
     # and the colour effect's default program is the identity, so no value changes its pixels.
     "STD_seexprGeneratorFx": {"width": 24, "height": 24},
@@ -797,7 +804,7 @@ def preset_value(case: NativeAcceptance, document: str, value: Any) -> Any:
 
 
 # Input ports a type does not admit: a render with one connected is refused.
-UNADMITTED_PORTS = {"STD_inoBlurFx": ("Reference",)}
+UNADMITTED_PORTS = {"STD_inoBlurFx": ("Reference",), "STD_particlesFx": ("Control1",)}
 
 
 def _wired_effect(case: NativeAcceptance, document: str, kind: str, artwork: str) -> str:

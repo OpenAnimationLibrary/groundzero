@@ -10008,7 +10008,7 @@
   "native": true,
   "find": "  if (!decodeMagicMatches(container, header)) {\n    fail(\"decoder_failed\", \"rejected\", \"prepare\",\n         \"The file does not begin as .\" + extension + \" audio does.\");\n    return -1;\n  }\n",
   "replace": "",
-  "why": "The private copy must begin as its extension says before any program reads it (§4 step 2).",
+  "why": "The private copy must begin as its extension says before any program reads it (\u00a74 step 2).",
   "tests": [
    {
     "kind": "acceptance",
@@ -10040,7 +10040,7 @@
   "native": true,
   "find": "  if (known && seconds > MaxSourceSecond)\n    return rejected(\"The audio is longer than 600 seconds.\");\n",
   "replace": "",
-  "why": "A source longer than 600 seconds is refused before it is decoded (§4 step 3).",
+  "why": "A source longer than 600 seconds is refused before it is decoded (\u00a74 step 3).",
   "tests": [
    {
     "kind": "domain",
@@ -10072,7 +10072,7 @@
   "native": true,
   "find": "  if (source.info.container != \"wav\" || !source.info.canonical.isEmpty() ||\n      QString::fromLatin1(source.info.pcmSha256) != decoded.pcmSha256)\n    throw Error(\"invalid_asset\",\n                \"The decoded file changed after its job verified it.\",\n                {{\"job_id\", jobId}});\n",
   "replace": "",
-  "why": "audio.import takes only the PCM the decode job verified, parsed again before it stores it (§4).",
+  "why": "audio.import takes only the PCM the decode job verified, parsed again before it stores it (\u00a74).",
   "tests": [
    {
     "kind": "acceptance",
@@ -10337,6 +10337,215 @@
     "kind": "domain",
     "names": [
      "AutomationFxRegistryTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-texture-group-one-port",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "find": "if (type == \"STD_particlesFx\") return prefix == \"Texture\" ? 1 : 0;",
+  "replace": "if (type == \"STD_particlesFx\") return prefix == \"Texture\" ? 64 : 0;",
+  "why": "A particle node takes one Texture port: fx.port_group.set refuses more.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_catalog_pins_bounds_and_ports"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-control-port-refused",
+  "file": "toonz/sources/toonz/automation_fx_family_particles.cpp",
+  "find": "      .refusedPort(\"Control1\")\n",
+  "replace": "",
+  "why": "Control1 of a particle node is never linked: its control parameters are pinned to 0.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_catalog_pins_bounds_and_ports"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-live-budget",
+  "file": "toonz/sources/toonz/automation_fx_family_particles.cpp",
+  "find": "constexpr double kLiveLimit   = 5000;",
+  "replace": "constexpr double kLiveLimit   = 5000000;",
+  "why": "Birth rate times lifetime stays within 5000 live particles.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_budget_over_limit_parameter_constraint"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-draw-budget",
+  "file": "toonz/sources/toonz/automation_fx_family_particles.cpp",
+  "find": "constexpr double kDrawLimit   = 20000;",
+  "replace": "constexpr double kDrawLimit   = 20000000;",
+  "why": "Live particles times their trail draws stay within 20000 per frame.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_budget_over_limit_parameter_constraint"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-fractional-birth-rate",
+  "file": "toonz/sources/toonz/automation_fx_family_particles.cpp",
+  "find": "if (!curve->hasKeyframes()) return whole(curve->getDefaultValue());",
+  "replace": "if (!curve->hasKeyframes()) return true;",
+  "why": "A fractional birth rate keeps a node sequential: a warm start resets the fractional remainder.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_fractional_birth_rate_is_sequential"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-top-layer-condition",
+  "file": "toonz/sources/toonz/automation_fx_family_particles.cpp",
+  "find": "if (menu(fx, \"top_layer\") != 1) fail(\"top_layer\");",
+  "replace": "if (menu(fx, \"top_layer\") < 0) fail(\"top_layer\");",
+  "why": "Only Older on top is random_access: a warm stack includes particles that died before the frame.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_conditions_list_every_failed_class_condition",
+     "particles_sequential_preview_labelled_cold_and_job_rerun_equal"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-trail-condition",
+  "file": "toonz/sources/toonz/automation_fx_family_particles.cpp",
+  "find": "if (!bothEndsAlways(range(fx, \"trail\"), 0)) fail(\"trail\");",
+  "replace": "if (false) fail(\"trail\");",
+  "why": "A trail keeps a node sequential: the stored warm state lags by the trail length.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_conditions_list_every_failed_class_condition"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-simulation-range",
+  "file": "toonz/sources/toonz/automation_fx_particles.h",
+  "find": "constexpr int kParticleMaximumTicks = 2000;",
+  "replace": "constexpr int kParticleMaximumTicks = 2000000;",
+  "why": "A render's first frame replays at most 2000 ticks from the starting frame.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_simulation_range_over_2000_ticks_refused"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-singular-placement",
+  "file": "toonz/sources/toonz/automation_fx_particles.h",
+  "find": "constexpr double kParticleMinimumDeterminant = 1e-6;",
+  "replace": "constexpr double kParticleMinimumDeterminant = 0;",
+  "why": "A particle node's placement must not be singular at a rendered frame.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_zero_scale_key_singular_transform"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-job-history-label",
+  "file": "toonz/sources/toonz/automation_fx_particles.cpp",
+  "find": "block.insert(\"history\", \"warm_from_job_start\");",
+  "replace": "block.insert(\"history\", \"cold\");",
+  "why": "A sequential node's job frames continue the simulation from the job's first frame; a preview is cold.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_sequential_preview_labelled_cold_and_job_rerun_equal"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-generator-texture",
+  "file": "toonz/sources/toonz/automation_fx_particles.cpp",
+  "find": "return refuse(\"artwork_unbounded\", \"generator\");",
+  "replace": "return refuse(\"missing_input\", \"generator\");",
+  "why": "A generator as Texture1 loops without end: its artwork is unbounded.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_generator_texture_artwork_unbounded"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-hidden-texture",
+  "file": "toonz/sources/toonz/automation_fx_particles.cpp",
+  "find": "if (!cells->isPreviewVisible()) return refuse(\"missing_input\", \"hidden\");",
+  "replace": "if (false) return refuse(\"missing_input\", \"hidden\");",
+  "why": "A hidden level column is not artwork: the node refuses to render.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_hidden_texture_missing_input"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-seed-provenance",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "find": "if (auto* integer = dynamic_cast<TIntParam*>(fx->getParams()->getParam(name)))\n    return integer->getValue();",
+  "replace": "if (auto* integer = dynamic_cast<TIntParam*>(fx->getParams()->getParam(name)))\n    return integer->getValue() + 1;",
+  "why": "A render records the particle seed it used.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_sequential_preview_labelled_cold_and_job_rerun_equal"
     ]
    }
   ]

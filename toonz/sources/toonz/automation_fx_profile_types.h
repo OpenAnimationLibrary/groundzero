@@ -22,7 +22,7 @@ struct AutomationFxParameterKind;
 
 // The number of admitted types. An admitting slice raises it with census
 // claim fx_builtins; the registry test fails when the table differs.
-constexpr int kAutomationFxAdmittedTypes = 149;
+constexpr int kAutomationFxAdmittedTypes = 150;
 
 // Admitted bounds that differ from the native range of a number, point (per
 // axis) or integer parameter. A nonzero coefficient makes the parameter an
@@ -130,7 +130,7 @@ struct AutomationFxTypeProfile final {
   // stateless, seeded_stateless, or a w8-particles class.
   const char* replayClass = "stateless";
   // time, hold, font, palette, toonz_level_source, single_render_thread,
-  // whole_source_domain.
+  // whole_source_domain, particle_replay (a replay class derived per node).
   std::vector<const char*> dependencies;
   // builtin_admitted, or procedure for SeExpr types (w8-procedures).
   const char* admissionClass = "builtin_admitted";

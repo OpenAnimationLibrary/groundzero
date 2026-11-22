@@ -9212,6 +9212,111 @@
         "required": [],
         "type": "object"
       },
+      "particles": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "artwork": {
+              "additionalProperties": false,
+              "properties": {
+                "column_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "first_row": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "row_count": {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "camera": {
+              "additionalProperties": false,
+              "properties": {
+                "height": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "width": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "determinant_range": {
+              "items": {
+                "maximum": 1.7976931348623157e+308,
+                "minimum": -1.7976931348623157e+308,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "fx_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "history": {
+              "enum": [
+                "cold",
+                "warm_from_job_start"
+              ],
+              "type": "string"
+            },
+            "history_start": {
+              "maximum": 1000000,
+              "minimum": -1000,
+              "type": "integer"
+            },
+            "random_seed": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "replay_mode": {
+              "enum": [
+                "random_access",
+                "sequential"
+              ],
+              "type": "string"
+            },
+            "simulated_ticks": {
+              "maximum": 2000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "starting_frame": {
+              "maximum": 1000000,
+              "minimum": -1000,
+              "type": "integer"
+            },
+            "step": {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
       "plugin_policy": {
         "const": "builtin_only",
         "type": "string"
@@ -53692,6 +53797,111 @@
             "required": [],
             "type": "object"
           },
+          "particles": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "artwork": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "column_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "first_row": {
+                      "maximum": 1000000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "row_count": {
+                      "maximum": 10000,
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "camera": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "height": {
+                      "maximum": 2048,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "width": {
+                      "maximum": 2048,
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "determinant_range": {
+                  "items": {
+                    "maximum": 1.7976931348623157e+308,
+                    "minimum": -1.7976931348623157e+308,
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "fx_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "history": {
+                  "enum": [
+                    "cold",
+                    "warm_from_job_start"
+                  ],
+                  "type": "string"
+                },
+                "history_start": {
+                  "maximum": 1000000,
+                  "minimum": -1000,
+                  "type": "integer"
+                },
+                "random_seed": {
+                  "maximum": 2147483647,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "replay_mode": {
+                  "enum": [
+                    "random_access",
+                    "sequential"
+                  ],
+                  "type": "string"
+                },
+                "simulated_ticks": {
+                  "maximum": 2000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "starting_frame": {
+                  "maximum": 1000000,
+                  "minimum": -1000,
+                  "type": "integer"
+                },
+                "step": {
+                  "maximum": 12,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
+          },
           "plugin_policy": {
             "const": "builtin_only",
             "type": "string"
@@ -56690,6 +56900,111 @@
                     },
                     "required": [],
                     "type": "object"
+                  },
+                  "particles": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "artwork": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "column_id": {
+                              "maxLength": 128,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "first_row": {
+                              "maximum": 1000000,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "row_count": {
+                              "maximum": 10000,
+                              "minimum": 1,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "camera": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "height": {
+                              "maximum": 2048,
+                              "minimum": 1,
+                              "type": "integer"
+                            },
+                            "width": {
+                              "maximum": 2048,
+                              "minimum": 1,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "determinant_range": {
+                          "items": {
+                            "maximum": 1.7976931348623157e+308,
+                            "minimum": -1.7976931348623157e+308,
+                            "type": "number"
+                          },
+                          "maxItems": 2,
+                          "minItems": 2,
+                          "type": "array"
+                        },
+                        "fx_id": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "history": {
+                          "enum": [
+                            "cold",
+                            "warm_from_job_start"
+                          ],
+                          "type": "string"
+                        },
+                        "history_start": {
+                          "maximum": 1000000,
+                          "minimum": -1000,
+                          "type": "integer"
+                        },
+                        "random_seed": {
+                          "maximum": 2147483647,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "replay_mode": {
+                          "enum": [
+                            "random_access",
+                            "sequential"
+                          ],
+                          "type": "string"
+                        },
+                        "simulated_ticks": {
+                          "maximum": 2000000,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "starting_frame": {
+                          "maximum": 1000000,
+                          "minimum": -1000,
+                          "type": "integer"
+                        },
+                        "step": {
+                          "maximum": 12,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    },
+                    "maxItems": 4096,
+                    "minItems": 0,
+                    "type": "array"
                   },
                   "plugin_policy": {
                     "const": "builtin_only",
@@ -61059,6 +61374,111 @@
             },
             "required": [],
             "type": "object"
+          },
+          "particles": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "artwork": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "column_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "first_row": {
+                      "maximum": 1000000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "row_count": {
+                      "maximum": 10000,
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "camera": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "height": {
+                      "maximum": 2048,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "width": {
+                      "maximum": 2048,
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "determinant_range": {
+                  "items": {
+                    "maximum": 1.7976931348623157e+308,
+                    "minimum": -1.7976931348623157e+308,
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "fx_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "history": {
+                  "enum": [
+                    "cold",
+                    "warm_from_job_start"
+                  ],
+                  "type": "string"
+                },
+                "history_start": {
+                  "maximum": 1000000,
+                  "minimum": -1000,
+                  "type": "integer"
+                },
+                "random_seed": {
+                  "maximum": 2147483647,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "replay_mode": {
+                  "enum": [
+                    "random_access",
+                    "sequential"
+                  ],
+                  "type": "string"
+                },
+                "simulated_ticks": {
+                  "maximum": 2000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "starting_frame": {
+                  "maximum": 1000000,
+                  "minimum": -1000,
+                  "type": "integer"
+                },
+                "step": {
+                  "maximum": 12,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "maxItems": 4096,
+            "minItems": 0,
+            "type": "array"
           },
           "plugin_policy": {
             "const": "builtin_only",
@@ -84542,6 +84962,111 @@
         "required": [],
         "type": "object"
       },
+      "particles": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "artwork": {
+              "additionalProperties": false,
+              "properties": {
+                "column_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "first_row": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "row_count": {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "camera": {
+              "additionalProperties": false,
+              "properties": {
+                "height": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "width": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "determinant_range": {
+              "items": {
+                "maximum": 1.7976931348623157e+308,
+                "minimum": -1.7976931348623157e+308,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "fx_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "history": {
+              "enum": [
+                "cold",
+                "warm_from_job_start"
+              ],
+              "type": "string"
+            },
+            "history_start": {
+              "maximum": 1000000,
+              "minimum": -1000,
+              "type": "integer"
+            },
+            "random_seed": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "replay_mode": {
+              "enum": [
+                "random_access",
+                "sequential"
+              ],
+              "type": "string"
+            },
+            "simulated_ticks": {
+              "maximum": 2000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "starting_frame": {
+              "maximum": 1000000,
+              "minimum": -1000,
+              "type": "integer"
+            },
+            "step": {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
       "plugin_policy": {
         "const": "builtin_only",
         "type": "string"
@@ -85510,6 +86035,111 @@
         },
         "required": [],
         "type": "object"
+      },
+      "particles": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "artwork": {
+              "additionalProperties": false,
+              "properties": {
+                "column_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "first_row": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "row_count": {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "camera": {
+              "additionalProperties": false,
+              "properties": {
+                "height": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "width": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "determinant_range": {
+              "items": {
+                "maximum": 1.7976931348623157e+308,
+                "minimum": -1.7976931348623157e+308,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "fx_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "history": {
+              "enum": [
+                "cold",
+                "warm_from_job_start"
+              ],
+              "type": "string"
+            },
+            "history_start": {
+              "maximum": 1000000,
+              "minimum": -1000,
+              "type": "integer"
+            },
+            "random_seed": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "replay_mode": {
+              "enum": [
+                "random_access",
+                "sequential"
+              ],
+              "type": "string"
+            },
+            "simulated_ticks": {
+              "maximum": 2000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "starting_frame": {
+              "maximum": 1000000,
+              "minimum": -1000,
+              "type": "integer"
+            },
+            "step": {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
       },
       "plugin_policy": {
         "const": "builtin_only",

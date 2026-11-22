@@ -430,9 +430,11 @@ private:
     node.sequence = sequenceOf(node.id);
     node.native   = nativeFx(fx);
     node.terminal = m_graph->getTerminalFxs()->containsFx(fx);
-    for (int index = 0; index < fx->getInputPortCount(); ++index) {
-      node.ports.append(QString::fromStdString(fx->getInputPortName(index)));
-      TFx* source = fx->getInputPort(index)->getFx();
+    // A generator's column node owns no ports: its effect does.
+    for (int index = 0; index < node.native->getInputPortCount(); ++index) {
+      node.ports.append(
+          QString::fromStdString(node.native->getInputPortName(index)));
+      TFx* source = node.native->getInputPort(index)->getFx();
       node.sources.append(source ? handle(source) : QString());
     }
     if (auto* macro = dynamic_cast<TMacroFx*>(fx)) {

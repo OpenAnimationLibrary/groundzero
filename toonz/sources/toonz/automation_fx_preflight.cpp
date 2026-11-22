@@ -2,6 +2,7 @@
 #include "automation_fx.h"
 #include "automation_fx_profile.h"
 #include "automation_fx_color.h"
+#include "automation_fx_particles.h"
 #include "automation_fx_seexpr.h"
 #include "automation_resources.h"
 #include "tnotanimatableparam.h"
@@ -77,6 +78,28 @@ public:
     double result = std::numeric_limits<double>::infinity();
     for (const TAffine& affine : affines(fx, frame))
       result = std::min(result, affine.det());
+    return result;
+  }
+
+  // The determinants of the affines fx can inherit at frame: the lowest and
+  // highest, and the smallest magnitude. `any` is false for a column behind
+  // the camera, which inherits none.
+  struct Determinants final {
+    bool any         = false;
+    double lowest    = std::numeric_limits<double>::infinity();
+    double highest   = -std::numeric_limits<double>::infinity();
+    double magnitude = std::numeric_limits<double>::infinity();
+  };
+
+  Determinants determinants(TFx* fx, int frame) {
+    Determinants result;
+    for (const TAffine& affine : affines(fx, frame)) {
+      const double det = affine.det();
+      result.any       = true;
+      result.lowest    = std::min(result.lowest, det);
+      result.highest   = std::max(result.highest, det);
+      result.magnitude = std::min(result.magnitude, std::fabs(det));
+    }
     return result;
   }
 
@@ -227,7 +250,9 @@ public:
   Preflight(Document& document, int width, int height, const Frames& frames)
       : m_document(document)
       , m_geometry(*document.scene, width, height)
-      , m_frames(frames) {}
+      , m_frames(frames)
+      , m_width(width)
+      , m_height(height) {}
 
   static bool known(const std::string& id) { return checks().count(id) > 0; }
 
@@ -238,6 +263,8 @@ public:
         const QJsonObject identity = identify(node, effect);
         check(node, effect, identity);
         QJsonObject entry = automationFxProvenance(effect);
+        if (effect->getFxType() == "STD_particlesFx")
+          entry.insert("particles", particleBlock(node, effect, identity));
         const QJsonObject colour = automationColorProvenance(
             effect, m_frames.start, m_frames.end, m_frames.step);
         for (auto field = colour.begin(); field != colour.end(); ++field)
@@ -256,6 +283,16 @@ private:
   Document& m_document;
   RenderGeometry m_geometry;
   Frames m_frames;
+  int m_width;
+  int m_height;
+  // The determinants a particle node's placement takes over the rendered
+  // frames, and the widest drawing its artwork exposes.
+  struct ParticleFacts final {
+    double lowest  = std::numeric_limits<double>::infinity();
+    double highest = -std::numeric_limits<double>::infinity();
+    double widest  = -1;
+  };
+  std::map<TFx*, ParticleFacts> m_particles;
 
   QJsonObject identify(TFx* node, TFx* effect) {
     QJsonObject identity{{"fx_id", m_document.idForFx(node)}};
@@ -279,6 +316,7 @@ private:
         {"reference_port_open", &Preflight::requireReferenceOpen},
         {"source_box_pixels", &Preflight::requireSourceBox},
         {"missing_font", &Preflight::requireInstalledFont},
+        {"particles", &Preflight::requireParticles},
         {"resource_frame_missing", &Preflight::requireResourceFrame}};
     return named;
   }
@@ -392,6 +430,96 @@ private:
                 "This blend needs its Back input: connect it before "
                 "rendering, or its pixels are undefined.",
                 details);
+  }
+
+  // A particle node renders only with artwork it can draw (w8-particles
+  // section 3): Texture1 a visible level column with a finite exposure of at
+  // most 10000 rows, a first frame that replays at most 2000 ticks, sprites of
+  // at most 1024 px, and a nonsingular placement at every rendered frame. The
+  // first three are decided at the request's first frame.
+  void requireParticles(TFx* node, TFx* effect, int frame,
+                        const QJsonObject& identity) {
+    QJsonObject details = identity;
+    details.insert("frame", frame);
+    ParticleFacts& facts = m_particles[node];
+    const RenderGeometry::Determinants det =
+        m_geometry.determinants(node, frame);
+    if (det.any) {
+      facts.lowest  = std::min(facts.lowest, det.lowest);
+      facts.highest = std::max(facts.highest, det.highest);
+    }
+    if (frame == m_frames.start) requireParticleAdmission(node, effect, details);
+    if (det.any && det.magnitude < kParticleMinimumDeterminant) {
+      details.insert("reason", "singular_transform");
+      details.insert("determinant", finite(det.magnitude));
+      throw Error("fx_preflight_failed",
+                  "The particle node's placement is singular at this frame; "
+                  "give its column and the camera a scale above zero.",
+                  details);
+    }
+    if (frame > m_frames.start && facts.widest > 0)
+      requireSprite(node, effect, frame, details);
+  }
+
+  void requireParticleAdmission(TFx* node, TFx* effect, QJsonObject details) {
+    const AutomationParticleArtwork artwork = automationParticleArtwork(effect);
+    if (!artwork.reason.isEmpty()) {
+      details.insert("reason", artwork.reason);
+      details.insert("port", "Texture1");
+      details.insert("cause", artwork.cause);
+      throw Error("fx_preflight_failed",
+                  artwork.reason == "missing_input"
+                      ? "Connect Texture1 of the particle node to a visible "
+                        "level column that exposes a drawing."
+                      : "The particle node's artwork must be a level column "
+                        "with a finite exposure of at most 10000 rows; a "
+                        "generator loops without end.",
+                  details);
+    }
+    const int ticks = automationParticleTicks(effect, m_frames.start);
+    if (ticks > kParticleMaximumTicks) {
+      details.insert("reason", "simulation_range");
+      details.insert("ticks", ticks);
+      details.insert("max_ticks", kParticleMaximumTicks);
+      throw Error("fx_preflight_failed",
+                  "The first rendered frame would replay more than 2000 "
+                  "ticks from the node's starting frame; start the render "
+                  "nearer to it or raise starting_frame.",
+                  details);
+    }
+    m_particles[node].widest = automationParticleWidestDrawing(artwork);
+    requireSprite(node, effect, m_frames.start, details);
+  }
+
+  void requireSprite(TFx* node, TFx* effect, int frame, QJsonObject details) {
+    const int pixels = automationParticleSpritePixels(
+        effect, m_particles[node].widest, m_geometry.scale(node, frame));
+    if (pixels <= kParticleMaximumSpritePixels) return;
+    details.insert("reason", "extent");
+    details.insert("parameter", "scale");
+    details.insert("extent_px", pixels);
+    details.insert("max_px", kParticleMaximumSpritePixels);
+    throw Error("fx_preflight_failed",
+                "A particle sprite would exceed the pixel limit; lower the "
+                "particle scale, the output size or the camera zoom.",
+                details);
+  }
+
+  // The `particles` block of one rendered particle node, after its checks.
+  QJsonObject particleBlock(TFx* node, TFx* effect,
+                            const QJsonObject& identity) {
+    AutomationParticleArtwork artwork = automationParticleArtwork(effect);
+    if (artwork.column)
+      artwork.columnId =
+          m_document.idForColumn(artwork.column->getXshColumn());
+    const ParticleFacts& facts = m_particles[node];
+    const int last =
+        m_frames.start +
+        (m_frames.end - m_frames.start) / m_frames.step * m_frames.step;
+    return automationParticleBlock(
+        effect, identity.value("fx_id").toString(), artwork, m_width, m_height,
+        m_frames.start, last, std::isfinite(facts.lowest) ? facts.lowest : 0,
+        std::isfinite(facts.highest) ? facts.highest : 0);
   }
 
   // The ino blur's Reference is not admitted: its margin rows reuse the edge

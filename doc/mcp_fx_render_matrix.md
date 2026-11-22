@@ -28,9 +28,9 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 120 | 0 | 12 | 0 | 464 | 28 | macOS-20261121-210101 |
-| Linux | incomplete | 0 | 0 | 0 | 0 | 596 | 0 | none |
-| Windows | incomplete | 0 | 0 | 0 | 0 | 596 | 0 | none |
+| macOS | incomplete | 120 | 0 | 12 | 0 | 468 | 28 | macOS-20261121-210101 |
+| Linux | incomplete | 0 | 0 | 0 | 0 | 600 | 0 | none |
+| Windows | incomplete | 0 | 0 | 0 | 0 | 600 | 0 | none |
 
 ## Formats and the widest tolerance each may state
 
@@ -194,6 +194,7 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_rgbmScaleFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_tileFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_toneHighlightFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_particlesFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 
 ## Tolerance and observed difference of every cell that ran
 
@@ -336,18 +337,18 @@ otherwise. A run on one platform is no evidence about another.
 
 | Status | Format | Platform | Cells | Reason |
 | --- | --- | --- | --- | --- |
-| not tested | exr_float | Linux | 149 | added to the grid; no run has covered it yet |
-| not tested | exr_float | Windows | 149 | added to the grid; no run has covered it yet |
-| not tested | exr_float | macOS | 149 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Linux | 149 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Windows | 149 | added to the grid; no run has covered it yet |
-| not tested | exr_half | macOS | 149 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Linux | 149 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Windows | 149 | added to the grid; no run has covered it yet |
-| not tested | mp4 | macOS | 83 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Linux | 149 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Windows | 149 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | macOS | 83 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Linux | 150 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Windows | 150 | added to the grid; no run has covered it yet |
+| not tested | exr_float | macOS | 150 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Linux | 150 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Windows | 150 | added to the grid; no run has covered it yet |
+| not tested | exr_half | macOS | 150 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Linux | 150 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Windows | 150 | added to the grid; no run has covered it yet |
+| not tested | mp4 | macOS | 84 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Linux | 150 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Windows | 150 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | macOS | 84 | added to the grid; no run has covered it yet |
 | unverified | mp4 | macOS | 2 | the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 2 | the block tolerance 1.0 does not separate this picture from STD_calligraphicFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_dotScreenFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |

@@ -17,6 +17,7 @@ const AutomationFxFamily& automationFxFamilyTitles();
 const AutomationFxFamily& automationFxFamilyColour();
 const AutomationFxFamily& automationFxFamilyProcedural();
 const AutomationFxFamily& automationFxFamilyCompositing();
+const AutomationFxFamily& automationFxFamilyParticles();
 const AutomationFxFamily& automationFxFamilyProcedures();
 const AutomationFxFamily& automationFxFamilyFilters();
 
@@ -28,7 +29,7 @@ const std::vector<const AutomationFxFamily*>& productFamilies() {
       &automationFxFamilyCel(), &automationFxFamilyTitles(),
       &automationFxFamilyColour(), &automationFxFamilyProcedural(),
       &automationFxFamilyCompositing(), &automationFxFamilyProcedures(),
-      &automationFxFamilyFilters()};
+      &automationFxFamilyFilters(), &automationFxFamilyParticles()};
   return families;
 }
 
@@ -52,7 +53,8 @@ const std::set<std::string>& dependencyNames() {
                                               "palette",
                                               "toonz_level_source",
                                               "single_render_thread",
-                                              "whole_source_domain"};
+                                              "whole_source_domain",
+                                              "particle_replay"};
   return names;
 }
 

@@ -194,6 +194,8 @@ QJsonObject missingInput(const std::string& type, const char* port) {
 // [frame, value] pairs (at most 64, which admission enforces).
 QJsonValue seedValue(TFx* fx, const char* name) {
   auto* curve = dynamic_cast<TDoubleParam*>(fx->getParams()->getParam(name));
+  if (auto* integer = dynamic_cast<TIntParam*>(fx->getParams()->getParam(name)))
+    return integer->getValue();
   if (!curve)
     throw Error("internal_error", "An FX profile seed is not a number.",
                 {{"parameter", name}});
@@ -222,7 +224,8 @@ using DependencyDiagnostics = QJsonArray (*)(TFx* fx);
 const std::map<std::string, DependencyDiagnostics>& dependencyDiagnostics() {
   static const std::map<std::string, DependencyDiagnostics> table{
       {"toonz_level_source", toonzLevelSourceDiagnostics},
-      {"font", automationFxFontDiagnostics}};
+      {"font", automationFxFontDiagnostics},
+      {"particle_replay", automationFxParticleDiagnostics}};
   return table;
 }
 
@@ -534,6 +537,12 @@ int automationFxMaxGroupPorts(const std::string& type) {
   return combinations.count(type) ? 64 : 0;
 }
 
+int automationFxPortGroupMaximum(const std::string& type,
+                                 const std::string& prefix) {
+  if (type == "STD_particlesFx") return prefix == "Texture" ? 1 : 0;
+  return automationFxMaxGroupPorts(type);
+}
+
 bool automationFxPortAdmitted(const std::string& type,
                               const std::string& port) {
   const AutomationFxTypeProfile* profile = findAutomationFxTypeProfile(type);
@@ -566,9 +575,14 @@ QJsonObject automationFxProvenance(TFx* fx) {
   if (profile)
     for (const char* seed : profile->seeds)
       seeds.insert(seed, seedValue(fx, seed));
+  QString replayClass = profile ? profile->replayClass : "stateless";
+  if (profile && listed(profile->dependencies, "particle_replay"))
+    replayClass = automationFxParticleReplay(fx).randomAccess
+                      ? "random_access"
+                      : "sequential";
   return {{"type", QString::fromStdString(fx->getFxType())},
           {"native_fx_version", fx->getFxVersion()},
-          {"replay_class", profile ? profile->replayClass : "stateless"},
+          {"replay_class", replayClass},
           {"seeds", seeds}};
 }
 

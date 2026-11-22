@@ -8,6 +8,7 @@
 #include "automation_fx_seexpr.h"
 #include "automation_delivery.h"
 #include "automation_files.h"
+#include "automation_fx_particles.h"
 #include "automation_expression.h"
 #include "automation_fx.h"
 #include "automation_jobs.h"
@@ -689,6 +690,9 @@ public:
     current.stalled    = stalledNow();
     QJsonObject result = commonRecord(*context, current, statusText(status),
                                       terminal(), limits, progress, outputs);
+    QJsonArray rows = provenance;
+    const QJsonArray particles = automationParticleResults(
+        rows, result.value("kind").toString() == "render_preview");
     const QJsonObject fields{{"frame_count", request.count()},
                              {"completed_frames", int(completed.size())},
                              {"failed_frames", int(failed.size())},
@@ -701,10 +705,11 @@ public:
                              {"frame_rate", frameRate},
                              {"profile", profileInfo(request.profile).name},
                              {"alpha", profileInfo(request.profile).alpha},
-                             {"fx_provenance", provenance},
+                             {"fx_provenance", rows},
                              {"effective", effective}};
     for (auto it = fields.constBegin(); it != fields.constEnd(); ++it)
       result.insert(it.key(), it.value());
+    if (!particles.isEmpty()) result.insert("particles", particles);
     if (!assistance.isEmpty()) result.insert("assistance", assistance);
     return result;
   }
