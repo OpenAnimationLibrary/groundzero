@@ -1,6 +1,7 @@
 #include "automation_helper_launch.h"
 
 #include "automation_conversion.h"
+#include "automation_media_decode.h"
 #include "automation_sandbox.h"
 #include "automation_scene_host.h"
 #include "automation_shared_parse.h"
@@ -80,6 +81,10 @@ QVector<HelperPolicy> registeredPolicies() {
       selfHelper(ImageDecode, "parse_helper", false, SharedParseDeadlineMs,
                  SharedParseMemoryBytes, -1),
       host,
+      // Every drawing of a relink probe's copies; it writes nothing and
+      // reads only its staging folder.
+      selfHelper(MediaDecodeFull, "parse_helper", false, MediaFullDeadlineMs,
+                 MediaFullMemoryBytes, MediaFullOutputBytes),
       // Rasterize and SVG export draw vectors through offline GL.
       selfHelper(ConversionHelper, "conversion_helper", true,
                  ConversionMaxDeadlineMs, ConversionHelperMemoryBytes,

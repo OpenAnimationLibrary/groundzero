@@ -40,7 +40,8 @@ const QStringList& launchedKinds() {
       HelperKinds::ConversionHelper, HelperKinds::MovieProbe,
       HelperKinds::MediaToolsProbe,  HelperKinds::ProgramFfprobe,
       HelperKinds::ProgramFfmpeg,    HelperKinds::ProgramRhubarb,
-      HelperKinds::LipsyncToolsProbe, HelperKinds::SandboxProbe};
+      HelperKinds::LipsyncToolsProbe, HelperKinds::SandboxProbe,
+      HelperKinds::MediaDecodeFull};
   return kinds;
 }
 
