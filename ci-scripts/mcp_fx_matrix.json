@@ -36,7 +36,7 @@
  ],
  "platforms": {
   "macOS": {
-   "latest_run": "macOS-20261121-204747"
+   "latest_run": "macOS-20261121-210101"
   },
   "Linux": {
    "latest_run": null
@@ -135,6 +135,24 @@
     "codec": "mp4 encoder libx264, available True",
     "render_profiles": "rgba8-png, opaque8-mp4, rgba-half-exr, rgba-float-exr"
    }
+  },
+  "macOS-20261121-210101": {
+   "platform": "macOS",
+   "recorded": "2026-11-21 21:01:01",
+   "reason": "Record every admitted type on macOS after the two cel sources",
+   "covered": "52 of 52 types",
+   "identity": {
+    "build": "groundzero 1.8 digest 2d7e4b9e87398043aaeb5c57c654595e90a556e415d1d3739745519eaf725064",
+    "operating_system": "macos 27.2",
+    "cpu": "arm64 (built for arm64)",
+    "qt": "built 5.15.19, running 5.15.19",
+    "graphics_backend": "cocoa, probe {'elapsed_ms': 751, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}",
+    "plugins": "policy builtin_only",
+    "fonts": "usable True",
+    "media_tools": "ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a",
+    "codec": "mp4 encoder libx264, available True",
+    "render_profiles": "rgba8-png, opaque8-mp4, rgba-half-exr, rgba-float-exr"
+   }
   }
  },
  "cells": {
@@ -154,7 +172,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -186,7 +204,7 @@
       "max_error": 1,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -242,7 +260,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -274,7 +292,7 @@
       "max_error": 51,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -330,7 +348,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -346,8 +364,8 @@
      "reference": "4afec06dab0a747d3304877dcbc0a6f9124b80d52447bb5d00e7f9aacac359e3",
      "decoded_reference": "38986b798406c58bb3c316496b25c29840c56fc4f4d94e93fb393917edafd193",
      "separation": {
-      "nearest_other_block_error": 95.465,
-      "nearest_other_type": "outFx"
+      "nearest_other_block_error": 95.333,
+      "nearest_other_type": "STD_burstLinesFx"
      },
      "status": "passed",
      "tolerance": {
@@ -362,7 +380,7 @@
       "max_error": 6,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -418,7 +436,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -435,7 +453,7 @@
      "decoded_reference": "347dc9aed3181ba239e48ddb45647deee340b9859718a0df85573b3cd385e7b3",
      "separation": {
       "nearest_other_block_error": 94.89,
-      "nearest_other_type": "outFx"
+      "nearest_other_type": "STD_burstLinesFx"
      },
      "status": "passed",
      "tolerance": {
@@ -450,7 +468,7 @@
       "max_error": 11,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -506,7 +524,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -538,7 +556,7 @@
       "max_error": 29,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -594,7 +612,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -626,7 +644,7 @@
       "max_error": 53,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -682,7 +700,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -714,7 +732,7 @@
       "max_error": 63,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -770,7 +788,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -802,7 +820,7 @@
       "max_error": 46,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -858,7 +876,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -890,7 +908,7 @@
       "max_error": 48,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -946,7 +964,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -978,7 +996,7 @@
       "max_error": 54,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1034,7 +1052,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1066,7 +1084,7 @@
       "max_error": 71,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1122,7 +1140,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1138,8 +1156,8 @@
      "reference": "a7f686c5d74400f416d3e154549026ba3aa9a97d5e5c7ad5fbc9062c6cff985f",
      "decoded_reference": "7e00da673a35cac0d5c06a06bbd8fb5f08123bb9f7e905915a19d97ec7949e67",
      "separation": {
-      "nearest_other_block_error": 20.675,
-      "nearest_other_type": "STD_solarizeFx"
+      "nearest_other_block_error": 7.567,
+      "nearest_other_type": "STD_burstLinesFx"
      },
      "status": "passed",
      "tolerance": {
@@ -1154,7 +1172,7 @@
       "max_error": 28,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1210,7 +1228,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1242,7 +1260,7 @@
       "max_error": 52,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1298,7 +1316,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1331,7 +1349,7 @@
       "decoded_differing_bytes": 0
      },
      "reason": "the block tolerance 6.0 does not separate this picture from STD_backlitFx's (block error 3.277); the movie cannot confirm it, the PNG cell of the type is the check",
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1387,7 +1405,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1419,7 +1437,7 @@
       "max_error": 32,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1475,7 +1493,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1507,7 +1525,7 @@
       "max_error": 51,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1563,7 +1581,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1596,7 +1614,7 @@
       "decoded_differing_bytes": 0
      },
      "reason": "the block tolerance 6.0 does not separate this picture from blendFx's (block error 3.491); the movie cannot confirm it, the PNG cell of the type is the check",
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1652,7 +1670,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1684,7 +1702,7 @@
       "max_error": 54,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1740,7 +1758,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1756,8 +1774,8 @@
      "reference": "fec82db09bb14134b139eaf484d04c36107fd5f179de16badcfc4de5aa1fbc82",
      "decoded_reference": "950a1c3c695760a5009deec90ed0239f17920e92f98b41b531d16ea696cec3be",
      "separation": {
-      "nearest_other_block_error": 112.658,
-      "nearest_other_type": "STD_iwa_LinearGradientFx"
+      "nearest_other_block_error": 87.926,
+      "nearest_other_type": "STD_celSmootherFx"
      },
      "status": "passed",
      "tolerance": {
@@ -1772,7 +1790,7 @@
       "max_error": 75,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1828,7 +1846,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1844,8 +1862,8 @@
      "reference": "ce58283b05c1517d80be9c589ada9a2e6e7782b64c6d2d46fe8a4cff78a39c7e",
      "decoded_reference": "7c3d75326a42b6fbd117ef58a7ecbafb5a0fe1634efb68fe9396ff986bb6cdb7",
      "separation": {
-      "nearest_other_block_error": 84.667,
-      "nearest_other_type": "colorCardFx"
+      "nearest_other_block_error": 81.417,
+      "nearest_other_type": "STD_celColorExpandFx"
      },
      "status": "passed",
      "tolerance": {
@@ -1860,7 +1878,7 @@
       "max_error": 3,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1916,7 +1934,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -1948,7 +1966,7 @@
       "max_error": 60,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2004,7 +2022,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2036,7 +2054,7 @@
       "max_error": 37,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2092,7 +2110,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2124,7 +2142,7 @@
       "max_error": 194,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2180,7 +2198,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2196,8 +2214,8 @@
      "reference": "fb1fe68343f202e56592af6bf38e115c1b3a25e240a2b3a731ab1179384f5eb6",
      "decoded_reference": "431790378117c6622877754feb9c420908848a0bb39494a58e27812f068b4f48",
      "separation": {
-      "nearest_other_block_error": 20.883,
-      "nearest_other_type": "outFx"
+      "nearest_other_block_error": 20.545,
+      "nearest_other_type": "STD_flowDisplaceFx"
      },
      "status": "passed",
      "tolerance": {
@@ -2212,7 +2230,7 @@
       "max_error": 96,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2268,7 +2286,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2301,7 +2319,7 @@
       "decoded_differing_bytes": 0
      },
      "reason": "the block tolerance 6.0 does not separate this picture from blendFx's (block error 3.505); the movie cannot confirm it, the PNG cell of the type is the check",
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2357,7 +2375,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2373,8 +2391,8 @@
      "reference": "96803d3f33f56ab21927c6e0ac40f65745a99af14f233064fb0705d5e304f0a1",
      "decoded_reference": "35c236ca23a8555fcd0d1c812d30eceb16dde19e60897bf6101079c7d35f876c",
      "separation": {
-      "nearest_other_block_error": 121.645,
-      "nearest_other_type": "STD_hsvScaleFx"
+      "nearest_other_block_error": 115.781,
+      "nearest_other_type": "STD_celSmootherFx"
      },
      "status": "passed",
      "tolerance": {
@@ -2389,7 +2407,7 @@
       "max_error": 35,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2445,7 +2463,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2477,7 +2495,7 @@
       "max_error": 71,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2533,7 +2551,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2565,7 +2583,7 @@
       "max_error": 47,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2621,7 +2639,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2653,7 +2671,7 @@
       "max_error": 58,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2709,7 +2727,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2742,7 +2760,7 @@
       "decoded_differing_bytes": 0
      },
      "reason": "the block tolerance 8.0 does not separate this picture from screenFx's (block error 5.716); the movie cannot confirm it, the PNG cell of the type is the check",
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2798,7 +2816,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2831,7 +2849,7 @@
       "decoded_differing_bytes": 0
      },
      "reason": "the block tolerance 15.0 does not separate this picture from screenFx's (block error 5.533); the movie cannot confirm it, the PNG cell of the type is the check",
-     "run": "macOS-20261120-141938"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2887,7 +2905,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2919,7 +2937,7 @@
       "max_error": 74,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -2975,7 +2993,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3007,7 +3025,7 @@
       "max_error": 74,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3063,7 +3081,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3079,8 +3097,8 @@
      "reference": "6875a4c64c52a4b4ae5df8f433f4356185d2ac172ee5951365ba5645d40cec34",
      "decoded_reference": "e31542ef401cfc7d283f56eac62224f7c6f200bd2746b712ca3dea6417f5bc8b",
      "separation": {
-      "nearest_other_block_error": 254.333,
-      "nearest_other_type": "STD_boneDeformerFx"
+      "nearest_other_block_error": 91.551,
+      "nearest_other_type": "multFx"
      },
      "status": "passed",
      "tolerance": {
@@ -3095,7 +3113,7 @@
       "max_error": 77,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3151,7 +3169,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3183,7 +3201,7 @@
       "max_error": 65,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3239,7 +3257,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3271,7 +3289,7 @@
       "max_error": 74,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3327,7 +3345,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3359,7 +3377,7 @@
       "max_error": 74,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3415,7 +3433,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3447,7 +3465,7 @@
       "max_error": 74,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-001707"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3503,7 +3521,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3535,7 +3553,7 @@
       "max_error": 43,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3578,7 +3596,7 @@
   "STD_celSmootherFx": {
    "png_sequence": {
     "macOS": {
-     "reference": "d0c56f369ceb5f6616de9b0292f3c24e3f5df50fc605e9f9e998ac8a26cdbbbd",
+     "reference": "de9cc6a5a02a46d5b4ec672c35a614868a86bbe7959b8905f31fde6e2031bb19",
      "status": "passed",
      "tolerance": {
       "max_color": 0,
@@ -3591,7 +3609,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3604,26 +3622,26 @@
    },
    "mp4": {
     "macOS": {
-     "reference": "d0c56f369ceb5f6616de9b0292f3c24e3f5df50fc605e9f9e998ac8a26cdbbbd",
-     "decoded_reference": "c82e9f660179d5ff0b298d30d5125bc6d166ebd70760768e9d260946fcb4fe5c",
+     "reference": "de9cc6a5a02a46d5b4ec672c35a614868a86bbe7959b8905f31fde6e2031bb19",
+     "decoded_reference": "7f9167d02f3699dc152904ca9a24d013a5c9dfac7225e5d7e4b35f011daacbdd",
      "separation": {
-      "nearest_other_block_error": 13.392,
-      "nearest_other_type": "STD_celSmoother2Fx"
+      "nearest_other_block_error": 85.727,
+      "nearest_other_type": "STD_celColorExpandFx"
      },
      "status": "passed",
      "tolerance": {
-      "block_error": 6.0,
+      "block_error": 5.0,
       "mean_error": 3.0,
       "decoded_differing_bytes": 0,
       "why": "set per cell from the recorded run: the observed error times 1.25, rounded up, plus one code value; the largest of 16 pixel blocks bounds a misplaced or missing effect, the mean error the whole frame; the decoded bytes must equal the stored decode (determinism only)"
      },
      "observed": {
-      "mean_error": 1.399,
-      "block_error": 3.276,
-      "max_error": 45,
+      "mean_error": 1.114,
+      "block_error": 2.731,
+      "max_error": 29,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3679,7 +3697,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3695,8 +3713,8 @@
      "reference": "bb6e9f4ba207c5629ba65e0a248dda44aecbf375dca3b306a8ece882bc99920a",
      "decoded_reference": "fc92e3d5a62eff28726c14107e1f184f3dc92f668ceef786aafa408c5cad1585",
      "separation": {
-      "nearest_other_block_error": 13.973,
-      "nearest_other_type": "STD_celSmootherFx"
+      "nearest_other_block_error": 13.172,
+      "nearest_other_type": "inFx"
      },
      "status": "passed",
      "tolerance": {
@@ -3711,7 +3729,7 @@
       "max_error": 46,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3767,7 +3785,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3799,7 +3817,7 @@
       "max_error": 13,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3855,7 +3873,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3887,7 +3905,7 @@
       "max_error": 65,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3943,7 +3961,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -3959,8 +3977,8 @@
      "reference": "c206b716512fa2a1628e1f88e33872b70dff23ea2dcd84b0c619164afb1b712e",
      "decoded_reference": "0afe36b11b5e128b64e6ce9b8399cd016485b51c94d54de9d414105c55dfb02f",
      "separation": {
-      "nearest_other_block_error": 108.221,
-      "nearest_other_type": "STD_celBoundaryBlurFx"
+      "nearest_other_block_error": 107.987,
+      "nearest_other_type": "multFx"
      },
      "status": "passed",
      "tolerance": {
@@ -3975,7 +3993,7 @@
       "max_error": 56,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4031,7 +4049,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4047,8 +4065,8 @@
      "reference": "732baf9df7c70abd961454b5a8021adad3b6aee5b69f24c2dba3dd69e386fb54",
      "decoded_reference": "27e768941b167325913461d1a961133f78835002bb468148b22b101a8509399a",
      "separation": {
-      "nearest_other_block_error": 52.749,
-      "nearest_other_type": "STD_celSmoother2Fx"
+      "nearest_other_block_error": 47.364,
+      "nearest_other_type": "STD_blurFx"
      },
      "status": "passed",
      "tolerance": {
@@ -4063,7 +4081,7 @@
       "max_error": 40,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4119,7 +4137,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4135,8 +4153,8 @@
      "reference": "7ff54f13a5616fed4efeae7fbf2f317c69071da1fc80353947d027a6427aa905",
      "decoded_reference": "8de6e1c7f1b634579b9d069fc0358f6b4deb9f1f25921c93bdfcfca018110c97",
      "separation": {
-      "nearest_other_block_error": 148.021,
-      "nearest_other_type": "STD_printProcessFx"
+      "nearest_other_block_error": 81.0,
+      "nearest_other_type": "STD_targetSpotFx"
      },
      "status": "passed",
      "tolerance": {
@@ -4151,7 +4169,7 @@
       "max_error": 1,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4207,7 +4225,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4223,8 +4241,8 @@
      "reference": "53c156818f1d2089fabe91a66fab73013fd6660e3b3f2cbbee45ecef6d287e66",
      "decoded_reference": "286158c1e122162c2dccfc3dfc2e85d223c8c85d7a5253ef1f75a6fd1fb810a1",
      "separation": {
-      "nearest_other_block_error": 85.0,
-      "nearest_other_type": "STD_celSmoother2Fx"
+      "nearest_other_block_error": 63.79,
+      "nearest_other_type": "multFx"
      },
      "status": "passed",
      "tolerance": {
@@ -4239,7 +4257,7 @@
       "max_error": 64,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4295,7 +4313,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4311,8 +4329,8 @@
      "reference": "c5a5c3f857ee2e494e62f5c57ad20fd4ea688d481289db5902e1e576371b9a4e",
      "decoded_reference": "5d6d5e76694d0ba13d0f58964ac99932a88f1962fc7258d41bd97f0fce75876c",
      "separation": {
-      "nearest_other_block_error": 79.313,
-      "nearest_other_type": "STD_printProcessFx"
+      "nearest_other_block_error": 76.452,
+      "nearest_other_type": "STD_brightContFx"
      },
      "status": "passed",
      "tolerance": {
@@ -4327,7 +4345,7 @@
       "max_error": 47,
       "decoded_differing_bytes": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4383,7 +4401,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4416,7 +4434,7 @@
       "decoded_differing_bytes": 0
      },
      "reason": "the block tolerance 10.0 does not separate this picture from STD_burstLinesFx's (block error 9.938); the movie cannot confirm it, the PNG cell of the type is the check",
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4472,7 +4490,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4505,7 +4523,7 @@
       "decoded_differing_bytes": 0
      },
      "reason": "the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check",
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4561,7 +4579,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4594,7 +4612,7 @@
       "decoded_differing_bytes": 0
      },
      "reason": "the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check",
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4650,7 +4668,7 @@
       "max_alpha": 0,
       "differing_pixels": 0
      },
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",
@@ -4683,7 +4701,7 @@
       "decoded_differing_bytes": 0
      },
      "reason": "the block tolerance 1.0 does not separate this picture from STD_dotScreenFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check",
-     "run": "macOS-20261121-204747"
+     "run": "macOS-20261121-210101"
     },
     "Linux": {
      "status": "not_tested",

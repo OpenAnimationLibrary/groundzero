@@ -33,6 +33,7 @@ from mcp_fx_authoring_cases import (
     _artwork_fixture,
     _disk,
     _output,
+    _staircase,
     _wired_effect,
 )
 from mcp_fx_matrix import admitted_types, load_data
@@ -50,8 +51,10 @@ SIZE = 256
 BLOCK = 32
 MARGIN = 1.25
 TYPES_PER_WORKER = 6
-# Cel color expand fills transparent pixels, so over the opaque artwork its picture is the artwork.
-DISK_SOURCE = ("STD_celColorExpandFx",)
+# Over the opaque quadrant artwork these two change nothing (color expand fills transparent
+# pixels, the smoother smooths steps), so their picture would be the artwork's: each gets a source
+# it changes.
+OWN_SOURCE = {"STD_celColorExpandFx": _disk, "STD_celSmootherFx": _staircase}
 HOST = {"darwin": "macOS", "linux": "Linux", "win32": "Windows"}
 PNG_TOLERANCE = {"max_color": 0, "max_alpha": 0, "differing_pixels": 0, "why": ""}
 MP4_WHY = (
@@ -187,7 +190,7 @@ def measure_type(
         `skipped` reason; the PNG entry always carries the decoded-pixel digest.
     """
     document, artwork = _artwork_fixture(case)
-    source = _disk(case, document) if kind in DISK_SOURCE else artwork
+    source = OWN_SOURCE[kind](case, document) if kind in OWN_SOURCE else artwork
     effect = _wired_effect(case, document, kind, source)
     _output(case, document, effect)
     for name, value in NATIVE_PRESETS[kind].items():

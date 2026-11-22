@@ -28,7 +28,7 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 95 | 0 | 9 | 0 | 104 | 76 | macOS-20261121-204747 |
+| macOS | incomplete | 95 | 0 | 9 | 0 | 104 | 0 | macOS-20261121-210101 |
 | Linux | incomplete | 0 | 0 | 0 | 0 | 208 | 0 | none |
 | Windows | incomplete | 0 | 0 | 0 | 0 | 208 | 0 | none |
 
@@ -181,7 +181,7 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_celColorKeepFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_celColorKeepFx` | mp4 | macOS | passed | block_error 4.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.279, block_error 2.145, max_error 43, decoded_differing_bytes 0 |
 | `STD_celSmootherFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_celSmootherFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.399, block_error 3.276, max_error 45, decoded_differing_bytes 0 |
+| `STD_celSmootherFx` | mp4 | macOS | passed | block_error 5.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.114, block_error 2.731, max_error 29, decoded_differing_bytes 0 |
 | `STD_celSmoother2Fx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_celSmoother2Fx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.5, block_error 3.255, max_error 46, decoded_differing_bytes 0 |
 | `STD_watercolourFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
@@ -310,6 +310,22 @@ References are kept per platform and compared exactly on that platform. Fewer th
 - cpu: `arm64 (built for arm64)`
 - qt: `built 5.15.19, running 5.15.19`
 - graphics_backend: `cocoa, probe {'elapsed_ms': 574, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
+- plugins: `policy builtin_only`
+- fonts: `usable True`
+- media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
+- codec: `mp4 encoder libx264, available True`
+- render_profiles: `rgba8-png, opaque8-mp4, rgba-half-exr, rgba-float-exr`
+
+### Run `macOS-20261121-210101` on macOS
+
+- recorded: 2026-11-21 21:01:01
+- reason: Record every admitted type on macOS after the two cel sources
+- covered: 52 of 52 types
+- build: `groundzero 1.8 digest 2d7e4b9e87398043aaeb5c57c654595e90a556e415d1d3739745519eaf725064`
+- operating_system: `macos 27.2`
+- cpu: `arm64 (built for arm64)`
+- qt: `built 5.15.19, running 5.15.19`
+- graphics_backend: `cocoa, probe {'elapsed_ms': 751, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
 - plugins: `policy builtin_only`
 - fonts: `usable True`
 - media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
