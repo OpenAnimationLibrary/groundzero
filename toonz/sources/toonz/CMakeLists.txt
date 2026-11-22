@@ -413,6 +413,8 @@ set(SOURCES
     automation_cast_removal.cpp
     automation_reference.cpp
     automation_cast_consolidate.cpp
+    automation_cast_relink.cpp
+    automation_cast_local.cpp
     automation_inbetween.cpp
     automation_morph_hints.cpp
     automation_retarget.cpp

@@ -13,6 +13,7 @@
 #include "trasterimage.h"
 
 class QIODevice;
+class TXshSimpleLevel;
 
 namespace GroundzeroAutomation {
 
@@ -208,6 +209,13 @@ IntakeSource readIntakeSource(Context& context, const QJsonObject& record,
 IntakeCopy stageIntakeMember(Context& context, const IntakeSource& source,
                              const IntakeMember& member, double dpi,
                              const QString& staging);
+
+/// Where a level's files are, as intake.provenance reports it: private_store
+/// (the worker's level folder), linked_source (a link-storage import still
+/// reading its source folder) or package. `record` is the level's intake
+/// record, empty when it has none.
+QString intakeLevelPathKind(Context& context, Document& document,
+                            TXshSimpleLevel* level, const QJsonObject& record);
 
 /// The source row an intake record keeps for a member and its copy.
 QJsonObject intakeSourceRecord(const IntakeSource& source,
