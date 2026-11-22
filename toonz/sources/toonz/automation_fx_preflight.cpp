@@ -257,7 +257,8 @@ private:
   static const std::map<std::string, NamedCheck>& checks() {
     static const std::map<std::string, NamedCheck> named{
         {"positive_determinant", &Preflight::requirePositiveDeterminant},
-        {"boundary_blur_extent", &Preflight::requireBoundaryBlurExtent}};
+        {"boundary_blur_extent", &Preflight::requireBoundaryBlurExtent},
+        {"missing_font", &Preflight::requireInstalledFont}};
     return named;
   }
 
@@ -324,6 +325,23 @@ private:
         std::max(1.0, std::floor(extentValue(effect, "repeats", frame) + 0.5));
     requireExtent(effect, {"amount", repeats, 1024}, frame,
                   m_geometry.scale(node, frame), identity);
+  }
+
+  // Fonts are never files: a family or style that is not installed on this
+  // host is refused, never substituted (w8-fx-families D-FF-5).
+  void requireInstalledFont(TFx*, TFx* effect, int frame,
+                            const QJsonObject& identity) {
+    const QJsonObject missing = automationFxMissingFont(effect);
+    if (missing.isEmpty()) return;
+    QJsonObject details = identity;
+    details.insert("reason", "missing_font");
+    details.insert("frame", frame);
+    for (auto field = missing.begin(); field != missing.end(); ++field)
+      details.insert(field.key(), field.value());
+    throw Error("fx_preflight_failed",
+                "The effect's font is not installed on this host; set an "
+                "installed font (text.fonts lists them) before rendering.",
+                details);
   }
 };
 

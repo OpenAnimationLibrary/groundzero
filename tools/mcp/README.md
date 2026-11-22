@@ -687,7 +687,7 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 63 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 65 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -715,8 +715,16 @@ calligraphic line is pinned (0), and clouds keep `min` below `max` at every fram
 (`PARAMETER_CONSTRAINT`, `clouds_min_below_max`). The four palette-aware effects act only on
 a Toonz raster or vector level: until their Source chain reaches such a level column,
 `fx.graph` reports `TOONZ_LEVEL_SOURCE_REQUIRED` on the node and the image passes through
-unchanged. Spiral is not admitted: its pixels change with the tiling of a frame. The
-eleven are detached-only: the live FX tools refuse them (`type_not_live`).
+unchanged. Spiral is not admitted: its pixels change with the tiling of a frame. Text and
+Time Code draw titles and a running timecode with the host's font rasterizer (a layout claim
+only across hosts). Text takes a `text` and a `font`; its `targetType` is pinned to Input
+Text (2) and its column index is hidden. Fonts are never files: a family or style that is not
+installed is `FONT_UNAVAILABLE` before any change, a package records the family and style
+only, and a render whose Text font is not installed on the host is refused by preflight
+(`fx_preflight_failed`, reason `missing_font`); `fx.graph` reports `FONT_UNAVAILABLE` on the
+node. Time Code draws with a fixed family (Helvetica, Arial on Windows); where the host draws
+another, `fx.graph` reports `FONT_SUBSTITUTED` with the family used. These thirteen are
+detached-only: the live FX tools refuse them (`type_not_live`).
 Deformer points and lengths are admitted within 1,000 inches of the origin (in the
 native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer
 stack layer keeps the parameters of the types it does not use at their defaults, since
@@ -792,8 +800,9 @@ backlit has no Light, light wrap no Background or local blur no Reference input.
 of the FX recipes (light wrap, backlit rim light, exposure grade, cross dissolve, iris
 wipe; cel edge boil and watercolour wash in `cel_finishing`; comic speed lines and halftone
 print in `stylization`) and `shot` (dolly shot assembly), `rig` (pendulum rig), `delivery` (frame
-sequence delivery), `background` (spectrum backdrop) and `color` (palette recolor, which
-names a Toonz level column in `required_sources`). A recipe lists its brief, its required effect types and whether they
+sequence delivery), `background` (spectrum backdrop), `color` (palette recolor, which
+names a Toonz level column in `required_sources`) and `titles` (title card, timecode
+burn-in). A recipe lists its brief, its required effect types and whether they
 are available, its `required_capabilities` (the tools its steps call, their toolsets and
 the grants they need: compare them with `automation.capabilities`, since the list does not
 know your session), its inputs with defaults, preconditions, ownership (what it creates and

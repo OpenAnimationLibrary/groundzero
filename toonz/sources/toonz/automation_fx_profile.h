@@ -81,6 +81,17 @@ QJsonArray automationFxProfileDiagnostics(TFx* fx);
 // a Toonz raster or vector level: palette-aware effects act only there
 // (w8-fx-families section 4). Implemented by the titles family.
 bool automationFxToonzLevelSourceReached(TFx* fx);
+// The font diagnostics of a type that depends on "font": FONT_UNAVAILABLE when
+// the Text effect's stored family or style is not installed, FONT_SUBSTITUTED
+// when the platform draws another family than the one asked for (Time Code's
+// is hard-coded). Implemented by the titles family.
+QJsonArray automationFxFontDiagnostics(TFx* fx);
+// Why fx's font cannot render on this host: {family, style, field} of a stored
+// family or style that is not installed, or an empty object. Render preflight
+// missing_font refuses on it.
+QJsonObject automationFxMissingFont(TFx* fx);
+// The dependency names fx.graph diagnoses (each has a diagnostics function).
+std::vector<std::string> automationFxDiagnosedDependencies();
 std::vector<AutomationFxExtent> automationFxExtents(const std::string& type);
 // Whether fx.catalog lists the type's parameters only when a call names it
 // (the deformers, whose parameter lists are long).

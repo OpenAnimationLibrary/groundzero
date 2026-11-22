@@ -157,6 +157,9 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_outBorderFx": {"Thickness": 12},
     "STD_calligraphicFx": {"Thickness": 12, "Color_Index": [1]},
     "STD_paletteFilterFx": {"keep": 1, "indexes": [1, [2, 3]]},
+    # Text and Time Code (w8-fx-families S4b).
+    "STD_iwa_TextFx": {"text": "GZ", "textColor": [255, 255, 255, 255], "showBorder": True},
+    "STD_iwa_TimeCodeFx": {"size": 40, "showBox": True},
 }
 
 ORIGINAL_TYPES = (

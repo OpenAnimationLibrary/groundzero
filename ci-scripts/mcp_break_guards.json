@@ -8205,5 +8205,59 @@
     ]
    }
   ]
+ },
+ {
+  "id": "fx-missing-font-preflight",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "    if (missing.isEmpty()) return;\n",
+  "replace": "    return;\n",
+  "why": "A render whose Text font is not installed on the host is refused (missing_font), never substituted (D-FF-5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "reopen_without_family_fails_preflight"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-font-unavailable-diagnostic",
+  "file": "toonz/sources/toonz/automation_fx_family_titles.cpp",
+  "native": true,
+  "find": "  if (!missing.isEmpty())\n",
+  "replace": "  if (false)\n",
+  "why": "fx.graph reports FONT_UNAVAILABLE on a Text effect whose stored font is not installed.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxTitleKindsTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "reopen_without_family_fails_preflight"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-text-target-pinned",
+  "file": "toonz/sources/toonz/automation_fx_family_titles.cpp",
+  "native": true,
+  "find": "      .pin(\"targetType\", 2)\n",
+  "replace": "",
+  "why": "Text reads only its own text (Input Text); the note-column modes read xsheet notes the worker does not author.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "text_and_timecode_bounds_and_refusals"
+    ]
+   }
+  ]
  }
 ]

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <set>
 
 namespace GroundzeroAutomation {
@@ -203,6 +204,26 @@ QJsonValue seedValue(TFx* fx, const char* name) {
     keys.append(QJsonArray{key.m_frame, key.m_value});
   }
   return keys;
+}
+
+QJsonArray toonzLevelSourceDiagnostics(TFx* fx) {
+  if (automationFxToonzLevelSourceReached(fx)) return {};
+  return {QJsonObject{
+      {"code", "TOONZ_LEVEL_SOURCE_REQUIRED"},
+      {"message",
+       "This effect acts only on a Toonz raster or vector level: its Source "
+       "chain does not reach one, so it passes the image through unchanged."}}};
+}
+
+// The diagnostics a row's dependency brings, each implemented by the family
+// that declares the dependency (w7-base, W7: a name -> function table).
+using DependencyDiagnostics = QJsonArray (*)(TFx* fx);
+
+const std::map<std::string, DependencyDiagnostics>& dependencyDiagnostics() {
+  static const std::map<std::string, DependencyDiagnostics> table{
+      {"toonz_level_source", toonzLevelSourceDiagnostics},
+      {"font", automationFxFontDiagnostics}};
+  return table;
 }
 
 }  // namespace
@@ -407,7 +428,7 @@ void clampAutomationFxValues(TFx* fx) {
   for (int index = 0; index < params->getParamCount(); ++index) {
     const TParamVar* entry = params->getParamVar(index);
     if (entry->isObsolete()) continue;
-    TParam* param = entry->getParam();
+    TParam* param            = entry->getParam();
     const QJsonObject schema = profileSchema(*profile, entry->getName(), param);
     const AutomationFxParameterKind* kind =
         automationFxParameterKind(profile, entry->getName(), param);
@@ -478,15 +499,19 @@ QJsonArray automationFxProfileDiagnostics(TFx* fx) {
     if (input && !input->isConnected())
       result.append(missingInput(fx->getFxType(), port));
   }
-  if (listed(profile->dependencies, "toonz_level_source") &&
-      !automationFxToonzLevelSourceReached(fx))
-    result.append(QJsonObject{
-        {"code", "TOONZ_LEVEL_SOURCE_REQUIRED"},
-        {"message",
-         "This effect acts only on a Toonz raster or vector level: its "
-         "Source chain does not reach one, so it passes the image through "
-         "unchanged."}});
+  for (const char* dependency : profile->dependencies) {
+    const auto found = dependencyDiagnostics().find(dependency);
+    if (found == dependencyDiagnostics().end()) continue;
+    for (const QJsonValue& item : found->second(fx)) result.append(item);
+  }
   return result;
+}
+
+std::vector<std::string> automationFxDiagnosedDependencies() {
+  std::vector<std::string> names;
+  for (const auto& entry : dependencyDiagnostics())
+    names.push_back(entry.first);
+  return names;
 }
 
 std::vector<AutomationFxExtent> automationFxExtents(const std::string& type) {

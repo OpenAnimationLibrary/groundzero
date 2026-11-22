@@ -616,9 +616,9 @@ void recipeCatalog(Context& context) {
   require(listed.value("profile") == "builtin-2d-v2",
           "Recipes report the profile");
   const QJsonArray recipes = listed.value("recipes").toArray();
-  require(recipes.size() == 14 && recipes.size() <= 64,
-          "Fourteen recipes ship: five FX, three scene, four seeded cel "
-          "finishing and two titles recipes");
+  require(recipes.size() == 16 && recipes.size() <= 64,
+          "Sixteen recipes ship: five FX, three scene, four seeded cel "
+          "finishing and four titles recipes");
   std::map<QString, QSet<QString>> parameters;
   for (const QJsonValue& value : automationFxCatalog(makeAutomationEffect)
                                      .toObject()
@@ -669,7 +669,7 @@ void recipeCatalog(Context& context) {
   const std::map<QString, int> categories{
       {"transition", 2}, {"light", 3},         {"shot", 1},       {"rig", 1},
       {"delivery", 1},   {"cel_finishing", 2}, {"stylization", 2}, {"background", 1},
-      {"color", 1}};
+      {"color", 1},      {"titles", 2}};
   for (const auto& [category, count] : categories)
     require(listAutomationFxRecipes({{"category", category}})
                     .toObject()
