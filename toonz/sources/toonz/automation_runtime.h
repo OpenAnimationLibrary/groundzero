@@ -178,6 +178,17 @@ QString classifyRenderer(const QString& vendor, const QString& renderer);
 // Returns:
 //   Whether a probe ran now.
 bool ensureGraphicsProbe(Context& context, bool force = false);
+
+// The graphics probe's verdict as the text a scene host takes from its
+// environment (GraphicsProbeVariable), probing first when no verdict is cached;
+// empty when the probe gave none. A host runs under the sandbox, which cannot
+// start the probe's helper, so the worker probes for it.
+QString graphicsProbeForHost(Context& context);
+
+// Adopt the verdict `graphicsProbeForHost` made; false when the text is not one.
+bool adoptGraphicsProbe(Context& context, const QString& text);
+
+inline constexpr char GraphicsProbeVariable[] = "GROUNDZERO_GRAPHICS_PROBE";
 // Rasterize a fixed vector drawing through TOfflineGL, as the tracker reads
 // a vector frame, on the application thread, unless cached (or always when
 // forced), and compare the pixels.

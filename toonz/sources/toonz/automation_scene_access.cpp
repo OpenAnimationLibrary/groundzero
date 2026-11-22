@@ -3,6 +3,7 @@
 #include "automation_scene_host.h"
 #include "automation_jobs.h"
 #include "automation_library_items.h"
+#include "automation_runtime.h"
 #include "automation_sandbox.h"
 #include "automation_shared.h"
 #include "automation_shutdown.h"
@@ -582,6 +583,9 @@ std::unique_ptr<SceneHost> startHost(Context& context,
   launch.inputRoots       = readRoots(context);
   launch.environment = {{"GROUNDZERO_SCENE_HOST_PARENT",
                          QString::number(QCoreApplication::applicationPid())}};
+  // The host cannot start the probe's helper under its sandbox.
+  const QString probe = graphicsProbeForHost(context);
+  if (!probe.isEmpty()) launch.environment.insert(GraphicsProbeVariable, probe);
   launch.standardInput       = true;
   host->process              = std::make_unique<QProcess>();
   const HelperPolicy& policy = startHelper(*host->process, launch);

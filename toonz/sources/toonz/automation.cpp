@@ -1214,6 +1214,7 @@ int executeWorker(QApplication& application, QFile& output,
   if (!options.conversionHelper.isEmpty())
     return runConversionHelper(context, options.conversionHelper, output);
   if (!options.sceneHost.isEmpty()) {
+    adoptGraphicsProbe(context, qEnvironmentVariable(GraphicsProbeVariable));
     context.sceneHostDocument = options.sceneHost;
     context.workerInstance    = options.workerInstance;
     context.workerEpochMs     = options.workerEpoch.toLongLong();

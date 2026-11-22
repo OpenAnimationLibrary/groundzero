@@ -283,6 +283,30 @@ bool ensureGraphicsProbe(Context& context, bool force) {
   return true;
 }
 
+QString graphicsProbeForHost(Context& context) {
+  ensureGraphicsProbe(context);
+  const RuntimeState& state = runtimeState(context);
+  if (!state.graphics) return {};
+  return QString::fromUtf8(
+      QJsonDocument(state.graphics->toJson()).toJson(QJsonDocument::Compact));
+}
+
+bool adoptGraphicsProbe(Context& context, const QString& text) {
+  const QJsonDocument parsed = QJsonDocument::fromJson(text.toUtf8());
+  if (!parsed.isObject()) return false;
+  const QJsonObject object = parsed.object();
+  GraphicsProbe probe;
+  probe.result = object.value("result").toString();
+  if (!GraphicsResults.contains(probe.result)) return false;
+  probe.vendor    = object.value("vendor").toString();
+  probe.renderer  = object.value("renderer").toString();
+  probe.version   = object.value("version").toString();
+  probe.elapsedMs = qint64(object.value("elapsed_ms").toDouble());
+  probe.endings   = object.value("endings").toArray();
+  runtimeState(context).graphics = probe;
+  return true;
+}
+
 namespace {
 
 constexpr int OffscreenCheckSize = 64;
