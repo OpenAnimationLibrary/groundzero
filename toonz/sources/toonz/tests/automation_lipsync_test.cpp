@@ -388,7 +388,8 @@ struct Session final {
   }
 };
 
-std::unique_ptr<Session> session() {
+// The session runs with the grants and toolsets of the worker running the tests.
+std::unique_ptr<Session> session(const Context& shared) {
   auto made = std::make_unique<Session>();
   require(made->root.isValid(), "Cannot create the analysis fixture");
   const QString base = QDir(made->root.path()).canonicalPath();
@@ -399,6 +400,7 @@ std::unique_ptr<Session> session() {
           "Cannot make the analysis folders");
   writeTree(made->tools, true);
   made->context = std::make_unique<Context>(workspace, QStringList{inputs}, true);
+  made->context->authority             = shared.authority;
   made->context->lipsyncToolsDirectory = made->tools;
   made->dispatcher = std::make_unique<Dispatcher>(*made->context);
   QFile tone(inputs + "/voice.wav");
@@ -553,13 +555,15 @@ void unavailableReasons(Session& run) {
 }
 #endif
 
-void jobStateMachine() {
+void jobStateMachine(const Context& shared) {
 #ifndef _WIN32
-  const auto run = session();
+  const auto run = session(shared);
   analysisCompletes(*run);
   failuresAreTyped(*run);
   cancelReportsAfterExit(*run);
   unavailableReasons(*run);
+#else
+  Q_UNUSED(shared);
 #endif
 }
 
@@ -569,7 +573,7 @@ void runAutomationLipsyncTests(Context& context) {
   strictParsing(context);
   rationalTimingAndDrops(context);
   applyRejections(context);
-  jobStateMachine();
+  jobStateMachine(context);
   std::cout << "automation-lipsync-test: parsing, rational timing, apply and "
                "analysis jobs PASS\n";
 }

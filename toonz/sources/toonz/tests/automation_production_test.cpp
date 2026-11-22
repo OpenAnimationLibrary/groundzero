@@ -238,6 +238,12 @@ void unsupportedNativeContent(Context& context) {
       TFilePath("/forbidden-production-fixture/cache.otpc"));
   fixture.document.scene->getTopXsheet()->getFxDag()->getInternalFxs()->addFx(
       cache.getPointer());
+  // The cache effect is admitted (W7 particles); a builtin outside the
+  // profile table is the unsupported content.
+  TFxP outside = TFx::create("STD_freeDistortFx");
+  require(bool(outside), "Native Free Distort factory unavailable");
+  fixture.document.scene->getTopXsheet()->getFxDag()->getInternalFxs()->addFx(
+      outside.getPointer());
   const auto checks = fixture.read("scene.validate");
   require(hasCode(checks, "unsupportedFx"),
           "Native unsupported content was silently admitted");
