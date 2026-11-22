@@ -24,6 +24,7 @@ from mcp_fx_authoring_cases import (
     presets_cover_native_types,
 )
 from mcp_recipe_cases import run_recipe_literally
+from mcp_scene_access_cases import _project, open_scene, project_id
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -419,34 +420,33 @@ def missing_font_refused_before_mutation(case: NativeAcceptance) -> None:
     _close_worker(case)
 
 
-def _tnz(package: Path) -> Path:
-    return next(package.glob("*.tnz"))
-
-
 @acceptance_case
 def reopen_without_family_fails_preflight(case: NativeAcceptance) -> None:
-    """A package whose font is not installed on this host opens, is diagnosed and cannot render.
+    """A scene whose font is not installed on this host opens, is diagnosed and cannot render.
 
-    The saved scene records the family and style, never a font file; the reopened copy names a
-    family this host lacks, as on another host, so render preflight refuses missing_font.
+    The saved scene records the family and style, never a font file. A copy of it inside a
+    project names a family this host lacks, as it would on another host: opened read-only, its
+    Text node reports FONT_UNAVAILABLE and render preflight refuses missing_font.
     """
-    document, text = _text_fixture(case)
+    document, _text = _text_fixture(case)
     family = _installed_font(case)["family"]
     saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "title"))
     package = Path(saved["package_directory"])
-    scene = _tnz(package)
-    stored = scene.read_text(encoding="utf-8")
-    case.assertIn(family, stored)
+    case.assertIn(family, (package / "scene.tnz").read_text(encoding="utf-8"))
     case.assertEqual(list(package.rglob("*.ttf")) + list(package.rglob("*.otf")), [])
-    scene.write_text(stored.replace(family, "GroundZero No Such Family"), encoding="utf-8")
-    restored = case.mutate("scene.open", None, path=str(package))["document_id"]
+    (package / "assets").mkdir(exist_ok=True)
+    scene = _project(package, case.inputs / "fontless", "Fontless", "drawings")
+    text = scene.read_text(encoding="utf-8").replace(family, "GroundZero No Such Family")
+    scene.write_text(text, encoding="utf-8")
+    opened = open_scene(case, case.worker, scene, project_id(case, case.worker, "Fontless"))
+    restored = opened["document_id"]
     node = _node_of_type(case, restored, "STD_iwa_TextFx")
     case.assertEqual(_diagnostics(case, restored, node), ["FONT_UNAVAILABLE"])
     error = case.failure(
         "render.preflight",
         {
             "document_id": restored,
-            "expected_revision": case.revisions.get(restored, "0"),
+            "expected_revision": "0",
             "kind": "sequence",
             "start_frame": 0,
             "end_frame": 0,
