@@ -618,6 +618,16 @@
    "toolset": "cast",
    "writes": true
   },
+  "cast.level.make_local": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.level.relink": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
   "cast.levels.update": {
    "origin": "worker",
    "toolset": "cast",
@@ -632,6 +642,11 @@
    "origin": "worker",
    "toolset": "cast",
    "writes": false
+  },
+  "cast.relink.probe": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
   },
   "cast.removal.plan": {
    "origin": "worker",
@@ -3162,12 +3177,15 @@
   {
    "id": "cast.organize_and_relink",
    "domain": "Levels, cast and drawings",
-   "outcome": "Relink missing files and make local copies of linked levels.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Relink a drawing level to a replacement .pli, .tlv with its .tpl or PNG files after a probe, and make local copies of linked levels.",
+   "classification": "exposed",
+   "tools": [
+    "cast.relink.probe",
+    "cast.level.relink",
+    "cast.level.make_local"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {
@@ -4930,12 +4948,18 @@
   {
    "id": "production.project_asset_lifecycle",
    "domain": "Production assets and timing",
-   "outcome": "Consolidate, relink and collect production assets without hidden shared-file effects.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Consolidate and relink production assets and make linked levels local, without hidden shared-file effects.",
+   "classification": "exposed",
+   "tools": [
+    "cast.duplicates.submit",
+    "cast.consolidation.plan",
+    "cast.consolidate",
+    "cast.relink.probe",
+    "cast.level.relink",
+    "cast.level.make_local"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {

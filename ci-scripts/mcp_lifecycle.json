@@ -326,12 +326,15 @@
     },
     "modify": {
      "tools": [
-      "cast.levels.update"
+      "cast.levels.update",
+      "cast.level.relink",
+      "cast.level.make_local"
      ]
     },
     "duplicate": {
-     "disposition": "planned",
-     "outcome": "cast.organize_and_relink"
+     "tools": [
+      "level.duplicate"
+     ]
     },
     "reorder": {
      "tools": [
@@ -1486,7 +1489,8 @@
       "conversion.to_toonz_raster",
       "conversion.svg_import",
       "conversion.svg_export",
-      "cast.duplicates.submit"
+      "cast.duplicates.submit",
+      "cast.relink.probe"
      ]
     },
     "modify": {

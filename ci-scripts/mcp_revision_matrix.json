@@ -16392,6 +16392,84 @@
     "code": "revision_conflict",
     "documented": "Stated: the repeat names a search of the revision before the consolidation (scope job) and is rejected; a rejected call changes nothing."
    }
+  },
+  "cast.relink.probe": {
+   "group": "scene",
+   "kind": "file",
+   "fixture": "vec_empty",
+   "domain": "Scenes and levels",
+   "class": "job",
+   "changes": "starts a job that copies a replacement for a drawing level from an input root and decodes every drawing in a helper; the job reads the document and never edits it",
+   "bumps": "none; the job reads the document at its revision and never edits it",
+   "reads": [
+    {
+     "tool": "cast.organization"
+    }
+   ],
+   "success": null,
+   "unexercised": "the success path needs a replacement .pli, .tlv or PNG files in an input root and a level of the same type; mcp_relink_cases.py runs it",
+   "reject": [
+    {
+     "args": {
+      "level_id": "level_absent",
+      "source_directory": "${inputs}",
+      "file_names": [
+       "quadrants.png"
+      ]
+     },
+     "code": "invalid_handle"
+    }
+   ]
+  },
+  "cast.level.relink": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "cast_root",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "replaces a level's drawings and palette with the private copy of a completed relink probe, keeping its identity and exposures",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "cast.organization"
+    }
+   ],
+   "success": null,
+   "unexercised": "the success path needs a completed cast.relink.probe of a replacement file in an input root; mcp_relink_cases.py runs it",
+   "reject": [
+    {
+     "args": {
+      "level_id": "level_absent",
+      "probe_job_id": "job_absent",
+      "probe_digest": "0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "invalid_handle"
+    }
+   ]
+  },
+  "cast.level.make_local": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "cast_root",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "copies the files of a level imported with storage link into the private level store and reads the level from the copies",
+   "bumps": "document revision when a level was linked; a level already local is unchanged",
+   "reads": [
+    {
+     "tool": "cast.organization"
+    }
+   ],
+   "success": null,
+   "unexercised": "the success path needs a level imported with storage link from an input root; mcp_relink_cases.py runs it",
+   "reject": [
+    {
+     "args": {
+      "level_id": "level_absent"
+     },
+     "code": "invalid_handle"
+    }
+   ]
   }
  },
  "known_violations": []

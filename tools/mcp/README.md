@@ -1150,8 +1150,9 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   snapshot's `snapshot` facts, each member's `label`): storage, source directory, each
   drawing's source name, size, SHA-256, decoder and conversion, and whether each source
   still has the size and modification time it had (`unchanged`, `modified`, `missing`,
-  `unreachable`). The drawings are decoded at import, so a later change of a source never
-  changes the document. Records travel with `scene.save_copy` (manifest key `intake`) and
+  `unreachable`). `relinked_from` and `made_local` are null, or the record `cast.level.relink`
+  and `cast.level.make_local` keep. The drawings are decoded at import, so a later change of a
+  source never changes the document. Records travel with `scene.save_copy` (manifest key `intake`) and
   come back with `scene.open`, where `level_path` reads `package`.
 
 `vector.export_svg` writes one vector drawing to a new `.svg` path through the native
@@ -1859,6 +1860,53 @@ every exposure of the duplicates in every sheet to the survivor with the same dr
 merges the tags, remaps collection members and removes the duplicates from the cast; files
 are never deleted. Its `previous` names each duplicate's name, identity, folder and tags,
 the survivor's tags and the collections before the change.
+
+`cast.relink.probe` and `cast.level.relink` replace a drawing level's art with a file from an
+input root, in two steps, and read the input root once. The probe (`level_id`,
+`source_directory` and either `file_names` or `sequence_prefix` with `sequence_extension`
+`png`) takes one `.pli`; one `.tlv` with its `.tpl` of the same name; or PNG files, which are
+drawings 1, 2, ... in the order given or the numbers of the sequence. It starts a
+`relink_probe` job on the analysis lane bound to the document's revision. Each file is copied
+through a pinned descriptor into a private folder of the job and hashed as it is copied (a
+file that changes while copied is `source_changed`; a `.pli` or `.tlv` is at most 256 MiB, a
+PNG 64 MiB, the copies together 1 GiB). The full mode of the media helper then decodes every
+drawing in a contained process (256 drawings, 60 seconds, 1 GiB, no input root, no network): a
+crash, a hang or memory growth ends the job failed with the file named (`invalid_asset`, or
+`resource_limit` with the bound), never the worker. `job.result` lists, against the level,
+the `covered` drawings, the `exposed_missing` drawings (every sheet and sub-xsheet is
+scanned; a blocker), the `unexposed_missing` ones, the `added` ones, the source's `palette`
+(styles, pages, `admitted` by the persistence profile), `size` and `dpi` of the level and the
+source with `same`, `type_match`, the `blockers` (`type_change`, `exposed_missing`,
+`source_corrupt`, `palette_not_admitted`, `mixed_sizes`, `profile_exceeded`,
+`inventory_incomplete`), the `sources` with their SHA-256 and a `probe_digest`. A later write
+ends the job failed (`revision_changed`); `job.cancel` removes the private folder and leaves
+nothing.
+
+`cast.level.relink` (`level_id`, `probe_job_id`, `probe_digest`) applies a completed probe of
+the same revision (`revision_conflict` with `scope: plan` for an older one) from its private
+copies; the input root is not read again, and a copy that no longer matches its hash is
+`artifacts_unavailable` (`reason: copy_changed`). A blocker refuses it by name:
+`incompatible_level` for `type_change`, `missing_drawing`, `unsupported_level`, `invalid_asset`
+or `resource_limit`; a locked exposing column is `locked`; a drawing it would drop that an
+object's hook depends on is `has_dependents`. The level keeps its handle, name, cast identity,
+tags, folder, collections and exposures; its drawings (and, for a `.pli` or `.tlv`, its
+palette) are the source's. It lists `drawings_replaced`, `drawings_dropped` (unexposed
+drawings the source lacks), `drawings_added` and `previous_sources` (the level's intake record
+before the call). The way back is a probe of the previous source or the last saved package;
+no file under any root is written or deleted. A level made by `intake.import` has its intake
+record rewritten to the new copies (`storage: copy`, the new source and members) with
+`relinked_from {source_directory, sources, at_revision}`, where `at_revision` is the revision
+the call was applied to; `intake.provenance` reports it.
+
+`cast.level.make_local` (`level_id`) turns a level imported with `storage: link` into one
+that reads a private copy. It lists the source folder again and requires every recorded source
+to be unchanged by size, modified time and SHA-256 (`source_changed` lists each that differs
+with its reason: `missing`, `unreadable`, `size_or_modified`, `sha256`,
+`changed_during_copy`), copies each file through a pinned descriptor into the private level
+store, then switches the level's path in one change and records `storage: copy` and
+`made_local {from: link, at_revision}`. The input root is only read; any Library origin of
+the level is left as it is. A level that is already local, or has no import record, answers
+`changed: false`; a locked exposing column is `locked`.
 
 The `inbetween` toolset makes vector inbetweens as the editor's Inbetween command does, with
 every choice explicit. `inbetween.review` reads two drawings of one vector level and returns
@@ -3893,11 +3941,12 @@ the adapter and the live editor bridge add the rest.
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`
-- `cast` toolset (13):
+- `cast` toolset (16):
   `cast.collection.create`, `cast.collection.delete`, `cast.collection.update`,
   `cast.consolidate`, `cast.consolidation.plan`, `cast.duplicates.submit`, `cast.folder.create`,
-  `cast.folder.remove`, `cast.folder.rename`, `cast.levels.update`, `cast.organization`,
-  `cast.removal.plan`, `reference.list`
+  `cast.folder.remove`, `cast.folder.rename`, `cast.level.make_local`, `cast.level.relink`,
+  `cast.levels.update`, `cast.organization`, `cast.relink.probe`, `cast.removal.plan`,
+  `reference.list`
 - `conversion` toolset (9):
   `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
   `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,
