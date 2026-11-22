@@ -1227,9 +1227,7 @@ QJsonObject optionsSchema() {
       {"properties",
        QJsonObject{{"images", QJsonObject{{"type", "string"},
                                           {"enum", QJsonArray{"embed", "files"}}}},
-                   {"name", QJsonObject{{"type", "string"},
-                                        {"minLength", 1},
-                                        {"maxLength", 128}}}}}};
+                   {"name", boundedNameSchema(128, true)}}}};
 }
 
 QJsonObject requestProperties() {
