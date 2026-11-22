@@ -234,6 +234,54 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "maxFx": {},
     "minFx": {},
     "subFx": {},
+    # Remaining filters (w8-fx-families S9b). The scene camera is a quarter inch wide, so a unit is
+    # about 2.4 pixels; the quadrant artwork has pure channels, so the level presets move an output
+    # range and the colour ones shift hue.
+    "STD_inoBlurFx": {"radius": 1.5},
+    "STD_inoChannelSelectorFx": {"red_channel": 2, "blue_channel": 0},
+    "STD_inoDensityFx": {"density": 0.5},
+    "STD_inoLevelMasterFx": {"out": [0.2, 0.8]},
+    "STD_inoLevelrgbaFx": {"red_out": [0.2, 0.8], "blu_gamma": 2},
+    "STD_inoMaxMinFx": {"radius": 2},
+    "STD_inoMedianFilterFx": {"radius": 3},
+    "STD_inoMedianFx": {"radius": 3},
+    "STD_inoMotionBlurFx": {"x2": 4, "y2": 0},
+    "STD_inoNegateFx": {"red": False},
+    "STD_inoWarphvFx": {"h_maxlen": 3, "v_maxlen": 3},
+    "STD_inohlsAddFx": {"lightness": 0.6},
+    "STD_inohlsAdjustFx": {"shift_hue": 90},
+    "STD_inohsvAddFx": {"value": 0.6},
+    "STD_inohsvAdjustFx": {"shift_hue": 90},
+    "STD_autoMatteFx": {"color": [255, 0, 0, 255], "threshold": 0.3},
+    "STD_autoPatchFx": {"outlineOnly": True, "outlineWidth": 2},
+    "STD_castShadowFx": {"color": [0, 0, 255, 255], "fade": 20},
+    "STD_colorEmbossFx": {"intensity": 1, "radius": 2},
+    "STD_colourScriptFx": {"hue": 90},
+    "STD_cornerPinFx": {"value": 50, "keep": 1},
+    "STD_edgeExtendFx": {"radius": 3},
+    "STD_fadeFx": {"value": 25},
+    "STD_hsvKeyFx": {"invert": True},
+    "STD_iwa_DirectionalBlurFx": {"intensity": 3, "bidirectional": True},
+    "STD_iwa_RainbowFx": {"radius": 8, "intensity": 2},
+    "STD_iwa_SpectrumFx": {"intensity": 4, "thickMax": 1.0},
+    "STD_localTransparencyFx": {"value": 50},
+    "STD_multiToneFx": {
+        "colors": [
+            {"position": 0, "color": [0, 0, 64, 255]},
+            {"position": 1, "color": [255, 230, 80, 255]},
+        ]
+    },
+    "STD_nothingFx": {},
+    "STD_rgbKeyFx": {"invert": True},
+    "STD_rgbmCutFx": {"r_range": [0, 100]},
+    "STD_rgbmFadeFx": {"color": [255, 0, 0, 255], "intensity": 60},
+    "STD_rgbmScaleFx": {"red": 50, "blue": 200},
+    "STD_tileFx": {"margin": -2, "xMirror": True},
+    "STD_toneHighlightFx": {
+        "intensity": 0.9,
+        "color": [255, 240, 120, 255],
+        "protectLines": False,
+    },
     # Text and Time Code (w8-fx-families S4b).
     "STD_iwa_TextFx": {"text": "GZ", "textColor": [255, 255, 255, 255], "showBorder": True},
     "STD_iwa_TimeCodeFx": {"size": 40, "showBox": True},
@@ -744,9 +792,15 @@ def preset_value(case: NativeAcceptance, document: str, value: Any) -> Any:
     return {"resource_id": resource["resource_id"]}
 
 
+# Input ports a type does not admit: a render with one connected is refused.
+UNADMITTED_PORTS = {"STD_inoBlurFx": ("Reference",)}
+
+
 def _wired_effect(case: NativeAcceptance, document: str, kind: str, artwork: str) -> str:
     node = case.mutate("fx.create", document, type=kind, frame_count=13)
     for port in node["ports"]:
+        if port["name"] in UNADMITTED_PORTS.get(kind, ()):
+            continue
         case.mutate(
             "fx.connect", document, fx_id=node["fx_id"], port=port["name"], source_fx_id=artwork
         )

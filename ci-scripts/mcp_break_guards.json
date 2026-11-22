@@ -9260,5 +9260,117 @@
     ]
    }
   ]
+ },
+ {
+  "id": "fx-filters-blur-reference-refused",
+  "file": "toonz/sources/toonz/automation_fx_family_filters.cpp",
+  "native": true,
+  "find": "  return row.extent(\"radius\", 0, 50, 1, 1024)\n      .preflightCheck(\"reference_port_open\");\n",
+  "replace": "  return row.extent(\"radius\", 0, 50, 1, 1024);\n",
+  "why": "The ino blur does not admit a Reference input: a render with it connected is refused.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_ino_blur_does_not_admit_a_reference"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-filters-source-box-limit",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "    if (!(pixels > kMaximumSourceBoxPixels)) return;\n",
+  "replace": "    if (true) return;\n",
+  "why": "Auto matte and tile render their whole Source box: a box over 4 megapixels is refused.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_source_box_is_bounded_for_auto_matte_and_tile"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-filters-quad-ratio",
+  "file": "toonz/sources/toonz/automation_fx_family_filters.cpp",
+  "native": true,
+  "find": "constexpr double kMaximumEdgeRatio = 4;\n",
+  "replace": "constexpr double kMaximumEdgeRatio = 400;\n",
+  "why": "Cast shadow and corner pin render their input at the largest destination to source edge ratio: past 4 is refused.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_distortion_quads_stay_non_degenerate"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-filters-shift-bound",
+  "file": "toonz/sources/toonz/automation_fx_family_filters.cpp",
+  "native": true,
+  "find": "          .bound(\"shift_lightness\", -1, 1)\n",
+  "replace": "",
+  "why": "The HLS adjust's lightness shift has no native range: the profile bounds it to -1 to 1 (the hue loop of the native never ends for infinity).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-filters-keep-prefix-empty",
+  "file": "toonz/sources/toonz/automation_fx_family_filters.cpp",
+  "native": true,
+  "find": "          .bound(\"keepPrefix\", 0, 64)",
+  "replace": "          .bound(\"keepPrefix\", 1, 64)",
+  "why": "Colour script's style prefix is empty by default and the text kind admits it through the row's length bound.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_colour_script_keep_prefix_is_short_text"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-text-kind-row-length",
+  "file": "toonz/sources/toonz/automation_fx_kinds_titles.cpp",
+  "native": true,
+  "find": "      limits.maximum = static_cast<int>(bound.maximum);\n",
+  "replace": "      limits.maximum = kMaximumTextUnits;\n",
+  "why": "A row's bound on a text parameter states its length limits: colour script's prefix is at most 64 units.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_colour_script_keep_prefix_is_short_text"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-filters-palette-source-diagnostic",
+  "file": "toonz/sources/toonz/automation_fx_family_filters.cpp",
+  "native": true,
+  "find": "  return row.dependsOn(\"palette\").dependsOn(\"toonz_level_source\");\n",
+  "replace": "  return row.dependsOn(\"palette\");\n",
+  "why": "Auto patch, colour script and corner pin act on palette data: off a Toonz level they report TOONZ_LEVEL_SOURCE_REQUIRED.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_palette_types_need_a_toonz_source"
+    ]
+   }
+  ]
  }
 ]
