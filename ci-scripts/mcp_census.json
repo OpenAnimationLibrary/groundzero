@@ -4652,7 +4652,18 @@
   {
    "id": "fx.remaining_builtin_types",
    "domain": "Effects",
-   "outcome": "Author with the native effect types beyond the admitted set.",
+   "outcome": "Author with the native effect types beyond the admitted ones.",
+   "classification": "unsupported",
+   "tools": [],
+   "disposition": {
+    "kind": "unsupported",
+    "reason": "Each registered type that is not admitted is excluded, deferred, dropped by the owner or internal, with its reason in doc/mcp_fx_exclusions.md; mcp_fx_exclusions.py fails when one has no row."
+   }
+  },
+  {
+   "id": "fx.types_waiting_for_probes",
+   "domain": "Effects",
+   "outcome": "Author with the types whose admission waits for a probe or a native fix: Light Shading (the two-tiling probe) and Tile (the camera-box fix and probe P-W8-3).",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {
@@ -4675,9 +4686,24 @@
    }
   },
   {
-   "id": "fx.expressions_and_particles",
+   "id": "fx.particles",
    "domain": "Effects",
-   "outcome": "Author expression-driven effects and deterministic particle systems with caches.",
+   "outcome": "Author deterministic particle systems for rain, snow and dust with a replay class, a render preflight and a render result block, from the particle recipes.",
+   "classification": "exposed",
+   "tools": [
+    "fx.catalog",
+    "fx.create",
+    "fx.parameter.set",
+    "fx.recipe.list"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "fx.particle_caches",
+   "domain": "Effects",
+   "outcome": "Bake, inspect, replace and export particle caches that packages carry and renders check again.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {
@@ -4686,14 +4712,25 @@
    }
   },
   {
-   "id": "fx.three_dimensional_and_color",
+   "id": "fx.parameter_expressions",
    "domain": "Effects",
-   "outcome": "Place supported 3D assets, lights and surfaces, and keep high-precision color and LUT semantics.",
-   "classification": "not_exposed",
+   "outcome": "Drive an effect parameter with an expression key.",
+   "classification": "unsupported",
    "tools": [],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "unsupported",
+    "reason": "Recorded 2026-11-21 (W8 decision 4): an expression key on an effect parameter is refused by name (unsupported_interpolation, reason expression_target), and a scene that already holds one renders natively when opened read-only. SeExpr generators and colour effects are fx.seexpr_procedures."
+   }
+  },
+  {
+   "id": "fx.three_dimensional",
+   "domain": "Effects",
+   "outcome": "Place 3D assets, lights, image planes and surfaces in an effect chain.",
+   "classification": "unsupported",
+   "tools": [],
+   "disposition": {
+    "kind": "unsupported",
+    "reason": "The owner dropped 3D on 2026-11-21: contracts/w8-3d is not built, FXR-17 and FXR-18 are out of scope, and the six 3D types are listed in doc/mcp_fx_exclusions.md. High-precision colour and LUT semantics are fx.color_luts_and_aov."
    }
   },
   {
