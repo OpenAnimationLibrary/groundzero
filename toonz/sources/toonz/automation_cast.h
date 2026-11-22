@@ -45,6 +45,21 @@ QJsonArray castConsolidateOperations();
 QJsonValue executeCastConsolidate(Context& context, const QString& method,
                                   const QJsonObject& params);
 
+// cast.relink.probe and cast.level.relink (automation_cast_relink.cpp).
+QJsonArray castRelinkOperations();
+QJsonValue executeCastRelink(Context& context, const QString& method,
+                             const QJsonObject& params);
+
+// cast.level.make_local (automation_cast_local.cpp).
+QJsonArray castLocalOperations();
+QJsonValue executeCastLocal(Context& context, const QString& method,
+                            const QJsonObject& params);
+
+// The descriptor of a write tool of the cast toolset: `fields` and
+// `required` plus document_id, expected_revision and operation_id.
+QJsonObject castWriteTool(const QString& name, const QString& description,
+                          QJsonObject fields, QJsonArray required);
+
 // The removal_digest of a level: SHA-256 of its identity, every exposure the
 // native usage index finds in every sheet (with each exposing column's
 // reference and lock state), its keep tag and its collections. Empty when the

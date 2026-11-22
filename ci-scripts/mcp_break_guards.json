@@ -9414,5 +9414,133 @@
     ]
    }
   ]
+ },
+ {
+  "id": "relink-ignores-exposed-missing",
+  "file": "toonz/sources/toonz/automation_cast_relink.cpp",
+  "find": "  if (!exposedMissing.empty())\n    found.append(blocker(\"exposed_missing\",",
+  "replace": "  if (false)\n    found.append(blocker(\"exposed_missing\",",
+  "why": "A probe lists an exposed drawing the source lacks as a blocker, so a relink never drops a drawing a sheet shows.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "relink_refuses_missing_exposed_drawing"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "relink-skips-copy-recheck",
+  "file": "toonz/sources/toonz/automation_cast_relink.cpp",
+  "find": "  if (!job->copiesIntact()) copyChanged();\n",
+  "replace": "",
+  "why": "A relink hashes the probe's private copies again and refuses a copy that changed since the probe.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "relink_refuses_changed_copy_and_document"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "relink-accepts-older-probe",
+  "file": "toonz/sources/toonz/automation_cast_relink.cpp",
+  "find": "  if (job->common.revision != document.revisionText())\n    throw Error(\"revision_conflict\",\n                \"The document changed after the relink probe; probe again.\",",
+  "replace": "  if (false)\n    throw Error(\"revision_conflict\",\n                \"The document changed after the relink probe; probe again.\",",
+  "why": "A relink applies only a probe made at the document's current revision.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "relink_refuses_changed_copy_and_document"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "relink-ignores-locked-column",
+  "file": "toonz/sources/toonz/automation_cast_relink.cpp",
+  "find": "  const LevelUsage usage = scanLevelUsage(document, level);\n  requireEditableUsage(document, usage);\n  if (!job->copiesIntact())",
+  "replace": "  const LevelUsage usage = scanLevelUsage(document, level);\n  if (!job->copiesIntact())",
+  "why": "A relink is refused while a column that exposes the level is locked.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "relink_refuses_locked_column"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "relink-reads-input-root-again",
+  "file": "toonz/sources/toonz/automation_cast_relink.cpp",
+  "find": "    return directory ? directory->filePath(file.name) : QString();\n",
+  "replace": "    return plan.directory + '/' + file.name;\n",
+  "why": "A relink reads the probe's private copies and never the input-root file again.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "relink_uses_private_copy_after_source_change"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "relink-drops-no-unexposed-drawing",
+  "file": "toonz/sources/toonz/automation_cast_relink.cpp",
+  "find": "    for (const TFrameId& frame : dropped) simple->eraseFrame(frame);\n",
+  "replace": "",
+  "why": "A relink drops the unexposed drawings the source lacks, so the level holds exactly the source's drawings.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "relink_probe_then_relink"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "make-local-accepts-modified-source",
+  "file": "toonz/sources/toonz/automation_cast_local.cpp",
+  "find": "  if (QString::fromLatin1(hash.result().toHex()) != member.sha256)\n    return \"sha256\";\n",
+  "replace": "",
+  "why": "Make-local requires every recorded source to match its SHA-256 as well as its size and modified time.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "make_local_refuses_changed_source"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "make-local-keeps-link-path",
+  "file": "toonz/sources/toonz/automation_cast_local.cpp",
+  "find": "    simple->setPath(path, true);\n    for (const auto& entry : images) simple->setFrame(entry.first, entry.second);\n",
+  "replace": "    for (const auto& entry : images) simple->setFrame(entry.first, entry.second);\n",
+  "why": "Make-local switches the level's path from the input root to the private store.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "make_local_keeps_origin_and_switches_ownership"
+    ]
+   }
+  ]
  }
 ]

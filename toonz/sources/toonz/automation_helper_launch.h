@@ -25,6 +25,9 @@ inline constexpr char ImageDecode[] = "image_decode";
 inline constexpr char SceneHost[] = "scene_host";
 // This executable converting or verifying drawings for a conversion job.
 inline constexpr char ConversionHelper[] = "conversion_helper";
+// This executable decoding every drawing of private copies of a .pli, .tlv or
+// PNG files (cast.relink.probe, full mode of the media helper).
+inline constexpr char MediaDecodeFull[] = "media_decode_full";
 // The configured ffprobe checking a rendered movie.
 inline constexpr char MovieProbe[] = "movie_probe";
 // The configured FFmpeg programs reporting their versions and abilities.

@@ -324,6 +324,14 @@ def _intake_import(case: NativeAcceptance, state: State, path: str) -> dict[str,
     )
 
 
+def _relink_probe(case: NativeAcceptance, state: State, path: str) -> dict[str, Any]:
+    params = case.write_params(
+        state["document"],
+        {"level_id": state["level"], "source_directory": path, "file_names": ["a.png"]},
+    )
+    return _job_done(case, case.worker.call("cast.relink.probe", params))
+
+
 CLEANUP_SETTINGS: dict[str, Any] = {
     "line_processing": "none",
     "camera": {"width_px": 64, "height_px": 64, "width_inch": 0.64},
@@ -741,6 +749,17 @@ PATH_TOOLS: dict[str, PathTool] = {
             SOURCE_MISSING,
             _document,
             _intake_import,
+            _source_folder,
+            pinned=False,
+        ),
+        PathTool(
+            "cast.relink.probe",
+            ("source_directory",),
+            "read",
+            "",
+            SOURCE_MISSING,
+            _populated,
+            _relink_probe,
             _source_folder,
             pinned=False,
         ),
