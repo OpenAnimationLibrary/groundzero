@@ -922,7 +922,7 @@ control goes to `archive` with its keys. Colour controls take `[r, g, b]` as thr
 effect's own clone, and a macro takes no SeExpr effect. A render gives every SeExpr effect a
 budget of 2000 steps for each output pixel and channel program; a frame that spends it, gives a
 nonfinite colour, samples beyond the radius or holds a program that no longer compiles ends the
-job as `expression_failed` (`failure.details`: `fx_id`, `channel` rgb, alpha or document,
+job as `expression_failed` (the failure's `details` hold `fx_id`, `channel` rgb, alpha or document,
 `cause` budget, frame_budget, nonfinite, sample_radius, compile or unsupported_document,
 `frame`, `message`), read from the failure's kind and never from message text. The render's
 `fx_provenance` row adds `document_sha256` and `function_policy`. The recipe
