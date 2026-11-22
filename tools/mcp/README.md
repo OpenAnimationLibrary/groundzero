@@ -2428,6 +2428,41 @@ projects are never scanned). A failing step undoes the earlier ones and returns
 `partially_applied` with `outcome: "rolled_back"` (or `partial` with the files
 that could not be restored).
 
+Pose sets follow the same rules in `poses/`. `library.pose_set.publish` writes the
+document's pose library as `poses/<name>.tposes` with its sidecar (kind `poseSet`),
+reloaded in a parse helper before the commit; `target.mode: "new_revision"` takes the
+plan of `library.preview` (`operation: "library.pose_set.publish"`) and keeps the
+previous file in recovery. Worker poses carry no thumbnails. `library.rename` and
+`library.delete` take `kind: "pose_set"` for a pose set (the default is `template`).
+`library.pose_set.load` merges a pose set, read at `expected_file_revision` and parsed
+in a parse helper, into the document's pose library as the editor's Load Pose Set
+pairs poses: the k-th pose named N of the set with the k-th scene pose named N.
+`collision_policy` `refuse` returns `name_conflict` with the paired names,
+`replace_same_name` replaces them in place and `skip_existing` keeps the scene's;
+unpaired poses are added at the end. A document without a base pose needs
+`base_policy: "adopt_when_missing"`, which takes the set's base. Thumbnails in the set
+are dropped and counted (`thumbnails_dropped`); the merged library is admitted like
+any pose library or the document is left unchanged.
+
+A template is inserted in three steps that reuse the import path.
+`scene.open_read_only` takes `library_item` (`kind: "template"`, `name`,
+`expected_file_revision` and `expected_dependency_digest` from `library.inspect`)
+instead of `path`: every file of the item is copied into the scene host's private
+folder, each checked against its pinned revision (`revision_conflict` with
+`details.scope` `shared_file` or `dependencies` otherwise), and the copy opens with
+`library_origin` (item id, kind, name, revision, file revision, dependency digest) in
+the result. `scene.import_plan` and `scene.import_editable` make an editable document
+whose import provenance names the item (`library_origin` in its `source`); external-code and
+file-resource effects are the accepted loss `fx_not_admitted`. `library.insert` takes
+that document as `source_document_id` (with `source_revision`) and inserts a private
+verified copy of its scene as a new sub-xsheet `name` at `column_index` and
+`start_frame` of the root sheet or of `sheet_path`, with `camera` `keep_source` or
+`match_parent` and `level_collision` `rename` or `reject`; levels are copied under new
+ids, never linked. The definition records the item as a snapshot and its levels as
+local copies (saved as the native `libraryOrigin` attribute). The result lists
+`level_map`, `dropped_source_data`, `copied_file_residues` (always empty) and
+`item_current_revision`, the item's revision in the Library now, for information.
+
 Every shared write (studio palettes and Library) records a journal intent before
 its first file effect: the root's role, each path it may change with the revision
 expected before and planned after, and the recovery folder. `operation.status` of
@@ -3630,8 +3665,9 @@ the adapter and the live editor bridge add the rest.
   `offset_layer.train`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.ik.apply`,
   `rig.inspect`, `rig.pin.clear`, `rig.pin.set`, `rig.skeleton.inspect`, `tracker.analyze`,
   `tracker.apply`, `tracker.regions.set`
-- `shared-library` toolset (30):
-  `library.delete`, `library.inspect`, `library.list`, `library.preview`, `library.publish`,
+- `shared-library` toolset (33):
+  `library.delete`, `library.insert`, `library.inspect`, `library.list`,
+  `library.pose_set.load`, `library.pose_set.publish`, `library.preview`, `library.publish`,
   `library.rename`, `library.thumbnail`, `palette.color_model.inspect`,
   `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`,
   `palette.link.set`, `palette.link.update`, `palette.links`, `palette.reference_colors.apply`,

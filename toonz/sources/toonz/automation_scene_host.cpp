@@ -717,6 +717,7 @@ std::shared_ptr<ReadOnlyScene> newSource(const HostLoadRequest& request,
   source->readRoots       = request.readRoots;
   source->workerWorkspace = request.workerWorkspace;
   source->project         = std::move(project);
+  source->libraryOrigin   = request.libraryOrigin;
   source->revisions = QStringList{"scene " + request.sceneRevision,
                                   "project " + request.projectRevision,
                                   "scenes_xml " + request.scenesXmlRevision};
@@ -881,6 +882,7 @@ std::unique_ptr<Document> loadImportSnapshot(Context& context,
   source->readRoots           = stored.readRoots;
   source->workerWorkspace     = stored.workerWorkspace;
   source->project             = stored.project;
+  source->libraryOrigin       = stored.libraryOrigin;
   auto snapshot = std::make_unique<Document>(parseScene(*source),
                                              document.id + "-import", source);
   TImageStyle::setCurrentScene(document.scene.get());
@@ -905,6 +907,7 @@ QJsonValue executeSceneHost(Context& context, const QString& method,
     request.scenesXmlRevision = params.value("scenes_xml_revision").toString();
     request.binding           = params.value("binding").toString();
     request.workerWorkspace   = params.value("worker_workspace").toString();
+    request.libraryOrigin     = params.value("library_origin").toObject();
     for (const QJsonValue& root : params.value("read_roots").toArray())
       request.readRoots.append(root.toString());
 #ifdef BUILD_UI_PORT_TESTS

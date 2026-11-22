@@ -713,6 +713,10 @@ QJsonObject nameSchema() {
 
 }  // namespace
 
+QJsonObject inspectLibraryItem(Context& context, const QJsonObject& params) {
+  return inspectItem(context, params);
+}
+
 QJsonArray libraryOperations() {
   return {
       sharedDescriptor(

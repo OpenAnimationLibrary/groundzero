@@ -1,6 +1,9 @@
 #pragma once
 
+#include "automation.h"
+
 #include <QByteArray>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 
@@ -27,5 +30,10 @@ QByteArray librarySidecarBytes(const LibrarySidecar& sidecar);
 // Whether bytes are a PNG of 1-1024 pixels per side, at most 1 MiB: what
 // library.list counts as a present template icon.
 bool libraryIconAdmissible(const QByteArray& bytes);
+
+// library.inspect of {kind, name}: identity, the template's or pose set's
+// file revision, every dependency file with its revision, and the
+// dependency digest that pins an insertion.
+QJsonObject inspectLibraryItem(Context& context, const QJsonObject& params);
 
 }  // namespace GroundzeroAutomation

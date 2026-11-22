@@ -2,6 +2,8 @@
 #include "automation_helper_launch.h"
 #include "automation_scene_host.h"
 #include "automation_jobs.h"
+#include "automation_library_items.h"
+#include "automation_shared.h"
 #include "automation_shutdown.h"
 #include "automation_shared_parse.h"
 
@@ -761,26 +763,130 @@ QJsonObject openHost(Context& context, SceneHost& host, QJsonObject load) {
   }
 }
 
+// The files of a Library template pinned by scene.open_read_only
+// library_item (AM-W7L-10): every dependency at the revision library.inspect
+// reports, and the origin the read-only document records.
+struct LibraryCopy final {
+  QString root;
+  QString scene;
+  QHash<QString, QString> files;
+  QJsonObject origin;
+};
+
+[[noreturn]] void invalidItem(const QString& reason, const QString& message) {
+  throw Error("invalid_library_item", message, {{"reason", reason}});
+}
+
+LibraryCopy pinnedLibraryItem(Context& context, const QJsonObject& item) {
+  if (item.value("kind") != "template")
+    throw Error("invalid_params", "library_item kind must be template.");
+  const QJsonObject inspected = inspectLibraryItem(
+      context, {{"kind", "template"}, {"name", item.value("name")}});
+  if (inspected.value("file_revision") != item.value("expected_file_revision"))
+    throw Error("revision_conflict", "The Library template changed.",
+                {{"scope", "shared_file"},
+                 {"file_revision", inspected.value("file_revision")}});
+  if (inspected.value("dependency_digest") !=
+      item.value("expected_dependency_digest"))
+    throw Error("revision_conflict", "A file of the Library item changed.",
+                {{"scope", "dependencies"},
+                 {"dependency_digest", inspected.value("dependency_digest")}});
+  const QJsonObject identity = inspected.value("identity").toObject();
+  if (identity.value("status") != "recorded")
+    invalidItem("identity_not_recorded",
+                "The item has no valid, unique sidecar identity.");
+  if (!inspected.value("dependencies_complete").toBool())
+    invalidItem("dependencies_incomplete",
+                "A level file of the item is missing.");
+  for (const QJsonValue& level :
+       inspected.value("template").toObject().value("levels").toArray())
+    if (level.toObject().value("location") == "outside_library" ||
+        level.toObject().value("location") == "unresolved")
+      invalidItem("external_level_reference",
+                  "The template names a level outside the Library.");
+  LibraryCopy copy;
+  copy.root  = sharedRootPath(context, "library");
+  copy.scene = inspected.value("path").toString();
+  for (const QJsonValue& value : inspected.value("dependencies").toArray()) {
+    const QJsonObject row = value.toObject();
+    if (row.value("exists").toBool() && row.value("path").isString())
+      copy.files.insert(row.value("path").toString(),
+                        row.value("file_revision").toString());
+  }
+  copy.origin = {{"item_id", identity.value("item_id")},
+                 {"kind", identity.value("kind")},
+                 {"name", item.value("name")},
+                 {"revision", identity.value("revision")},
+                 {"file_revision", inspected.value("file_revision")},
+                 {"dependency_digest", inspected.value("dependency_digest")}};
+  return copy;
+}
+
+// Copy the pinned files into `directory` in the Library's layout, each read
+// once and refused unless it still has its pinned revision.
+void copyLibraryItem(const LibraryCopy& copy, const QString& directory) {
+  for (auto it = copy.files.constBegin(); it != copy.files.constEnd(); ++it) {
+    const SharedFile file = readSharedFile(
+        resolveSharedPath(copy.root, it.key().split('/')), MaxHashedBytes);
+    if (file.revision != it.value())
+      throw Error("revision_conflict", "A file of the Library item changed.",
+                  {{"scope", "shared_file"}, {"path", it.key()}});
+    const QString target = QDir(directory).filePath(it.key());
+    QFile out(target);
+    if (!QDir().mkpath(QFileInfo(target).absolutePath()) ||
+        !out.open(QIODevice::WriteOnly | QIODevice::NewOnly) ||
+        out.write(file.bytes) != file.bytes.size() || !out.flush())
+      throw Error("io_error", "Cannot copy the Library item privately.");
+  }
+}
+
 QJsonValue openReadOnly(Context& context, const QJsonObject& params) {
-  const QString scene        = admittedScene(context, params);
+  const bool library = params.contains("library_item");
+  if (library == params.contains("path"))
+    throw Error("invalid_params", "Pass exactly one of path and library_item.");
+  LibraryCopy item;
+  if (library)
+    item = pinnedLibraryItem(context, params.value("library_item").toObject());
   const QString projectId    = requiredString(params, "project_id");
   const ProjectEntry project = selectedProject(context, projectId);
   requireCapacity(context);
-  const QByteArray sceneBytes =
-      readSource(scene, SceneFileLimitBytes, "scene_limit");
-  const QJsonObject load =
-      loadParams(context, scene, project, params, sceneBytes);
+  QString scene;
+  QByteArray sceneBytes;
+  if (library) {
+    sceneBytes =
+        readSharedFile(resolveSharedPath(item.root, item.scene.split('/')),
+                       SceneFileLimitBytes)
+            .bytes;
+  } else {
+    scene      = admittedScene(context, params);
+    sceneBytes = readSource(scene, SceneFileLimitBytes, "scene_limit");
+  }
   const QString documentId =
       "document_" + QUuid::createUuid().toString(QUuid::WithoutBraces);
   context.markFailureRecorded();
   QElapsedTimer timer;
   timer.start();
-  auto host          = startHost(context, documentId, sceneBytes);
+  auto host = startHost(context, documentId, sceneBytes);
+  if (library) {
+    // The copy lives in the host's private folder and goes with the host.
+    const QString folder = QDir(host->directory).filePath("library");
+    try {
+      copyLibraryItem(item, folder);
+    } catch (...) {
+      removeHost(*host);
+      throw;
+    }
+    scene = QDir(folder).filePath(item.scene);
+  }
+  QJsonObject load = loadParams(context, scene, project, params, sceneBytes);
+  if (library) load.insert("library_origin", item.origin);
   QJsonObject result = openHost(context, *host, load);
   QJsonObject report = result.value("load").toObject();
   report.insert("elapsed_ms",
                 std::min<qint64>(timer.elapsed(), SceneHostOpenDeadlineMs));
   result.insert("load", report);
+  result.insert("library_origin",
+                library ? QJsonValue(item.origin) : QJsonValue());
   rememberNativeProject(context, result);
   result.remove("native_project_id");
   result.remove("native_project_file");
@@ -1610,14 +1716,28 @@ QJsonArray sceneAccessOperations() {
       "loaded and rendered only inside its own scene host process. Requires "
       "an explicit project_id (from project.list) or standalone; the scene's "
       "own scenes.xml binding must match unless project_binding is override. "
-      "Nothing on disk changes.",
+      "library_item instead of path opens a pinned private copy of a Library "
+      "template. Nothing on disk changes.",
       {{"path", text(4096)},
        {"project_id", text(64)},
        {"project_binding",
         QJsonObject{{"type", "string"},
                     {"enum", QJsonArray{"must_match_native", "override"}}}},
+       {"library_item",
+        QJsonObject{
+            {"type", "object"},
+            {"additionalProperties", false},
+            {"properties",
+             QJsonObject{
+                 {"kind", QJsonObject{{"type", "string"},
+                                      {"enum", QJsonArray{"template"}}}},
+                 {"name", text(100)},
+                 {"expected_file_revision", text(71)},
+                 {"expected_dependency_digest", text(69)}}},
+            {"required", QJsonArray{"kind", "name", "expected_file_revision",
+                                    "expected_dependency_digest"}}}},
        {"operation_id", text(128)}},
-      {"path", "project_id", "operation_id"}, true);
+      {"project_id", "operation_id"}, true);
   const QJsonObject status = operation(
       "scene.source_status",
       "Re-check every file pinned when a read-only document was opened and "

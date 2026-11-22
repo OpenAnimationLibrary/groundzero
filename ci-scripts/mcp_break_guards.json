@@ -7545,5 +7545,53 @@
     ]
    }
   ]
+ },
+ {
+  "id": "library-item-dependency-pin",
+  "file": "toonz/sources/toonz/automation_scene_access.cpp",
+  "native": true,
+  "find": "  if (inspected.value(\"dependency_digest\") !=\n",
+  "replace": "  if (false && inspected.value(\"dependency_digest\") !=\n",
+  "why": "scene.open_read_only library_item refuses an item whose files changed since they were pinned (PRD-08 F1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_item_revised_before_open_conflicts"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "pose-set-load-refuses-collisions",
+  "file": "toonz/sources/toonz/automation_library_insert.cpp",
+  "native": true,
+  "find": "  if (policy == \"refuse\" && LibraryItems::countPaired(pairs) > 0)\n",
+  "replace": "  if (false)\n",
+  "why": "library.pose_set.load with collision_policy refuse never replaces a scene pose (PRD-08 F3, DRW-21 F3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_pose_set_publish_and_load_merge_by_name"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-insert-needs-origin",
+  "file": "toonz/sources/toonz/automation_library_insert.cpp",
+  "native": true,
+  "find": "  if (origin.isEmpty())\n",
+  "replace": "  if (false)\n",
+  "why": "library.insert takes only a document imported from a Library item.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_insert_via_import"
+    ]
+   }
+  ]
  }
 ]
