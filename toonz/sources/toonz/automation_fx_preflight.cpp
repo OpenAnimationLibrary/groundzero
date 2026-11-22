@@ -616,6 +616,8 @@ private:
     if (!source || !source->getBBox(frame, box, TRenderSettings()) ||
         box.isEmpty() || box == TConsts::infiniteRectD)
       return;
+    if (auto* column = dynamic_cast<TLevelColumnFx*>(source))
+      box = automationDpiPlacedBox(column, int(frame), box);
     const double scale  = m_geometry.scale(node, frame);
     const double pixels = box.getLx() * scale * box.getLy() * scale;
     if (!(pixels > kMaximumSourceBoxPixels)) return;

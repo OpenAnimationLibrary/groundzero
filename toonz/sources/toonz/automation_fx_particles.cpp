@@ -67,17 +67,20 @@ double widestDrawing(TLevelColumnFx* column, int first, int last) {
     }
     if (box.isEmpty()) continue;
     if (box == TConsts::infiniteRectD) return 0;
-    // The scene builder places a raster level through an affine that makes
-    // up for its dpi (scenefx.cpp), so the sprite is sized from the box in
-    // fx units, not in image pixels.
-    if (TXshSimpleLevel* simple = cell.getSimpleLevel())
-      box = getDpiAffine(simple, cell.m_frameId, true) * box;
+    box    = automationDpiPlacedBox(column, row, box);
     widest = std::max({widest, box.getLx(), box.getLy()});
   }
   return widest;
 }
 
 }  // namespace
+
+TRectD automationDpiPlacedBox(TLevelColumnFx* column, int row,
+                              const TRectD& box) {
+  const TXshCell& cell = column->getColumn()->getCell(row);
+  TXshSimpleLevel* simple = cell.getSimpleLevel();
+  return simple ? getDpiAffine(simple, cell.m_frameId, true) * box : box;
+}
 
 double automationParticleCurveExtreme(TDoubleParam* curve, bool maximum) {
   double extreme = curve->getDefaultValue();

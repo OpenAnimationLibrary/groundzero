@@ -5,6 +5,8 @@
 // `particles` block a render result carries. The profile row, the replay
 // classes and the recipes are in automation_fx_family_particles.cpp.
 
+#include "tgeometry.h"
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
@@ -44,6 +46,12 @@ struct AutomationParticleArtwork final {
 // The artwork of the particle effect `effect` (the generator's effect, not its
 // column node).
 AutomationParticleArtwork automationParticleArtwork(TFx* effect);
+
+// The box a level column fills at `row`, in fx units. getBBox on a raster
+// level answers in image pixels; the scene builder places the level through an
+// affine that makes up for its dpi, which this applies.
+TRectD automationDpiPlacedBox(TLevelColumnFx* column, int row,
+                              const TRectD& box);
 
 // The ticks a replay of `frame` runs from the node's starting frame:
 // floor(frame / step) - (starting_frame - 1), never below 0.
