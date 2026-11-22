@@ -354,3 +354,23 @@ def removal_plan_walks_nested_sheets(case: NativeAcceptance) -> None:
     case.assertNotEqual(kept["plan_digest"], again["plan_digest"])
     listed = _read(case, "cast.removal.plan", document, include_keep_tagged=True)
     case.assertEqual(listed["removable_level_ids"], [scene["unused"]])
+
+
+@acceptance_case(shared_worker=True)
+def cast_reads_refuse_stale_and_unknown_handles(case: NativeAcceptance) -> None:
+    """The cast reads refuse an old revision and a level that is not in the cast."""
+    document = _scene(case, "Cast reads")
+    level = _level(case, document, "Hero", 1)
+    stale = {"document_id": document, "expected_revision": "0"}
+    for method in ("cast.organization", "cast.removal.plan"):
+        case.assertEqual(case.failure(method, stale)["code"], "stale_revision")
+    case.mutate("level.remove", document, level_id=level, exposure_policy="refuse")
+    error = case.failure(
+        "cast.removal.plan",
+        {
+            "document_id": document,
+            "expected_revision": case.revisions[document],
+            "level_ids": [level],
+        },
+    )
+    case.assertEqual(error["code"], "invalid_handle")
