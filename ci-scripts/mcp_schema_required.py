@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from mcp_schema_cases import awaiting_count, promote, stale_cases
 from mcp_schema_keys import CALL, HANDLER, ROOT, SCHEMAS, SOURCES, WRITTEN, sources
 from mcp_schema_rows import Walk, conditional, expression_end, required_paths
 from mcp_source_index import (
@@ -311,6 +312,7 @@ def problems(schemas: dict[str, Any], review: dict[str, Any], source: Tree) -> l
             continue
         keys = written(source, schema, found.get(tool))
         messages += stale_carried(tool, schema, review[tool], keys)
+        messages += stale_cases(tool, review[tool])
         for key in sorted(unproven(schema, keys, review[tool])):
             messages.append(
                 f"{tool}: {key} is required but not written on every success path; make it "
@@ -363,6 +365,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--relax", action="store_true")
     parser.add_argument(
+        "--promote-cases",
+        action="store_true",
+        help="after the acceptance layer ran green: move fields with a proven_by case to read",
+    )
+    parser.add_argument(
         "--compile-commands",
         type=Path,
         default=default_database(ROOT),
@@ -379,12 +386,18 @@ def main() -> int:
     if args.relax:
         print(f"schema required: {apply_relax(schemas, review, source)} required flags dropped")
         return 0
+    if args.promote_cases:
+        moved = promote(review)
+        REVIEW.write_text(json.dumps(review, indent=2) + "\n", encoding="utf-8")
+        print(f"schema required: {len(moved)} carried fields moved to read: {', '.join(moved)}")
+        return 0
     messages = problems(schemas, review, source)
     for message in messages:
         print(f"schema required: {message}")
     print(
         f"schema required: {len(schemas)} schemas, {len(messages)} problems, "
-        f"{carried_count(review)} carried fields still to review"
+        f"{carried_count(review)} carried fields still to review, "
+        f"{awaiting_count(review)} of them awaiting the run of their case"
     )
     return 1 if messages else 0
 
