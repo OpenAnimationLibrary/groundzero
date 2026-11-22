@@ -52561,6 +52561,39 @@
             "minLength": 1,
             "type": "string"
           },
+          "duplicates": {
+            "additionalProperties": false,
+            "properties": {
+              "groups": {
+                "oneOf": [
+                  {
+                    "maximum": 256,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "levels_done": {
+                "maximum": 256,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "levels_total": {
+                "maximum": 256,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "groups",
+              "levels_done",
+              "levels_total"
+            ],
+            "type": "object"
+          },
           "executor": {
             "enum": [
               "worker",
@@ -58776,6 +58809,39 @@
             "maxLength": 128,
             "minLength": 1,
             "type": "string"
+          },
+          "duplicates": {
+            "additionalProperties": false,
+            "properties": {
+              "groups": {
+                "oneOf": [
+                  {
+                    "maximum": 256,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "levels_done": {
+                "maximum": 256,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "levels_total": {
+                "maximum": 256,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "groups",
+              "levels_done",
+              "levels_total"
+            ],
+            "type": "object"
           },
           "executor": {
             "enum": [
@@ -118490,6 +118556,39 @@
         "maxLength": 128,
         "minLength": 1,
         "type": "string"
+      },
+      "duplicates": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "oneOf": [
+              {
+                "maximum": 256,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "levels_done": {
+            "maximum": 256,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "levels_total": {
+            "maximum": 256,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "groups",
+          "levels_done",
+          "levels_total"
+        ],
+        "type": "object"
       },
       "executor": {
         "enum": [

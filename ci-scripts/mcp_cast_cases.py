@@ -357,7 +357,11 @@ def removal_plan_walks_nested_sheets(case: NativeAcceptance) -> None:
 
 
 def _stroke(case: NativeAcceptance, document: str, level: str, number: int, x: float) -> None:
-    points = [{"x": x, "y": 0, "thickness": 1}, {"x": x + 1, "y": 1, "thickness": 1}]
+    points = [
+        {"x": x, "y": 0, "thickness": 1},
+        {"x": x + 1, "y": 1, "thickness": 1},
+        {"x": x + 2, "y": 0, "thickness": 1},
+    ]
     case.mutate(
         "vector.edit",
         document,

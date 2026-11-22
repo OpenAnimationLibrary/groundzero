@@ -212,8 +212,17 @@ QJsonObject DuplicatesJob::record() const {
   const QJsonObject outputs{{"directory", QJsonValue()},
                             {"artifact_count", 0},
                             {"result_rows", results.size()}};
-  return commonRecord(*context, common, statusText(), terminal(), limits,
-                      progress, outputs);
+  QJsonObject result = commonRecord(*context, common, statusText(), terminal(),
+                                    limits, progress, outputs);
+  int groups         = 0;
+  for (const QJsonValue& row : results)
+    groups = std::max(groups, row.toObject().value("group").toInt(-1) + 1);
+  result.insert(
+      "duplicates",
+      QJsonObject{{"levels_done", int(rows.size())},
+                  {"levels_total", levelIds.size()},
+                  {"groups", completed() ? QJsonValue(groups) : QJsonValue()}});
+  return result;
 }
 
 // One level per step: written twice into a private scratch folder, hashed,
