@@ -31,8 +31,10 @@ void require(bool value, const char* message) {
 QJsonObject request(Dispatcher& dispatcher, const QString& method,
                     QJsonObject params) {
   static int sequence = 0;
-  if (!params.contains("operation_id") && method != "cast.organization" &&
-      method != "cast.list" && method != "cast.removal.plan")
+  static const QStringList reads{"cast.organization",       "cast.list",
+                                 "cast.removal.plan",       "job.result",
+                                 "cast.consolidation.plan", "column.cells"};
+  if (!params.contains("operation_id") && !reads.contains(method))
     params.insert("operation_id", "cast-test-" + QString::number(++sequence));
   return dispatcher.dispatch(
       {{"id", "cast"}, {"method", method}, {"params", params}});
@@ -582,6 +584,138 @@ void removalPlan(Context& context) {
           "a new collection membership did not change the digest");
   std::cout << "automation-cast-test: removal plan over nested sheets PASS\n";
 }
+
+void stroke(Dispatcher& dispatcher, Document& document, const QString& level,
+            int number, double x) {
+  const QJsonArray points{
+      QJsonObject{{"x", x}, {"y", 0}, {"thickness", 1}},
+      QJsonObject{{"x", x + 1}, {"y", 1}, {"thickness", 1}},
+      QJsonObject{{"x", x + 2}, {"y", 0}, {"thickness", 1}}};
+  result(dispatcher, "vector.edit",
+         at(document,
+            {{"level_id", level},
+             {"drawing_id", QJsonObject{{"number", number}, {"suffix", ""}}},
+             {"coordinate_space", "drawing_native"},
+             {"sharing", "all_exposures"},
+             {"edits", QJsonArray{QJsonObject{{"action", "add"},
+                                              {"style_id", 1},
+                                              {"closed", false},
+                                              {"points", points}}}}}));
+}
+
+QJsonObject duplicateRow(const QJsonArray& rows, const QString& level) {
+  for (const QJsonValue& row : rows)
+    if (row.toObject().value("level_id") == level) return row.toObject();
+  throw std::runtime_error(("no duplicate row " + level).toStdString());
+}
+
+// cast.duplicates.submit, cast.consolidation.plan and cast.consolidate (C3).
+void consolidation(Context& context) {
+  Dispatcher dispatcher(context);
+  Document& document = createDocument(context, dispatcher, "Cast twins");
+  const QString hero = createLevel(dispatcher, document, "Hero", 2);
+  stroke(dispatcher, document, hero, 1, 0);
+  stroke(dispatcher, document, hero, 2, 3);
+  const QString twin =
+      result(dispatcher, "level.duplicate",
+             at(document, {{"level_id", hero}, {"name", "Twin"}}))
+          .value("level")
+          .toObject()
+          .value("level_id")
+          .toString();
+  const QString other = createLevel(dispatcher, document, "Other", 2);
+  stroke(dispatcher, document, other, 1, 5);
+  const QString column =
+      result(dispatcher, "column.create", at(document, {{"name", "Show"}}))
+          .value("column_id")
+          .toString();
+  result(
+      dispatcher, "column.expose",
+      at(document, {{"column_id", column},
+                    {"level_id", twin},
+                    {"drawing_id", QJsonObject{{"number", 2}, {"suffix", ""}}},
+                    {"start_frame", 0},
+                    {"length", 3}}));
+  result(dispatcher, "cast.levels.update",
+         at(document,
+            {{"level_ids", QJsonArray{twin}}, {"tags", QJsonArray{"Side"}}}));
+  result(dispatcher, "cast.collection.create",
+         at(document, {{"name", "Set"}, {"level_ids", QJsonArray{twin}}}));
+  const QString revision = document.revisionText();
+  const QString job = result(dispatcher, "cast.duplicates.submit", at(document))
+                          .value("job_id")
+                          .toString();
+  require(document.revisionText() == revision,
+          "a duplicate search advanced the revision");
+  while (stepCastDuplicates(context, job)) {
+  }
+  const auto found      = result(dispatcher, "job.result", {{"job_id", job}});
+  const QJsonArray rows = found.value("rows").toArray();
+  const auto first      = duplicateRow(rows, hero),
+             second     = duplicateRow(rows, twin);
+  require(first.value("digest_stable").toBool() && first.value("group") == 0 &&
+              second.value("group") == 0 &&
+              second.value("compatible_with_group_first") == true &&
+              duplicateRow(rows, other).value("group").isNull(),
+          "the duplicate search did not group the twins only");
+  const QJsonObject planned{{"job_id", job},
+                            {"survivor_level_id", hero},
+                            {"duplicate_level_ids", QJsonArray{twin}}};
+  const auto plan =
+      result(dispatcher, "cast.consolidation.plan", at(document, planned));
+  require(plan.value("admissible").toBool() &&
+              plan.value("effects").toObject().value("cells_rewritten") == 3,
+          "the twins' plan is not admissible");
+  QJsonObject blocked = planned;
+  blocked.insert("duplicate_level_ids", QJsonArray{other});
+  const auto refused =
+      result(dispatcher, "cast.consolidation.plan", at(document, blocked));
+  require(
+      !refused.value("admissible").toBool() &&
+          refused.value("blockers").toArray()[0].toObject().value("reason") ==
+              "not_identical" &&
+          refused.value("plan_digest").isNull(),
+      "a different level was admissible");
+  QJsonObject stale = planned;
+  stale.insert("plan_digest", QString(64, '0'));
+  require(codeOf(failure(dispatcher, "cast.consolidate",
+                         at(document, stale))) == "revision_conflict",
+          "a stale plan digest was admitted");
+  QJsonObject apply = planned;
+  apply.insert("plan_digest", plan.value("plan_digest"));
+  const auto merged =
+      result(dispatcher, "cast.consolidate", at(document, apply));
+  require(merged.value("removed_level_ids").toArray() == QJsonArray{twin} &&
+              merged.value("previous")
+                      .toObject()
+                      .value("duplicates")
+                      .toArray()
+                      .size() == 1,
+          "cast.consolidate did not report the duplicate");
+  const auto cells = result(dispatcher, "column.cells",
+                            QJsonObject{{"document_id", document.id},
+                                        {"column_id", column},
+                                        {"start_frame", 0},
+                                        {"length", 3}});
+  for (const QJsonValue& cell : cells.value("cells").toArray())
+    require(
+        cell.toObject().value("level_id") == hero &&
+            cell.toObject().value("drawing_id").toObject().value("number") == 2,
+        "an exposure did not move to the survivor with its drawing id");
+  require(document.level(hero)->getCastTags() == QStringList{"Side"},
+          "the tags were not merged");
+  const auto organized = organization(dispatcher, document);
+  require(organized.value("collections")
+                  .toArray()[0]
+                  .toObject()
+                  .value("level_ids") == QJsonArray{hero},
+          "the collection was not remapped to the survivor");
+  require(codeOf(failure(dispatcher, "cast.consolidation.plan",
+                         at(document, planned))) == "revision_conflict",
+          "a plan read a search of an older revision");
+  std::cout << "automation-cast-test: duplicates and consolidation PASS\n";
+}
+
 void releaseDocuments(Context& context, const QSet<QString>& kept) {
   for (const QJsonValue& row : context.documents()) {
     const QString id = row.toObject().value("document_id").toString();
@@ -597,7 +731,8 @@ void runAutomationCastTests(Context& context) {
   // Each test's documents are released, whatever it did: the worker holds at
   // most 32 and later domain tests create their own.
   for (void (*test)(Context&) :
-       {foldersAndLevels, collections, organizationRoundTrip, removalPlan}) {
+       {foldersAndLevels, collections, organizationRoundTrip, removalPlan,
+        consolidation}) {
     QSet<QString> before;
     for (const QJsonValue& row : context.documents())
       before.insert(row.toObject().value("document_id").toString());

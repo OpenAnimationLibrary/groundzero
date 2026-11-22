@@ -339,7 +339,8 @@
     },
     "remove": {
      "tools": [
-      "level.remove"
+      "level.remove",
+      "cast.consolidate"
      ]
     },
     "persist": {
@@ -1480,7 +1481,8 @@
       "cleanup.submit",
       "conversion.to_toonz_raster",
       "conversion.svg_import",
-      "conversion.svg_export"
+      "conversion.svg_export",
+      "cast.duplicates.submit"
      ]
     },
     "modify": {

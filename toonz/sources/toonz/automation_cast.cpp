@@ -932,6 +932,8 @@ QJsonArray castOperations() {
   for (const QJsonValue& tool : castCollectionOperations())
     catalog.append(tool);
   for (const QJsonValue& tool : castRemovalOperations()) catalog.append(tool);
+  for (const QJsonValue& tool : castConsolidateOperations())
+    catalog.append(tool);
   return catalog;
 }
 
@@ -947,7 +949,9 @@ QJsonValue executeCast(Context& context, const QString& method,
   if (found != handlers.end()) return found->second(context, params);
   if (method.startsWith("cast.collection."))
     return executeCastCollection(context, method, params);
-  return executeCastRemoval(context, method, params);
+  if (method == "cast.removal.plan")
+    return executeCastRemoval(context, method, params);
+  return executeCastConsolidate(context, method, params);
 }
 
 }  // namespace GroundzeroAutomation

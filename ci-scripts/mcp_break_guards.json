@@ -7846,5 +7846,103 @@
     ]
    }
   ]
+ },
+ {
+  "id": "cast-folder-sibling-names",
+  "file": "toonz/sources/toonz/automation_cast.cpp",
+  "native": true,
+  "find": "    if (sibling != self &&\n",
+  "replace": "    if (false &&\n",
+  "why": "A folder name equal to a sibling's ignoring case is name_conflict, never a native merge.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "cast_refusals_change_nothing"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationCastTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cast-organization-reopen-compared",
+  "file": "toonz/sources/toonz/automation_cast.cpp",
+  "native": true,
+  "find": "  if (automationCastOrganizationRecord(scene) !=\n      manifest.value(\"cast_organization\").toObject())\n",
+  "replace": "  if (false)\n",
+  "why": "A reopened package whose cast folders, tags, covers or collections differ from its manifest is invalid_package.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationCastTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cast-removal-walks-definitions",
+  "file": "toonz/sources/toonz/automation_cast_removal.cpp",
+  "native": true,
+  "find": "    if (!child || inventory.used.count(level) || !inventory.complete) continue;\n",
+  "replace": "    if (true) continue;\n",
+  "why": "A level shown only in a sub-xsheet definition no instance exposes is not removable.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "removal_plan_walks_nested_sheets"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationCastTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cast-consolidate-digest-rechecked",
+  "file": "toonz/sources/toonz/automation_cast_consolidate.cpp",
+  "native": true,
+  "find": "  if (plan.digest != params.value(\"plan_digest\").toString())\n",
+  "replace": "  if (false)\n",
+  "why": "cast.consolidate recomputes the plan and refuses a digest that no longer matches.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "stale_consolidation_plan"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationCastTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cast-duplicates-compare-two-writes",
+  "file": "toonz/sources/toonz/automation_cast_consolidate.cpp",
+  "native": true,
+  "find": "  row.stable = row.first == row.second;\n",
+  "replace": "  row.stable = true;\n",
+  "why": "A level whose two native serializations differ is digest_unstable and no candidate.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "duplicates_are_candidates_only"
+    ]
+   }
+  ]
  }
 ]
