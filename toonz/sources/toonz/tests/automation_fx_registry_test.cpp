@@ -239,6 +239,8 @@ void unsoundRowsAreReported() {
 }
 
 void recipeFactoryFailsLoudly() {
+  const int shipped =
+      listAutomationFxRecipes({}).toObject().value("recipes").toArray().size();
   const char* const malformed[] = {R"json({"id": "broken",)json"};
   const AutomationFxFamily broken{
       "test", {}, {}, {}, {}, {std::begin(malformed), std::end(malformed)}};
@@ -260,8 +262,37 @@ void recipeFactoryFailsLoudly() {
                   .toObject()
                   .value("recipes")
                   .toArray()
-                  .size() == 8,
+                  .size() == shipped,
           "The product recipes return when the seam ends");
+}
+
+// Cel boundary blur's support: amount times the repeats the effect rounds
+// to, at most 128 at every frame (fx-finishing S2, boundary_blur_support).
+void boundaryBlurSupport() {
+  const TFxP blur = create("STD_celBoundaryBlurFx");
+  auto* amount =
+      dynamic_cast<TDoubleParam*>(blur->getParams()->getParam("amount"));
+  auto* repeats =
+      dynamic_cast<TDoubleParam*>(blur->getParams()->getParam("repeats"));
+  amount->setDefaultValue(64);
+  repeats->setDefaultValue(2);
+  validateAutomationFxProfile(blur.getPointer());
+  repeats->setDefaultValue(2.6);
+  requireCode([&] { validateAutomationFxProfile(blur.getPointer()); },
+              "PARAMETER_CONSTRAINT", "Repeats rounding up past the support");
+  repeats->setDefaultValue(2);
+  seedKey(amount, 0, 32, TDoubleKeyframe::Linear);
+  seedKey(amount, 10, 64, TDoubleKeyframe::Linear);
+  seedKey(repeats, 0, 4, TDoubleKeyframe::Linear);
+  seedKey(repeats, 10, 2, TDoubleKeyframe::Linear);
+  requireCode([&] { validateAutomationFxProfile(blur.getPointer()); },
+              "PARAMETER_CONSTRAINT", "A segment whose ends bound past 128");
+  repeats->setKeyframe(0, [&] {
+    TDoubleKeyframe key = repeats->getKeyframe(0);
+    key.m_value         = 2;
+    return key;
+  }());
+  validateAutomationFxProfile(blur.getPointer());
 }
 
 }  // namespace
@@ -273,6 +304,7 @@ void runAutomationFxRegistryTests() {
   unsoundRowsAreReported();
   namedKindsTakeOnlyNamedParameters();
   recipeFactoryFailsLoudly();
+  boundaryBlurSupport();
   productTableIsSound();
   std::cout << "automation-fx-registry-test: table, float kinds, readers, "
                "registry problems and recipe factory PASS\n";
