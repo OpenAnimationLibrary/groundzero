@@ -5984,5 +5984,14 @@
   "resource.remove": {
     "handler": "removeResource",
     "read": []
+  },
+  "color.match.analyze": {
+    "handler": "analyzeColorMatch",
+    "read": [
+      "deviation",
+      "height",
+      "mean",
+      "width"
+    ]
   }
 }

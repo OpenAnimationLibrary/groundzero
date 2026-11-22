@@ -3,6 +3,8 @@
 #include "automation.h"
 
 #include <QByteArray>
+#include <QList>
+#include <QPair>
 #include <QElapsedTimer>
 
 #include <memory>
@@ -59,6 +61,12 @@ QJsonObject parseSharedFile(Context& context, const QString& kind,
 //   rejected; resource_limit with details.cause out_of_bounds.
 QJsonObject parseResourceEntry(Context& context, const QString& kind,
                                const QString& entry);
+
+// Parse several files in the helper: each (name, source) pair is copied
+// (cloned where the volume can) to <private>/input/<name>. Throws as
+// parseResourceEntry.
+QJsonObject parseHelperInputs(Context& context, const QString& kind,
+                              const QList<QPair<QString, QString>>& inputs);
 
 // Run the helper side: parse <workspace>/input.<ext> and write one JSON line.
 //

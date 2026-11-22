@@ -7434,5 +7434,165 @@
     ]
    }
   ]
+ },
+ {
+  "id": "colour-resource-ref-refuses-paths",
+  "file": "toonz/sources/toonz/automation_fx_family_colour.cpp",
+  "find": "  if (!value.isObject() || object.size() != 1 ||\n      !id.match(object.value(\"resource_id\").toString()).hasMatch())\n",
+  "replace": "  if (false)\n",
+  "why": "A file parameter takes {resource_id} of a resource, never a path.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_parameters_take_resources_and_read_them_back"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "colour-resource-ref-checks-kind",
+  "file": "toonz/sources/toonz/automation_fx_family_colour.cpp",
+  "find": "  if (resource.kind != kind)\n",
+  "replace": "  if (false)\n",
+  "why": "A file parameter refuses a resource of another kind.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "file_parameters_take_resources_and_read_them_back"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "colour-raw-data-to-display",
+  "file": "toonz/sources/toonz/automation_render_profile.cpp",
+  "find": "      kinds.append(\"raw_data_as_display\");\n",
+  "replace": "",
+  "why": "Raw data reaching a display output is the conversion raw_data_as_display.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "raw_normal_pass_refused_to_png_kept_in_exr"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "colour-hdr-quantized",
+  "file": "toonz/sources/toonz/automation_render_profile.cpp",
+  "find": "      kinds.append(\"hdr_source_quantized\");\n",
+  "replace": "",
+  "why": "An EXR AOV in an integer pipeline is the conversion hdr_source_quantized.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "hdr_survives_float_pipeline"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "colour-lut-sdr-clip",
+  "file": "toonz/sources/toonz/automation_render_profile.cpp",
+  "find": "      kinds.append(\"lut_sdr_clip\");\n",
+  "replace": "",
+  "why": "A LUT in a float pipeline is the conversion lut_sdr_clip.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "lut_on_hdr_reports_sdr_clip"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "colour-display-lut-reported",
+  "file": "toonz/sources/toonz/automation_render_profile.cpp",
+  "find": "                   {\"display_lut\", \"never_applied\"},\n",
+  "replace": "",
+  "why": "The colour report says the display LUT is never applied.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "hdr_survives_float_pipeline"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "colour-exr-selection-subsampled",
+  "file": "toonz/sources/toonz/automation_fx_family_colour.cpp",
+  "find": "    selectionRefused(parameter, value, \"subsampled\");\n",
+  "replace": "",
+  "why": "A subsampled EXR channel is refused as a selection.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "exr_selection_must_name_a_choice_of_the_resource"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "colour-frame-missing",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "find": "    if (held) return;\n    QJsonObject details = identity;\n    details.insert(\"reason\", \"resource_frame_missing\");",
+  "replace": "    return;\n    QJsonObject details = identity;\n    details.insert(\"reason\", \"resource_frame_missing\");",
+  "why": "An AOV frame the resource lacks fails the render preflight.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "sequence_frames_follow_the_resource"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "colour-profile-parsed",
+  "file": "toonz/sources/toonz/automation_fx_family_colour.cpp",
+  "find": "  if (!value.isEmpty() && !ColorMatch::parse(value, profile, error))\n",
+  "replace": "  if (false)\n",
+  "why": "A colour match profile must be one the native parser reads.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "analyze_from_render_frame"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "colour-match-off-named-files",
+  "file": "toonz/sources/toonz/automation_scene_content.cpp",
+  "find": "                                    \"STD_glbModelFx\", \"STD_lut3DBakeFx\"};",
+  "replace": "                                    \"STD_glbModelFx\", \"STD_lut3DBakeFx\",\n                                    \"STD_referenceColorMatchFx\"};",
+  "why": "The reference colour match reads no file and is not file_resource.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxAdmissionTests"
+    ]
+   }
+  ]
  }
 ]

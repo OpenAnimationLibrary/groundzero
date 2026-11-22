@@ -33,6 +33,7 @@ from mcp_fx_authoring_cases import (
     _artwork_fixture,
     _output,
     _wired_effect,
+    preset_value,
 )
 from mcp_fx_matrix import admitted_types, load_data
 from mcp_movie_cases import _binary, _frame_sync_args
@@ -131,10 +132,17 @@ def _read_png(case: NativeAcceptance, job: str) -> tuple[list[Pixel], dict[str, 
     return pixels, artifacts[0]
 
 
+# The 8-bit matrix renders show an EXR AOV's HDR pass quantized (w8-colour D-CO-1): accepted by
+# name, as any request must; no other type makes this conversion.
+MATRIX_ACCEPTED = ["hdr_source_quantized"]
+
+
 def _submit(case: NativeAcceptance, document: str, form: str) -> str:
     options = {"start_frame": FRAME, "end_frame": FRAME, "step": 1, "width": SIZE, "height": SIZE}
     profile = {"png": "rgba8-png", "mp4": "opaque8-mp4"}[form]
-    job = case.mutate("render.submit", document, profile=profile, **options)
+    job = case.mutate(
+        "render.submit", document, profile=profile, accept_conversions=MATRIX_ACCEPTED, **options
+    )
     status = case.wait_job(job["job_id"])
     case.assertEqual(status["status"], "completed", status)
     case.assertIs(status["writers_closed"], True)
@@ -187,6 +195,7 @@ def measure_type(
     effect = _wired_effect(case, document, kind, artwork)
     _output(case, document, effect)
     for name, value in NATIVE_PRESETS[kind].items():
+        value = preset_value(case, document, value)
         case.mutate("fx.parameter.set", document, fx_id=effect, parameter=name, value=value)
     preview = preview_pixels(case, document)
     png, _artifact = _read_png(case, _submit(case, document, "png"))

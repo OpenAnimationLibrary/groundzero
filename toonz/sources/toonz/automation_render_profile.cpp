@@ -291,9 +291,42 @@ QJsonArray outputOmissions(const SceneOutputFacts& scene, int requestAspectMode,
 }
 
 QStringList avoidableConversionKinds() {
-  return {"quantize_to_8bit", "clip_hdr", "fx_integer_intermediate",
-          "linearize_quantized", "output_setting_ignored"};
+  return {"quantize_to_8bit",        "clip_hdr",
+          "fx_integer_intermediate", "linearize_quantized",
+          "output_setting_ignored",  "hdr_source_quantized",
+          "raw_data_as_display",     "lut_sdr_clip"};
 }
+
+namespace {
+
+// The colour effects' conversions (contract w8-colour D-CO-1): an EXR AOV
+// in an integer pipeline quantizes its HDR source, its raw data reaching a
+// display (power transfer) output is shown as colour, and a LUT in a float
+// pipeline clips whatever it receives above 1.
+void addColorConversions(std::vector<Conversion>& result, RenderProfile profile,
+                         const RenderPipeline& pipeline,
+                         const std::vector<EffectPrecision>& effects,
+                         const QStringList& accepted) {
+  const bool display = !profileInfo(profile).linearOutput;
+  for (const EffectPrecision& effect : effects) {
+    QStringList kinds;
+    if (effect.type == "STD_openExrAovFx" && pipeline.bpp < 128)
+      kinds.append("hdr_source_quantized");
+    if (effect.type == "STD_openExrAovFx" &&
+        effect.interpretation == "raw_data" && display)
+      kinds.append("raw_data_as_display");
+    if (effect.type == "STD_lut3DBakeFx" && pipeline.bpp == 128)
+      kinds.append("lut_sdr_clip");
+    for (const QString& kind : kinds) {
+      Conversion conversion = avoidable(kind, accepted);
+      conversion.fxId       = effect.fxId;
+      conversion.memberKey  = effect.memberKey;
+      result.push_back(conversion);
+    }
+  }
+}
+
+}  // namespace
 
 std::vector<Conversion> renderConversions(
     RenderProfile profile, const RenderPipeline& pipeline,
@@ -301,6 +334,7 @@ std::vector<Conversion> renderConversions(
     const QStringList& accepted) {
   std::vector<Conversion> result;
   addInherent(result, profile);
+  addColorConversions(result, profile, pipeline, effects, accepted);
   const bool exr = profileInfo(profile).linearOutput;
   if (!exr && pipeline.bpp > 32)
     result.push_back(avoidable("quantize_to_8bit", accepted));
@@ -359,6 +393,9 @@ QJsonObject colorReport(RenderProfile profile, const RenderPipeline& pipeline,
                    {"transfer", info.linearOutput ? "linear" : "power"},
                    {"gamma", pipeline.gamma},
                    {"referred", info.linearOutput ? "linear_light" : "display"},
+                   // No automation path applies the editor's display LUT
+                   // (LutCalibrator) to a render (w8-colour section 2).
+                   {"display_lut", "never_applied"},
                    {"primaries", "unspecified"},
                    {"tagged", false},
                    {"range", info.movie ? "limited" : "full"}}},

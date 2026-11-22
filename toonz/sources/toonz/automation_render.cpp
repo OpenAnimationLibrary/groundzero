@@ -214,6 +214,10 @@ static Plan readPlan(const QJsonObject& params, ToonzScene& scene, Kind kind) {
   if (kind == Kind::Preview) {
     request.start = integerParam(params, "frame", 0, 1000000, 0);
     request.end   = request.start;
+    // A preview is an 8-bit look at the frame: an EXR AOV's HDR source or
+    // raw data shown as colour there is reported, never refused.
+    request.accepted =
+        QStringList{"hdr_source_quantized", "raw_data_as_display"};
   } else {
     request.profile = readProfile(params);
     request.pipelineSource =
@@ -1654,6 +1658,7 @@ private:
       TFx* node     = m_document.fx(row.fxId);
       TFx* effect   = evaluatedEffect(node, row.memberKey);
       row.float32 = effect && computesInFloat(node) && computesInFloat(effect);
+      row.interpretation = entry.value("interpretation").toString();
       rows.push_back(row);
     }
     return rows;

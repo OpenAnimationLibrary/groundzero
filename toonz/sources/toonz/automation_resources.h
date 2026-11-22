@@ -13,6 +13,7 @@
 
 #include <vector>
 
+class TFx;
 class ToonzScene;
 
 namespace GroundzeroAutomation {
@@ -76,6 +77,31 @@ struct ResourceRegistry final {
     return nullptr;
   }
 };
+
+// A resource's id: "res_" and the first 32 hex digits of the SHA-256 of
+// "<kind>:<sha256>". The same bytes of one kind have the same id in every
+// document, so an effect's stored store path reads back to it.
+QString automationResourceId(const QString& kind, const QString& sha256);
+
+// The resource of `document` with that id, or null.
+const Resource* automationDocumentResource(const Document& document,
+                                           const QString& id);
+// The path an effect's file parameter holds for a resource of `document`.
+QString automationResourcePath(const Document& document,
+                               const Resource& resource);
+// What an effect's file parameter value names, read back without a
+// document: {resource_id} for a store entry this worker verified (the value
+// fx.parameter.set takes, so a set reads back what it wrote),
+// null for an empty value, and {path_not_admitted: true} for anything else.
+QJsonValue automationResourceReadBack(const QString& path);
+// Whether `path` names a store entry of `kind` that this worker wrote or
+// verified (an effect parameter value fx.* may keep).
+bool automationResourcePathAdmitted(const QString& path, const QString& kind);
+// The helper's summary of the verified store entry `path` names (the EXR
+// parts and channels of an AOV's file), empty when there is none.
+QJsonObject automationResourceSummaryAt(const QString& path);
+// The frame numbers of the EXR sequence `path` names; empty for one file.
+std::vector<int> automationResourceFramesAt(const QString& path);
 
 // The helper side of the four resource parse kinds (lut, exr, image,
 // particle_cache): the copy is the single entry under <workspace>/input.

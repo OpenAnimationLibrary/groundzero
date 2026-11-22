@@ -1,6 +1,9 @@
 #include "automation.h"
 #include "automation_fx.h"
 #include "automation_fx_profile.h"
+#include "automation_fx_color.h"
+#include "automation_resources.h"
+#include "tnotanimatableparam.h"
 
 #include "tdoubleparam.h"
 #include "tfx.h"
@@ -228,6 +231,10 @@ public:
         const QJsonObject identity = identify(node, effect);
         check(node, effect, identity);
         QJsonObject entry = automationFxProvenance(effect);
+        const QJsonObject colour = automationColorProvenance(
+            effect, m_frames.start, m_frames.end, m_frames.step);
+        for (auto field = colour.begin(); field != colour.end(); ++field)
+          entry.insert(field.key(), field.value());
         for (auto field = identity.begin(); field != identity.end(); ++field)
           entry.insert(field.key(), field.value());
         provenance.append(entry);
@@ -256,7 +263,8 @@ private:
   // member function and one row here.
   static const std::map<std::string, NamedCheck>& checks() {
     static const std::map<std::string, NamedCheck> named{
-        {"positive_determinant", &Preflight::requirePositiveDeterminant}};
+        {"positive_determinant", &Preflight::requirePositiveDeterminant},
+        {"resource_frame_missing", &Preflight::requireResourceFrame}};
     return named;
   }
 
@@ -299,6 +307,35 @@ private:
     throw Error("fx_preflight_failed",
                 "An effect would pad its input beyond the pixel extent limit; "
                 "lower the parameter, the output size or the camera zoom.",
+                details);
+  }
+
+  // An EXR AOV reads frame + frameOffset of its resource: a sequence must
+  // hold that frame, and the effect must name a resource at all.
+  void requireResourceFrame(TFx*, TFx* effect, int frame,
+                            const QJsonObject& identity) {
+    TParamContainer* params = effect->getParams();
+    auto* file   = dynamic_cast<TStringParam*>(params->getParam("exrFile"));
+    auto* offset = dynamic_cast<TIntParam*>(params->getParam("frameOffset"));
+    if (!file || !offset)
+      throw Error("internal_error", "The EXR AOV lacks its file parameters.");
+    const QString path            = QString::fromStdWString(file->getValue());
+    const std::vector<int> frames = automationResourceFramesAt(path);
+    const int read                = frame + offset->getValue();
+    const bool held = !path.isEmpty() &&
+                      (frames.empty() ||
+                       std::binary_search(frames.begin(), frames.end(), read));
+    if (held) return;
+    QJsonObject details = identity;
+    details.insert("reason", "resource_frame_missing");
+    details.insert("frame", frame);
+    details.insert("resource_frame", read);
+    details.insert("resource", automationResourceReadBack(path));
+    throw Error("fx_preflight_failed",
+                path.isEmpty()
+                    ? "The EXR AOV names no resource; set exrFile to one."
+                    : "The EXR AOV would read a frame its resource does not "
+                      "hold; change frameOffset or the frame range.",
                 details);
   }
 

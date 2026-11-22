@@ -3,7 +3,7 @@
  "claims": {
   "protocol_version": 6,
   "fx_profile": "builtin-2d-v2",
-  "fx_builtins": 38
+  "fx_builtins": 41
  },
  "platforms": {
   "qualified": [
@@ -4236,6 +4236,18 @@
    }
   },
   {
+   "id": "fx.color_luts_and_aov",
+   "domain": "Effects",
+   "outcome": "Grade with a 3D LUT, read EXR passes and layers as scene-linear colour or raw data, and match a shot to a reference image, with every HDR clip and raw-data display refused until accepted.",
+   "classification": "exposed",
+   "tools": [
+    "color.match.analyze"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "recipes.shot_rig_delivery",
    "domain": "Stage, camera and animation",
    "outcome": "Assemble a dolly shot, rig a pendulum swing and deliver a frame sequence from listed recipes of ordinary tool calls, each with a preview the client reads before it reports success.",
@@ -4312,7 +4324,7 @@
   {
    "id": "fx.three_dimensional_and_color",
    "domain": "Effects",
-   "outcome": "Place supported 3D assets, lights and surfaces, and keep high-precision color and LUT semantics.",
+   "outcome": "Place supported 3D assets, lights and surfaces.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {

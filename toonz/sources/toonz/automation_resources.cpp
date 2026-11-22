@@ -82,6 +82,14 @@ QString hexSha(const QByteArray& bytes) {
       QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
+}  // namespace
+
+QString automationResourceId(const QString& kind, const QString& sha256) {
+  return "res_" + hexSha((kind + ':' + sha256).toUtf8()).left(32);
+}
+
+namespace {
+
 // ---------------------------------------------------------------------------
 // The effects that name resources.
 
@@ -997,10 +1005,6 @@ bool entryShared(Context& context, const Document* owner,
   return false;
 }
 
-QString newResourceId() {
-  return "res_" + QString::fromLatin1(QUuid::createUuid().toRfc4122().toHex());
-}
-
 // The parts of an import that do not depend on the platform.
 struct ImportRequest final {
   QString kind;
@@ -1110,7 +1114,7 @@ QJsonValue importResource(Context& context, const QJsonObject& params) {
   if (existing)
     return QJsonObject{{"resource", resourceRow(document, *existing, "ok")},
                        {"warnings", QJsonArray()}};
-  resource.id         = newResourceId();
+  resource.id         = automationResourceId(resource.kind, resource.sha256);
   resource.provenance = sourceLocation(context, request.resolved);
   resource.provenance.insert("imported_at_revision", document.revisionText());
   context.markMutationStarted();
@@ -1218,16 +1222,15 @@ QJsonValue removeResource(Context& context, const QJsonObject& params) {
 // ---------------------------------------------------------------------------
 // Packages
 
-QJsonArray automationResourceManifest(const Document& document, bool inStore) {
-  QJsonArray entries;
-  if (!document.resources) return entries;
-  for (const Resource& resource : document.resources->resources) {
-    QJsonArray files;
-    for (const ResourceFile& file : resource.files)
-      files.append(QJsonObject{{"path", file.path},
-                               {"bytes", double(file.bytes)},
-                               {"sha256", file.sha256}});
-    entries.append(QJsonObject{{"resource_id", resource.id},
+namespace {
+
+QJsonObject manifestEntry(const Resource& resource, bool inStore) {
+  QJsonArray files;
+  for (const ResourceFile& file : resource.files)
+    files.append(QJsonObject{{"path", file.path},
+                             {"bytes", double(file.bytes)},
+                             {"sha256", file.sha256}});
+  return QJsonObject{{"resource_id", resource.id},
                                {"kind", resource.kind},
                                {"name", resource.name},
                                {"sha256", resource.sha256},
@@ -1240,8 +1243,16 @@ QJsonArray automationResourceManifest(const Document& document, bool inStore) {
                                {"files", files},
                                {"summary", resource.summary},
                                {"provenance", resource.provenance},
-                               {"location", inStore ? "store" : "package"}});
-  }
+                               {"location", inStore ? "store" : "package"}};
+}
+
+}  // namespace
+
+QJsonArray automationResourceManifest(const Document& document, bool inStore) {
+  QJsonArray entries;
+  if (!document.resources) return entries;
+  for (const Resource& resource : document.resources->resources)
+    entries.append(manifestEntry(resource, inStore));
   return entries;
 }
 
@@ -1286,11 +1297,12 @@ void requireManifestShape(const Resource& resource) {
   static const QRegularExpression file(
       "^([A-Za-z0-9][A-Za-z0-9._#-]{0,127}/){0,1}[A-Za-z0-9][A-Za-z0-9._-]{0,"
       "127}$");
-  bool valid = id.match(resource.id).hasMatch() &&
-               sha.match(resource.sha256).hasMatch() &&
-               entry.match(resource.entry).hasMatch() &&
-               resourceKinds().contains(resource.kind) &&
-               !resource.files.empty();
+  bool valid =
+      id.match(resource.id).hasMatch() &&
+      resource.id == automationResourceId(resource.kind, resource.sha256) &&
+      sha.match(resource.sha256).hasMatch() &&
+      entry.match(resource.entry).hasMatch() &&
+      resourceKinds().contains(resource.kind) && !resource.files.empty();
   for (const ResourceFile& item : resource.files)
     valid = valid && sha.match(item.sha256).hasMatch() &&
             (item.path.isEmpty() || file.match(item.path).hasMatch());
@@ -1542,6 +1554,80 @@ void adoptAutomationResources(Context& context, Document& document,
   for (const QJsonValue& value : entries)
     document.resources->resources.push_back(manifestResource(value.toObject()));
 }
+
+// ---------------------------------------------------------------------------
+// What the FX kinds of the colour family read
+
+namespace {
+
+// The store entry a parameter path names: the store folder and the entry's
+// absolute path, or empty when the path is not inside a store entry.
+QString entryOfPath(const QString& path) {
+  const QString marker = QString('/') + ResourceStoreName + '/';
+  const int at         = path.indexOf(marker);
+  if (at < 0) return {};
+  const QString rest = path.mid(at + marker.size());
+  return path.left(at + marker.size()) + rest.section('/', 0, 0);
+}
+
+}  // namespace
+
+const Resource* automationDocumentResource(const Document& document,
+                                           const QString& id) {
+  return document.resources ? document.resources->byId(id) : nullptr;
+}
+
+QString automationResourcePath(const Document& document,
+                               const Resource& resource) {
+  return document.resources
+             ? resourceTarget(document.resources->store, resource)
+             : QString();
+}
+
+#ifndef _WIN32
+QJsonValue automationResourceReadBack(const QString& path) {
+  if (path.isEmpty()) return QJsonValue::Null;
+  const QString entry = entryOfPath(path);
+  const auto found    = verifiedEntries().constFind(entry);
+  if (found == verifiedEntries().constEnd())
+    return QJsonObject{{"path_not_admitted", true}};
+  const QString sha = QFileInfo(entry).fileName().left(64);
+  return QJsonObject{{"resource_id", automationResourceId(found->kind, sha)}};
+}
+
+bool automationResourcePathAdmitted(const QString& path, const QString& kind) {
+  const auto found = verifiedEntries().constFind(entryOfPath(path));
+  return found != verifiedEntries().constEnd() && found->kind == kind;
+}
+
+QJsonObject automationResourceSummaryAt(const QString& path) {
+  const auto found = verifiedEntries().constFind(entryOfPath(path));
+  return found == verifiedEntries().constEnd() ? QJsonObject() : found->summary;
+}
+
+std::vector<int> automationResourceFramesAt(const QString& path) {
+  std::vector<int> frames;
+  const auto found = verifiedEntries().constFind(entryOfPath(path));
+  if (found == verifiedEntries().constEnd()) return frames;
+  static const QRegularExpression number("^frame\\.(-?[0-9]+)\\.exr$");
+  for (const ResourceFile& file : found->files) {
+    const auto match = number.match(file.path);
+    if (match.hasMatch()) frames.push_back(match.captured(1).toInt());
+  }
+  std::sort(frames.begin(), frames.end());
+  return frames;
+}
+#else
+QJsonValue automationResourceReadBack(const QString& path) {
+  return path.isEmpty() ? QJsonValue(QJsonValue::Null)
+                        : QJsonValue(QJsonObject{{"path_not_admitted", true}});
+}
+bool automationResourcePathAdmitted(const QString&, const QString&) {
+  return false;
+}
+QJsonObject automationResourceSummaryAt(const QString&) { return {}; }
+std::vector<int> automationResourceFramesAt(const QString&) { return {}; }
+#endif
 
 // ---------------------------------------------------------------------------
 // Catalog

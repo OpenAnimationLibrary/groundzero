@@ -78,6 +78,9 @@ struct EffectPrecision final {
   QString memberKey;
   QString type;
   bool float32 = false;
+  // An EXR AOV's interpretation as its fx_provenance row records it
+  // (scene_linear or raw_data); empty for any other effect.
+  QString interpretation;
 };
 
 struct Conversion final {

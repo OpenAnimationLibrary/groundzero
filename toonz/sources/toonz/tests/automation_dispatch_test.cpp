@@ -341,7 +341,8 @@ QString domainToolset(const QString& name) {
       name == "palette.reference_colors.apply" ||
       name.startsWith("palette.color_model."))
     return "shared-library";
-  if (name == "fx.recipe.list" || name.startsWith("resource."))
+  if (name == "fx.recipe.list" || name.startsWith("resource.") ||
+      name == "color.match.analyze")
     return "fx-finishing";
   if (name.startsWith("expression.") || name.startsWith("curve_data."))
     return "expressions";

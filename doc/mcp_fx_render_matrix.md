@@ -28,9 +28,9 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 71 | 0 | 5 | 0 | 76 | 62 | macOS-20261121-001707 |
-| Linux | incomplete | 0 | 0 | 0 | 0 | 152 | 0 | none |
-| Windows | incomplete | 0 | 0 | 0 | 0 | 152 | 0 | none |
+| macOS | incomplete | 77 | 0 | 5 | 0 | 82 | 76 | macOS-20261121-205855 |
+| Linux | incomplete | 0 | 0 | 0 | 0 | 164 | 0 | none |
+| Windows | incomplete | 0 | 0 | 0 | 0 | 164 | 0 | none |
 
 ## Formats and the widest tolerance each may state
 
@@ -83,6 +83,9 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_boneDeformerFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_shapeAwareDeformerFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_deformerStackFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_lut3DBakeFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_openExrAovFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_referenceColorMatchFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 
 ## Tolerance and observed difference of every cell that ran
 
@@ -164,21 +167,27 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_shapeAwareDeformerFx` | mp4 | macOS | passed | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.249, block_error 4.619, max_error 74, decoded_differing_bytes 0 |
 | `STD_deformerStackFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_deformerStackFx` | mp4 | macOS | passed | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.249, block_error 4.619, max_error 74, decoded_differing_bytes 0 |
+| `STD_lut3DBakeFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_lut3DBakeFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.494, block_error 3.59, max_error 50, decoded_differing_bytes 0 |
+| `STD_openExrAovFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_openExrAovFx` | mp4 | macOS | passed | block_error 5.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.708, block_error 2.677, max_error 50, decoded_differing_bytes 0 |
+| `STD_referenceColorMatchFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_referenceColorMatchFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.548, block_error 3.494, max_error 55, decoded_differing_bytes 0 |
 
 ## Cells that did not pass
 
 | Status | Format | Platform | Cells | Reason |
 | --- | --- | --- | --- | --- |
-| not tested | exr_float | Linux | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_float | Windows | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_float | macOS | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Linux | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Windows | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_half | macOS | 38 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Linux | 38 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Windows | 38 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Linux | 38 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Windows | 38 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Linux | 41 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Windows | 41 | added to the grid; no run has covered it yet |
+| not tested | exr_float | macOS | 41 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Linux | 41 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Windows | 41 | added to the grid; no run has covered it yet |
+| not tested | exr_half | macOS | 41 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Linux | 41 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Windows | 41 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Linux | 41 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Windows | 41 | added to the grid; no run has covered it yet |
 | unverified | mp4 | macOS | 1 | the block tolerance 15.0 does not separate this picture from screenFx's (block error 5.533); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_backlitFx's (block error 3.277); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from blendFx's (block error 3.491); the movie cannot confirm it, the PNG cell of the type is the check |
@@ -233,6 +242,22 @@ References are kept per platform and compared exactly on that platform. Fewer th
 - cpu: `arm64 (built for arm64)`
 - qt: `built 5.15.19, running 5.15.19`
 - graphics_backend: `cocoa, probe {'elapsed_ms': 781, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
+- plugins: `policy builtin_only`
+- fonts: `usable True`
+- media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
+- codec: `mp4 encoder libx264, available True`
+- render_profiles: `rgba8-png, opaque8-mp4, rgba-half-exr, rgba-float-exr`
+
+### Run `macOS-20261121-205855` on macOS
+
+- recorded: 2026-11-21 20:58:55
+- reason: S8 admits the LUT bake, EXR AOV and reference colour match effects (w8-colour)
+- covered: 3 of 41 types
+- build: `groundzero 1.8 digest 136d34a355f2d20c2e9d1bb799247fc82f56390beb396035112529264729bfb2`
+- operating_system: `macos 27.2`
+- cpu: `arm64 (built for arm64)`
+- qt: `built 5.15.19, running 5.15.19`
+- graphics_backend: `cocoa, probe {'elapsed_ms': 832, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
 - plugins: `policy builtin_only`
 - fonts: `usable True`
 - media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
