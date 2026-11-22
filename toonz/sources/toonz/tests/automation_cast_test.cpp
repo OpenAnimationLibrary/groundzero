@@ -170,11 +170,13 @@ void probeFolderNames(Context& context) {
   const QStringList kept = savedFolders(set, scratch.filePath("names.xml"));
   std::cerr << "automation-cast-test: P-LC-5 folders after save and load: "
             << kept.join(" | ").toStdString() << '\n';
-  // Dots cut the name (TFilePath::getName drops the type). A non-ASCII name
-  // depends on the platform's narrow conversion, so the worker admits ASCII
-  // names without dots only (D-CP-12).
+  // Dots cut the name (TFilePath::getName drops the type); other text is
+  // written and read as UTF-8, so the worker refuses dots but admits any
+  // letters (AM-W7L-16, which amends D-CP-12).
   require(!kept.contains("Cast/Ep.01") && kept.contains("Cast/Ep"),
           "P-LC-5: a dotted folder name was not cut at the dot");
+  require(kept.contains(QString::fromUtf8("Cast/\xc3\x89pisode")),
+          "P-LC-5: a non-ASCII folder name was not kept");
   require(
       kept.contains("Cast/Empty") && kept.contains("Cast/D2/D3/D4/D5/D6/D7/D8"),
       "P-LC-5: an empty or depth-8 folder was not kept");

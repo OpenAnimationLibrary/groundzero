@@ -71,7 +71,7 @@ def _organized_scene(case: NativeAcceptance, name: str) -> dict[str, Any]:
     case.assertEqual(folder["consumers"], CONSUMERS)
     case.assertIsNone(folder["previous"])
     characters = folder["folder"]["folder_id"]
-    case.mutate("cast.folder.create", document, parent_id=characters, name="Empty 2")
+    case.mutate("cast.folder.create", document, parent_id=characters, name="Épisode 2")
     case.mutate(
         "cast.levels.update",
         document,
@@ -114,7 +114,7 @@ def cast_organization_round_trip(case: NativeAcceptance) -> None:
     saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "cast-pkg"))
     manifest = json.loads((Path(saved["package_directory"]) / "manifest.json").read_text())
     record = manifest["cast_organization"]
-    case.assertIn("Cast/Characters/Empty 2", record["folders"])
+    case.assertIn("Cast/Characters/Épisode 2", record["folders"])
     case.assertEqual(record["collections"][0]["name"], "Act 1")
     case.assertNotIn("cast_collections", [item["class"] for item in manifest["not_contained"]])
     reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
@@ -183,7 +183,7 @@ def cast_refusals_change_nothing(case: NativeAcceptance) -> None:
     scene = _organized_scene(case, "Cast refusals")
     document = scene["document"]
     audio = _folder(_organization(case, document), "Audio")["folder_id"]
-    for name in ("Ep.01", "Épisode", " Lead", "a/b"):
+    for name in ("Ep.01", " Lead", "Lead ", "a/b", "a\\b"):
         _invalid(case, "cast.folder.create", document, parent_id=scene["root"], name=name)
     _refused(
         case,

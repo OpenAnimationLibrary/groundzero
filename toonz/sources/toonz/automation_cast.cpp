@@ -34,8 +34,14 @@ constexpr int MaxSheets      = 128;
 constexpr qint64 MaxCells    = 1000000;
 constexpr qint64 MaxResponse = 1048576;
 const QString AudioFolder    = "Audio";
-const QString FolderNameRule = "^[A-Za-z0-9_-]([A-Za-z0-9 _-]*[A-Za-z0-9_-])?$";
-const QString HandlePattern  = "^[A-Za-z0-9_-]+$";
+// Any characters but controls, dots and path separators, without white space
+// at either end: the native save keeps only the text before a dot and a slash
+// splits the folder path; other text is saved and read back as UTF-8 (P-LC-5).
+const QString FolderNameRule =
+    "^[^\\x00-\\x1f\\x7f-\\x9f./\\\\\\s]"
+    "([^\\x00-\\x1f\\x7f-\\x9f./\\\\]*"
+    "[^\\x00-\\x1f\\x7f-\\x9f./\\\\\\s])?$";
+const QString HandlePattern   = "^[A-Za-z0-9_-]+$";
 const QString RevisionPattern = "^(0|[1-9][0-9]*)$";
 
 [[noreturn]] void invalid(const QString& message, const QString& reason,
@@ -232,9 +238,9 @@ void requireFolderName(const QString& name) {
   static const QRegularExpression rule(FolderNameRule);
   if (name.size() > 64 || !rule.match(name).hasMatch())
     invalid(
-        "Folder names are 1 to 64 ASCII letters, digits, spaces, _ and -, "
-        "without dots and without a space at either end: the native save "
-        "keeps only the text before a dot and narrows other characters.",
+        "Folder names are 1 to 64 characters without controls, dots, / or "
+        "\\ and without white space at either end: the native save keeps "
+        "only the text before a dot and a slash splits the folder path.",
         "folder_name");
 }
 
