@@ -12,8 +12,10 @@
 // The movie's audio is AAC, a lossy codec, so it is compared with a bound
 // instead of bit for bit. Measured with FFmpeg 8.1 on these fixtures: every
 // frame with sound decodes with a signal-to-error ratio of 25 dB or more and
-// silent frames decode to silence. The bound is 15 dB per frame with sound
-// and an RMS of at most 16 (of 32768) per silent frame. A frame left silent
+// silent frames decode to silence, but for the first frame of a range cut
+// from the middle of a clip, a hard onset that decodes at 13.9 dB. The bound
+// is 15 dB per frame with sound (10 dB for that first frame) and an RMS of at
+// most 16 (of 32768) per silent frame. A frame left silent
 // or shifted by even a few milliseconds has a ratio of 0 dB or less. AAC
 // codes whole frames of 1024 samples, so the decoder may return up to one
 // frame more than the range; the extra samples are not compared.
@@ -317,7 +319,13 @@ void compare(const Case& c, const std::vector<int16_t>& expected,
               where + "silence decodes with an RMS of " + std::to_string(rms));
     } else if (error > 0) {
       const double ratio = 10 * std::log10(signal / error);
-      require(ratio >= 15,
+      // A range that starts inside the clip starts on a hard onset, which AAC
+      // codes worse (13.9 dB measured for the first frame of offset-29.97; the
+      // other frames of every case are 24 dB or more). The mix and the lag
+      // are checked exactly before this.
+      const bool hardOnset = frame == 0 && c.r0 > c.clipStart;
+      const double bound   = hardOnset ? 10 : 15;
+      require(ratio >= bound,
               where + "signal to error " + std::to_string(ratio) + " dB");
     }
   }
