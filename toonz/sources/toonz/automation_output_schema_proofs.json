@@ -56,15 +56,10 @@
       "total_entries",
       "truncated",
       "type",
+      "unit",
       "x",
       "y"
-    ],
-    "carried": {
-      "unit": "if_block"
-    },
-    "proven_by": {
-      "unit": "mcp_curve_cases.whole_curve_copy_preserves_independence_and_receipts"
-    }
+    ]
   },
   "animation.delete_keys": {
     "handler": "deleteKeys",
@@ -1225,9 +1220,9 @@
     "read": [
       "available",
       "cell_tools",
+      "creatable",
       "create_tool",
       "create_toolset",
-      "creatable",
       "delete_tool",
       "duplicable",
       "kind",
@@ -1240,9 +1235,9 @@
     "handler": "moveColumns",
     "read": [
       "column_id",
+      "level_id",
       "position_after",
-      "position_before",
-      "level_id"
+      "position_before"
     ]
   },
   "column.remap.set": {
@@ -1528,15 +1523,10 @@
       "tool",
       "total_entries",
       "truncated",
+      "type",
       "x",
       "y"
-    ],
-    "carried": {
-      "type": "if_block"
-    },
-    "proven_by": {
-      "type": "mcp_deformer_cases.bake_new_drawings_equals_live_render"
-    }
+    ]
   },
   "deformer.chain.inspect": {
     "handler": "inspectDeformerChain",
@@ -1854,6 +1844,7 @@
       "entries",
       "evidence_kind",
       "from_revision",
+      "fx_id",
       "generator_wrapper",
       "graph_delta",
       "group_id",
@@ -1877,13 +1868,7 @@
       "truncated",
       "x",
       "y"
-    ],
-    "carried": {
-      "fx_id": "if_block"
-    },
-    "proven_by": {
-      "fx_id": "mcp_fx_delta_cases.fx_write_results_carry_complete_deltas"
-    }
+    ]
   },
   "fx.disconnect": {
     "handler": null,
@@ -2064,6 +2049,7 @@
       "enabled",
       "evidence_kind",
       "from_revision",
+      "fx_id",
       "generator_wrapper",
       "group_id",
       "group_ids",
@@ -2093,13 +2079,7 @@
       "window",
       "x",
       "y"
-    ],
-    "carried": {
-      "fx_id": "if_block"
-    },
-    "proven_by": {
-      "fx_id": "mcp_fx_delta_cases.fx_net_delta_matches_graph_diff"
-    }
+    ]
   },
   "fx.group.create": {
     "handler": "createGroup",
@@ -2161,6 +2141,7 @@
       "evidence_kind",
       "former_member_count",
       "from_revision",
+      "fx_id",
       "generator_wrapper",
       "graph_delta",
       "group_id",
@@ -2187,13 +2168,7 @@
       "type",
       "x",
       "y"
-    ],
-    "carried": {
-      "fx_id": "cross_file_name"
-    },
-    "proven_by": {
-      "fx_id": "mcp_fx_group_cases.fx_groups_preserve_render_and_reopen"
-    }
+    ]
   },
   "fx.group.rename": {
     "handler": "renameGroup",
@@ -2211,6 +2186,7 @@
       "entries",
       "evidence_kind",
       "from_revision",
+      "fx_id",
       "generator_wrapper",
       "graph_delta",
       "group_id",
@@ -2237,13 +2213,7 @@
       "type",
       "x",
       "y"
-    ],
-    "carried": {
-      "fx_id": "cross_file_name"
-    },
-    "proven_by": {
-      "fx_id": "mcp_fx_group_cases.fx_groups_preserve_render_and_reopen"
-    }
+    ]
   },
   "fx.layout.set": {
     "handler": "setLayout",
@@ -2261,6 +2231,7 @@
       "entries",
       "evidence_kind",
       "from_revision",
+      "fx_id",
       "generator_wrapper",
       "graph_delta",
       "group_id",
@@ -2288,13 +2259,7 @@
       "type",
       "x",
       "y"
-    ],
-    "carried": {
-      "fx_id": "if_block"
-    },
-    "proven_by": {
-      "fx_id": "mcp_fx_group_cases.fx_positions_survive_reopen"
-    }
+    ]
   },
   "fx.link.add": {
     "handler": "addLink",
@@ -2403,6 +2368,7 @@
       "entries",
       "evidence_kind",
       "from_revision",
+      "fx_id",
       "generator_wrapper",
       "graph_delta",
       "group_id",
@@ -2430,13 +2396,7 @@
       "type",
       "x",
       "y"
-    ],
-    "carried": {
-      "fx_id": "if_block"
-    },
-    "proven_by": {
-      "fx_id": "mcp_fx_delta_cases.fx_write_results_carry_complete_deltas"
-    }
+    ]
   },
   "fx.macro.expand": {
     "handler": "expandMacro",
@@ -2452,6 +2412,7 @@
       "entries",
       "evidence_kind",
       "from_revision",
+      "fx_id",
       "generator_wrapper",
       "graph_delta",
       "group_id",
@@ -2476,13 +2437,7 @@
       "type",
       "x",
       "y"
-    ],
-    "carried": {
-      "fx_id": "if_block"
-    },
-    "proven_by": {
-      "fx_id": "mcp_fx_delta_cases.fx_write_results_carry_complete_deltas"
-    }
+    ]
   },
   "fx.output.select": {
     "handler": "selectOutput",
@@ -2498,6 +2453,7 @@
       "entries",
       "evidence_kind",
       "from_revision",
+      "fx_id",
       "generator_wrapper",
       "graph_delta",
       "group_id",
@@ -2522,13 +2478,7 @@
       "type",
       "x",
       "y"
-    ],
-    "carried": {
-      "fx_id": "if_block"
-    },
-    "proven_by": {
-      "fx_id": "mcp_fx_delta_cases.fx_write_results_carry_complete_deltas"
-    }
+    ]
   },
   "fx.parameter.get": {
     "handler": "getParameters",
@@ -3140,8 +3090,8 @@
     "handler": "discardJob",
     "read": [
       "final_status",
-      "kind",
-      "job_id"
+      "job_id",
+      "kind"
     ]
   },
   "job.list": {
@@ -3456,6 +3406,7 @@
       "last_frame",
       "locked",
       "premultiply",
+      "reason",
       "rows",
       "rows_truncated",
       "sheet_level_id",
@@ -3464,13 +3415,7 @@
       "value",
       "white_transparent",
       "writable"
-    ],
-    "carried": {
-      "reason": "cross_file_name"
-    },
-    "proven_by": {
-      "reason": "mcp_level_cases.level_settings_report_native_applicability"
-    }
+    ]
   },
   "level.remove": {
     "handler": "removeLevel",
@@ -3496,17 +3441,12 @@
       "color_space_gamma",
       "dpi",
       "premultiply",
+      "reason",
       "subsampling",
       "value",
       "white_transparent",
       "writable"
-    ],
-    "carried": {
-      "reason": "cross_file_name"
-    },
-    "proven_by": {
-      "reason": "mcp_level_cases.level_settings_change_interpretation_not_pixels"
-    }
+    ]
   },
   "library.inspect": {
     "handler": "inspectItem",
@@ -3855,6 +3795,7 @@
       "a",
       "angle_deg",
       "b",
+      "color",
       "g",
       "main_color",
       "point_color",
@@ -3864,13 +3805,7 @@
       "smooth_percent",
       "x_percent",
       "y_percent"
-    ],
-    "carried": {
-      "color": "if_block"
-    },
-    "proven_by": {
-      "color": "mcp_schema_field_cases.gradient_and_procedural_styles_report_their_value_kinds"
-    }
+    ]
   },
   "palette.color_model.inspect": {
     "handler": "inspect",
@@ -3894,6 +3829,7 @@
       "a",
       "angle_deg",
       "b",
+      "color",
       "g",
       "main_color",
       "point_color",
@@ -3903,13 +3839,7 @@
       "smooth_percent",
       "x_percent",
       "y_percent"
-    ],
-    "carried": {
-      "color": "if_block"
-    },
-    "proven_by": {
-      "color": "mcp_style_type_cases.procedural_round_trip"
-    }
+    ]
   },
   "palette.gradient.set": {
     "handler": "setGradient",
@@ -4145,6 +4075,7 @@
       "a",
       "angle_deg",
       "b",
+      "color",
       "g",
       "main_color",
       "point_color",
@@ -4154,13 +4085,7 @@
       "smooth_percent",
       "x_percent",
       "y_percent"
-    ],
-    "carried": {
-      "color": "if_block"
-    },
-    "proven_by": {
-      "color": "mcp_schema_field_cases.gradient_and_procedural_styles_report_their_value_kinds"
-    }
+    ]
   },
   "palette.studio.load": {
     "handler": "loadStudioPalette",
@@ -4214,12 +4139,14 @@
       "a",
       "angle_deg",
       "b",
+      "color",
       "color_space",
       "frame",
       "from_frame",
       "g",
       "keyed",
       "main_color",
+      "native_tag",
       "point_color",
       "r",
       "radius_percent",
@@ -4231,15 +4158,7 @@
       "value",
       "x_percent",
       "y_percent"
-    ],
-    "carried": {
-      "color": "if_block",
-      "native_tag": "if_block"
-    },
-    "proven_by": {
-      "color": "mcp_schema_field_cases.gradient_and_procedural_styles_report_their_value_kinds",
-      "native_tag": "mcp_schema_field_cases.gradient_and_procedural_styles_report_their_value_kinds"
-    }
+    ]
   },
   "palette.style.set_params": {
     "handler": "setParams",
@@ -4279,6 +4198,7 @@
       "a",
       "angle_deg",
       "b",
+      "color",
       "g",
       "main_color",
       "point_color",
@@ -4288,13 +4208,7 @@
       "smooth_percent",
       "x_percent",
       "y_percent"
-    ],
-    "carried": {
-      "color": "if_block"
-    },
-    "proven_by": {
-      "color": "mcp_palette_link_cases.reference_colors_keep_ids_and_alpha"
-    }
+    ]
   },
   "pose.apply": {
     "handler": "applyPose",
@@ -4681,15 +4595,10 @@
     "handler": "openPackage",
     "read": [
       "input_index",
+      "path",
       "root",
       "root_sha256"
-    ],
-    "carried": {
-      "path": "if_block"
-    },
-    "proven_by": {
-      "path": "mcp_schema_field_cases.reopened_package_reports_where_it_lives"
-    }
+    ]
   },
   "scene.open_read_only": {
     "handler": "openReadOnly",
@@ -4780,17 +4689,12 @@
       "root_sha256",
       "same_volume_as_workspace",
       "save_mode",
+      "size_bytes",
       "source",
       "staging",
       "state",
       "upper_bound"
-    ],
-    "carried": {
-      "size_bytes": "if_block"
-    },
-    "proven_by": {
-      "size_bytes": "mcp_collection_cases.preflight_names_every_dependency_and_bounds_the_size"
-    }
+    ]
   },
   "scene.settings": {
     "handler": "updateSettings",
@@ -4967,17 +4871,12 @@
       "action",
       "created",
       "destination",
+      "effects",
       "file_revision",
       "path",
       "previous_file_revision",
       "root"
-    ],
-    "carried": {
-      "effects": "if_block"
-    },
-    "proven_by": {
-      "effects": "mcp_studio_write_cases.studio_palette_folder_create_is_additive"
-    }
+    ]
   },
   "studio_palette.folder.delete": {
     "handler": "deleteFolder",
@@ -4995,21 +4894,13 @@
   },
   "studio_palette.list": {
     "handler": "listPalettes",
-    "read": [],
-    "carried": {
-      "entries": "lambda_or_virtual",
-      "listing_revision": "cross_file_name",
-      "next_offset": "lambda_or_virtual",
-      "skipped": "lambda_or_virtual",
-      "total": "lambda_or_virtual"
-    },
-    "proven_by": {
-      "entries": "mcp_studio_palette_cases.studio_palettes_list_inspect_find_preserve_roots",
-      "listing_revision": "mcp_studio_palette_cases.studio_palettes_list_inspect_find_preserve_roots",
-      "next_offset": "mcp_studio_palette_cases.studio_palettes_list_inspect_find_preserve_roots",
-      "skipped": "mcp_studio_palette_cases.studio_palettes_list_inspect_find_preserve_roots",
-      "total": "mcp_studio_palette_cases.studio_palettes_list_inspect_find_preserve_roots"
-    }
+    "read": [
+      "entries",
+      "listing_revision",
+      "next_offset",
+      "skipped",
+      "total"
+    ]
   },
   "studio_palette.move": {
     "handler": "movePalette",
@@ -5263,18 +5154,13 @@
       "style_before",
       "style_id",
       "unrequested",
+      "x",
       "x0",
       "x1",
       "y",
       "y0",
       "y1"
-    ],
-    "carried": {
-      "x": "if_block"
-    },
-    "proven_by": {
-      "x": "mcp_vector_base_cases.vector_edit_plans_dry_runs_and_accepted_losses"
-    }
+    ]
   },
   "vector.export_svg": {
     "handler": "exportSvg",
@@ -5446,7 +5332,9 @@
       "internal_point",
       "kept",
       "lost",
+      "main_color",
       "painted_lost",
+      "point_color",
       "r",
       "radius_percent",
       "region",
@@ -5474,15 +5362,7 @@
       "y0",
       "y1",
       "y_percent"
-    ],
-    "carried": {
-      "main_color": "cross_file_name",
-      "point_color": "cross_file_name"
-    },
-    "proven_by": {
-      "main_color": "mcp_gradient_cases.shared_edit_and_isolate",
-      "point_color": "mcp_gradient_cases.shared_edit_and_isolate"
-    }
+    ]
   },
   "vector.regions": {
     "handler": "regionsVector",
