@@ -911,7 +911,11 @@ QJsonValue executeSceneHost(Context& context, const QString& method,
     for (const QJsonValue& root : params.value("read_roots").toArray())
       request.readRoots.append(root.toString());
 #ifdef BUILD_UI_PORT_TESTS
-    injectChildFault(context.childFault);
+    // host-hang, host-crash and host-memory fault the scene host only; the
+    // plain names also fault the graphics probe, which runs before the host.
+    injectChildFault(context.childFault.startsWith("host-")
+                         ? context.childFault.mid(5)
+                         : context.childFault);
 #endif
     return loadReadOnlyDocument(context, context.sceneHostDocument, request);
   }

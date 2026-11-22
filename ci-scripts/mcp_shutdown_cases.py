@@ -91,7 +91,7 @@ def end_of_input_during_a_request_is_bounded(case: NativeAcceptance) -> None:
     """A request still running when input ends gets what remains of the deadline; the worker
     then ends itself and its scene host ends with it."""
     scenes = corpus(case)
-    worker = fault_worker(case, "hang", "request")
+    worker = fault_worker(case, "host-hang", "request")
     assert worker.process.stdin is not None
     params = {"path": str(scenes["B"]), "project_id": "standalone", "operation_id": "hang"}
     request = {"id": "hang", "method": "scene.open_read_only", "params": params}

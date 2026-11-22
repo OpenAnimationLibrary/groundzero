@@ -628,7 +628,8 @@ def _missing_level() -> str:
 def _admission_scenes(text: str, program: Path) -> dict[str, tuple[str, str | None]]:
     """name -> (scene text, expected blocker as "reason/rule", or None if renderable)."""
     external = external_effect(program)
-    negate = "<STD_inoNegateFx id='4000'> <name> Negate </name> </STD_inoNegateFx>"
+    # An effect no profile row admits: the ino blend and filter types are admitted since W7.
+    negate = "<STD_lightShadingFx id='4000'> <name> Shading </name> </STD_lightShadingFx>"
     cache = "<STD_particleCacheFx id='4001'> <name> Cache </name> </STD_particleCacheFx>"
     anchor = "</levels>\n    <folder"
     return {
@@ -640,7 +641,7 @@ def _admission_scenes(text: str, program: Path) -> dict[str, tuple[str, str | No
         "sub_xsheet": (_child_with_effect(text, external), "external_code/anywhere"),
         "file_resource": (with_effect(text, cache), "file_resource/anywhere"),
         "other_rendered": (
-            with_effect(text, negate, "<STD_inoNegateFx id='4000'/>"),
+            with_effect(text, negate, "<STD_lightShadingFx id='4000'/>"),
             "unsupported_fx/rendered",
         ),
         "other_hidden": (with_effect(text, negate), None),
@@ -649,7 +650,11 @@ def _admission_scenes(text: str, program: Path) -> dict[str, tuple[str, str | No
 
 
 def _admitted(
-    case: NativeAcceptance, opened: dict[str, Any], name: str, blocker: str | None
+    case: NativeAcceptance,
+    opened: dict[str, Any],
+    name: str,
+    blocker: str | None,
+    refusal: str = "render_blocked",
 ) -> None:
     worker = case.worker
     render = opened["render"]
@@ -662,7 +667,7 @@ def _admitted(
     case.assertIn(blocker, pairs, name)
     params = {"document_id": opened["document_id"], "expected_revision": "0", "frame": 0}
     params["operation_id"] = _op(case)
-    refuse(case, worker, "render.preview", params, "render_blocked")
+    refuse(case, worker, "render.preview", params, refusal)
 
 
 @acceptance_case
@@ -973,7 +978,7 @@ def _alive(pid: int) -> bool:
 
 def _orphan_exits(case: NativeAcceptance, scene: Path) -> None:
     """A host blocked in a load ends when its worker is killed, not only on input EOF."""
-    worker = fault_worker(case, "hang", "orphan")
+    worker = fault_worker(case, "host-hang", "orphan")
     params = {"path": str(scene), "project_id": "standalone", "operation_id": "orphan"}
     request = {"id": "orphan", "method": "scene.open_read_only", "params": params}
     assert worker.process.stdin is not None
@@ -1002,9 +1007,9 @@ def read_only_hosts_contain_native_failures(case: NativeAcceptance) -> None:
     _orphan_exits(case, scenes["B"])
     idle: list[Worker] = []
     for fault, cause, bound in (
-        ("crash", "crashed", 30),
-        ("memory", "memory", 30),
-        ("hang", "timeout", 75),
+        ("host-crash", "crashed", 30),
+        ("host-memory", "memory", 30),
+        ("host-hang", "timeout", 75),
     ):
         worker = fault_worker(case, fault)
         idle.append(worker)
@@ -1015,7 +1020,7 @@ def read_only_hosts_contain_native_failures(case: NativeAcceptance) -> None:
         case.assertEqual(response["error"]["details"]["cause"], cause)
         elapsed = time.monotonic() - started
         case.assertLess(elapsed, bound)
-        if fault == "hang":
+        if fault == "host-hang":
             case.assertGreater(elapsed, 59)
         case.assertEqual(host_processes(worker), [])
         call(case, worker, "project.list", {"limit": 1})
