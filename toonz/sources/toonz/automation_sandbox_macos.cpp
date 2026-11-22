@@ -204,6 +204,7 @@ SandboxRequest requestFor(const HelperPolicy& policy,
   if (policy.writesStaging)
     request.writeSubpaths.append(
         canonicalPath(launch.stagingDirectory, "staging", policy.kind));
+  request.gpu = policy.gpu;
   if (policy.gpu) request.writeSubpaths += gpuCacheSubpaths();
   if (policy.configuredProgram)
     request.execFiles =

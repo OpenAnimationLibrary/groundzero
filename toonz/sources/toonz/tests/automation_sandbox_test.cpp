@@ -61,35 +61,37 @@ void profileDeniesWhatItNames() {
   request.writeFiles    = QStringList{"/dev/null"};
   request.execFiles     = QStringList{"/b/tools/ffmpeg"};
   const QString text    = sandboxProfileText(request);
-  require(text.startsWith("(version 1)\n(allow default)\n"),
-          "The profile does not start from its version and default");
+  require(text.startsWith("(version 1)\n(deny default)\n(import \"system.sb\")\n"),
+          "The profile does not start from its version, its default and the system");
   require(text.contains("\n(deny network*)\n"),
           "The profile does not deny the network");
-  require(text.contains("\n(deny signal (require-not (target self)))\n"),
-          "The profile lets a helper signal other processes");
-  require(text.contains("\n(deny process-exec* (require-not (require-any "
-                        "(literal \"/b/tools/ffmpeg\"))))\n"),
+  require(text.contains("\n(allow signal (target self))\n"),
+          "The profile lets a helper signal other processes or not itself");
+  require(text.contains("\n(allow process-exec* (literal \"/b/tools/ffmpeg\"))\n"),
           "The profile does not limit execution to the program");
-  require(text.contains("\n(deny file-read-data (require-not (require-any "
-                        "(subpath \"/a/staging\") (subpath \"/b/tools\") "
-                        "(literal \"/c/movie.mp4\") "
-                        "(literal \"/b/tools/ffmpeg\"))))\n"),
+  require(text.contains("\n(allow file-read-data (subpath \"/a/staging\") "
+                        "(subpath \"/b/tools\") (literal \"/c/movie.mp4\") "
+                        "(literal \"/b/tools/ffmpeg\"))\n"),
           "The profile's read allowance is not the request's");
-  require(text.contains("\n(deny file-write* (require-not (require-any "
-                        "(subpath \"/a/staging\") (literal \"/dev/null\"))))"),
+  require(text.contains("\n(allow file-write* (subpath \"/a/staging\") "
+                        "(literal \"/dev/null\"))\n"),
           "The profile's write allowance is not the request's");
-  require(text.contains("\n(deny file-link (require-not (require-any "
-                        "(subpath \"/a/staging\") (literal \"/dev/null\"))))"),
+  require(text.contains("\n(allow file-link (subpath \"/a/staging\") "
+                        "(literal \"/dev/null\"))\n"),
           "The profile lets a helper link a file from outside its folder");
-  require(!text.contains("(allow file") && !text.contains("(allow network"),
-          "The profile allows more than its default");
+  require(!text.contains("(allow network") && !text.contains("(allow default") &&
+              !text.contains("iokit") && !text.contains("mach-lookup"),
+          "The profile allows the network, a default or the GPU to a CPU kind");
+  request.gpu = true;
+  require(sandboxProfileText(request).contains("\n(allow iokit-open)\n"),
+          "The profile does not open the GPU to a GPU kind");
 }
 
 void profileWithoutAProgramDeniesAllExecution() {
   SandboxRequest request;
   request.readSubpaths  = QStringList{"/a/staging"};
   request.writeSubpaths = QStringList{"/a/staging"};
-  require(sandboxProfileText(request).contains("\n(deny process-exec*)\n"),
+  require(!sandboxProfileText(request).contains("process-exec*"),
           "A start without a program may execute one");
 }
 
@@ -131,10 +133,7 @@ QString lzoExecution() {
                              .canonicalFilePath();
     if (!path.isEmpty()) literals.append("(literal \"" + path + "\")");
   }
-  return literals.isEmpty()
-             ? QString("\n(deny process-exec*)\n")
-             : "\n(deny process-exec* (require-not (require-any " +
-                   literals.join(' ') + ")))\n";
+  return "\n(allow process-exec* " + literals.join(' ') + ")\n";
 }
 
 // Every registered kind gets a plan: a profile naming its staging folder and
@@ -157,7 +156,7 @@ void everyRegisteredKindGetsAPlan() {
       continue;
     }
     require(plan.profile.contains("(deny network*)") &&
-                plan.profile.contains("(allow default)"),
+                plan.profile.contains("(deny default)"),
             "A kind's profile does not deny the network");
     if (policy.writesStaging)
       require(plan.profile.contains("(subpath \"" + staging + "\")"),

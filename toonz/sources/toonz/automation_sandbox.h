@@ -67,11 +67,14 @@ struct SandboxRequest final {
   QStringList writeFiles;
   // Programs it may execute; empty for none.
   QStringList execFiles;
+  // Whether it renders on the GPU.
+  bool gpu = false;
 };
 
-// The macOS sandbox profile for a request: deny network and signals to other
-// processes, execution outside execFiles, file contents outside the read
-// lists and every write outside the write lists.
+// The macOS sandbox profile for a request: deny everything, then allow what
+// the system profile gives any process, the metadata of any path, the signals
+// to itself, execution of execFiles, the contents of the read lists and the
+// write lists. The network and every other process stay refused.
 //
 // Throws:
 //   Error: internal_error, details.reason sandbox_profile, for a path with a

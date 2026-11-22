@@ -39,35 +39,43 @@ QStringList filters(const QStringList& subpaths, const QStringList& files) {
   return result;
 }
 
-// One denial that names its own exceptions, so the profile does not depend on
-// the order of its rules.
-QString denyUnless(const QString& operation, const QStringList& allowed) {
-  if (allowed.isEmpty()) return "(deny " + operation + ")";
-  return "(deny " + operation + " (require-not (require-any " +
-         allowed.join(' ') + ")))";
-}
-
-QStringList networkRules() { return {"(deny network*)"}; }
-
-QStringList signalRules() {
-  return {"(deny signal (require-not (target self)))"};
+// What every helper needs that system.sb does not give it: the metadata of any
+// path (stat; no contents), forks for the programs it may execute, and its own
+// signals. Other processes' signals, execution and every read and write outside
+// the request are refused by the default; the network is refused outright.
+QStringList baseRules() {
+  // The system profile allows some network sockets; no helper may use one.
+  return {"(deny network*)", "(allow file-read-metadata)",
+          "(allow process-fork)", "(allow signal (target self))"};
 }
 
 QStringList execRules(const SandboxRequest& request) {
-  return {denyUnless("process-exec*", filters({}, request.execFiles))};
+  if (request.execFiles.isEmpty()) return {};
+  return {"(allow process-exec* " + filters({}, request.execFiles).join(' ') +
+          ")"};
 }
 
 // A program that may be executed may also be read.
 QStringList fileRules(const SandboxRequest& request) {
-  return {denyUnless("file-read-data",
-                     filters(request.readSubpaths,
-                             request.readFiles + request.execFiles)),
-          denyUnless("file-write*",
-                     filters(request.writeSubpaths, request.writeFiles)),
-          // A hard link would give a file outside the write set a name
-          // inside it.
-          denyUnless("file-link",
-                     filters(request.writeSubpaths, request.writeFiles))};
+  const QStringList reads =
+      filters(request.readSubpaths, request.readFiles + request.execFiles);
+  const QStringList writes = filters(request.writeSubpaths, request.writeFiles);
+  QStringList rules;
+  if (!reads.isEmpty())
+    rules.append("(allow file-read-data " + reads.join(' ') + ")");
+  if (!writes.isEmpty()) {
+    // A hard link would give a file outside the write set a name inside it,
+    // so a link is allowed only where the write is.
+    rules.append("(allow file-write* " + writes.join(' ') + ")");
+    rules.append("(allow file-link " + writes.join(' ') + ")");
+  }
+  return rules;
+}
+
+// The graphics kinds open the GPU's user clients and look up its services.
+QStringList gpuRules(const SandboxRequest& request) {
+  if (!request.gpu) return {};
+  return {"(allow iokit-open)", "(allow mach-lookup)"};
 }
 
 }  // namespace
@@ -92,11 +100,11 @@ QString sandboxModeName(SandboxMode mode) {
 }
 
 QString sandboxProfileText(const SandboxRequest& request) {
-  QStringList lines{"(version 1)", "(allow default)"};
-  lines += networkRules();
-  lines += signalRules();
+  QStringList lines{"(version 1)", "(deny default)", "(import \"system.sb\")"};
+  lines += baseRules();
   lines += execRules(request);
   lines += fileRules(request);
+  lines += gpuRules(request);
   return lines.join('\n') + '\n';
 }
 
