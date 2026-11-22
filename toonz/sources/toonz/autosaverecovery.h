@@ -5,6 +5,8 @@
 
 #include <QDialog>
 #include <QDateTime>
+#include <QList>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 
@@ -50,6 +52,20 @@ Status status();
 // Explicit retry is available only while recovery mode is enabled.
 bool retryRecoveryCopy();
 void showStatusDialog();
+
+// What the automation worker reads a recovery folder by (toonz/automation_recovery.cpp)
+// and the writer of recovery.ini, so that its tests make folders the editor's own way.
+const char *manifestFileName();
+const char *sessionMarkerFileName();
+// Whether a folder name has the form of a recovery folder: <date>_<time>_<scene>.
+bool isRecoveryFolderName(const QString &name);
+// Recovery copies older than this many days are removed at the editor's start.
+int maxAgeDays();
+bool writeRecoveryManifest(const QString &folder, const QString &sceneFile,
+                           const QString &sceneName, const QString &originalScene,
+                           const QString &projectPath, const QDateTime &savedAt,
+                           const QList<QPair<QString, QString>> &copiedLevels,
+                           const QStringList &uncopiedLevels);
 
 // Call once at startup, after the Toonz environment is initialized. Checks
 // whether the previous session exited normally, starts the session marker if
