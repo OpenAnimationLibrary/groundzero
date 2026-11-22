@@ -197,8 +197,8 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_warpFx": {"intensity": 8, "sensitivity": 4},
     "STD_rippleFx": {"period": 8, "count": 6, "intensity": 8},
     "STD_randomWaveFx": {"intensity": 8, "evolution": 3},
-    "STD_linearWaveFx": {"intensity": 30, "period": 12, "amplitude": 20},
-    "STD_perlinNoiseFx": {"size": 20, "intensity": 100, "evolution": 3},
+    "STD_linearWaveFx": {"intensity": 8, "period": 12, "amplitude": 20},
+    "STD_perlinNoiseFx": {"size": 20, "intensity": 50, "evolution": 3},
     "STD_celDirectionalBlurFx": {
         "angle": 30,
         "frontStrength": 6,
