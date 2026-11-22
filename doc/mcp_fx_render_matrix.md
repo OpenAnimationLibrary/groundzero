@@ -28,9 +28,9 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 92 | 0 | 8 | 0 | 100 | 76 | macOS-20261121-204543 |
-| Linux | incomplete | 0 | 0 | 0 | 0 | 200 | 0 | none |
-| Windows | incomplete | 0 | 0 | 0 | 0 | 200 | 0 | none |
+| macOS | incomplete | 90 | 0 | 8 | 0 | 98 | 76 | macOS-20261121-204543 |
+| Linux | incomplete | 0 | 0 | 0 | 0 | 196 | 0 | none |
+| Windows | incomplete | 0 | 0 | 0 | 0 | 196 | 0 | none |
 
 ## Formats and the widest tolerance each may state
 
@@ -87,7 +87,6 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_squareGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_multiLinearGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_multiRadialGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_spiralFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_cloudsFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_starGlowFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_adjustLevelsFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
@@ -184,8 +183,6 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_multiLinearGradientFx` | mp4 | macOS | passed | block_error 3.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 0.844, block_error 1.344, max_error 5, decoded_differing_bytes 0 |
 | `STD_multiRadialGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_multiRadialGradientFx` | mp4 | macOS | passed | block_error 3.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.096, block_error 1.421, max_error 12, decoded_differing_bytes 0 |
-| `STD_spiralFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
-| `STD_spiralFx` | mp4 | macOS | passed | block_error 8.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 2.129, block_error 5.12, max_error 126, decoded_differing_bytes 0 |
 | `STD_cloudsFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_cloudsFx` | mp4 | macOS | passed | block_error 2.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.479, block_error 0.705, max_error 3, decoded_differing_bytes 0 |
 | `STD_starGlowFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
@@ -205,16 +202,16 @@ otherwise. A run on one platform is no evidence about another.
 
 | Status | Format | Platform | Cells | Reason |
 | --- | --- | --- | --- | --- |
-| not tested | exr_float | Linux | 50 | added to the grid; no run has covered it yet |
-| not tested | exr_float | Windows | 50 | added to the grid; no run has covered it yet |
-| not tested | exr_float | macOS | 50 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Linux | 50 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Windows | 50 | added to the grid; no run has covered it yet |
-| not tested | exr_half | macOS | 50 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Linux | 50 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Windows | 50 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Linux | 50 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Windows | 50 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Linux | 49 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Windows | 49 | added to the grid; no run has covered it yet |
+| not tested | exr_float | macOS | 49 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Linux | 49 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Windows | 49 | added to the grid; no run has covered it yet |
+| not tested | exr_half | macOS | 49 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Linux | 49 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Windows | 49 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Linux | 49 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Windows | 49 | added to the grid; no run has covered it yet |
 | unverified | mp4 | macOS | 2 | the block tolerance 1.0 does not separate this picture from STD_calligraphicFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_outBorderFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 15.0 does not separate this picture from screenFx's (block error 5.533); the movie cannot confirm it, the PNG cell of the type is the check |

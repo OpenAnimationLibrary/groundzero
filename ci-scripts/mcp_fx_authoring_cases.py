@@ -127,7 +127,6 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_squareGradientFx": {"size": 40},
     "STD_multiLinearGradientFx": {"period": 20, "wave_amplitude": 4},
     "STD_multiRadialGradientFx": {"period": 15},
-    "STD_spiralFx": {"freq": 0.3, "phase": 20},
     "STD_cloudsFx": {"size": 20, "evolution": 5},
     "STD_starGlowFx": {"gain": 4, "verticalLength": 12, "horizontalLength": 12},
     "STD_adjustLevelsFx": {"out_rgb": [40, 200], "gamma_rgb": 1.5},

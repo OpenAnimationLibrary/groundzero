@@ -1,9 +1,9 @@
 """Qualify the gradients, levels and palette-aware effects of the titles family (S4a).
 
-Twelve effect types of w8-fx-families S4a: their bounds, pins and constraint, the range and
-spectrum parameter kinds through the tools, presets through a copy and a reopen, the float
-behaviour each type states, TOONZ_LEVEL_SOURCE_REQUIRED for the palette types (FXR-09 F2) and
-the two recipes.
+Eleven effect types of w8-fx-families S4a (spiral is excluded, AM-W7TT-1): their bounds, pins
+and constraint, the range and spectrum parameter kinds through the tools, presets through a copy
+and a reopen, the float behaviour each type states, TOONZ_LEVEL_SOURCE_REQUIRED for the palette
+types (FXR-09 F2) and the two recipes.
 """
 
 from __future__ import annotations
@@ -32,7 +32,6 @@ GENERATORS = (
     "STD_squareGradientFx",
     "STD_multiLinearGradientFx",
     "STD_multiRadialGradientFx",
-    "STD_spiralFx",
     "STD_cloudsFx",
 )
 FILTERS = ("STD_starGlowFx", "STD_adjustLevelsFx")
@@ -48,13 +47,12 @@ BOUNDS: dict[str, dict[str, tuple[float, float]]] = {
     "STD_diamondGradientFx": {"size": (1, 1e4)},
     "STD_multiLinearGradientFx": {"period": (0.01, 1e5), "wave_frequency": (-1e4, 1e4)},
     "STD_multiRadialGradientFx": {"count": (0, 1000), "cycle": (0, 1e5)},
-    "STD_spiralFx": {"phase": (-1e4, 1e4)},
     "STD_cloudsFx": {"size": (1, 200), "evolution": (0, 1e6)},
     "STD_starGlowFx": {"gain": (0, 100), "verticalLength": (0, 64)},
     "STD_adjustLevelsFx": {"gamma_rgb": (0.1, 10), "in_r": (0, 255)},
 }
 # Parameters held at one value: another is OUT_OF_RANGE.
-PINS = {"STD_spiralFx": ("type", 0, 1), "STD_outBorderFx": ("Noise", 0, 5)}
+PINS = {"STD_outBorderFx": ("Noise", 0, 5), "STD_calligraphicFx": ("Noise", 0, 5)}
 TOONZ_SOURCE = "TOONZ_LEVEL_SOURCE_REQUIRED"
 HALF_EXR = "rgba-half-exr"
 INTERMEDIATE = "fx_integer_intermediate"
@@ -196,7 +194,7 @@ def spectrum_is_static_and_replaces_its_stops(case: NativeAcceptance) -> None:
 
 @acceptance_case
 def titles_gradient_presets_copy_and_reopen(case: NativeAcceptance) -> None:
-    """Presets of the six generators replay on a copy and after a reopen with equal pixels."""
+    """Presets of the five generators replay on a copy and after a reopen with equal pixels."""
     presets_cover_native_types(case, GENERATORS)
 
 

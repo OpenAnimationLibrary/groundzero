@@ -684,22 +684,23 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 50 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 49 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
 target spot, directional and local blur, posterize, solarize, sharpen, emboss,
 erode/dilate, matte choke, channel mixer, gamma and exposure, the seven deformers
 (envelope, envelope plus, curve, free-form, bone, shape-aware and the deformer stack), and
-twelve gradient, level and palette-aware effects (diamond, square, multi-linear and
-multi-radial gradients, spiral, clouds, star glow, adjust levels, colour override, out
+eleven gradient, level and palette-aware effects (diamond, square, multi-linear and
+multi-radial gradients, clouds, star glow, adjust levels, colour override, out
 border, calligraphic line and palette filter). Their colours are `spectrum` parameters and
-adjust levels' ins and outs are `range` parameters; spiral's type and the `Noise` of out
-border and calligraphic line are pinned (0), and clouds keep `min` below `max` at every frame
+adjust levels' ins and outs are `range` parameters; the `Noise` of out border and
+calligraphic line is pinned (0), and clouds keep `min` below `max` at every frame
 (`PARAMETER_CONSTRAINT`, `clouds_min_below_max`). The four palette-aware effects act only on
 a Toonz raster or vector level: until their Source chain reaches such a level column,
 `fx.graph` reports `TOONZ_LEVEL_SOURCE_REQUIRED` on the node and the image passes through
-unchanged. The twelve are detached-only: the live FX tools refuse them (`type_not_live`).
+unchanged. Spiral is not admitted: its pixels change with the tiling of a frame. The
+eleven are detached-only: the live FX tools refuse them (`type_not_live`).
 Deformer points and lengths are admitted within 1,000 inches of the origin (in the
 native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer
 stack layer keeps the parameters of the types it does not use at their defaults, since

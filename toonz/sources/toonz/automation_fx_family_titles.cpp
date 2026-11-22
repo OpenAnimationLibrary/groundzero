@@ -18,7 +18,8 @@
 #include <set>
 
 // The titles family (w8-fx-families S4, fx-finishing S4): gradients, clouds,
-// star glow, levels and the palette-aware effects (S4a), and the parameter
+// star glow, levels and the palette-aware effects (S4a; spiral is excluded:
+// its pixels depend on the tiling, AM-W7TT-1), and the parameter
 // kinds they and the particles family use (automation_fx_kinds_titles.cpp).
 // None is live (rule 16 of the W7 file map).
 
@@ -133,10 +134,6 @@ std::vector<Row> rows() {
            .bound("wave_phase", -1e4, 1e4),
        periodic(
            Row("STD_multiRadialGradientFx", 1, Float::Wrapper, Platform::Libm)),
-       Row("STD_spiralFx", 1, Float::Wrapper, Platform::Libm)
-           .pin("type", 0)
-           .bound("phase", -1e4, 1e4)
-           .dependsOn("time"),
        Row("STD_cloudsFx", 1, Float::Wrapper, Platform::Arith)
            .bound("size", 1, 200)
            .bound("evolution", 0, 1e6)
