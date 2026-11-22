@@ -18109,6 +18109,9 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "details": {
+                "type": "object"
+              },
               "message": {
                 "maxLength": 2048,
                 "minLength": 0,
@@ -18589,6 +18592,9 @@
                 "maxLength": 64,
                 "minLength": 1,
                 "type": "string"
+              },
+              "details": {
+                "type": "object"
               },
               "message": {
                 "maxLength": 2048,
@@ -21547,6 +21553,9 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "details": {
+                "type": "object"
+              },
               "message": {
                 "maxLength": 2048,
                 "minLength": 0,
@@ -22027,6 +22036,9 @@
                 "maxLength": 64,
                 "minLength": 1,
                 "type": "string"
+              },
+              "details": {
+                "type": "object"
               },
               "message": {
                 "maxLength": 2048,
@@ -22509,6 +22521,9 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "details": {
+                "type": "object"
+              },
               "message": {
                 "maxLength": 2048,
                 "minLength": 0,
@@ -22990,6 +23005,9 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "details": {
+                "type": "object"
+              },
               "message": {
                 "maxLength": 2048,
                 "minLength": 0,
@@ -23470,6 +23488,9 @@
                 "maxLength": 64,
                 "minLength": 1,
                 "type": "string"
+              },
+              "details": {
+                "type": "object"
               },
               "message": {
                 "maxLength": 2048,
@@ -54742,6 +54763,9 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "details": {
+                    "type": "object"
+                  },
                   "message": {
                     "maxLength": 2048,
                     "minLength": 0,
@@ -55503,6 +55527,9 @@
                     "maxLength": 64,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "details": {
+                    "type": "object"
                   },
                   "message": {
                     "maxLength": 2048,
@@ -57950,6 +57977,9 @@
                             "minLength": 1,
                             "type": "string"
                           },
+                          "details": {
+                            "type": "object"
+                          },
                           "message": {
                             "maxLength": 2048,
                             "minLength": 0,
@@ -58704,6 +58734,9 @@
                             "maxLength": 64,
                             "minLength": 1,
                             "type": "string"
+                          },
+                          "details": {
+                            "type": "object"
                           },
                           "message": {
                             "maxLength": 2048,
@@ -63004,6 +63037,9 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "details": {
+                    "type": "object"
+                  },
                   "message": {
                     "maxLength": 2048,
                     "minLength": 0,
@@ -63786,6 +63822,9 @@
                     "maxLength": 64,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "details": {
+                    "type": "object"
                   },
                   "message": {
                     "maxLength": 2048,
@@ -129081,6 +129120,9 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "details": {
+                "type": "object"
+              },
               "message": {
                 "maxLength": 2048,
                 "minLength": 0,
@@ -131060,6 +131102,9 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "details": {
+                "type": "object"
+              },
               "message": {
                 "maxLength": 2048,
                 "minLength": 0,
@@ -131457,6 +131502,9 @@
                 "maxLength": 64,
                 "minLength": 1,
                 "type": "string"
+              },
+              "details": {
+                "type": "object"
               },
               "message": {
                 "maxLength": 2048,
@@ -132426,6 +132474,9 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "details": {
+                "type": "object"
+              },
               "message": {
                 "maxLength": 2048,
                 "minLength": 0,
@@ -132872,6 +132923,9 @@
                 "maxLength": 64,
                 "minLength": 1,
                 "type": "string"
+              },
+              "details": {
+                "type": "object"
               },
               "message": {
                 "maxLength": 2048,
@@ -133324,6 +133378,9 @@
                 "maxLength": 64,
                 "minLength": 1,
                 "type": "string"
+              },
+              "details": {
+                "type": "object"
               },
               "message": {
                 "maxLength": 2048,

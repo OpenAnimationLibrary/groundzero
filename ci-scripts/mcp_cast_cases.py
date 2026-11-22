@@ -473,6 +473,10 @@ def different_palettes_not_identical(case: NativeAcceptance) -> None:
     case.assertEqual(case.wait_job(job)["status"], "completed")
     rows = case.success("job.result", {"job_id": job})["rows"]
     case.assertEqual([row["group"] for row in rows], [None, None])
+    # A finished job answers a cancel with its record, which carries the duplicates block.
+    finished = case.success("job.cancel", case.write_params(None, {"job_id": job}))
+    case.assertEqual((finished["kind"], finished["status"]), ("cast_duplicates", "completed"))
+    case.assertIn("duplicates", finished)
     plan = _read(
         case,
         "cast.consolidation.plan",

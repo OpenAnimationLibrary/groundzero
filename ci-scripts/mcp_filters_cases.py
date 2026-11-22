@@ -317,8 +317,17 @@ def filters_palette_types_need_a_toonz_source(case: NativeAcceptance) -> None:
     _close_worker(case)
 
 
+def _gap_source(case: NativeAcceptance, document: str) -> str:
+    return _toonz_source(case, document, gap=True)
+
+
+# The default quadrant artwork is opaque and closed: auto patch needs a gap to close, and edge
+# extend needs transparency to extend into.
+OWN_SOURCES = {"STD_autoPatchFx": _gap_source, "STD_edgeExtendFx": _toonz_source}
+
+
 def _presets(case: NativeAcceptance, kinds: tuple[str, ...]) -> None:
-    presets_cover_native_types(case, kinds)
+    presets_cover_native_types(case, kinds, own_sources=OWN_SOURCES)
 
 
 @acceptance_case
@@ -360,7 +369,7 @@ def filters_other_presets_copy_and_reopen_third(case: NativeAcceptance) -> None:
 @acceptance_case
 def filters_palette_presets_copy_and_reopen(case: NativeAcceptance) -> None:
     """Presets of the three palette-aware filters replay over a Toonz raster level."""
-    presets_cover_native_types(case, PALETTE_FILTERS, _toonz_source)
+    presets_cover_native_types(case, PALETTE_FILTERS, _toonz_source, own_sources=OWN_SOURCES)
 
 
 @acceptance_case

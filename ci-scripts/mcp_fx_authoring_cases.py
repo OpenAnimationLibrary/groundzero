@@ -7,7 +7,7 @@ import hashlib
 import json
 import struct
 import zlib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -840,6 +840,7 @@ def presets_cover_native_types(
     case: NativeAcceptance,
     kinds: Sequence[str],
     make_source: Callable[[NativeAcceptance, str], str] | None = None,
+    own_sources: Mapping[str, Callable[[NativeAcceptance, str], str]] | None = None,
 ) -> None:
     """Compare actual copied and reopened renders for each listed native preset factory.
 
@@ -849,6 +850,8 @@ def presets_cover_native_types(
         case: A fresh native worker acceptance fixture.
         kinds: Native FX types from NATIVE_PRESETS to cover.
         make_source: Creates the effect wired to every input; defaults to the quadrant artwork.
+        own_sources: Creates the source of the named types instead, where the default shows no
+            change for their values.
     """
     document, artwork = _artwork_fixture(case)
     if make_source is not None:
@@ -857,7 +860,9 @@ def presets_cover_native_types(
     parameters = {}
     for kind in kinds:
         values = NATIVE_PRESETS[kind]
-        source = _wired_effect(case, document, kind, artwork)
+        own = (own_sources or {}).get(kind)
+        base = own(case, document) if own else artwork
+        source = _wired_effect(case, document, kind, base)
         _output(case, document, source)
         baseline = _pixels(case, document, 6)
         for parameter, value in values.items():
@@ -877,7 +882,7 @@ def presets_cover_native_types(
             "fx.parameter.get", {"document_id": document, "fx_id": source, "frame": 6}
         )["parameters"]
         preset = _save(case, document, source, "native-" + kind)
-        target = _wired_effect(case, document, kind, artwork)
+        target = _wired_effect(case, document, kind, base)
         case.mutate("fx.rename", document, fx_id=target, name="Target " + kind)
         graph = _node(case, document, target)
         applied = case.mutate(

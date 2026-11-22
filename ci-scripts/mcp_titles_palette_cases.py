@@ -206,8 +206,11 @@ def titles_filter_presets_copy_and_reopen(case: NativeAcceptance) -> None:
     presets_cover_native_types(case, FILTERS)
 
 
-def _toonz_source(case: NativeAcceptance, document: str) -> str:
-    """A Toonz raster level: an ink-outlined square painted with style 1, on transparency."""
+def _toonz_source(case: NativeAcceptance, document: str, gap: bool = False) -> str:
+    """A Toonz raster level: an ink-outlined square painted with style 1, on transparency.
+
+    With `gap` the left edge of the outline is open at four rows, which the paint runs through.
+    """
     level = case.mutate("level.create", document, name="Cel", format="toonzRaster")
     target = {"level_id": level["level_id"], "drawing_id": {"number": 1, "suffix": ""}}
     case.mutate(
@@ -218,7 +221,9 @@ def _toonz_source(case: NativeAcceptance, document: str) -> str:
         for x in range(32):
             inside = 8 <= x < 24 and 8 <= y < 24
             edge = inside and (x in (8, 23) or y in (8, 23))
-            if edge:
+            if edge and gap and x == 8 and 14 <= y < 18:
+                pixels.append({"ink": 0, "paint": 1, "tone": 255})
+            elif edge:
                 pixels.append({"ink": 1, "paint": 1, "tone": 0})
             elif inside:
                 pixels.append({"ink": 1, "paint": 1, "tone": 255})

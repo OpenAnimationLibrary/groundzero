@@ -403,7 +403,7 @@ private:
     } catch (const Interrupted&) {
       return end(State::Canceled);
     } catch (const Error& error) {
-      return fail(error.code, error.message);
+      return fail(error.code, error.message, error.details);
     } catch (const TException& error) {
       return fail("native_error", QString::fromStdWString(error.getMessage()));
     } catch (const std::exception& error) {
@@ -489,9 +489,11 @@ private:
     end(State::Completed);
   }
 
-  void fail(const QString& code, const QString& message) {
+  void fail(const QString& code, const QString& message,
+            const QJsonObject& details = {}) {
     common.failure = QJsonObject{
         {"code", code}, {"phase", "executor"}, {"message", message.left(2048)}};
+    if (!details.isEmpty()) common.failure.insert("details", details);
     end(State::Failed);
   }
 

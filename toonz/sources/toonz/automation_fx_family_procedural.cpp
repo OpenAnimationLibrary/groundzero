@@ -569,7 +569,7 @@ const char* const kRecipes[] = {
     "document_id": "${input.document_id}",
     "fx_id": "${steps.haze.fx_id}",
     "parameter": "intensity",
-    "value": 60
+    "value": 1.5
    }
   },
   {
