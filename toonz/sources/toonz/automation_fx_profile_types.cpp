@@ -257,11 +257,6 @@ AutomationFxTypeProfile& AutomationFxTypeProfile::admission(
   return *this;
 }
 
-AutomationFxTypeProfile& AutomationFxTypeProfile::listParametersOnRequest() {
-  parametersOnRequest = true;
-  return *this;
-}
-
 AutomationFxTypeProfile& AutomationFxTypeProfile::liveQualified() {
   live = true;
   return *this;

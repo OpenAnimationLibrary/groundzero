@@ -157,14 +157,6 @@ Row sandor(Row row) {
   return palette(row).pin("Noise", 0).dependsOn("single_render_thread");
 }
 
-// fx.catalog lists the parameters of these types only when a call names them:
-// the default catalog stays within its 64 KiB result (colour override alone
-// has 25 parameters, star glow 24).
-std::vector<Row> onRequest(std::vector<Row> rows) {
-  for (Row& row : rows) row.listParametersOnRequest();
-  return rows;
-}
-
 // Text and Time Code draw with the platform glyph rasterizer: a layout claim
 // across hosts only (w8-fx-families section 2). Text's targetType is pinned to
 // Input Text (the note columns it can read are not authored by the worker),
@@ -191,8 +183,7 @@ Row timeCode(Row row) {
 }
 
 std::vector<Row> rows() {
-  return onRequest(
-      {text(Row("STD_iwa_TextFx", 1, Float::Wrapper, Platform::FontRaster)),
+  return {text(Row("STD_iwa_TextFx", 1, Float::Wrapper, Platform::FontRaster)),
        timeCode(
            Row("STD_iwa_TimeCodeFx", 1, Float::Wrapper, Platform::FontRaster)),
        gradient(
@@ -219,7 +210,7 @@ std::vector<Row> rows() {
            .kind("Color_Index", "style_index_list"),
        palette(Row("STD_paletteFilterFx", 1, Float::Palette, Platform::Arith))
            .kind("indexes", "style_index_list")
-           .dependsOn("single_render_thread")});
+           .dependsOn("single_render_thread")};
 }
 
 // Recipe documents (grammar in automation_fx_recipes.cpp).

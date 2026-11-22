@@ -246,8 +246,7 @@ Row particles(Row row) {
       .replay("sequential")
       .dependsOn("particle_replay")
       .dependsOn("single_render_thread")
-      .dependsOn("time")
-      .listParametersOnRequest();
+      .dependsOn("time");
 }
 
 // --- recipes -----------------------------------------------------------------
@@ -586,8 +585,7 @@ Row cacheEffect(Row row) {
       .refusedPort("Placement1")
       .preflightCheck("particle_cache")
       .dependsOn("particle_cache_source")
-      .dependsOn("time")
-      .listParametersOnRequest();
+      .dependsOn("time");
 }
 
 std::vector<Row> rows() {

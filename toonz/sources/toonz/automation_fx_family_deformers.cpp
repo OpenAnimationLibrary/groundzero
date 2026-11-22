@@ -130,12 +130,9 @@ const std::vector<AutomationFxMeasureBound>& deformerMeasures() {
   return measures;
 }
 
-// A deformer: its points and lengths bounded by measure, its long parameter
-// lists in fx.catalog only when a call names it.
+// A deformer: its points and lengths bounded by measure.
 Row deformer(Row row) {
-  return row.measures(deformerMeasures())
-      .listParametersOnRequest()
-      .liveQualified();
+  return row.measures(deformerMeasures()).liveQualified();
 }
 
 // The Deformer Stack: its inactive layers keep their defaults, and its weight

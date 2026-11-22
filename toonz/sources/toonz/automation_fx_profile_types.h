@@ -135,8 +135,6 @@ struct AutomationFxTypeProfile final {
   std::vector<const char*> dependencies;
   // builtin_admitted, or procedure for SeExpr types (w8-procedures).
   const char* admissionClass = "builtin_admitted";
-  // fx.catalog lists the parameters only when a call names the type.
-  bool parametersOnRequest = false;
   // The live FX tools create and edit the type; false until a live variant
   // is qualified (w8-fx-families section 2, rule 16 of the W7 file map).
   bool live = false;
@@ -165,7 +163,6 @@ struct AutomationFxTypeProfile final {
   AutomationFxTypeProfile& replay(const char* replayClassName);
   AutomationFxTypeProfile& dependsOn(const char* dependency);
   AutomationFxTypeProfile& admission(const char* className);
-  AutomationFxTypeProfile& listParametersOnRequest();
   AutomationFxTypeProfile& liveQualified();
 };
 

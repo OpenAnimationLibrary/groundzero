@@ -93,9 +93,6 @@ QJsonObject automationFxMissingFont(TFx* fx);
 // The dependency names fx.graph diagnoses (each has a diagnostics function).
 std::vector<std::string> automationFxDiagnosedDependencies();
 std::vector<AutomationFxExtent> automationFxExtents(const std::string& type);
-// Whether fx.catalog lists the type's parameters only when a call names it
-// (the deformers, whose parameter lists are long).
-bool automationFxParametersOnRequest(const std::string& type);
 // The named render preflight checks of an admitted type, in table order.
 std::vector<std::string> automationFxPreflightChecks(const std::string& type);
 // Whether the live FX tools create and edit the type (the table's live flag).

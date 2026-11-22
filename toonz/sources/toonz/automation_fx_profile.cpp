@@ -554,11 +554,6 @@ bool automationFxPortAdmitted(const std::string& type,
   return true;
 }
 
-bool automationFxParametersOnRequest(const std::string& type) {
-  const AutomationFxTypeProfile* profile = findAutomationFxTypeProfile(type);
-  return profile && profile->parametersOnRequest;
-}
-
 std::vector<std::string> automationFxPreflightChecks(const std::string& type) {
   const AutomationFxTypeProfile* profile = findAutomationFxTypeProfile(type);
   if (!profile) return {};
