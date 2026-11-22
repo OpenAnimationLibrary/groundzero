@@ -49,8 +49,11 @@ void writeFile(const QString& path, const QByteArray& bytes,
   QFile file(path);
   require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(),
           "Cannot write a media cache fixture file");
+  // The bytes are written before the date is set; written at close they would
+  // date the file now (every fixture generation then had the same age).
   if (modified.isValid())
-    require(file.setFileTime(modified, QFileDevice::FileModificationTime),
+    require(file.flush() &&
+                file.setFileTime(modified, QFileDevice::FileModificationTime),
             "Cannot date a media cache fixture file");
 }
 
@@ -177,8 +180,18 @@ void matchesNativeTrim(Context& context) {
     const QSet<QString> before = folders(scratch);
     MediaCache::trim(scratch, target);
     const QSet<QString> removed = before - folders(scratch);
+    const auto names = [](const QSet<QString>& set) {
+      QStringList list(set.begin(), set.end());
+      list.sort();
+      return list.join(", ");
+    };
     require(wouldRemove(planned) == removed,
-            "would_remove differs from what MediaCache::trim removed");
+            ("would_remove differs from what MediaCache::trim removed (target " +
+             QString::number(target) + "): preview " + names(wouldRemove(planned)) +
+             "; trim " + names(removed) + "; plan " +
+             QString::fromUtf8(QJsonDocument(planned).toJson(QJsonDocument::Compact)))
+                .toUtf8()
+                .constData());
   }
   QDir(scratch).removeRecursively();
   copyTree(cache.root, scratch);
