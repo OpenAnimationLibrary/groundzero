@@ -28940,11 +28940,6 @@
                         "type": "null"
                       },
                       {
-                        "maxLength": 1000,
-                        "minLength": 0,
-                        "type": "string"
-                      },
-                      {
                         "additionalProperties": false,
                         "properties": {
                           "family": {
@@ -29108,11 +29103,6 @@
                         "maximum": 1.7976931348623157e+308,
                         "minimum": -1.7976931348623157e+308,
                         "type": "number"
-                      },
-                      {
-                        "maxLength": 1000,
-                        "minLength": 0,
-                        "type": "string"
                       },
                       {
                         "additionalProperties": false,
@@ -43469,11 +43459,6 @@
                   "type": "null"
                 },
                 {
-                  "maxLength": 1000,
-                  "minLength": 0,
-                  "type": "string"
-                },
-                {
                   "additionalProperties": false,
                   "properties": {
                     "family": {
@@ -43703,11 +43688,6 @@
                   "maximum": 1.7976931348623157e+308,
                   "minimum": -1.7976931348623157e+308,
                   "type": "number"
-                },
-                {
-                  "maxLength": 1000,
-                  "minLength": 0,
-                  "type": "string"
                 },
                 {
                   "additionalProperties": false,
@@ -44035,11 +44015,6 @@
           },
           {
             "type": "null"
-          },
-          {
-            "maxLength": 1000,
-            "minLength": 0,
-            "type": "string"
           },
           {
             "additionalProperties": false,
@@ -44887,11 +44862,6 @@
             "type": "boolean"
           },
           {
-            "maxLength": 1000,
-            "minLength": 0,
-            "type": "string"
-          },
-          {
             "additionalProperties": false,
             "properties": {
               "family": {
@@ -45187,11 +45157,6 @@
           },
           {
             "type": "null"
-          },
-          {
-            "maxLength": 1000,
-            "minLength": 0,
-            "type": "string"
           },
           {
             "additionalProperties": false,
@@ -46042,11 +46007,6 @@
           },
           {
             "type": "boolean"
-          },
-          {
-            "maxLength": 1000,
-            "minLength": 0,
-            "type": "string"
           },
           {
             "additionalProperties": false,
