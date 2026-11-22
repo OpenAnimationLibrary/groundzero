@@ -124,31 +124,31 @@ def range_keys_set_both_ends(case: NativeAcceptance) -> None:
     document, artwork = _artwork_fixture(case)
     levels = _wired_effect(case, document, "STD_adjustLevelsFx", artwork)
     _output(case, document, levels)
-    params = {"fx_id": levels, "parameter": "in_rgb", "value": [200, 40]}
+    params = {"fx_id": levels, "parameter": "out_rgb", "value": [200, 40]}
     _reject_unchanged(case, document, "fx.parameter.set", params, "OUT_OF_RANGE")
     for frame, value in ((0, [0, 255]), (12, [60, 180])):
         case.mutate(
             "fx.parameter.set_key",
             document,
             fx_id=levels,
-            parameter="in_rgb",
+            parameter="out_rgb",
             frame=frame,
             value=value,
         )
-    entry = _parameters(case, document, levels)["in_rgb"]
+    entry = _parameters(case, document, levels)["out_rgb"]
     case.assertEqual((entry["kind"], entry["keyframes"]), ("range", [0, 12]))
     middle = case.success(
         "fx.parameter.get", {"document_id": document, "fx_id": levels, "frame": 6}
     )
-    sample = next(item for item in middle["parameters"] if item["name"] == "in_rgb")
+    sample = next(item for item in middle["parameters"] if item["name"] == "out_rgb")
     case.assertEqual(sample["value"], [30, 217.5])
     channels = case.success("animation.channels", {"document_id": document, "fx_id": levels})
     names = {item["channel"]: item for item in channels["channels"]}
-    case.assertIn("in_rgb.min", names)
-    case.assertIn("in_rgb.max", names)
-    unit = names["in_rgb.min"]["unit"]
+    case.assertIn("out_rgb.min", names)
+    case.assertIn("out_rgb.max", names)
+    unit = names["out_rgb.min"]["unit"]
     key = [{"frame": 20, "value": 10, "interpolation": "linear"}]
-    request = {"fx_id": levels, "channel": "in_rgb.min", "unit": unit, "keys": key}
+    request = {"fx_id": levels, "channel": "out_rgb.min", "unit": unit, "keys": key}
     _reject_unchanged(case, document, "animation.set_keys", request, "UNSUPPORTED_PARAMETER")
     frames = {frame: _pixels(case, document, frame) for frame in (0, 12)}
     case.assertNotEqual(frames[0], frames[12])
@@ -324,9 +324,14 @@ def titles_float_behaviour_matches_conversion_rows(case: NativeAcceptance) -> No
     _close_worker(case)
 
 
-def _source_inputs(case: NativeAcceptance) -> dict[str, Any]:
-    document, artwork = _artwork_fixture(case)
-    return {"document_id": document, "source_fx_id": artwork}
+def _disk_inputs(case: NativeAcceptance) -> dict[str, Any]:
+    """A disk on transparency as the subject, so the backdrop shows around it."""
+    document, _artwork = _artwork_fixture(case)
+    disk = case.mutate("fx.create", document, type="STD_radialGradientFx", frame_count=13)
+    values = {"period": 3, "innerperiod": 3, "color1": [240, 200, 120, 255], "color2": [0, 0, 0, 0]}
+    for name, value in values.items():
+        _set(case, document, disk["fx_id"], name, value)
+    return {"document_id": document, "source_fx_id": disk["fx_id"]}
 
 
 def _toonz_inputs(case: NativeAcceptance) -> dict[str, Any]:
@@ -337,7 +342,7 @@ def _toonz_inputs(case: NativeAcceptance) -> dict[str, Any]:
 @acceptance_case
 def recipe_spectrum_backdrop_runs_literally(case: NativeAcceptance) -> None:
     """Run the spectrum backdrop recipe as listed and qualify its checks."""
-    run_recipe_literally(case, "spectrum-backdrop", _source_inputs)
+    run_recipe_literally(case, "spectrum-backdrop", _disk_inputs)
 
 
 @acceptance_case

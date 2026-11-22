@@ -130,7 +130,7 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_spiralFx": {"freq": 0.3, "phase": 20},
     "STD_cloudsFx": {"size": 20, "evolution": 5},
     "STD_starGlowFx": {"gain": 4, "verticalLength": 12, "horizontalLength": 12},
-    "STD_adjustLevelsFx": {"in_rgb": [40, 200], "gamma_rgb": 1.5},
+    "STD_adjustLevelsFx": {"out_rgb": [40, 200], "gamma_rgb": 1.5},
     "STD_colourOverrideFx": {"style1": 1, "color1": [255, 0, 0, 255]},
     "STD_outBorderFx": {"Thickness": 12},
     "STD_calligraphicFx": {"Thickness": 12, "Color_Index": [1]},
