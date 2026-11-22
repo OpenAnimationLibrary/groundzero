@@ -489,6 +489,7 @@ set(SOURCES
     automation_fx_groups.cpp
     automation_fx_link.cpp
     automation_fx_preflight.cpp
+    automation_fx_family_cel.cpp
     automation_fx_family_core.cpp
     automation_fx_family_deformers.cpp
     automation_fx_parameter_kinds.cpp

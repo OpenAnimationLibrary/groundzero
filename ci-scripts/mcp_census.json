@@ -3,7 +3,7 @@
  "claims": {
   "protocol_version": 6,
   "fx_profile": "builtin-2d-v2",
-  "fx_builtins": 38
+  "fx_builtins": 52
  },
  "platforms": {
   "qualified": [
@@ -4272,7 +4272,7 @@
   {
    "id": "fx.finishing_recipes",
    "domain": "Effects",
-   "outcome": "Build light wrap, rim light, exposure grade, cross dissolve and iris wipe from listed recipes of ordinary tool calls.",
+   "outcome": "Build light wrap, rim light, exposure grade, cross dissolve and iris wipe, and the seeded cel edge boil, comic speed lines, halftone print and watercolour wash, from listed recipes of ordinary tool calls.",
    "classification": "compositional",
    "tools": [
     "fx.recipe.list",
@@ -4287,7 +4287,11 @@
     "ci-scripts/mcp_acceptance.py::test_recipe_backlit_rim_light_runs_literally",
     "ci-scripts/mcp_acceptance.py::test_recipe_exposure_grade_runs_literally",
     "ci-scripts/mcp_acceptance.py::test_recipe_cross_dissolve_runs_literally",
-    "ci-scripts/mcp_acceptance.py::test_recipe_iris_wipe_runs_literally"
+    "ci-scripts/mcp_acceptance.py::test_recipe_iris_wipe_runs_literally",
+    "ci-scripts/mcp_acceptance.py::test_recipe_cel_edge_boil_runs_literally",
+    "ci-scripts/mcp_acceptance.py::test_recipe_comic_speed_lines_runs_literally",
+    "ci-scripts/mcp_acceptance.py::test_recipe_halftone_print_runs_literally",
+    "ci-scripts/mcp_acceptance.py::test_recipe_watercolour_wash_runs_literally"
    ],
    "disposition": {
     "kind": "implemented"

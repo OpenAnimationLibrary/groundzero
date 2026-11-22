@@ -116,6 +116,27 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
         "a_point7": [-196, 200],
         "a_point8": [-196, 0],
     },
+    # Cel, comic and print finishing (w8-fx-families S2).
+    "STD_celColorKeepFx": {"color001": [255, 0, 0, 255]},
+    "STD_celSmootherFx": {"smoothRange": 24},
+    "STD_celSmoother2Fx": {"smoothRange": 12, "smoothness": 40},
+    "STD_watercolourFx": {"wobble": 8, "granulation": 0.6, "seed": 9},
+    "STD_celBoilFx": {"amplitude": 6, "seed": 9},
+    "STD_celEdgeLinesFx": {"gap": 4, "weight001": 6},
+    "STD_printProcessFx": {"cellSize": 4, "seed": 9},
+    "STD_celColorExpandFx": {"radius": 12},
+    "STD_celColorKeyFx": {"use001": 1, "key001": [255, 0, 0, 255], "threshold001": 0.1},
+    "STD_celBoundaryBlurFx": {"amount": 12},
+    "STD_flowDisplaceFx": {"strength": 24, "noiseAmplitude": 8, "seed": 9},
+    "STD_dotScreenFx": {"spacing": 4, "seed": 9},
+    "STD_motionLinesFx": {"lines": 30, "thickness": 12, "seed": 9},
+    "STD_burstLinesFx": {
+        "innerRadius": 0,
+        "outerRadius": 40,
+        "lines": 30,
+        "thickness": 12,
+        "seed": 9,
+    },
 }
 
 ORIGINAL_TYPES = (

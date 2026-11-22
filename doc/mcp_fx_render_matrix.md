@@ -28,9 +28,9 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 71 | 0 | 5 | 0 | 76 | 62 | macOS-20261121-001707 |
-| Linux | incomplete | 0 | 0 | 0 | 0 | 152 | 0 | none |
-| Windows | incomplete | 0 | 0 | 0 | 0 | 152 | 0 | none |
+| macOS | incomplete | 71 | 0 | 5 | 0 | 132 | 62 | macOS-20261121-001707 |
+| Linux | incomplete | 0 | 0 | 0 | 0 | 208 | 0 | none |
+| Windows | incomplete | 0 | 0 | 0 | 0 | 208 | 0 | none |
 
 ## Formats and the widest tolerance each may state
 
@@ -83,6 +83,20 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_boneDeformerFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_shapeAwareDeformerFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_deformerStackFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celColorKeepFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celSmootherFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celSmoother2Fx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_watercolourFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celBoilFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celEdgeLinesFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_printProcessFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celColorExpandFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celColorKeyFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celBoundaryBlurFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_flowDisplaceFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_dotScreenFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_motionLinesFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_burstLinesFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 
 ## Tolerance and observed difference of every cell that ran
 
@@ -169,16 +183,18 @@ otherwise. A run on one platform is no evidence about another.
 
 | Status | Format | Platform | Cells | Reason |
 | --- | --- | --- | --- | --- |
-| not tested | exr_float | Linux | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_float | Windows | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_float | macOS | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Linux | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Windows | 38 | added to the grid; no run has covered it yet |
-| not tested | exr_half | macOS | 38 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Linux | 38 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Windows | 38 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Linux | 38 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Windows | 38 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Linux | 52 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Windows | 52 | added to the grid; no run has covered it yet |
+| not tested | exr_float | macOS | 52 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Linux | 52 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Windows | 52 | added to the grid; no run has covered it yet |
+| not tested | exr_half | macOS | 52 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Linux | 52 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Windows | 52 | added to the grid; no run has covered it yet |
+| not tested | mp4 | macOS | 14 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Linux | 52 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Windows | 52 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | macOS | 14 | added to the grid; no run has covered it yet |
 | unverified | mp4 | macOS | 1 | the block tolerance 15.0 does not separate this picture from screenFx's (block error 5.533); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_backlitFx's (block error 3.277); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from blendFx's (block error 3.491); the movie cannot confirm it, the PNG cell of the type is the check |

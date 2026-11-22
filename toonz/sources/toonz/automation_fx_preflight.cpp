@@ -256,7 +256,8 @@ private:
   // member function and one row here.
   static const std::map<std::string, NamedCheck>& checks() {
     static const std::map<std::string, NamedCheck> named{
-        {"positive_determinant", &Preflight::requirePositiveDeterminant}};
+        {"positive_determinant", &Preflight::requirePositiveDeterminant},
+        {"boundary_blur_extent", &Preflight::requireBoundaryBlurExtent}};
     return named;
   }
 
@@ -313,6 +314,16 @@ private:
     throw Error("fx_preflight_failed",
                 "This effect requires an unmirrored, nonsingular placement.",
                 details);
+  }
+
+  // Cel boundary blur pads its input by its amount once per repeat
+  // (celboundaryblurfx.cpp): amount * max(repeats, 1) * scale pixels.
+  void requireBoundaryBlurExtent(TFx* node, TFx* effect, int frame,
+                                 const QJsonObject& identity) {
+    const double repeats =
+        std::max(1.0, std::floor(extentValue(effect, "repeats", frame) + 0.5));
+    requireExtent(effect, {"amount", repeats, 1024}, frame,
+                  m_geometry.scale(node, frame), identity);
   }
 };
 

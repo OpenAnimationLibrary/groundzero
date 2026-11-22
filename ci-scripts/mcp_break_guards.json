@@ -7545,5 +7545,57 @@
     ]
    }
   ]
+ },
+ {
+  "id": "fx-live-type-not-live",
+  "file": "toonz/sources/toonz/automation_live_fx.cpp",
+  "native": true,
+  "find": "  if (automationFxTypeLive(type) ||",
+  "replace": "  if (true ||",
+  "why": "The live FX tools refuse an admitted type the profile does not mark live (type_not_live); without it every newly admitted type would be live-creatable without a qualified live variant.",
+  "tests": [
+   {
+    "kind": "gui",
+    "script": "mcp_live_fx_oracle"
+   }
+  ]
+ },
+ {
+  "id": "fx-seed-constant-keys",
+  "file": "toonz/sources/toonz/automation_fx_parameter_kinds.cpp",
+  "native": true,
+  "find": "  if (scope.keys == AutomationFxKeyShape::Any) return;",
+  "replace": "  if (true) return;",
+  "why": "Seeds and holds keep constant keys (D-FF-1): a linear segment would pass through fractional seeds and flicker.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "seeds_are_recorded_and_replayed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-boundary-blur-support",
+  "file": "toonz/sources/toonz/automation_fx_family_cel.cpp",
+  "native": true,
+  "find": "    supportViolated(from);",
+  "replace": "    (void)from;",
+  "why": "Cel boundary blur keeps amount times its rounded repeats at most 128 at every frame (fx-finishing S2 boundary_blur_support).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "cel_comic_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
  }
 ]
