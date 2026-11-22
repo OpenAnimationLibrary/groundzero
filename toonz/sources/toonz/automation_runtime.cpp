@@ -534,10 +534,27 @@ const QStringList& audioDemuxerNames() {
   return names;
 }
 
+namespace {
+
+// A probe whose tool tree broke a rule the person can fix (a quarantined or
+// writable file, a link, a broken signature, a missing program) is taken
+// again on the next request, so the fix needs no new worker. A changed or
+// mismatching tree stays final for the worker's life (R-PROG-3, R-PROG-4).
+bool repinnable(const MediaProbe& probe) {
+  static const QStringList fixable{"missing", "tool_layout",
+                                   "tool_permissions", "quarantined",
+                                   "invalid_signature"};
+  return fixable.contains(probe.tree.failure);
+}
+
+}  // namespace
+
 bool ensureMediaProbe(Context& context, bool force) {
   RuntimeState& state     = runtimeState(context);
   const QString directory = context.mediaToolsDirectory;
-  if (directory.isEmpty() || (state.media && !force)) return false;
+  if (directory.isEmpty() ||
+      (state.media && !force && !repinnable(*state.media)))
+    return false;
   QElapsedTimer timer;
   timer.start();
   MediaProbe probe;
@@ -568,6 +585,8 @@ bool ensureMediaProbe(Context& context, bool force) {
 bool mediaToolsUnchanged(Context& context) {
   RuntimeState& state = runtimeState(context);
   if (!state.media || state.mediaChanged) return !state.mediaChanged;
+  // A tree that never pinned cleanly has no pin to compare with.
+  if (repinnable(*state.media)) return false;
   const QString failure = recheckToolTree(mediaToolsSpec(), state.media->tree);
   if (failure == "changed") state.mediaChanged = true;
   state.media->ffmpeg.inode    = identify(state.media->tree, "ffmpeg").inode;
