@@ -85,6 +85,12 @@ struct ToolTree final {
 ToolTree pinToolTree(const ToolTreeSpec& spec, const QString& directory,
                      const QHash<QString, QString>& expected);
 
+// The first layout, permission, quarantine or signature rule the tree's folder
+// and executables break, or empty. Nothing is hashed or run: a start that must
+// not run a program of a broken tree (its version check, a format query) asks
+// this first.
+QString toolTreeRuleFailure(const ToolTreeSpec& spec, const QString& directory);
+
 // Re-check a pinned tree before a run (R-PROG-4): layout, permissions and
 // quarantine again, every file re-stated and re-hashed when its size, inode
 // or modification time differs, the resource listing unchanged. A change is

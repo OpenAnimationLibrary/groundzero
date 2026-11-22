@@ -700,10 +700,16 @@ void initializeNative(const QString& runtime, const char* executable,
   Preferences::instance()->setValue(latestVersionCheckEnabled, false, false);
   // An empty preference would probe adjacent helpers during initImageIo.
   // The fresh runtime has no helpers, so omitted configuration stays disabled.
-  ThirdParty::setFFmpegDir(options.mediaToolsDirectory.isEmpty()
-                               ? runtime
-                               : options.mediaToolsDirectory);
-  if (!options.mediaToolsDirectory.isEmpty()) ThirdParty::setFFmpegTimeout(60);
+  // A tree that breaks a rule (a quarantined program waits for a dialog nobody
+  // answers, probe P-AU-5) is not run by initImageIo either: the worker keeps
+  // it disabled, and its probes report the reason.
+  const bool mediaToolsRunnable =
+      !options.mediaToolsDirectory.isEmpty() &&
+      toolTreeRuleFailure(mediaToolsSpec(), options.mediaToolsDirectory)
+          .isEmpty();
+  ThirdParty::setFFmpegDir(mediaToolsRunnable ? options.mediaToolsDirectory
+                                              : runtime);
+  if (mediaToolsRunnable) ThirdParty::setFFmpegTimeout(60);
   const QString cache = canonicalWorkerRoot(QDir(runtime).filePath("cache"));
   ToonzFolder::setCacheRootFolder(TFilePath(cache.toStdWString()));
   TPalette::setRootDir(

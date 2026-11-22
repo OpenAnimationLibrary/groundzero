@@ -209,6 +209,16 @@ void scanResources(const QString& directory, const ToolTree* earlier,
   }
 }
 
+// The first rule an executable of the tree breaks, or empty; nothing is hashed.
+QString executableFailure(const QString& directory, const QString& name) {
+  const QString absolute   = QDir(directory).filePath(executableFile(name));
+  const EntryStatus status = entryStatus(absolute);
+  QString failure          = entryFailure(absolute, status, false);
+  if (failure.isEmpty() && !status.executable) failure = "tool_permissions";
+  if (failure.isEmpty() && brokenSignature(absolute)) failure = "invalid_signature";
+  return failure;
+}
+
 Scan scanTree(const ToolTreeSpec& spec, const QString& directory,
               const ToolTree* earlier) {
   Scan scan;
@@ -223,11 +233,7 @@ Scan scanTree(const ToolTreeSpec& spec, const QString& directory,
     const QString path       = executableFile(name);
     const QString absolute   = QDir(directory).filePath(path);
     const EntryStatus status = entryStatus(absolute);
-    scan.failure             = entryFailure(absolute, status, false);
-    if (scan.failure.isEmpty() && !status.executable)
-      scan.failure = "tool_permissions";
-    if (scan.failure.isEmpty() && brokenSignature(absolute))
-      scan.failure = "invalid_signature";
+    scan.failure             = executableFailure(directory, name);
     if (scan.failure.isEmpty())
       scan.executables.append(pinFile(
           directory, path, status,
@@ -268,6 +274,18 @@ const PinnedFile* ToolTree::executable(const QString& name) const {
 
 QString ToolTree::executablePath(const QString& name) const {
   return QDir(directory).filePath(executableFile(name));
+}
+
+QString toolTreeRuleFailure(const ToolTreeSpec& spec, const QString& directory) {
+  const QFileInfo folder(directory);
+  if (folder.isSymLink() || folder.canonicalFilePath() != directory)
+    return folder.exists() ? "tool_layout" : "missing";
+  QString failure = entryFailure(directory, entryStatus(directory), true);
+  for (const QString& name : spec.executables) {
+    if (!failure.isEmpty()) break;
+    failure = executableFailure(directory, name);
+  }
+  return failure;
 }
 
 ToolTree pinToolTree(const ToolTreeSpec& spec, const QString& directory,
