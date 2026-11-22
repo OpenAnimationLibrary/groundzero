@@ -97,6 +97,25 @@ void mediaOutputParsing() {
           "An unlisted codec was reported available");
   require(parseEncoder(EncoderFixture, "").isEmpty(),
           "An unknown codec was reported available");
+  require(
+      parseMuxerDefaultAudioCodec("Muxer mp4 [MP4]:\n"
+                                  "    Default video codec: h264.\n"
+                                  "    Default audio codec: aac.\n") == "aac",
+      "The mp4 muxer default audio codec was not parsed");
+  require(parseMuxerDefaultAudioCodec("Muxer mp4 [MP4]:\n"
+                                      "    Default video codec: h264.\n")
+              .isEmpty(),
+          "A missing default audio codec was invented");
+  require(parseAudioEncoder(EncoderFixture, "aac") == "aac",
+          "An audio encoder named after its codec was not matched");
+  require(parseAudioEncoder(EncoderFixture, "h264").isEmpty(),
+          "A video encoder satisfied an audio codec");
+  require(parseAudioEncoder(EncoderFixture, "").isEmpty(),
+          "An unknown audio codec was reported available");
+  require(parseAudioEncoder(" A..X.D aac_test   Test encoder (codec aac)\n"
+                            " A....D libfdk_aac Fraunhofer FDK AAC (codec aac)\n",
+                            "aac") == "libfdk_aac",
+          "An experimental audio encoder was chosen");
 }
 
 void rendererClassification() {
@@ -292,12 +311,12 @@ void preflightOrderAndCodes(Context& context) {
   Document& document =
       context.document(created.value("document_id").toString());
   const QStringList order{
-      "frame_range",      "dimensions",  "scene_numbering",
-      "fx_graph",         "fx_extent",   "expression_evaluation",
-      "graphics",         "writer",      "media_tools",
-      "encoder",          "conversions", "dependencies",
-      "storage",          "lane",        "retention",
-      "render_admission", "source_pins"};
+      "frame_range", "dimensions",     "scene_numbering",
+      "fx_graph",    "fx_extent",      "expression_evaluation",
+      "graphics",    "writer",         "media_tools",
+      "encoder",     "audio",          "conversions",
+      "dependencies", "storage",       "lane",
+      "retention",   "render_admission", "source_pins"};
   const QJsonObject broken = preflightReport(dispatcher, document,
                                              {{"kind", "sequence"},
                                               {"start_frame", 9},
@@ -322,6 +341,8 @@ void preflightOrderAndCodes(Context& context) {
           "Unconfigured MP4 did not fail writer and media_tools");
   require(checkById(broken, "encoder").value("status") == "not_run",
           "The encoder check ran without media tools");
+  require(checkById(broken, "audio").value("status") == "not_applicable",
+          "The audio check ran for a render without audio");
   require(checkById(broken, "storage").value("status") == "not_run",
           "Storage was checked without a frame range");
   require(broken.value("first_failure") == "frame_range" &&

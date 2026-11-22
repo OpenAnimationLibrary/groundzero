@@ -15,6 +15,14 @@ struct MovieVerificationConfig final {
   int frameCount      = 0;
   double frameRate    = 0;
   qint64 maximumBytes = 0;
+  // The audio stream the movie must carry beside its video stream: the
+  // muxer's default audio codec, and the mix's rate and channels. An empty
+  // codec means the movie must have no audio stream.
+  QString audioCodec;
+  int audioSampleRate = 0;
+  int audioChannels   = 0;
+
+  bool expectsAudio() const { return !audioCodec.isEmpty(); }
 };
 
 class MovieVerification {
