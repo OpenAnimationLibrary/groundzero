@@ -130,6 +130,9 @@ class RootIndex:
                 return Stamp("link", mode, os.readlink(entry.path), key)
             except OSError:
                 return None
+        if not stat.S_ISREG(info.st_mode):
+            # A named pipe or a device blocks a reader; it is stamped, never opened.
+            return Stamp("special", mode, "", key)
         known = self._known.get(name)
         if known is not None and known.kind == "file" and known.key == key:
             return Stamp("file", mode, known.digest, key)
@@ -181,7 +184,13 @@ class SharedGuard:
 
     @classmethod
     def from_arguments(cls, arguments: Sequence[str]) -> SharedGuard | None:
-        """The guard for the roots a worker's command line grants, or none when it grants none."""
+        """The guard for the roots a worker's command line grants, or none when it grants none.
+
+        A worker started with `--test-path-swap` has no guard: the hook swaps a granted folder
+        during a call on purpose.
+        """
+        if "--test-path-swap" in arguments:
+            return None
         roots = []
         for flag, value in zip(arguments, arguments[1:], strict=False):
             kind = FLAGS.get(flag)

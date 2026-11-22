@@ -101,6 +101,10 @@ class GuardTest(unittest.TestCase):
             change()
         self.guard.after(ticket, tool, response or {"result": {}})
 
+    def test_a_path_swap_hook_means_no_guard(self) -> None:
+        arguments = ["app", "--shared-root", f"library={self.shared}", "--test-path-swap", "a", "b"]
+        self.assertIsNone(guard.SharedGuard.from_arguments(arguments))
+
     def test_no_roots_means_no_guard(self) -> None:
         self.assertIsNone(guard.SharedGuard.from_arguments(["app", "--input-root", "x=y"]))
         roots = [(root.kind, root.label) for root in self.guard.roots]
@@ -137,6 +141,12 @@ class GuardTest(unittest.TestCase):
         shutil.rmtree(staging)
         with self.assertRaisesRegex(guard.SharedFileViolation, r"removed \.gz-stage-abc123"):
             fresh.after(ticket, READ, {"result": {}})
+
+    def test_a_named_pipe_is_listed_and_never_opened(self) -> None:
+        os.mkfifo(self.shared / "pipe.tpl")
+        self.call(READ, change=None)
+        with self.assertRaisesRegex(guard.SharedFileViolation, "removed pipe.tpl"):
+            self.call(READ, lambda: (self.shared / "pipe.tpl").unlink())
 
     def test_a_workers_first_call_may_not_remove_anything_else(self) -> None:
         fresh = guard.SharedGuard.from_arguments(

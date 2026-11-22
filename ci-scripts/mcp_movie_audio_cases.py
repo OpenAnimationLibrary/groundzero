@@ -444,10 +444,12 @@ def delivery_lists_audio_items(case: NativeAcceptance) -> None:
     case.assertEqual(verified["files"], planned["files_total"])
     manifest = json.loads((directory / "delivery.json").read_text(encoding="utf-8"))
     mix = _model(clip, 24)
+    # The frames job renders the first three frames of the movie's range.
+    mixes = {"movie": mix, "frames": _model(clip, 24, START, START + 2)}
     by_folder = {row["folder"]: row for row in manifest["folders"]}
-    for folder in ("movie", "frames"):
-        case.assertEqual(by_folder[folder]["audio"]["pcm_sha256"], mix.sha256())
-        case.assertEqual(by_folder[folder]["audio"]["sample_count"], len(mix.frames))
+    for folder, expected in mixes.items():
+        case.assertEqual(by_folder[folder]["audio"]["pcm_sha256"], expected.sha256(), folder)
+        case.assertEqual(by_folder[folder]["audio"]["sample_count"], len(expected.frames), folder)
     movie_audio = by_folder["movie"]["movie"]["audio"]
     case.assertEqual((movie_audio["sample_rate"], movie_audio["channels"]), (48000, 1))
     case.assertTrue(movie_audio["codec"])
