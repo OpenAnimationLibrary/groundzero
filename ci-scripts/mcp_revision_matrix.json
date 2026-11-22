@@ -2650,6 +2650,15 @@
      "save": {
       "seexpr": "fx_id"
      }
+    },
+    {
+     "tool": "fx.seexpr.inspect",
+     "args": {
+      "fx_id": "$seexpr"
+     },
+     "save": {
+      "seexpr_sha": "document_sha256"
+     }
     }
    ]
   }
@@ -6274,7 +6283,7 @@
    "success": {
     "args": {
      "fx_id": "$seexpr",
-     "expected_source_sha256": "c1b581fa30fb4a90034e4e2ab7bbeb2d4718c74bc65dee42e2f7ffd2eaec766f",
+     "expected_source_sha256": "$seexpr_sha",
      "draft": "{\"alpha\":\"1\",\"controls\":[],\"rgb\":\"[$v,$u,0.5]\",\"version\":1}"
     }
    },
@@ -6282,7 +6291,7 @@
     {
      "args": {
       "fx_id": "fx_missing",
-      "expected_source_sha256": "c1b581fa30fb4a90034e4e2ab7bbeb2d4718c74bc65dee42e2f7ffd2eaec766f",
+      "expected_source_sha256": "$seexpr_sha",
       "draft": "{\"alpha\":\"1\",\"controls\":[],\"rgb\":\"[$v,$u,0.5]\",\"version\":1}"
      },
      "code": "invalid_handle"
@@ -6290,7 +6299,7 @@
     {
      "args": {
       "fx_id": "$seexpr",
-      "expected_source_sha256": "c1b581fa30fb4a90034e4e2ab7bbeb2d4718c74bc65dee42e2f7ffd2eaec766f",
+      "expected_source_sha256": "$seexpr_sha",
       "draft": "{\"alpha\":\"1\",\"controls\":[],\"rgb\":\"[broken,\",\"version\":1}"
      },
      "code": "INVALID_DOCUMENT"

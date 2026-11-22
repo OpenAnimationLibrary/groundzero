@@ -881,7 +881,11 @@ def presets_cover_native_types(
             "fx.preset.apply", document, fx_id=target, directory=preset["preset_directory"]
         )
         case.assertEqual(applied["changed"], bool(values), kind)
-        case.assertEqual(_node(case, document, target), graph)
+        # A node's diagnostics follow its parameter values (a particle node's replay class).
+        before, after = dict(graph), dict(_node(case, document, target))
+        for node in (before, after):
+            node.pop("diagnostics", None)
+        case.assertEqual(after, before)
         _output(case, document, target)
         case.assertEqual(_pixels(case, document, 6), references[kind], kind)
     restored, names = _reopen(case, document)

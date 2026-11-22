@@ -80,8 +80,9 @@ class KnownViolation:
 KNOWN_VIOLATIONS: tuple[KnownViolation, ...] = ()
 # Tools whose result does not hold every item at the largest limit. job.result pages analysis
 # rows and a render job's artifacts come whole, without a paging key (jobs contract);
-# automation.capabilities describes more tools than its largest page holds.
-PAGED_BY_KIND = frozenset({"job.result", "automation.capabilities"})
+# automation.capabilities describes more tools than its largest page holds, and fx.catalog lists
+# more effect types than its largest page of 64 summaries.
+PAGED_BY_KIND = frozenset({"job.result", "automation.capabilities", "fx.catalog"})
 
 
 @dataclass(frozen=True)

@@ -175,7 +175,9 @@ def compositing_combinations_take_a_source_group(case: NativeAcceptance) -> None
     for kind in GROUPED:
         effect = case.mutate("fx.create", document, type=kind)["fx_id"]
         grown = _set(case, document, effect, cards[:3])
-        case.assertEqual((grown["ports_added"], grown["ports_removed"]), (["Source3"], []), kind)
+        # Three sources, and the editor's normal form keeps one empty port after them.
+        expected = (["Source3", "Source4"], [])
+        case.assertEqual((grown["ports_added"], grown["ports_removed"]), expected, kind)
         _output(case, document, effect)
         _width, _height, pixels = decode_png(case.preview(document))
         case.assertEqual(len(pixels), 32 * 32, kind)

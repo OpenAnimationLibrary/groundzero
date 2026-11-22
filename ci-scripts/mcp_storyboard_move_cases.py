@@ -426,7 +426,8 @@ def storyboard_move_child_sheet_instance_moves_as_cells(case: NativeAcceptance) 
     )["definition"]
     case.assertEqual(after, inside)
     validation = {"document_id": document, "expected_revision": case.revisions[document]}
-    case.assertTrue(case.success("scene.validate", validation)["valid"])
+    checks = case.success("scene.validate", validation)["items"]
+    case.assertEqual([row for row in checks if row["severity"] == "error"], [])
 
 
 @acceptance_case(shared_worker=True)

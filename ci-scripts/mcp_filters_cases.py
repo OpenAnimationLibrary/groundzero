@@ -270,7 +270,13 @@ def filters_distortion_quads_stay_non_degenerate(case: NativeAcceptance) -> None
                 "value": 300,
                 "interpolation": "ease_in_out",
                 "outgoing": {"frames": 2},
-            }
+            },
+            {
+                "frame": 12,
+                "value": 100,
+                "interpolation": "linear",
+                "incoming": {"kind": "ease", "frames": 2},
+            },
         ]
         unit = names["bottom_right_b.x"]["unit"]
         request = {"fx_id": effect, "channel": "bottom_right_b.x", "unit": unit, "keys": ease}

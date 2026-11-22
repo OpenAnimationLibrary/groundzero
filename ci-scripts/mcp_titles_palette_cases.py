@@ -297,7 +297,8 @@ def palette_effect_needs_toonz_source(case: NativeAcceptance) -> None:
 
 @acceptance_case
 def titles_float_behaviour_matches_conversion_rows(case: NativeAcceptance) -> None:
-    """A float-pipeline preflight names the generators and palette types as integer steps."""
+    """A float-pipeline preflight names the generators without float and the palette types as
+    integer steps."""
     document, artwork = _artwork_fixture(case)
     created = {kind: _wired_effect(case, document, kind, artwork) for kind in TITLES_S4A}
     over = case.mutate("fx.create", document, type="overFx")["fx_id"]
@@ -319,7 +320,9 @@ def titles_float_behaviour_matches_conversion_rows(case: NativeAcceptance) -> No
     )
     rows = [row for row in report["effective"]["conversions"] if row["kind"] == INTERMEDIATE]
     named = {row.get("fx_id") for row in rows}
-    expected = {created[kind] for kind in GENERATORS + PALETTE}
+    # The two multi gradients compute in float at their column wrapper (N-W8-1).
+    integer = [kind for kind in GENERATORS if "multi" not in kind]
+    expected = {created[kind] for kind in integer + list(PALETTE)}
     case.assertEqual(named & set(created.values()), expected, rows)
     _close_worker(case)
 

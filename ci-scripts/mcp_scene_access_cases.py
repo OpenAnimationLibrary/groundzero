@@ -61,6 +61,7 @@ FORWARDED = {
     "palette.pages",
     "palette.style.sample",
     "fx.parameter.get",
+    "fx.seexpr.inspect",
     "animation.channels",
     "animation.keys",
     "animation.sample",

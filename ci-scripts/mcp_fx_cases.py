@@ -306,10 +306,15 @@ def _node_writes(case: NativeAcceptance, document: str, effect: str) -> None:
         case.mutate("fx.enabled.set", document, fx_id=effect, enabled=not enabled)
 
 
+# Ports a type's profile refuses to link (PORT_NOT_ADMITTED at fx.connect).
+REFUSED_PORTS = {("STD_inoBlurFx", "Reference")}
+
+
 def _type_writes(case: NativeAcceptance, document: str, card: str, entry: dict) -> None:
     effect = case.mutate("fx.create", document, type=entry["type"], name="Typed")["fx_id"]
     _node_writes(case, document, effect)
-    for port in entry["ports"]:
+    ports = [port for port in entry["ports"] if (entry["type"], port["name"]) not in REFUSED_PORTS]
+    for port in ports:
         case.mutate("fx.connect", document, fx_id=effect, port=port["name"], source_fx_id=card)
     _node_writes(case, document, effect)
     case.mutate("fx.rename", document, fx_id=effect, name=f"{entry['type']} node")
@@ -317,7 +322,7 @@ def _type_writes(case: NativeAcceptance, document: str, card: str, entry: dict) 
     position = {"x": 10, "y": 20}
     case.mutate("fx.layout.set", document, positions=[{"fx_id": effect, "position": position}])
     copy = case.mutate("fx.duplicate", document, fx_id=effect)["fx_id"]
-    for port in entry["ports"]:
+    for port in ports:
         case.mutate("fx.disconnect", document, fx_id=effect, port=port["name"])
     for node in (copy, effect):
         case.mutate("fx.delete", document, fx_id=node)

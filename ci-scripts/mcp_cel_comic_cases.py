@@ -51,8 +51,9 @@ SEEDED = {
     "STD_motionLinesFx",
     "STD_burstLinesFx",
 }
-# Generators convert to 16 bits at their column wrapper in a float pipeline (until N-W8-1).
-WRAPPER = {"STD_motionLinesFx", "STD_burstLinesFx"}
+# A generator's column wrapper computes in float when its effect does (N-W8-1), so neither cel
+# generator converts to 16 bits in a float pipeline.
+WRAPPER: set[str] = set()
 # Admitted ranges narrower than the native ones (fx-finishing S2); points are bounded per axis.
 BOUNDS: dict[str, dict[str, tuple[float, float]]] = {
     "STD_celBoilFx": {"amplitude": (0, 32)},
@@ -201,7 +202,7 @@ def seeds_are_recorded_and_replayed(case: NativeAcceptance) -> None:
 
 @acceptance_case
 def cel_comic_float_behaviour_matches_conversion_rows(case: NativeAcceptance) -> None:
-    """A float-pipeline preflight names exactly the generators as integer intermediates."""
+    """A float-pipeline preflight names no cel type as an integer intermediate."""
     document, artwork = _artwork_fixture(case)
     created = {kind: _wired_effect(case, document, kind, artwork) for kind in CEL_TYPES}
     over = case.mutate("fx.create", document, type="overFx")["fx_id"]
