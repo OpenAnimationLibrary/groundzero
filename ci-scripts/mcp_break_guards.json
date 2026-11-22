@@ -7594,5 +7594,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "r2-import-refuses-files-outside-roots",
+  "file": "toonz/sources/toonz/automation_import.cpp",
+  "find": "    if (problem.isEmpty()) return true;\n",
+  "replace": "    return true;\n",
+  "why": "An imported scene's effect reading a file outside the read roots blocks the import (forbidden_dependency).",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "editable_import_admits_files_in_read_roots"
+    ]
+   }
+  ]
  }
 ]

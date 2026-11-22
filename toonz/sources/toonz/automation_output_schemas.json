@@ -87621,7 +87621,8 @@
             "kind": {
               "enum": [
                 "profile_limit",
-                "unclassified"
+                "unclassified",
+                "forbidden_dependency"
               ],
               "type": "string"
             },

@@ -158,6 +158,22 @@ void reopenAutomationResources(Context& context, ToonzScene& scene,
 void adoptAutomationResources(Context& context, Document& document,
                               const QJsonObject& manifest);
 
+// Slice R2, at plan time: why the file a file-reading effect of an imported
+// scene names cannot become a resource (alias, link, not_found,
+// not_regular, outside the roots: path_denied), or empty when it can.
+QString automationImportResourceProblem(ToonzScene& scene, TFx* effect,
+                                        const QStringList& roots,
+                                        const QString& sceneFolder);
+
+// Slice R2, in the import job: admits the file every file-reading effect of
+// the converted scene names, as resource.import does, points the effect at
+// its store copy and returns the manifest entries the package carries.
+//
+// Throws:
+//   Error: forbidden_dependency with details parameter and cause.
+QJsonArray admitImportResources(Context& context, ToonzScene& scene,
+                                const QString& sceneFolder);
+
 // Before a render: the stat identity of every file a referenced resource
 // holds, and the SHA-256 of the files the render reads.
 //

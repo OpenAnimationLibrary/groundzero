@@ -1556,6 +1556,142 @@ void adoptAutomationResources(Context& context, Document& document,
 }
 
 // ---------------------------------------------------------------------------
+// Editable import of a read-only scene (slice R2)
+
+namespace {
+
+// What a file parameter of an imported scene names: $scenefolder is the
+// folder of the source scene (the worker loads a private copy), other
+// aliases decode through the scene.
+QString decodedUse(ToonzScene& scene, const FileUse& use,
+                   const QString& sceneFolder) {
+  const QString value  = useValue(use);
+  const QString prefix = "$scenefolder/";
+  if (value.startsWith(prefix))
+    return QDir::cleanPath(QDir(sceneFolder).filePath(value.mid(prefix.size())));
+  const TFilePath decoded = scene.decodeFilePath(TFilePath(value.toStdWString()));
+  return QDir::cleanPath(QString::fromStdWString(decoded.getWideString()));
+}
+
+// The frames of an EXR pattern that exist next to it, as first and last of
+// the longest run from the lowest; empty when there is none.
+QJsonObject patternFrames(const QString& pattern) {
+  const QFileInfo info(pattern);
+  const QString name = info.fileName();
+  const int first    = name.indexOf('#');
+  const int last     = name.lastIndexOf('#');
+  const QRegularExpression frame(
+      "^" + QRegularExpression::escape(name.left(first)) + "([0-9]{" +
+      QString::number(last - first + 1) + "})" +
+      QRegularExpression::escape(name.mid(last + 1)) + "$");
+  std::set<int> numbers;
+  for (const QString& entry : QDir(info.path()).entryList(QDir::Files)) {
+    const auto match = frame.match(entry);
+    if (match.hasMatch()) numbers.insert(match.captured(1).toInt());
+  }
+  if (numbers.empty()) return {};
+  int end = *numbers.begin();
+  while (numbers.count(end + 1)) ++end;
+  return {{"first_frame", *numbers.begin()}, {"last_frame", end}};
+}
+
+// A resource name from a file name: the characters resource.import admits.
+QString importName(const QString& path, int index) {
+  QString name = QFileInfo(path).completeBaseName();
+  name.replace(QRegularExpression("[^A-Za-z0-9 _.-]"), "_");
+  name = name.left(56);
+  if (name.isEmpty() || !name.at(0).isLetterOrNumber()) name.prepend('R');
+  return name + QString("-%1").arg(index);
+}
+
+}  // namespace
+
+QString automationImportResourceProblem(ToonzScene& scene, TFx* effect,
+                                        const QStringList& roots,
+                                        const QString& sceneFolder) {
+#ifdef _WIN32
+  Q_UNUSED(scene);
+  Q_UNUSED(effect);
+  Q_UNUSED(roots);
+  Q_UNUSED(sceneFolder);
+  return "unsupported_platform";
+#else
+  for (const FileUse& use : fileUses(scene)) {
+    if (use.effect != effect) continue;
+    const QString path    = decodedUse(scene, use, sceneFolder);
+    const bool pattern    = QFileInfo(path).fileName().contains('#');
+    const QString checked = pattern ? QFileInfo(path).path() : path;
+    try {
+      ::close(openUnaliasedEntry(checked, checked, roots, pattern, nullptr));
+    } catch (const Error& error) {
+      return error.details.value("reason").toString(error.code);
+    }
+    if (pattern && patternFrames(path).isEmpty()) return "not_found";
+  }
+  return {};
+#endif
+}
+
+QJsonArray admitImportResources(Context& context, ToonzScene& scene,
+                                const QString& sceneFolder) {
+  QJsonArray entries;
+#ifdef _WIN32
+  if (!fileUses(scene).empty())
+    throw Error("forbidden_dependency",
+                "The resource store is not available on this platform yet.");
+  Q_UNUSED(context);
+  Q_UNUSED(sceneFolder);
+#else
+  ResourceRegistry registry;
+  registry.store = storeDirectory(context);
+  QSet<QString> listed;
+  QHash<QString, QString> targets;
+  int index = 0;
+  for (const FileUse& use : fileUses(scene)) {
+    const QString decoded = decodedUse(scene, use, sceneFolder);
+    if (targets.contains(decoded)) {
+      use.param->setValue(targets.value(decoded).toStdWString());
+      continue;
+    }
+    ImportRequest request;
+    request.kind     = use.kind;
+    request.given    = decodedUse(scene, use, sceneFolder);
+    request.name     = importName(request.given, ++index);
+    QJsonObject params;
+    if (QFileInfo(request.given).fileName().contains('#'))
+      params = patternFrames(request.given);
+    Resource resource;
+    try {
+      request.resolved = context.resolvePath(request.given, false);
+      const Resource* existing = nullptr;
+      resource = admit(context, registry, request, params, &existing);
+      if (existing) resource = *existing;
+    } catch (const Error& error) {
+      throw Error("forbidden_dependency",
+                  "An effect of the scene reads a file that cannot become a "
+                  "resource: it must be a regular file in the workspace or "
+                  "an input root, named without links.",
+                  {{"parameter", use.parameter},
+                   {"cause", error.details.value("reason").toString(
+                                 error.details.value("cause").toString(
+                                     error.code))}});
+    }
+    resource.id = automationResourceId(resource.kind, resource.sha256);
+    resource.provenance = sourceLocation(context, request.resolved);
+    resource.provenance.insert("imported_at_revision", "0");
+    registry.resources.push_back(resource);
+    targets.insert(decoded, resourceTarget(registry.store, resource));
+    use.param->setValue(targets.value(decoded).toStdWString());
+    if (!listed.contains(resource.id)) {
+      listed.insert(resource.id);
+      entries.append(manifestEntry(resource, false));
+    }
+  }
+#endif
+  return entries;
+}
+
+// ---------------------------------------------------------------------------
 // What the FX kinds of the colour family read
 
 namespace {

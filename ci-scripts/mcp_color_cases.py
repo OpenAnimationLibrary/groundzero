@@ -304,3 +304,53 @@ def analyze_from_render_frame(case: NativeAcceptance) -> None:
     bad = case.write_params(document, {"fx_id": match, "parameter": "profile", "value": "{}"})
     case.assertEqual(case.failure("fx.parameter.set", bad)["code"], "INVALID_PARAMS")
     case.assertTrue(frame["sha256"])
+
+
+def _read_only_plan(case: NativeAcceptance, scene: Path) -> tuple[dict, dict]:
+    opened = case.mutate("scene.open_read_only", None, path=str(scene), project_id="standalone")
+    plan = case.success("scene.import_plan", {"document_id": opened["document_id"]})
+    return opened, plan
+
+
+def _import_request(opened: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "document_id": opened["document_id"],
+        "expected_revision": opened["revision"],
+        "plan_digest": plan["plan_digest"],
+        "accept_losses": [],
+    }
+
+
+@acceptance_case(shared_worker=True)
+def editable_import_admits_files_in_read_roots(case: NativeAcceptance) -> None:
+    """Slice R2: a read-only scene's LUT inside a read root becomes a resource of the import;
+    one outside every root refuses the import as forbidden_dependency."""
+    document = case.create()
+    lut = _import(case, document, "lut", _write(case.inputs / "r2.cube", cube_text(3, warm)))
+    _lut_over_card(case, document, lut["resource_id"])
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "r2-source"))
+    scene = Path(saved["package_directory"]) / "scene.tnz"
+    opened, plan = _read_only_plan(case, scene)
+    case.assertTrue(plan["importable"], plan)
+    case.assertNotIn("fx_not_admitted", [loss["kind"] for loss in plan["losses"]])
+    job = case.success(
+        "scene.import_editable", case.write_params(None, _import_request(opened, plan))
+    )
+    case.assertEqual(case.wait_job(job["job_id"])["status"], "completed")
+    imported = case.mutate("scene.open", None, import_job_id=job["job_id"])["document_id"]
+    rows = case.success("resource.list", {"document_id": imported, "verify": True})["resources"]
+    case.assertEqual([(row["sha256"], row["status"]) for row in rows], [(lut["sha256"], "ok")])
+    case.assertEqual(len(rows[0]["users"]), 1)
+    outside = case.inputs / "r2-outside"
+    shutil.copytree(scene.parent, outside)
+    text = (outside / "scene.tnz").read_text()
+    stored = f"$scenefolder/resources/{lut['sha256']}.cube"
+    case.assertIn(stored, text)
+    (outside / "scene.tnz").write_text(
+        text.replace(stored, "/groundzero-outside-every-root/x.cube")
+    )
+    blocked_doc, blocked = _read_only_plan(case, outside / "scene.tnz")
+    case.assertFalse(blocked["importable"])
+    case.assertEqual([item["kind"] for item in blocked["blockers"]], ["forbidden_dependency"])
+    request = case.write_params(None, _import_request(blocked_doc, blocked))
+    case.assertEqual(case.failure("scene.import_editable", request)["code"], "forbidden_dependency")
