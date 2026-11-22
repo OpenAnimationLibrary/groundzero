@@ -10315,7 +10315,7 @@
   "native": true,
   "find": "  return row.dependsOn(\"palette\").dependsOn(\"toonz_level_source\");\n",
   "replace": "  return row.dependsOn(\"palette\");\n",
-  "why": "Auto patch, colour script and corner pin act on palette data: off a Toonz level they report TOONZ_LEVEL_SOURCE_REQUIRED.",
+  "why": "Colour script and corner pin act on palette data: off a Toonz level they report TOONZ_LEVEL_SOURCE_REQUIRED.",
   "tests": [
    {
     "kind": "acceptance",

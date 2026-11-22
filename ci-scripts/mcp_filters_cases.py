@@ -1,7 +1,8 @@
 """Qualify the remaining filters (w8-fx-families S9b, D-FF-9: built, not gating the W8 exit).
 
-Thirty-six effect types: fifteen from the ino set and twenty-one others (`STD_lightShadingFx` is
-not admitted until the two-tiling probe, records/w7-probes/filters.md). Their native versions,
+Thirty-five effect types: fifteen from the ino set and twenty others (`STD_lightShadingFx` is
+not admitted until the two-tiling probe, and `STD_autoPatchFx` until an input is shown to change
+its output, records/w7-probes/filters.md). Their native versions,
 bounds and extents, the quad rule of cast shadow and corner pin, the ino blur's refused
 Reference input, the source box limit of auto matte and tile, colour script's short text, the
 Toonz level source the palette types need, presets through a copy and a reopen, and the float
@@ -69,7 +70,7 @@ OTHER_FILTERS = (
     "STD_toneHighlightFx",
 )
 # Act on the palette data of a Toonz level: they need a Toonz raster or vector level source.
-PALETTE_FILTERS = ("STD_autoPatchFx", "STD_colourScriptFx", "STD_cornerPinFx")
+PALETTE_FILTERS = ("STD_colourScriptFx", "STD_cornerPinFx")
 FILTER_TYPES = INO_FILTERS + OTHER_FILTERS + PALETTE_FILTERS
 DISTORTIONS = ("STD_castShadowFx", "STD_cornerPinFx")
 # Native version 2: Rainbow and Spectrum take the gamma of the colour space; the rest are 1.
@@ -81,7 +82,6 @@ INTEGER_ONLY = (
     "STD_inoMedianFx",
     "STD_inoMotionBlurFx",
     "STD_inoNegateFx",
-    "STD_autoPatchFx",
     "STD_castShadowFx",
     "STD_colorEmbossFx",
     "STD_cornerPinFx",
@@ -115,11 +115,6 @@ BOUNDS: dict[str, dict[str, tuple[float, float]]] = {
         "scale_value": (0, 10),
         "shift_hue": (-360, 360),
         "shift_value": (-1, 1),
-    },
-    "STD_autoPatchFx": {
-        "jointPoint": (-1e5, 1e5),
-        "jointRadius": (0, 64),
-        "outlineWidth": (0, 64),
     },
     "STD_castShadowFx": {"bottom_left_b": (-1000, 1000), "up_blur": (0, 50)},
     "STD_colorEmbossFx": {"radius": (0.1, 10)},
@@ -161,12 +156,15 @@ def filters_catalog_bounds_and_refusals(case: NativeAcceptance) -> None:
 
 @acceptance_case
 def filters_light_shading_is_not_admitted(case: NativeAcceptance) -> None:
-    """Light shading is outside the profile until the two-tiling probe shows it equal."""
+    """Light shading is outside the profile until the two-tiling probe shows it equal, and auto
+    patch until an input is shown to change its output."""
     catalog = case.fx_catalog()
-    case.assertNotIn("STD_lightShadingFx", {entry["type"] for entry in catalog["effects"]})
+    admitted = {entry["type"] for entry in catalog["effects"]}
     document, _artwork = _artwork_fixture(case)
-    error = case.failure("fx.create", case.write_params(document, {"type": "STD_lightShadingFx"}))
-    case.assertIn(error["code"], ("UNSUPPORTED_FX", case.schema_code()), error)
+    for kind in ("STD_lightShadingFx", "STD_autoPatchFx"):
+        case.assertNotIn(kind, admitted)
+        error = case.failure("fx.create", case.write_params(document, {"type": kind}))
+        case.assertIn(error["code"], ("UNSUPPORTED_FX", case.schema_code()), error)
     _close_worker(case)
 
 
@@ -317,10 +315,6 @@ def filters_palette_types_need_a_toonz_source(case: NativeAcceptance) -> None:
     _close_worker(case)
 
 
-def _gap_source(case: NativeAcceptance, document: str) -> str:
-    return _toonz_source(case, document, gap=True)
-
-
 def _disk_source(case: NativeAcceptance, document: str) -> str:
     """A disk on transparency, which edge extend grows into the empty ring around it."""
     disk = case.mutate("fx.create", document, type="STD_radialGradientFx", frame_count=13)
@@ -330,9 +324,8 @@ def _disk_source(case: NativeAcceptance, document: str) -> str:
     return disk["fx_id"]
 
 
-# The default quadrant artwork is opaque and closed: auto patch needs a gap to close, and edge
-# extend needs transparency to extend into.
-OWN_SOURCES = {"STD_autoPatchFx": _gap_source, "STD_edgeExtendFx": _disk_source}
+# The default quadrant artwork is opaque: edge extend needs transparency to extend into.
+OWN_SOURCES = {"STD_edgeExtendFx": _disk_source}
 
 
 def _presets(case: NativeAcceptance, kinds: tuple[str, ...]) -> None:

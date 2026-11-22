@@ -15,10 +15,12 @@
 #include <utility>
 #include <vector>
 
-// The remaining filters family (w8-fx-families S9b): 36 of the 37 types of the
+// The remaining filters family (w8-fx-families S9b): 35 of the 37 types of the
 // contract. STD_lightShadingFx is not admitted: its running-sum blur needs the
-// two-tiling probe P-W8-1 (records/w7-probes/filters.md). It does not gate the
-// W8 exit (D-FF-9). None is live (rule 16 of the W7 file map).
+// two-tiling probe P-W8-1 (records/w7-probes/filters.md). STD_autoPatchFx is
+// not admitted: no input was shown to change its output (the W7 close,
+// records/w7-probes/filters.md). Neither gates the W8 exit (D-FF-9). None is
+// live (rule 16 of the W7 file map).
 
 namespace GroundzeroAutomation {
 namespace {
@@ -316,11 +318,6 @@ namespace others {
 std::vector<Row> rows() {
   return {
       wholeSourceBox(Row("STD_autoMatteFx", 1, Float::Float, Platform::Arith)),
-      palette(Row("STD_autoPatchFx", 1, Float::Effect, Platform::Arith))
-          .bound("jointPoint", -1e5, 1e5)
-          .extent("jointRadius", 0, 64, 1, 1024)
-          .extent("softness", 0, 64, 1, 1024)
-          .extent("outlineWidth", 0, 64, 1, 1024),
       distortion(Row("STD_castShadowFx", 1, Float::Effect, Platform::Arith))
           .extent("up_blur", 0, 50, 1, 1024)
           .extent("down_blur", 0, 50, 1, 1024),

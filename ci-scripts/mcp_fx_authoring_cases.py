@@ -257,7 +257,6 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_inohsvAddFx": {"value": 0.6},
     "STD_inohsvAdjustFx": {"shift_hue": 90},
     "STD_autoMatteFx": {"color": [255, 0, 0, 255], "threshold": 0.3},
-    "STD_autoPatchFx": {"outlineOnly": True, "outlineWidth": 2},
     "STD_castShadowFx": {"color": [0, 0, 255, 255], "fade": 20},
     "STD_colorEmbossFx": {"intensity": 1, "radius": 2},
     "STD_colourScriptFx": {"hue": 90},

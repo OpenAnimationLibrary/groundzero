@@ -406,5 +406,11 @@
   "status": "excluded",
   "reason": "Runs an external program; external-program, plugin and SHADER_* effects are a separate contract (FXR-21).",
   "source": "fx-finishing exclusion table"
+ },
+ {
+  "type": "STD_autoPatchFx",
+  "status": "later",
+  "reason": "Admitted later: no input was shown to change its output. It composites Top over Bottom and patches the seam where Top's outline crosses Bottom's paint, but the Toonz raster inputs tried (one drawing on both ports, with and without a gap in its outline; an outlined square over a painted one in the same style) rendered the same with the patch on and off.",
+  "source": "W7 close phase B2; records/w7-probes/filters.md"
  }
 ]
