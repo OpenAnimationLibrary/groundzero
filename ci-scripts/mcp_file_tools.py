@@ -214,6 +214,10 @@ def _list_recovery(case: NativeAcceptance, _state: State, path: str) -> dict[str
     return case.worker.call("recovery.list", {"recovery_directory": path})
 
 
+def _list_cache(case: NativeAcceptance, _state: State, path: str) -> dict[str, Any]:
+    return case.worker.call("media_cache.preview", {"cache_directory": path})
+
+
 def _packaged(case: NativeAcceptance) -> State:
     existing = case.workspace / "rig-package"
     return {"package": existing if existing.is_dir() else _package_scene(case)}
@@ -813,6 +817,17 @@ PATH_TOOLS: dict[str, PathTool] = {
             READ_ONLY_REFUSED,
             _document,
             _list_recovery,
+            _recovery_folder,
+            pinned=False,
+        ),
+        PathTool(
+            "media_cache.preview",
+            ("cache_directory",),
+            "read",
+            "",
+            READ_ONLY_REFUSED,
+            _document,
+            _list_cache,
             _recovery_folder,
             pinned=False,
         ),

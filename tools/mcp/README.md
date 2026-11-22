@@ -3198,6 +3198,23 @@ copy refers to by absolute path outside the roots come out as `level_load_failed
 deletes recovery copies, the worker never does. `session_marker` says whether the editor's
 `session.lock` is there: an editor is running, or the last session did not end normally.
 
+`media_cache.preview` shows what the editor's own media-cache cleanup would do to its FFmpeg
+import cache, a folder the person grants as an input root (`cache_directory`). It lists the
+generations (`import-v2-*` folders and their `.partial-*` extraction folders) in the order the
+cleanup visits them (last access, then name; `offset`, `limit` up to 256) with `bytes`,
+`last_access` and `lease`: `active` (a reader holds it), `stale` (the process that held it is
+gone), `foreign_host` (another machine's reader: never removed) or `none`. Lease files are read
+without taking the lock and the cache's `.manage.lock` and `.cleanup.lock` are never created, so
+a reader may start after the snapshot (`advisory: true`); `gate` is `free`, `held` or `stale`.
+`target_bytes` (default: the budget in `.policy.json`, shown as `budget_bytes`; none when there
+is none) names the size to evict down to, and `would_remove` lists, in cleanup order, the
+retired folders whose removal lock is free and the inactive generations that would go, with
+their bytes, `would_remove_total`, `would_remove_bytes` and `bytes_after`. Active and
+foreign-host generations are never listed. Entries the cache never writes are only counted
+(`foreign_entries`, with up to 16 names) and never sized. Sizing stops at 4,096 generations,
+200,000 files or 30 seconds: `complete: false` with `reasons`, and no plan. `execution` is
+always `editor_only`: the worker removes nothing, the editor's cleanup does.
+
 The `lipsync` toolset applies mouth timing to a drawing column. `lipsync.import`
 reads a Papagayo `.dat` file (`MohoSwitch1` header, `<frame> <shape>` lines with
 1-based, strictly increasing frames, Preston Blair shapes with `other` as `etc`) or
@@ -3965,8 +3982,8 @@ the adapter and the live editor bridge add the rest.
   `intake.import`, `intake.preflight`, `intake.provenance`, `intake.refresh`
 - `lipsync` toolset (3):
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
-- `maintenance` toolset (1):
-  `recovery.list`
+- `maintenance` toolset (2):
+  `media_cache.preview`, `recovery.list`
 - `poses` toolset (8):
   `pose.apply`, `pose.base.set`, `pose.capture`, `pose.delete`, `pose.inspect`, `pose.update`,
   `retarget.apply`, `retarget.propose`

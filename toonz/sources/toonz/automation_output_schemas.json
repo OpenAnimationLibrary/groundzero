@@ -125589,5 +125589,311 @@
       "total"
     ],
     "type": "object"
+  },
+  "media_cache.preview": {
+    "additionalProperties": false,
+    "properties": {
+      "active_bytes": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "advisory": {
+        "type": "boolean"
+      },
+      "budget_bytes": {
+        "oneOf": [
+          {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "bytes_after": {
+        "oneOf": [
+          {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "cache_directory": {
+        "maxLength": 8192,
+        "minLength": 1,
+        "type": "string"
+      },
+      "complete": {
+        "type": "boolean"
+      },
+      "execution": {
+        "enum": [
+          "editor_only"
+        ],
+        "type": "string"
+      },
+      "foreign_entries": {
+        "maximum": 16384,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "foreign_sample": {
+        "items": {
+          "maxLength": 128,
+          "minLength": 0,
+          "type": "string"
+        },
+        "maxItems": 16,
+        "minItems": 0,
+        "type": "array"
+      },
+      "gate": {
+        "enum": [
+          "free",
+          "held",
+          "stale"
+        ],
+        "type": "string"
+      },
+      "generations": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "bytes": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "folder": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "complete",
+                "partial"
+              ],
+              "type": "string"
+            },
+            "last_access": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "lease": {
+              "enum": [
+                "active",
+                "stale",
+                "foreign_host",
+                "none"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "would_remove": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "bytes",
+            "folder",
+            "kind",
+            "last_access",
+            "lease",
+            "name",
+            "would_remove"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "next_offset": {
+        "oneOf": [
+          {
+            "maximum": 4096,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "offset": {
+        "maximum": 4096,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "reasons": {
+        "items": {
+          "enum": [
+            "generations",
+            "files",
+            "time",
+            "unreadable_folder"
+          ],
+          "type": "string"
+        },
+        "maxItems": 4,
+        "minItems": 0,
+        "type": "array"
+      },
+      "retirement_total": {
+        "maximum": 4096,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "retirements": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "bytes": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "name": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "remove_lock": {
+              "enum": [
+                "free",
+                "held"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "bytes",
+            "name",
+            "remove_lock"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "minItems": 0,
+        "type": "array"
+      },
+      "target_bytes": {
+        "oneOf": [
+          {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "total_bytes": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "total_generations": {
+        "maximum": 4096,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "would_remove": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "bytes": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "folder": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "generation",
+                "partial",
+                "retired"
+              ],
+              "type": "string"
+            },
+            "last_access": {
+              "oneOf": [
+                {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "bytes",
+            "folder",
+            "kind",
+            "last_access"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "would_remove_bytes": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "would_remove_total": {
+        "maximum": 8192,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "active_bytes",
+      "advisory",
+      "budget_bytes",
+      "bytes_after",
+      "cache_directory",
+      "complete",
+      "execution",
+      "foreign_entries",
+      "foreign_sample",
+      "gate",
+      "generations",
+      "next_offset",
+      "offset",
+      "reasons",
+      "retirement_total",
+      "retirements",
+      "target_bytes",
+      "total_bytes",
+      "total_generations",
+      "would_remove",
+      "would_remove_bytes",
+      "would_remove_total"
+    ],
+    "type": "object"
   }
 }

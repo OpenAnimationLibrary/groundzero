@@ -1533,6 +1533,11 @@
    "toolset": "vector",
    "writes": true
   },
+  "media_cache.preview": {
+   "origin": "worker",
+   "toolset": "maintenance",
+   "writes": false
+  },
   "motion_path.create": {
    "origin": "worker",
    "toolset": "core",
@@ -5055,7 +5060,8 @@
    "outcome": "Preview the editor's recovery copies and what its media-cache cleanup would remove, without changing anything.",
    "classification": "exposed",
    "tools": [
-    "recovery.list"
+    "recovery.list",
+    "media_cache.preview"
    ],
    "disposition": {
     "kind": "implemented"
