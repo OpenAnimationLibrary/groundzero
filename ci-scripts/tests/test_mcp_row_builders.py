@@ -295,6 +295,59 @@ QJsonValue runDemo(Context&, const QJsonObject& params) {
 """
         self.assertEqual(nested_keys({"automation_a.cpp": around(handler)}, rows("name")), set())
 
+    def test_a_member_object_has_what_every_assignment_to_it_writes(self) -> None:
+        handler = """
+struct Plan { QJsonObject json; };
+void finish(Plan& plan) { plan.json = QJsonObject{{"id", 1}, {"size", 2}}; }
+void other(Plan& plan) { plan.json = QJsonObject{{"id", 1}}; }
+QJsonValue runDemo(Context&, const QJsonObject& params) {
+  Plan plan;
+  if (params.isEmpty()) finish(plan); else other(plan);
+  return QJsonObject{{"plan", plan.json}};
+}
+"""
+        schema = {
+            "type": "object",
+            "properties": {"plan": {"type": "object", "required": ["id", "size"]}},
+        }
+        self.assertEqual(nested_keys({"automation_a.cpp": around(handler)}, schema), {"id"})
+
+    def test_a_member_passed_to_a_function_that_reads_it_is_followed(self) -> None:
+        handler = """
+struct Plan { QJsonObject json; };
+QString digestOf(const QString& kind, const QJsonObject& value);
+void finish(Plan& plan) { plan.json = QJsonObject{{"id", 1}}; }
+QJsonValue runDemo(Context&, const QJsonObject& params) {
+  Plan plan;
+  finish(plan);
+  return QJsonObject{{"plan", plan.json}, {"digest", digestOf("plan", plan.json)}};
+}
+QString digestOf(const QString& kind, const QJsonObject& value) { return kind; }
+"""
+        schema = {
+            "type": "object",
+            "properties": {"plan": {"type": "object", "required": ["id"]}},
+        }
+        self.assertEqual(nested_keys({"automation_a.cpp": around(handler)}, schema), {"id"})
+
+    def test_a_member_passed_by_reference_to_another_function_is_not_followed(self) -> None:
+        handler = """
+struct Plan { QJsonObject json; };
+void finish(Plan& plan) { plan.json = QJsonObject{{"id", 1}}; }
+void scrub(QJsonObject& value) { value.remove("id"); }
+QJsonValue runDemo(Context&, const QJsonObject& params) {
+  Plan plan;
+  finish(plan);
+  scrub(plan.json);
+  return QJsonObject{{"plan", plan.json}};
+}
+"""
+        schema = {
+            "type": "object",
+            "properties": {"plan": {"type": "object", "required": ["id"]}},
+        }
+        self.assertEqual(nested_keys({"automation_a.cpp": around(handler)}, schema), set())
+
     def test_a_function_that_returns_itself_does_not_loop(self) -> None:
         handler = """
 QJsonValue runDemo(Context&, const QJsonObject& params) {

@@ -4898,19 +4898,7 @@
       "type_changed",
       "warnings",
       "write_policy"
-    ],
-    "carried": {
-      "bytes_read": "if_block",
-      "completeness": "if_block",
-      "consumers_digest": "if_block",
-      "directories": "if_block",
-      "files_read": "if_block",
-      "known_files": "if_block",
-      "known_open_documents": "if_block",
-      "reasons": "if_block",
-      "scanned": "if_block",
-      "status": "if_block"
-    }
+    ]
   },
   "studio_palette.publish": {
     "handler": "publishPalette",

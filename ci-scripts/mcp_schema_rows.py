@@ -402,27 +402,46 @@ class Walk:
     def member(self, definition: Definition, name: str) -> Value | None:
         """The objects held by a member of a struct: what the reachable code assigns to it or
         appends to it, when it never leaves through a call that could change it."""
-        found: list[Producer] = []
-        assigned = re.compile(rf"(?<![\w])(?:\w+\s*(?:\.|->)\s*)*{name}\s*=(?!=)")
+        objects: list[Producer] = []
+        rows: list[Producer] = []
+        is_array = any(
+            re.search(rf"\bQJsonArray\s+(?:\w+\s*,\s*)*{name}\b", text) for text in self.texts
+        )
         for code in self.reachable(definition):
             if self.escapes(code, name, code.start, member=True):
                 return None
-            text = self.texts[code.file]
-            for write in assigned.finditer(text, code.start, code.end):
-                value = self.value(
-                    code, write.end(), expression_end(self.code(code), write.end(), code.end)
-                )
-                if value is None or value.array:
-                    return None
-                rows = self.elements(value.producers) if value.producers else []
-                if rows is None:
-                    return None
-                found += rows
+            written = self._assigned(code, name, is_array)
             filled = self._filled(code, name, required=False)
-            if filled is None:
+            if written is None or filled is None:
                 return None
-            found += filled.producers
-        return Value(found, True) if found else None
+            objects += written[0]
+            rows += written[1] + filled.producers
+        if objects and rows:
+            return None
+        return Value(rows, True) if rows else Value(objects) if objects else None
+
+    def _assigned(
+        self, code: Definition, name: str, is_array: bool
+    ) -> tuple[list[Producer], list[Producer]] | None:
+        """The objects and the rows a function assigns to a member."""
+        objects: list[Producer] = []
+        rows: list[Producer] = []
+        assigned = re.compile(rf"(?<!\w)(?:\w+\s*(?:\.|->)\s*)+{name}\s*=(?!=)")
+        for write in assigned.finditer(self.texts[code.file], code.start, code.end):
+            end = expression_end(self.code(code), write.end(), code.end)
+            value = self.value(code, write.end(), end)
+            if value is None:
+                return None
+            if value.array:
+                rows += value.producers
+            elif is_array and value.producers:
+                inner = self.elements(value.producers)
+                if inner is None:
+                    return None
+                rows += inner
+            else:
+                objects += value.producers
+        return objects, rows
 
     def escapes(
         self, definition: Definition, name: str, declared: int, member: bool = False
@@ -433,17 +452,19 @@ class Walk:
         dynamic = re.compile(rf'\b{name}\s*\.\s*(?:remove|take|erase)\s*\(\s*(?!")')
         if dynamic.search(text, declared, definition.end):
             return True
-        before = r"(?<!\w)" if member else r"(?<![\w.>])"
+        before = r"(?<=[.>])" if member else r"(?<![\w.>])"
         for use in re.finditer(rf"{before}{name}\b", code[declared : definition.end]):
             position, after = declared + use.start(), code[declared + use.end() :][:60].lstrip()
             if re.match(r"=(?!=)", after):
+                if member:
+                    continue
                 return True
             if after.startswith((".", "[", "->")):
                 continue
             opener = self._opener(code, position, declared)
             if opener == "[":
                 return True
-            if opener == "(" and self._callee(code, position, declared) not in SAFE_CALLEES:
+            if opener == "(" and not self._read_only(definition, position, declared):
                 return True
         return False
 
@@ -462,8 +483,8 @@ class Walk:
                 depth[pairs[char]] -= 1
         return ""
 
-    def _callee(self, code: str, position: int, limit: int) -> str:
-        """The name called by the parenthesis that is open at position."""
+    def _callee(self, code: str, position: int, limit: int) -> tuple[str, int, int]:
+        """The name, offset and open parenthesis of the call that holds position."""
         index, depth = position - 1, 0
         while index >= limit:
             depth += {")": 1, "(": -1}.get(code[index], 0)
@@ -471,7 +492,32 @@ class Walk:
                 break
             index -= 1
         found = re.search(r"([A-Za-z_]\w*)\s*$", code[max(limit, index - 80) : index])
-        return found.group(1) if found else ""
+        if found is None:
+            return "", index, index
+        return found.group(1), max(limit, index - 80) + found.start(1), index
+
+    def _read_only(self, definition: Definition, position: int, limit: int) -> bool:
+        """Whether the call holding position takes that argument as a value or a const reference."""
+        code = self.code(definition)
+        name, name_at, opening = self._callee(code, position, limit)
+        if name in SAFE_CALLEES:
+            return True
+        targets = self.index.resolve(definition.file, name_at, name, definition) if name else []
+        argument = len(split_items(code, opening + 1, position)) - 1
+        return bool(targets) and all(self._takes_value(item, argument) for item in targets)
+
+    def _takes_value(self, target: Definition, argument: int) -> bool:
+        """Whether a function's parameter takes its argument as a value or a const reference."""
+        code = self.code(target)
+        head = re.search(rf"\b{re.escape(target.name)}\s*\(", code[target.head : target.start])
+        if head is None:
+            return False
+        opening = target.head + head.end() - 1
+        params = split_items(code, opening + 1, closing(code, opening, target.start))
+        if argument >= len(params):
+            return False
+        text = code[params[argument][0] : params[argument][1]].split("=")[0]
+        return "const" in text or not re.search(r"[&*]", text)
 
     def function_of(self, definition: Definition) -> Definition:
         """The function holding a code span: an object literal's own function, else itself."""
