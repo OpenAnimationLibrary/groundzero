@@ -7,21 +7,27 @@ seed keys, copy independence and the float behaviour each type states.
 
 from __future__ import annotations
 
+import struct
+import zlib
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_fx_authoring_cases import (
     _artwork_fixture,
     _close_worker,
+    _graph,
     _output,
     _pixels,
     _reject_unchanged,
     _wired_effect,
     presets_cover_native_types,
 )
+from mcp_png import SIGNATURE
 from mcp_recipe_cases import run_recipe_literally
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from mcp_acceptance import NativeAcceptance
 
 CEL_TYPES = (
@@ -149,6 +155,58 @@ def cel_comic_presets_copy_and_reopen_second_half(case: NativeAcceptance) -> Non
 def cel_color_expand_preset_copy_and_reopen(case: NativeAcceptance) -> None:
     """Cel color expand's preset replays over a disk: the artwork has no transparency to fill."""
     presets_cover_native_types(case, ("STD_celColorExpandFx",), _disk)
+
+
+def _write_staircase(path: Path, size: int = 32) -> None:
+    """Two opaque colors 16 code values apart, split along the diagonal in one-pixel steps.
+
+    The preset's range (24) groups them as one color, the default (6) keeps them apart.
+    """
+    rows = bytearray()
+    for y in range(size):
+        rows.append(0)
+        for x in range(size):
+            rows.extend((200, 80, 60, 255) if x > y else (184, 80, 60, 255))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        checksum = zlib.crc32(kind + data)
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", checksum)
+
+    header = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    path.write_bytes(
+        SIGNATURE
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(bytes(rows)))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _staircase(case: NativeAcceptance, document: str) -> str:
+    """A 32 x 32 raster with a stair-stepped diagonal edge, exposed in a column of its own."""
+    path = case.inputs / "staircase.png"
+    _write_staircase(path)
+    level = case.mutate("level.import", document, path=str(path), name="Staircase", dpi=128)
+    column = case.mutate("column.create", document, name="Staircase")
+    case.mutate(
+        "column.expose",
+        document,
+        column_id=column["column_id"],
+        level_id=level["level_id"],
+        drawing_id={"number": 1, "suffix": ""},
+        start_frame=0,
+        length=13,
+    )
+    return next(
+        node["fx_id"]
+        for node in _graph(case, document)["effects"]
+        if node.get("column_id") == column["column_id"]
+    )
+
+
+@acceptance_case
+def cel_smoother_preset_copy_and_reopen(case: NativeAcceptance) -> None:
+    """Cel smoother's preset replays over a stair-stepped edge: straight edges have no steps."""
+    presets_cover_native_types(case, ("STD_celSmootherFx",), _staircase)
 
 
 def _render(case: NativeAcceptance, document: str, frame: int) -> tuple[list[Any], list[Any]]:
