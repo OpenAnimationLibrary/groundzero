@@ -292,8 +292,10 @@ QJsonObject profileSchema(TFx* fx, TParam* param, const QString& name) {
 
 // The value fx.parameter.* reports at frame; null for a parameter no kind
 // takes.
-QJsonValue parameterValue(TParam* param, double frame) {
-  const AutomationFxParameterKind* kind = automationFxParameterKind(param);
+QJsonValue parameterValue(TFx* fx, TParam* param, const QString& name,
+                          double frame) {
+  const AutomationFxParameterKind* kind =
+      automationFxKindOf(parameterFx(fx), param, name.toStdString());
   return kind ? kind->value(param, frame) : QJsonValue();
 }
 
@@ -311,7 +313,7 @@ QJsonObject parameterDescription(TFx* fx, TParam* param, const QString& name,
         "Complex or external-resource parameter is not editable.";
     return result;
   }
-  result["value"] = parameterValue(param, frame);
+  result["value"] = parameterValue(fx, param, name, frame);
   QJsonArray keys;
   std::set<double> frames;
   param->getKeyframes(frames);
@@ -1590,27 +1592,26 @@ TParam* editableParameter(TFx* fx, const QString& name) {
   return entry->getParam();
 }
 
-const AutomationFxParameterKind& requireKind(TParam* param) {
-  const AutomationFxParameterKind* kind = automationFxParameterKind(param);
-  if (!kind)
+const AutomationFxParameterKind& requireKind(const AutomationFxEdit& edit) {
+  if (!edit.kind)
     throw Error("UNSUPPORTED_PARAMETER",
                 "Parameter has no supported native setter.");
-  return *kind;
+  return *edit.kind;
 }
 
-void validateValue(TParam* param, const QJsonValue& value,
+void validateValue(const AutomationFxEdit& edit, const QJsonValue& value,
                    const QJsonObject& schema) {
-  requireKind(param).validateValue(value, schema);
+  requireKind(edit).validateValue(value, schema, edit);
 }
 
 void applyParameter(TParam* param, const QJsonValue& value,
                     const AutomationFxEdit& edit) {
-  requireKind(param).apply(param, value, edit);
+  requireKind(edit).apply(param, value, edit);
 }
 
 bool unchangedParameter(TParam* param, const QJsonValue& value,
                         const AutomationFxEdit& edit) {
-  return requireKind(param).unchanged(param, value, edit);
+  return requireKind(edit).unchanged(param, value, edit);
 }
 
 void validateParameterEdit(TParam* param, bool key) {
@@ -1624,21 +1625,28 @@ void validateParameterEdit(TParam* param, bool key) {
 
 void verifyParameterEdit(TParam* param, const QJsonValue& value,
                          const AutomationFxEdit& edit) {
-  if (parameterValue(param, edit.frame) != value ||
+  if (requireKind(edit).value(param, edit.frame) != value ||
       (edit.key && !param->isKeyframe(edit.frame)))
     throw Error("NATIVE_FAILURE",
                 "Native parameter update failed its readback check.");
 }
 
+AutomationFxEdit withDocument(AutomationFxEdit edit, Document* document) {
+  edit.document = document;
+  return edit;
+}
+
 // Applies the edit to a detached copy first, so key limits and
 // cross-parameter constraints reject it before the document changes.
 void validateEditedProfile(TFx* fx, const QString& name,
-                           const QJsonValue& value, int frame, bool key) {
+                           const QJsonValue& value, int frame, bool key,
+                           Document* document) {
   TFx* native    = parameterFx(fx);
   TFxP candidate = native->clone(false);
   candidate->setFxVersion(native->getFxVersion());
-  applyParameter(candidate->getParams()->getParam(name.toStdString()), value,
-                 automationFxEdit(native, name, frame, key));
+  applyParameter(
+      candidate->getParams()->getParam(name.toStdString()), value,
+      withDocument(automationFxEdit(native, name, frame, key), document));
   validateAutomationFxProfile(candidate.getPointer());
 }
 
@@ -1650,13 +1658,14 @@ QJsonValue changeParameter(Context& context, Document& document,
   requireLinkedEditable(document, fx);
   requireUnlockedCurve(document, fx, param, name);
   const int frame        = integerParam(params, "frame", 0, 1000000, 0);
-  const QJsonValue value = params.value("value");
-  validateValue(param, value, profileSchema(fx, param, name));
+  const QJsonValue value      = params.value("value");
+  const AutomationFxEdit edit = withDocument(
+      automationFxEdit(parameterFx(fx), name, frame, key), &document);
+  validateValue(edit, value, profileSchema(fx, param, name));
   validateParameterEdit(param, key);
-  constraintForFx(document, fx,
-                  [&] { validateEditedProfile(fx, name, value, frame, key); });
-  const AutomationFxEdit edit =
-      automationFxEdit(parameterFx(fx), name, frame, key);
+  constraintForFx(document, fx, [&] {
+    validateEditedProfile(fx, name, value, frame, key, &document);
+  });
   if (unchangedParameter(param, value, edit)) {
     QJsonObject result = parameterDescription(fx, param, name, frame);
     addAffected(document, fx, result);
@@ -2171,9 +2180,10 @@ QJsonObject automationParameterValueSchema(TFx* fx, TParam* param,
   return profileSchema(fx, param, name);
 }
 
-void automationValidateParameterValue(TParam* param, const QJsonValue& value,
+void automationValidateParameterValue(const AutomationFxEdit& edit,
+                                      const QJsonValue& value,
                                       const QJsonObject& schema) {
-  validateValue(param, value, schema);
+  validateValue(edit, value, schema);
 }
 
 void automationValidateParameterKind(TParam* param, bool key) {
@@ -2183,7 +2193,7 @@ void automationValidateParameterKind(TParam* param, bool key) {
 void automationValidateEditedProfile(TFx* fx, const QString& name,
                                      const QJsonValue& value, int frame,
                                      bool key) {
-  validateEditedProfile(fx, name, value, frame, key);
+  validateEditedProfile(fx, name, value, frame, key, nullptr);
 }
 
 bool automationParameterUnchanged(TParam* param, const QJsonValue& value,

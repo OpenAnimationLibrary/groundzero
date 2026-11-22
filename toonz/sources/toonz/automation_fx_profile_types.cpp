@@ -1,4 +1,5 @@
 #include "automation_fx_profile_types.h"
+#include "automation_fx_parameter_kinds.h"
 
 #include <cstring>
 #include <map>
@@ -52,6 +53,7 @@ struct Registry final {
   std::map<std::string, const AutomationFxTypeProfile*> byType;
   std::map<std::string, const AutomationFxConstraint*> constraints;
   std::map<std::string, const AutomationFxPrivateValidator*> validators;
+  std::map<std::string, const AutomationFxParameterKind*> kindsById;
   std::vector<const AutomationFxParameterKind*> kinds;
   QStringList duplicates;
 
@@ -74,8 +76,12 @@ struct Registry final {
         if (!validators.emplace(validator.id, &validator).second)
           duplicates.append(QString("validator %1 is registered twice")
                                 .arg(QString(validator.id)));
-      kinds.insert(kinds.end(), family->parameterKinds.begin(),
-                   family->parameterKinds.end());
+      for (const AutomationFxParameterKind* kind : family->parameterKinds) {
+        kinds.push_back(kind);
+        if (!kindsById.emplace(kind->id, kind).second)
+          duplicates.append(
+              QString("kind %1 is registered twice").arg(QString(kind->id)));
+      }
     }
   }
 };
@@ -107,6 +113,10 @@ void rowProblems(const AutomationFxTypeProfile& row, const Registry& table,
     if (!table.validators.count(entry.validator))
       problems.append(type + " names validator " + entry.validator +
                       ", which no family registers");
+  for (const AutomationFxNamedKind& entry : row.namedKinds)
+    if (!table.kindsById.count(entry.kind))
+      problems.append(type + " gives " + entry.parameter + " kind " +
+                      entry.kind + ", which no family registers");
   if (!replayClasses().count(row.replayClass))
     problems.append(type + " has replay class " + row.replayClass +
                     ", which is not a declared class");
@@ -193,6 +203,12 @@ AutomationFxTypeProfile& AutomationFxTypeProfile::enumSubset(
   return *this;
 }
 
+AutomationFxTypeProfile& AutomationFxTypeProfile::kind(const char* parameter,
+                                                       const char* kindId) {
+  namedKinds.push_back({parameter, kindId});
+  return *this;
+}
+
 AutomationFxTypeProfile& AutomationFxTypeProfile::seed(const char* name) {
   seeds.push_back(name);
   return *this;
@@ -259,6 +275,12 @@ const AutomationFxPrivateValidator* findAutomationFxPrivateValidator(
   const auto& validators = registry().validators;
   const auto found       = validators.find(id);
   return found == validators.end() ? nullptr : found->second;
+}
+
+const AutomationFxParameterKind* findAutomationFxParameterKind(const char* id) {
+  const auto& kinds = registry().kindsById;
+  const auto found  = kinds.find(id);
+  return found == kinds.end() ? nullptr : found->second;
 }
 
 const std::vector<const AutomationFxParameterKind*>&

@@ -183,6 +183,47 @@ void readersFollowTheTable() {
           "The catalog lists the registered rows");
 }
 
+QJsonObject namedSchema(const AutomationFxTypeProfile&, const std::string&,
+                        TParam*) {
+  return {{"type", "number"}, {"minimum", 0}, {"maximum", 1}};
+}
+
+// A family kind without a type match takes only the parameters rows name:
+// the row's other parameters of the same native type keep their kinds.
+void namedKindsTakeOnlyNamedParameters() {
+  static const AutomationFxParameterKind named{
+      "test_named", nullptr, namedSchema, nullptr, nullptr,
+      nullptr,      nullptr, nullptr,     nullptr, nullptr};
+  AutomationFxTypeProfile bloom("STD_iwa_BloomFx", 3, AutomationFxFloat::Float,
+                                AutomationFxCrossPlatform::Libm);
+  bloom.kind("decay", "test_named");
+  const AutomationFxFamily family{"test", {bloom}, {}, {}, {&named}, {}};
+  ScopedAutomationFxFamilies scope({&family});
+  require(automationFxRegistryProblems().isEmpty(), "Named kind is sound");
+  const TFxP fx  = create("STD_iwa_BloomFx");
+  auto* decay    = fx->getParams()->getParam("decay");
+  auto* gainParm = fx->getParams()->getParam("gain_adjust");
+  require(automationFxKindOf(fx.getPointer(), decay, "decay") == &named,
+          "A named parameter takes the kind its row names");
+  require(
+      std::string(
+          automationFxKindOf(fx.getPointer(), gainParm, "gain_adjust")->id) ==
+          "number",
+      "Other parameters of the same native type keep their kind");
+  require(automationFxEdit(fx.getPointer(), "decay", 0, false).kind == &named,
+          "An edit carries the named kind");
+  require(automationFxParameterSchema(fx.getPointer(), decay, "decay")
+                  .value("maximum") == 1,
+          "The schema comes from the named kind");
+  AutomationFxTypeProfile unknown("STD_blurFx", 1, AutomationFxFloat::Float,
+                                  AutomationFxCrossPlatform::Arith);
+  unknown.kind("value", "no_such_kind");
+  const AutomationFxFamily broken{"test", {unknown}, {}, {}, {}, {}};
+  ScopedAutomationFxFamilies inner({&broken});
+  require(automationFxRegistryProblems().join(" ").contains("no_such_kind"),
+          "A row naming an unregistered kind is reported");
+}
+
 void unsoundRowsAreReported() {
   AutomationFxTypeProfile row("STD_blurFx", 1, AutomationFxFloat::Float,
                               AutomationFxCrossPlatform::Arith);
@@ -230,6 +271,7 @@ void runAutomationFxRegistryTests() {
   floatKindsMatchNative();
   readersFollowTheTable();
   unsoundRowsAreReported();
+  namedKindsTakeOnlyNamedParameters();
   recipeFactoryFailsLoudly();
   productTableIsSound();
   std::cout << "automation-fx-registry-test: table, float kinds, readers, "

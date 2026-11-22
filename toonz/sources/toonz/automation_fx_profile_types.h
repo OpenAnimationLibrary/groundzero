@@ -82,6 +82,14 @@ enum class AutomationFxCrossPlatform {
   None         // particles and procedures: no claim
 };
 
+// A parameter a row gives a family kind by name: a kind that only some
+// parameters of their native type take (a resource reference or a selection
+// held in a string parameter), which matching by type cannot tell apart.
+struct AutomationFxNamedKind final {
+  const char* parameter;
+  const char* kind;
+};
+
 // One admitted type. Rows are written with the chained setters below, so a
 // row names only what differs from the defaults.
 struct AutomationFxTypeProfile final {
@@ -108,6 +116,8 @@ struct AutomationFxTypeProfile final {
   std::vector<const char*> hiddenParameters;
   std::vector<AutomationFxPin> pins;
   std::vector<AutomationFxEnumSubset> enumSubsets;
+  // Parameters taken by a family kind named by its id.
+  std::vector<AutomationFxNamedKind> namedKinds;
   // Integer parameters with constant keys only (D-FF-1), at their native
   // range unless a bound says otherwise: seeds, and holds (frames per step;
   // a native 0 renders every frame).
@@ -143,6 +153,7 @@ struct AutomationFxTypeProfile final {
   AutomationFxTypeProfile& pin(const char* name, double value);
   AutomationFxTypeProfile& enumSubset(const char* name,
                                       const std::vector<int>& values);
+  AutomationFxTypeProfile& kind(const char* parameter, const char* kindId);
   AutomationFxTypeProfile& seed(const char* name);
   AutomationFxTypeProfile& hold(const char* name);
   AutomationFxTypeProfile& replay(const char* replayClassName);
@@ -179,7 +190,9 @@ struct AutomationFxFamily final {
   std::vector<AutomationFxTypeProfile> types;
   std::vector<AutomationFxConstraint> constraints;
   std::vector<AutomationFxPrivateValidator> privateValidators;
-  // Parameter kinds the family adds, matched before the existing kinds.
+  // Parameter kinds the family adds. A kind with a matches function takes
+  // every parameter it matches, before the existing kinds; a kind without one
+  // takes only the parameters rows name (AutomationFxTypeProfile::kind).
   std::vector<const AutomationFxParameterKind*> parameterKinds;
   // Recipe documents (JSON text), listed in family order.
   std::vector<const char*> recipes;
@@ -198,6 +211,8 @@ const AutomationFxTypeProfile* findAutomationFxTypeProfile(
 const AutomationFxConstraint* findAutomationFxConstraint(const char* id);
 const AutomationFxPrivateValidator* findAutomationFxPrivateValidator(
     const char* id);
+// The family kind of that id, or null.
+const AutomationFxParameterKind* findAutomationFxParameterKind(const char* id);
 // The family-added parameter kinds, in family order.
 const std::vector<const AutomationFxParameterKind*>&
 automationFxFamilyParameterKinds();
@@ -207,9 +222,10 @@ std::vector<const char*> automationFxRecipeTexts();
 const char* automationFxFloatName(AutomationFxFloat kind);
 const char* automationFxCrossPlatformName(AutomationFxCrossPlatform kind);
 
-// Problems of the table itself: duplicate types or recipes ids are checked by
-// their readers; this lists rows naming a constraint, validator or replay
-// class nobody registers, and duplicate types. Empty when the table is sound.
+// Problems of the table itself: duplicate types, constraints, validators or
+// kinds, and rows naming a constraint, validator, kind, replay class,
+// admission class or dependency nobody declares (recipe ids are checked by
+// the recipe engine). Empty when the table is sound.
 QStringList automationFxRegistryProblems();
 
 #ifdef BUILD_UI_PORT_TESTS

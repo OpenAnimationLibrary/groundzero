@@ -35,17 +35,26 @@ struct AutomationFxCurveScope final {
   AutomationFxKeyShape keys = AutomationFxKeyShape::Any;
 };
 
-// One fx.parameter.set or .set_key: the frame of a key, and the key shape a
-// key takes.
+struct AutomationFxParameterKind;
+struct Document;
+
+// One fx.parameter.set or .set_key: the frame of a key, the key shape a key
+// takes, the parameter's kind (automationFxEdit fills these), and the
+// detached document the edit is for (null for a live edit or a check made
+// without one), for kinds whose values name document entries.
 struct AutomationFxEdit final {
-  int frame                 = 0;
-  bool key                  = false;
-  AutomationFxKeyShape keys = AutomationFxKeyShape::Any;
+  int frame                             = 0;
+  bool key                              = false;
+  AutomationFxKeyShape keys             = AutomationFxKeyShape::Any;
+  const AutomationFxParameterKind* kind = nullptr;
+  Document* document                    = nullptr;
 };
 
 struct AutomationFxParameterKind final {
   // The kind fx.catalog reports (SC-4 descriptor field "kind").
   const char* id;
+  // Whether the kind takes a parameter by its native type; null for a kind
+  // that takes only the parameters rows name.
   bool (*matches)(TParam* param);
   // The admitted JSON schema, or an empty object when the profile cannot edit
   // the parameter.
@@ -61,17 +70,22 @@ struct AutomationFxParameterKind final {
   // The value fx.parameter.* reports at frame.
   QJsonValue (*value)(TParam* param, double frame);
   // INVALID_PARAMS or OUT_OF_RANGE when a requested value leaves the schema.
-  void (*validateValue)(const QJsonValue& value, const QJsonObject& schema);
+  void (*validateValue)(const QJsonValue& value, const QJsonObject& schema,
+                        const AutomationFxEdit& edit);
   void (*apply)(TParam* param, const QJsonValue& value,
                 const AutomationFxEdit& edit);
   bool (*unchanged)(TParam* param, const QJsonValue& value,
                     const AutomationFxEdit& edit);
 };
 
-// The kind of a native parameter: family kinds first, then the existing ones
-// (number, integer_choice, integer, enum, boolean, color, point). Null when
-// no kind takes the parameter (fx.catalog reports it "unsupported").
-const AutomationFxParameterKind* automationFxParameterKind(TParam* param);
+// The kind of parameter name of a type: the kind its row names, else the
+// first family kind that matches its native type, else an existing kind
+// (number, integer_choice, integer, enum, boolean, color, point). profile may
+// be null (a type outside the profile). Null when no kind takes the parameter
+// (fx.catalog reports it "unsupported").
+const AutomationFxParameterKind* automationFxParameterKind(
+    const AutomationFxTypeProfile* profile, const std::string& name,
+    TParam* param);
 
 // Helpers the kinds share, for family kinds that hold curves.
 TDoubleParam* automationFxSetChannel(TParam* param, int index);
