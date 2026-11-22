@@ -488,9 +488,10 @@ void classifyStyles(Loader& loader, TXshSimpleLevel* level) {
   }
 }
 
-// A .tzm file goes to the parse helper before any native reader sees it
-// (D-SR-26): a malformed or unknown-version file is a row and is never
-// loaded.
+// A .tzm file is checked before any native reader sees it (D-SR-26): a
+// malformed or unknown-version file is a row and is never loaded. The host is
+// itself a contained helper, which cannot start another (the system refuses a
+// second sandbox in a contained process), so it checks the file in process.
 QString preparseMeta(Loader& loader, TXshSimpleLevel* level,
                      const TFilePath& decoded) {
   QFile file;
@@ -501,8 +502,7 @@ QString preparseMeta(Loader& loader, TXshSimpleLevel* level,
   try {
     if (file.size() > Meta::MaxFileBytes)
       throw Error("resource_limit", "The file is larger than 4 MiB.");
-    parseSharedFile(loader.context, "tzm", file.read(Meta::MaxFileBytes + 1),
-                    "unsupported_meta");
+    Meta::tzmSummary(file.read(Meta::MaxFileBytes + 1));
   } catch (const Error& error) {
     loader.row(level, "unsupported_meta", error.message.left(512),
                ContentRow::Rule::Never);
