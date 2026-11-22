@@ -256,7 +256,8 @@ private:
   // member function and one row here.
   static const std::map<std::string, NamedCheck>& checks() {
     static const std::map<std::string, NamedCheck> named{
-        {"positive_determinant", &Preflight::requirePositiveDeterminant}};
+        {"positive_determinant", &Preflight::requirePositiveDeterminant},
+        {"missing_font", &Preflight::requireInstalledFont}};
     return named;
   }
 
@@ -312,6 +313,23 @@ private:
     details.insert("determinant", finite(determinant));
     throw Error("fx_preflight_failed",
                 "This effect requires an unmirrored, nonsingular placement.",
+                details);
+  }
+
+  // Fonts are never files: a family or style that is not installed on this
+  // host is refused, never substituted (w8-fx-families D-FF-5).
+  void requireInstalledFont(TFx*, TFx* effect, int frame,
+                            const QJsonObject& identity) {
+    const QJsonObject missing = automationFxMissingFont(effect);
+    if (missing.isEmpty()) return;
+    QJsonObject details = identity;
+    details.insert("reason", "missing_font");
+    details.insert("frame", frame);
+    for (auto field = missing.begin(); field != missing.end(); ++field)
+      details.insert(field.key(), field.value());
+    throw Error("fx_preflight_failed",
+                "The effect's font is not installed on this host; set an "
+                "installed font (text.fonts lists them) before rendering.",
                 details);
   }
 };
