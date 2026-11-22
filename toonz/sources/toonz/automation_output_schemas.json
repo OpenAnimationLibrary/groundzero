@@ -29009,6 +29009,9 @@
                       "resource_ref",
                       "exr_selection",
                       "color_match_profile",
+                      "seexpr_number",
+                      "seexpr_rgb",
+                      "seexpr_string",
                       "unsupported"
                     ],
                     "type": "string"
@@ -43508,6 +43511,9 @@
                 "resource_ref",
                 "exr_selection",
                 "color_match_profile",
+                "seexpr_number",
+                "seexpr_rgb",
+                "seexpr_string",
                 "unsupported"
               ],
               "type": "string"
@@ -44687,6 +44693,9 @@
           "resource_ref",
           "exr_selection",
           "color_match_profile",
+          "seexpr_number",
+          "seexpr_rgb",
+          "seexpr_string",
           "unsupported"
         ],
         "type": "string"
@@ -45841,6 +45850,9 @@
           "resource_ref",
           "exr_selection",
           "color_match_profile",
+          "seexpr_number",
+          "seexpr_rgb",
+          "seexpr_string",
           "unsupported"
         ],
         "type": "string"
@@ -53624,6 +53636,9 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "details": {
+                    "type": "object"
+                  },
                   "message": {
                     "maxLength": 2048,
                     "minLength": 0,
@@ -53734,9 +53749,6 @@
               "svg_import",
               "svg_export",
               "tracker_analysis",
-              "audio_decode",
-              "lipsync_analysis",
-              "relink_probe",
               "cast_duplicates",
               "structured_export",
               "particle_bake",
@@ -55279,9 +55291,6 @@
               "svg_import",
               "svg_export",
               "tracker_analysis",
-              "audio_decode",
-              "lipsync_analysis",
-              "relink_probe",
               "cast_duplicates",
               "structured_export",
               "particle_bake",
@@ -56744,6 +56753,9 @@
                             "minLength": 1,
                             "type": "string"
                           },
+                          "details": {
+                            "type": "object"
+                          },
                           "message": {
                             "maxLength": 2048,
                             "minLength": 0,
@@ -56853,9 +56865,6 @@
                       "to_toonz_raster",
                       "svg_import",
                       "svg_export",
-                      "audio_decode",
-                      "lipsync_analysis",
-                      "relink_probe",
                       "cast_duplicates",
                       "structured_export",
                       "particle_bake",
@@ -58169,9 +58178,6 @@
                       "to_toonz_raster",
                       "svg_import",
                       "svg_export",
-                      "audio_decode",
-                      "lipsync_analysis",
-                      "relink_probe",
                       "cast_duplicates",
                       "structured_export",
                       "particle_bake",
@@ -61443,6 +61449,9 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "details": {
+                    "type": "object"
+                  },
                   "message": {
                     "maxLength": 2048,
                     "minLength": 0,
@@ -61553,9 +61562,6 @@
               "svg_import",
               "svg_export",
               "tracker_analysis",
-              "audio_decode",
-              "lipsync_analysis",
-              "relink_probe",
               "cast_duplicates",
               "structured_export",
               "particle_bake",
@@ -63255,9 +63261,6 @@
               "svg_import",
               "svg_export",
               "tracker_analysis",
-              "audio_decode",
-              "lipsync_analysis",
-              "relink_probe",
               "cast_duplicates",
               "structured_export",
               "particle_bake",
