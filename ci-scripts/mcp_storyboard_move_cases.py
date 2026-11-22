@@ -350,6 +350,8 @@ def storyboard_move_refusals_change_nothing(case: NativeAcceptance) -> None:
     refused by name and leave the document as it was; an in-place request changes nothing;
     the curve list pages under one digest (PRD-11 F1, F2)."""
     document, _level, column = _scene(case, ROWS12)
+    # Two animated pegs: two curves, so a page of one has a next page.
+    _peg(case, document, {0: 0, 11: 110})
     _peg(case, document, {0: 0, 11: 110})
     move = _move(*MOVE_ARGS)
     plan = _plan(case, document, move)
@@ -423,7 +425,8 @@ def storyboard_move_child_sheet_instance_moves_as_cells(case: NativeAcceptance) 
         "subxsheet.inspect", {**inspect, "expected_revision": case.revisions[document]}
     )["definition"]
     case.assertEqual(after, inside)
-    case.assertTrue(case.success("scene.validate", {"document_id": document})["valid"])
+    validation = {"document_id": document, "expected_revision": case.revisions[document]}
+    case.assertTrue(case.success("scene.validate", validation)["valid"])
 
 
 @acceptance_case(shared_worker=True)

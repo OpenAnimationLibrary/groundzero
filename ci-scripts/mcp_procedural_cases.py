@@ -88,7 +88,7 @@ SEEDED_VALUES: dict[str, dict[str, Any]] = {
     "STD_celRadialBlurFx": {
         "outerStrength": 20,
         "noiseVariation": 100,
-        "noiseThickness": 3,
+        "thickness": 3,
         "noiseType": 1,
     },
 }

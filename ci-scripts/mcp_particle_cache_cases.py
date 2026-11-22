@@ -197,7 +197,7 @@ def particles_cache_missing_frame_is_invalid_package(case: NativeAcceptance) -> 
     )
     case.assertTrue(files, "The saved package carries no cache frame")
     files[0].unlink()
-    error = case.failure("scene.open", {"path": str(package)})
+    error = case.failure("scene.open", case.write_params(None, {"path": str(package)}))
     case.assertEqual(error["code"], "invalid_package", error)
     case.assertEqual(error["details"]["resource_id"], replaced["resource_id"])
     case.assertEqual(error["details"]["cause"], "missing")

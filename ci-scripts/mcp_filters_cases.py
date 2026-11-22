@@ -264,7 +264,14 @@ def filters_distortion_quads_stay_non_degenerate(case: NativeAcceptance) -> None
         channels = case.success("animation.channels", {"document_id": document, "fx_id": effect})
         names = {item["channel"]: item for item in channels["channels"]}
         case.assertIn("bottom_right_b.x", names, kind)
-        ease = [{"frame": 0, "value": 300, "interpolation": "ease_in_out"}]
+        ease = [
+            {
+                "frame": 0,
+                "value": 300,
+                "interpolation": "ease_in_out",
+                "outgoing": {"frames": 2},
+            }
+        ]
         unit = names["bottom_right_b.x"]["unit"]
         request = {"fx_id": effect, "channel": "bottom_right_b.x", "unit": unit, "keys": ease}
         _reject_unchanged(case, document, "animation.set_keys", request, "UNSUPPORTED_PARAMETER")
