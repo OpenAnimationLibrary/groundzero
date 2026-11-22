@@ -86638,28 +86638,11 @@
           "audio_decoders": {
             "oneOf": [
               {
-                "additionalProperties": false,
-                "properties": {
-                  "aac": {
-                    "type": "boolean"
-                  },
-                  "alac": {
-                    "type": "boolean"
-                  },
-                  "flac": {
-                    "type": "boolean"
-                  },
-                  "mp3float": {
-                    "type": "boolean"
-                  },
-                  "opus": {
-                    "type": "boolean"
-                  },
-                  "vorbis": {
-                    "type": "boolean"
-                  }
+                "additionalProperties": {
+                  "type": "boolean"
                 },
-                "required": [],
+                "maxProperties": 6,
+                "minProperties": 6,
                 "type": "object"
               },
               {
@@ -86670,25 +86653,11 @@
           "audio_demuxers": {
             "oneOf": [
               {
-                "additionalProperties": false,
-                "properties": {
-                  "aac": {
-                    "type": "boolean"
-                  },
-                  "flac": {
-                    "type": "boolean"
-                  },
-                  "mov": {
-                    "type": "boolean"
-                  },
-                  "mp3": {
-                    "type": "boolean"
-                  },
-                  "ogg": {
-                    "type": "boolean"
-                  }
+                "additionalProperties": {
+                  "type": "boolean"
                 },
-                "required": [],
+                "maxProperties": 5,
+                "minProperties": 5,
                 "type": "object"
               },
               {
