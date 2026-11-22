@@ -21,6 +21,7 @@
 #include <cstring>
 #include <iostream>
 #include <string>
+#include <vector>
 
 namespace GroundzeroAutomation {
 namespace {
@@ -218,6 +219,18 @@ std::string applyProfile(const char* profile) {
   return message.substr(0, 256);
 }
 
+// The fixed environment of a configured program (R-PROG-8): the variables the
+// parent set, without the ones CoreFoundation adds to this process on start
+// (__CF_USER_TEXT_ENCODING).
+std::vector<std::string> fixedEnvironment() {
+  std::vector<std::string> entries;
+  for (const char* name : {"PATH", "LC_ALL", "HOME", "TMPDIR"}) {
+    const char* value = std::getenv(name);
+    if (value) entries.push_back(std::string(name) + '=' + value);
+  }
+  return entries;
+}
+
 [[noreturn]] void trampolineFailure(const std::string& reason) {
   std::cerr << SandboxFailureMarker << ' ' << reason << '\n';
   std::_Exit(SandboxFailedExit);
@@ -258,7 +271,11 @@ int runSandboxTrampoline(int argc, char* argv[]) {
   unsetenv(SandboxProfileVariable);
   const std::string failure = applyProfile(text.c_str());
   if (!failure.empty()) trampolineFailure(failure);
-  execv(argv[2], argv + 2);
+  std::vector<std::string> entries = fixedEnvironment();
+  std::vector<char*> environment;
+  for (std::string& entry : entries) environment.push_back(entry.data());
+  environment.push_back(nullptr);
+  execve(argv[2], argv + 2, environment.data());
   trampolineFailure(std::string("exec failed: ") + std::strerror(errno));
 }
 
