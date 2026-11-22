@@ -15952,8 +15952,8 @@
    ],
    "noop": {
     "policy": "rejects",
-    "code": "invalid_handle",
-    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+    "code": "revision_conflict",
+    "documented": "Stated: the repeat names a search of the revision before the consolidation (scope job) and is rejected; a rejected call changes nothing."
    }
   }
  },
