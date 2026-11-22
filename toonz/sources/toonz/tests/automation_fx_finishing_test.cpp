@@ -573,15 +573,18 @@ void recipeCatalog(Context& context) {
   const QJsonArray recipes = listed.value("recipes").toArray();
   require(recipes.size() == 10 && recipes.size() <= 64,
           "Ten recipes ship: five FX, three scene and two titles recipes");
+  // Each type named, so types that list parameters only on request list them.
   std::map<QString, QSet<QString>> parameters;
-  for (const QJsonValue& value : executeFx(context, "fx.catalog", {})
-                                     .toObject()
-                                     .value("effects")
-                                     .toArray())
-    for (const QJsonValue& parameter :
-         value.toObject().value("parameters").toArray())
-      parameters[value.toObject().value("type").toString()].insert(
-          parameter.toObject().value("name").toString());
+  for (const QString& type : automationFxProfileTypes())
+    for (const QJsonValue& value :
+         executeFx(context, "fx.catalog", {{"types", QJsonArray{type}}})
+             .toObject()
+             .value("effects")
+             .toArray())
+      for (const QJsonValue& parameter :
+           value.toObject().value("parameters").toArray())
+        parameters[value.toObject().value("type").toString()].insert(
+            parameter.toObject().value("name").toString());
   const Catalog catalog = liveCatalog(context);
   QSet<QString> ids;
   for (const QJsonValue& value : recipes) {
