@@ -9542,5 +9542,159 @@
     ]
    }
   ]
+ },
+ {
+  "id": "media-cache-retired-removal-lock",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "    if (retired.held) {\n",
+  "replace": "    if (true) {\n",
+  "why": "A retired folder whose removal lock is held is not offered for removal, as in MediaCache::trim.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_lists_leases_and_the_plan"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-cache-active-never-removed",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "    if (generation.active() || plan.bytesAfter <= target) continue;\n",
+  "replace": "    if (plan.bytesAfter <= target) continue;\n",
+  "why": "A generation with an active or foreign-host lease is never in would_remove (PRD-22 #4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_lists_leases_and_the_plan"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-cache-trim-order",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "                return left.accessedMs < right.accessedMs;\n",
+  "replace": "                return left.accessedMs > right.accessedMs;\n",
+  "why": "Generations are visited by last access, oldest first, as MediaCache::trim sorts them.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_lists_leases_and_the_plan"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-cache-foreign-host-lease-protects",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "      state = \"foreign_host\";\n",
+  "replace": "      state = \"stale\";\n",
+  "why": "A lease of another host is never stale, so its generation is never removed.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_lists_leases_and_the_plan"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-cache-held-gate-reported",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "== Holder::Dead ? \"stale\"",
+  "replace": "== Holder::Dead ? \"held\"",
+  "why": "A gate held by a live process is reported held, a dead holder's stale.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_target_gate_and_foreign_entries"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-cache-foreign-entries-counted",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "    ++root.foreign;\n",
+  "replace": "    root.foreign += 0;\n",
+  "why": "Entries the cache never writes are counted and never sized (PRD-22 #5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_target_gate_and_foreign_entries"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-cache-metadata-bytes",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "    generation.bytes += sizeOfFile(root, generation.name + \".txt\");\n",
+  "replace": "    generation.bytes += 0;\n",
+  "why": "A generation's bytes include its .txt metadata file, as MediaCache::usage counts them.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_lists_leases_and_the_plan"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
  }
 ]

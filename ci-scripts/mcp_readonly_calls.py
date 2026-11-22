@@ -241,6 +241,17 @@ def _recovery(f: Fixture) -> list[Call]:
     ]
 
 
+def _media_cache(f: Fixture) -> list[Call]:
+    listed = {"cache_directory": str(f.case.inputs)}
+    return [
+        Call("folder without generations", listed),
+        Call("with a target", {**listed, "target_bytes": 0, "limit": 1}),
+        Call("outside every root", {"cache_directory": "/etc"}, "path_denied"),
+        Call("missing folder", {"cache_directory": str(f.case.inputs / "absent")}, "not_found"),
+        Call("negative target", {**listed, "target_bytes": -1}, SCHEMA),
+    ]
+
+
 def _describe(_f: Fixture) -> list[Call]:
     return [
         Call("two tools", {"names": ["scene.summary", "tool.describe"]}),
@@ -1399,6 +1410,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "scene.source_status": _editable_source_status,
     "project.list": _projects,
     "recovery.list": _recovery,
+    "media_cache.preview": _media_cache,
     "scene.summary": _per_document,
     "camera.inspect": _per_document,
     "level.inspect": _level,

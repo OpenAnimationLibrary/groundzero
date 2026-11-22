@@ -6566,5 +6566,18 @@
       "shared_files_written",
       "unopened_or_external"
     ]
+  },
+  "media_cache.preview": {
+    "handler": "previewCache",
+    "read": [
+      "bytes",
+      "folder",
+      "kind",
+      "last_access",
+      "lease",
+      "name",
+      "remove_lock",
+      "would_remove"
+    ]
   }
 }

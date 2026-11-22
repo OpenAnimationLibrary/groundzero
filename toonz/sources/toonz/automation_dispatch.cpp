@@ -48,6 +48,7 @@
 #include "automation_annotations.h"
 #include "automation_notes.h"
 #include "automation_lipsync.h"
+#include "automation_media_cache.h"
 #include "automation_recovery.h"
 #include "automation_meta.h"
 #include "automation_palette_types.h"
@@ -490,6 +491,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(timelineRetimeOperations(), executeTimelineRetime, "sheet");
   add(lipsyncOperations(), executeLipsync, "lipsync");
   add(recoveryOperations(), executeRecovery, "maintenance");
+  add(mediaCacheOperations(), executeMediaCache, "maintenance");
   add(
       assistanceOperations(),
       [](Context&, const QString& method, const QJsonObject& params) {

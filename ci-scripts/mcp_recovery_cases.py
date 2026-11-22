@@ -1,4 +1,4 @@
-"""The editor's recovery copies: listed read only, opened through the editable import (PRD-22).
+"""The editor's recovery copies and media cache: previewed read only (PRD-22).
 
 `recovery.list` reads the folder a person grants as an input root: one row per recovery folder
 the editor's recovery mode wrote (`<date>_<time>_<scene>/` with `recovery.ini`), its state
@@ -7,14 +7,25 @@ could not copy and where the original scene is now. It never opens a copy, never
 a rollback point and never changes a file. A copy opens through `scene.open_read_only`,
 `scene.import_plan` and `scene.import_editable`, whose losses are the dependency check.
 
-The fixtures are written here in the INI form `QSettings` writes (the model in `_ini`); the
+`media_cache.preview` reads the editor's FFmpeg import cache the same way: generations with their
+size, last access and lease, and the `would_remove` list the editor's own cleanup would act on.
+It takes no lock, creates no lock file and removes nothing; the domain test
+`AutomationMediaCacheTests` compares `would_remove` with `MediaCache::trim` on a scratch copy.
+
+The recovery fixtures are written here in the INI form `QSettings` writes (the model in `_ini`); the
 domain test `AutomationRecoveryTests` writes the same folders through the editor's own manifest
 writer, and probe P-RX-2 compares the two writers.
 """
 
 from __future__ import annotations
 
+import hashlib
+import os
 import shutil
+import subprocess
+import sys
+import time
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -245,3 +256,144 @@ def recovery_copy_opens_through_editable_import(case: NativeAcceptance) -> None:
     kinds = {row["kind"] for row in plan(case, case.worker, loose["document_id"])["losses"]}
     case.assertIn("level_load_failed", kinds)
     case.assertEqual(tree_digest(root), before)
+
+
+DAY = 86400
+
+
+def _generation(root: Path, label: str, size: int, age_days: float, complete: bool = True) -> str:
+    """One cache generation of `size` bytes last read `age_days` ago; returns its folder name."""
+    name = "import-v2-" + hashlib.sha256(label.encode()).hexdigest()
+    folder = name + (".frames" if complete else ".partial-abc123")
+    (root / folder).mkdir(parents=True)
+    (root / folder / "1.png").write_bytes(b"x" * (size - 100))
+    (root / folder / "2.png").write_bytes(b"x" * 100)
+    stamp = time.time() - age_days * DAY
+    if complete:
+        (root / f"{name}.txt").write_bytes(b"0123456789")
+        access = root / f"{name}.access"
+        access.write_text("2026-01-01T00:00:00Z")
+        os.utime(access, (stamp, stamp))
+    else:
+        os.utime(root / folder, (stamp, stamp))
+    return name
+
+
+def _lock(path: Path, pid: int, host: str = "") -> None:
+    """A lock file in QLockFile's layout: process id, application, host."""
+    path.write_text(f"{pid}\nGroundZero\n{host}\n")
+
+
+def _dead_pid() -> int:
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    child.wait()
+    return child.pid
+
+
+def _cache(root: Path) -> dict[str, str]:
+    """A cache with an old, a leased, a stale, a foreign-host and a partial generation."""
+    root.mkdir(parents=True)
+    old = _generation(root, "old", 3000, 5)
+    leased = _generation(root, "leased", 2000, 4)
+    stale = _generation(root, "stale", 1000, 3)
+    foreign = _generation(root, "foreign", 1000, 2)
+    partial = _generation(root, "partial", 500, 1, complete=False)
+    _lock(root / f"{leased}.lease-aaaa", os.getpid())
+    _lock(root / f"{stale}.lease-bbbb", _dead_pid())
+    _lock(root / f"{foreign}.lease-cccc", os.getpid(), "elsewhere.example")
+    retired = root / f".retired-import-v2-{'0' * 64}-{uuid.uuid4()}"
+    retired.mkdir()
+    (retired / "frame.png").write_bytes(b"x" * 700)
+    (root / ".policy.json").write_text('{"version": 1, "budgetBytes": "4000"}')
+    (root / "movie.mov").write_bytes(b"x" * 12345)
+    (root / "export-scratch").mkdir()
+    return {
+        "old": old,
+        "leased": leased,
+        "stale": stale,
+        "foreign": foreign,
+        "partial": partial,
+        "retired": retired.name,
+    }
+
+
+def _preview(case: NativeAcceptance, root: Path, **extra: Any) -> dict[str, Any]:
+    return case.success("media_cache.preview", {"cache_directory": str(root), **extra})
+
+
+def _row(preview: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(row for row in preview["generations"] if row["name"] == name)
+
+
+@acceptance_case
+def media_cache_preview_lists_leases_and_the_plan(case: NativeAcceptance) -> None:
+    """Show each generation's lease and the evictions the budget needs, and change nothing.
+
+    The leased generation is never listed for removal; the stale one is, like the editor's own
+    cleanup; a lease of another host protects its generation. The retired folder goes first.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    root = case.inputs / "media-cache"
+    names = _cache(root)
+    before = tree_digest(case.inputs)
+    preview = _preview(case, root)
+    case.assertEqual(preview["total_generations"], 5, preview)
+    case.assertEqual(
+        [row["name"] for row in preview["generations"]][:2], [names["old"], names["leased"]]
+    )
+    leases = {key: _row(preview, names[key])["lease"] for key in names if key != "retired"}
+    case.assertEqual(
+        leases,
+        {
+            "old": "none",
+            "leased": "active",
+            "stale": "stale",
+            "foreign": "foreign_host",
+            "partial": "none",
+        },
+    )
+    case.assertEqual(preview["budget_bytes"], 4000)
+    case.assertEqual(preview["target_bytes"], 4000)
+    removed = [row["folder"] for row in preview["would_remove"]]
+    case.assertEqual(
+        removed, [names["retired"], names["old"] + ".frames", names["stale"] + ".frames"]
+    )
+    case.assertTrue(_row(preview, names["old"])["would_remove"])
+    case.assertFalse(_row(preview, names["leased"])["would_remove"])
+    case.assertEqual(preview["total_bytes"], 3010 + 2010 + 1010 + 1010 + 500 + 700)
+    case.assertEqual(preview["bytes_after"], 2010 + 1010 + 500)
+    case.assertEqual((preview["execution"], preview["advisory"]), ("editor_only", True))
+    case.assertEqual(preview["gate"], "free")
+    case.assertTrue(preview["complete"], preview)
+    case.assertEqual(tree_digest(case.inputs), before)
+    case.assertFalse((root / ".manage.lock").exists() or (root / ".cleanup.lock").exists())
+
+
+@acceptance_case
+def media_cache_preview_target_gate_and_foreign_entries(case: NativeAcceptance) -> None:
+    """A target overrides the budget, a held gate is reported, foreign entries are not sized.
+
+    Args:
+        case: A fresh native worker acceptance fixture.
+    """
+    root = case.inputs / "media-cache-gate"
+    names = _cache(root)
+    everything = _preview(case, root, target_bytes=0)
+    gone = {row["folder"] for row in everything["would_remove"]}
+    inactive = {
+        names["old"] + ".frames",
+        names["stale"] + ".frames",
+        names["partial"] + ".partial-abc123",
+    }
+    case.assertEqual(gone, inactive | {names["retired"]})
+    case.assertEqual(everything["target_bytes"], 0)
+    case.assertEqual(everything["foreign_entries"], 2)
+    case.assertEqual(sorted(everything["foreign_sample"]), ["export-scratch", "movie.mov"])
+    case.assertEqual(_preview(case, root, limit=2)["next_offset"], 2)
+    _lock(root / ".manage.lock", os.getpid())
+    case.assertEqual(_preview(case, root)["gate"], "held")
+    _lock(root / ".manage.lock", _dead_pid())
+    case.assertEqual(_preview(case, root)["gate"], "stale")
+    refuse(case, case.worker, "media_cache.preview", {"cache_directory": "/etc"}, "path_denied")
