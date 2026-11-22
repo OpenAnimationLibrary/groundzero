@@ -8472,8 +8472,8 @@
   "id": "program-fixed-environment",
   "file": "toonz/sources/toonz/automation_helper_launch.cpp",
   "native": true,
-  "find": "      policy.configuredProgram ? programEnvironment(launch.stagingDirectory)\n                               : helperEnvironment(launch));\n",
-  "replace": "      helperEnvironment(launch));\n",
+  "find": "  QProcessEnvironment environment =\n      policy.configuredProgram ? programEnvironment(launch.stagingDirectory)\n                               : helperEnvironment(launch);\n",
+  "replace": "  QProcessEnvironment environment = helperEnvironment(launch);\n",
   "why": "A configured program inherits nothing from the worker: it starts with the fixed R-PROG-8 environment.",
   "tests": [
    {
@@ -8496,6 +8496,151 @@
     "kind": "domain",
     "names": [
      "AutomationConfiguredProgramTests",
+     "AutomationRuntimeTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "sandbox-network-allowed",
+  "file": "toonz/sources/toonz/automation_sandbox.cpp",
+  "native": true,
+  "find": "QStringList networkRules() { return {\"(deny network*)\"}; }\n",
+  "replace": "QStringList networkRules() { return {}; }\n",
+  "why": "A contained helper may not open a network connection (SB-R4).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationSandboxTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "sandbox-exec-unrestricted",
+  "file": "toonz/sources/toonz/automation_sandbox.cpp",
+  "native": true,
+  "find": "  return {denyUnless(\"process-exec*\", filters({}, request.execFiles))};\n",
+  "replace": "  return {};\n",
+  "why": "A contained helper executes nothing but its own program (SB-R5).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationSandboxTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "sandbox-signals-unrestricted",
+  "file": "toonz/sources/toonz/automation_sandbox.cpp",
+  "native": true,
+  "find": "  return {\"(deny signal (require-not (target self)))\"};\n",
+  "replace": "  return {};\n",
+  "why": "A contained helper may signal only itself (SB-R6).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationSandboxTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "sandbox-writes-unrestricted",
+  "file": "toonz/sources/toonz/automation_sandbox.cpp",
+  "native": true,
+  "find": "          denyUnless(\"file-write*\",\n                     filters(request.writeSubpaths, request.writeFiles)),\n",
+  "replace": "",
+  "why": "A contained helper writes only its staging folder (SB-R3).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationSandboxTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "sandbox-hard-link-allowed",
+  "file": "toonz/sources/toonz/automation_sandbox.cpp",
+  "native": true,
+  "find": "          denyUnless(\"file-link\",\n                     filters(request.writeSubpaths, request.writeFiles))};\n",
+  "replace": "          };\n",
+  "why": "A hard link must not give a file outside the staging folder a name inside it (SB-R3).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationSandboxTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "sandbox-caller-profile-accepted",
+  "file": "toonz/sources/toonz/automation_helper_launch.cpp",
+  "native": true,
+  "find": "  // No caller supplies or overrides a sandbox profile.\n  if (launch.environment.contains(SandboxProfileVariable))\n    refuseLaunch(launch, \"environment_not_allowed\");\n",
+  "replace": "",
+  "why": "Only startHelper sets a helper's sandbox profile; a start that names one is refused (w7-base condition 1).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationHelperLaunchTests",
+     "AutomationSandboxTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "sandbox-missing-profile-runs",
+  "file": "toonz/sources/toonz/automation_sandbox_macos.cpp",
+  "native": true,
+  "find": "  if (!profile || !*profile)\n    failClosed(SandboxMissingExit, \"no sandbox profile was given to this helper\");\n",
+  "replace": "  if (!profile || !*profile) return;\n",
+  "why": "A self-launched helper without a profile exits before it reads input; it never runs unsandboxed (SB-R9).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationSandboxTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "graphics-probe-crash-not-rerun",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "    if (run.cause != \"crashed\" || diskFull()) break;\n",
+  "replace": "    break;\n",
+  "why": "A graphics probe whose helper crashed runs once more before 'crashed' is cached for the worker's life (SB-1).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRuntimeTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "graphics-probe-endings-dropped",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "           double(std::clamp<qint64>(elapsedMs, 0, MaxGraphicsElapsedMs))},\n          {\"endings\", endings}};\n",
+  "replace": "           double(std::clamp<qint64>(elapsedMs, 0, MaxGraphicsElapsedMs))}};\n",
+  "why": "A probe that did not end cleanly reports how each run ended, even when a later run passed (SB-1).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
      "AutomationRuntimeTests"
     ]
    }

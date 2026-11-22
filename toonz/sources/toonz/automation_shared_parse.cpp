@@ -736,6 +736,9 @@ int runSharedParseHelper(Context& context, const QString& kind, QFile& output) {
   injectChildFault(context.childFault);
 #endif
   if (kind == "media") return runMediaDecodeHelper(context, output);
+#ifdef BUILD_UI_PORT_TESTS
+  if (kind == "sandbox_probe") return runSandboxProbeHelper(output);
+#endif
   const QJsonObject reply =
       kind == "gl_probe" ? graphicsProbeReply() : helperReply(context, kind);
   const QByteArray line =

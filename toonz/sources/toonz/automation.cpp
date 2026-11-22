@@ -1013,6 +1013,7 @@ int domainTestResult(Context& context) {
        [] { runAutomationRenderProfileTests(); }},
       {"AutomationCompareTests", [] { runAutomationCompareTests(); }},
       {"AutomationHelperLaunchTests", [] { runAutomationHelperLaunchTests(); }},
+      {"AutomationSandboxTests", [] { runAutomationSandboxTests(); }},
       {"AutomationConfiguredProgramTests",
        [] { runAutomationConfiguredProgramTests(); }},
       {"AutomationJobsTests", [&context] { runAutomationJobsTests(context); }},
