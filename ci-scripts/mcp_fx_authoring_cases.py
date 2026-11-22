@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_png import SIGNATURE, Pixel, decode_png, fixture_pixel
-from mcp_resource_fixtures import RESOURCE_FIXTURES
+from mcp_resource_fixtures import RESOURCE_FIXTURES, particle_cache
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -234,6 +234,54 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "maxFx": {},
     "minFx": {},
     "subFx": {},
+    # Remaining filters (w8-fx-families S9b). The scene camera is a quarter inch wide, so a unit is
+    # about 2.4 pixels; the quadrant artwork has pure channels, so the level presets move an output
+    # range and the colour ones shift hue.
+    "STD_inoBlurFx": {"radius": 1.5},
+    "STD_inoChannelSelectorFx": {"red_channel": 2, "blue_channel": 0},
+    "STD_inoDensityFx": {"density": 0.5},
+    "STD_inoLevelMasterFx": {"out": [0.2, 0.8]},
+    "STD_inoLevelrgbaFx": {"red_out": [0.2, 0.8], "blu_gamma": 2},
+    "STD_inoMaxMinFx": {"radius": 2},
+    "STD_inoMedianFilterFx": {"radius": 3},
+    "STD_inoMedianFx": {"radius": 3},
+    "STD_inoMotionBlurFx": {"x2": 4, "y2": 0},
+    "STD_inoNegateFx": {"red": False},
+    "STD_inoWarphvFx": {"h_maxlen": 3, "v_maxlen": 3},
+    "STD_inohlsAddFx": {"lightness": 0.6},
+    "STD_inohlsAdjustFx": {"shift_hue": 90},
+    "STD_inohsvAddFx": {"value": 0.6},
+    "STD_inohsvAdjustFx": {"shift_hue": 90},
+    "STD_autoMatteFx": {"color": [255, 0, 0, 255], "threshold": 0.3},
+    "STD_autoPatchFx": {"outlineOnly": True, "outlineWidth": 2},
+    "STD_castShadowFx": {"color": [0, 0, 255, 255], "fade": 20},
+    "STD_colorEmbossFx": {"intensity": 1, "radius": 2},
+    "STD_colourScriptFx": {"hue": 90},
+    "STD_cornerPinFx": {"value": 50, "keep": 1},
+    "STD_edgeExtendFx": {"radius": 3},
+    "STD_fadeFx": {"value": 25},
+    "STD_hsvKeyFx": {"invert": True},
+    "STD_iwa_DirectionalBlurFx": {"intensity": 3, "bidirectional": True},
+    "STD_iwa_RainbowFx": {"radius": 8, "intensity": 2},
+    "STD_iwa_SpectrumFx": {"intensity": 4, "thickMax": 1.0},
+    "STD_localTransparencyFx": {"value": 50},
+    "STD_multiToneFx": {
+        "colors": [
+            {"position": 0, "color": [0, 0, 64, 255]},
+            {"position": 1, "color": [255, 230, 80, 255]},
+        ]
+    },
+    "STD_nothingFx": {},
+    "STD_rgbKeyFx": {"invert": True},
+    "STD_rgbmCutFx": {"r_range": [0, 100]},
+    "STD_rgbmFadeFx": {"color": [255, 0, 0, 255], "intensity": 60},
+    "STD_rgbmScaleFx": {"red": 50, "blue": 200},
+    "STD_tileFx": {"margin": -2, "xMirror": True},
+    "STD_toneHighlightFx": {
+        "intensity": 0.9,
+        "color": [255, 240, 120, 255],
+        "protectLines": False,
+    },
     # Text and Time Code (w8-fx-families S4b).
     "STD_iwa_TextFx": {"text": "GZ", "textColor": [255, 255, 255, 255], "showBorder": True},
     "STD_iwa_TimeCodeFx": {"size": 40, "showBox": True},
@@ -241,6 +289,18 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_lut3DBakeFx": {"lutFile": {"resource_fixture": "warm_cube"}},
     "STD_openExrAovFx": {"exrFile": {"resource_fixture": "two_layer_exr"}},
     "STD_referenceColorMatchFx": {"profile": COLOR_MATCH_PROFILE},
+    # Particles (w8-particles S5): a random_access node, the matrix fixture of the contract.
+    "STD_particlesFx": {
+        "top_layer": 1,
+        "lifetime": [20, 20],
+        "gravity": 4,
+        "opacity": [60, 100],
+    },
+    # Particle cache (w8-particles S7): its cache is a two-frame package of the resource fixtures.
+    "STD_particleCacheFx": {
+        "cacheFile": {"resource_fixture": "particle_cache"},
+        "defaultSize": 4,
+    },
     # Procedures (w8-procedures S6): the default programs; a generator's canvas sets its u and v,
     # and the colour effect's default program is the identity, so no value changes its pixels.
     "STD_seexprGeneratorFx": {"width": 24, "height": 24},
@@ -739,18 +799,34 @@ def preset_value(case: NativeAcceptance, document: str, value: Any) -> Any:
     """A preset value, with a resource fixture written, imported and named by its resource_id."""
     if not (isinstance(value, dict) and "resource_fixture" in value):
         return value
-    kind, name, make = RESOURCE_FIXTURES[value["resource_fixture"]]
-    path = case.inputs / "preset-resources" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(make())
-    request = {"kind": kind, "path": str(path), "name": path.stem}
+    if value["resource_fixture"] == "particle_cache":
+        path = case.inputs / "preset-resources" / "particle-cache"
+        if not path.exists():
+            particle_cache(path)
+        request = {"kind": "particle_cache", "path": str(path), "name": "Cache"}
+    else:
+        kind, name, make = RESOURCE_FIXTURES[value["resource_fixture"]]
+        path = case.inputs / "preset-resources" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(make())
+        request = {"kind": kind, "path": str(path), "name": path.stem}
     resource = case.mutate("resource.import", document, **request)["resource"]
     return {"resource_id": resource["resource_id"]}
+
+
+# Input ports a type does not admit: a render with one connected is refused.
+UNADMITTED_PORTS = {
+    "STD_inoBlurFx": ("Reference",),
+    "STD_particlesFx": ("Control1",),
+    "STD_particleCacheFx": ("Placement1",),
+}
 
 
 def _wired_effect(case: NativeAcceptance, document: str, kind: str, artwork: str) -> str:
     node = case.mutate("fx.create", document, type=kind, frame_count=13)
     for port in node["ports"]:
+        if port["name"] in UNADMITTED_PORTS.get(kind, ()):
+            continue
         case.mutate(
             "fx.connect", document, fx_id=node["fx_id"], port=port["name"], source_fx_id=artwork
         )
@@ -826,3 +902,34 @@ def fx_presets_cover_each_admitted_native_type(case: NativeAcceptance) -> None:
     catalog = case.fx_catalog()
     case.assertEqual({effect["type"] for effect in catalog["effects"]}, set(NATIVE_PRESETS))
     presets_cover_native_types(case, ORIGINAL_TYPES)
+
+
+@acceptance_case
+def preset_file_and_revision_are_separate(case: NativeAcceptance) -> None:
+    """Saving a preset writes a file and keeps the revision; applying one is the scene edit."""
+    tools = {tool["name"]: tool["effects"] for tool in case.capabilities()["tools"]}
+    case.assertEqual(tools["fx.preset.save"]["files"], ["writes_caller_path"])
+    case.assertEqual(tools["fx.preset.save"]["document"], "reads")
+    case.assertEqual(tools["fx.preset.apply"]["files"], ["reads_roots"])
+    case.assertEqual(tools["fx.preset.apply"]["document"], "writes")
+    document, artwork, blur = _blur_fixture(case)
+    case.mutate("fx.parameter.set", document, fx_id=blur, parameter="value", value=3)
+    revision = case.revisions[document]
+    preset = _save(case, document, blur, "separate-look")
+    case.assertEqual(case.revisions[document], revision)
+    case.assertEqual(preset["revision"], revision)
+    directory = Path(preset["preset_directory"])
+    stored = (directory / "effect.preset").read_bytes()
+    target = case.mutate("fx.create", document, type="STD_blurFx", name="Target")["fx_id"]
+    case.mutate("fx.connect", document, fx_id=target, port="Source", source_fx_id=artwork)
+    before_apply = case.revisions[document]
+    applied = case.mutate("fx.preset.apply", document, fx_id=target, directory=str(directory))
+    case.assertTrue(applied["changed"])
+    case.assertNotEqual(case.revisions[document], before_apply)
+    case.assertEqual((directory / "effect.preset").read_bytes(), stored)
+    case.mutate("fx.parameter.set", document, fx_id=blur, parameter="value", value=5)
+    later = _save(case, document, blur, "separate-look-later")
+    case.assertNotEqual(later["manifest"]["source_revision"], revision)
+    first = json.loads((directory / "manifest.json").read_text())
+    case.assertEqual(first["source_revision"], revision)
+    _close_worker(case)

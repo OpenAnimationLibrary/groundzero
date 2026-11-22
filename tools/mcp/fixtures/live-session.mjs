@@ -91,6 +91,7 @@ export async function recoveryJourney(io, client) {
   assert.equal(status.state, "disabled");
   assert.equal(status.recovery_mode_enabled, false);
   assert.deepEqual((await io.phase("snapshot")).native, before, "A recovery read changed state");
+  await io.failure(client, "live.recovery.status", { scene_epoch: "999999999" }, "scene_changed");
   await io.failure(
     client,
     "live.recovery.retry",

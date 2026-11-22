@@ -16,6 +16,7 @@
 
 #include <functional>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -266,6 +267,54 @@ void recipeFactoryFailsLoudly() {
           "The product recipes return when the seam ends");
 }
 
+// A recipe whose required type cannot be built in this worker (the factory
+// throws UNAVAILABLE_FX), or is not in the table at all, lists as
+// available:false with that type in missing_types; the others stay available
+// (FXR-09 F3). The family seam stands in for a build that lacks an effect.
+void recipesNameUnavailableTypes() {
+  AutomationFxTypeProfile blur("STD_blurFx", 1, AutomationFxFloat::Float,
+                               AutomationFxCrossPlatform::Arith);
+  AutomationFxTypeProfile absent("STD_noSuchNativeFx", 1,
+                                 AutomationFxFloat::Float,
+                                 AutomationFxCrossPlatform::Arith);
+  const char* const documents[] = {
+      R"json({"id": "builds", "category": "test",
+              "required_types": ["STD_blurFx"]})json",
+      R"json({"id": "lacks-native", "category": "test",
+              "required_types": ["STD_blurFx", "STD_noSuchNativeFx"]})json",
+      R"json({"id": "not-in-table", "category": "test",
+              "required_types": ["STD_glowFx"]})json"};
+  const AutomationFxFamily family{
+      "test", {blur, absent}, {}, {}, {}, {std::begin(documents),
+                                           std::end(documents)}};
+  ScopedAutomationFxFamilies scope({&family});
+  const QJsonArray recipes =
+      listAutomationFxRecipes({}).toObject().value("recipes").toArray();
+  require(recipes.size() == 3, "The seam family lists three recipes");
+  std::map<QString, QJsonObject> byId;
+  for (const QJsonValue& value : recipes)
+    byId[value.toObject().value("id").toString()] = value.toObject();
+  require(byId["builds"].value("available").toBool() &&
+              byId["builds"].value("missing_types").toArray().isEmpty(),
+          "A recipe whose types build is available");
+  require(!byId["lacks-native"].value("available").toBool() &&
+              byId["lacks-native"].value("missing_types").toArray() ==
+                  QJsonArray{"STD_noSuchNativeFx"},
+          "A type the factory cannot build is named in missing_types");
+  require(!byId["not-in-table"].value("available").toBool() &&
+              byId["not-in-table"].value("missing_types").toArray() ==
+                  QJsonArray{"STD_glowFx"},
+          "A type outside the table is named in missing_types");
+  const QJsonArray one =
+      listAutomationFxRecipes({{"recipe_id", "lacks-native"}})
+          .toObject()
+          .value("recipes")
+          .toArray();
+  require(one.size() == 1 &&
+              !one[0].toObject().value("available").toBool(),
+          "An unavailable recipe is still listed when asked for by id");
+}
+
 // Cel boundary blur's support: amount times the repeats the effect rounds
 // to, at most 128 at every frame (fx-finishing S2, boundary_blur_support).
 void boundaryBlurSupport() {
@@ -297,6 +346,18 @@ void boundaryBlurSupport() {
 
 }  // namespace
 
+// A refused port is refused by name for its type only (w7-base: the ino blur's
+// Reference, w8-fx-families S9b).
+void refusedPortsAreRefusedByName() {
+  require(!automationFxPortAdmitted("STD_inoBlurFx", "Reference"),
+          "The ino blur's Reference port is admitted");
+  require(automationFxPortAdmitted("STD_inoBlurFx", "Source"),
+          "The ino blur's Source port is refused");
+  require(automationFxPortAdmitted("STD_blurFx", "Reference") &&
+              automationFxPortAdmitted("no_such_type", "Reference"),
+          "A port of another type is refused");
+}
+
 void runAutomationFxRegistryTests() {
   productTableIsSound();
   floatKindsMatchNative();
@@ -304,10 +365,12 @@ void runAutomationFxRegistryTests() {
   unsoundRowsAreReported();
   namedKindsTakeOnlyNamedParameters();
   recipeFactoryFailsLoudly();
+  recipesNameUnavailableTypes();
   boundaryBlurSupport();
+  refusedPortsAreRefusedByName();
   productTableIsSound();
   std::cout << "automation-fx-registry-test: table, float kinds, readers, "
-               "registry problems and recipe factory PASS\n";
+               "registry problems, recipe factory and recipe availability PASS\n";
 }
 
 }  // namespace GroundzeroAutomation

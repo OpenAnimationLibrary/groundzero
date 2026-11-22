@@ -4,6 +4,7 @@
 #define LOTTIEEXPORTER_H
 
 #include "tgeometry.h"
+#include "toonz/tstageobjectid.h"
 
 #include <QByteArray>
 #include <QJsonArray>
@@ -12,6 +13,7 @@
 #include <QStringList>
 
 #include <functional>
+#include <string>
 #include <vector>
 
 #undef DVAPI
@@ -61,6 +63,13 @@ struct Options {
   double m_frameRate = 24.0;
   QString m_name;                 //!< Name of the animation
   bool m_embedImages = true;      //!< Raster images as data URIs in the JSON
+  bool m_dryRun      = false;     //!< Classify only: raster drawings are not
+                                  //!< rendered (m_renderRaster is never called),
+                                  //!< their layers take the size of their level
+                                  //!< and refer to a placeholder asset, and no
+                                  //!< image data or files are made. Every loss
+                                  //!< but raster_render_failed, which only a
+                                  //!< render can tell, is the full export's
   QString m_imagesFolder;         //!< Otherwise, the folder of the image files,
                                   //!< relative to the JSON file ("x_images/")
   RasterRenderer m_renderRaster;  //!< Empty: raster levels are skipped
@@ -72,11 +81,44 @@ struct ImageFile {
   QByteArray m_data;
 };
 
+//! The codes of Loss::m_code, in the order lossCodes() lists them: fx,
+//! fx_columns, color_filter, clipping_mask, z_depth, stacking_order, shear,
+//! plastic_or_mesh, sound, nested_too_deep, other_level_type,
+//! raster_render_failed, special_style_main_color, opacity_envelope_uniform.
+DVAPI const QStringList &lossCodes();
+
+//! What a loss names: a stage object (a column, the camera, a pegbar or the
+//! table) or a level. A loss met inside a sub-xsheet names the column of the
+//! exported xsheet that holds the sub-xsheet.
+struct LossTarget {
+  TStageObjectId m_object;  //!< NoneId when only a level is named
+  std::wstring m_level;     //!< Empty when only a stage object is named
+};
+
+//! One kind of thing the export left out or approximated, typed. Its text is
+//! in Result::m_skipped; the codes are the contract, not the text.
+struct Loss {
+  QString m_code;                //!< One of lossCodes()
+  bool m_approximated = false;   //!< Approximated, else omitted
+  int m_count         = 0;       //!< How many times the exporter met it
+  std::vector<LossTarget> m_targets;  //!< Each target once, in the order met
+};
+
+//! A note about a vector drawing, raised by vectorShapes().
+struct Note {
+  QString m_code;  //!< special_style_main_color or opacity_envelope_uniform
+  QString m_text;  //!< The line of Result::m_skipped
+};
+
 struct Result {
   QJsonObject m_animation;  //!< The Lottie document
   std::vector<ImageFile> m_imageFiles;
   QStringList m_skipped;    //!< What could not be exported, one line each
+  std::vector<Loss> m_losses;  //!< The same, typed, one row per code
   int m_contentLayers = 0;  //!< Visible layers (shapes, images, precomps)
+  int m_imageCount    = 0;  //!< Raster drawings used (also in a dry run)
+  qint64 m_rasterBytes = 0;  //!< Their pixels at 4 bytes each: an upper bound
+                             //!< of their PNG files (also in a dry run)
 };
 
 //! Exports the rows m_r0 to m_r1 of \b xsheet, its camera being the
@@ -90,11 +132,11 @@ DVAPI Result exportXsheet(TXsheet *xsheet, const Options &options);
   constant or the stroke is closed, else its filled outline), stacked as the
   drawing is drawn. \b toLayer maps the drawing coordinates (stage units) to
   the layer's (pixels, y-down). Notes about what is approximated are added
-  to \b notes when given.
+  to \b notes when given, each code and text once.
 */
 DVAPI QJsonArray vectorShapes(const TVectorImage *image,
                               const TPalette *palette, const TAffine &toLayer,
-                              QStringList *notes = nullptr);
+                              std::vector<Note> *notes = nullptr);
 
 }  // namespace LottieExport
 

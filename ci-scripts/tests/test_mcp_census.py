@@ -202,6 +202,25 @@ class CensusFailureCases(unittest.TestCase):
         self.outcome("scene.compare_revisions")["disposition"] = {"kind": "planned"}
         self.assert_reports(self.static(), "needs a milestone label")
 
+    def test_a_milestone_that_no_longer_exists_is_refused(self) -> None:
+        for label in ("W9", "W10", "W11", "W12", "W7.5", "later"):
+            with self.subTest(label=label):
+                self.outcome("render.other_delivery_formats")["disposition"] = {
+                    "kind": "planned",
+                    "milestone": label,
+                }
+                self.assert_reports(self.static(), "needs a milestone label W0 to W8 or optional")
+
+    def test_optional_milestone_needs_an_optional_outcome_and_a_reason(self) -> None:
+        self.outcome("render.other_delivery_formats")["disposition"] = {
+            "kind": "planned",
+            "milestone": "optional",
+            "reason": "built only if the owner asks",
+        }
+        self.assert_reports(self.static(), "only an optional outcome can be planned as optional")
+        del self.outcome("scene.compare_revisions")["disposition"]["reason"]
+        self.assert_reports(self.static(), "planned as optional needs a reason")
+
     def test_restricted_outcome_needs_a_reason(self) -> None:
         self.outcome("admin.lifecycle")["disposition"] = {"kind": "restricted", "reason": " "}
         self.assert_reports(self.static(), "admin.lifecycle: a restricted outcome needs a reason")

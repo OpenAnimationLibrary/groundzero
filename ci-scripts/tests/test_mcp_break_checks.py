@@ -23,6 +23,18 @@ TEST = (
     "    def test_limit(self):\n        self.assertEqual(guarded.limit(50), 10)\n"
     "    def test_label(self):\n        self.assertEqual(guarded.label(1), 'small')\n"
 )
+# Builds nothing real: it copies the guarded file, so the "app" changes with every patch.
+FAKE_BUILD = (
+    "import pathlib, shutil, sys, time\n"
+    "tree, build = (pathlib.Path(item) for item in sys.argv[1:3])\n"
+    "(build / 'app').mkdir(parents=True, exist_ok=True)\n"
+    "shutil.copy(tree / 'ci-scripts' / 'guarded.py', build / 'app' / 'app')\n"
+    "(build / 'app' / 'stamp').write_text(str(time.time_ns()))\n"
+)
+# A build that succeeds and produces nothing.
+IDLE_BUILD = (
+    "import pathlib, sys\npathlib.Path(sys.argv[2], 'app').mkdir(parents=True, exist_ok=True)\n"
+)
 
 
 def git(root: Path, *arguments: str) -> None:
@@ -40,7 +52,7 @@ def make_repository(root: Path) -> None:
     git(root, "commit", "-q", "-m", "fixture")
 
 
-def guard(name: str, find: str, replace: str) -> dict[str, Any]:
+def guard(name: str, find: str, replace: str, **extra: Any) -> dict[str, Any]:
     return {
         "id": name,
         "file": "ci-scripts/guarded.py",
@@ -48,6 +60,7 @@ def guard(name: str, find: str, replace: str) -> dict[str, Any]:
         "replace": replace,
         "why": "fixture",
         "tests": [{"kind": "unit", "pattern": "test_guarded.py"}],
+        **extra,
     }
 
 
@@ -69,64 +82,106 @@ class RunTest(unittest.TestCase):
         self.repo.mkdir()
         make_repository(self.repo)
 
-    def options(self) -> argparse.Namespace:
-        return argparse.Namespace(
-            repo=self.repo,
-            output=self.directory / "out",
-            app=None,
-            gate=None,
-            env=[],
-            media_tools=None,
-            native_build=None,
-            native_app=None,
-        )
+    def options(self, *extra: str, output: str = "out") -> argparse.Namespace:
+        arguments = ["--repo", str(self.repo), "--output", str(self.directory / output), *extra]
+        return breaks.parse_arguments(arguments)
+
+    def statuses(self, guards: list[dict[str, Any]], *extra: str) -> dict[str, str]:
+        outcomes = breaks.break_all(guards, self.options(*extra))
+        return {outcome.guard: outcome.status for outcome in outcomes}
+
+    def native_arguments(self, script: str) -> list[str]:
+        path = self.directory / "build.py"
+        path.write_text(script)
+        build = f"{sys.executable} {path} {{worktree}} {{build}}"
+        trees = str(self.directory / "trees")
+        return ["--native-build", build, "--native-app", "{build}/app/app", "--build-root", trees]
 
     def test_a_guard_that_a_test_notices_is_killed_and_one_that_none_does_is_reported(self) -> None:
         guards = [
             guard("limit", "if value > 10:", "if value > 1000:"),
             guard("label", "'big' if value > 100", "'big' if value > 1000"),
         ]
-        outcomes = breaks.break_all(guards, self.options())
         self.assertEqual(
-            {outcome.guard: outcome.status for outcome in outcomes},
-            {"limit": "killed", "label": "survived"},
+            self.statuses(guards, "--lanes", "2"), {"limit": "killed", "label": "survived"}
         )
-        status = (self.repo / "ci-scripts" / "guarded.py").read_text()
-        self.assertEqual(status, GUARDED + "\n\n" + LIGHTLY_TESTED)
+        text = (self.repo / "ci-scripts" / "guarded.py").read_text()
+        self.assertEqual(text, GUARDED + "\n\n" + LIGHTLY_TESTED)
+        self.assertEqual(list((self.directory / "out" / "lanes").iterdir()), [])
 
-    def test_the_report_names_survivors_and_fails(self) -> None:
+    def test_every_guard_has_a_log_and_a_saved_result(self) -> None:
+        self.statuses([guard("limit", "if value > 10:", "if value > 1000:")])
+        out = self.directory / "out"
+        self.assertIn("test_limit", (out / "logs" / "limit.log").read_text())
+        saved = json.loads((out / "results" / "limit.json").read_text())
+        self.assertEqual(saved["outcome"]["status"], "killed")
+
+    def test_the_report_names_survivors_and_missing_guards_and_fails(self) -> None:
         options = self.options()
-        outcomes = breaks.break_all([guard("label", "'big' if value > 100", "'big'")], options)
+        guards = [guard("label", "'big' if value > 100", "'big'"), guard("a", "x", "y")]
+        outcomes = breaks.break_all(guards[:1], options)
         self.assertEqual(outcomes[0].status, "killed")
         survivor = breaks.Outcome("label", "survived", "every named test still passed")
-        self.assertEqual(breaks.write_report([survivor], options), 1)
+        self.assertEqual(breaks.write_report([survivor], options, guards[:1]), 1)
         gaps = (options.output / "break-gaps.md").read_text()
         self.assertIn("- label (survived)", gaps)
         results = json.loads((options.output / "break-results.json").read_text())
         self.assertEqual(results["guards"][0]["guard"], "label")
-        self.assertEqual(breaks.write_report([breaks.Outcome("a", "killed")], options), 0)
+        killed = breaks.Outcome("label", "killed")
+        self.assertEqual(breaks.write_report([killed], options, guards[:1]), 0)
+        self.assertEqual(breaks.write_report([killed], options, guards), 1)
+        results = json.loads((options.output / "break-results.json").read_text())
+        self.assertEqual(results["missing"], ["a"])
 
-    def test_a_test_that_fails_before_anything_is_broken_stops_the_run(self) -> None:
+    def test_a_test_that_fails_before_anything_is_broken_makes_its_guards_errors(self) -> None:
         (self.repo / "ci-scripts" / "guarded.py").write_text("def limit(v):\n    return v\n")
         git(self.repo, "commit", "-q", "-am", "break the fixture")
-        with self.assertRaises(SystemExit):
-            breaks.break_all([guard("limit", "return v", "return 0")], self.options())
+        outcomes = breaks.break_all([guard("limit", "return v", "return 0")], self.options())
+        self.assertEqual(outcomes[0].status, "error")
+        self.assertIn("fails before anything is broken", outcomes[0].detail)
 
     def test_an_acceptance_guard_without_an_app_is_not_run(self) -> None:
         acceptance = guard("limit", "x", "y")
         acceptance["tests"] = [{"kind": "acceptance", "names": ["anything"]}]
-        outcomes = breaks.break_all([acceptance], self.options())
-        self.assertEqual(outcomes[0].status, "not run")
+        self.assertEqual(self.statuses([acceptance]), {"limit": "not run"})
 
-    def test_a_gui_guard_runs_its_suite_script_and_needs_an_app(self) -> None:
-        gui = guard("limit", "x", "y")
-        gui["tests"] = [{"kind": "gui", "script": "mcp_live_fx_oracle"}]
-        self.assertEqual(breaks.break_all([gui], self.options())[0].status, "not run")
-        command = breaks.test_commands(
-            gui["tests"][0], Path("/repo"), Path("/app/OpenToonz"), self.options()
-        )[0]
-        self.assertIn("ci-scripts/mcp_live_fx_oracle.py", command)
-        self.assertEqual(command[command.index("--stuff") + 1], "/repo/stuff")
+    def test_a_native_guard_without_a_build_command_is_not_run(self) -> None:
+        native = guard("limit", "if value > 10:", "if value > 1000:", native=True)
+        self.assertEqual(self.statuses([native]), {"limit": "not run"})
+
+    def test_a_patch_that_no_longer_applies_is_invalid(self) -> None:
+        self.assertEqual(self.statuses([guard("old", "text gone", "x")]), {"old": "invalid"})
+
+    def test_a_native_guard_rebuilds_in_its_lane_and_runs_its_tests(self) -> None:
+        extra = [*self.native_arguments(FAKE_BUILD), "--lanes", "2"]
+        guards = [
+            guard("limit", "if value > 10:", "if value > 1000:", native=True),
+            guard("label", "'big' if value > 100", "'big' if value > 1000", native=True),
+        ]
+        self.assertEqual(self.statuses(guards, *extra), {"limit": "killed", "label": "survived"})
+        self.assertEqual(list((self.directory / "trees").iterdir()), [])
+
+    def test_a_build_that_changes_nothing_is_an_error(self) -> None:
+        native = guard("limit", "if value > 10:", "if value > 1000:", native=True)
+        outcome = breaks.break_all([native], self.options(*self.native_arguments(IDLE_BUILD)))[0]
+        self.assertEqual(outcome.status, "error")
+        self.assertIn("changed no file", outcome.detail)
+
+    def test_a_commit_that_does_not_build_stops_the_run(self) -> None:
+        native = guard("limit", "if value > 10:", "if value > 1000:", native=True)
+        extra = self.native_arguments("raise SystemExit(3)\n")
+        with self.assertRaises(SystemExit):
+            breaks.break_all([native], self.options(*extra))
+
+    def test_a_stopped_run_resumes_without_rerunning_finished_guards(self) -> None:
+        guards = [guard("limit", "if value > 10:", "if value > 1000:")]
+        self.statuses(guards)
+        log = self.directory / "out" / "logs" / "limit.log"
+        before = log.read_text()
+        self.assertEqual(self.statuses(guards, "--resume"), {"limit": "killed"})
+        self.assertEqual(log.read_text(), before)
+        with self.assertRaises(SystemExit):
+            breaks.break_all(guards, self.options())
 
     def test_anchors_are_checked_against_the_committed_text(self) -> None:
         good = guard("limit", "if value > 10:", "if value > 1000:")
@@ -134,16 +189,34 @@ class RunTest(unittest.TestCase):
         outcomes = breaks.check_anchors(self.repo, [good, stale])
         self.assertEqual([o.status for o in outcomes], ["applies", "invalid"])
 
+    def test_anchors_report_a_test_that_does_not_exist(self) -> None:
+        orphan = guard("limit", "if value > 10:", "if value > 1000:")
+        orphan["tests"] = [{"kind": "unit", "pattern": "test_nothing.py"}]
+        outcome = breaks.check_anchors(self.repo, [orphan])[0]
+        self.assertEqual(outcome.status, "invalid")
+        self.assertIn("no unit test file matches", outcome.detail)
+
+    def test_the_plan_runs_nothing_and_says_what_cannot_run(self) -> None:
+        table = self.directory / "guards.json"
+        native = guard("limit", "if value > 10:", "if value > 1000:", native=True)
+        table.write_text(json.dumps([native, guard("label", "'big'", "'small'")]))
+        arguments = ["--repo", str(self.repo), "--guards", str(table), "--plan"]
+        self.assertEqual(breaks.main(arguments), 0)
+        self.assertFalse((self.directory / "out").exists())
+
 
 class TableTest(unittest.TestCase):
     def test_every_guard_of_the_table_names_a_file_a_unique_id_and_a_test(self) -> None:
         table = json.loads(breaks.GUARDS.read_text())
         root = Path(__file__).resolve().parents[2]
+        kinds = ("unit", "static", "acceptance", "domain", "gui", "live")
         self.assertEqual(len({g["id"] for g in table}), len(table))
         for entry in table:
             self.assertTrue((root / entry["file"]).is_file(), entry["id"])
             self.assertTrue(entry["tests"], entry["id"])
             self.assertNotEqual(entry["find"], entry["replace"], entry["id"])
+            for test in entry["tests"]:
+                self.assertIn(test["kind"], kinds, entry["id"])
 
     def test_every_patch_applies_once_to_the_text_of_this_checkout(self) -> None:
         table = json.loads(breaks.GUARDS.read_text())
@@ -151,6 +224,11 @@ class TableTest(unittest.TestCase):
         for entry in table:
             text = (root / entry["file"]).read_text(encoding="utf-8")
             breaks.apply_patch(text, entry)
+
+    def test_every_test_a_guard_names_exists(self) -> None:
+        table = json.loads(breaks.GUARDS.read_text())
+        root = Path(__file__).resolve().parents[2]
+        self.assertEqual(breaks.check_references(root, table), {})
 
 
 if __name__ == "__main__":

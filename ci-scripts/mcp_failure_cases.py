@@ -613,6 +613,28 @@ def _nothing_on_disk(case: NativeAcceptance) -> None:
     case.assertEqual(list(case.workspace.rglob("frame*.png")), [])
 
 
+# How long the worker may take to report a killed scene host. The case writes the seconds it
+# measured to host-loss-seconds.txt in its folder and prints them, so the bound can be set from
+# a run; a worker without a bound fails here instead of racing the read.
+HOST_LOSS_BOUND_SECONDS = 30
+
+
+def _reported_host_loss(case: NativeAcceptance, worker: Worker, job: str) -> dict[str, Any]:
+    """Poll a job whose scene host was killed until it is terminal; record the seconds it took."""
+    started = time.monotonic()
+    while True:
+        record = call(case, worker, "job.status", {"job_id": job})
+        elapsed = time.monotonic() - started
+        if record["terminal"]:
+            break
+        if elapsed >= HOST_LOSS_BOUND_SECONDS:
+            case.fail(f"The worker did not report the lost scene host in {elapsed:.1f} s: {record}")
+        time.sleep(0.05)
+    (case.directory / "host-loss-seconds.txt").write_text(f"{elapsed:.3f}\n", encoding="utf-8")
+    print(f"scene host loss reported after {elapsed:.3f} s", flush=True)
+    return record
+
+
 @acceptance_case
 def read_only_render_cancel_and_host_loss_leave_nothing(case: NativeAcceptance) -> None:
     """A scene host's canceled or lost render ends terminal, leaves no file or process."""
@@ -628,7 +650,7 @@ def read_only_render_cancel_and_host_loss_leave_nothing(case: NativeAcceptance) 
     lost = call(case, worker, "render.submit", params)["job_id"]
     pid = next(pid for pid, owner in host_processes(worker) if owner == document)
     os.kill(pid, signal.SIGKILL)
-    record = call(case, worker, "job.status", {"job_id": lost})
+    record = _reported_host_loss(case, worker, lost)
     case.assertEqual((record["status"], record["terminal"]), ("failed", True), record)
     case.assertEqual(
         record["failure"], {**record["failure"], "code": "scene_host_failed", "phase": "executor"}

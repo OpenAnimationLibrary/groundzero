@@ -22,7 +22,7 @@ struct AutomationFxParameterKind;
 
 // The number of admitted types. An admitting slice raises it with census
 // claim fx_builtins; the registry test fails when the table differs.
-constexpr int kAutomationFxAdmittedTypes = 113;
+constexpr int kAutomationFxAdmittedTypes = 151;
 
 // Admitted bounds that differ from the native range of a number, point (per
 // axis) or integer parameter. A nonzero coefficient makes the parameter an
@@ -104,6 +104,10 @@ struct AutomationFxTypeProfile final {
   std::vector<AutomationFxParameterBound> bounds;
   // Ports without which the effect renders nothing or passes its source.
   std::vector<const char*> requiredInputs;
+  // Ports a link may not use: fx.connect, fx.port_group.set and the live
+  // twins refuse them (PORT_NOT_ADMITTED, reason port_not_admitted); a
+  // preflight check refuses a render of a scene that already links one.
+  std::vector<const char*> refusedPorts;
   // Named parameter constraint evaluators (PARAMETER_CONSTRAINT).
   std::vector<const char*> constraints;
   // Named render preflight checks (fx_preflight_failed reasons), run by
@@ -126,7 +130,8 @@ struct AutomationFxTypeProfile final {
   // stateless, seeded_stateless, or a w8-particles class.
   const char* replayClass = "stateless";
   // time, hold, font, palette, toonz_level_source, single_render_thread,
-  // whole_source_domain.
+  // whole_source_domain, particle_replay (a replay class derived per node),
+  // particle_cache_source (a cache is stale when its source node changed).
   std::vector<const char*> dependencies;
   // builtin_admitted, or procedure for SeExpr types (w8-procedures).
   const char* admissionClass = "builtin_admitted";
@@ -142,6 +147,7 @@ struct AutomationFxTypeProfile final {
                                   double maximum, double coefficient,
                                   double maximumPixels);
   AutomationFxTypeProfile& requiredInput(const char* port);
+  AutomationFxTypeProfile& refusedPort(const char* port);
   AutomationFxTypeProfile& constraint(const char* id);
   AutomationFxTypeProfile& preflightCheck(const char* id);
   AutomationFxTypeProfile& measures(

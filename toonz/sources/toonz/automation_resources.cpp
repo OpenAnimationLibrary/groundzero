@@ -560,13 +560,21 @@ QJsonObject particleCacheSummary(const QFileInfo& input) {
     frames.append(QJsonObject{{"frame", frame.first}, {"status", status}});
   }
   bool appearance = !sequence.frameMetadata.empty();
-  return {{"first_frame", sequence.metadata.firstFrame},
-          {"last_frame", sequence.metadata.lastFrame},
-          {"fps", sequence.metadata.framesPerSecond},
-          {"frames", frames},
-          {"motion", velocity},
-          {"baked_appearance", appearance},
-          {"artwork", int(sequence.metadata.artworkPaths.size())}};
+  QJsonObject summary{{"first_frame", sequence.metadata.firstFrame},
+                      {"last_frame", sequence.metadata.lastFrame},
+                      {"fps", sequence.metadata.framesPerSecond},
+                      {"frames", frames},
+                      {"motion", velocity},
+                      {"baked_appearance", appearance},
+                      {"artwork", int(sequence.metadata.artworkPaths.size())}};
+  // A bake records the node it came from: the digest of its parameters and
+  // texture column, and its native fx id (particles.bake.submit).
+  const QJsonObject extra = sequence.metadata.extra;
+  if (extra.value("sourceDigest").isString())
+    summary.insert("source",
+                   QJsonObject{{"digest", extra.value("sourceDigest")},
+                               {"fx_id", extra.value("sourceFxId")}});
+  return summary;
 }
 
 }  // namespace

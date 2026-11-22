@@ -398,6 +398,52 @@ grammar and refusals above; the parent must already exist) and `items`, 1 to 8
   and `not_included`. An exact retry returns the recorded result and writes nothing,
   after a restart too (`receipt.source: journal`).
 
+### Structured exports (`export.preflight`, `export.submit`)
+
+A Lottie export writes the camera view of a frame range as an editable animation:
+shape layers for vector drawings, image layers for raster drawings, precomposition
+layers for sub-xsheets, one null layer per column with its placement keyed frame by
+frame. Both tools take `document_id`, `format` (`lottie`), `start_frame` and `end_frame`
+(scene rows, default the whole scene) and `options {images: embed | files, name}`.
+Editable documents only: a read-only scene goes through `scene.import_editable` first.
+
+- `export.preflight` (`expected_revision`) writes nothing. It runs the exporter's own
+  classification without rendering raster drawings and reports `representation`: per
+  column its `representations` (`editable_vector`, `embedded_raster` or
+  `raster_files`, `precomposition`, `omitted`) and the codes of its losses, `camera`
+  (the composition), `losses`, `possible_losses`, `estimate {layers, files, bytes}`,
+  `composition`, five `checks` (`range`, `size`, `lane`, `retention`, `storage`: each
+  `{name, state, code, detail}`; a failing check is a result, `ready` false),
+  `flattened_alternative` (`render.submit` and its profiles, for a pixel-exact
+  delivery) and `plan_digest`. A loss is `{code, treatment, count, targets,
+  total_targets}`: `treatment` is `approximated` or `omitted`; `targets` are up to 64
+  column, object or level handles. The codes are `fx`, `fx_columns`, `color_filter`,
+  `clipping_mask`, `z_depth`, `stacking_order`, `shear`, `plastic_or_mesh`, `sound`,
+  `nested_too_deep`, `other_level_type`, `raster_render_failed`,
+  `special_style_main_color` and `opacity_envelope_uniform`. `raster_render_failed`
+  only a render can tell: `possible_losses` lists it when the range has raster
+  drawings.
+- `export.submit` (`operation_id`, `plan_digest`, `accept_losses`, `deadline_ms` up to
+  600,000) recomputes the plan (`plan_changed` with the current digest), requires every
+  loss code of the plan in `accept_losses` (`losses_not_accepted`, `details.missing`;
+  `raster_render_failed` may be listed beforehand) and the checks (`invalid_params`,
+  `resource_limit`, `render_busy`, `render_limit`), then starts a `structured_export`
+  job on the render lane. The document is written as a verified private snapshot; a
+  contained helper process of this executable (no network, no GPU, 600 s, 2 GiB)
+  reopens it, runs the exporter, renders raster drawings with the native level writers
+  and writes `animation.json` and `images/` in the job's private directory. The worker
+  then verifies: the animation parses (at most 64 MiB, no repeated key), every image
+  asset is embedded or a file that exists, no file is unreferenced, the layer count,
+  frame span, composition size and frame rate equal the plan's and the losses equal
+  the plan's. A mismatch fails the job (`export_verification_failed`); a canceled or
+  failed job leaves nothing. `job.status` carries `export` (`plan_digest`, range,
+  size, `content_layers`, `editable_layers`, `files`, `bytes`); `job.result` pages
+  `files` (`{path, role, size_bytes, sha256, media_type}`) and lists `losses`.
+- `delivery.preflight` and `delivery.publish` accept the job as an item: its folder
+  holds `animation.json` and `images/`, roles `animation` and `image`, and
+  `delivery.json` lists it with kind `lottie` and a `structured` block (format, losses,
+  editable layers, composition). Nothing is ever written to a path the caller names.
+
 A failure after copying began is `partially_applied` with `details.cause_code`
 `delivery_write_failed` (a refused rename is `publication_unsupported` itself),
 `details.stage` (`stage`, `copy`, `verify`, `flush`, `publish`), `details.reason`
@@ -708,7 +754,7 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 113 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 151 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -767,6 +813,50 @@ the native blends `Fore` onto an uncleared tile. Opacity and gamma adjust keep t
 (add's opacity 0 to 10); add's `value` is 0 to 100. Every combination but atop takes a `Source`
 group of 2 to 64 ports (`fx.port_group.set`); atop has an `Up` and a `Down`. The 29 are
 detached-only: the live FX tools refuse them (`type_not_live`).
+The catalog admits particles (`STD_particlesFx`), a generator with one `Texture1` port (the
+`Texture` group takes one port, `Control` none: `fx.connect` of `Control1` is `PORT_NOT_ADMITTED`
+and every `*_ctrl` parameter, `multi_source`, `source_gradation`, `speeda_use_gradient`,
+`scale_ctrl_all`, `pick_color_for_every_frame`, `perspective_distribution` and `motion_blur` is pinned
+to 0 or off). The birth rate times the longest lifetime stays within 5,000 live particles and
+those times their trail draws within 20,000 (`PARAMETER_CONSTRAINT`, `particle_live_budget` and
+`particle_draw_budget`). A particle node renders only when Texture1 is a visible level column with at
+most 10,000 rows of exposure, its first rendered frame replays at most 2,000 ticks from
+`starting_frame`, its sprites stay within 1,024 px and its placement is nonsingular: otherwise
+`fx_preflight_failed` with reason `missing_input` (cause `unconnected`, `hidden`, `empty` or
+`not_a_column`), `artwork_unbounded` (a generator or over 10,000 rows), `simulation_range`,
+`extent` or `singular_transform`. The replay class is derived per node and never stored. A node is
+`random_access` when `top_layer` is Older, `trail` is [0, 0], `scale` is one static value,
+`scale_step` is [0, 0], `depth_layers` is 1, `birth_rate` is a whole number at every frame (static, or
+held by constant keys) and no Control port is connected: its frame N has the same pixels in a
+preview, in any job that contains N and after a reopen. Every other node is `sequential`:
+`fx.graph` reports `PARTICLE_SEQUENTIAL_REPLAY` naming the failed `conditions`, a preview is a cold
+replay, and a job's later frames continue the simulation from the job's first frame; rerunning the
+same request gives the same pixels, and nothing more is claimed. A render result carries
+`particles`, one block per particle node (`fx_id`, `random_seed`, `starting_frame`, `step`,
+`replay_mode`, `history` `cold` or `warm_from_job_start`, `history_start`, `simulated_ticks`,
+`camera`, `artwork` and `determinant_range`; every frame field is an integer), and `fx_provenance`
+records the seed and the derived class. Pixels are exact within one platform identity; nothing is
+claimed across platforms. Particles compute sprites at 32 bits: a float render names the effect as
+`fx_integer_intermediate`. Recipes `rain`, `snow` and `dust-motes` list their seeds. Particles are
+detached-only: the live FX tools refuse them (`type_not_live`).
+The catalog also admits 36 filters: fifteen from the ino set (blur, channel selector, density,
+level master, level rgba, max min, median filter, median, motion blur, negate, warp h/v, and the
+HLS and HSV adds and adjusts) and auto matte, auto patch, cast shadow, color emboss, colour
+script, corner pin, edge extend, fade, HSV key, directional blur (iwa), rainbow (a generator),
+spectrum (iwa), local transparency, multi tone, nothing, RGB key, RGBM cut, RGBM fade, RGBM
+scale, tile and tone highlight. Light shading is not admitted yet (it waits for the two-tiling
+probe). Bounds that the native ranges leave open are narrowed (a blur radius is 0 to 50, the
+adjusts' scales 0 to 10, the RGBM scales 0 to 1,000, the tile margin -100 to 100). Auto patch,
+colour script and corner pin act on palette data and report `TOONZ_LEVEL_SOURCE_REQUIRED` until
+their first input reaches a Toonz raster or vector level; colour script's `keepPrefix` is text of
+0 to 64 units. Cast shadow and corner pin keep their two quads non-degenerate (edges of at least
+1 unit, no collinear corners, no destination edge over 4 times its source edge) at every frame,
+and their corners keep linear keys (`PARAMETER_CONSTRAINT`). The ino blur does not admit its
+`Reference` input: `fx.connect`, `fx.port_group.set` and `live.fx.connect` refuse a link to it
+(`PORT_NOT_ADMITTED`, `details.reason` `port_not_admitted`, `port`, `type`), and a render of a
+scene that already links it is refused (`fx_preflight_failed`, reason `port_not_admitted`). A render whose Source box passes 4 megapixels is refused for auto matte
+and tile (reason `source_box`). The 36 are detached-only: the live FX tools refuse them
+(`type_not_live`).
 Deformer points and lengths are admitted within 1,000 inches of the origin (in the
 native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer
 stack layer keeps the parameters of the types it does not use at their defaults, since
@@ -829,7 +919,8 @@ render scale its effect can receive at each requested frame: the output size ove
 the camera size, the camera placement and the placement of every column upstream.
 A job whose padding would pass the parameter's `max_px` (1024 pixels for most) fails
 with `fx_preflight_failed` and details `{reason, fx_id, parameter, frame, extent_px,
-max_px}`; erode/dilate also requires an unmirrored placement (`positive_determinant`).
+max_px}`; erode/dilate also refuses a placement that would reach it mirrored or singular
+within its 0.001 isotropic tolerance (`positive_determinant`); an ordinary flip renders.
 A render job that is still running ten minutes after submission is stopped as
 cancellation would stop it and ends with status `deadline_exceeded`: its writers are
 closed, it publishes no artifacts, and the worker keeps serving. A job stops between
@@ -911,6 +1002,35 @@ render job of the document, with an optional `mask_resource_id` and normalized `
 helper decodes each sample, scales it to the native 1024 x 1024 bound (`scaled`) and returns
 both statistics and the sample digests the profile carries. A profile is a plain value: the
 samples are not render dependencies. The three effects are not live (`type_not_live`).
+
+A particle node can be baked into a cache that renders from any frame (the `fx-finishing`
+toolset). `particles.bake.submit` (job kind `particle_bake`, no document change) records an
+admitted `STD_particlesFx` node over at most 120 whole frames at the camera's bounds, at the width
+and height you give, from a private snapshot of the document: the node must pass the render
+preflight of its row, and every frame is a cold replay, so their order does not matter. The
+package is written whole into the job's own directory and published atomically; a canceled or
+failed job leaves none. The job runs on the application thread in one step, so the worker answers
+`job.status`, `job.cancel` and the other jobs' polls while it works but starts no other tool
+call until it ends. `job.result` pages the package's files and the job records the source
+digest: the SHA-256 of the node's type, version, parameters and keys and its Texture1 column
+(each exposed drawing's level and frame, and the column's placement). `particles.cache.replace`
+takes a completed bake of this document whose digest still matches (`INVALID_PARAMS`, reason
+`source_changed`, otherwise) or a `particle_cache` resource, admits the package into the resource
+store, and in one revision creates a `STD_particleCacheFx` generator column with the node's
+placement and exposure, writes its `cacheFile` (a `resource_ref`), mapping and start frame,
+connects the node's artwork to its Artwork1 port, rewires every consumer and Xsheet terminal link
+of the node to the cache and disables the node, which stays in the document. A cache is
+stateless: every frame renders the same in a preview, in any job and after a reopen. While the
+disabled node's digest differs from the one the cache was baked from, `fx.graph` reports
+`PARTICLE_CACHE_STALE` on the cache and every render is refused (`fx_preflight_failed`, reason
+`cache_stale`, with `fx_id`, `source_fx_id`, `baked_digest` and `current_digest`): bake and replace
+again, or remove the cache. `resource.list` detail `full` shows the cache's frames (`ok`,
+`missing_attribute`), motion, baked appearance and `source`. `particles.cache.export` (job kind
+`particle_export`) writes a cache resource in a format the installed Partio writers write (`bgeo`,
+`geo`, `pdb`, `ptc`, `prt`, `pda`, `pdc`, `bin`, `rib`; `unsupported_format` otherwise) into the
+job's own directory; a write that would lose attributes fails the job with
+`lossy_write_not_allowed` unless `allow_lossy` is true, and RenderMan points always need it.
+`delivery.publish` publishes the export's files (role `particles`) like a render's.
 
 The SeExpr generator and colour effects (`STD_seexprGeneratorFx`, `STD_seexprColorFx`) are
 procedures: effect class `procedure`, admitted in an editable document when their program
@@ -4107,14 +4227,15 @@ the adapter and the live editor bridge add the rest.
   `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.inspect`,
   `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`,
   `plastic.skeleton.delete`, `plastic.skeleton.edit`, `plastic.skeleton.inspect`
-- `delivery` toolset (2):
-  `delivery.preflight`, `delivery.publish`
+- `delivery` toolset (4):
+  `delivery.preflight`, `delivery.publish`, `export.preflight`, `export.submit`
 - `expressions` toolset (7):
   `curve_data.import`, `curve_data.inspect`, `curve_data.remove`, `expression.bake`,
   `expression.dependencies`, `expression.rebind`, `expression.validate`
-- `fx-finishing` toolset (8):
+- `fx-finishing` toolset (11):
   `color.match.analyze`, `fx.recipe.list`, `fx.seexpr.apply`, `fx.seexpr.inspect`,
-  `fx.seexpr.validate`, `resource.import`, `resource.list`, `resource.remove`
+  `fx.seexpr.validate`, `particles.bake.submit`, `particles.cache.export`,
+  `particles.cache.replace`, `resource.import`, `resource.list`, `resource.remove`
 - `fx-graph` toolset (7):
   `fx.group.create`, `fx.group.remove`, `fx.group.rename`, `fx.layout.set`, `fx.link.add`,
   `fx.link.remove`, `fx.port_group.set`

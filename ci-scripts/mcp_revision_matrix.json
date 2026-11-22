@@ -16544,6 +16544,7 @@
    "bumps": "none; a decode job is not document content",
    "reads": [],
    "success": null,
+   "unexercised": "the success path needs the configured FFmpeg and a compressed audio file in an input root, and the matrix worker starts without media tools; mcp_audio_decode_cases.py starts a worker with them, decodes, polls the job and imports its result",
    "reject": [
     {
      "args": {
@@ -16573,6 +16574,7 @@
     }
    ],
    "success": null,
+   "unexercised": "the success path needs the configured Rhubarb tool tree and a sound source, and the matrix worker starts without lip-sync tools; mcp_lipsync_cases.py starts a worker with a fake Rhubarb, runs the analysis job and reads its result",
    "reject": [
     {
      "args": {
@@ -16587,6 +16589,116 @@
      "code": "recognizer_unavailable"
     }
    ]
+  },
+  "export.submit": {
+   "group": "render",
+   "kind": "file",
+   "fixture": "shown",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "job",
+   "changes": "starts a structured_export job that exports a snapshot of the document to Lottie in a contained helper; the document is never edited",
+   "bumps": "none; the job exports a snapshot and never edits the document",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "unexercised": "the success path quotes the plan_digest of export.preflight and needs a helper that can start; mcp_export_cases.py plans, submits, verifies and publishes an export",
+   "reject": [
+    {
+     "args": {
+      "format": "lottie",
+      "start_frame": 0,
+      "end_frame": 3,
+      "plan_digest": "plan:0000000000000000000000000000000000000000000000000000000000000000",
+      "accept_losses": []
+     },
+     "code": "plan_changed"
+    }
+   ]
+  },
+  "particles.bake.submit": {
+   "group": "render",
+   "kind": "file",
+   "fixture": "fx_over",
+   "domain": "Effects",
+   "class": "job",
+   "changes": "starts a particle_bake job that records a particle node's frames into a cache package from a snapshot of the document; the document is never edited",
+   "bumps": "none; the job bakes a snapshot and never edits the document",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "unexercised": "the success path needs a particle node with a level column as Texture1 and runs the native bake; mcp_particle_cache_cases.py bakes, replaces, exports and cancels",
+   "reject": [
+    {
+     "args": {
+      "fx_id": "$over",
+      "start_frame": 0,
+      "end_frame": 3,
+      "width": 16,
+      "height": 16
+     },
+     "code": "UNSUPPORTED_FX"
+    }
+   ]
+  },
+  "particles.cache.export": {
+   "group": "render",
+   "kind": "file",
+   "fixture": "scene",
+   "domain": "Effects",
+   "class": "job",
+   "changes": "starts a particle_export job that writes a particle cache resource in another particle format into the job's own directory; the document is never edited",
+   "bumps": "none; the job exports a resource and never edits the document",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "unexercised": "the success path needs a particle cache resource; mcp_particle_cache_cases.py exports one, refuses a lossy write and publishes the files",
+   "reject": [
+    {
+     "args": {
+      "resource_id": "res_00000000000000000000000000000000",
+      "format": "pda"
+     },
+     "code": "invalid_handle"
+    }
+   ]
+  },
+  "particles.cache.replace": {
+   "group": "fx",
+   "kind": "document",
+   "fixture": "fx_over",
+   "domain": "Effects",
+   "class": "content",
+   "changes": "puts a particle cache effect in a particle node's place, rewires its consumers to the cache and disables the node",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "fx.graph"
+    }
+   ],
+   "success": null,
+   "unexercised": "the success path needs a completed bake job or a particle cache resource; mcp_particle_cache_cases.py replaces from both",
+   "reject": [
+    {
+     "args": {
+      "fx_id": "$over"
+     },
+     "code": "INVALID_PARAMS"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "INVALID_PARAMS",
+    "documented": "A call that names neither a job nor a resource, or both, is rejected and changes nothing."
+   }
   }
  },
  "known_violations": []

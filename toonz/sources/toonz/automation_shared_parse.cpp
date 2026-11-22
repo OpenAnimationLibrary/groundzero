@@ -3,6 +3,7 @@
 #include "automation_resources.h"
 #include "automation_fx_color.h"
 #include "automation_brush_preset.h"
+#include "automation_export.h"
 #include "automation_helper_launch.h"
 #include "automation_media_decode.h"
 #include "automation_meta_model.h"
@@ -365,21 +366,26 @@ QJsonObject helperReply(Context& context, const QString& kind) {
 }
 
 int helperDeadlineMs(const QString& kind) {
+  if (kind == "lottie_export") return LottieExportDeadlineMs;
   if (kind == MediaFullParseKind) return MediaFullDeadlineMs;
   return kind == "gl_probe" ? GraphicsProbeDeadlineMs : SharedParseDeadlineMs;
 }
 
-void startSelfWatchdog(int deadlineMs) {
+qint64 helperMemoryBytes(const QString& kind) {
+  return kind == "lottie_export" ? LottieExportMemoryBytes
+                                 : SharedParseMemoryBytes;
+}
+
+void startSelfWatchdog(int deadlineMs, qint64 memoryBytes) {
   const qint64 process = QCoreApplication::applicationPid();
-  std::thread([process, deadlineMs] {
+  std::thread([process, deadlineMs, memoryBytes] {
     const auto start = std::chrono::steady_clock::now();
     for (;;) {
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
       if (std::chrono::steady_clock::now() - start >
           std::chrono::milliseconds(deadlineMs + 5000))
         std::_Exit(TimeoutExit);
-      if (processMemoryBytes(process) > SharedParseMemoryBytes)
-        std::_Exit(MemoryExit);
+      if (processMemoryBytes(process) > memoryBytes) std::_Exit(MemoryExit);
     }
   }).detach();
 }
@@ -525,10 +531,12 @@ HelperRun superviseHelper(QProcess& helper, const HelperLaunch& launch) {
 HelperLaunch helperLaunch(const Context& context, const QString& directory,
                           const QString& kind) {
   HelperLaunch launch;
-  launch.kind             = kind == "gl_probe" ? HelperKinds::GraphicsProbe
-                            : kind == MediaFullParseKind
-                                ? HelperKinds::MediaDecodeFull
-                                : HelperKinds::ParseHelper;
+  launch.kind = kind == "gl_probe"
+                    ? HelperKinds::GraphicsProbe
+                    : kind == MediaFullParseKind
+                          ? HelperKinds::MediaDecodeFull
+                          : kind == "lottie_export" ? HelperKinds::LottieExport
+                                                    : HelperKinds::ParseHelper;
   launch.stagingDirectory = directory;
   // The graphics probe's standard error says why it ended (a loader or Qt
   // message), which a bare "crashed" cannot.
@@ -734,11 +742,12 @@ QJsonObject HelperEnding::toJson() const {
 
 int runSharedParseHelper(Context& context, const QString& kind, QFile& output) {
   installFatalSignalNote();
-  startSelfWatchdog(helperDeadlineMs(kind));
+  startSelfWatchdog(helperDeadlineMs(kind), helperMemoryBytes(kind));
 #ifdef BUILD_UI_PORT_TESTS
   injectChildFault(context.childFault);
 #endif
   if (kind == "media") return runMediaDecodeHelper(context, output);
+  if (kind == "lottie_export") return runLottieExportHelper(context, output);
   if (kind == MediaFullParseKind)
     return runMediaDecodeFullHelper(context, output);
 #ifdef BUILD_UI_PORT_TESTS

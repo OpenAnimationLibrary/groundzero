@@ -35,7 +35,8 @@ The check fails when
   `world_changes` has that cell marked not applicable, or a tool that runs as a job has its
   cancellation marked not applicable;
 - a platform is labelled complete although a case it cites was not run and passed by its latest
-  run in both client modes, so a subset run cannot be labelled complete;
+  run in both client modes, or by a recorded journey of that run (the rig journey:
+  `mcp_drawing_matrix_journeys.py`), so a subset run cannot be labelled complete;
 - the generated document differs from the data.
 """
 

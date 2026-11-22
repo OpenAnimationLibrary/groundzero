@@ -24,7 +24,9 @@
 // - range: [min, max] of a TRangeParam, both ends keyed at the same frames
 //   and ordered at every frame;
 // - spectrum: 2 to 16 stops {position, color}, static (NOT_ANIMATABLE);
-// - text: 1 to 1000 UTF-16 units with one non-whitespace character;
+// - text: 1 to 1000 UTF-16 units with one non-whitespace character, or the
+//   length a row's bound on the parameter states (a style name prefix is 0 to
+//   64 units; empty is then admitted);
 // - font: {family, style, pixel_size}, an installed family and style only;
 // - style_index_list: palette style indexes and ranges, as the native
 //   comma list (common/tfx/ttzpimagefx.cpp parseIndexes).
@@ -470,21 +472,48 @@ TStringParam* stringOf(TParam* param) {
   return static_cast<TStringParam*>(param);
 }
 
-QJsonObject textSchema(const AutomationFxTypeProfile&, const std::string&,
-                       TParam* param) {
-  if (!dynamic_cast<TStringParam*>(param)) return {};
-  return {{"type", "string"},
-          {"minLength", 1},
-          {"maxLength", kMaximumTextUnits},
-          {"length_unit", "utf16"},
-          {"rule",
-           "At least one non-whitespace character; paired surrogates; no "
-           "control character other than LF."}};
+// The length limits of a text parameter: a row's bound on it, else 1 to 1000.
+struct TextLimits final {
+  int minimum = 1;
+  int maximum = kMaximumTextUnits;
+};
+
+TextLimits textLimits(const AutomationFxTypeProfile& profile,
+                      const std::string& name) {
+  TextLimits limits;
+  for (const AutomationFxParameterBound& bound : profile.bounds)
+    if (named(bound.name, name)) {
+      limits.minimum = static_cast<int>(bound.minimum);
+      limits.maximum = static_cast<int>(bound.maximum);
+    }
+  return limits;
 }
 
-void requireText(const QString& text) {
-  if (text.isEmpty() || text.size() > kMaximumTextUnits)
-    throw Error("OUT_OF_RANGE", "Text holds 1 to 1000 UTF-16 units.",
+TextLimits textLimitsOf(const QJsonObject& schema) {
+  return {schema.value("minLength").toInt(1),
+          schema.value("maxLength").toInt(kMaximumTextUnits)};
+}
+
+QJsonObject textSchema(const AutomationFxTypeProfile& profile,
+                       const std::string& name, TParam* param) {
+  if (!dynamic_cast<TStringParam*>(param)) return {};
+  const TextLimits limits = textLimits(profile, name);
+  return {{"type", "string"},
+          {"minLength", limits.minimum},
+          {"maxLength", limits.maximum},
+          {"length_unit", "utf16"},
+          {"rule",
+           "At least one non-whitespace character (none when empty is "
+           "admitted); paired surrogates; no control character other than "
+           "LF."}};
+}
+
+void requireText(const QString& text, const TextLimits& limits) {
+  if (text.size() < limits.minimum || text.size() > limits.maximum)
+    throw Error("OUT_OF_RANGE",
+                QString("Text holds %1 to %2 UTF-16 units.")
+                    .arg(limits.minimum)
+                    .arg(limits.maximum),
                 {{"length", text.size()}});
   bool visible = false;
   for (int index = 0; index < text.size(); ++index) {
@@ -504,15 +533,16 @@ void requireText(const QString& text) {
                   {{"index", index}});
     visible = visible || !character.isSpace();
   }
-  if (!visible)
+  if (!text.isEmpty() && !visible)
     throw Error("INVALID_PARAMS",
                 "Text needs at least one non-whitespace character.");
 }
 
-void validateTextStored(TParam* param, const QJsonObject&,
+void validateTextStored(TParam* param, const QJsonObject& schema,
                         const AutomationFxCurveScope& scope) {
   try {
-    requireText(QString::fromStdWString(stringOf(param)->getValue()));
+    requireText(QString::fromStdWString(stringOf(param)->getValue()),
+                textLimitsOf(schema));
   } catch (Error& error) {
     error.details.insert("parameter", scope.parameter);
     throw;
@@ -527,11 +557,11 @@ QJsonValue textValue(TParam* param, double) {
   return QString::fromStdWString(stringOf(param)->getValue());
 }
 
-void validateTextValue(const QJsonValue& value, const QJsonObject&,
+void validateTextValue(const QJsonValue& value, const QJsonObject& schema,
                        const AutomationFxEdit&) {
   if (!value.isString())
     throw Error("INVALID_PARAMS", "Text must be a JSON string.");
-  requireText(value.toString());
+  requireText(value.toString(), textLimitsOf(schema));
 }
 
 void applyText(TParam* param, const QJsonValue& value,

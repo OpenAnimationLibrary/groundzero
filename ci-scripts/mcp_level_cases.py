@@ -543,3 +543,69 @@ def drawing_remove_states_what_happens_to_exposures(case: NativeAcceptance) -> N
         },
     )
     case.handler_failure("drawing.remove", params, "invalid_params")
+
+
+def _unchanged(
+    case: NativeAcceptance, document: str, level: str, column: str, cells: list[Any], revision: str
+) -> None:
+    """The level is still in the cast and exposes what it did, at the revision it had."""
+    case.assertEqual(case.revisions[document], revision)
+    case.assertEqual(inspect(case, document, level)["level_id"], level)
+    case.assertEqual(_cell_levels(case, document, column, len(cells)), cells)
+
+
+@acceptance_case
+def level_remove_past_the_scan_bound_refuses_and_removes_nothing(case: NativeAcceptance) -> None:
+    """A level whose columns span more than 1,000,000 scanned rows has an incomplete usage
+    scan: removal is refused as `resource_limit` under every policy and removes nothing, since
+    no change relies on a partial scan."""
+    document, level, column = case.populated_scene()
+    painted, whole = level["level_id"], column["column_id"]
+    case.mutate(
+        "column.expose",
+        document,
+        column_id=whole,
+        level_id=painted,
+        drawing_id=ONE,
+        start_frame=999999,
+        length=1,
+        overwrite=True,
+    )
+    case.assertTrue(inspect(case, document, painted, include_usage=True)["usage"]["complete"])
+    other = expose(case, document, painted, "Other", 1)
+    usage = inspect(case, document, painted, include_usage=True)["usage"]
+    case.assertFalse(usage["complete"], usage)
+    cells = _cell_levels(case, document, whole, 25)
+    revision = case.revisions[document]
+    for policy in ("clear", "refuse"):
+        with case.subTest(policy=policy):
+            error = _remove_refused(
+                case, document, painted, "resource_limit", exposure_policy=policy
+            )
+            case.assertEqual(error["details"]["limit"], "cell_limit")
+            _unchanged(case, document, painted, whole, cells, revision)
+    case.mutate("column.delete", document, column_id=other)
+    case.assertTrue(inspect(case, document, painted, include_usage=True)["usage"]["complete"])
+    removed = _remove(case, document, painted, exposure_policy="clear")
+    case.assertEqual(removed["cells_cleared"], 26)
+
+
+@acceptance_case
+def level_remove_refuses_a_locked_exposing_column(case: NativeAcceptance) -> None:
+    """A locked column that exposes the level makes `clear` fail as `locked` with the column
+    named, whichever level format it is, and removes nothing; unlocked, the removal clears it."""
+    document, levels = three_formats(case)
+    for name in ("vector", "toonzRaster", "rgba8"):
+        with case.subTest(format=name):
+            level = levels[name]
+            column = expose(case, document, level, name, 3)
+            case.mutate("column.update", document, column_id=column, locked=True)
+            cells = _cell_levels(case, document, column, 3)
+            revision = case.revisions[document]
+            error = _remove_refused(case, document, level, "locked", exposure_policy="clear")
+            case.assertEqual(error["details"]["column_ids"], [column])
+            case.assertEqual([row["column_id"] for row in error["details"]["columns"]], [column])
+            _unchanged(case, document, level, column, cells, revision)
+            case.mutate("column.update", document, column_id=column, locked=False)
+            removed = _remove(case, document, level, exposure_policy="clear")
+            case.assertEqual(removed["cells_cleared"], 3)

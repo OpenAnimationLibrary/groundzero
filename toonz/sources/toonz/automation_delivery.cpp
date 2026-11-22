@@ -1,7 +1,9 @@
 #include "automation_delivery.h"
 
 #include "automation_build_identity.h"
+#include "automation_export.h"
 #include "automation_files.h"
+#include "automation_fx_cache.h"
 #include "automation_jobs.h"
 #include "automation_journal.h"
 #include "automation_package.h"
@@ -47,8 +49,8 @@ QString sha256Text(const QByteArray& bytes) {
       QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
-// One item of a delivery: a completed render job of this worker and the
-// folder its files fill.
+// One item of a delivery: a completed render job or structured export of
+// this worker and the folder its files fill.
 struct Item final {
   QString jobId;
   QString folder;
@@ -95,8 +97,8 @@ QJsonArray notIncluded(const Plan& plan) {
   return result;
 }
 
-// The completed render job `id` of this process, or the refusal that names
-// why it cannot be published.
+// The completed render job or structured export `id` of this process, or the
+// refusal that names why it cannot be published.
 RenderedOutput resolveJob(Context& context, const QString& id) {
   if (observedHostJobs(context).contains(id))
     throw Error("unsupported_target",
@@ -105,8 +107,12 @@ RenderedOutput resolveJob(Context& context, const QString& id) {
                 {{"reason", "scene_host_job"}, {"job_id", id}});
   const std::shared_ptr<Job> job       = retainedJobForResult(context, id);
   std::optional<RenderedOutput> output = renderedOutput(*job);
+  if (!output) output = structuredOutput(*job);
+  if (!output) output = particleExportOutput(*job);
   if (!output)
-    throw Error("unsupported_target", "Only render jobs have files to publish.",
+    throw Error("unsupported_target",
+                "Only render jobs, structured exports and particle exports "
+                "have files to publish.",
                 {{"reason", "not_a_render_job"},
                  {"job_id", id},
                  {"kind", job->record().value("kind")}});
@@ -255,34 +261,39 @@ QJsonObject folderRecord(const Item& item) {
     movie.remove(QLatin1String(key));
   qint64 bytes = 0;
   for (const RenderedFile& file : item.output.files) bytes += file.bytes;
-  return {{"folder", item.folder},
-          {"job_id", item.jobId},
-          {"kind", orNull(record.value("kind"))},
-          {"profile", orNull(record.value("profile"))},
-          {"document_id", orNull(record.value("document_id"))},
-          {"source_revision", orNull(record.value("source_revision"))},
-          {"snapshot_manifest_sha256",
-           orNull(inputs.value("snapshot_manifest_sha256"))},
-          {"source_fingerprint", orNull(inputs.value("source_fingerprint"))},
-          {"frames", QJsonObject{{"start", orNull(record.value("start_frame"))},
-                                 {"end", orNull(record.value("end_frame"))},
-                                 {"step", orNull(record.value("step"))},
-                                 {"count", orNull(record.value("frame_count"))},
-                                 {"numbering", "scene_frame_plus_one"}}},
-          {"frame_rate", orNull(record.value("frame_rate"))},
-          {"width", orNull(record.value("width"))},
-          {"height", orNull(record.value("height"))},
-          {"alpha", orNull(record.value("alpha"))},
-          {"color", orNull(effective.value("color"))},
-          {"conversions", orNull(effective.value("conversions"))},
-          {"omissions", orNull(effective.value("omissions"))},
-          {"fx_provenance", orNull(record.value("fx_provenance"))},
-          {"movie", movie.isEmpty() ? QJsonValue() : QJsonValue(movie)},
-          {"audio", item.output.audio.isEmpty()
-                        ? QJsonValue()
-                        : QJsonValue(item.output.audio)},
-          {"files", int(item.output.files.size())},
-          {"bytes", double(bytes)}};
+  QJsonObject folder{{"folder", item.folder},
+                     {"job_id", item.jobId},
+                     {"kind", orNull(record.value("kind"))},
+                     {"profile", orNull(record.value("profile"))},
+                     {"document_id", orNull(record.value("document_id"))},
+                     {"source_revision", orNull(record.value("source_revision"))},
+                     {"snapshot_manifest_sha256",
+                      orNull(inputs.value("snapshot_manifest_sha256"))},
+                     {"source_fingerprint", orNull(inputs.value("source_fingerprint"))},
+                     {"frames", QJsonObject{{"start", orNull(record.value("start_frame"))},
+                                            {"end", orNull(record.value("end_frame"))},
+                                            {"step", orNull(record.value("step"))},
+                                            {"count", orNull(record.value("frame_count"))},
+                                            {"numbering", "scene_frame_plus_one"}}},
+                     {"frame_rate", orNull(record.value("frame_rate"))},
+                     {"width", orNull(record.value("width"))},
+                     {"height", orNull(record.value("height"))},
+                     {"alpha", orNull(record.value("alpha"))},
+                     {"color", orNull(effective.value("color"))},
+                     {"conversions", orNull(effective.value("conversions"))},
+                     {"omissions", orNull(effective.value("omissions"))},
+                     {"fx_provenance", orNull(record.value("fx_provenance"))},
+                     {"movie", movie.isEmpty() ? QJsonValue() : QJsonValue(movie)},
+                     {"audio", item.output.audio.isEmpty()
+                                   ? QJsonValue()
+                                   : QJsonValue(item.output.audio)},
+                     {"files", int(item.output.files.size())},
+                     {"bytes", double(bytes)}};
+  // A structured export lists its format, its typed losses and its editable
+  // layers beside the files.
+  if (!item.output.structured.isEmpty())
+    folder.insert("structured", item.output.structured);
+  return folder;
 }
 
 QJsonArray fileRows(const Plan& plan) {

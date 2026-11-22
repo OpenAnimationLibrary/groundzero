@@ -53,6 +53,8 @@ QJsonValue noDefault(TParam*) { return QJsonValue::Null; }
 QString resourceKindOf(const std::string& type, const std::string& name) {
   if (type == "STD_lut3DBakeFx" && name == "lutFile") return "lut";
   if (type == "STD_openExrAovFx" && name == "exrFile") return "exr_sequence";
+  if (type == "STD_particleCacheFx" && name == "cacheFile")
+    return "particle_cache";
   return {};
 }
 

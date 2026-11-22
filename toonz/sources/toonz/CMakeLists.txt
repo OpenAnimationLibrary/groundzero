@@ -282,6 +282,7 @@ set(HEADERS
     automation_production.h
     automation_root_publish.h
     automation_delivery.h
+    automation_export.h
     automation_scene_check.h
     automation_assistance.h
     automation_neural.h
@@ -522,6 +523,10 @@ set(SOURCES
     automation_fx_family_compositing.cpp
     automation_fx_family_core.cpp
     automation_fx_family_deformers.cpp
+    automation_fx_cache.cpp
+    automation_fx_family_particles.cpp
+    automation_fx_particles.cpp
+    automation_fx_family_filters.cpp
     automation_fx_family_procedural.cpp
     automation_fx_family_titles.cpp
     automation_fx_kinds_titles.cpp
@@ -543,6 +548,7 @@ set(SOURCES
     automation_import_job.cpp
     automation_root_publish.cpp
     automation_delivery.cpp
+    automation_export.cpp
     automation_production.cpp
     automation_scene_check.cpp
     automation_assistance.cpp
