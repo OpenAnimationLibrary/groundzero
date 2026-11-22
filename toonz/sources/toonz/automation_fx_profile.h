@@ -1,5 +1,7 @@
 #pragma once
 
+#include "automation_fx_parameter_kinds.h"
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
@@ -33,9 +35,20 @@ QJsonObject automationFxParameterSchema(TFx* fx, TParam* param,
 // native fractions 0..1. Empty when the parameter is not editable.
 QJsonObject automationFxChannelSchema(TFx* fx, TParam* param,
                                       const std::string& name, int component);
-// True when a constraint of the type reads the parameter, so its curves keep
-// linear keys with step 1.
-bool automationFxLinearOnly(TFx* fx, const std::string& name);
+// The keys a parameter's curves keep: linear with step 1 when a constraint of
+// the type reads it, constant with step 1 for seeds and holds, else any.
+AutomationFxKeyShape automationFxKeyShape(TFx* fx, const std::string& name);
+// One fx.parameter.set (key false) or .set_key at frame of a parameter of an
+// admitted type, with the parameter's kind.
+AutomationFxEdit automationFxEdit(TFx* fx, const QString& name, int frame,
+                                  bool key);
+// The kind of a parameter of fx (its row's named kind, else by native type);
+// null when no kind takes it.
+const AutomationFxParameterKind* automationFxKindOf(TFx* fx, TParam* param,
+                                                    const std::string& name);
+// Whether the profile hides a parameter of an admitted type from
+// fx.parameter.*; admission still validates it.
+bool automationFxHiddenParameter(TFx* fx, const std::string& name);
 // The tool that alone writes a private parameter of an admitted type (the
 // Deformer Stack's weight paintings), or null for a public parameter.
 // fx.parameter.* neither lists nor sets private parameters.
@@ -68,10 +81,16 @@ std::vector<AutomationFxExtent> automationFxExtents(const std::string& type);
 // Whether fx.catalog lists the type's parameters only when a call names it
 // (the deformers, whose parameter lists are long).
 bool automationFxParametersOnRequest(const std::string& type);
-bool automationFxNeedsPositiveDeterminant(const std::string& type);
+// The named render preflight checks of an admitted type, in table order.
+std::vector<std::string> automationFxPreflightChecks(const std::string& type);
+// Whether the live FX tools create and edit the type (the table's live flag).
+bool automationFxTypeLive(const std::string& type);
 // How many ports a dynamic port group of an admitted type may hold through
 // fx.port_group.set; 0 when the worker does not edit that group.
 int automationFxMaxGroupPorts(const std::string& type);
+// The fx_provenance row of a rendered effect: type, version, the replay
+// class and the seeds from the table ({name: value}, or {name: [[frame,
+// value], ...]} when keyed).
 QJsonObject automationFxProvenance(TFx* fx);
 
 }  // namespace GroundzeroAutomation

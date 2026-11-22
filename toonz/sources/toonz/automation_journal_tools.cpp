@@ -102,7 +102,9 @@ QJsonObject operationStatus(Context& context, const QJsonObject& params) {
   result.insert("recorded_at_ms", double(operation->admittedAtMs));
   result.insert("document_id", optionalText(operation->documentId));
   result.insert("outcome", outcomeSummary(*operation));
-  if (state == "interrupted")
+  // A shared write's verdict (R-DUR) is judged from its intent in every
+  // state: what each planned file holds now.
+  if (state == "interrupted" || operation->intent.contains("shared"))
     result.insert("verdict", journal.verdict(*operation));
   result.insert("retry", retryAnswer(state, matches));
   return result;

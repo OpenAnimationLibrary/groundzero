@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "automation_fx_profile_types.h"
 #include "automation_fx.h"
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
@@ -449,7 +450,7 @@ void runAutomationColorCompositeTests(Context& context) {
                   .toObject()
                   .value("effects")
                   .toArray()
-                  .size() == 38,
+                  .size() == kAutomationFxAdmittedTypes,
           "Color/composite catalog must retain the earlier factories");
   QTemporaryDir directory(context.workspace() +
                           "/color-composite-tests-XXXXXX");

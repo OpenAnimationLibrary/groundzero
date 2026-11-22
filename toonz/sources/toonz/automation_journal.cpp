@@ -904,6 +904,7 @@ JournalVerdict Journal::verdict(const JournalOperation& operation) const {
     verdict.insert("reconciled", true);
     return verdict;
   }
+  if (operation.intent.contains("shared")) return sharedVerdict(operation);
   QJsonObject evidence{{"location", QJsonValue()},
                        {"expected_sha256", QJsonValue()},
                        {"found", "not_applicable"},
@@ -964,6 +965,66 @@ JournalVerdict Journal::verdict(const JournalOperation& operation) const {
       if (present) kind = matches ? "published" : "published_changed";
     }
   }
+  return {{"kind", kind}, {"reconciled", false}, {"evidence", evidence}};
+}
+
+namespace {
+
+// The verdict of one planned shared path: where it is now against what the
+// intent expected before and planned after (an empty revision is absent).
+QString sharedFound(const QString& now, const QJsonObject& row) {
+  if (now.isEmpty()) return "absent";
+  if (now == row.value("planned_revision").toString())
+    return "planned_revision";
+  if (now == row.value("expected_revision").toString())
+    return "expected_revision";
+  return "other";
+}
+
+bool safeSharedRelative(const QString& path) {
+  if (path.isEmpty() || path.startsWith('/') || path.contains('\\'))
+    return false;
+  for (const QString& part : path.split('/'))
+    if (part.isEmpty() || part == "." || part == "..") return false;
+  return true;
+}
+
+}  // namespace
+
+JournalVerdict Journal::sharedVerdict(const JournalOperation& operation) const {
+  const QJsonObject shared = operation.intent.value("shared").toObject();
+  const QString role       = shared.value("role").toString();
+  const QString root       = m_start.sharedRoots.value(role);
+  // A root this worker does not hold under the same canonical path is not
+  // judged here: a worker that holds it reconciles the operation.
+  const bool held =
+      !root.isEmpty() && QString::fromLatin1(sha256Hex(root.toUtf8())) ==
+                             shared.value("root_sha256").toString();
+  QJsonArray files;
+  bool planned = true, expected = true;
+  for (const QJsonValue& value : shared.value("files").toArray()) {
+    QJsonObject row    = value.toObject();
+    const QString path = row.value("path").toString();
+    const QString now  = held && safeSharedRelative(path)
+                             ? sharedPathRevision(QDir(root).filePath(path))
+                             : QString("unreadable");
+    planned  = planned && now == row.value("planned_revision").toString();
+    expected = expected && now == row.value("expected_revision").toString();
+    row.insert("root", role);
+    row.insert("found", held ? sharedFound(now, row) : QString("not_checked"));
+    files.append(row);
+  }
+  const QJsonObject evidence{
+      {"location", QJsonValue()},
+      {"expected_sha256", QJsonValue()},
+      {"found", held ? "not_applicable" : "root_not_granted"},
+      {"job_id", QJsonValue()},
+      {"outputs_present", QJsonValue()},
+      {"shared_files", files}};
+  const QString kind = !held      ? "lost_with_worker"
+                       : planned  ? "applied"
+                       : expected ? "not_applied"
+                                  : "mixed";
   return {{"kind", kind}, {"reconciled", false}, {"evidence", evidence}};
 }
 
@@ -1505,6 +1566,48 @@ void recordPublicationIntentAt(Context& context, const QString& staged,
   fields.insert("manifest_sha256", optional(manifest));
   journal->intent(fields);
   writeFaultFires(context, "journal:intent");
+}
+
+void recordSharedIntent(Context& context, const QString& role,
+                        const QString& root, const QJsonArray& files,
+                        const QString& recoveryFolder) {
+  Journal* journal = workspaceJournal(context);
+  if (!journal || context.writeOperation.isEmpty()) return;
+  journal->intent(
+      {{"operation_id", context.writeOperation},
+       {"shared", QJsonObject{{"role", role},
+                              {"root_sha256",
+                               QString::fromLatin1(sha256Hex(root.toUtf8()))},
+                              {"files", files},
+                              {"recovery_folder", optional(recoveryFolder)}}}});
+  writeFaultFires(context, "journal:shared-intent");
+}
+
+QJsonObject sharedIntentFile(const QString& path, const QJsonValue& expected,
+                             const QJsonValue& planned) {
+  // Only sha256: and content: revisions are recorded; an entry too large or
+  // unreadable to digest is recorded as null.
+  const auto revision = [](const QJsonValue& value) -> QJsonValue {
+    const QString text = value.toString();
+    return text.startsWith("sha256:") || text.startsWith("content:")
+               ? value
+               : QJsonValue();
+  };
+  return {{"path", path},
+          {"expected_revision", revision(expected)},
+          {"planned_revision", revision(planned)}};
+}
+
+QString emptyFolderRevision() {
+  return "content:" + QString::fromLatin1(sha256Hex(QByteArray()));
+}
+
+QString sharedPathRevision(const QString& absolute) {
+  const QFileInfo info(absolute);
+  if (!info.exists() && !info.isSymLink()) return {};
+  const QString digest = info.isSymLink() ? QString() : contentDigest(absolute);
+  if (digest.isEmpty()) return "unreadable";
+  return (info.isDir() ? "content:" : "sha256:") + digest;
 }
 
 namespace {

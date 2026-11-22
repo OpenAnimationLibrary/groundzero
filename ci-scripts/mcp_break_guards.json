@@ -1540,7 +1540,7 @@
  },
  {
   "id": "fx-key-speed-handle-bound",
-  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "file": "toonz/sources/toonz/automation_fx_parameter_kinds.cpp",
   "find": "    if (key.m_type != TDoubleKeyframe::SpeedInOut || index + 1 == count)\n      continue;",
   "replace": "    if (true || key.m_type != TDoubleKeyframe::SpeedInOut || index + 1 == count)\n      continue;",
   "native": true,
@@ -5751,10 +5751,10 @@
  },
  {
   "id": "deformer-stack-inactive-layer-defaults",
-  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "file": "toonz/sources/toonz/automation_fx_family_deformers.cpp",
   "native": true,
-  "find": "  if (id == kInactiveLayers) requireInactiveLayerDefaults(fx);",
-  "replace": "  if (false && id == kInactiveLayers) requireInactiveLayerDefaults(fx);",
+  "find": "  for (const char* layer : kStackLayers) requireLayerDefaults(fx, fresh, layer);",
+  "replace": "  for (const char* layer : kStackLayers) (void)layer;",
   "why": "A Deformer Stack layer's unused types keep their defaults; otherwise an edit the native file does not save is lost at save and reopen.",
   "tests": [
    {
@@ -5767,7 +5767,7 @@
  },
  {
   "id": "deformer-weight-painting-canonical",
-  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "file": "toonz/sources/toonz/automation_fx_family_deformers.cpp",
   "native": true,
   "find": "  if (ascii && TDeformerWeightPainting::fromString(bytes).toString() == bytes)\n    return;",
   "replace": "  if (ascii)\n    return;",
@@ -5785,8 +5785,8 @@
   "id": "deformer-weight-painting-private",
   "file": "toonz/sources/toonz/automation_fx.cpp",
   "native": true,
-  "find": "    if (entry->isHidden() || entry->isObsolete() ||\n        automationFxPrivateWriter(parameterFx(fx), entry->getName()))\n      continue;",
-  "replace": "    if (entry->isHidden() || entry->isObsolete())\n      continue;",
+  "find": "        automationFxPrivateWriter(parameterFx(fx), entry->getName()) ||\n        automationFxHiddenParameter(parameterFx(fx), entry->getName()))\n      continue;",
+  "replace": "        automationFxHiddenParameter(parameterFx(fx), entry->getName()))\n      continue;",
   "why": "fx.parameter.* does not list the Deformer Stack's weight paintings; only the deformer weight tools read and write them.",
   "tests": [
    {
@@ -7105,6 +7105,188 @@
     "kind": "live",
     "names": [
      "skeletonVertexHandlesAreNotLiveEdits"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-provenance-replay-class-from-table",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "          {\"replay_class\", profile ? profile->replayClass : \"stateless\"},",
+  "replace": "          {\"replay_class\", \"stateless\"},",
+  "why": "fx_provenance takes the replay class from the profile table (w8-fx-families section 3); a constant would label a seeded type stateless.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-provenance-seeds-from-table",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "      seeds.insert(seed, seedValue(fx, seed));",
+  "replace": "      (void)seed;",
+  "why": "fx_provenance lists every seed of the table with its value or constant keys, so a render can be replayed (FXR-09 #3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-catalog-replay-class-from-table",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "          {\"replay_class\", profile->replayClass}};",
+  "replace": "          {\"replay_class\", \"stateless\"}};",
+  "why": "fx.catalog advertises the replay class of the table, not a constant (fx-finishing S2 table extension).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-internal-admission-class",
+  "file": "toonz/sources/toonz/automation_scene_content.cpp",
+  "native": true,
+  "find": "  if (internalPlumbing(fx)) return \"internal\";",
+  "replace": "",
+  "why": "The eight hidden scene-builder and renderer types have their own admission class (D-FF-10); the class table of the admission test fails without it.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "studio-publish-shared-intent",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "native": true,
+  "find": "      {sharedIntentFile(joined(folder, name), QJsonValue(), bytes.revision)},\n",
+  "replace": "      {},\n",
+  "why": "A studio palette publication names the palette it creates in its journal intent, so a crash after it is judged by that file (R-DUR, decision 7).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_crash_reports_its_files"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "shared-verdict-reads-the-files",
+  "file": "toonz/sources/toonz/automation_journal.cpp",
+  "native": true,
+  "find": "    planned  = planned && now == row.value(\"planned_revision\").toString();\n",
+  "replace": "    planned  = planned;\n",
+  "why": "A shared write is applied only when every planned path holds its planned revision.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationJournalTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_crash_between_commits_reports_each_file"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-delete-keeps-claimed-folder",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "    if (claims.isEmpty())\n",
+  "replace": "    if (true)\n",
+  "why": "library.delete keeps a level folder another item's sidecar claims (PRD-08 F5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_rename_and_delete_keep_recovery_and_claimed_folders"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-revision-needs-current-plan",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "  if (digest != requiredString(target, \"plan_digest\"))\n",
+  "replace": "  if (false && digest != requiredString(target, \"plan_digest\"))\n",
+  "why": "A new revision is refused when the Library or the document changed since its preview.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_writes_refuse_stale_plans_grants_and_known_consumers"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-failed-step-undoes",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "      restored = m_undo.back()() && restored;\n",
+  "replace": "      restored = restored;\n",
+  "why": "A failing Library commit step undoes the steps before it (PRD-08 F6).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_failed_step_rolls_back"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-records-its-intent",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "  recordSharedIntent(context, Role, plan.root,\n",
+  "replace": "  if (false) recordSharedIntent(context, Role, plan.root,\n",
+  "why": "A Library write records its R-DUR intent before the first file effect (P-LC-12).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_crash_between_commits_reports_each_file"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-reopen-check-compares",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "  if (failed > 0 || !differences.isEmpty())\n",
+  "replace": "  if (false)\n",
+  "why": "A staged template that does not reopen in a scene host as the document is never published (AM-W7L-9, PRD-08 #3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_publish_refuses_a_template_that_does_not_reopen"
     ]
    }
   ]

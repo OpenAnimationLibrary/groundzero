@@ -1392,21 +1392,24 @@
       "library.inspect",
       "library.thumbnail",
       "shared.consumers",
-      "studio_palette.preview"
+      "studio_palette.preview",
+      "library.preview"
      ]
     },
     "create": {
      "tools": [
       "studio_palette.publish",
       "studio_palette.import",
-      "studio_palette.folder.create"
+      "studio_palette.folder.create",
+      "library.publish"
      ]
     },
     "modify": {
      "tools": [
       "studio_palette.update",
       "studio_palette.reference_colors.apply",
-      "studio_palette.move"
+      "studio_palette.move",
+      "library.rename"
      ]
     },
     "duplicate": {
@@ -1420,14 +1423,19 @@
     "remove": {
      "tools": [
       "studio_palette.delete",
-      "studio_palette.folder.delete"
+      "studio_palette.folder.delete",
+      "library.delete"
      ]
     },
     "persist": {
      "tools": [
-      "studio_palette.publish"
+      "studio_palette.publish",
+      "library.publish"
      ],
-     "evidence": "mcp_studio_write_cases.py"
+     "evidence": [
+      "mcp_studio_write_cases.py",
+      "mcp_library_write_cases.py"
+     ]
     },
     "recover": {
      "disposition": "planned",

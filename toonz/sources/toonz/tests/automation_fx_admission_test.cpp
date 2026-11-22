@@ -29,6 +29,7 @@ namespace {
 //  builtin_admitted / builtin_other  declared by the application's own code,
 //      runs no outside program and reads no file; admitted when the detached
 //      render profile covers it.
+//  internal  hidden declarations the scene builder or renderer makes (D-FF-10).
 //  file_resource  declared by the application but reads a file the scene names.
 //  external_code  an external program, a declaration made at run time, or an
 //      effect that runs a program the scene supplies.
@@ -229,20 +230,16 @@ const std::map<std::string, std::set<std::string>>& deliberateClasses() {
         "STD_warpFx",
         "STD_watercolourFx",
         "addFx",
-        "affineFx",
         "atopFx",
         "checkBoardFx",
         "colorBurnFx",
         "colorDodgeFx",
-        "columnColorEffectFx",
-        "columnColorFilterFx",
-        "columnDepthFx",
         "maxFx",
         "minFx",
-        "naAffineFx",
-        "plasticDeformerFx",
-        "subFx",
-        "timeShuffleFx",
+        "subFx"}},
+      {"internal",
+       {"affineFx", "columnColorEffectFx", "columnColorFilterFx",
+        "columnDepthFx", "naAffineFx", "plasticDeformerFx", "timeShuffleFx",
         "trFx"}},
       {"file_resource",
        {"STD_glbModelFx", "STD_lut3DBakeFx", "STD_openExrAovFx",
@@ -354,7 +351,9 @@ void checkBuiltInEffectsTakeNoOutsideInput() {
   for (const TFxInfo& info : registered) {
     const TFxP fx          = create(info.m_name);
     const std::string kind = classOf(fx);
-    if (kind != "builtin_admitted" && kind != "builtin_other") continue;
+    if (kind != "builtin_admitted" && kind != "builtin_other" &&
+        kind != "internal")
+      continue;
     const auto* declaration =
         dynamic_cast<const TFxDeclaration*>(fx->getDeclaration());
     if (!declaration || !declaration->isCompiledIn())

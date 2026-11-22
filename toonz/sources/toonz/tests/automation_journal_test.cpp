@@ -2,6 +2,7 @@
 
 #include "automation.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -240,6 +241,102 @@ void verdictsFollowTheEffectClass(const QString& workspace) {
           "the start-up recovery did not reconcile a dead worker's operation");
 }
 
+void writeFile(const QString& path, const QByteArray& bytes) {
+  QFile file(path);
+  require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(),
+          "cannot write a shared test file");
+}
+
+QString fileRevision(const QString& path) { return sharedPathRevision(path); }
+
+// R-DUR: a dead worker's shared write is judged file by file from its intent:
+// every planned path at its planned revision is applied, every one at its
+// expected revision not applied, anything else mixed; a worker without the
+// root does not judge it and does not reconcile it.
+void sharedVerdictsFollowTheFiles(const QString& workspace) {
+  const QString root = workspace + "/shared";
+  require(QDir().mkpath(root + "/folder"), "cannot create the shared root");
+  writeFile(root + "/old.tpl", "old");
+  writeFile(root + "/planned.tpl", "new");
+  const QString before = fileRevision(root + "/old.tpl");
+  const QString after  = fileRevision(root + "/planned.tpl");
+  require(before.startsWith("sha256:") &&
+              fileRevision(root + "/folder") == emptyFolderRevision() &&
+              fileRevision(root + "/absent").isEmpty(),
+          "shared path revisions");
+  QFile::remove(root + "/planned.tpl");
+  const auto start = [&](bool held) {
+    Journal::Start start;
+    start.workspace       = workspace;
+    start.instance        = uuid();
+    start.runtimeName     = "runtime_" + uuid();
+    start.authorityDigest = "authority";
+    if (held) start.sharedRoots.insert("library", root);
+    return start;
+  };
+  const auto intent = [&](Journal& journal, const QString& id,
+                          const QJsonArray& files) {
+    require(journal.admit(admission(id, "publication")), "refused");
+    QJsonObject shared{
+        {"role", "library"},
+        {"root_sha256",
+         QString::fromLatin1(
+             QCryptographicHash::hash(root.toUtf8(), QCryptographicHash::Sha256)
+                 .toHex())},
+        {"files", files},
+        {"recovery_folder", QJsonValue()}};
+    journal.intent({{"operation_id", id}, {"shared", shared}});
+  };
+  {
+    auto dead = Journal::open(start(true));
+    intent(*dead, "op-replaced",
+           {sharedIntentFile("old.tpl", before, after),
+            sharedIntentFile("kept.gzrecovery", QJsonValue(), before)});
+    intent(*dead, "op-untouched",
+           {sharedIntentFile("untouched.tpl", before, after)});
+    intent(*dead, "op-half",
+           {sharedIntentFile("old.tpl", before, after),
+            sharedIntentFile("missing", QJsonValue(), emptyFolderRevision())});
+  }
+  {
+    // Not held: listed as not checked, never reconciled.
+    auto other               = Journal::open(start(false));
+    const QJsonObject other1 = other->verdict(*other->find("op-replaced"));
+    const QJsonObject row    = other1.value("evidence")
+                                   .toObject()
+                                   .value("shared_files")
+                                   .toArray()
+                                   .first()
+                                   .toObject();
+    require(other1.value("kind") == "lost_with_worker" &&
+                other1.value("reconciled") == false &&
+                row.value("found") == "not_checked",
+            "a worker without the shared root judged its write");
+  }
+  writeFile(root + "/old.tpl", "new");
+  writeFile(root + "/kept.gzrecovery", "old");
+  writeFile(root + "/untouched.tpl", "old");
+  // The start-up recovery of a worker holding the root reconciles each.
+  auto journal       = Journal::open(start(true));
+  const auto verdict = [&](const char* id) {
+    return journal->verdict(*journal->find(id));
+  };
+  require(verdict("op-replaced").value("kind") == "applied" &&
+              verdict("op-replaced").value("reconciled") == true,
+          "applied shared verdict");
+  require(verdict("op-untouched").value("kind") == "not_applied",
+          "not applied shared verdict");
+  require(verdict("op-half").value("kind") == "mixed", "mixed shared verdict");
+  const QJsonArray rows = verdict("op-half")
+                              .value("evidence")
+                              .toObject()
+                              .value("shared_files")
+                              .toArray();
+  require(rows[0].toObject().value("found") == "planned_revision" &&
+              rows[1].toObject().value("found") == "absent",
+          "per-file found of a mixed write");
+}
+
 // Each maintenance step rewrites at most one sealed segment and brings the
 // journal within its limits: settled operations become stubs, old jobs and
 // package registrations go, and past the size limit old operations go.
@@ -325,6 +422,7 @@ void runAutomationJournalTests(Context& context) {
   newerFormatIsReadOnly(fresh()->path());
   verdictsFollowTheEffectClass(fresh()->path());
   maintenanceKeepsTheLimits(fresh()->path());
+  sharedVerdictsFollowTheFiles(fresh()->path());
   reservedPathsAreRefused(context);
 }
 
