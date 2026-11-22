@@ -1663,8 +1663,8 @@ sheet stops at 1,000,000 cells or 128 sheets; it also runs on read-only document
 `cast.list` rows gain `folder_id`, `collection_ids` and `role`.
 
 `cast.folder.create` adds an empty folder under a folder other than Audio: names are 1 to
-64 ASCII letters, digits, spaces, `_` and `-` without a space at either end (the native save
-keeps only the text before a dot and narrows other characters), unique among siblings
+64 characters without controls, dots, `/` or `\` and without white space at either end (the
+native save keeps only the text before a dot), unique among siblings
 ignoring case (`name_conflict`), at most 8 deep and 256 user folders. `cast.folder.rename`
 renames a user folder (its sub-folders and levels follow, handles stay); the default and
 Audio folders, and a folder that holds the default one, are `unsupported_target`.
