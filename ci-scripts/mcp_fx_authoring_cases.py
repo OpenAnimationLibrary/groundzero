@@ -186,16 +186,17 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_inopnCloudsFx": {"size": 20, "z": 3},
     "STD_iwa_FractalNoiseFx": {"fractalType": 1, "scale": 200, "evolution": 20},
     "STD_kaleidoFx": {"count": 6, "angle": 15},
-    # The default threshold of 128 units reaches 2,400 pixels at the matrix camera, past the
-    # extent limit of 512.
+    # At the matrix camera (256 pixels over a quarter inch) a unit is 19 pixels: the displacing
+    # intensities stay under the extent limit of 1,024 pixels, the default alpha distance
+    # threshold of 128 units would reach 2,400, and the median must finish in seconds.
     "STD_alphaDistanceGradientFx": {
         "insideThreshold": 6,
         "outsideThreshold": 8,
         "gradationColor": [24, 72, 192, 255],
     },
-    "STD_warpFx": {"intensity": 60, "sensitivity": 4},
-    "STD_rippleFx": {"period": 8, "count": 6, "intensity": 40},
-    "STD_randomWaveFx": {"intensity": 40, "evolution": 3},
+    "STD_warpFx": {"intensity": 8, "sensitivity": 4},
+    "STD_rippleFx": {"period": 8, "count": 6, "intensity": 8},
+    "STD_randomWaveFx": {"intensity": 8, "evolution": 3},
     "STD_linearWaveFx": {"intensity": 30, "period": 12, "amplitude": 20},
     "STD_perlinNoiseFx": {"size": 20, "intensity": 100, "evolution": 3},
     "STD_celDirectionalBlurFx": {
@@ -247,7 +248,7 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_inoLevelrgbaFx": {"red_out": [0.2, 0.8], "blu_gamma": 2},
     "STD_inoMaxMinFx": {"radius": 2},
     "STD_inoMedianFilterFx": {"radius": 3},
-    "STD_inoMedianFx": {"radius": 3},
+    "STD_inoMedianFx": {"radius": 1},
     "STD_inoMotionBlurFx": {"x2": 4, "y2": 0},
     "STD_inoNegateFx": {"red": False},
     "STD_inoWarphvFx": {"h_maxlen": 3, "v_maxlen": 3},
