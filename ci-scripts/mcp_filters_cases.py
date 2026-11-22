@@ -321,9 +321,18 @@ def _gap_source(case: NativeAcceptance, document: str) -> str:
     return _toonz_source(case, document, gap=True)
 
 
+def _disk_source(case: NativeAcceptance, document: str) -> str:
+    """A disk on transparency, which edge extend grows into the empty ring around it."""
+    disk = case.mutate("fx.create", document, type="STD_radialGradientFx", frame_count=13)
+    values = {"period": 3, "innerperiod": 3, "color1": [240, 200, 120, 255], "color2": [0, 0, 0, 0]}
+    for name, value in values.items():
+        case.mutate("fx.parameter.set", document, fx_id=disk["fx_id"], parameter=name, value=value)
+    return disk["fx_id"]
+
+
 # The default quadrant artwork is opaque and closed: auto patch needs a gap to close, and edge
 # extend needs transparency to extend into.
-OWN_SOURCES = {"STD_autoPatchFx": _gap_source, "STD_edgeExtendFx": _toonz_source}
+OWN_SOURCES = {"STD_autoPatchFx": _gap_source, "STD_edgeExtendFx": _disk_source}
 
 
 def _presets(case: NativeAcceptance, kinds: tuple[str, ...]) -> None:
