@@ -194,6 +194,7 @@ QJsonObject retimeMapJson(const TimingRowMap& map) {
             {"operation",
              QJsonObject{{"kind", "shift"}, {"rows", -map.oldLength()}}}};
   case TimingRowMap::Kind::Stretch:
+  case TimingRowMap::Kind::Move:
     break;
   }
   return {{"interval", QJsonObject{{"start_row", map.start()},
@@ -262,6 +263,7 @@ CellOp retimeCellOp(const TimingRowMap& map, const CellModel& before) {
   case TimingRowMap::Kind::Remove:
     return CellOp{CellOp::Remove, map.start(), map.oldLength(), {}, {}, {}};
   case TimingRowMap::Kind::Stretch:
+  case TimingRowMap::Kind::Move:
     break;
   }
   RetimeRequest request;

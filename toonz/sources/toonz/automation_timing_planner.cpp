@@ -42,12 +42,53 @@ TimingRowMap TimingRowMap::stretch(int start, int length, int newLength) {
   return map;
 }
 
+TimingRowMap TimingRowMap::move(int first, int last, int insertion) {
+  TimingRowMap map;
+  map.m_kind      = Kind::Move;
+  map.m_first     = first;
+  map.m_last      = last;
+  map.m_insertion = insertion;
+  map.m_start     = first;
+  if (insertion > last + 1) {
+    map.m_oldLength = map.m_newLength = insertion - first;
+  } else if (insertion < first) {
+    map.m_start     = insertion;
+    map.m_oldLength = map.m_newLength = last - insertion + 1;
+  }
+  return map;
+}
+
+qint64 TimingRowMap::moveSource(qint64 row) const {
+  if (row < m_start || row >= qint64(m_start) + m_oldLength) return row;
+  const int length = m_last - m_first + 1;
+  if (m_insertion > m_last + 1) {
+    const int between = m_insertion - m_last - 1;
+    return row < qint64(m_first) + between ? row + length : row - between;
+  }
+  return row < qint64(m_insertion) + length ? row + (m_first - m_insertion)
+                                            : row - length;
+}
+
+qint64 TimingRowMap::moveDestination(qint64 row) const {
+  if (row < m_start || row >= qint64(m_start) + m_oldLength) return row;
+  const int length = m_last - m_first + 1;
+  if (m_insertion > m_last + 1) {
+    const int between = m_insertion - m_last - 1;
+    return row <= m_last ? row + between : row - length;
+  }
+  return row >= m_first ? row - (m_first - m_insertion) : row + length;
+}
+
 bool TimingRowMap::removes(qint64 row) const {
   return m_kind == Kind::Remove && row >= m_start &&
          row < qint64(m_start) + m_oldLength;
 }
 
 bool TimingRowMap::image(qint64 frame, qint64& result) const {
+  if (m_kind == Kind::Move) {
+    result = moveDestination(frame);
+    return true;
+  }
   if (frame < m_start) {
     result = frame;
     return true;
@@ -65,6 +106,10 @@ bool TimingRowMap::image(qint64 frame, qint64& result) const {
 }
 
 double TimingRowMap::continuousImage(double frame) const {
+  if (m_kind == Kind::Move) {
+    const double whole = std::floor(frame);
+    return double(moveDestination(qint64(whole))) + (frame - whole);
+  }
   if (frame < m_start) return frame;
   const double end = double(m_start) + m_oldLength;
   if (m_kind == Kind::Remove && frame < end) return m_start;
@@ -73,6 +118,10 @@ double TimingRowMap::continuousImage(double frame) const {
 }
 
 double TimingRowMap::preimage(double frame) const {
+  if (m_kind == Kind::Move) {
+    const double whole = std::floor(frame);
+    return double(moveSource(qint64(whole))) + (frame - whole);
+  }
   if (frame < m_start) return frame;
   const double end = double(m_start) + m_newLength;
   if (m_kind == Kind::Insert && frame < end) return m_start;
@@ -97,6 +146,13 @@ TimingRowMap TimingRowMap::inverse() const {
     return insert(m_start, m_oldLength);
   case Kind::Stretch:
     return stretch(m_start, m_newLength, m_oldLength);
+  case Kind::Move: {
+    if (m_oldLength == 0) return *this;
+    const int length = m_last - m_first + 1;
+    if (m_insertion > m_last + 1)
+      return move(m_insertion - length, m_insertion - 1, m_first);
+    return move(m_insertion, m_insertion + length - 1, m_last + 1);
+  }
   }
   return *this;
 }
@@ -277,6 +333,12 @@ TimingCurvePlan planTimingCurve(const TDoubleParam& curve,
                                 const TimingCurvePolicy& policy) {
   TimingCurvePlan plan;
   if (curve.getKeyframeCount() == 0) return plan;
+  if (map.kind() == TimingRowMap::Kind::Move) {
+    if (map.oldLength() == 0) return plan;
+    plan.unchanged = false;
+    blockPlan(plan, {TimingReason::UnrepresentableCut});
+    return plan;
+  }
   const KeyImages images  = keyImages(curve, map);
   const QStringList live  = liveReasons(curve, map);
   const bool segmentMoves = images.moved || !live.isEmpty();
