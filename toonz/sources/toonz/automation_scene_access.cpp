@@ -1716,8 +1716,8 @@ QJsonArray sceneAccessOperations() {
       "loaded and rendered only inside its own scene host process. Requires "
       "an explicit project_id (from project.list) or standalone; the scene's "
       "own scenes.xml binding must match unless project_binding is override. "
-      "library_item instead of path opens a pinned private copy of a Library "
-      "template. Nothing on disk changes.",
+      "library_item opens a pinned Library template copy. Nothing on disk "
+      "changes.",
       {{"path", text(4096)},
        {"project_id", text(64)},
        {"project_binding",

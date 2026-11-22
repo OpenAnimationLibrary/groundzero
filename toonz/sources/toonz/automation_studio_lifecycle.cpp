@@ -564,8 +564,10 @@ QJsonObject commitReplace(Context& context, const Plan& plan) {
   // replaceApproved swaps within one folder, so the staged file sits beside
   // the target under a hidden name that palette listings skip.
   QTemporaryFile staged(QDir(directory).filePath(".gz-stage-XXXXXX.tpl"));
-  if (!staged.open() || staged.write(plan.planned) != plan.planned.size() ||
-      !staged.flush())
+  if (!staged.open())
+    throw Error("io_error", "Cannot stage the planned palette.");
+  recordSharedStage(context, plan.role, plan.root, staged.fileName());
+  if (staged.write(plan.planned) != plan.planned.size() || !staged.flush())
     throw Error("io_error", "Cannot stage the planned palette.");
   staged.close();
   const QJsonObject reloaded = parseSharedFile(

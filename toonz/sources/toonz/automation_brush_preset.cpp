@@ -1,8 +1,10 @@
 #include "automation_brush_preset.h"
 #include "automation_drawing_common.h"
 #include "automation_files.h"
+#include "automation_journal.h"
 #include "automation_shared.h"
 #include "automation_shared_parse.h"
+#include "automation_studio_write.h"
 
 #include "tfilepath.h"
 #include "tstream.h"
@@ -16,6 +18,7 @@
 #include <QUuid>
 
 #include <map>
+#include <memory>
 
 namespace GroundzeroAutomation {
 using namespace DrawingCommon;
@@ -388,21 +391,49 @@ QString recoveryName(const PresetFile& file) {
          "-" + file.revision.mid(7, 16) + ".txt";
 }
 
+// The presets root's cross-worker lock, which a later writer reclaims from a
+// holder of this host whose process is gone, as for every shared root
+// (D-LP-11). A live holder is refused as before: revision_conflict, locked.
+std::unique_ptr<SharedRootLock> lockPresets(const Context& context,
+                                            const QString& root) {
+  try {
+    return std::make_unique<SharedRootLock>(context, root, "brush_presets");
+  } catch (const Error& error) {
+    if (error.code != "locked") throw;
+    refuse("revision_conflict", "Another writer holds the presets root.",
+           {{"reason", "locked"}});
+  }
+}
+
 QString commitPreset(Context& context, const QString& root,
                      const PresetFile& file, const QByteArray& bytes) {
   QDir directory(root);
-  QFile lock(directory.filePath(".groundzero.lock"));
-  if (!lock.open(QIODevice::WriteOnly | QIODevice::NewOnly))
-    refuse("revision_conflict", "Another writer holds the presets root.",
-           {{"reason", "locked"}});
+  const std::unique_ptr<SharedRootLock> lock = lockPresets(context, root);
   const QString staged =
       directory.filePath(".groundzero-stage-" +
                          QUuid::createUuid().toString(QUuid::WithoutBraces));
-  QString recovery;
+  // The staged file goes on every exit, a refused journal record included;
+  // the lock after it.
+  struct Cleanup final {
+    QString staged;
+    ~Cleanup() { QFile::remove(staged); }
+  } cleanup{staged};
+  recordSharedStage(context, "brush_presets", root, staged);
   QFile stage(staged);
   const bool written = stage.open(QIODevice::WriteOnly | QIODevice::NewOnly) &&
                        stage.write(bytes) == bytes.size() && stage.flush();
   stage.close();
+  // R-DUR: the preset file and, for a replacement, its recovery copy.
+  const QString planned = sha256Revision(bytes);
+  const QString recovery =
+      file.revision.isEmpty() ? QString() : recoveryName(file);
+  const QJsonValue expected =
+      file.revision.isEmpty() ? QJsonValue() : QJsonValue(file.revision);
+  QJsonArray files{sharedIntentFile(file.name, expected, planned)};
+  if (!recovery.isEmpty())
+    files.append(sharedIntentFile(recovery, QJsonValue(), file.revision));
+  recordSharedIntent(context, "brush_presets", root, files,
+                     recovery.isEmpty() ? QString() : ".groundzero-recovery");
   context.markMutationStarted();
   bool done = false;
   if (written && file.revision.isEmpty()) {
@@ -410,14 +441,10 @@ QString commitPreset(Context& context, const QString& root,
            PublishResult::Published;
   } else if (written) {
     directory.mkpath(".groundzero-recovery");
-    recovery = recoveryName(file);
-    done     = replaceApproved(staged, directory.filePath(file.name),
-                               directory.filePath(recovery),
-                               file.revision) == ReplaceResult::Replaced;
+    done = replaceApproved(staged, directory.filePath(file.name),
+                           directory.filePath(recovery),
+                           file.revision) == ReplaceResult::Replaced;
   }
-  QFile::remove(staged);
-  lock.close();
-  lock.remove();
   if (!done)
     refuse("io_error", "The preset file could not be replaced.",
            {{"stage", "publish"}});

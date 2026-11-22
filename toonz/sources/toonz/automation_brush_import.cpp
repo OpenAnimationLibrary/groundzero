@@ -1,6 +1,7 @@
 #include "automation_brush_preset.h"
 #include "automation_drawing_common.h"
 #include "automation_files.h"
+#include "automation_journal.h"
 #include "automation_shared.h"
 #include "automation_shared_parse.h"
 
@@ -56,14 +57,35 @@ QByteArray readInput(Context& context, const QString& relative) {
   return source.readAll();
 }
 
+// R-DUR: before the first resource is published, the intent naming every
+// new file {folder/name, bytes} of the import.
+void recordResourceIntent(Context& context, const QString& root,
+                          const QList<QPair<QString, QByteArray>>& files) {
+  QJsonArray rows;
+  for (const auto& file : files)
+    rows.append(sharedIntentFile(file.first, QJsonValue(),
+                                 sha256Revision(file.second)));
+  recordSharedIntent(context, "library", root, rows, QString());
+}
+
+// Refuses a resource name that is not a safe file name or is taken in its
+// folder, before anything is recorded or written.
+void requireNewResource(const QString& root, const QString& folder,
+                        const QString& name) {
+  if (!safeSharedName(name))
+    throw Error("invalid_path", "The resource name is not a safe file name.",
+                {{"name", name}});
+  if (QFileInfo::exists(QDir(root).filePath(folder + "/" + name)))
+    throw Error("already_exists", "A resource of this name exists.",
+                {{"path", folder + "/" + name}});
+}
+
 // Creates the folder of a kind under the root when it is missing, then
 // publishes `bytes` there under `name`, never replacing.
 QString publishResource(Context& context, const QString& root,
                         const QString& folder, const QString& name,
                         const QByteArray& bytes) {
-  if (!safeSharedName(name))
-    throw Error("invalid_path", "The resource name is not a safe file name.",
-                {{"name", name}});
+  requireNewResource(root, folder, name);
   QDir(root).mkpath(folder);
   const QString directory = resolveSharedPath(root, {folder});
   const QString target    = QDir(directory).filePath(name);
@@ -73,14 +95,20 @@ QString publishResource(Context& context, const QString& root,
   const QString staged = QDir(directory).filePath(
       ".groundzero-stage-" +
       QUuid::createUuid().toString(QUuid::WithoutBraces));
+  recordSharedStage(context, "library", root, staged);
+  // The staged file goes on every exit, a failed staging included.
+  struct Cleanup final {
+    QString staged;
+    ~Cleanup() { QFile::remove(staged); }
+  } cleanup{staged};
   QFile stage(staged);
   if (!stage.open(QIODevice::WriteOnly | QIODevice::NewOnly) ||
+      writeFaultFires(context, "brush:stage") ||
       stage.write(bytes) != bytes.size() || !stage.flush())
     throw Error("io_error", "Cannot stage the resource.");
   stage.close();
   context.markMutationStarted();
   const PublishResult published = publishApproved(staged, target);
-  QFile::remove(staged);
   if (published == PublishResult::Exists)
     throw Error("already_exists", "A resource of this name appeared.",
                 {{"path", folder + "/" + name}});
@@ -105,8 +133,10 @@ QJsonObject importResource(Context& context, const QJsonObject& params) {
   if (kind == "mypaint_brush")
     summary = parseSharedFile(context, "brush_resource:mypaint", bytes,
                               "unsupported_preset");
-  const QString published =
-      publishResource(context, root, kindFolders().value(kind), name, bytes);
+  const QString folder = kindFolders().value(kind);
+  requireNewResource(root, folder, name);
+  recordResourceIntent(context, root, {{folder + "/" + name, bytes}});
+  const QString published = publishResource(context, root, folder, name, bytes);
   return {{"root", "library"},
           {"kind", kind},
           {"path", published},
@@ -135,16 +165,22 @@ QJsonObject importAbr(Context& context, const QJsonObject& params) {
                   {{"path", "brushtips/" + name}});
     names.append(name);
   }
+  QList<QPair<QString, QByteArray>> files;
+  for (int i = 0; i < decoded.size(); ++i)
+    files.append(
+        {"brushtips/" + names.at(i),
+         QByteArray::fromBase64(
+             decoded.at(i).toObject().value("png").toString().toLatin1())});
+  recordResourceIntent(context, root, files);
   QJsonArray imported;
   for (int i = 0; i < decoded.size(); ++i) {
     const QJsonObject tip = decoded.at(i).toObject();
-    imported.append(QJsonObject{
-        {"path", publishResource(context, root, "brushtips", names.at(i),
-                                 QByteArray::fromBase64(
-                                     tip.value("png").toString().toLatin1()))},
-        {"width", tip.value("width")},
-        {"height", tip.value("height")},
-        {"spacing", tip.value("spacing")}});
+    imported.append(
+        QJsonObject{{"path", publishResource(context, root, "brushtips",
+                                             names.at(i), files.at(i).second)},
+                    {"width", tip.value("width")},
+                    {"height", tip.value("height")},
+                    {"spacing", tip.value("spacing")}});
   }
   return {{"root", "library"},
           {"abr_version", tips.value("version")},

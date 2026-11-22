@@ -603,7 +603,8 @@ void Journal::apply(const QJsonObject& record) {
     if (type == "stub") operation.stubState = record.value("state").toString();
     m_operations.insert(id, operation);
   } else if (type == "release" || type == "stage" || type == "intent" ||
-             type == "pin" || type == "outcome" || type == "reconcile") {
+             type == "pin" || type == "outcome" || type == "reconcile" ||
+             type == "shared_stage") {
     const auto found = m_operations.find(id);
     if (found == m_operations.end()) return;
     if (type == "release" && found->writer == w && found->outcome.isEmpty())
@@ -612,6 +613,8 @@ void Journal::apply(const QJsonObject& record) {
       found->stage = record;
     else if (type == "pin" && found->writer == w)
       found->pin = record;
+    else if (type == "shared_stage" && found->writer == w)
+      found->sharedStages.append(record.value("shared_stage"));
     else if (type == "intent" && found->writer == w)
       found->intent = record;
     else if (type == "outcome" && found->writer == w)
@@ -786,6 +789,13 @@ void Journal::stage(const QJsonObject& fields) {
     unavailable(m_reason.isEmpty() ? "lock_unavailable" : m_reason);
 }
 
+void Journal::sharedStage(const QJsonObject& fields) {
+  QJsonObject record = fields;
+  record.insert("type", "shared_stage");
+  if (!append({record}, m_start.limits.outcomeLockWaitMs, true))
+    unavailable(m_reason.isEmpty() ? "lock_unavailable" : m_reason);
+}
+
 bool Journal::outcome(const QString& operationId, const QJsonObject& response,
                       const QJsonObject& summary) {
   const QByteArray bytes = compact(response);
@@ -915,6 +925,12 @@ JournalVerdict Journal::verdict(const JournalOperation& operation) const {
     kind = "job_unknown";
   } else if (operation.effectClass == "publication") {
     kind = "not_published";
+    // Staged in a shared root but never intended: only a worker holding the
+    // root may remove the staging.
+    if (operation.intent.isEmpty() && !sharedStagesHeld(operation, false)) {
+      evidence.insert("found", "root_not_granted");
+      return {{"kind", kind}, {"reconciled", false}, {"evidence", evidence}};
+    }
     // Staged but never intended: nothing can be at the target, but only a
     // worker holding the root may remove the container.
     if (operation.intent.isEmpty() && !operation.stage.isEmpty()) {
@@ -1034,6 +1050,9 @@ JournalVerdict Journal::reconcile(const JournalOperation& operation) {
       computed.value("evidence").toObject().value("found") ==
           "root_not_granted")
     return computed;
+  // Staging in a shared root is removed, and the operation reconciled, only
+  // by a worker that may write the root.
+  if (!sharedStagesHeld(operation, true)) return computed;
   // A package that reached its target is this operation's: registered, so
   // scene.open admits it like any other this workspace published.
   const QJsonObject package = operation.intent.value("package").toObject();
@@ -1048,6 +1067,13 @@ JournalVerdict Journal::reconcile(const JournalOperation& operation) {
   }
   removeStaging(operation);
   finishRemoval(operation);
+  if (!operation.sharedStages.isEmpty()) {
+    const QJsonObject staging = removeSharedStaging(operation);
+    QJsonObject evidence      = computed.value("evidence").toObject();
+    evidence.insert("staging_removed", staging.value("removed"));
+    evidence.insert("staging_left", staging.value("left"));
+    computed.insert("evidence", evidence);
+  }
   const QString id   = operation.operationId;
   QJsonObject stored = computed;
   stored.remove("reconciled");
@@ -1141,6 +1167,70 @@ void Journal::removeStaging(const JournalOperation& operation) {
         {"location", location},
         {"container", stage.value("container")},
         {"entries", QJsonArray::fromStringList(cleanup.residue.mid(0, 64))}});
+}
+
+namespace {
+
+// The studio palette and Library writers stage as .gz-stage-, the brush
+// writers as .groundzero-stage-.
+bool stagingName(const QString& name) {
+  return name.startsWith(".gz-stage-") || name.startsWith(".groundzero-stage-");
+}
+
+// Removes a recorded staging entry directly in its recorded folder: never
+// through a link, and only an entry named as staging.
+bool removeStagingEntry(const QString& absolute) {
+  const QFileInfo info(absolute);
+  const QString parent = info.absolutePath();
+  if (!stagingName(info.fileName()) || info.isSymLink() ||
+      QFileInfo(parent).canonicalFilePath() != QDir::cleanPath(parent))
+    return false;
+  if (!info.isDir()) return QFile::remove(absolute);
+  try {
+    return removeApprovedTree(absolute);
+  } catch (const Error&) {
+    return false;
+  }
+}
+
+}  // namespace
+
+QString Journal::heldSharedRoot(const QJsonObject& stage, bool write) const {
+  const QString role = stage.value("role").toString();
+  const QString root = m_start.sharedRoots.value(role);
+  if (root.isEmpty() || (write && !m_start.sharedWrite.contains(role)))
+    return {};
+  return QString::fromLatin1(sha256Hex(root.toUtf8())) ==
+                 stage.value("root_sha256").toString()
+             ? root
+             : QString();
+}
+
+bool Journal::sharedStagesHeld(const JournalOperation& operation,
+                               bool write) const {
+  for (const QJsonValue& stage : operation.sharedStages)
+    if (heldSharedRoot(stage.toObject(), write).isEmpty()) return false;
+  return true;
+}
+
+QJsonObject Journal::removeSharedStaging(
+    const JournalOperation& operation) const {
+  QJsonArray removed, left;
+  for (const QJsonValue& value : operation.sharedStages) {
+    const QJsonObject stage = value.toObject();
+    const QString root      = heldSharedRoot(stage, true);
+    for (const QJsonValue& entry : stage.value("paths").toArray()) {
+      const QString path = entry.toString();
+      if (root.isEmpty() || !safeSharedRelative(path)) continue;
+      const QString absolute = QDir(root).filePath(path);
+      const QFileInfo info(absolute);
+      if (!info.exists() && !info.isSymLink()) continue;
+      const QJsonObject row{{"root", stage.value("role")}, {"path", path}};
+      QJsonArray& listed = removeStagingEntry(absolute) ? removed : left;
+      if (listed.size() < 64) listed.append(row);
+    }
+  }
+  return {{"removed", removed}, {"left", left}};
 }
 
 QJsonObject Journal::jobLoss(const QJsonObject& record) const {
@@ -1438,6 +1528,7 @@ void Journal::forgetCompacted(const Segment& segment, const Retention& plan) {
         stubRecord(QJsonObject{}, *found).value("state").toString();
     found->outcome = found->intent = found->reconcile = QJsonObject();
     found->responseSegment.clear();
+    found->sharedStages   = QJsonArray();
     found->responseOffset = -1;
   }
   for (const QString& id : plan.jobs)
@@ -1581,6 +1672,19 @@ void recordSharedIntent(Context& context, const QString& role,
                               {"files", files},
                               {"recovery_folder", optional(recoveryFolder)}}}});
   writeFaultFires(context, "journal:shared-intent");
+}
+
+void recordSharedStage(Context& context, const QString& role,
+                       const QString& root, const QString& absolute) {
+  Journal* journal = workspaceJournal(context);
+  if (!journal || context.writeOperation.isEmpty()) return;
+  journal->sharedStage(
+      {{"operation_id", context.writeOperation},
+       {"shared_stage",
+        QJsonObject{
+            {"role", role},
+            {"root_sha256", QString::fromLatin1(sha256Hex(root.toUtf8()))},
+            {"paths", QJsonArray{QDir(root).relativeFilePath(absolute)}}}}});
 }
 
 QJsonObject sharedIntentFile(const QString& path, const QJsonValue& expected,

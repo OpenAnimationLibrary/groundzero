@@ -7944,5 +7944,116 @@
     ]
    }
   ]
+ },
+ {
+  "id": "shared-staging-removed",
+  "file": "toonz/sources/toonz/automation_journal.cpp",
+  "native": true,
+  "find": "  if (!operation.sharedStages.isEmpty()) {\n",
+  "replace": "  if (false) {\n",
+  "why": "W7L-1: the next worker writing a shared root removes the staging a lost write recorded and lists it in the verdict.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationJournalTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_crash_staging_is_removed_by_the_root_writer",
+     "library_crash_staging_is_removed_by_the_root_writer"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "shared-staging-needs-write",
+  "file": "toonz/sources/toonz/automation_journal.cpp",
+  "native": true,
+  "find": "  if (!sharedStagesHeld(operation, true)) return computed;\n",
+  "replace": "\n",
+  "why": "W7L-1: a worker that only reads a shared root leaves a lost write's staging, unreconciled, to one that may write it.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationJournalTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_crash_staging_is_removed_by_the_root_writer"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-preset-intent",
+  "file": "toonz/sources/toonz/automation_brush_preset.cpp",
+  "native": true,
+  "find": "  recordSharedIntent(context, \"brush_presets\", root, files,\n",
+  "replace": "  if (false) recordSharedIntent(context, \"brush_presets\", root, files,\n",
+  "why": "W7L-2: a brush preset write records its R-DUR intent before its first file effect, so a lost worker's write is judged file by file.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_writes_record_their_intents",
+     "brush_preset_crash_reports_its_files"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-resource-intent",
+  "file": "toonz/sources/toonz/automation_brush_import.cpp",
+  "native": true,
+  "find": "  recordSharedIntent(context, \"library\", root, rows, QString());\n",
+  "replace": "\n",
+  "why": "W7L-2: brush resource and ABR tip imports record one R-DUR intent naming every file before the first is published.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_writes_record_their_intents",
+     "brush_resource_crash_reports_its_files"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "shared-lock-reclaims-dead-holder",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "native": true,
+  "find": "  if (staleLock(current) && QFile::remove(m_path) && create(holder)) return;\n",
+  "replace": "  if (false) return;\n",
+  "why": "W7L-3: a shared root's lock left by a dead writer of this host (the brush presets root included) is reclaimed by the next writer.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_preset_lock_of_a_crashed_writer_is_reclaimed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-resource-staging-removed",
+  "file": "toonz/sources/toonz/automation_brush_import.cpp",
+  "native": true,
+  "find": "    ~Cleanup() { QFile::remove(staged); }\n",
+  "replace": "    ~Cleanup() {}\n",
+  "why": "W7L-4: a resource import removes its staged file on every exit, a failed staging included.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_resource_failed_staging_leaves_nothing"
+    ]
+   }
+  ]
  }
 ]
