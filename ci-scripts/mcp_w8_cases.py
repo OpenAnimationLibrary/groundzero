@@ -4,12 +4,14 @@ The cases hold what the effect families do not each prove: a render is the same 
 after a reopen, a render job names the native version, replay class and seeds of every effect
 it ran (version-3 types, macro members and read-only scenes too), a read-only scene holding
 an effect of the newer admission classes is blocked by the rule the class carries, and a
-recipe run on a source that reaches nothing says so.
+recipe run on a source that reaches nothing says so. An expression key on an effect parameter
+is refused by name, and a read-only scene that holds one renders natively (W8 decision 4).
 """
 
 from __future__ import annotations
 
 import base64
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -257,4 +259,57 @@ def read_only_admission_covers_the_newer_fx_classes(case: NativeAcceptance) -> N
             graph = call(case, worker, "fx.graph", {"document_id": opened["document_id"]})
             case.assertIn(kind, {effect["type"] for effect in graph["effects"]}, name)
             discard(case, worker, opened["document_id"])
+    fx._close_worker(case)
+
+
+def _expression_scene(case: NativeAcceptance) -> str:
+    """A radial gradient through a blur of 2 to the output; the only animated parameter later."""
+    document = fx._scene(case)
+    disk = case.mutate("fx.create", document, type="STD_radialGradientFx", frame_count=13)
+    for name, value in (("period", 6), ("innerperiod", 1)):
+        case.mutate("fx.parameter.set", document, fx_id=disk["fx_id"], parameter=name, value=value)
+    blur = case.mutate("fx.create", document, type="STD_blurFx")
+    blur_id = _connect_first(case, document, blur, disk["fx_id"])
+    case.mutate("fx.parameter.set", document, fx_id=blur_id, parameter="value", value=2)
+    fx._output(case, document, blur_id)
+    return document
+
+
+def _with_expression_key(text: str) -> str:
+    """Give the blur's `value` one native expression key, as an older scene file could."""
+    pattern = r"(<STD_blurFx id='\d+'>\s*<params>\s*<value>\s*<default>[^<]*</default>)"
+    keyed, count = re.subn(pattern, r'\1 <keyframes> <Ex> 0 "2" default </Ex> </keyframes>', text)
+    if count != 1:
+        raise AssertionError("the saved scene does not hold the blur's value as expected")
+    return keyed
+
+
+@acceptance_case
+def fx_parameter_expressions_are_refused_and_read_only_renders(case: NativeAcceptance) -> None:
+    """W8 decision 4: no expression key on an effect parameter; a scene holding one renders."""
+    document = _expression_scene(case)
+    graph = case.success("fx.graph", {"document_id": document})
+    blur = next(node["fx_id"] for node in graph["effects"] if node["type"] == "STD_blurFx")
+    revision = case.revisions[document]
+    keys = [
+        {"frame": 0, "interpolation": "expression", "expression": {"text": "1", "unit": "mm"}},
+        {"frame": 24, "value": 0, "interpolation": "linear"},
+    ]
+    error = case.failure(
+        "animation.set_keys",
+        case.write_params(
+            document,
+            {"fx_id": blur, "channel": "value", "unit": "native_fxLength", "keys": keys},
+        ),
+    )
+    case.assertEqual(error["code"], "unsupported_interpolation", error)
+    case.assertEqual(error["details"]["reason"], "expression_target", error)
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
+    _status, editable = _preview(case, document)
+    opened = _read_only_copy(case, document, "expression-read-only", _with_expression_key)
+    case.assertTrue(opened["render"]["renderable"], opened["render"])
+    status, rendered = _preview(case, opened["document_id"])
+    case.assertEqual(len(rendered), len(editable))
+    case.assertTrue(any(pixel[3] for pixel in rendered), "the expression scene rendered empty")
+    case.assertTrue(any(row["type"] == "STD_blurFx" for row in status["fx_provenance"]))
     fx._close_worker(case)
