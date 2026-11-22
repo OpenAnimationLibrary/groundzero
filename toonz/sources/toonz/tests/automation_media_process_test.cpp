@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "automation_helper_launch.h"
 #include "automation_media.h"
 
 #include <QCoreApplication>
@@ -36,6 +37,34 @@ QString executableName(const QString& name) {
   return name;
 #endif
 }
+
+// The probe fixture signals its start by writing a marker beside the movie,
+// which the movie probe's sandbox profile does not allow (it writes nothing).
+// Starting the probe kind without its sandbox is a test-only switch of the
+// launcher; the sandbox's own tests and the acceptance cases run the profile.
+class UnsandboxedProbe final {
+public:
+  explicit UnsandboxedProbe(bool unsandboxed)
+      : m_previous(qgetenv(Variable)), m_had(qEnvironmentVariableIsSet(Variable)) {
+    if (unsandboxed)
+      qputenv(Variable, HelperKinds::MovieProbe);
+    else
+      qunsetenv(Variable);
+  }
+  ~UnsandboxedProbe() {
+    if (m_had)
+      qputenv(Variable, m_previous);
+    else
+      qunsetenv(Variable);
+  }
+  UnsandboxedProbe(const UnsandboxedProbe&)            = delete;
+  UnsandboxedProbe& operator=(const UnsandboxedProbe&) = delete;
+
+private:
+  static constexpr const char* Variable = "GROUNDZERO_TEST_UNSANDBOXED_KINDS";
+  QByteArray m_previous;
+  bool m_had;
+};
 
 // The probe fixture's mode, written beside the movie it probes: the probe is
 // a configured program and inherits nothing from the worker (R-PROG-8).
@@ -252,7 +281,9 @@ void checkFileRejection(Context& context, const QString& defect) {
           "Invalid owned file must fail before starting the probe");
 }
 
+// Under the profile: a program the sandbox cannot name is a failed start.
 void checkMissingProgram(Context& context) {
+  const UnsandboxedProbe sandboxed(false);
   const Fixture fixture = prepareFixture(context, "missing-program");
   require(QFile::remove(
               QDir(fixture.directory).filePath(executableName("ffprobe"))),
@@ -283,6 +314,7 @@ void recordCase(const QString& name, const std::function<void()>& action,
 }  // namespace
 
 void runAutomationMediaProcessTests(Context& context) {
+  const UnsandboxedProbe unsandboxed(true);
   QJsonArray reports;
   QStringList failures;
   recordCase("valid", [&] { checkSuccess(context); }, reports, failures);

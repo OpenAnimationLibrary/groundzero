@@ -281,7 +281,12 @@ private:
     launch.arguments     = arguments;
     launch.readPaths     = QStringList{m_config.moviePath};
     launch.standardError = true;
-    startHelper(m_process, launch);
+    try {
+      startHelper(m_process, launch);
+    } catch (const Error&) {
+      // The sandbox cannot name a program that is not there.
+      finish("Cannot start the configured ffprobe executable.");
+    }
   }
 
   void collect() {

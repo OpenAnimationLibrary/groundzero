@@ -160,6 +160,20 @@ QProcessEnvironment programEnvironment(const QString& staging) {
   return environment;
 }
 
+#ifdef BUILD_UI_PORT_TESTS
+// Tests only: the configured-program kinds GROUNDZERO_TEST_UNSANDBOXED_KINDS
+// names (comma separated) start without their sandbox, for a fixture that
+// signals its start by writing a file the profile does not allow (the movie
+// probe fixture's marker). Every other test runs the profile.
+bool testUnsandboxed(const HelperPolicy& policy) {
+  if (!policy.configuredProgram) return false;
+  const QStringList kinds =
+      qEnvironmentVariable("GROUNDZERO_TEST_UNSANDBOXED_KINDS")
+          .split(',', Qt::SkipEmptyParts);
+  return kinds.contains(policy.kind);
+}
+#endif
+
 QProcessEnvironment helperEnvironment(const HelperLaunch& launch) {
   auto environment = QProcessEnvironment::systemEnvironment();
   environment.remove("GROUNDZERO_AUTOMATION_CONTROL_FD");
@@ -187,7 +201,14 @@ const HelperPolicy& helperPolicy(const QString& kind) {
 const HelperPolicy& startHelper(QProcess& process, const HelperLaunch& launch) {
   const HelperPolicy& policy = helperPolicy(launch.kind);
   requireFits(policy, launch);
-  const SandboxPlan plan = planHelperSandbox(policy, launch);
+  SandboxPlan plan;
+#ifdef BUILD_UI_PORT_TESTS
+  if (testUnsandboxed(policy)) {
+    plan.program   = launch.program;
+    plan.arguments = launch.arguments;
+  } else
+#endif
+    plan = planHelperSandbox(policy, launch);
   QProcessEnvironment environment =
       policy.configuredProgram ? programEnvironment(launch.stagingDirectory)
                                : helperEnvironment(launch);
@@ -209,7 +230,10 @@ const HelperPolicy& startHelper(QProcess& process, const HelperLaunch& launch) {
   process.setProgram(plan.program);
   process.setArguments(plan.arguments);
 #ifdef _WIN32
-  containHelperProcess(process, policy, launch);
+#ifdef BUILD_UI_PORT_TESTS
+  if (!testUnsandboxed(policy))
+#endif
+    containHelperProcess(process, policy, launch);
 #endif
   process.start();
   return policy;
