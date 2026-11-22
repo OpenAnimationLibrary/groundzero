@@ -1486,7 +1486,8 @@
       "conversion.to_toonz_raster",
       "conversion.svg_import",
       "conversion.svg_export",
-      "cast.duplicates.submit"
+      "cast.duplicates.submit",
+      "audio.decode"
      ]
     },
     "modify": {

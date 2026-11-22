@@ -366,7 +366,13 @@ QString configuredProgramHint(const QString& reason) {
       {"unqualified_version",
        "Install a qualified version of the program."},
       {"decoder_missing",
-       "Use an FFmpeg build that has this container's demuxer and decoder."}};
+       "Use an FFmpeg build that has this container's demuxer and decoder."},
+      {"recognizer_missing",
+       "Use a Rhubarb whose res/ directory holds the pocketsphinx models "
+       "(res/sphinx), or ask for the phonetic recognizer."},
+      {"probe_failed",
+       "The program did not answer its version check; run it from a shell "
+       "to see why."}};
   return hints.value(reason);
 }
 

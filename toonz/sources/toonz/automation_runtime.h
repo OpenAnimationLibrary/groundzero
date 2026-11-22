@@ -187,7 +187,16 @@ InWorkerGraphicsCheck ensureOffscreenGlCheck(Context& context,
 InWorkerGraphicsCheck ensurePlasticRenderCheck(Context& context,
                                                bool force = false);
 // Run the media probe unless cached; no process starts without --media-tools.
+// A probe whose tree broke a rule the person can fix is taken again.
 bool ensureMediaProbe(Context& context, bool force = false);
+// The media tools probe of this worker; null before the first probe.
+const MediaProbe* mediaProbeResult(Context& context);
+// Why the configured media tools cannot run a decode of a caller's file now,
+// as the R-PROG-12 reason (not_configured, missing, tool_layout,
+// tool_permissions, invalid_signature, quarantined, hash_mismatch, changed,
+// unsupported_containment, probe_failed, decoder_missing), or empty. Probes
+// on first use and re-checks the pinned files (R-PROG-4).
+QString mediaToolsRunReason(Context& context);
 CapabilityState graphicsState(Context& context);
 CapabilityState mediaState(Context& context);
 // {state, qpa_platform, probe, required_by, offscreen_gl, plastic_render} as

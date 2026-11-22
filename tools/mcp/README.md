@@ -2929,13 +2929,39 @@ is `file` or `canonicalized`, `container` and `source_sha256` name the file that
 imported, `conversion` is `none` or `int32_to_float32`, and `lossy` is true when a
 32-bit sample does not convert back to itself; packages keep the origin in their
 `sounds` rows. Compressed AIFC, float64, more than two channels, other WAV encodings
-and other containers return `unsupported_format`; damaged files return
-`invalid_asset`. A document admits 64 sources, 32 sound
+and other containers return `unsupported_format` (a compressed file adds
+`details.next: audio.decode`); damaged files return `invalid_asset`. Give exactly one
+of `path` and `decoded_job_id`, a completed `audio.decode` job of this worker: the
+stored asset is that job's WAV and the source's `origin` is `{kind: "decoded",
+container, codec, source_sha256, decoder_sha256, lossy_source}`, with `decoded_by`
+`ffmpeg` and `lossy_source` set for MP3, Vorbis, Opus and AAC. A document admits 64 sources, 32 sound
 columns and 1024 clips (256 per column). Imports, clip placement and mixdown
 require a frame rate that the scene file stores exactly, such as 23.976, 24 or
 29.97, and return `timing_conflict` otherwise. `scene.settings` refuses a frame
 rate change while any clip exists, because the native change rounds clip
 positions.
+
+`audio.decode` decodes MP3, OGG (`.ogg`, `.oga`, `.opus`), FLAC, M4A and AAC audio
+with the configured FFmpeg as a job on the `audio` lane (one active, `audio_busy`
+otherwise), and needs `--media-tools`, a contained worker and an FFmpeg with the
+container's demuxer and decoder: otherwise it returns `decoder_unavailable` with
+`details.reason` (`not_configured`, `missing`, `tool_layout`, `tool_permissions`,
+`invalid_signature`, `quarantined`, `hash_mismatch`, `changed`,
+`unsupported_containment`, `probe_failed` or `decoder_missing`). The file (at most
+160 MiB) is copied into the job's directory, its signature is checked, ffprobe reads
+its first audio stream (admitted codecs: MP3; Vorbis, Opus or FLAC in Ogg; FLAC; AAC
+or ALAC in M4A; AAC; 8,000–192,000 Hz, 1–8 channels, at most 600 seconds), and FFmpeg
+decodes that stream with a named decoder to 16-bit stereo 44,100 Hz, the editor's own
+parameters. The worker writes `decoded.wav` itself and reads it back through the WAV
+parser before the job completes. `job.result` reports the source and decoded
+formats, digests, `lossy_source`, `resampled`, `downmixed`, the decoder and a short
+standard error excerpt. A job record names no document (`document_id` is null). Bad
+input fails the job as `decoder_failed` with a `cause`: `rejected`, `exit_status`,
+`crashed`, `timeout`, `memory`, `output_limit`, `malformed_output` or
+`sandbox_failed`; a breach of the `deadline_ms` budget (10,000–600,000, default
+120,000) ends it `deadline_exceeded`. `job.cancel` kills FFmpeg, waits for its exit and
+removes the job directory before the job reports `canceled`; `job.discard` removes
+the files of a finished job.
 
 `audio.column.create` appends a sound column with an explicit `volume_permille`
 (0–1000); `audio.column.set_volume` changes it. `audio.clip.place` puts source
@@ -3882,10 +3908,10 @@ the adapter and the live editor bridge add the rest.
   `note.create`, `note.delete`, `note.list`, `note.update`
 - `assistants` toolset (4):
   `assistants.edit`, `assistants.inspect`, `assistants.preview`, `assistants.types`
-- `audio` toolset (10):
+- `audio` toolset (11):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
-  `audio.column.set_volume`, `audio.gain.set`, `audio.import`, `audio.inspect`, `audio.mixdown`,
-  `audio.waveform`
+  `audio.column.set_volume`, `audio.decode`, `audio.gain.set`, `audio.import`, `audio.inspect`,
+  `audio.mixdown`, `audio.waveform`
 - `brush-presets` toolset (11):
   `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`,
   `brush.preset.inspect`, `brush.preset.list`, `brush.preset.update`, `brush.resource.import`,

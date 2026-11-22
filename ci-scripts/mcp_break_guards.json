@@ -9063,5 +9063,117 @@
     ]
    }
   ]
+ },
+ {
+  "id": "media-probe-failure-sticky",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "      (state.media && !force && !repinnable(state.media->tree)))\n",
+  "replace": "      (state.media && !force))\n",
+  "why": "A media tool tree that broke a rule the person can fix is probed again on the next request, so MP4 and decodes recover after the fix (W7P-2).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRuntimeTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-tools-not-rechecked-for-decode",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "  if (!mediaToolsUnchanged(context))\n    return state.mediaChanged ? QString(\"changed\")\n                              : state.media->tree.failure;\n",
+  "replace": "",
+  "why": "Before every decode the pinned media tools are checked again, so a changed or newly quarantined file refuses the run (R-PROG-4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "decode_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "decode-magic-unchecked",
+  "file": "toonz/sources/toonz/automation_audio_decode.cpp",
+  "native": true,
+  "find": "  if (!decodeMagicMatches(container, header)) {\n    fail(\"decoder_failed\", \"rejected\", \"prepare\",\n         \"The file does not begin as .\" + extension + \" audio does.\");\n    return -1;\n  }\n",
+  "replace": "",
+  "why": "The private copy must begin as its extension says before any program reads it (§4 step 2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "decode_failures_are_typed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "decode-codec-list-unchecked",
+  "file": "toonz/sources/toonz/automation_audio_decode.cpp",
+  "native": true,
+  "find": "  if (decoder.isEmpty())\n    return rejected(\"The first audio stream's codec (\" + codec.left(32) +\n                    \") is not admitted for .\" + container + \" audio.\");\n",
+  "replace": "",
+  "why": "Only the six admitted codecs by container reach the decoder (D-AU7-8).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioDecodeTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "decode-duration-unbounded",
+  "file": "toonz/sources/toonz/automation_audio_decode.cpp",
+  "native": true,
+  "find": "  if (known && seconds > MaxSourceSecond)\n    return rejected(\"The audio is longer than 600 seconds.\");\n",
+  "replace": "",
+  "why": "A source longer than 600 seconds is refused before it is decoded (§4 step 3).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioDecodeTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "decode-network-protocols-allowed",
+  "file": "toonz/sources/toonz/automation_audio_decode.cpp",
+  "native": true,
+  "find": "          \"-loglevel\",\n          \"error\",\n          \"-protocol_whitelist\",\n          \"file\",\n",
+  "replace": "          \"-loglevel\",\n          \"error\",\n",
+  "why": "FFmpeg reads files only: the protocol whitelist stays on the decode command (R-PROG-7, D-AU7-21).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioDecodeTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "decode-import-takes-unverified-job",
+  "file": "toonz/sources/toonz/automation_audio.cpp",
+  "native": true,
+  "find": "  if (source.info.container != \"wav\" || !source.info.canonical.isEmpty() ||\n      QString::fromLatin1(source.info.pcmSha256) != decoded.pcmSha256)\n    throw Error(\"invalid_asset\",\n                \"The decoded file changed after its job verified it.\",\n                {{\"job_id\", jobId}});\n",
+  "replace": "",
+  "why": "audio.import takes only the PCM the decode job verified, parsed again before it stores it (§4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "decode_import_refuses_a_changed_file"
+    ]
+   }
+  ]
  }
 ]

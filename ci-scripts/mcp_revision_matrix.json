@@ -16392,6 +16392,31 @@
     "code": "revision_conflict",
     "documented": "Stated: the repeat names a search of the revision before the consolidation (scope job) and is rejected; a rejected call changes nothing."
    }
+  },
+  "audio.decode": {
+   "group": "production",
+   "kind": "file",
+   "fixture": "empty",
+   "domain": "Audio, storyboard and lip-sync",
+   "class": "job",
+   "changes": "starts a job that decodes a private copy of a compressed audio file; it needs the configured FFmpeg, so the matrix worker, started without media tools, only refuses",
+   "bumps": "none; a decode job is not document content",
+   "reads": [],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "path": "${inputs}/missing.mp3"
+     },
+     "code": "invalid_asset"
+    },
+    {
+     "args": {
+      "path": "${inputs}/tone.wav"
+     },
+     "code": "unsupported_format"
+    }
+   ]
   }
  },
  "known_violations": []

@@ -18,6 +18,7 @@
   "brush_raster.txt",
   "brush_toonzraster.txt",
   "brush_vector.txt",
+  "com.apple.quarantine",
   "details.blockers",
   "details.cause",
   "details.cause_code",
@@ -300,6 +301,45 @@
     "kind": "tool",
     "tool": "intake.import"
    }
+  },
+  {
+   "id": "mp3",
+   "tokens": [
+    "MP3"
+   ],
+   "role": "compressed sound decoded by audio.decode",
+   "state": "supported",
+   "evidence": {
+    "kind": "description",
+    "tool": "audio.decode",
+    "text": "MP3"
+   }
+  },
+  {
+   "id": "ogg",
+   "tokens": [
+    "OGG"
+   ],
+   "role": "compressed sound decoded by audio.decode",
+   "state": "supported",
+   "evidence": {
+    "kind": "description",
+    "tool": "audio.decode",
+    "text": "OGG"
+   }
+  },
+  {
+   "id": "flac",
+   "tokens": [
+    "FLAC"
+   ],
+   "role": "compressed sound decoded by audio.decode",
+   "state": "supported",
+   "evidence": {
+    "kind": "description",
+    "tool": "audio.decode",
+    "text": "FLAC"
+   }
   }
  ],
  "tools": {
@@ -419,6 +459,11 @@
    "writes": true
   },
   "audio.column.set_volume": {
+   "origin": "worker",
+   "toolset": "audio",
+   "writes": true
+  },
+  "audio.decode": {
    "origin": "worker",
    "toolset": "audio",
    "writes": true
@@ -4838,6 +4883,19 @@
    "outcome": "Import uncompressed AIFC, extensible WAV and 32-bit integer WAV or AIFF as canonical WAV or AIFF copies, with the original file and any conversion reported.",
    "classification": "exposed",
    "tools": [
+    "audio.import"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "audio.compressed_import",
+   "domain": "Production assets and timing",
+   "outcome": "Decode MP3, OGG, FLAC, M4A or AAC audio with the configured FFmpeg as a cancellable job and import the decoded WAV as a sound source.",
+   "classification": "exposed",
+   "tools": [
+    "audio.decode",
     "audio.import"
    ],
    "disposition": {

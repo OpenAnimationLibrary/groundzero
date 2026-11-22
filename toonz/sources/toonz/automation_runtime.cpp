@@ -540,11 +540,11 @@ namespace {
 // writable file, a link, a broken signature, a missing program) is taken
 // again on the next request, so the fix needs no new worker. A changed or
 // mismatching tree stays final for the worker's life (R-PROG-3, R-PROG-4).
-bool repinnable(const MediaProbe& probe) {
+bool repinnable(const ToolTree& tree) {
   static const QStringList fixable{"missing", "tool_layout",
                                    "tool_permissions", "quarantined",
                                    "invalid_signature"};
-  return fixable.contains(probe.tree.failure);
+  return fixable.contains(tree.failure);
 }
 
 }  // namespace
@@ -553,7 +553,7 @@ bool ensureMediaProbe(Context& context, bool force) {
   RuntimeState& state     = runtimeState(context);
   const QString directory = context.mediaToolsDirectory;
   if (directory.isEmpty() ||
-      (state.media && !force && !repinnable(*state.media)))
+      (state.media && !force && !repinnable(state.media->tree)))
     return false;
   QElapsedTimer timer;
   timer.start();
@@ -586,7 +586,7 @@ bool mediaToolsUnchanged(Context& context) {
   RuntimeState& state = runtimeState(context);
   if (!state.media || state.mediaChanged) return !state.mediaChanged;
   // A tree that never pinned cleanly has no pin to compare with.
-  if (repinnable(*state.media)) return false;
+  if (repinnable(state.media->tree)) return false;
   const QString failure = recheckToolTree(mediaToolsSpec(), state.media->tree);
   if (failure == "changed") state.mediaChanged = true;
   state.media->ffmpeg.inode    = identify(state.media->tree, "ffmpeg").inode;
@@ -594,6 +594,30 @@ bool mediaToolsUnchanged(Context& context) {
   state.media->ffprobe.inode   = identify(state.media->tree, "ffprobe").inode;
   state.media->ffprobe.mtimeMs = identify(state.media->tree, "ffprobe").mtimeMs;
   return failure.isEmpty();
+}
+
+const MediaProbe* mediaProbeResult(Context& context) {
+  const RuntimeState& state = runtimeState(context);
+  return state.media ? &*state.media : nullptr;
+}
+
+QString mediaToolsRunReason(Context& context) {
+  if (context.mediaToolsDirectory.isEmpty()) return "not_configured";
+  ensureMediaProbe(context);
+  const RuntimeState& state = runtimeState(context);
+  if (!state.media) return "not_configured";
+  if (!mediaToolsUnchanged(context))
+    return state.mediaChanged ? QString("changed")
+                              : state.media->tree.failure;
+  const MediaProbe& probe = *state.media;
+  if (!probe.tree.failure.isEmpty()) return probe.tree.failure;
+  if (!context.helpersContained()) return "unsupported_containment";
+  if (probe.ffmpeg.versionLine.isEmpty() ||
+      probe.ffprobe.versionLine.isEmpty())
+    return "probe_failed";
+  if (probe.decoders.isEmpty() || probe.demuxers.isEmpty())
+    return "decoder_missing";
+  return {};
 }
 
 CapabilityState mediaState(Context& context) {

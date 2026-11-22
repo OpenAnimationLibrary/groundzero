@@ -964,6 +964,11 @@ DELIVERY_TOOLS = {
 }
 
 
+# A tool that runs a configured program on a file reads its path only when the worker has the
+# program; its boundary cases live in mcp_audio_decode_cases.py, which starts such a worker.
+PROGRAM_TOOLS = {"audio.decode": ("path",)}
+
+
 def path_parameters(schema: Any, prefix: str = "") -> list[str]:
     """Return the dotted names of every property in a schema that names a file system path."""
     found: list[str] = []
@@ -989,6 +994,10 @@ SEPARATE_CASES = (
     (
         PROJECT_TOOLS,
         "its cases in ci-scripts/mcp_file_project_cases.py and PROJECT_TOOLS in mcp_file_tools.py",
+    ),
+    (
+        PROGRAM_TOOLS,
+        "its cases in ci-scripts/mcp_audio_decode_cases.py and PROGRAM_TOOLS in mcp_file_tools.py",
     ),
 )
 
@@ -1038,6 +1047,7 @@ def unqualified_tools(tools: list[dict[str, Any]]) -> list[str]:
         | set(PROJECT_TOOLS)
         | set(PACKAGE_TOOLS)
         | set(DELIVERY_TOOLS)
+        | set(PROGRAM_TOOLS)
     )
     for name in sorted(qualified - names):
         problems.append(f"{name} is qualified in mcp_file_tools.py but absent from the catalog")

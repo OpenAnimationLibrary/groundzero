@@ -559,7 +559,11 @@
   },
   "audio.import": {
     "handler": "importAudio",
-    "read": []
+    "read": [
+      "codec",
+      "decoder_sha256",
+      "lossy_source"
+    ]
   },
   "audio.inspect": {
     "handler": "inspectAudio",
@@ -3204,9 +3208,12 @@
       "content_sha256",
       "control_points",
       "count",
+      "decoded",
+      "decoder",
       "differences",
       "digest_stable",
       "discarded",
+      "downmixed",
       "downsample_scale",
       "dpi",
       "drawing",
@@ -3238,6 +3245,7 @@
       "levels",
       "losses",
       "losses_applied",
+      "lossy_source",
       "lost",
       "message",
       "name",
@@ -3261,6 +3269,7 @@
       "regions",
       "registration",
       "requested",
+      "resampled",
       "row",
       "rows",
       "settings_sha256",
@@ -3275,6 +3284,7 @@
       "start_row",
       "state",
       "status",
+      "stderr_excerpt",
       "strokes",
       "styles",
       "succeeded",
@@ -6445,6 +6455,12 @@
       "revision",
       "sha256",
       "suffix"
+    ]
+  },
+  "audio.decode": {
+    "handler": "automationDecodeAudio",
+    "read": [
+      "document_id"
     ]
   }
 }
