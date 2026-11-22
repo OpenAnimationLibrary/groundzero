@@ -54,7 +54,8 @@ const std::set<std::string>& dependencyNames() {
                                               "toonz_level_source",
                                               "single_render_thread",
                                               "whole_source_domain",
-                                              "particle_replay"};
+                                              "particle_replay",
+                                              "particle_cache_source"};
   return names;
 }
 

@@ -225,6 +225,7 @@ const std::map<std::string, DependencyDiagnostics>& dependencyDiagnostics() {
   static const std::map<std::string, DependencyDiagnostics> table{
       {"toonz_level_source", toonzLevelSourceDiagnostics},
       {"font", automationFxFontDiagnostics},
+      {"particle_cache_source", automationFxParticleCacheDiagnostics},
       {"particle_replay", automationFxParticleDiagnostics}};
   return table;
 }
@@ -540,6 +541,7 @@ int automationFxMaxGroupPorts(const std::string& type) {
 int automationFxPortGroupMaximum(const std::string& type,
                                  const std::string& prefix) {
   if (type == "STD_particlesFx") return prefix == "Texture" ? 1 : 0;
+  if (type == "STD_particleCacheFx") return prefix == "Artwork" ? 1 : 0;
   return automationFxMaxGroupPorts(type);
 }
 

@@ -6653,5 +6653,21 @@
       "start_frame",
       "width"
     ]
+  },
+  "particles.bake.submit": {
+    "handler": "submitBake",
+    "read": [
+      "particle_cache"
+    ]
+  },
+  "particles.cache.export": {
+    "handler": "submitExport",
+    "read": [
+      "particle_export"
+    ]
+  },
+  "particles.cache.replace": {
+    "handler": "replaceCache",
+    "read": []
   }
 }

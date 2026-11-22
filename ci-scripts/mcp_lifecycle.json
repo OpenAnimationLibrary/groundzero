@@ -703,7 +703,8 @@
       "fx.layout.set",
       "fx.link.add",
       "fx.link.remove",
-      "fx.port_group.set"
+      "fx.port_group.set",
+      "particles.cache.replace"
      ]
     },
     "duplicate": {
@@ -1546,6 +1547,8 @@
       "cast.duplicates.submit",
       "cast.relink.probe",
       "export.submit",
+      "particles.bake.submit",
+      "particles.cache.export",
       "audio.decode",
       "lipsync.analyze"
      ]
@@ -1627,7 +1630,8 @@
       "mcp_fx_authoring_cases.py",
       "mcp_intake_cases.py",
       "mcp_delivery_cases.py",
-      "mcp_export_cases.py"
+      "mcp_export_cases.py",
+      "mcp_particle_cache_cases.py"
      ]
     },
     "recover": {

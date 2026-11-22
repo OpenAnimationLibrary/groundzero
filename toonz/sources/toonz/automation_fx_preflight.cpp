@@ -2,6 +2,7 @@
 #include "automation_fx.h"
 #include "automation_fx_profile.h"
 #include "automation_fx_color.h"
+#include "automation_fx_cache.h"
 #include "automation_fx_particles.h"
 #include "automation_fx_seexpr.h"
 #include "automation_resources.h"
@@ -288,6 +289,22 @@ public:
     return provenance;
   }
 
+  // The checks of one node whether or not the current output renders it, and
+  // its fx_provenance row (the particle bake).
+  QJsonObject runNode(TFx* node) {
+    QJsonObject entry;
+    for (TFx* effect : evaluatedEffects(node)) {
+      const QJsonObject identity = identify(node, effect);
+      check(node, effect, identity);
+      entry = automationFxProvenance(effect);
+      if (effect->getFxType() == "STD_particlesFx")
+        entry.insert("particles", particleBlock(node, effect, identity));
+      for (auto field = identity.begin(); field != identity.end(); ++field)
+        entry.insert(field.key(), field.value());
+    }
+    return entry;
+  }
+
 private:
   Document& m_document;
   RenderGeometry m_geometry;
@@ -326,6 +343,7 @@ private:
         {"source_box_pixels", &Preflight::requireSourceBox},
         {"missing_font", &Preflight::requireInstalledFont},
         {"particles", &Preflight::requireParticles},
+        {"particle_cache", &Preflight::requireParticleCache},
         {"resource_frame_missing", &Preflight::requireResourceFrame}};
     return named;
   }
@@ -517,6 +535,36 @@ private:
                 details);
   }
 
+  // A particle cache renders only from a cache and only while the node it was
+  // baked from still has the digest it was baked with (w8-particles D-PT-4):
+  // otherwise bake and replace again, or remove the cache.
+  void requireParticleCache(TFx*, TFx* effect, int frame,
+                            const QJsonObject& identity) {
+    if (frame != m_frames.start) return;
+    QJsonObject details = identity;
+    details.insert("frame", frame);
+    auto* file =
+        dynamic_cast<TStringParam*>(effect->getParams()->getParam("cacheFile"));
+    if (!file || file->getValue().empty()) {
+      details.insert("reason", "missing_input");
+      details.insert("cause", "no_cache");
+      throw Error("fx_preflight_failed",
+                  "The particle cache effect names no cache: set cacheFile to "
+                  "a particle_cache resource or use particles.cache.replace.",
+                  details);
+    }
+    const auto stale = automationParticleCacheStale(effect);
+    if (!stale) return;
+    details.insert("reason", "cache_stale");
+    details.insert("source_fx_id", m_document.idForFx(stale->source));
+    details.insert("baked_digest", stale->bakedDigest);
+    details.insert("current_digest", stale->currentDigest);
+    throw Error("fx_preflight_failed",
+                "The particle node this cache was baked from has changed: "
+                "bake and replace it again, or remove the cache.",
+                details);
+  }
+
   // The `particles` block of one rendered particle node, after its checks.
   QJsonObject particleBlock(TFx* node, TFx* effect,
                             const QJsonObject& identity) {
@@ -606,6 +654,12 @@ double automationFxRenderScale(ToonzScene& scene, TFx* fx, int width,
 
 bool isAutomationFxPreflightCheck(const std::string& id) {
   return Preflight::known(id);
+}
+
+QJsonObject preflightAutomationParticleNode(Document& document, TFx* node,
+                                            int width, int height, int start,
+                                            int end) {
+  return Preflight(document, width, height, {start, end, 1}).runNode(node);
 }
 
 QJsonArray preflightAutomationRender(Document& document, int width, int height,

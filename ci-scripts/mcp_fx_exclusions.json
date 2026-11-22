@@ -300,12 +300,6 @@
   "source": "AM-W7FL-1; records/w7-probes/filters.md"
  },
  {
-  "type": "STD_particleCacheFx",
-  "status": "later",
-  "reason": "Admitted later: the particle cache bake, inspect, replace and export slice (S7) is not merged.",
-  "source": "w8-particles slice S7"
- },
- {
   "type": "STD_neuralStyleFx",
   "status": "deferred",
   "reason": "Deferred by the owner: runs a neural network on a model file.",

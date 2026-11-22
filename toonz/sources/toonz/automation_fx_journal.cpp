@@ -852,7 +852,9 @@ bool reportsDelta(const QString& tool) {
       "animation.duplicate_keys", "animation.insert_breakdown",
       "animation.retime_curve", "animation.copy_curve",
       // Disables the deformers it bakes.
-      "deformer.bake"};
+      "deformer.bake",
+      // Puts a cache effect in a particle node's place and disables the node.
+      "particles.cache.replace"};
   return tools.contains(tool);
 }
 

@@ -108,8 +108,9 @@ bool automationFxPortAdmitted(const std::string& type, const std::string& port);
 int automationFxMaxGroupPorts(const std::string& type);
 // How many ports fx.port_group.set may give the dynamic group with that
 // prefix of an admitted type: automationFxMaxGroupPorts, except that a
-// particle node takes one Texture port and no Control port (w8-particles
-// section 3). 0 when the worker does not edit the group.
+// particle node takes one Texture port and no Control port, and a cache
+// effect one Artwork port and no Placement port (w8-particles sections 3 and
+// 4). 0 when the worker does not edit the group.
 int automationFxPortGroupMaximum(const std::string& type,
                                  const std::string& prefix);
 // The replay class of one particle node (w8-particles section 2) and the
@@ -123,6 +124,9 @@ AutomationFxParticleReplay automationFxParticleReplay(TFx* fx);
 // PARTICLE_SEQUENTIAL_REPLAY for a sequential particle node. Implemented by
 // the particles family.
 QJsonArray automationFxParticleDiagnostics(TFx* fx);
+// PARTICLE_CACHE_STALE for a particle cache effect whose source node changed
+// after the bake. Implemented by automation_fx_cache.cpp.
+QJsonArray automationFxParticleCacheDiagnostics(TFx* fx);
 // The fx_provenance row of a rendered effect: type, version, the replay
 // class and the seeds from the table ({name: value}, or {name: [[frame,
 // value], ...]} when keyed).

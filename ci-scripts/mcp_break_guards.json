@@ -10008,7 +10008,7 @@
   "native": true,
   "find": "  if (!decodeMagicMatches(container, header)) {\n    fail(\"decoder_failed\", \"rejected\", \"prepare\",\n         \"The file does not begin as .\" + extension + \" audio does.\");\n    return -1;\n  }\n",
   "replace": "",
-  "why": "The private copy must begin as its extension says before any program reads it (§4 step 2).",
+  "why": "The private copy must begin as its extension says before any program reads it (\u00a74 step 2).",
   "tests": [
    {
     "kind": "acceptance",
@@ -10040,7 +10040,7 @@
   "native": true,
   "find": "  if (known && seconds > MaxSourceSecond)\n    return rejected(\"The audio is longer than 600 seconds.\");\n",
   "replace": "",
-  "why": "A source longer than 600 seconds is refused before it is decoded (§4 step 3).",
+  "why": "A source longer than 600 seconds is refused before it is decoded (\u00a74 step 3).",
   "tests": [
    {
     "kind": "domain",
@@ -10072,7 +10072,7 @@
   "native": true,
   "find": "  if (source.info.container != \"wav\" || !source.info.canonical.isEmpty() ||\n      QString::fromLatin1(source.info.pcmSha256) != decoded.pcmSha256)\n    throw Error(\"invalid_asset\",\n                \"The decoded file changed after its job verified it.\",\n                {{\"job_id\", jobId}});\n",
   "replace": "",
-  "why": "audio.import takes only the PCM the decode job verified, parsed again before it stores it (§4).",
+  "why": "audio.import takes only the PCM the decode job verified, parsed again before it stores it (\u00a74).",
   "tests": [
    {
     "kind": "acceptance",
@@ -10804,6 +10804,134 @@
    {
     "kind": "unit",
     "pattern": "test_mcp_fx_exclusions.py"
+   }
+  ]
+ },
+ {
+  "id": "particles-bake-frame-limit",
+  "file": "toonz/sources/toonz/automation_fx_cache.h",
+  "find": "constexpr int kParticleBakeMaximumFrames = 120;",
+  "replace": "constexpr int kParticleBakeMaximumFrames = 1200;",
+  "why": "A bake holds at most 120 whole frames.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_bake_and_replace_refuse_bad_requests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-stale-digest-compare",
+  "file": "toonz/sources/toonz/automation_fx_cache.cpp",
+  "find": "    if (current == baked) return std::nullopt;\n",
+  "replace": "    return std::nullopt;\n",
+  "why": "A cache is stale while its source node's digest differs from the one it was baked from.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_stale_cache_refused"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-replace-disables-source",
+  "file": "toonz/sources/toonz/automation_fx_cache.cpp",
+  "find": "             {\"enabled\", false}});",
+  "replace": "             {\"enabled\", true}});",
+  "why": "Replacing a particle node by its cache disables the node and keeps it in the document.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_replace_keeps_source_and_one_revision"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-replace-rewires-consumers",
+  "file": "toonz/sources/toonz/automation_fx_cache.cpp",
+  "find": "  for (TFxPort* port : consumers) port->setFx(cache);",
+  "replace": "  for (TFxPort* port : consumers) (void)port;",
+  "why": "Every consumer of the particle node reads the cache after the replacement.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_replace_keeps_source_and_one_revision"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-replace-source-changed",
+  "file": "toonz/sources/toonz/automation_fx_cache.cpp",
+  "find": "  if (job->bake.digest != digest)\n",
+  "replace": "  if (false)\n",
+  "why": "A bake of a node that changed since is not admitted as that node's cache.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_bake_and_replace_refuse_bad_requests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-export-lossy-refused",
+  "file": "toonz/sources/toonz/automation_fx_cache.cpp",
+  "find": "  if (out.format == \"rib\" && !out.allowLossy)\n",
+  "replace": "  if (false)\n",
+  "why": "A write-only format keeps no attribute a reader can verify: it needs allow_lossy.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_export_lossy_refused_and_published"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-bake-cancel-removes-output",
+  "file": "toonz/sources/toonz/automation_fx_cache.cpp",
+  "find": "    m_scene.reset();\n    removeEverything();\n    jobRegistry(m_context).publish();",
+  "replace": "    m_scene.reset();\n    jobRegistry(m_context).publish();",
+  "why": "A canceled or failed bake leaves no package.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_bake_cancel_leaves_no_package"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "particles-export-delivery-role",
+  "file": "toonz/sources/toonz/automation_fx_cache.cpp",
+  "find": "output.files.push_back({file.path, file.name, \"particles\", -1, file.bytes,",
+  "replace": "output.files.push_back({file.path, file.name, \"image\", -1, file.bytes,",
+  "why": "A particle export's files are published with the role particles.",
+  "native": true,
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "particles_export_lossy_refused_and_published"
+    ]
    }
   ]
  }

@@ -3,6 +3,7 @@
 #include "automation_build_identity.h"
 #include "automation_export.h"
 #include "automation_files.h"
+#include "automation_fx_cache.h"
 #include "automation_jobs.h"
 #include "automation_journal.h"
 #include "automation_package.h"
@@ -107,10 +108,11 @@ RenderedOutput resolveJob(Context& context, const QString& id) {
   const std::shared_ptr<Job> job       = retainedJobForResult(context, id);
   std::optional<RenderedOutput> output = renderedOutput(*job);
   if (!output) output = structuredOutput(*job);
+  if (!output) output = particleExportOutput(*job);
   if (!output)
     throw Error("unsupported_target",
-                "Only render jobs and structured exports have files to "
-                "publish.",
+                "Only render jobs, structured exports and particle exports "
+                "have files to publish.",
                 {{"reason", "not_a_render_job"},
                  {"job_id", id},
                  {"kind", job->record().value("kind")}});

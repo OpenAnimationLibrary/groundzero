@@ -727,7 +727,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   deformers: 99_400,
   delivery: 105_000,
   expressions: 95_500,
-  "fx-finishing": 90_900,
+  "fx-finishing": 93_500,
   "fx-graph": 104_600,
   inbetween: 94_100,
   intake: 102_800,

@@ -3,7 +3,7 @@
  "claims": {
   "protocol_version": 6,
   "fx_profile": "builtin-2d-v2",
-  "fx_builtins": 150
+  "fx_builtins": 151
  },
  "platforms": {
   "qualified": [
@@ -1957,6 +1957,21 @@
   "palette.update_style": {
    "origin": "worker",
    "toolset": "core",
+   "writes": true
+  },
+  "particles.bake.submit": {
+   "origin": "worker",
+   "toolset": "fx-finishing",
+   "writes": true
+  },
+  "particles.cache.export": {
+   "origin": "worker",
+   "toolset": "fx-finishing",
+   "writes": true
+  },
+  "particles.cache.replace": {
+   "origin": "worker",
+   "toolset": "fx-finishing",
    "writes": true
   },
   "plastic.deformation.detach": {
@@ -4688,13 +4703,24 @@
   {
    "id": "fx.particles",
    "domain": "Effects",
-   "outcome": "Author deterministic particle systems for rain, snow and dust with a replay class, a render preflight and a render result block, from the particle recipes.",
+   "outcome": "Author deterministic particle systems for rain, snow and dust from the particle recipes, with a replay class (random_access frames equal in a preview, any job and after a reopen; sequential nodes labelled), a render preflight and a render result block; bake a node into a cache package, replace the node by a cache effect that refuses stale renders, and export the cache in another particle format through delivery.publish.",
    "classification": "exposed",
    "tools": [
     "fx.catalog",
     "fx.create",
+    "fx.connect",
+    "fx.port_group.set",
     "fx.parameter.set",
-    "fx.recipe.list"
+    "fx.recipe.list",
+    "fx.graph",
+    "render.preview",
+    "render.submit",
+    "particles.bake.submit",
+    "particles.cache.replace",
+    "particles.cache.export",
+    "resource.list",
+    "job.result",
+    "delivery.publish"
    ],
    "disposition": {
     "kind": "implemented"

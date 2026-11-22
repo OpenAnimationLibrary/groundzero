@@ -494,7 +494,8 @@ void diagnosedDependenciesAreDeclared() {
             "Diagnosed dependency " + name + " is a declared dependency");
   }
   require(automationFxDiagnosedDependencies() ==
-              std::vector<std::string>{"font", "particle_replay",
+              std::vector<std::string>{"font", "particle_cache_source",
+                                       "particle_replay",
                                        "toonz_level_source"},
           "fx.graph diagnoses the font, particle replay and Toonz level "
           "source dependencies");

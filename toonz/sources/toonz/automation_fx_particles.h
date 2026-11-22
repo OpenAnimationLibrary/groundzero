@@ -15,6 +15,8 @@ class TLevelColumnFx;
 
 namespace GroundzeroAutomation {
 
+struct Document;
+
 // The most ticks a job's first frame may replay from the node's starting frame.
 constexpr int kParticleMaximumTicks = 2000;
 // The most rows of exposure the Texture1 level column may hold.
@@ -76,6 +78,17 @@ QJsonObject automationParticleBlock(TFx* effect, const QString& fxId,
                                     int width, int height, int firstFrame,
                                     int lastFrame, double minimumDeterminant,
                                     double maximumDeterminant);
+
+// The render preflight of one particle node, as a render of the frames start
+// to end at width x height would run it, whether or not the node is on the
+// current output: the checks of the node's row (Texture1 artwork, ticks,
+// sprite size, placement) and its fx_provenance row with the particles block.
+//
+// Throws:
+//   Error: fx_preflight_failed with the reason of the first check it fails.
+QJsonObject preflightAutomationParticleNode(Document& document, TFx* node,
+                                            int width, int height, int start,
+                                            int end);
 
 // Moves the `particles` object of every fx_provenance row of `rows` into the
 // returned array, the render result's `particles`. A sequential node's job
