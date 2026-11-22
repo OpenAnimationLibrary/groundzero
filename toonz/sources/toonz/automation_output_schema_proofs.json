@@ -5603,33 +5603,23 @@
   "tracker.analyze": {
     "handler": "analyze",
     "read": [
-      "adopted_documents",
       "column_id",
-      "count",
       "document_id",
       "downsample_scale",
-      "drawings",
       "end_row",
       "frame_cost",
       "frame_size",
       "frames_done",
       "frames_total",
       "height",
-      "kind",
       "last_row",
       "level_id",
-      "levels",
-      "losses_applied",
       "lost",
-      "package_bytes",
-      "package_id",
-      "plan_digest",
       "proposals",
       "regions",
       "requested",
       "requested_ms",
       "source",
-      "source_copy",
       "source_digest",
       "start_row",
       "tracked",
@@ -6202,23 +6192,13 @@
   "cast.duplicates.submit": {
     "handler": "submitDuplicates",
     "read": [
-      "adopted_documents",
-      "count",
       "document_id",
-      "drawings",
       "duplicates",
       "groups",
-      "kind",
-      "levels",
       "levels_done",
       "levels_total",
-      "losses_applied",
-      "package_bytes",
-      "package_id",
-      "plan_digest",
       "requested",
-      "requested_ms",
-      "source_copy"
+      "requested_ms"
     ]
   },
   "color.match.analyze": {
@@ -6325,19 +6305,9 @@
   "cast.relink.probe": {
     "handler": "executeCastRelink",
     "read": [
-      "adopted_documents",
-      "count",
       "document_id",
-      "drawings",
-      "kind",
-      "levels",
-      "losses_applied",
-      "package_bytes",
-      "package_id",
-      "plan_digest",
       "requested",
-      "requested_ms",
-      "source_copy"
+      "requested_ms"
     ]
   },
   "cast.level.relink": {
