@@ -3778,8 +3778,8 @@ the adapter and the live editor bridge add the rest.
 - `expressions` toolset (7):
   `curve_data.import`, `curve_data.inspect`, `curve_data.remove`, `expression.bake`,
   `expression.dependencies`, `expression.rebind`, `expression.validate`
-- `fx-finishing` toolset (4):
-  `fx.recipe.list`, `resource.import`, `resource.list`, `resource.remove`
+- `fx-finishing` toolset (5):
+  `color.match.analyze`, `fx.recipe.list`, `resource.import`, `resource.list`, `resource.remove`
 - `fx-graph` toolset (7):
   `fx.group.create`, `fx.group.remove`, `fx.group.rename`, `fx.layout.set`, `fx.link.add`,
   `fx.link.remove`, `fx.port_group.set`
