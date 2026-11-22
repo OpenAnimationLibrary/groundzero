@@ -345,10 +345,13 @@ void TXshCellColumn::clearCells(int row, int rowCount) {
     if (m_cells.empty()) {
       m_first = 0;
     } else {
-      // verifico la presenza di celle bianche all'inizio
-      while (!m_cells.empty() && m_cells.front().isEmpty()) {
-        m_cells.erase(m_cells.begin());
-        m_first++;
+      // verifico la presenza di celle bianche all'inizio: one erase of the
+      // leading run, not one per cell, which shifts a long column each time
+      size_t leading = 0;
+      while (leading < m_cells.size() && m_cells[leading].isEmpty()) ++leading;
+      if (leading > 0) {
+        m_cells.erase(m_cells.begin(), m_cells.begin() + leading);
+        m_first += (int)leading;
       }
     }
   }
