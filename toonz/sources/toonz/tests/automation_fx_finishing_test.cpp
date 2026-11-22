@@ -7,6 +7,7 @@
 #include "tdoubleparam.h"
 #include "tfx.h"
 #include "tmacrofx.h"
+#include "tnotanimatableparam.h"
 #include "tparamcontainer.h"
 #include "tparamset.h"
 #include "toonz/fxdag.h"
@@ -107,7 +108,10 @@ void rejectsEdit(Context& context, Document& document, TFx* fx,
           "A rejected finishing edit changed the effect");
 }
 
-void requireWithinNative(TFx* fx) {
+// `seeds` are the effect's seed parameters. They and integer parameters are
+// admitted over the integer range (w8-procedures: a seed is an integer 0 to
+// 2^31-1); every other bound stays within 1e6.
+void requireWithinNative(TFx* fx, const QStringList& seeds) {
   for (int index = 0; index < fx->getParams()->getParamCount(); ++index) {
     const TParamVar* entry = fx->getParams()->getParamVar(index);
     if (entry->isObsolete() || automationFxPrivateWriter(fx, entry->getName()))
@@ -123,16 +127,29 @@ void requireWithinNative(TFx* fx) {
     const double maximum = bounds.value("maximum").toDouble();
     // Phases are admitted to 1e6 where the native code clamps them there
     // (fx-finishing S2: motion and burst lines' wavePhase).
-    require(minimum <= maximum && std::fabs(minimum) <= 1e6 &&
-                std::fabs(maximum) <= 1e6,
+    // An integer parameter spans the integer range, as a seed does.
+    const bool integral = dynamic_cast<TIntParam*>(entry->getParam()) != nullptr;
+    const double limit =
+        integral || seeds.contains(QString::fromStdString(entry->getName()))
+            ? 2147483648.0
+            : 1e6;
+    require(minimum <= maximum && std::fabs(minimum) <= limit &&
+                std::fabs(maximum) <= limit,
             ("Every admitted bound must be finite and at most 1e6: " +
              entry->getName())
                 .c_str());
     auto* curve = dynamic_cast<TDoubleParam*>(entry->getParam());
     double low, high, step;
     if (curve && curve->getValueRange(low, high, step))
-      require(low <= minimum && maximum <= high,
-              "An admitted range leaves the native range");
+      // A native default below the native minimum is admitted down to it
+      // (Particles' trail_step defaults to 0 in a range that starts at 1).
+      require((low <= minimum || minimum == curve->getDefaultValue()) &&
+                  maximum <= high,
+              ("An admitted range leaves the native range: " +
+               entry->getName() + " admitted " + std::to_string(minimum) +
+               " to " + std::to_string(maximum) + ", native " +
+               std::to_string(low) + " to " + std::to_string(high))
+                  .c_str());
   }
 }
 
@@ -179,11 +196,16 @@ void catalogProfile(Context&) {
                               "extent_parameters", "required_inputs"})
       require(entry.value(field).isArray(), "Catalog profile field missing");
     const bool seeded = !entry.value("seed_parameters").toArray().isEmpty();
-    require(entry.value("replay_class") ==
-                (seeded ? "seeded_stateless" : "stateless"),
-            "An effect is seeded_stateless exactly when it lists a seed");
+    const QString replay = entry.value("replay_class").toString();
+    const bool stateful  = replay == "sequential" || replay == "random_access";
+    require(stateful || replay == (seeded ? "seeded_stateless" : "stateless"),
+            "A stateless effect is seeded_stateless exactly when it lists a "
+            "seed");
     TFxP fx = makeAutomationEffect(type);
-    requireWithinNative(fx.getPointer());
+    QStringList seeds;
+    for (const QJsonValue& seed : entry.value("seed_parameters").toArray())
+      seeds.append(seed.toString());
+    requireWithinNative(fx.getPointer(), seeds);
     for (const QJsonValue& extent : entry.value("extent_parameters").toArray())
       require(fx->getParams()->getParam(
                   extent.toObject().value("name").toString().toStdString()),
@@ -586,7 +608,11 @@ void requireRecipe(const QJsonObject& recipe, const Catalog& catalog,
     require(step != created.end() &&
                 parameters.at(step->second)
                     .contains(control.value("parameter").toString()),
-            "A recipe control names a missing step parameter");
+            ("A recipe control names a missing step parameter: " +
+             control.value("step").toString() + " " +
+             control.value("parameter").toString())
+                .toUtf8()
+                .constData());
   }
   requireCapabilities(recipe, catalog);
   requireOutputs(recipe, steps, inputs);
@@ -626,7 +652,11 @@ void requireSeeds(const QJsonObject& recipe) {
     require(
         row && std::any_of(row->seeds.begin(), row->seeds.end(),
                            [&](const char* name) { return parameter == name; }),
-        "A recipe seed names a seed parameter of the table");
+        ("A recipe seed names a seed parameter of the table: step " +
+         seed.value("step").toString() + " is " + type + ", parameter " +
+         QString::fromStdString(parameter))
+            .toUtf8()
+            .constData());
     const QJsonObject schema =
         inputs[seed.value("input").toString()].value("schema").toObject();
     require(schema.value("type") == "integer" &&

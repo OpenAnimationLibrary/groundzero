@@ -314,7 +314,8 @@ void partialCancellation(Context& context, Dispatcher& dispatcher) {
 
 QString domainToolset(const QString& name) {
   if (name.startsWith("audio.")) return "audio";
-  if (name.startsWith("delivery.")) return "delivery";
+  if (name.startsWith("delivery.") || name.startsWith("export."))
+    return "delivery";
   if (name.startsWith("conversion.") || name.startsWith("cleanup."))
     return "conversion";
   if (name.startsWith("assistants.")) return "assistants";
@@ -563,13 +564,21 @@ void toolsetCatalog(Context& context) {
   const QJsonArray tools = allTools(dispatcher);
   require(listed.size() == tools.size(),
           "Toolsets must list exactly the catalog's tools");
+  QStringList misplaced;
   for (const QJsonValue& value : tools) {
     const QJsonObject tool = value.toObject();
     const QString name     = tool.value("name").toString();
     const QString toolset  = tool.value("toolset").toString();
-    require(toolset == domainToolset(name) && listed.value(name) == toolset,
-            "Every current tool belongs to its domain's toolset");
+    if (toolset != domainToolset(name) || listed.value(name) != toolset)
+      misplaced.append(name + " is in " + toolset + " (listed in " +
+                       listed.value(name) + "), expected " +
+                       domainToolset(name));
   }
+  require(misplaced.isEmpty(),
+          ("Every current tool belongs to its domain's toolset: " +
+           misplaced.join("; "))
+              .toUtf8()
+              .constData());
 }
 
 QString createdDocument(Dispatcher& dispatcher, int serial) {
