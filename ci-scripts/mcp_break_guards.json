@@ -10324,5 +10324,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "fx-refused-port-at-connect",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "  if (!automationFxPortAdmitted(destination->getFxType(), name))\n",
+  "replace": "  if (false && !automationFxPortAdmitted(destination->getFxType(), name))\n",
+  "why": "A link to a port the effect's table row refuses (the ino blur's Reference) is refused by fx.connect and the live twin before the graph changes, not first at render preflight.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxRegistryTests"
+    ]
+   }
+  ]
  }
 ]

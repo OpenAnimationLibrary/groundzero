@@ -233,10 +233,11 @@ Row palette(Row row) {
 }
 
 // The ino blur renders its Reference with the edge row of the margin
-// (stdfx/igs_gaussian_blur.cpp), so a Reference input is not admitted: a
-// render with it connected is refused.
+// (stdfx/igs_gaussian_blur.cpp), so a Reference input is not admitted: a link
+// to it is refused, and a render of a scene that already links it.
 Row blur(Row row) {
   return row.extent("radius", 0, 50, 1, 1024)
+      .refusedPort("Reference")
       .preflightCheck("reference_port_open");
 }
 

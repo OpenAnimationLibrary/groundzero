@@ -826,8 +826,9 @@ their first input reaches a Toonz raster or vector level; colour script's `keepP
 0 to 64 units. Cast shadow and corner pin keep their two quads non-degenerate (edges of at least
 1 unit, no collinear corners, no destination edge over 4 times its source edge) at every frame,
 and their corners keep linear keys (`PARAMETER_CONSTRAINT`). The ino blur does not admit its
-`Reference` input: a render with it connected is refused (`fx_preflight_failed`, reason
-`port_not_admitted`). A render whose Source box passes 4 megapixels is refused for auto matte
+`Reference` input: `fx.connect`, `fx.port_group.set` and `live.fx.connect` refuse a link to it
+(`PORT_NOT_ADMITTED`, `details.reason` `port_not_admitted`, `port`, `type`), and a render of a
+scene that already links it is refused (`fx_preflight_failed`, reason `port_not_admitted`). A render whose Source box passes 4 megapixels is refused for auto matte
 and tile (reason `source_box`). The 36 are detached-only: the live FX tools refuse them
 (`type_not_live`).
 Deformer points and lengths are admitted within 1,000 inches of the origin (in the

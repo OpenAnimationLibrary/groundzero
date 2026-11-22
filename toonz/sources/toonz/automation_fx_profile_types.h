@@ -104,6 +104,10 @@ struct AutomationFxTypeProfile final {
   std::vector<AutomationFxParameterBound> bounds;
   // Ports without which the effect renders nothing or passes its source.
   std::vector<const char*> requiredInputs;
+  // Ports a link may not use: fx.connect, fx.port_group.set and the live
+  // twins refuse them (PORT_NOT_ADMITTED, reason port_not_admitted); a
+  // preflight check refuses a render of a scene that already links one.
+  std::vector<const char*> refusedPorts;
   // Named parameter constraint evaluators (PARAMETER_CONSTRAINT).
   std::vector<const char*> constraints;
   // Named render preflight checks (fx_preflight_failed reasons), run by
@@ -142,6 +146,7 @@ struct AutomationFxTypeProfile final {
                                   double maximum, double coefficient,
                                   double maximumPixels);
   AutomationFxTypeProfile& requiredInput(const char* port);
+  AutomationFxTypeProfile& refusedPort(const char* port);
   AutomationFxTypeProfile& constraint(const char* id);
   AutomationFxTypeProfile& preflightCheck(const char* id);
   AutomationFxTypeProfile& measures(

@@ -1314,9 +1314,23 @@ TFxPort* editablePort(TFx* fx, const QString& name) {
               details);
 }
 
+std::string inputPortName(TFx* fx, TFxPort* port) {
+  for (int index = 0; index < fx->getInputPortCount(); ++index)
+    if (fx->getInputPort(index) == port) return fx->getInputPortName(index);
+  return {};
+}
+
 void validateConnection(FxDag* graph, TFx* destination, TFxPort* port,
                         TFx* source) {
   if (!source) return;
+  const std::string name = inputPortName(destination, port);
+  if (!automationFxPortAdmitted(destination->getFxType(), name))
+    throw Error("PORT_NOT_ADMITTED",
+                "This effect does not admit a link on this port; connect the "
+                "source to another port.",
+                {{"reason", "port_not_admitted"},
+                 {"port", QString::fromStdString(name)},
+                 {"type", QString::fromStdString(destination->getFxType())}});
   if (dynamic_cast<TOutputFx*>(source))
     throw Error("INVALID_CONNECTION",
                 "An output node cannot be used as an input source.");

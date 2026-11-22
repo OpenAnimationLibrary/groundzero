@@ -174,6 +174,12 @@ AutomationFxTypeProfile& AutomationFxTypeProfile::requiredInput(
   return *this;
 }
 
+AutomationFxTypeProfile& AutomationFxTypeProfile::refusedPort(
+    const char* port) {
+  refusedPorts.push_back(port);
+  return *this;
+}
+
 AutomationFxTypeProfile& AutomationFxTypeProfile::constraint(const char* id) {
   constraints.push_back(id);
   return *this;

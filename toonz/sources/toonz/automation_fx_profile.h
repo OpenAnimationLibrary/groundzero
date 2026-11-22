@@ -100,6 +100,9 @@ bool automationFxParametersOnRequest(const std::string& type);
 std::vector<std::string> automationFxPreflightChecks(const std::string& type);
 // Whether the live FX tools create and edit the type (the table's live flag).
 bool automationFxTypeLive(const std::string& type);
+// Whether a link may feed `port` of an effect of `type`: false for a port
+// its table row refuses (refusedPort); true for every other port and type.
+bool automationFxPortAdmitted(const std::string& type, const std::string& port);
 // How many ports a dynamic port group of an admitted type may hold through
 // fx.port_group.set; 0 when the worker does not edit that group.
 int automationFxMaxGroupPorts(const std::string& type);

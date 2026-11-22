@@ -534,6 +534,15 @@ int automationFxMaxGroupPorts(const std::string& type) {
   return combinations.count(type) ? 64 : 0;
 }
 
+bool automationFxPortAdmitted(const std::string& type,
+                              const std::string& port) {
+  const AutomationFxTypeProfile* profile = findAutomationFxTypeProfile(type);
+  if (!profile) return true;
+  for (const char* refused : profile->refusedPorts)
+    if (port == refused) return false;
+  return true;
+}
+
 bool automationFxParametersOnRequest(const std::string& type) {
   const AutomationFxTypeProfile* profile = findAutomationFxTypeProfile(type);
   return profile && profile->parametersOnRequest;
