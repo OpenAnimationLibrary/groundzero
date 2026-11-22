@@ -2141,7 +2141,12 @@ true (`unsupported_target`, reason `type_change`). Locked exposures refuse with 
 and an object attached to a hook of an exposing column refuses `clear`, or a replacement
 without that hook, with `has_dependents`. Removal takes the level out of the cast only:
 no file is deleted (`files_deleted` is 0), collection memberships stay dormant as in the
-editor, and its handle stops resolving. `drawing.remove` takes the same kind of plan:
+editor, and its handle stops resolving. A sound source is removed the same way:
+`refuse` answers `in_use` while any clip in any sheet plays it (each column's clip frames
+are rows of the usage), `clear` removes those whole clips first (other sources' clips stay,
+a locked column refuses with `locked`), and `replace` is `invalid_params` (reason
+`sound_level`). A lip-sync analysis linked to the removed source answers `stale_analysis`
+at `lipsync.apply`. `drawing.remove` takes the same kind of plan:
 `exposure_policy` `{kind: "refuse"}` (the default), `{kind: "clear"}`, or
 `{kind: "remap", drawing_id}` naming another drawing of the same level; the result lists
 the exposures it rewrote and their columns. In short: `cells.clear` keeps
@@ -2671,9 +2676,18 @@ The `audio` toolset imports sound and places it on the timeline. `audio.import`
 copies a WAV or AIFF file into the workspace as a sound source after checking its
 structure without the native reader: 8-, 16- or 24-bit PCM or 32-bit float WAV, 8-,
 16- or 24-bit AIFF, mono or stereo, 8000–96000 Hz, at most 160 MiB, 600 seconds and
-128 MiB decoded. Float samples must be finite and within ±2.0. Extensible WAV,
-AIFC, 32-bit integer PCM and 32-bit AIFF return `unsupported_format`;
-damaged files return `invalid_asset`. A document admits 64 sources, 32 sound
+128 MiB decoded. Float samples must be finite and within ±2.0. AIFC with
+uncompressed samples (`NONE`, `sowt` or `fl32`), extensible WAV whose subformat is
+PCM or IEEE float with every container bit valid, and 32-bit integer WAV and AIFF are
+admitted by canonicalization: the worker stores the same samples as plain WAV (signed
+8-bit samples as plain AIFF), and 32-bit integers become float `x / 2^31`. Every
+source reports `origin {kind, container, source_sha256, conversion, lossy}`: `kind`
+is `file` or `canonicalized`, `container` and `source_sha256` name the file that was
+imported, `conversion` is `none` or `int32_to_float32`, and `lossy` is true when a
+32-bit sample does not convert back to itself; packages keep the origin in their
+`sounds` rows. Compressed AIFC, float64, more than two channels, other WAV encodings
+and other containers return `unsupported_format`; damaged files return
+`invalid_asset`. A document admits 64 sources, 32 sound
 columns and 1024 clips (256 per column). Imports, clip placement and mixdown
 require a frame rate that the scene file stores exactly, such as 23.976, 24 or
 29.97, and return `timing_conflict` otherwise. `scene.settings` refuses a frame
@@ -2732,6 +2746,27 @@ mixed frame, or starting just after the last one, can contribute one boundary
 sample, as in the native mix. Mixdowns are limited to 600 seconds and 64 MiB of
 PCM, and a worker writes at most 128 files and 256 MiB. The written file is
 decoded again and compared with the mix before it is published.
+
+`audio.gain.set` replaces a sound column's gain curve, applied over its volume:
+0–4096 keys `{frame, value, interpolation}` at strictly increasing frames, values
+0–1, `constant` (hold until the next key) or `linear` (ramp to it); `[]` clears the
+curve. The native mix scales each block of 256 samples by the curve at the block's
+middle frame. The result returns `previous_keys`, the curve before the write:
+setting them again undoes it. A curve with keys makes `older_reader_compatible`
+false in the result and in `audio.inspect`, whose columns report `gain_keys` and
+`gain_sha256`, since builds without animated gain cannot read it. Expression, ease
+and speed keys are outside the profile: a document holding them is refused as
+`unsupported_level`. Saving refuses gain keys on a column without clips.
+
+`audio.waveform` reads the per-bucket minimum and maximum of each channel of a
+source (`target_kind: "source"`, `level_id`) or of the offline mix of frames
+`[start_frame, end_frame]` (`target_kind: "mix"`, the mix `audio.mixdown` writes),
+in per-mille of full scale rounded half away from zero (float samples can exceed
+±1000). `bucket_count` (1–4096, default 512, never more than the samples) splits
+the samples evenly: bucket b holds samples `[b·N/B, (b+1)·N/B)`. The result names
+the `pcm_sha256` it measured; `include_image: true` (at most 2048 buckets) adds a PNG
+`bucket_count` pixels wide and `image_height` (32–512, default 128) tall, one band
+per channel.
 
 Packages store each sound source as a byte-exact copy, and `scene.open` checks
 every source, clip, volume, mute and lock state and the frame rate. Saving refuses
@@ -3542,9 +3577,10 @@ the adapter and the live editor bridge add the rest.
   `note.create`, `note.delete`, `note.list`, `note.update`
 - `assistants` toolset (4):
   `assistants.edit`, `assistants.inspect`, `assistants.preview`, `assistants.types`
-- `audio` toolset (8):
+- `audio` toolset (10):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
-  `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
+  `audio.column.set_volume`, `audio.gain.set`, `audio.import`, `audio.inspect`, `audio.mixdown`,
+  `audio.waveform`
 - `brush-presets` toolset (11):
   `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`,
   `brush.preset.inspect`, `brush.preset.list`, `brush.preset.update`, `brush.resource.import`,

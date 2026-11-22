@@ -473,7 +473,8 @@ Package writePackage(const Context& context, ToonzScene& scene,
   step = {"textures", "assets/textures"};
   PaletteTypes::writeTextureFiles(scene, directory);
   step                     = {"sounds", QString()};
-  const QJsonObject sounds = writeAutomationSounds(scene, directory);
+  const QJsonObject sounds =
+      writeAutomationSounds(scene, directory, extras.soundOrigins);
   packageFault(context, "package:sounds", step);
   step = {"curves", "assets/curves"};
   writeAutomationCurves(scene, extras.curveData, directory);
@@ -888,6 +889,7 @@ Package publishPackage(Context& context, Document& document,
   written.intake        = intakeManifest(document);
   written.project       = projectManifest(context, document);
   written.curveData     = automationCurveManifest(document);
+  written.soundOrigins  = automationSoundOrigins(document);
   return publishScene(context, *document.scene, document.revisionText(), target,
                       written);
 }
@@ -1179,7 +1181,8 @@ Document& openAdmitted(Context& context, const Admission& admission,
   auto scene = reopenPackage(context, copy, admission.package, checkMacros);
   const QJsonObject project =
       boundProject(context, admission.package.manifest.value("project"));
-  const auto sounds = adoptAutomationSounds(context, *scene);
+  const auto sounds =
+      adoptAutomationSounds(context, *scene, admission.package.manifest);
   context.markMutationStarted();
   Document& document    = context.addDocument(std::move(scene));
   document.soundSources = sounds;

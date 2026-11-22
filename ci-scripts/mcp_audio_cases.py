@@ -2,24 +2,32 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import struct
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import mcp_lipsync_cases
 import mcp_movie_cases
 from mcp_audio_model import (
     Clip,
     Column,
+    GainKey,
     Mix,
     Source,
+    aifc_file,
     aiff_file,
+    canonical,
     constant,
+    int32_source,
     offline_mix,
     pcm_sha256,
     tone,
+    wav_extensible,
     wav_file,
+    waveform,
 )
 from mcp_case import acceptance_case
 
@@ -149,11 +157,19 @@ def _bad_sources() -> dict[str, tuple[bytes, str]]:
         "empty": (_raw_wav(1, 1, 16, b""), "invalid_asset"),
         "partial": (_raw_wav(1, 1, 16, bytes(3)), "invalid_asset"),
         "nan": (wav_file(Source(8000, "pcm_f32", ((float("nan"),),))), "invalid_asset"),
-        "extensible": (_raw_wav(0xFFFE, 1, 16, bytes(8)), "unsupported_format"),
+        "extensible-short": (_raw_wav(0xFFFE, 1, 16, bytes(8)), "invalid_asset"),
+        "extensible-padded": (
+            wav_extensible(int32_source(8000, 4), valid_bits=24),
+            "unsupported_format",
+        ),
         "three-channels": (_raw_wav(1, 3, 16, bytes(12)), "unsupported_format"),
-        "int32": (_raw_wav(1, 1, 32, bytes(8)), "unsupported_format"),
-        "aifc": (aiff_file(constant(8000, "pcm_s16", 4, 1), b"AIFC"), "unsupported_format"),
-        "aiff32": (_aiff_with_bits(32), "unsupported_format"),
+        "float64": (_raw_wav(3, 1, 64, bytes(16)), "unsupported_format"),
+        "aifc-short": (aiff_file(constant(8000, "pcm_s16", 4, 1), b"AIFC"), "invalid_asset"),
+        "aifc-ulaw": (
+            aifc_file(constant(8000, "pcm_s16", 4, 1), b"ulaw"),
+            "unsupported_format",
+        ),
+        "aiff40": (_aiff_with_bits(40), "unsupported_format"),
         "low-rate": (wav_file(constant(4000, "pcm_s16", 8, 1)), "unsupported_format"),
         "mp3": (b"ID3" + bytes(64), "unsupported_format"),
     }
@@ -713,3 +729,469 @@ def audio_aiff24_round_trips_every_sample(case: NativeAcceptance) -> None:
                 _assert_mix(case, _mixdown(case, reopened["document_id"], 0, end), expected)
             case.mutate("scene.discard", reopened["document_id"])
             case.mutate("scene.discard", document)
+
+
+GAIN_END = 14
+
+
+def _gain_columns(a: Source, b: Source) -> list[Column]:
+    """Columns whose curves cover constant and linear segments, one key, and a trimmed head."""
+    return [
+        Column(
+            [Clip(a, 0, 3, 6), Clip(b, 8, 1, 6)],
+            1000,
+            gain=(
+                GainKey(0, 1.0),
+                GainKey(4, 0.25, "constant"),
+                GainKey(7, 0.8),
+                GainKey(11, 0.0),
+            ),
+        ),
+        Column([Clip(b, 2, 0, 10)], 750, gain=(GainKey(2, 0.5), GainKey(9, 0.9, "constant"))),
+        Column([Clip(a, 1, 0, 12)], 500, gain=(GainKey(5, 0.3, "constant"),)),
+    ]
+
+
+def _gain_scene(
+    case: NativeAcceptance, fps: float, rate: int
+) -> tuple[str, list[Column], list[str]]:
+    document = _scene(case, fps)
+    a = tone(rate, "pcm_s16", rate, step=97)
+    b = tone(rate, "pcm_s16", 2 * rate, step=211)
+    levels = {
+        id(source): _import(case, document, name, wav_file(source))["level_id"]
+        for name, source in (("A", a), ("B", b))
+    }
+    columns = _gain_columns(a, b)
+    ids = []
+    for column in columns:
+        ids.append(_column(case, document, column.volume_permille))
+        for clip in column.clips:
+            _place(case, document, ids[-1], levels[id(clip.source)], clip)
+    return document, columns, ids
+
+
+def _set_gain(
+    case: NativeAcceptance, document: str, column: str, keys: list[dict[str, Any]]
+) -> dict[str, Any]:
+    return case.mutate("audio.gain.set", document, column_id=column, keys=keys)
+
+
+def _keys(column: Column) -> list[dict[str, Any]]:
+    return [key.json() for key in column.gain]
+
+
+def _apply_gains(
+    case: NativeAcceptance, document: str, columns: list[Column], ids: list[str]
+) -> None:
+    for column, identifier in zip(columns, ids, strict=True):
+        result = _set_gain(case, document, identifier, _keys(column))
+        case.assertEqual(result["previous_keys"], [])
+        case.assertEqual(result["key_count"], len(column.gain))
+        case.assertTrue(result["changed"])
+        case.assertFalse(result["older_reader_compatible"])
+
+
+def _gain_refusals(case: NativeAcceptance, document: str, ids: list[str]) -> None:
+    keys = [GainKey(4, 0.5).json(), GainKey(4, 0.6).json()]
+    error = _reject(
+        case, document, "audio.gain.set", {"column_id": ids[0], "keys": keys}, "invalid_params"
+    )
+    case.assertEqual(error["details"]["reason"], "keys_not_increasing")
+    case.mutate("column.update", document, column_id=ids[1], locked=True)
+    _reject(case, document, "audio.gain.set", {"column_id": ids[1], "keys": []}, "locked")
+    case.mutate("column.update", document, column_id=ids[1], locked=False)
+    other = case.mutate("column.create", document, name="Art")["column_id"]
+    _reject(
+        case, document, "audio.gain.set", {"column_id": other, "keys": []}, "incompatible_column"
+    )
+    case.mutate("column.delete", document, column_id=other)
+
+
+def _gain_no_op(case: NativeAcceptance, document: str, column: Column, identifier: str) -> None:
+    revision = case.revisions[document]
+    same = _set_gain(case, document, identifier, _keys(column))
+    case.assertFalse(same["changed"])
+    case.assertEqual(same["revision"], revision)
+    case.assertEqual(same["previous_keys"], _keys(column))
+
+
+@acceptance_case
+def audio_gain_curve_round_trip(case: NativeAcceptance) -> None:
+    """Set constant and linear gain keys, mix them exactly, and keep them through reopen."""
+    for fps, rate in ((23.976, 44100), (24, 48000)):
+        with case.subTest(fps=fps, rate=rate):
+            document, columns, ids = _gain_scene(case, fps, rate)
+            _apply_gains(case, document, columns, ids)
+            inspected = _inspect(case, document)
+            case.assertEqual(
+                [c["gain_keys"] for c in inspected["columns"]], [_keys(c) for c in columns]
+            )
+            case.assertFalse(inspected["older_reader_compatible"])
+            case.assertEqual(inspected["columns"][0]["clips"][0]["native_start_frame"], -3)
+            expected = offline_mix(columns, 0, GAIN_END, fps)
+            _assert_mix(case, _mixdown(case, document, 0, GAIN_END), expected)
+            _gain_no_op(case, document, columns[0], ids[0])
+            _gain_refusals(case, document, ids)
+            directory = case.workspace / f"gain-{rate}"
+            saved = case.mutate("scene.save_copy", document, directory=str(directory))
+            info = case.success("scene.package_info", {"path": saved["package_directory"]})
+            digests = [column["gain_sha256"] for column in info["sound_columns"]]
+            case.assertEqual(digests, [c["gain_sha256"] for c in inspected["columns"]])
+            reopened = case.mutate("scene.open", None, path=saved["package_directory"])
+            reopened_id = reopened["document_id"]
+            case.assertEqual(_without_ids(_inspect(case, reopened_id)), _without_ids(inspected))
+            _assert_mix(case, _mixdown(case, reopened_id, 0, GAIN_END), expected)
+            case.mutate("scene.discard", reopened_id)
+            case.mutate("scene.discard", document)
+
+
+@acceptance_case
+def audio_gain_empty_column_keys_refuse_save(case: NativeAcceptance) -> None:
+    """Refuse to save gain keys on a clipless column, which native scenes drop."""
+    document = _scene(case, 24)
+    source = constant(8000, "pcm_s16", 8000, 100)
+    level = _import(case, document, "Tone", wav_file(source))["level_id"]
+    _place(case, document, _column(case, document), level, Clip(source, 0, 0, 6))
+    empty = _column(case, document)
+    _set_gain(case, document, empty, [GainKey(0, 0.5).json()])
+    target = {"directory": str(case.workspace / "empty-gain")}
+    _reject(case, document, "scene.save_copy", target, "unsupported_column")
+    _set_gain(case, document, empty, [])
+    case.assertTrue(_inspect(case, document)["older_reader_compatible"])
+    case.mutate("scene.save_copy", document, **target)
+
+
+@acceptance_case
+def audio_gain_inverse_restores_mix(case: NativeAcceptance) -> None:
+    """Re-setting the previous keys a gain write returned restores the starting mix exactly."""
+    document, columns, ids = _gain_scene(case, 29.97, 48000)
+    _set_gain(case, document, ids[1], _keys(columns[1]))
+    start = _mixdown(case, document, 0, GAIN_END)
+    plain = [Column(c.clips, c.volume_permille) for c in columns]
+    plain[1] = columns[1]
+    _assert_mix(case, start, offline_mix(plain, 0, GAIN_END, 29.97))
+    write = _set_gain(case, document, ids[1], _keys(columns[2]))
+    case.assertEqual(write["previous_keys"], _keys(columns[1]))
+    changed = _mixdown(case, document, 0, GAIN_END)
+    case.assertNotEqual(changed["pcm_sha256"], start["pcm_sha256"])
+    inverse = _set_gain(case, document, ids[1], write["previous_keys"])
+    case.assertEqual(inverse["previous_keys"], _keys(columns[2]))
+    case.assertEqual(_mixdown(case, document, 0, GAIN_END)["pcm_sha256"], start["pcm_sha256"])
+    cleared = _set_gain(case, document, ids[1], [])
+    case.assertTrue(cleared["older_reader_compatible"])
+    plain[1] = Column(columns[1].clips, columns[1].volume_permille)
+    _assert_mix(case, _mixdown(case, document, 0, GAIN_END), offline_mix(plain, 0, GAIN_END, 29.97))
+
+
+def _waveform(case: NativeAcceptance, document: str, **params: Any) -> dict[str, Any]:
+    result = _read(case, "audio.waveform", document, **params)
+    case.assertEqual(result["revision"], case.revisions[document])
+    case.assertEqual(result["normalization"], "full_scale_permille")
+    return result
+
+
+def _check_source_waveform(
+    case: NativeAcceptance, document: str, level: str, source: Source, buckets: int | None
+) -> dict[str, Any]:
+    extra = {} if buckets is None else {"bucket_count": buckets}
+    result = _waveform(case, document, target_kind="source", level_id=level, **extra)
+    count = min(512 if buckets is None else buckets, len(source.frames))
+    case.assertEqual(result["bucket_count"], count)
+    case.assertEqual(result["buckets"], waveform(source.frames, source.codec, count))
+    case.assertEqual(result["pcm_sha256"], pcm_sha256(source))
+    case.assertEqual(result["sample_count"], len(source.frames))
+    case.assertEqual(result["first_sample"], 0)
+    case.assertEqual(result["format"]["codec"], source.codec)
+    case.assertAlmostEqual(result["samples_per_bucket"], len(source.frames) / count)
+    return result
+
+
+def _check_image(case: NativeAcceptance, result: dict[str, Any], width: int, height: int) -> None:
+    case.assertEqual(result["image"]["mimeType"], "image/png")
+    data = base64.b64decode(result["image"]["data"], validate=True)
+    case.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+    case.assertEqual(struct.unpack(">II", data[16:24]), (width, height))
+
+
+WAVEFORM_SOURCES = (
+    tone(22050, "pcm_u8", 3000, step=7),
+    tone(8000, "pcm_s8", 2000, step=3),
+    tone(44100, "pcm_s16", 44100, channels=2, step=211),
+    tone(48000, "pcm_s24", 9000, channels=2, step=5001),
+    tone(44100, "pcm_f32", 7000, step=13),
+    constant(8000, "pcm_s16", 5, -32768),
+)
+
+
+@acceptance_case
+def audio_waveform_matches_model(case: NativeAcceptance) -> None:
+    """Match per-bucket minimum and maximum of sources and the gain mix with the model."""
+    document, columns, ids = _gain_scene(case, 24, 48000)
+    _apply_gains(case, document, columns, ids)
+    for index, source in enumerate(WAVEFORM_SOURCES):
+        data = aiff_file(source) if source.codec == "pcm_s8" else wav_file(source)
+        level = _import(case, document, f"W{index}", data)["level_id"]
+        for buckets in (None, 7, 4096):
+            with case.subTest(codec=source.codec, buckets=buckets):
+                _check_source_waveform(case, document, level, source, buckets)
+    mix = offline_mix(columns, 2, GAIN_END, 24)
+    for buckets in (1, 300, 4096):
+        with case.subTest(target="mix", buckets=buckets):
+            params = {"start_frame": 2, "end_frame": GAIN_END, "bucket_count": buckets}
+            result = _waveform(case, document, target_kind="mix", **params)
+            case.assertEqual(result["buckets"], waveform(mix.frames, mix.codec, buckets))
+            case.assertEqual(result["pcm_sha256"], mix.sha256())
+            case.assertEqual(result["sample_count"], len(mix.frames))
+            case.assertEqual(result["first_sample"], 2 * 2000)
+            case.assertNotIn("image", result)
+    imaged = _waveform(
+        case, document, target_kind="mix", start_frame=0, end_frame=5, include_image=True
+    )
+    _check_image(case, imaged, 512, 128)
+    level = _inspect(case, document)["sources"][0]["level_id"]
+    tall = {"bucket_count": 2048, "include_image": True, "image_height": 512}
+    _check_image(
+        case, _waveform(case, document, target_kind="source", level_id=level, **tall), 2048, 512
+    )
+
+
+@acceptance_case
+def audio_waveform_refusals(case: NativeAcceptance) -> None:
+    """Refuse mixed-up targets, oversized images and silent or overlong mixes."""
+    document = _scene(case, 24)
+    source = constant(8000, "pcm_s16", 8000, 100)
+    level = _import(case, document, "Tone", wav_file(source))["level_id"]
+    for params, code in (
+        ({"target_kind": "source"}, "invalid_params"),
+        ({"target_kind": "source", "level_id": level, "start_frame": 0}, "invalid_params"),
+        ({"target_kind": "mix", "start_frame": 0}, "invalid_params"),
+        (
+            {"target_kind": "mix", "level_id": level, "start_frame": 0, "end_frame": 1},
+            "invalid_params",
+        ),
+        ({"target_kind": "mix", "start_frame": 0, "end_frame": 1}, "invalid_params"),
+        ({"target_kind": "source", "level_id": level, "image_height": 64}, "invalid_params"),
+        (
+            {
+                "target_kind": "source",
+                "level_id": level,
+                "bucket_count": 4096,
+                "include_image": True,
+            },
+            "invalid_params",
+        ),
+    ):
+        with case.subTest(params=params):
+            error = case.failure("audio.waveform", _waveform_params(case, document, params))
+            case.assertEqual(error["code"], code, error)
+    _place(case, document, _column(case, document), level, Clip(source, 0, 0, 24))
+    long = {"target_kind": "mix", "start_frame": 0, "end_frame": 14400}
+    error = case.failure("audio.waveform", _waveform_params(case, document, long))
+    case.assertEqual(error["code"], "resource_limit", error)
+    unstable = _scene(case, 30000 / 1001)
+    mix = {"target_kind": "mix", "start_frame": 0, "end_frame": 1}
+    error = case.failure("audio.waveform", _waveform_params(case, unstable, mix))
+    case.assertEqual(error["code"], "timing_conflict", error)
+
+
+def _waveform_params(
+    case: NativeAcceptance, document: str, params: dict[str, Any]
+) -> dict[str, Any]:
+    return {"document_id": document, "expected_revision": case.revisions[document], **params}
+
+
+@acceptance_case
+def audio_waveform_stale_revision(case: NativeAcceptance) -> None:
+    """Refuse a waveform read at a revision the document has moved past, before any work."""
+    document = _scene(case, 24)
+    source = tone(8000, "pcm_s16", 8000, step=31)
+    level = _import(case, document, "Tone", wav_file(source))["level_id"]
+    column = _column(case, document)
+    _place(case, document, column, level, Clip(source, 0, 0, 12))
+    stale = {
+        "document_id": document,
+        "expected_revision": case.revisions[document],
+        "target_kind": "mix",
+        "start_frame": 0,
+        "end_frame": 11,
+    }
+    before = case.success("audio.waveform", stale)
+    _set_gain(case, document, column, [GainKey(0, 0.5).json()])
+    error = case.failure("audio.waveform", stale)
+    case.assertEqual(error["code"], "revision_conflict", error)
+    case.assertEqual(error["details"]["revision"], case.revisions[document])
+    after = _waveform(case, document, target_kind="mix", start_frame=0, end_frame=11)
+    case.assertNotEqual(after["pcm_sha256"], before["pcm_sha256"])
+
+
+def _wider_fixtures() -> list[tuple[str, bytes, Source, str]]:
+    """Files admitted only by canonicalization: name, bytes, decoded source, container."""
+    s16 = tone(44100, "pcm_s16", 4410, channels=2, step=211)
+    s24 = tone(48000, "pcm_s24", 4800, channels=2, step=5001)
+    s8 = tone(8000, "pcm_s8", 800, step=3)
+    u8 = tone(22050, "pcm_u8", 2206, step=7)
+    f32 = tone(44100, "pcm_f32", 4410, step=13)
+    rounded = int32_source(48000, 4800, channels=2)
+    exact = Source(48000, "pcm_s32", tuple((float(i * 256 - (1 << 30)),) for i in range(4800)))
+    return [
+        ("aifc-none-16", aifc_file(s16, b"NONE"), s16, "aifc"),
+        ("aifc-sowt-24", aifc_file(s24, b"sowt"), s24, "aifc"),
+        ("aifc-fl32", aifc_file(f32, b"fl32"), f32, "aifc"),
+        ("aifc-none-8", aifc_file(s8, b"NONE"), s8, "aifc"),
+        ("aifc-none-32", aifc_file(rounded, b"NONE"), rounded, "aifc"),
+        ("extensible-16", wav_extensible(s16), s16, "wav_extensible"),
+        ("extensible-u8", wav_extensible(u8), u8, "wav_extensible"),
+        ("extensible-float", wav_extensible(f32), f32, "wav_extensible"),
+        ("extensible-32", wav_extensible(exact), exact, "wav_extensible"),
+        ("wav-32", wav_file(rounded), rounded, "wav"),
+        ("aiff-32", aiff_file(exact), exact, "aiff"),
+    ]
+
+
+def _canonical_file(source: Source) -> bytes:
+    return aiff_file(source) if source.codec == "pcm_s8" else wav_file(source)
+
+
+def _check_canonical(
+    case: NativeAcceptance, record: dict[str, Any], data: bytes, source: Source, container: str
+) -> Source:
+    stored, lossy = canonical(source)
+    case.assertEqual(record["pcm_sha256"], pcm_sha256(stored))
+    case.assertEqual(record["format"]["codec"], stored.codec)
+    case.assertEqual(record["container"], "aiff" if stored.codec == "pcm_s8" else "wav")
+    case.assertEqual(record["source_sha256"], hashlib.sha256(_canonical_file(stored)).hexdigest())
+    conversion = "int32_to_float32" if source.codec == "pcm_s32" else "none"
+    expected = {
+        "kind": "canonicalized",
+        "container": container,
+        "source_sha256": hashlib.sha256(data).hexdigest(),
+        "conversion": conversion,
+        "lossy": lossy,
+    }
+    case.assertEqual(record["origin"], expected)
+    return stored
+
+
+@acceptance_case
+def audio_import_wider_formats_canonical(case: NativeAcceptance) -> None:
+    """Admit AIFC, extensible WAV and 32-bit integers as canonical copies that reopen exactly."""
+    document = _scene(case, 25)
+    columns: list[Column] = []
+    for name, data, source, container in _wider_fixtures():
+        with case.subTest(fixture=name):
+            record = _import(case, document, name, data)
+            stored = _check_canonical(case, record, data, source, container)
+            column = Column([Clip(stored, 0, 0, 2)], 1000)
+            identifier = _column(case, document)
+            _place(case, document, identifier, record["level_id"], column.clips[0])
+            _assert_mix(case, _mixdown(case, document, 0, 1), offline_mix([column], 0, 1, 25))
+            case.mutate("column.delete", document, column_id=identifier)
+            columns.append(column)
+    plain = _import(case, document, "Plain", wav_file(tone(8000, "pcm_s16", 800)))
+    case.assertEqual(plain["origin"]["kind"], "file")
+    case.assertFalse(plain["origin"]["lossy"])
+    before = _inspect(case, document)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "wider"))
+    info = case.success("scene.package_info", {"path": saved["package_directory"]})
+    origins = {entry["name"]: entry["origin"] for entry in info["sounds"]}
+    case.assertEqual(origins, {s["name"]: s["origin"] for s in before["sources"]})
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    after = _inspect(case, reopened)
+    case.assertEqual(
+        [s["origin"] for s in after["sources"]], [s["origin"] for s in before["sources"]]
+    )
+    case.assertEqual(_without_ids(after), _without_ids(before))
+
+
+def _removal_scene(
+    case: NativeAcceptance,
+) -> tuple[str, dict[str, str], list[str], dict[str, Source]]:
+    document = _scene(case, 24)
+    sources = {
+        "A": tone(8000, "pcm_s16", 8000, step=31),
+        "B": tone(8000, "pcm_s16", 16000, step=53),
+    }
+    levels = {
+        name: _import(case, document, name, wav_file(s))["level_id"] for name, s in sources.items()
+    }
+    columns = [_column(case, document), _column(case, document)]
+    _place(case, document, columns[0], levels["A"], Clip(sources["A"], 0, 2, 5))
+    _place(case, document, columns[0], levels["B"], Clip(sources["B"], 6, 0, 8))
+    _place(case, document, columns[1], levels["A"], Clip(sources["A"], 3, 0, 10))
+    return document, levels, columns, sources
+
+
+def _removal_refusals(
+    case: NativeAcceptance, document: str, levels: dict[str, str], columns: list[str]
+) -> None:
+    refuse = {"level_id": levels["A"], "exposure_policy": "refuse"}
+    usage = _reject(case, document, "level.remove", refuse, "in_use")["details"]["usage"]
+    rows = [(row["column_id"], row["first_frame"], row["last_frame"]) for row in usage["rows"]]
+    case.assertEqual(rows, [(columns[0], 0, 4), (columns[1], 3, 12)])
+    case.assertEqual(usage["cells"], 15)
+    replace = {
+        "level_id": levels["A"],
+        "exposure_policy": "replace",
+        "replacement_level_id": levels["B"],
+    }
+    error = _reject(case, document, "level.remove", replace, "invalid_params")
+    case.assertEqual(error["details"]["reason"], "sound_level")
+    case.mutate("column.update", document, column_id=columns[1], locked=True)
+    clear = {"level_id": levels["A"], "exposure_policy": "clear"}
+    _reject(case, document, "level.remove", clear, "locked")
+    case.mutate("column.update", document, column_id=columns[1], locked=False)
+
+
+def _stale_link(case: NativeAcceptance, document: str, level: str) -> dict[str, Any]:
+    path = case.inputs / "removed.tsv"
+    path.write_bytes(b"0.000000\tA\n")
+    link = {
+        "document_id": document,
+        "expected_revision": case.revisions[document],
+        "level_id": level,
+    }
+    return case.mutate(
+        "lipsync.import",
+        None,
+        path=str(path),
+        format="rhubarb_tsv",
+        shape_set="rhubarb_basic",
+        source_link=link,
+    )
+
+
+@acceptance_case
+def audio_level_remove_sound_source(case: NativeAcceptance) -> None:
+    """Remove a sound source: refuse while clips play it, or clear them first (P-AU-12)."""
+    document, levels, columns, sources = _removal_scene(case)
+    analysis = _stale_link(case, document, levels["A"])["analysis_id"]
+    _removal_refusals(case, document, levels, columns)
+    clear = {"level_id": levels["A"], "exposure_policy": "clear"}
+    removed = case.mutate("level.remove", document, **clear)
+    case.assertEqual((removed["cells_cleared"], removed["cells_replaced"]), (15, 0))
+    case.assertEqual(removed["usage_before"]["cells"], 15)
+    inspected = _inspect(case, document)
+    case.assertEqual([s["name"] for s in inspected["sources"]], ["B"])
+    clips = [[c["timeline_start_frame"] for c in col["clips"]] for col in inspected["columns"]]
+    case.assertEqual(clips, [[6], []])
+    remaining = [Column([Clip(sources["B"], 6, 0, 8)])]
+    _assert_mix(case, _mixdown(case, document, 0, 13), offline_mix(remaining, 0, 13, 24))
+    gone = {"document_id": document, "level_id": levels["A"]}
+    case.assertEqual(case.failure("level.inspect", gone)["code"], "invalid_handle")
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "removed"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    expected = _without_ids(inspected)
+    expected["columns"] = expected["columns"][:1]  # a trailing empty column is not saved
+    case.assertEqual(_without_ids(_inspect(case, reopened)), expected)
+    unused = {"level_id": levels["B"], "exposure_policy": "refuse"}
+    _reject(case, document, "level.remove", unused, "in_use")
+    case.mutate(
+        "audio.clip.remove", document, clip={"column_id": columns[0], "timeline_start_frame": 6}
+    )
+    case.mutate("level.remove", document, **unused)
+    case.assertEqual(_inspect(case, document)["sources"], [])
+    lips_document, lips_level, lips_column = mcp_lipsync_cases._drawing_scene(case, 24, 1)
+    params = mcp_lipsync_cases._apply_params(lips_level, lips_column, analysis, 24, 0, {"A": 1})
+    error = case.failure("lipsync.apply", case.write_params(lips_document, params))
+    case.assertEqual(error["code"], "stale_analysis", error)

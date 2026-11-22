@@ -124,6 +124,9 @@ struct PackageExtras final {
   // The manifest entries of the document's curve data (automation_curve_data.h
   // automationCurveManifest), written as "curves"; empty for none.
   QJsonArray curveData;
+  // automationSoundOrigins of the document, written into the manifest's
+  // sounds rows; empty when unknown.
+  QJsonObject soundOrigins;
 };
 
 // A package written and verified in private storage.

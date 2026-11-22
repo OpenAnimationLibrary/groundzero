@@ -553,13 +553,23 @@
     "handler": "setVolume",
     "read": []
   },
+  "audio.gain.set": {
+    "handler": "setAutomationGain",
+    "read": []
+  },
   "audio.import": {
     "handler": "importAudio",
     "read": []
   },
   "audio.inspect": {
     "handler": "inspectAudio",
-    "read": []
+    "read": [
+      "container",
+      "conversion",
+      "kind",
+      "lossy",
+      "source_sha256"
+    ]
   },
   "audio.mixdown": {
     "handler": "mixdown",
@@ -567,6 +577,13 @@
     "carried": {
       "column_id": "cross_file_name"
     }
+  },
+  "audio.waveform": {
+    "handler": "automationWaveform",
+    "read": [
+      "max_permille",
+      "min_permille"
+    ]
   },
   "brush.erase": {
     "handler": "brushErase",

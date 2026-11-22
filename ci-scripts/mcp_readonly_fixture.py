@@ -281,6 +281,7 @@ def _audio_and_panels(case: NativeAcceptance, document: str, ids: dict[str, str]
     path = case.inputs / "tone.wav"
     path.write_bytes(wav_file(constant(48000, "pcm_s16", 48000, 300)))
     source = case.mutate("audio.import", document, path=str(path), name="Line")["source"]
+    ids["sound_source"] = source["level_id"]
     column = case.mutate("audio.column.create", document, name="Line", volume_permille=1000)
     case.mutate(
         "audio.clip.place",

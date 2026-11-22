@@ -7290,5 +7290,260 @@
     ]
    }
   ]
+ },
+ {
+  "id": "audio-gain-profile-admission",
+  "file": "toonz/sources/toonz/automation_audio.cpp",
+  "native": true,
+  "find": "  requireAutomationGainProfile(*column.getVolumeCurve());\n",
+  "replace": "",
+  "why": "A sound column whose curve holds ease or fractional-frame keys is refused by admission.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio-gain-empty-column-save",
+  "file": "toonz/sources/toonz/automation_audio.cpp",
+  "native": true,
+  "find": "                     column->getVolumeCurve()->hasKeyframes()))",
+  "replace": "                     false))",
+  "why": "Saving refuses gain keys on a clipless sound column, which native scene files drop.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_gain_empty_column_keys_refuse_save"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio-gain-older-reader-flag",
+  "file": "toonz/sources/toonz/automation_audio.cpp",
+  "native": true,
+  "find": "                     {\"older_reader_compatible\", !hasGainKeys(scene)},",
+  "replace": "                     {\"older_reader_compatible\", true},",
+  "why": "audio.inspect reports that builds without animated gain cannot read a curve with keys.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_gain_curve_round_trip",
+     "audio_gain_empty_column_keys_refuse_save"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio-gain-keys-increasing",
+  "file": "toonz/sources/toonz/automation_audio_gain.cpp",
+  "native": true,
+  "find": "    if (!result.empty() && frame <= result.back().frame)",
+  "replace": "    if (!result.empty() && frame < result.back().frame)",
+  "why": "Two gain keys on one frame are refused before any change.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_gain_curve_round_trip"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio-waveform-permille-rounding",
+  "file": "toonz/sources/toonz/automation_audio_gain.cpp",
+  "native": true,
+  "find": "  const qint64 rounded = (std::llabs(value) * 1000 + scale / 2) / scale;",
+  "replace": "  const qint64 rounded = (std::llabs(value) * 1000) / scale;",
+  "why": "Integer waveform values round half away from zero, as the independent model does.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_waveform_matches_model"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio-waveform-image-height-alone",
+  "file": "toonz/sources/toonz/automation_audio_gain.cpp",
+  "native": true,
+  "find": "  if (params.contains(\"image_height\") && !request.image)",
+  "replace": "  if (false)",
+  "why": "image_height without include_image is refused rather than ignored.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_waveform_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "model-gain-block-midpoint",
+  "file": "ci-scripts/mcp_audio_model.py",
+  "find": "        gain = min(max(gain_value(keys, start + 0.5 * (first + last) / per_frame), 0.0), 1.0)",
+  "replace": "        gain = min(max(gain_value(keys, start + first / per_frame), 0.0), 1.0)",
+  "why": "The model evaluates each 256-sample block's gain at the block's middle frame, as the native mix does.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_gain_curve_round_trip",
+     "audio_gain_inverse_restores_mix"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio-extensible-valid-bits",
+  "file": "toonz/sources/toonz/automation_audio_format.cpp",
+  "native": true,
+  "find": "  if (valid != bits)\n",
+  "replace": "  if (false)\n",
+  "why": "Extensible WAV whose valid bits differ from its container bits stays unsupported_format.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_import_inspect_and_bounded_parser"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio-aifc-compression",
+  "file": "toonz/sources/toonz/automation_audio_format.cpp",
+  "native": true,
+  "find": "  } else if (type != \"NONE\") {",
+  "replace": "  } else if (false) {",
+  "why": "Compressed AIFC (ulaw and others) stays unsupported_format; only NONE, sowt and fl32 are canonicalized.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_import_inspect_and_bounded_parser"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio-int32-lossy-flag",
+  "file": "toonz/sources/toonz/automation_audio_format.cpp",
+  "native": true,
+  "find": "    if (double(value) * 2147483648.0 != double(sample)) lossy = true;",
+  "replace": "",
+  "why": "A 32-bit sample that does not survive the float conversion makes the import report lossy.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_import_wider_formats_canonical"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio-origin-through-reopen",
+  "file": "toonz/sources/toonz/automation_audio.cpp",
+  "native": true,
+  "find": "    if (origins.contains(name)) meta.insert(\"origin\", origins.value(name));\n",
+  "replace": "",
+  "why": "A reopened package keeps each source's origin from its manifest row.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_import_wider_formats_canonical"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "level-remove-sound-no-replace",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "native": true,
+  "find": "  if (policy == \"replace\")\n    invalidParams(",
+  "replace": "  if (false)\n    invalidParams(",
+  "why": "level.remove refuses replace for a sound source (invalid_params, sound_level).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_level_remove_sound_source"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "level-remove-sound-records",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "native": true,
+  "find": "  document.soundSources.remove(level);\n",
+  "replace": "",
+  "why": "Removing a sound source drops the worker's record of its private file.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "level-remove-sound-usage",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "native": true,
+  "find": "      if (m_level->getSoundLevel())",
+  "replace": "      if (false)",
+  "why": "The usage scan of a sound source lists its clips, so refuse sees them and clear removes them.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_level_remove_sound_source"
+    ]
+   }
+  ]
  }
 ]

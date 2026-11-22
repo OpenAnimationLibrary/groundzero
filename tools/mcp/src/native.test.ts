@@ -719,7 +719,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   animation: 91_400,
   annotations: 95_500,
   assistants: 103_800,
-  audio: 105_400,
+  audio: 93_500,
   brushes: 106_200,
   "brush-presets": 101_700,
   cast: 92_300,

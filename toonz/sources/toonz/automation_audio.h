@@ -13,8 +13,10 @@
 #include <utility>
 #include <vector>
 
+class TDoubleParam;
 class ToonzScene;
 class TXshLevel;
+class TXshSoundColumn;
 class TXshSoundLevel;
 
 namespace GroundzeroAutomation {
@@ -34,14 +36,23 @@ struct AutomationAudioInfo final {
   qint64 pcmBytes    = 0;
   // SHA-256 of the little-endian interleaved samples the native reader yields.
   QByteArray pcmSha256;
+  // Set for a file admitted only by canonicalization (AIFC, extensible WAV,
+  // 32-bit integer samples): its original container, the conversion, whether
+  // a sample did not survive it, and the canonical file the worker stores.
+  // The fields above then describe the canonical file.
+  QString sourceContainer;
+  QString conversion = "none";
+  bool lossy         = false;
+  QByteArray canonical;
 };
 
-// Validate a whole WAV or AIFF file before any native reader sees it.
+// Validate a whole WAV, AIFF or AIFC file before any native reader sees it.
 //
 // Args:
 //   bytes: Complete file content, at most AutomationAudioFileBytes.
 // Returns:
-//   The admitted format, sample count and PCM digest.
+//   The admitted format, sample count and PCM digest; for AIFC, extensible
+//   WAV and 32-bit integer samples also the canonical file to store.
 // Throws:
 //   Error: invalid_asset for corrupt files, unsupported_format for audio
 //   outside the admitted codecs, resource_limit for size or duration.
@@ -88,15 +99,22 @@ void setAutomationSoundFrameRate(ToonzScene& scene, double fps);
 // Exclude every sound column from a private render snapshot's mix.
 void muteAutomationSound(ToonzScene& scene);
 
+// The origin of each sound source of a document, keyed by source name, for
+// writeAutomationSounds.
+QJsonObject automationSoundOrigins(Document& document);
+
 // Copy each sound source byte-exactly into a package being written.
 //
 // Args:
 //   scene: Admitted scene whose sources are verified against their PCM.
 //   directory: Package staging directory with an existing assets folder.
+//   origins: automationSoundOrigins of the document, or empty when unknown;
+//     each known origin is written into the source's manifest row.
 // Returns:
 //   The sounds, sound_columns and frame_rate manifest keys, or an empty
 //   object when the scene has no sound.
-QJsonObject writeAutomationSounds(ToonzScene& scene, const QString& directory);
+QJsonObject writeAutomationSounds(ToonzScene& scene, const QString& directory,
+                                  const QJsonObject& origins);
 
 // Where writeAutomationSounds copies the sound source at cast index `index`,
 // relative to the package directory.
@@ -124,9 +142,10 @@ void reopenAutomationSounds(ToonzScene& scene, const QJsonObject& manifest);
 // document stops depending on its package files.
 //
 // Returns:
-//   Verified file metadata for Document::soundSources, keyed by cast level.
-QHash<TXshLevel*, QJsonObject> adoptAutomationSounds(Context& context,
-                                                     ToonzScene& scene);
+//   Verified file metadata for Document::soundSources, keyed by cast level,
+//   with the origin each manifest row records.
+QHash<TXshLevel*, QJsonObject> adoptAutomationSounds(
+    Context& context, ToonzScene& scene, const QJsonObject& manifest);
 
 // Point sound sources at their package assets while a scene file is written.
 class AutomationSoundPaths final {
@@ -139,6 +158,67 @@ public:
 private:
   std::vector<std::pair<TXshSoundLevel*, TFilePath>> m_paths;
 };
+
+// ---------------------------------------------------------------------------
+// Shared by the audio tools of automation_audio.cpp and the gain and waveform
+// tools of automation_audio_gain.cpp.
+
+// The document a revision-bound audio call addresses, after the revision and
+// sound profile checks.
+//
+// Throws:
+//   Error: revision_conflict, or unsupported_level outside the profile.
+Document& automationAudioDocument(Context& context, const QJsonObject& params);
+
+// Refuse audio timing at a frame rate the native scene file does not store
+// exactly (timing_conflict).
+void requireAutomationAudioRate(ToonzScene& scene);
+
+// The sound column a column_id names (incompatible_column otherwise).
+TXshSoundColumn* automationSoundColumn(Document& document, const QString& id);
+
+// The sound source a level_id names (invalid_params otherwise).
+TXshSoundLevel* automationSoundSource(Document& document, const QString& id);
+
+// Refuse an edit of a locked sound column or column object (locked).
+void requireAutomationSoundEditable(Document& document,
+                                    TXshSoundColumn* column);
+
+// The bits, channels, codec, rate and sample type of a native track format.
+QJsonObject automationSoundFormat(const TSoundTrackFormat& format);
+
+// The native offline mix of frames [start, end] and the columns it includes.
+struct AutomationOfflineMix final {
+  TSoundTrackP track;
+  QJsonArray included;
+  QJsonArray excluded;
+};
+
+// Mix frames [start, end] as audio.mixdown does, without writing a file.
+//
+// Throws:
+//   Error: invalid_params for an empty range or no audible column,
+//   resource_limit beyond 600 seconds, 64 MiB of PCM or 256 MiB of memory,
+//   native_error when the native mix differs from its plan.
+AutomationOfflineMix automationOfflineMix(Document& document, int start,
+                                          int end);
+
+// Require a sound column's volume curve to fit the gain profile: default 1,
+// no cycle, at most 4096 constant or linear keys of step 1 at integer frames
+// from 0 through 1000000, values from 0 through 1 (unsupported_level).
+void requireAutomationGainProfile(const TDoubleParam& curve);
+
+// The keys of an admitted volume curve as {frame, value, interpolation}.
+QJsonArray automationGainKeys(const TDoubleParam& curve);
+
+// SHA-256 of a volume curve's default value and keys.
+QString automationGainSha256(const TDoubleParam& curve);
+
+// audio.gain.set: replace a sound column's volume curve.
+QJsonValue setAutomationGain(Context& context, const QJsonObject& params);
+
+// audio.waveform: per-bucket minimum and maximum of a source or the mix.
+QJsonValue automationWaveform(Context& context, const QJsonObject& params);
 
 #ifdef BUILD_UI_PORT_TESTS
 void runAutomationAudioTests(Context& context);

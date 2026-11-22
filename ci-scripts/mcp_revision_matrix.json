@@ -3219,6 +3219,76 @@
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
    }
   },
+  "audio.gain.set": {
+   "group": "production",
+   "kind": "document",
+   "fixture": "audio_clip",
+   "domain": "Audio, storyboard and lip-sync",
+   "class": "content",
+   "changes": "the gain curve of a sound column",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "audio.inspect"
+    }
+   ],
+   "success": {
+    "args": {
+     "column_id": "$scolumn",
+     "keys": [
+      {
+       "frame": 0,
+       "value": 0.5,
+       "interpolation": "linear"
+      },
+      {
+       "frame": 4,
+       "value": 1,
+       "interpolation": "constant"
+      }
+     ]
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "column_id": "column_missing",
+      "keys": [
+       {
+        "frame": 0,
+        "value": 0.5,
+        "interpolation": "linear"
+       },
+       {
+        "frame": 4,
+        "value": 1,
+        "interpolation": "constant"
+       }
+      ]
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "noop": {
+    "policy": "preserves",
+    "args": {
+     "column_id": "$scolumn",
+     "keys": [
+      {
+       "frame": 0,
+       "value": 0.5,
+       "interpolation": "linear"
+      },
+      {
+       "frame": 4,
+       "value": 1,
+       "interpolation": "constant"
+      }
+     ]
+    },
+    "documented": "Stated: an identical curve is a no-op that keeps the revision."
+   }
+  },
   "audio.import": {
    "group": "production",
    "kind": "document",
