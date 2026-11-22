@@ -4,6 +4,7 @@
 #include "automation_fx.h"
 #include "automation_fx_parameter.h"
 #include "automation_fx_particles.h"
+#include "automation_files.h"
 #include "automation_fx_profile.h"
 #include "automation_jobs.h"
 #include "automation_ownership.h"
@@ -35,6 +36,7 @@
 #include "toonz/tstageobjecttree.h"
 #include "toonz/txshcell.h"
 #include "toonz/txshcolumn.h"
+#include "toonz/txshlevelcolumn.h"
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshzeraryfxcolumn.h"
@@ -146,7 +148,7 @@ void addArtwork(QCryptographicHash& hash, TXsheet* sheet,
       if (TXshSimpleLevel* level = cell.getSimpleLevel())
         addText(hash, QString::fromStdWString(level->getPath().getWideString()));
       addNumber(hash, cell.m_frameId.getNumber());
-      addNumber(hash, cell.m_frameId.getLetter());
+      addText(hash, cell.m_frameId.getLetter());
     }
     if (!object) continue;
     const TAffine placement = object->getPlacement(row);
