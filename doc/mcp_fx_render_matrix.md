@@ -28,9 +28,9 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 120 | 0 | 12 | 0 | 312 | 28 | macOS-20261121-210101 |
-| Linux | incomplete | 0 | 0 | 0 | 0 | 444 | 0 | none |
-| Windows | incomplete | 0 | 0 | 0 | 0 | 444 | 0 | none |
+| macOS | incomplete | 120 | 0 | 12 | 0 | 456 | 28 | macOS-20261121-210101 |
+| Linux | incomplete | 0 | 0 | 0 | 0 | 588 | 0 | none |
+| Windows | incomplete | 0 | 0 | 0 | 0 | 588 | 0 | none |
 
 ## Formats and the widest tolerance each may state
 
@@ -156,6 +156,42 @@ otherwise. A run on one platform is no evidence about another.
 | `maxFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `minFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `subFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoBlurFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoChannelSelectorFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoDensityFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoLevelMasterFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoLevelrgbaFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoMaxMinFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoMedianFilterFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoMedianFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoMotionBlurFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoNegateFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inoWarphvFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inohlsAddFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inohlsAdjustFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inohsvAddFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_inohsvAdjustFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_autoMatteFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_autoPatchFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_castShadowFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_colorEmbossFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_colourScriptFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_cornerPinFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_edgeExtendFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_fadeFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_hsvKeyFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_DirectionalBlurFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_RainbowFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_iwa_SpectrumFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_localTransparencyFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_multiToneFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_nothingFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_rgbKeyFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_rgbmCutFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_rgbmFadeFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_rgbmScaleFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_tileFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_toneHighlightFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 
 ## Tolerance and observed difference of every cell that ran
 
@@ -298,18 +334,18 @@ otherwise. A run on one platform is no evidence about another.
 
 | Status | Format | Platform | Cells | Reason |
 | --- | --- | --- | --- | --- |
-| not tested | exr_float | Linux | 111 | added to the grid; no run has covered it yet |
-| not tested | exr_float | Windows | 111 | added to the grid; no run has covered it yet |
-| not tested | exr_float | macOS | 111 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Linux | 111 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Windows | 111 | added to the grid; no run has covered it yet |
-| not tested | exr_half | macOS | 111 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Linux | 111 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Windows | 111 | added to the grid; no run has covered it yet |
-| not tested | mp4 | macOS | 45 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Linux | 111 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Windows | 111 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | macOS | 45 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Linux | 147 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Windows | 147 | added to the grid; no run has covered it yet |
+| not tested | exr_float | macOS | 147 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Linux | 147 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Windows | 147 | added to the grid; no run has covered it yet |
+| not tested | exr_half | macOS | 147 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Linux | 147 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Windows | 147 | added to the grid; no run has covered it yet |
+| not tested | mp4 | macOS | 81 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Linux | 147 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Windows | 147 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | macOS | 81 | added to the grid; no run has covered it yet |
 | unverified | mp4 | macOS | 2 | the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 2 | the block tolerance 1.0 does not separate this picture from STD_calligraphicFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_dotScreenFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
