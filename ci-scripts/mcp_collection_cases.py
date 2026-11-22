@@ -637,9 +637,10 @@ def preflight_names_a_missing_private_copy(case: NativeAcceptance) -> None:
 
 @acceptance_case
 def preflight_names_a_missing_hook_sidecar(case: NativeAcceptance) -> None:
-    """A level's hook sidecar is deleted from the package a document was opened from: the item
-    is still listed and no longer reads `present`, and the preflight is ready only if the save
-    that follows succeeds and writes the sidecar again (F3)."""
+    """A level's hook sidecar is deleted from the private copy of the package a document was
+    opened from: the item is still listed and no longer reads `present`, and the preflight is
+    ready only if the save that follows succeeds and writes the sidecar again (F3). The
+    package the document was opened from is not what the preflight reads."""
     document = case.create("Sidecar")
     _vector(case, document)
     package = case.workspace / "package"
@@ -648,12 +649,20 @@ def preflight_names_a_missing_hook_sidecar(case: NativeAcceptance) -> None:
     )
     saved = case.mutate("scene.save_copy", document, directory=str(package))
     opened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
-    file = Path(saved["package_directory"]) / sidecar["package_path"]
-    case.assertTrue(file.is_file(), f"the package holds no sidecar at {file}")
+    published = Path(saved["package_directory"]) / sidecar["package_path"]
+    case.assertTrue(published.is_file(), f"the package holds no sidecar at {published}")
     target = case.workspace / "again"
     present = _availability(_all_items(case, opened, str(target)))
     case.assertEqual(present[("hook_sidecar", sidecar["name"])], "present")
-    file.unlink()
+    copies = sorted(case.workspace.glob(f"runtime_*/opened-*/{sidecar['package_path']}"))
+    case.assertEqual(len(copies), 1, copies)
+    published.unlink()
+    case.assertEqual(
+        _availability(_all_items(case, opened, str(target)))[("hook_sidecar", sidecar["name"])],
+        "present",
+        "the document reads its private copy, not the package it was opened from",
+    )
+    copies[0].unlink()
     result = _preflight(case, opened, str(target))
     after = _availability(_all_items(case, opened, str(target)))
     case.assertIn(("hook_sidecar", sidecar["name"]), after)

@@ -386,7 +386,18 @@ Items dependencyItems(Context& context, Document& document) {
 void checkDocument(PreflightChecks& checks, Document& document) {
   try {
     validateAutomationScene(*document.scene);
-    checks.pass("document");
+    // A sound source whose private copy is gone or changed is refused by the
+    // save that follows (invalid_asset).
+    const QJsonArray missing = missingAutomationSounds(*document.scene);
+    if (missing.isEmpty()) {
+      checks.pass("document");
+      return;
+    }
+    const QJsonObject first = missing.first().toObject();
+    checks.fail("document", first.value("code").toString(),
+                QString("The worker's copy of sound source %1 cannot be "
+                        "read or changed; scene.save_copy refuses it.")
+                    .arg(first.value("name").toString()));
   } catch (const Error& error) {
     checks.fail("document", error.code, error.message);
   } catch (const TException& error) {
