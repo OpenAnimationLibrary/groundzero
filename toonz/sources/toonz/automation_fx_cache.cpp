@@ -57,6 +57,7 @@
 #include <cmath>
 #include <memory>
 #include <set>
+#include <thread>
 #include <vector>
 
 // Particle caches (w8-particles S7). A bake job records a particle node's
@@ -496,15 +497,26 @@ private:
     return false;
   }
 
+  // Called from the thread of the bake or export.
   void progressed(int done) {
     m_done = done;
-    jobRegistry(m_context).publish();
+    QMetaObject::invokeMethod(
+        QCoreApplication::instance(),
+        [self = shared_from_this()]() { jobRegistry(self->m_context).publish(); },
+        Qt::QueuedConnection);
   }
 
+  // The bake or export runs on a thread of its own, from a private snapshot,
+  // so that the worker keeps answering requests (a cancel) while it runs; the
+  // thread holds the job until it has handed its outcome back.
   void step() {
     if (terminal()) return;
     if (m_interrupted || common.cancelRequested) return end(State::Canceled);
     m_working = true;
+    std::thread([self = shared_from_this()]() { self->work(); }).detach();
+  }
+
+  void work() {
     QString failure;
     try {
       failure = exportsFiles() ? runExport() : runBake();
@@ -516,6 +528,14 @@ private:
     } catch (const std::exception& error) {
       failure = QString::fromUtf8(error.what());
     }
+    QMetaObject::invokeMethod(
+        QCoreApplication::instance(),
+        [self = shared_from_this(), failure]() { self->finished(failure); },
+        Qt::QueuedConnection);
+  }
+
+  // Back on the application thread.
+  void finished(const QString& failure) {
     m_working = false;
     if (m_deadline) return end(State::DeadlineExceeded);
     if (m_interrupted || common.cancelRequested) return end(State::Canceled);
@@ -773,8 +793,8 @@ private:
   OwnershipClaim m_claim{true};
   QElapsedTimer m_clock;
   State m_state = State::Running;
-  bool m_working  = false;
-  bool m_deadline = false;
+  bool m_working = false;
+  std::atomic<bool> m_deadline{false};
   QString m_code;
   std::vector<OutputFile> m_files;
   qint64 m_bytes = 0;
