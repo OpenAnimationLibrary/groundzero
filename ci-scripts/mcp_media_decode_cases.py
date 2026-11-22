@@ -103,7 +103,9 @@ def media_decode_classifies_files(case: NativeAcceptance) -> None:
     case.assertEqual((first["width"], first["height"], first["frames_checked"]), (32, 32, 1))
     primary = [row for row in result["rows"] if row["role"] == "primary"]
     case.assertTrue(primary)
-    case.assertTrue(all(row["result"] == "decoded" for row in primary if row["format"] != "mov"))
+    case.assertTrue(
+        all(row["result"] == "decoded" for row in primary if row["format"] != "mov"), primary
+    )
     case.assertIs(result["complete"], True)
     summary = call(case, case.worker, "scene.summary", {"document_id": document})
     case.assertEqual(summary["document_id"], document)

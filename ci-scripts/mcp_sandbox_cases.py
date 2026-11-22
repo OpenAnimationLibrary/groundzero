@@ -93,7 +93,10 @@ def sandbox_report_names_the_contained_kinds(case: NativeAcceptance) -> None:
     case.assertEqual(report["mode"], mode, report)
     case.assertIs(report["enforced"], mode != "none", report)
     if mode != "none":
-        case.assertIs(report["helpers_contained"], True, report)
+        # A direct worker on macOS and Linux has no supervisor, so it does not contain its
+        # helpers; the adapter's worker does, and on Windows every worker owns its job.
+        supervised = Path(str(case.executable)).suffix == ".mjs" or sys.platform == "win32"
+        case.assertIs(report["helpers_contained"], supervised, report)
     registered = set(registered_kinds().values())
     # A Windows container cannot reach the input roots the scene host reads.
     uncontained = {"scene_host"} if mode == "app_container" else set()

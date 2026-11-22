@@ -273,6 +273,7 @@ def _tool_tree_reasons(case: NativeAcceptance, path: Path) -> None:
     changed = _copy_tools(case, "tools-changed")
     _contained_worker(case, media_tools=changed)
     case.success("runtime.inspect", {"probes": ["media"]})
+    (changed / _tool(case, "ffmpeg").name).chmod(0o755)
     with (changed / _tool(case, "ffmpeg").name).open("ab") as handle:
         handle.write(b"\0")
     # A modified signed binary may fail its signature before its pin is compared.
@@ -289,8 +290,8 @@ def _quarantined(case: NativeAcceptance, path: Path) -> None:
     subprocess.run(
         ["xattr", "-w", "com.apple.quarantine", "0081;00000000;Safari;", str(program)], check=True
     )
-    # A fixture that a missed check could start must not run: it fails to exec instead.
-    program.chmod(0o600)
+    # The worker refuses a tool that is not executable when it starts (--media-tools), so the
+    # fixture stays executable: a missed quarantine check would decode instead of refusing.
     _contained_worker(case, media_tools=marked)
     case.assertIn(_reason(case, path), {"quarantined", "tool_permissions"})
 
