@@ -10097,5 +10097,96 @@
     ]
    }
   ]
+ },
+ {
+  "id": "rows-every-return",
+  "file": "ci-scripts/mcp_schema_rows.py",
+  "find": "        return frozenset(set.intersection(*kept)) if kept else frozenset()",
+  "replace": "        return frozenset(set().union(*kept)) if kept else frozenset()",
+  "why": "A builder writes a key on every path only when every one of its returns carries it.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_row_builders.py"
+   }
+  ]
+ },
+ {
+  "id": "rows-removed-keys",
+  "file": "ci-scripts/mcp_schema_rows.py",
+  "find": "        return (self.shape(producer.code) | producer.plus) - producer.minus",
+  "replace": "        return self.shape(producer.code) | producer.plus",
+  "why": "A key removed from the variable that holds an object is not on that object.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_row_builders.py"
+   }
+  ]
+ },
+ {
+  "id": "rows-variable-escape",
+  "file": "ci-scripts/mcp_schema_rows.py",
+  "find": "            if opener == \"(\" and not self._read_only(definition, position, declared):\n                return True\n",
+  "replace": "",
+  "why": "A variable handed to a function that may change it is no longer what it was declared with.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_row_builders.py"
+   }
+  ]
+ },
+ {
+  "id": "rows-write-order",
+  "file": "ci-scripts/mcp_schema_required.py",
+  "find": "        return position < later and not inside and not guarded(code, origin, position)",
+  "replace": "        return position < later",
+  "why": "A key written under a condition, or in a block that has closed, is not on the object.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_row_builders.py"
+   }
+  ]
+ },
+ {
+  "id": "rows-one-shape-of-rows",
+  "file": "ci-scripts/mcp_schema_rows.py",
+  "find": "        if len(arrays) > 1:\n            return None\n        return Value(found, arrays.pop() if arrays else False)",
+  "replace": "        return Value(found, arrays.pop() if arrays else False)",
+  "why": "A property written once as an array and once as an object has no single row shape.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_row_builders.py"
+   }
+  ]
+ },
+ {
+  "id": "carried-link-needs-its-case",
+  "file": "ci-scripts/mcp_schema_cases.py",
+  "find": "    if not path.is_file():\n        return False\n",
+  "replace": "    if not path.is_file():\n        return True\n",
+  "why": "A proven_by link to a case file that does not exist must be reported.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_carried_cases.py"
+   }
+  ]
+ },
+ {
+  "id": "carried-promote-only-linked",
+  "file": "ci-scripts/mcp_schema_cases.py",
+  "find": "        for field in sorted(entry.pop(\"proven_by\", {})):",
+  "replace": "        for field in sorted(entry.get(\"carried\", {})):",
+  "why": "Only a field whose case ran moves from carried to read.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_carried_cases.py"
+   }
+  ]
  }
 ]
