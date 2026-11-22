@@ -8649,5 +8649,49 @@
     ]
    }
   ]
+ },
+ {
+  "id": "storyboard-move-annotation-policy-required",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "  if ((plan.notesInRange > 0 || plan.marksInRange > 0) &&\n      !plan.request.hasAnnotationPolicy)\n",
+  "replace": "  if (false)\n",
+  "why": "A move over sticky notes or cell marks needs an explicit annotation_policy.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_annotation_policy_is_required_and_followed"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-move-notes-follow-rows",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "    if (plan.request.moveNotes && moved != row) {\n",
+  "replace": "    if (false) {\n",
+  "why": "Under move_with_rows a sticky note in the moved rows goes where its row goes.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_annotation_policy_is_required_and_followed"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
  }
 ]

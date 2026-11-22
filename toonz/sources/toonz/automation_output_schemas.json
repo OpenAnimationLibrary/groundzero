@@ -95973,6 +95973,69 @@
       "admissible": {
         "type": "boolean"
       },
+      "annotation_policy": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "cell_marks": {
+                "enum": [
+                  "move_with_rows",
+                  "keep_rows"
+                ],
+                "type": "string"
+              },
+              "notes": {
+                "enum": [
+                  "move_with_rows",
+                  "keep_rows"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "cell_marks",
+              "notes"
+            ],
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "annotations": {
+        "additionalProperties": false,
+        "properties": {
+          "cell_marks_in_range": {
+            "maximum": 1048576,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cell_marks_moved": {
+            "maximum": 1048576,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "notes_in_range": {
+            "maximum": 1048576,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "notes_moved": {
+            "maximum": 1048576,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cell_marks_in_range",
+          "cell_marks_moved",
+          "notes_in_range",
+          "notes_moved"
+        ],
+        "type": "object"
+      },
       "blocking": {
         "items": {
           "additionalProperties": false,
@@ -95990,6 +96053,11 @@
             "cut_frame": {
               "maximum": 1000000,
               "minimum": -1000000,
+              "type": "integer"
+            },
+            "frame": {
+              "maximum": 1000000,
+              "minimum": 0,
               "type": "integer"
             },
             "kind": {
@@ -96489,6 +96557,8 @@
     },
     "required": [
       "admissible",
+      "annotation_policy",
+      "annotations",
       "blocking",
       "budgets",
       "clip_splits",
@@ -96521,6 +96591,11 @@
       "counts": {
         "additionalProperties": false,
         "properties": {
+          "cell_marks_moved": {
+            "maximum": 1048576,
+            "minimum": 0,
+            "type": "integer"
+          },
           "clips_split": {
             "maximum": 4096,
             "minimum": 0,
@@ -96541,6 +96616,11 @@
             "minimum": 0,
             "type": "integer"
           },
+          "notes_moved": {
+            "maximum": 1048576,
+            "minimum": 0,
+            "type": "integer"
+          },
           "panels_moved": {
             "maximum": 4096,
             "minimum": 0,
@@ -96553,10 +96633,12 @@
           }
         },
         "required": [
+          "cell_marks_moved",
           "clips_split",
           "columns_moved",
           "curves_baked",
           "curves_exact",
+          "notes_moved",
           "panels_moved",
           "sound_columns"
         ],

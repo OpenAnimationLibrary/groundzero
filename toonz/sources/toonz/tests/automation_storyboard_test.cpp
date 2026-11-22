@@ -9,11 +9,14 @@
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjectid.h"
 #include "toonz/txshcell.h"
+#include "toonz/txshcolumn.h"
+#include "toonz/txshnoteset.h"
 #include "toonz/txsheet.h"
 
 #include <QDir>
 #include <QJsonDocument>
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <numeric>
@@ -502,6 +505,82 @@ void refusalsChangeNothing(Context& context) {
   context.removeDocument(document.id);
 }
 
+
+// AU-7b (SCN-17 #3): sticky notes and cell marks in the moved rows follow their
+// rows or stay by policy, the policy is required when the rows hold any, and
+// the plan names how many of each it moves.
+void annotationsFollowOrStay(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document = createDocument(context, dispatcher);
+  constexpr int frames = 12;
+  distinctColumn(dispatcher, document, "Drawings", frames);
+  TXsheet* sheet = document.scene->getTopXsheet();
+  for (const int row : {3, 10})
+    result(dispatcher, "note.create",
+           addressed(document,
+                     {{"anchor", QJsonObject{{"row", row},
+                                             {"column", QJsonObject{{"kind", "position"},
+                                                                    {"index", 0}}}}},
+                      {"color_index", 0},
+                      {"content", QJsonObject{{"kind", "plain"}, {"text", "Accent"}}}}));
+  const QString column = document.idForColumn(sheet->getColumn(0));
+  result(dispatcher, "cell_mark.set",
+         addressed(document,
+                   {{"column_id", column},
+                    {"marks", QJsonArray{QJsonObject{{"row", 4}, {"mark_id", 1}},
+                                         QJsonObject{{"row", 11}, {"mark_id", 2}}}}}));
+  auto noteRows = [&] {
+    std::vector<int> rows;
+    for (int index = 0; index < sheet->getNotes()->getCount(); ++index)
+      rows.push_back(sheet->getNotes()->getNoteRow(index));
+    return rows;
+  };
+  auto marks = [&] { return sheet->getColumn(0)->getCellColumn()->getCellMarks(); };
+  auto withPolicy = [](QJsonObject move, const QString& notes, const QString& cells) {
+    move.insert("annotation_policy", QJsonObject{{"notes", notes}, {"cell_marks", cells}});
+    return move;
+  };
+  const std::vector<int> order = modelOrder(frames, 2, 4, 9);
+  auto landing = [&](int row) {
+    return int(std::find(order.begin(), order.end(), row) - order.begin());
+  };
+
+  const QJsonObject bare = moveParams(2, 4, 9, "exact");
+  require(rejected(dispatcher, document, "storyboard.move_plan",
+                   addressed(document, bare)) == "invalid_params",
+          "A move over notes and marks was planned without a policy");
+
+  const QJsonObject notesMove = withPolicy(bare, "move_with_rows", "keep_rows");
+  const auto plan             = planOf(dispatcher, document, notesMove);
+  const auto counts           = plan.value("annotations").toObject();
+  require(counts.value("notes_in_range").toInt() == 1 &&
+              counts.value("cell_marks_in_range").toInt() == 1 &&
+              counts.value("notes_moved").toInt() == 1 &&
+              counts.value("cell_marks_moved").toInt() == 0 &&
+              plan.value("annotation_policy").toObject().value("notes").toString() ==
+                  "move_with_rows",
+          "The plan did not count the notes and marks it moves");
+  const auto applied = applyPlan(dispatcher, document, notesMove, plan);
+  require(noteRows() == std::vector<int>{landing(3), 10},
+          "A note did not follow its row");
+  require(marks().value(4) == 1 && marks().value(11) == 2 && marks().size() == 2,
+          "A mark moved under keep_rows");
+  require(applied.value("counts").toObject().value("notes_moved").toInt() == 1,
+          "The result did not count the moved note");
+
+  const QJsonObject back = withPolicy(inverseMove(applied, "exact"), "move_with_rows", "keep_rows");
+  applyPlan(dispatcher, document, back, planOf(dispatcher, document, back));
+  require(noteRows() == std::vector<int>{3, 10}, "The inverse did not restore the note");
+
+  const QJsonObject both = withPolicy(bare, "keep_rows", "move_with_rows");
+  applyPlan(dispatcher, document, both, planOf(dispatcher, document, both));
+  require(noteRows() == std::vector<int>{3, 10},
+          "A note moved under keep_rows");
+  require(marks().value(landing(4)) == 1 && marks().value(11) == 2 && marks().size() == 2,
+          "A mark did not follow its row");
+  context.removeDocument(document.id);
+}
+
 }  // namespace
 
 void runAutomationStoryboardTests(Context& context) {
@@ -511,8 +590,9 @@ void runAutomationStoryboardTests(Context& context) {
   exactMoveAndInverse(context);
   bakeNeedsTheSecondPolicy(context);
   refusalsChangeNothing(context);
+  annotationsFollowOrStay(context);
   std::cout << "automation-storyboard-test: spans, edits, limits, packages "
-               "and moves PASS\n";
+               "moves and annotations PASS\n";
 }
 
 }  // namespace GroundzeroAutomation

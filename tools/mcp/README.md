@@ -3092,8 +3092,13 @@ refuses the call as `locked` with its targets; a plan that is not admissible, as
 `timing_conflict`; a budget (2,000,000 exposure snapshots or bake samples, 4096 clip
 splits), as `resource_limit`. The result returns the `inverse` move: moving again with it
 restores the rows, the clips, the panels and every curve value at every integer frame;
-baked curves keep their sampled keys. A request that leaves every row in place changes
-nothing.
+baked curves keep their sampled keys, and notes and marks follow only when the same
+`annotation_policy` is given again. A request that leaves every row in place changes
+nothing. `annotation_policy` `{notes, cell_marks}`, each `move_with_rows` or `keep_rows`, is
+required (`invalid_params`, `details.reason: annotation_policy_required`) when the moved rows
+hold sticky notes or cell marks; the plan counts both under `annotations`. Panels always move
+with their rows. A block move permutes rows, so two panels never land on one frame: the plan
+lists `tag_collisions` (empty) and a collision would refuse the call as `already_exists`.
 
 The `lipsync` toolset applies mouth timing to a drawing column. `lipsync.import`
 reads a Papagayo `.dat` file (`MohoSwitch1` header, `<frame> <shape>` lines with
