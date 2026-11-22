@@ -754,7 +754,7 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 150 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 148 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -793,15 +793,16 @@ node. Time Code draws with a fixed family (Helvetica, Arial on Windows); where t
 another, `fx.graph` reports `FONT_SUBSTITUTED` with the family used. These thirteen are
 detached-only: the live FX tools refuse them (`type_not_live`).
 The catalog also admits the colour effects 3D LUT bake, EXR AOV and reference colour match.
-The catalog also admits fourteen procedural background, distortion and cel motion blur effects
-(checker board, spin gradient, four-point gradient, ino clouds, fractal noise, kaleidoscope, alpha
+The catalog also admits thirteen procedural background, distortion and cel motion blur effects
+(checker board, four-point gradient, ino clouds, fractal noise, kaleidoscope, alpha
 distance gradient, warp, ripple, random wave, linear wave, Perlin noise, cel directional blur and
 cel radial blur). Fractal noise admits the fractal types 0, 1, 2, 3, 6 and 7 and keeps its
 conical option off (`OUT_OF_RANGE` for another value). Warp reports `REQUIRED_INPUT_MISSING` in
 `fx.graph` until its `warper` input is connected. The two cel blurs are `seeded_stateless`
 (`noiseSeed` and `seed`: an integer from 1 to 1,000, constant keys only). Tile
 (`STD_iwa_TileFx`) is not admitted: it places its tiles from the tile that renders it, which
-differs between renders of the same frame. The fourteen are detached-only: the live FX tools
+differs between renders of the same frame. Spin gradient is not admitted: the pixel at its centre
+differs between tilings of one frame. The thirteen are detached-only: the live FX tools
 refuse them (`type_not_live`).
 The catalog also admits twenty-nine compositing modes: the 22 ino blends (add, color burn,
 color dodge, cross dissolve, darken, darker color, divide, hard light, hard mix, lighten, lighter
@@ -839,23 +840,24 @@ records the seed and the derived class. Pixels are exact within one platform ide
 claimed across platforms. Particles compute sprites at 32 bits: a float render names the effect as
 `fx_integer_intermediate`. Recipes `rain`, `snow` and `dust-motes` list their seeds. Particles are
 detached-only: the live FX tools refuse them (`type_not_live`).
-The catalog also admits 35 filters: fifteen from the ino set (blur, channel selector, density,
+The catalog also admits 34 filters: fifteen from the ino set (blur, channel selector, density,
 level master, level rgba, max min, median filter, median, motion blur, negate, warp h/v, and the
-HLS and HSV adds and adjusts) and auto matte, cast shadow, color emboss, colour
+HLS and HSV adds and adjusts) and auto matte, color emboss, colour
 script, corner pin, edge extend, fade, HSV key, directional blur (iwa), rainbow (a generator),
 spectrum (iwa), local transparency, multi tone, nothing, RGB key, RGBM cut, RGBM fade, RGBM
 scale, tile and tone highlight. Light shading is not admitted yet (it waits for the two-tiling
-probe), nor is auto patch (no input was shown to change its output). Bounds that the native ranges leave open are narrowed (a blur radius is 0 to 50, the
+probe), nor is auto patch (no input was shown to change its output) or cast shadow (its pixels
+differ between tilings of one frame). Bounds that the native ranges leave open are narrowed (a blur radius is 0 to 50, the
 adjusts' scales 0 to 10, the RGBM scales 0 to 1,000, the tile margin -100 to 100). Colour
 script and corner pin act on palette data and report `TOONZ_LEVEL_SOURCE_REQUIRED` until
 their first input reaches a Toonz raster or vector level; colour script's `keepPrefix` is text of
-0 to 64 units. Cast shadow and corner pin keep their two quads non-degenerate (edges of at least
+0 to 64 units. Corner pin keeps its two quads non-degenerate (edges of at least
 1 unit, no collinear corners, no destination edge over 4 times its source edge) at every frame,
-and their corners keep linear keys (`PARAMETER_CONSTRAINT`). The ino blur does not admit its
+and its corners keep linear keys (`PARAMETER_CONSTRAINT`). The ino blur does not admit its
 `Reference` input: `fx.connect`, `fx.port_group.set` and `live.fx.connect` refuse a link to it
 (`PORT_NOT_ADMITTED`, `details.reason` `port_not_admitted`, `port`, `type`), and a render of a
 scene that already links it is refused (`fx_preflight_failed`, reason `port_not_admitted`). A render whose Source box passes 4 megapixels is refused for auto matte
-and tile (reason `source_box`). The 36 are detached-only: the live FX tools refuse them
+and tile (reason `source_box`). The 34 are detached-only: the live FX tools refuse them
 (`type_not_live`).
 Deformer points and lengths are admitted within 1,000 inches of the origin (in the
 native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer

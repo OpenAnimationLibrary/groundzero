@@ -32,7 +32,6 @@ if TYPE_CHECKING:
 
 PROCEDURAL_TYPES = (
     "checkBoardFx",
-    "STD_iwa_SpinGradientFx",
     "STD_fourPointsGradientFx",
     "STD_inopnCloudsFx",
     "STD_iwa_FractalNoiseFx",
@@ -53,7 +52,6 @@ SEEDS = {"STD_celDirectionalBlurFx": "noiseSeed", "STD_celRadialBlurFx": "seed"}
 INTEGER_ONLY = {"STD_fourPointsGradientFx", "STD_randomWaveFx", "STD_linearWaveFx"}
 # Admitted ranges narrower than the native ones (fx-finishing S3); points are bounded per axis.
 BOUNDS: dict[str, dict[str, tuple[float, float]]] = {
-    "STD_iwa_SpinGradientFx": {"center": (-1e5, 1e5)},
     "STD_fourPointsGradientFx": {"Point_1": (-1e5, 1e5)},
     "STD_inopnCloudsFx": {"size": (1, 1000), "z": (-1e4, 1e4)},
     "STD_iwa_FractalNoiseFx": {"offsetTurbulence": (-1e5, 1e5), "subOffset": (-1e3, 1e3)},
@@ -312,9 +310,3 @@ def recipe_heat_haze_runs_literally(case: NativeAcceptance) -> None:
 def recipe_kaleidoscope_background_runs_literally(case: NativeAcceptance) -> None:
     """Run the kaleidoscope background recipe as listed and qualify its checks."""
     run_recipe_literally(case, "kaleidoscope-background", _subject_inputs)
-
-
-@acceptance_case
-def recipe_spin_gradient_backdrop_runs_literally(case: NativeAcceptance) -> None:
-    """Run the spin gradient backdrop recipe as listed and qualify its checks."""
-    run_recipe_literally(case, "spin-gradient-backdrop", _subject_inputs)

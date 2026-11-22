@@ -3,7 +3,7 @@
  "claims": {
   "protocol_version": 6,
   "fx_profile": "builtin-2d-v2",
-  "fx_builtins": 150
+  "fx_builtins": 148
  },
  "platforms": {
   "qualified": [
@@ -4580,7 +4580,7 @@
   {
    "id": "fx.finishing_recipes",
    "domain": "Effects",
-   "outcome": "Build light wrap, rim light, exposure grade, cross dissolve and iris wipe, the seeded cel edge boil, comic speed lines, halftone print and watercolour wash, the procedural fractal cloud sky, heat haze, kaleidoscope background and spin gradient backdrop, and the particle rain, snow and dust motes, from listed recipes of ordinary tool calls.",
+   "outcome": "Build light wrap, rim light, exposure grade, cross dissolve and iris wipe, the seeded cel edge boil, comic speed lines, halftone print and watercolour wash, the procedural fractal cloud sky, heat haze and kaleidoscope background, and the particle rain, snow and dust motes, from listed recipes of ordinary tool calls.",
    "classification": "compositional",
    "tools": [
     "fx.recipe.list",
@@ -4603,7 +4603,6 @@
     "ci-scripts/mcp_acceptance.py::test_recipe_fractal_cloud_sky_runs_literally",
     "ci-scripts/mcp_acceptance.py::test_recipe_heat_haze_runs_literally",
     "ci-scripts/mcp_acceptance.py::test_recipe_kaleidoscope_background_runs_literally",
-    "ci-scripts/mcp_acceptance.py::test_recipe_spin_gradient_backdrop_runs_literally",
     "ci-scripts/mcp_acceptance.py::test_recipe_rain_runs_literally",
     "ci-scripts/mcp_acceptance.py::test_recipe_snow_runs_literally",
     "ci-scripts/mcp_acceptance.py::test_recipe_dust_motes_runs_literally"

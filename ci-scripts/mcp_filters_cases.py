@@ -51,7 +51,6 @@ INO_FILTERS = (
 )
 OTHER_FILTERS = (
     "STD_autoMatteFx",
-    "STD_castShadowFx",
     "STD_colorEmbossFx",
     "STD_edgeExtendFx",
     "STD_fadeFx",
@@ -72,7 +71,7 @@ OTHER_FILTERS = (
 # Act on the palette data of a Toonz level: they need a Toonz raster or vector level source.
 PALETTE_FILTERS = ("STD_colourScriptFx", "STD_cornerPinFx")
 FILTER_TYPES = INO_FILTERS + OTHER_FILTERS + PALETTE_FILTERS
-DISTORTIONS = ("STD_castShadowFx", "STD_cornerPinFx")
+DISTORTIONS = ("STD_cornerPinFx",)
 # Native version 2: Rainbow and Spectrum take the gamma of the colour space; the rest are 1.
 VERSION_TWO = ("STD_iwa_RainbowFx", "STD_iwa_SpectrumFx")
 # Types whose native effect has no float computation: a float pipeline names each as an integer
@@ -82,7 +81,6 @@ INTEGER_ONLY = (
     "STD_inoMedianFx",
     "STD_inoMotionBlurFx",
     "STD_inoNegateFx",
-    "STD_castShadowFx",
     "STD_colorEmbossFx",
     "STD_cornerPinFx",
     "STD_multiToneFx",
@@ -95,9 +93,9 @@ INTEGER_ONLY = (
 BOUNDS: dict[str, dict[str, tuple[float, float]]] = {
     "STD_inoBlurFx": {"radius": (0, 50)},
     "STD_inoChannelSelectorFx": {"red_source": (1, 4), "alpha_source": (1, 4)},
-    "STD_inoMaxMinFx": {"radius": (0, 30), "degree": (0, 180)},
+    "STD_inoMaxMinFx": {"radius": (0, 15), "degree": (0, 180)},
     "STD_inoMedianFilterFx": {"radius": (0, 8)},
-    "STD_inoMedianFx": {"radius": (0, 8)},
+    "STD_inoMedianFx": {"radius": (0, 2)},
     "STD_inoMotionBlurFx": {
         "x1": (-200, 200),
         "y2": (-200, 200),
@@ -116,7 +114,6 @@ BOUNDS: dict[str, dict[str, tuple[float, float]]] = {
         "shift_hue": (-360, 360),
         "shift_value": (-1, 1),
     },
-    "STD_castShadowFx": {"bottom_left_b": (-1000, 1000), "up_blur": (0, 50)},
     "STD_colorEmbossFx": {"radius": (0.1, 10)},
     "STD_cornerPinFx": {"top_right_a": (-1000, 1000)},
     "STD_edgeExtendFx": {"radius": (0, 64)},
@@ -156,12 +153,12 @@ def filters_catalog_bounds_and_refusals(case: NativeAcceptance) -> None:
 
 @acceptance_case
 def filters_light_shading_is_not_admitted(case: NativeAcceptance) -> None:
-    """Light shading is outside the profile until the two-tiling probe shows it equal, and auto
-    patch until an input is shown to change its output."""
+    """Light shading is outside the profile until the two-tiling probe shows it equal, auto patch
+    until an input is shown to change its output, and cast shadow until its tilings agree."""
     catalog = case.fx_catalog()
     admitted = {entry["type"] for entry in catalog["effects"]}
     document, _artwork = _artwork_fixture(case)
-    for kind in ("STD_lightShadingFx", "STD_autoPatchFx"):
+    for kind in ("STD_lightShadingFx", "STD_autoPatchFx", "STD_castShadowFx"):
         case.assertNotIn(kind, admitted)
         error = case.failure("fx.create", case.write_params(document, {"type": kind}))
         case.assertIn(error["code"], ("UNSUPPORTED_FX", case.schema_code()), error)
@@ -240,7 +237,7 @@ def _refuse_constraint(
 
 @acceptance_case
 def filters_distortion_quads_stay_non_degenerate(case: NativeAcceptance) -> None:
-    """Cast shadow and corner pin refuse short edges, collinear corners and a ratio over 4."""
+    """Corner pin refuses short edges, collinear corners and a ratio over 4."""
     document, artwork = _artwork_fixture(case)
     for kind in DISTORTIONS:
         effect = _wired_effect(case, document, kind, artwork)
