@@ -7221,5 +7221,87 @@
     ]
    }
   ]
+ },
+ {
+  "id": "audio-extensible-valid-bits",
+  "file": "toonz/sources/toonz/automation_audio_format.cpp",
+  "native": true,
+  "find": "  if (valid != bits)\n",
+  "replace": "  if (false)\n",
+  "why": "Extensible WAV whose valid bits differ from its container bits stays unsupported_format.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_import_inspect_and_bounded_parser"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio-aifc-compression",
+  "file": "toonz/sources/toonz/automation_audio_format.cpp",
+  "native": true,
+  "find": "  } else if (type != \"NONE\") {",
+  "replace": "  } else if (false) {",
+  "why": "Compressed AIFC (ulaw and others) stays unsupported_format; only NONE, sowt and fl32 are canonicalized.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_import_inspect_and_bounded_parser"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio-int32-lossy-flag",
+  "file": "toonz/sources/toonz/automation_audio_format.cpp",
+  "native": true,
+  "find": "    if (double(value) * 2147483648.0 != double(sample)) lossy = true;",
+  "replace": "",
+  "why": "A 32-bit sample that does not survive the float conversion makes the import report lossy.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_import_wider_formats_canonical"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio-origin-through-reopen",
+  "file": "toonz/sources/toonz/automation_audio.cpp",
+  "native": true,
+  "find": "    if (origins.contains(name)) meta.insert(\"origin\", origins.value(name));\n",
+  "replace": "",
+  "why": "A reopened package keeps each source's origin from its manifest row.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_import_wider_formats_canonical"
+    ]
+   }
+  ]
  }
 ]

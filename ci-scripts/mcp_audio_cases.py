@@ -16,11 +16,15 @@ from mcp_audio_model import (
     GainKey,
     Mix,
     Source,
+    aifc_file,
     aiff_file,
+    canonical,
     constant,
+    int32_source,
     offline_mix,
     pcm_sha256,
     tone,
+    wav_extensible,
     wav_file,
     waveform,
 )
@@ -152,11 +156,19 @@ def _bad_sources() -> dict[str, tuple[bytes, str]]:
         "empty": (_raw_wav(1, 1, 16, b""), "invalid_asset"),
         "partial": (_raw_wav(1, 1, 16, bytes(3)), "invalid_asset"),
         "nan": (wav_file(Source(8000, "pcm_f32", ((float("nan"),),))), "invalid_asset"),
-        "extensible": (_raw_wav(0xFFFE, 1, 16, bytes(8)), "unsupported_format"),
+        "extensible-short": (_raw_wav(0xFFFE, 1, 16, bytes(8)), "invalid_asset"),
+        "extensible-padded": (
+            wav_extensible(int32_source(8000, 4), valid_bits=24),
+            "unsupported_format",
+        ),
         "three-channels": (_raw_wav(1, 3, 16, bytes(12)), "unsupported_format"),
-        "int32": (_raw_wav(1, 1, 32, bytes(8)), "unsupported_format"),
-        "aifc": (aiff_file(constant(8000, "pcm_s16", 4, 1), b"AIFC"), "unsupported_format"),
-        "aiff32": (_aiff_with_bits(32), "unsupported_format"),
+        "float64": (_raw_wav(3, 1, 64, bytes(16)), "unsupported_format"),
+        "aifc-short": (aiff_file(constant(8000, "pcm_s16", 4, 1), b"AIFC"), "invalid_asset"),
+        "aifc-ulaw": (
+            aifc_file(constant(8000, "pcm_s16", 4, 1), b"ulaw"),
+            "unsupported_format",
+        ),
+        "aiff40": (_aiff_with_bits(40), "unsupported_format"),
         "low-rate": (wav_file(constant(4000, "pcm_s16", 8, 1)), "unsupported_format"),
         "mp3": (b"ID3" + bytes(64), "unsupported_format"),
     }
@@ -1010,3 +1022,82 @@ def audio_waveform_stale_revision(case: NativeAcceptance) -> None:
     case.assertEqual(error["details"]["revision"], case.revisions[document])
     after = _waveform(case, document, target_kind="mix", start_frame=0, end_frame=11)
     case.assertNotEqual(after["pcm_sha256"], before["pcm_sha256"])
+
+
+def _wider_fixtures() -> list[tuple[str, bytes, Source, str]]:
+    """Files admitted only by canonicalization: name, bytes, decoded source, container."""
+    s16 = tone(44100, "pcm_s16", 4410, channels=2, step=211)
+    s24 = tone(48000, "pcm_s24", 4800, channels=2, step=5001)
+    s8 = tone(8000, "pcm_s8", 800, step=3)
+    u8 = tone(22050, "pcm_u8", 2206, step=7)
+    f32 = tone(44100, "pcm_f32", 4410, step=13)
+    rounded = int32_source(48000, 4800, channels=2)
+    exact = Source(48000, "pcm_s32", tuple((float(i * 256 - (1 << 30)),) for i in range(4800)))
+    return [
+        ("aifc-none-16", aifc_file(s16, b"NONE"), s16, "aifc"),
+        ("aifc-sowt-24", aifc_file(s24, b"sowt"), s24, "aifc"),
+        ("aifc-fl32", aifc_file(f32, b"fl32"), f32, "aifc"),
+        ("aifc-none-8", aifc_file(s8, b"NONE"), s8, "aifc"),
+        ("aifc-none-32", aifc_file(rounded, b"NONE"), rounded, "aifc"),
+        ("extensible-16", wav_extensible(s16), s16, "wav_extensible"),
+        ("extensible-u8", wav_extensible(u8), u8, "wav_extensible"),
+        ("extensible-float", wav_extensible(f32), f32, "wav_extensible"),
+        ("extensible-32", wav_extensible(exact), exact, "wav_extensible"),
+        ("wav-32", wav_file(rounded), rounded, "wav"),
+        ("aiff-32", aiff_file(exact), exact, "aiff"),
+    ]
+
+
+def _canonical_file(source: Source) -> bytes:
+    return aiff_file(source) if source.codec == "pcm_s8" else wav_file(source)
+
+
+def _check_canonical(
+    case: NativeAcceptance, record: dict[str, Any], data: bytes, source: Source, container: str
+) -> Source:
+    stored, lossy = canonical(source)
+    case.assertEqual(record["pcm_sha256"], pcm_sha256(stored))
+    case.assertEqual(record["format"]["codec"], stored.codec)
+    case.assertEqual(record["container"], "aiff" if stored.codec == "pcm_s8" else "wav")
+    case.assertEqual(record["source_sha256"], hashlib.sha256(_canonical_file(stored)).hexdigest())
+    conversion = "int32_to_float32" if source.codec == "pcm_s32" else "none"
+    expected = {
+        "kind": "canonicalized",
+        "container": container,
+        "source_sha256": hashlib.sha256(data).hexdigest(),
+        "conversion": conversion,
+        "lossy": lossy,
+    }
+    case.assertEqual(record["origin"], expected)
+    return stored
+
+
+@acceptance_case
+def audio_import_wider_formats_canonical(case: NativeAcceptance) -> None:
+    """Admit AIFC, extensible WAV and 32-bit integers as canonical copies that reopen exactly."""
+    document = _scene(case, 25)
+    columns: list[Column] = []
+    for name, data, source, container in _wider_fixtures():
+        with case.subTest(fixture=name):
+            record = _import(case, document, name, data)
+            stored = _check_canonical(case, record, data, source, container)
+            column = Column([Clip(stored, 0, 0, 2)], 1000)
+            identifier = _column(case, document)
+            _place(case, document, identifier, record["level_id"], column.clips[0])
+            _assert_mix(case, _mixdown(case, document, 0, 1), offline_mix([column], 0, 1, 25))
+            case.mutate("column.delete", document, column_id=identifier)
+            columns.append(column)
+    plain = _import(case, document, "Plain", wav_file(tone(8000, "pcm_s16", 800)))
+    case.assertEqual(plain["origin"]["kind"], "file")
+    case.assertFalse(plain["origin"]["lossy"])
+    before = _inspect(case, document)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "wider"))
+    info = case.success("scene.package_info", {"path": saved["package_directory"]})
+    origins = {entry["name"]: entry["origin"] for entry in info["sounds"]}
+    case.assertEqual(origins, {s["name"]: s["origin"] for s in before["sources"]})
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    after = _inspect(case, reopened)
+    case.assertEqual(
+        [s["origin"] for s in after["sources"]], [s["origin"] for s in before["sources"]]
+    )
+    case.assertEqual(_without_ids(after), _without_ids(before))

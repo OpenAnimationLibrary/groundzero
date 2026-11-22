@@ -10818,6 +10818,51 @@
             "minimum": 1,
             "type": "integer"
           },
+          "origin": {
+            "additionalProperties": false,
+            "properties": {
+              "container": {
+                "enum": [
+                  "wav",
+                  "aiff",
+                  "aifc",
+                  "wav_extensible"
+                ],
+                "type": "string"
+              },
+              "conversion": {
+                "enum": [
+                  "none",
+                  "int32_to_float32"
+                ],
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "file",
+                  "canonicalized"
+                ],
+                "type": "string"
+              },
+              "lossy": {
+                "type": "boolean"
+              },
+              "source_sha256": {
+                "maxLength": 64,
+                "minLength": 64,
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "container",
+              "conversion",
+              "kind",
+              "lossy",
+              "source_sha256"
+            ],
+            "type": "object"
+          },
           "pcm_sha256": {
             "maxLength": 64,
             "minLength": 64,
@@ -10862,6 +10907,7 @@
           "lossy_source",
           "name",
           "native_frame_count",
+          "origin",
           "pcm_sha256",
           "sample_count",
           "samples_per_frame",
@@ -11247,6 +11293,51 @@
               "maximum": 144000,
               "minimum": 1,
               "type": "integer"
+            },
+            "origin": {
+              "additionalProperties": false,
+              "properties": {
+                "container": {
+                  "enum": [
+                    "wav",
+                    "aiff",
+                    "aifc",
+                    "wav_extensible"
+                  ],
+                  "type": "string"
+                },
+                "conversion": {
+                  "enum": [
+                    "none",
+                    "int32_to_float32"
+                  ],
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "file",
+                    "canonicalized"
+                  ],
+                  "type": "string"
+                },
+                "lossy": {
+                  "type": "boolean"
+                },
+                "source_sha256": {
+                  "maxLength": 64,
+                  "minLength": 64,
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "container",
+                "conversion",
+                "kind",
+                "lossy",
+                "source_sha256"
+              ],
+              "type": "object"
             },
             "pcm_sha256": {
               "maxLength": 64,
@@ -90611,6 +90702,45 @@
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
+            },
+            "origin": {
+              "additionalProperties": false,
+              "properties": {
+                "container": {
+                  "enum": [
+                    "wav",
+                    "aiff",
+                    "aifc",
+                    "wav_extensible"
+                  ],
+                  "type": "string"
+                },
+                "conversion": {
+                  "enum": [
+                    "none",
+                    "int32_to_float32"
+                  ],
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "file",
+                    "canonicalized"
+                  ],
+                  "type": "string"
+                },
+                "lossy": {
+                  "type": "boolean"
+                },
+                "source_sha256": {
+                  "maxLength": 64,
+                  "minLength": 64,
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
             },
             "path": {
               "maxLength": 65536,

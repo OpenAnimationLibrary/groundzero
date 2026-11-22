@@ -4635,12 +4635,13 @@
   {
    "id": "audio.wider_formats",
    "domain": "Production assets and timing",
-   "outcome": "Accept AIFC, extensible WAV, 32-bit integer PCM and 32-bit AIFF, which are refused today.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Import uncompressed AIFC, extensible WAV and 32-bit integer WAV or AIFF as canonical WAV or AIFF copies, with the original file and any conversion reported.",
+   "classification": "exposed",
+   "tools": [
+    "audio.import"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {

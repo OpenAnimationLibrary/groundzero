@@ -11,12 +11,13 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 Frame = tuple[float, ...]
-WIDTHS = {"pcm_u8": 1, "pcm_s8": 1, "pcm_s16": 2, "pcm_s24": 3, "pcm_f32": 4}
+WIDTHS = {"pcm_u8": 1, "pcm_s8": 1, "pcm_s16": 2, "pcm_s24": 3, "pcm_s32": 4, "pcm_f32": 4}
 RANGES = {
     "pcm_u8": (0, 255),
     "pcm_s8": (-128, 127),
     "pcm_s16": (-32768, 32767),
     "pcm_s24": (-8388608, 8388607),
+    "pcm_s32": (-(1 << 31), (1 << 31) - 1),
 }
 
 
@@ -69,7 +70,7 @@ def _sample_bytes(codec: str, value: float, big_endian: bool = False) -> bytes:
     if codec == "pcm_s24":
         data = int(value).to_bytes(3, "little", signed=True)
         return data[::-1] if big_endian else data
-    form = {"pcm_u8": "B", "pcm_s8": "b", "pcm_s16": "h"}[codec]
+    form = {"pcm_u8": "B", "pcm_s8": "b", "pcm_s16": "h", "pcm_s32": "i"}[codec]
     return struct.pack(order + form, int(value))
 
 
@@ -120,6 +121,81 @@ def aiff_file(source: Source, form: bytes = b"AIFF") -> bytes:
     bits = WIDTHS[source.codec] * 8
     comm = struct.pack(">hIh", source.channels, len(source.frames), bits) + _extended(source.rate)
     body = form + b"COMM" + struct.pack(">I", 18) + comm
+    body += b"SSND" + struct.pack(">III", 8 + len(data), 0, 0) + data
+    if len(body) % 2:
+        body += b"\0"
+    return b"FORM" + struct.pack(">I", len(body)) + body
+
+
+def int32_source(rate: int, count: int, channels: int = 1, step: int = 104729) -> Source:
+    """32-bit integer samples spread over the full range, some needing more than 24 bits."""
+    frames = []
+    for index in range(count):
+        frames.append(
+            tuple(
+                float(((index * step + channel * 7919) * 40961) % (1 << 32) - (1 << 31))
+                for channel in range(channels)
+            )
+        )
+    return Source(rate, "pcm_s32", tuple(frames))
+
+
+def canonical(source: Source) -> tuple[Source, bool]:
+    """The source the worker stores for a canonicalized file, and whether it is lossy.
+
+    32-bit integers become float32 x / 2^31; every other codec keeps its samples.
+    """
+    if source.codec != "pcm_s32":
+        return source, False
+    frames = tuple(tuple(_f32(value / 2**31) for value in frame) for frame in source.frames)
+    lossy = any(
+        new * 2**31 != old
+        for frame, original in zip(frames, source.frames, strict=True)
+        for new, old in zip(frame, original, strict=True)
+    )
+    return Source(source.rate, "pcm_f32", frames), lossy
+
+
+EXTENSIBLE_GUID_TAIL = bytes.fromhex("00001000800000aa00389b71")
+
+
+def wav_extensible(source: Source, valid_bits: int | None = None) -> bytes:
+    """A WAVE_FORMAT_EXTENSIBLE file with a PCM or IEEE float subformat."""
+    width = WIDTHS[source.codec]
+    subformat = 3 if source.codec == "pcm_f32" else 1
+    block = width * source.channels
+    valid = width * 8 if valid_bits is None else valid_bits
+    mask = 3 if source.channels == 2 else 4
+    fmt = struct.pack(
+        "<HHIIHHHHI",
+        0xFFFE,
+        source.channels,
+        source.rate,
+        source.rate * block,
+        block,
+        width * 8,
+        22,
+        valid,
+        mask,
+    )
+    fmt += struct.pack("<I", subformat) + EXTENSIBLE_GUID_TAIL
+    data = pcm(source)
+    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt
+    body += b"data" + struct.pack("<I", len(data)) + data
+    if len(data) % 2:
+        body += b"\0"
+    return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
+def aifc_file(source: Source, compression: bytes) -> bytes:
+    """An AIFC file: NONE (big-endian), sowt (little-endian) or fl32 (big-endian float)."""
+    data = pcm(source, big_endian=compression != b"sowt")
+    bits = WIDTHS[source.codec] * 8
+    name = b"\x0enot compressed\0"
+    comm = struct.pack(">hIh", source.channels, len(source.frames), bits)
+    comm += _extended(source.rate) + compression + name
+    body = b"AIFC" + b"FVER" + struct.pack(">II", 4, 0xA2805140)
+    body += b"COMM" + struct.pack(">I", len(comm)) + comm
     body += b"SSND" + struct.pack(">III", 8 + len(data), 0, 0) + data
     if len(body) % 2:
         body += b"\0"

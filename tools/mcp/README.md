@@ -2578,9 +2578,18 @@ The `audio` toolset imports sound and places it on the timeline. `audio.import`
 copies a WAV or AIFF file into the workspace as a sound source after checking its
 structure without the native reader: 8-, 16- or 24-bit PCM or 32-bit float WAV, 8-,
 16- or 24-bit AIFF, mono or stereo, 8000–96000 Hz, at most 160 MiB, 600 seconds and
-128 MiB decoded. Float samples must be finite and within ±2.0. Extensible WAV,
-AIFC, 32-bit integer PCM and 32-bit AIFF return `unsupported_format`;
-damaged files return `invalid_asset`. A document admits 64 sources, 32 sound
+128 MiB decoded. Float samples must be finite and within ±2.0. AIFC with
+uncompressed samples (`NONE`, `sowt` or `fl32`), extensible WAV whose subformat is
+PCM or IEEE float with every container bit valid, and 32-bit integer WAV and AIFF are
+admitted by canonicalization: the worker stores the same samples as plain WAV (signed
+8-bit samples as plain AIFF), and 32-bit integers become float `x / 2^31`. Every
+source reports `origin {kind, container, source_sha256, conversion, lossy}`: `kind`
+is `file` or `canonicalized`, `container` and `source_sha256` name the file that was
+imported, `conversion` is `none` or `int32_to_float32`, and `lossy` is true when a
+32-bit sample does not convert back to itself; packages keep the origin in their
+`sounds` rows. Compressed AIFC, float64, more than two channels, other WAV encodings
+and other containers return `unsupported_format`; damaged files return
+`invalid_asset`. A document admits 64 sources, 32 sound
 columns and 1024 clips (256 per column). Imports, clip placement and mixdown
 require a frame rate that the scene file stores exactly, such as 23.976, 24 or
 29.97, and return `timing_conflict` otherwise. `scene.settings` refuses a frame

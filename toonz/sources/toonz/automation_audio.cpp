@@ -335,11 +335,25 @@ bool sameTrack(const AutomationAudioInfo& info, const TSoundTrackP& track) {
          automationTrackSha256(track) == info.pcmSha256;
 }
 
-QJsonObject metadata(const QByteArray& bytes, const AutomationAudioInfo& info) {
+// Where a stored source came from: the file itself, or a file the worker
+// canonicalized (`origin` of the import result and the package manifest).
+QJsonObject sourceOrigin(const QByteArray& original,
+                         const AutomationAudioInfo& info) {
+  const bool canonicalized = !info.canonical.isEmpty();
+  return {{"kind", canonicalized ? "canonicalized" : "file"},
+          {"container", canonicalized ? info.sourceContainer : info.container},
+          {"source_sha256", sha256(original)},
+          {"conversion", info.conversion},
+          {"lossy", info.lossy}};
+}
+
+QJsonObject metadata(const QByteArray& stored, const AutomationAudioInfo& info,
+                     const QJsonObject& origin) {
   return {{"container", info.container},
-          {"size_bytes", double(bytes.size())},
-          {"source_sha256", sha256(bytes)},
-          {"pcm_sha256", QString::fromLatin1(info.pcmSha256)}};
+          {"size_bytes", double(stored.size())},
+          {"source_sha256", sha256(stored)},
+          {"pcm_sha256", QString::fromLatin1(info.pcmSha256)},
+          {"origin", origin}};
 }
 
 // Verify a source's worker-owned file against its decoded PCM.
@@ -349,12 +363,12 @@ QJsonObject verifiedSource(ToonzScene& scene, TXshSoundLevel& level,
       scene.decodeFilePath(level.getPath()).getWideString());
   const QByteArray bytes         = readSoundFile(path);
   const AutomationAudioInfo info = parseAutomationAudio(bytes);
-  if (!sameTrack(info, level.getSoundTrack()))
+  if (!info.canonical.isEmpty() || !sameTrack(info, level.getSoundTrack()))
     throw Error("invalid_asset",
                 "A sound source file changed after it was imported.",
                 {{"name", QString::fromStdWString(level.getName())}});
   if (content) *content = bytes;
-  return metadata(bytes, info);
+  return metadata(bytes, info, sourceOrigin(bytes, info));
 }
 
 const QJsonObject& sourceMetadata(Document& document, TXshSoundLevel* level) {
@@ -394,6 +408,7 @@ QJsonObject sourceJson(Document& document, TXshSoundLevel* level) {
           {"lossy_source", false},
           {"name", QString::fromStdWString(level->getName())},
           {"native_frame_count", frames},
+          {"origin", meta.value("origin")},
           {"pcm_sha256", meta.value("pcm_sha256")},
           {"sample_count", double(count)},
           {"samples_per_frame", perFrame},
@@ -712,10 +727,18 @@ ImportedCopy importCopy(Context& context, const QJsonObject& params,
       context.resolvePath(requiredString(params, "path"), false);
   const QByteArray bytes         = readSoundFile(source);
   const AutomationAudioInfo info = parseAutomationAudio(bytes);
+  const QByteArray stored = info.canonical.isEmpty() ? bytes : info.canonical;
+  if (!info.canonical.isEmpty()) {
+    const AutomationAudioInfo again = parseAutomationAudio(stored);
+    if (!again.canonical.isEmpty() || again.pcmSha256 != info.pcmSha256)
+      throw Error("native_error",
+                  "The canonical copy does not hold the source's samples.");
+  }
   requireAssetGrowth(scene, info.pcmBytes, 0, 1);
-  ImportedCopy copy{
-      privateCopyPath(context, info.container), {}, metadata(bytes, info)};
-  writeFile(copy.path, bytes);
+  ImportedCopy copy{privateCopyPath(context, info.container),
+                    {},
+                    metadata(stored, info, sourceOrigin(bytes, info))};
+  writeFile(copy.path, stored);
   try {
     copy.track = decodeNative(copy.path);
     if (!sameTrack(info, copy.track))
@@ -1240,20 +1263,23 @@ void muteAutomationSound(ToonzScene& scene) {
 namespace {
 
 QJsonObject soundEntry(ToonzScene& scene, int index, TXshSoundLevel& level,
-                       const QString& directory) {
+                       const QString& directory, const QJsonObject& origins) {
   QByteArray bytes;
   const QJsonObject meta = verifiedSource(scene, level, &bytes);
   const QString relative = automationSoundPackagePath(index, level);
   writeFile(QDir(directory).absoluteFilePath(relative), bytes);
   const TSoundTrackP track = level.getSoundTrack();
-  return {{"name", QString::fromStdWString(level.getName())},
-          {"path", relative},
-          {"container", meta.value("container")},
-          {"size_bytes", meta.value("size_bytes")},
-          {"source_sha256", meta.value("source_sha256")},
-          {"pcm_sha256", meta.value("pcm_sha256")},
-          {"format", formatJson(track->getFormat())},
-          {"sample_count", double(track->getSampleCount())}};
+  const QString name       = QString::fromStdWString(level.getName());
+  QJsonObject entry{{"name", name},
+                    {"path", relative},
+                    {"container", meta.value("container")},
+                    {"size_bytes", meta.value("size_bytes")},
+                    {"source_sha256", meta.value("source_sha256")},
+                    {"pcm_sha256", meta.value("pcm_sha256")},
+                    {"format", formatJson(track->getFormat())},
+                    {"sample_count", double(track->getSampleCount())}};
+  if (origins.value(name).isObject()) entry.insert("origin", origins[name]);
+  return entry;
 }
 
 QJsonObject savedColumn(TXsheet* sheet, int position) {
@@ -1345,10 +1371,20 @@ QString automationSoundPackagePath(int index, const TXshSoundLevel& level) {
          QString::fromStdString(level.getPath().getType());
 }
 
-QJsonObject writeAutomationSounds(ToonzScene& scene, const QString& directory) {
+QJsonObject automationSoundOrigins(Document& document) {
+  QJsonObject origins;
+  for (const auto& source : soundSources(*document.scene))
+    origins.insert(QString::fromStdWString(source.second->getName()),
+                   sourceMetadata(document, source.second).value("origin"));
+  return origins;
+}
+
+QJsonObject writeAutomationSounds(ToonzScene& scene, const QString& directory,
+                                  const QJsonObject& origins) {
   QJsonArray sounds;
   for (const auto& source : soundSources(scene))
-    sounds.append(soundEntry(scene, source.first, *source.second, directory));
+    sounds.append(
+        soundEntry(scene, source.first, *source.second, directory, origins));
   const QJsonArray columns = savedColumns(scene);
   if (sounds.isEmpty() && columns.isEmpty()) return {};
   return {{"sounds", sounds},
@@ -1370,12 +1406,19 @@ void reopenAutomationSounds(ToonzScene& scene, const QJsonObject& manifest) {
     packageDiffers("Reopened sound columns differ from their saved layout.");
 }
 
-QHash<TXshLevel*, QJsonObject> adoptAutomationSounds(Context& context,
-                                                     ToonzScene& scene) {
+QHash<TXshLevel*, QJsonObject> adoptAutomationSounds(
+    Context& context, ToonzScene& scene, const QJsonObject& manifest) {
+  QHash<QString, QJsonObject> origins;
+  for (const QJsonValue& entry : manifest.value("sounds").toArray())
+    if (entry.toObject().value("origin").isObject())
+      origins.insert(entry.toObject().value("name").toString(),
+                     entry.toObject().value("origin").toObject());
   QHash<TXshLevel*, QJsonObject> result;
   for (const auto& source : soundSources(scene)) {
     QByteArray bytes;
-    const QJsonObject meta = verifiedSource(scene, *source.second, &bytes);
+    QJsonObject meta   = verifiedSource(scene, *source.second, &bytes);
+    const QString name = QString::fromStdWString(source.second->getName());
+    if (origins.contains(name)) meta.insert("origin", origins.value(name));
     const QString path =
         privateCopyPath(context, meta.value("container").toString());
     writeFile(path, bytes);

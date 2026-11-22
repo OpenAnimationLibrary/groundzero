@@ -36,14 +36,23 @@ struct AutomationAudioInfo final {
   qint64 pcmBytes    = 0;
   // SHA-256 of the little-endian interleaved samples the native reader yields.
   QByteArray pcmSha256;
+  // Set for a file admitted only by canonicalization (AIFC, extensible WAV,
+  // 32-bit integer samples): its original container, the conversion, whether
+  // a sample did not survive it, and the canonical file the worker stores.
+  // The fields above then describe the canonical file.
+  QString sourceContainer;
+  QString conversion = "none";
+  bool lossy         = false;
+  QByteArray canonical;
 };
 
-// Validate a whole WAV or AIFF file before any native reader sees it.
+// Validate a whole WAV, AIFF or AIFC file before any native reader sees it.
 //
 // Args:
 //   bytes: Complete file content, at most AutomationAudioFileBytes.
 // Returns:
-//   The admitted format, sample count and PCM digest.
+//   The admitted format, sample count and PCM digest; for AIFC, extensible
+//   WAV and 32-bit integer samples also the canonical file to store.
 // Throws:
 //   Error: invalid_asset for corrupt files, unsupported_format for audio
 //   outside the admitted codecs, resource_limit for size or duration.
@@ -90,15 +99,22 @@ void setAutomationSoundFrameRate(ToonzScene& scene, double fps);
 // Exclude every sound column from a private render snapshot's mix.
 void muteAutomationSound(ToonzScene& scene);
 
+// The origin of each sound source of a document, keyed by source name, for
+// writeAutomationSounds.
+QJsonObject automationSoundOrigins(Document& document);
+
 // Copy each sound source byte-exactly into a package being written.
 //
 // Args:
 //   scene: Admitted scene whose sources are verified against their PCM.
 //   directory: Package staging directory with an existing assets folder.
+//   origins: automationSoundOrigins of the document, or empty when unknown;
+//     each known origin is written into the source's manifest row.
 // Returns:
 //   The sounds, sound_columns and frame_rate manifest keys, or an empty
 //   object when the scene has no sound.
-QJsonObject writeAutomationSounds(ToonzScene& scene, const QString& directory);
+QJsonObject writeAutomationSounds(ToonzScene& scene, const QString& directory,
+                                  const QJsonObject& origins);
 
 // Where writeAutomationSounds copies the sound source at cast index `index`,
 // relative to the package directory.
@@ -126,9 +142,10 @@ void reopenAutomationSounds(ToonzScene& scene, const QJsonObject& manifest);
 // document stops depending on its package files.
 //
 // Returns:
-//   Verified file metadata for Document::soundSources, keyed by cast level.
-QHash<TXshLevel*, QJsonObject> adoptAutomationSounds(Context& context,
-                                                     ToonzScene& scene);
+//   Verified file metadata for Document::soundSources, keyed by cast level,
+//   with the origin each manifest row records.
+QHash<TXshLevel*, QJsonObject> adoptAutomationSounds(
+    Context& context, ToonzScene& scene, const QJsonObject& manifest);
 
 // Point sound sources at their package assets while a scene file is written.
 class AutomationSoundPaths final {

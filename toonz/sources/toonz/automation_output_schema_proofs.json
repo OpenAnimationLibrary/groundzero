@@ -563,7 +563,13 @@
   },
   "audio.inspect": {
     "handler": "inspectAudio",
-    "read": []
+    "read": [
+      "container",
+      "conversion",
+      "kind",
+      "lossy",
+      "source_sha256"
+    ]
   },
   "audio.mixdown": {
     "handler": "mixdown",
