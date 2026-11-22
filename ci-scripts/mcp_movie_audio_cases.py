@@ -49,10 +49,11 @@ ONSET_TOLERANCE_SECONDS = 0.002
 # The searched window around each click, and how much of its height must survive the codec.
 WINDOW_SECONDS = 0.005
 SURVIVAL = 0.25
-# Provisional until P-AU-7: AAC codes whole frames of 1024 samples, so the decoder may return up
-# to one frame more than the range; the median lag of the clicks is within 32 samples.
-EXTRA_SAMPLES = 2048
-MEDIAN_LAG_SAMPLES = 32
+# Probe P-AU-7 (macOS, FFmpeg 8.1.2, the ten rates): AAC codes whole frames of 1024 samples, so the
+# decoder returns up to one frame more than the range (774 samples at most were measured) and the
+# clicks come back on their sample (the median and the largest offset were 0).
+EXTRA_SAMPLES = 1024
+MEDIAN_LAG_SAMPLES = 8
 ROOT = "deliveries"
 
 
