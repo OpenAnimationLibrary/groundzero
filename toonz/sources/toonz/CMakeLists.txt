@@ -207,6 +207,7 @@ set(HEADERS
     automation_animation_targets.h
     automation_build_identity.h
     automation_helper_launch.h
+    automation_configured_program.h
     automation_jobs.h
     automation_journal.h
     automation_fx_parameter_kinds.h
@@ -529,6 +530,7 @@ set(SOURCES
     automation_scene_inventory.cpp
     automation_build_identity.cpp
     automation_helper_launch.cpp
+    automation_configured_program.cpp
     automation_jobs.cpp
     automation_journal.cpp
     automation_journal_tools.cpp
@@ -1404,6 +1406,12 @@ endif()
 # Shared native UI ports; use the same objects and behavior in CI as in the app.
 target_sources(OpenToonz PRIVATE mediacachepopup.cpp mediacachepopup.h)
 target_link_libraries(OpenToonz spdlog::spdlog_header_only Threads::Threads)
+if(APPLE)
+    # The worker checks a configured program's code signature without
+    # running it (automation_configured_program.cpp).
+    find_library(SECURITY_LIB Security)
+    target_link_libraries(OpenToonz ${SECURITY_LIB})
+endif()
 if(WIN32)
     target_compile_definitions(OpenToonz PRIVATE SPDLOG_WCHAR_FILENAMES)
     target_link_libraries(OpenToonz shell32 bcrypt advapi32)
@@ -1540,11 +1548,27 @@ if(BUILD_UI_PORT_TESTS)
             "$<TARGET_FILE:mcp_ffprobe_fixture>"
             "$<TARGET_FILE_DIR:OpenToonz>/$<TARGET_FILE_NAME:mcp_ffprobe_fixture>"
         VERBATIM)
+    if(NOT WIN32)
+        # A stand-in Rhubarb for the lip-sync analysis tests (contract
+        # w7-audio §5), copied beside the application like the ffprobe
+        # fixture; tests copy it into a private tool directory as rhubarb.
+        add_executable(mcp_fake_rhubarb tests/mcp_fake_rhubarb.cpp)
+        target_compile_features(mcp_fake_rhubarb PRIVATE cxx_std_17)
+        set_target_properties(mcp_fake_rhubarb PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mcp-fixtures")
+        add_dependencies(OpenToonz mcp_fake_rhubarb)
+        add_custom_command(TARGET OpenToonz POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:mcp_fake_rhubarb>"
+                "$<TARGET_FILE_DIR:OpenToonz>/$<TARGET_FILE_NAME:mcp_fake_rhubarb>"
+            VERBATIM)
+    endif()
     target_sources(OpenToonz PRIVATE tests/automation_media_process_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_runtime_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_render_profile_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_compare_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_helper_launch_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_configured_program_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_jobs_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_journal_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_drawing_analysis_test.cpp)

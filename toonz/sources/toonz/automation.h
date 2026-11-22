@@ -214,6 +214,12 @@ public:
   qint64 workerEpochMs = 0;
   // Set once from validated startup configuration; empty disables media tools.
   QString mediaToolsDirectory;
+  // Expected SHA-256 of the media tools by name (--media-tools-sha256).
+  QHash<QString, QString> mediaToolsSha256;
+  // Set once from validated startup configuration; empty disables lip-sync
+  // analysis (--lipsync-tools), with its expected digests.
+  QString lipsyncToolsDirectory;
+  QHash<QString, QString> lipsyncToolsSha256;
   // Wall-clock budget of one render job; past it the job ends as
   // deadline_exceeded with no artifacts.
   int renderDeadlineMs = 600000;

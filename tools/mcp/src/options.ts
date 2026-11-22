@@ -26,6 +26,11 @@ export interface WorkerOptions {
   workspace: string;
   inputRoots: string[];
   mediaToolsDirectory?: string;
+  /** Expected SHA-256 of the media tools, NAME=HEX[,NAME=HEX] as given (R-PROG-3). */
+  mediaToolsSha256?: string;
+  lipsyncToolsDirectory?: string;
+  /** Expected SHA-256 of rhubarb and its res/ tree, NAME=HEX[,NAME=HEX] as given. */
+  lipsyncToolsSha256?: string;
   sharedRoots?: SharedRoot[];
   outputRoots?: OutputRoot[];
   /** Grant classes, always with inspect. */
@@ -73,18 +78,39 @@ async function directory(path: string): Promise<string> {
   return canonical;
 }
 
-async function mediaDirectory(path: string): Promise<string> {
+/** A configured program directory (R-PROG-1, R-PROG-2): canonical, each executable a regular
+ * file directly inside it. The worker checks the rest of the tree on first use. */
+async function toolDirectory(path: string, names: string[]): Promise<string> {
   const canonical = await directory(path);
   const extension = process.platform === "win32" ? ".exe" : "";
-  for (const name of ["ffmpeg", "ffprobe"]) {
+  for (const name of names) {
     const tool = join(canonical, name + extension);
     const info = await lstat(tool);
     if (!info.isFile() || info.isSymbolicLink() || (await realpath(tool)) !== tool) {
-      throw new Error(`Media tool must be a canonical regular executable file: ${tool}`);
+      throw new Error(`Configured program must be a canonical regular executable file: ${tool}`);
     }
     await access(tool, constants.X_OK);
   }
   return canonical;
+}
+
+const DIGEST = /^[0-9a-f]{64}$/u;
+
+/** NAME=HEX[,NAME=HEX] with each name once from `names`; the worker checks it again. */
+function toolDigests(flag: string, value: string | undefined, names: string[]): string | undefined {
+  if (value === undefined) return undefined;
+  const seen = new Set<string>();
+  for (const entry of value.split(",")) {
+    const [name = "", digest = "", ...rest] = entry.split("=");
+    if (!names.includes(name) || seen.has(name) || !DIGEST.test(digest) || rest.length > 0) {
+      throw new Error(
+        `${flag} takes NAME=HEX pairs separated by commas, each name once from ` +
+          `${names.join(", ")}, each HEX 64 lowercase hexadecimal digits`,
+      );
+    }
+    seen.add(name);
+  }
+  return value;
 }
 
 const LAUNCH_OPTIONS = {
@@ -93,6 +119,9 @@ const LAUNCH_OPTIONS = {
   workspace: { type: "string" },
   "input-root": { type: "string", multiple: true },
   "media-tools": { type: "string" },
+  "media-tools-sha256": { type: "string" },
+  "lipsync-tools": { type: "string" },
+  "lipsync-tools-sha256": { type: "string" },
   "shared-root": { type: "string", multiple: true },
   "shared-write": { type: "string", multiple: true },
   "output-root": { type: "string", multiple: true },
@@ -127,7 +156,17 @@ function launchArguments(args: string[]) {
     allowPositionals: false,
     tokens: true,
   });
-  const single = ["executable", "folder", "workspace", "media-tools", "live-session", "toolsets"];
+  const single = [
+    "executable",
+    "folder",
+    "workspace",
+    "media-tools",
+    "media-tools-sha256",
+    "lipsync-tools",
+    "lipsync-tools-sha256",
+    "live-session",
+    "toolsets",
+  ];
   for (const name of [...single, "grants", "domains"]) {
     if (tokens.filter((token) => token.kind === "option" && token.name === name).length > 1) {
       throw new Error(`Specify --${name} at most once`);
@@ -146,6 +185,9 @@ const DETACHED_ONLY = [
   "workspace",
   "input-root",
   "media-tools",
+  "media-tools-sha256",
+  "lipsync-tools",
+  "lipsync-tools-sha256",
   "shared-root",
   "shared-write",
   "output-root",
@@ -158,7 +200,8 @@ function liveOptions(executable: string, values: LaunchArguments): LiveOptions {
   if (DETACHED_ONLY.some((name) => values[name] !== undefined)) {
     throw new Error(
       "--live-session and --live-discover cannot be combined with folder, workspace, " +
-        "input-root, media-tools, shared-root, shared-write, output-root, output-modify, " +
+        "input-root, media-tools, lipsync-tools, their -sha256 digests, shared-root, " +
+        "shared-write, output-root, output-modify, " +
         "grants, or domains",
     );
   }
@@ -371,7 +414,28 @@ async function detachedOptions(
   const media =
     values["media-tools"] === undefined
       ? undefined
-      : await granted("--media-tools", mediaDirectory(values["media-tools"]));
+      : await granted(
+          "--media-tools",
+          toolDirectory(values["media-tools"], ["ffmpeg", "ffprobe"]),
+        );
+  const lipsync =
+    values["lipsync-tools"] === undefined
+      ? undefined
+      : await granted("--lipsync-tools", toolDirectory(values["lipsync-tools"], ["rhubarb"]));
+  const mediaDigests = toolDigests("--media-tools-sha256", values["media-tools-sha256"], [
+    "ffmpeg",
+    "ffprobe",
+  ]);
+  const lipsyncDigests = toolDigests("--lipsync-tools-sha256", values["lipsync-tools-sha256"], [
+    "rhubarb",
+    "res",
+  ]);
+  if (mediaDigests !== undefined && media === undefined) {
+    throw new Error("--media-tools-sha256 requires --media-tools");
+  }
+  if (lipsyncDigests !== undefined && lipsync === undefined) {
+    throw new Error("--lipsync-tools-sha256 requires --lipsync-tools");
+  }
   const origin = await sessionWorkspace(values, environment);
   const workspace = origin.path;
   const options: DetachedOptions = {
@@ -384,6 +448,9 @@ async function detachedOptions(
     strictResults: values["strict-results"] === true,
   };
   if (media !== undefined) options.mediaToolsDirectory = media;
+  if (mediaDigests !== undefined) options.mediaToolsSha256 = mediaDigests;
+  if (lipsync !== undefined) options.lipsyncToolsDirectory = lipsync;
+  if (lipsyncDigests !== undefined) options.lipsyncToolsSha256 = lipsyncDigests;
   const shared = await sharedRoots(values, workspace);
   if (shared !== undefined) options.sharedRoots = shared;
   const others = [workspace, ...inputRoots, ...(shared ?? []).map((root) => root.path)];

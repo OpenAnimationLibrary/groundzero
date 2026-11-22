@@ -18,7 +18,13 @@ from mcp_worker import FULL_AUTHORITY, Worker
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
 
-ROOT_OPTIONS = {"--workspace", "--input-root", "--media-tools", "--shared-root"}
+ROOT_OPTIONS = {
+    "--workspace",
+    "--input-root",
+    "--media-tools",
+    "--lipsync-tools",
+    "--shared-root",
+}
 USAGE_OPTION = re.compile(r"(--[a-z-]+) (?:ROLE=)?DIR")
 
 
@@ -101,6 +107,7 @@ def launch_roots_refuse_unsafe_paths(case: NativeAcceptance) -> None:
             ("--input-root", path),
             ("--shared-root", f"library={path}"),
             ("--media-tools", path),
+            ("--lipsync-tools", path),
         ):
             with case.subTest(option=option, root=label):
                 _refused(case, f"{option} {label}", [*workspace, option, value], mention)

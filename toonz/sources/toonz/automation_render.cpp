@@ -1486,10 +1486,15 @@ private:
           "Start the worker with an explicit --media-tools directory for MP4.");
     if (ensureMediaProbe(m_context)) m_probes.append("media");
     if (!mediaToolsUnchanged(m_context) ||
-        m_context.runtimeState->media->failure == "media_tools_missing")
+        m_context.runtimeState->media->failure == "media_tools_missing") {
+      // A tree that breaks a rule now (R-PROG-2 to R-PROG-5) names the rule.
+      const QString tree = m_context.runtimeState->media->tree.failure;
+      const QString reason = tree.isEmpty() ? QString("changed") : tree;
       check.unavailable("media_tools_changed",
-                        "A granted media tool changed after launch; start a "
-                        "new worker.");
+                        "A granted media tool cannot run now: " +
+                            configuredProgramHint(reason),
+                        {{"reason", reason}});
+    }
   }
 
   void encoder(Check& check) {
