@@ -2609,12 +2609,14 @@
    "cells": {
     "inspect": {
      "tools": [
-      "recovery.list"
+      "recovery.list",
+      "live.recovery.status"
      ]
     },
     "create": {
-     "disposition": "restricted",
-     "reason": "the editor writes recovery copies when its recovery mode is on; the worker writes none (D-RX7-3), and a worker draft is checkpointed by scene.save_copy"
+     "tools": [
+      "live.recovery.retry"
+     ]
     },
     "modify": {
      "disposition": "unsupported",

@@ -182,6 +182,10 @@ FX_TOOLS: tuple[str, ...] = (
     "live.fx.link.remove",
 )
 INTAKE_TOOLS: tuple[str, ...] = ("live.level.settings.set", "live.intake.import")
+# The recovery tools add no undo entry; the journey's editor has recovery mode off, so its retry
+# is refused by name (unsupported_target) and the status read succeeds.
+RECOVERY_TOOLS: tuple[str, ...] = ("live.recovery.status", "live.recovery.retry")
+REFUSED_RECOVERY_TOOL = "live.recovery.retry"
 # Advertised edits with no oracle case that compares the live tool, the editor's own command and
 # the detached tool by saved scene, each with its reason.
 BY_HAND_EXCEPTIONS: dict[str, str] = {
@@ -265,15 +269,24 @@ def validate_catalog(sdk: dict[str, Any]) -> None:
         *INTAKE_TOOLS,
         *DRAWING_TOOLS,
         *DOCUMENT_TOOLS,
+        *RECOVERY_TOOLS,
     }
     if set(sdk.get("catalog", [])) != expected:
         raise AssertionError("The editor must advertise the exact live catalog")
     succeeded = {call["tool"] for call in sdk["calls"] if "error" not in call["result"]}
-    if succeeded - {"live.attach"} != expected:
+    if succeeded - {"live.attach"} != expected - {REFUSED_RECOVERY_TOOL}:
         raise AssertionError("The SDK journey must exercise the exact live catalog")
+    refused = [
+        call
+        for call in sdk["calls"]
+        if call["tool"] == REFUSED_RECOVERY_TOOL
+        and call["result"].get("error", {}).get("code") == "unsupported_target"
+    ]
+    if not refused:
+        raise AssertionError("The SDK journey must see live.recovery.retry refused by name")
     # W4 exit: every advertised domain edit is applied, then undone and redone by the agent
     # with the document compared before and after.
-    unproven = expected - CORE_TOOLS - DOCUMENT_TOOLS
+    unproven = expected - CORE_TOOLS - DOCUMENT_TOOLS - set(RECOVERY_TOOLS)
     unproven -= set(sdk.get("round_trips", []))
     if unproven:
         raise AssertionError(f"No agent undo and redo round trip for {sorted(unproven)}")

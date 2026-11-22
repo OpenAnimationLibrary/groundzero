@@ -1569,6 +1569,16 @@
    "toolset": "core",
    "writes": false
   },
+  "live.recovery.retry": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.recovery.status": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": false
+  },
   "live.scene.output.set": {
    "origin": "live_bridge",
    "toolset": "sheet",
@@ -3015,6 +3025,20 @@
     "scene.import_plan",
     "scene.import_editable"
    ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "scene.recovery_status_live",
+   "domain": "Projects and scenes",
+   "outcome": "Read the open editor's recovery-copy status, and ask it to write its recovery copy again while the person's recovery mode is on.",
+   "classification": "optional",
+   "tools": [
+    "live.recovery.status",
+    "live.recovery.retry"
+   ],
+   "requires": "an editor launched with live automation, and for a retry its recovery mode turned on in the preferences",
    "disposition": {
     "kind": "implemented"
    }
