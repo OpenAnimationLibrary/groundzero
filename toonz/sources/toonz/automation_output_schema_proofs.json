@@ -3760,6 +3760,7 @@
     "handler": "operationStatus",
     "read": [
       "evidence",
+      "expected_revision",
       "expected_sha256",
       "found",
       "input_index",
@@ -3767,6 +3768,7 @@
       "location",
       "outputs_present",
       "path",
+      "planned_revision",
       "reconciled",
       "root",
       "root_sha256",

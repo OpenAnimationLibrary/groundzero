@@ -68500,7 +68500,10 @@
                     "not_published",
                     "published",
                     "published_changed",
-                    "job_unknown"
+                    "job_unknown",
+                    "applied",
+                    "not_applied",
+                    "mixed"
                   ],
                   "type": "string"
                 },
@@ -68871,6 +68874,71 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "shared_files": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "expected_revision": {
+                          "oneOf": [
+                            {
+                              "maxLength": 72,
+                              "minLength": 71,
+                              "pattern": "^(sha256|content):[0-9a-f]{64}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "found": {
+                          "enum": [
+                            "planned_revision",
+                            "expected_revision",
+                            "other",
+                            "absent",
+                            "not_checked"
+                          ],
+                          "type": "string"
+                        },
+                        "path": {
+                          "maxLength": 1024,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "planned_revision": {
+                          "oneOf": [
+                            {
+                              "maxLength": 72,
+                              "minLength": 71,
+                              "pattern": "^(sha256|content):[0-9a-f]{64}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "root": {
+                          "maxLength": 32,
+                          "minLength": 1,
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "root",
+                        "path",
+                        "expected_revision",
+                        "planned_revision",
+                        "found"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 64,
+                    "minItems": 0,
+                    "type": "array"
                   }
                 },
                 "required": [
@@ -68888,7 +68956,10 @@
                   "not_published",
                   "published",
                   "published_changed",
-                  "job_unknown"
+                  "job_unknown",
+                  "applied",
+                  "not_applied",
+                  "mixed"
                 ],
                 "type": "string"
               },
