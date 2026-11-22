@@ -763,7 +763,8 @@ void openExrSequence(const QString& given, const QString& approved,
 }
 
 // The regular files of a particle cache package: cache.otpc at the top, and
-// the files of its frames and assets folders. Anything else is refused.
+// the files of its frames and artwork folders (the native bake writes both,
+// stdfx/particlebakeio.cpp). Anything else is refused.
 void collectCacheFolder(int directory, const QString& prefix, int depth,
                         ImportSource& source, qint64* total) {
   const int listing = ::dup(directory);
@@ -785,7 +786,7 @@ void collectCacheFolder(int directory, const QString& prefix, int depth,
     if (S_ISLNK(status.st_mode))
       throw Error("path_denied", "The particle cache holds a symbolic link.",
                   {{"reason", "link"}, {"file", path}});
-    const bool folder = depth == 0 && (name == "frames" || name == "assets");
+    const bool folder = depth == 0 && (name == "frames" || name == "artwork");
     if (S_ISDIR(status.st_mode) && folder) {
       Descriptor inner(
           ::openat(directory, QFile::encodeName(name).constData(),
@@ -798,7 +799,7 @@ void collectCacheFolder(int directory, const QString& prefix, int depth,
     if (!S_ISREG(status.st_mode) || (depth == 0 && name != "cache.otpc"))
       throw Error("invalid_asset",
                   "A particle cache package holds cache.otpc and its frames "
-                  "and assets folders only.",
+                  "and artwork folders only.",
                   {{"reason", "unexpected_entry"}, {"file", path}});
     const int fd       = openFrame(directory, name);
     const qint64 bytes = descriptorSize(fd);
