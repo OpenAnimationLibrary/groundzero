@@ -406,6 +406,24 @@ class MeasurementTest(unittest.TestCase):
         self.assertEqual(data["cells"]["alphaFx"]["png_sequence"][platform]["run"], name)
 
 
+class AdmittedTypesTest(unittest.TestCase):
+    def test_a_family_without_rows_admits_no_types(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            profile = root / "automation_fx_profile_types.cpp"
+            profile.write_text(
+                "productFamilies() {\n  &automationFxFamilyCore(), &automationFxFamilyTitles()};\n",
+                encoding="utf-8",
+            )
+            rows = 'std::vector<Row> rows() {\n  return {Row("STD_blurFx", 1, {}),\n'
+            rows += '          Row("STD_glowFx", 2, {})};\n'
+            (root / "automation_fx_family_core.cpp").write_text(rows, encoding="utf-8")
+            (root / "automation_fx_family_titles.cpp").write_text(
+                "void registerKinds() {}\n", encoding="utf-8"
+            )
+            self.assertEqual(matrix.admitted_types(profile), ["STD_blurFx", "STD_glowFx"])
+
+
 class CommittedMatrixTest(unittest.TestCase):
     def test_the_committed_matrix_and_document_are_consistent(self) -> None:
         data = matrix.load_data()

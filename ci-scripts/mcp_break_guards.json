@@ -7689,5 +7689,18 @@
     ]
    }
   ]
+ },
+ {
+  "id": "fx-matrix-family-without-rows",
+  "file": "ci-scripts/mcp_fx_matrix.py",
+  "find": "        if ROWS_FUNCTION in rows:",
+  "replace": "        if True:",
+  "why": "A family file that only registers parameter kinds has no rows() and must admit no types instead of stopping the matrix check.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_fx_matrix.py"
+   }
+  ]
  }
 ]

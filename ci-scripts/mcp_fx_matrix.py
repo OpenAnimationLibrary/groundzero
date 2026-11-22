@@ -88,6 +88,9 @@ def dump_data(data: dict[str, Any]) -> str:
     return json.dumps(data, indent=1, ensure_ascii=False, sort_keys=False) + "\n"
 
 
+ROWS_FUNCTION = "std::vector<Row> rows()"
+
+
 def _family_file(source: Path, family: str) -> Path:
     snake = re.sub(r"(?<!^)(?=[A-Z])", "_", family).lower()
     return source.parent / f"automation_fx_family_{snake}.cpp"
@@ -101,7 +104,9 @@ def admitted_types(source: Path = PROFILE_SOURCE) -> list[str]:
     types: list[str] = []
     for family in PROFILE_FAMILY.findall(text[start:end]):
         rows = _family_file(source, family).read_text(encoding="utf-8")
-        types.extend(PROFILE_ROW.findall(rows[rows.index("std::vector<Row> rows()") :]))
+        # A family that only registers parameter kinds has no rows() yet.
+        if ROWS_FUNCTION in rows:
+            types.extend(PROFILE_ROW.findall(rows[rows.index(ROWS_FUNCTION) :]))
     return types
 
 
