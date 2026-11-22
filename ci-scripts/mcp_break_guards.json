@@ -10212,5 +10212,49 @@
     ]
    }
   ]
+ },
+ {
+  "id": "fx-mirror-rule-isotropic-only",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "      if (affine.isIsotropic(kIsotropicTolerance))\n        result = std::min(result, affine.det());\n",
+  "replace": "      result = std::min(result, affine.det());\n",
+  "why": "The mirrored-placement rule applies only to a placement the effect would receive as it is (isotropic within 0.001); an ordinary flip renders (W8 item 4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "finishing_preflight_refuses_only_a_tiny_mirror"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxPreflightTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-mirror-rule-refuses-tiny-mirror",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "        m_geometry.minimumIsotropicDeterminant(node, frame);\n    if (determinant > 0) return;\n",
+  "replace": "        m_geometry.minimumIsotropicDeterminant(node, frame);\n    if (determinant > 0 || true) return;\n",
+  "why": "A mirror small enough to read as isotropic reaches erode/dilate with a negative determinant and is refused before the render (positive_determinant).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "finishing_preflight_refuses_only_a_tiny_mirror"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxPreflightTests"
+    ]
+   }
+  ]
  }
 ]

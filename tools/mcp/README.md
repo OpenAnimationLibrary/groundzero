@@ -875,7 +875,8 @@ render scale its effect can receive at each requested frame: the output size ove
 the camera size, the camera placement and the placement of every column upstream.
 A job whose padding would pass the parameter's `max_px` (1024 pixels for most) fails
 with `fx_preflight_failed` and details `{reason, fx_id, parameter, frame, extent_px,
-max_px}`; erode/dilate also requires an unmirrored placement (`positive_determinant`).
+max_px}`; erode/dilate also refuses a placement that would reach it mirrored or singular
+within its 0.001 isotropic tolerance (`positive_determinant`); an ordinary flip renders.
 A render job that is still running ten minutes after submission is stopped as
 cancellation would stop it and ends with status `deadline_exceeded`: its writers are
 closed, it publishes no artifacts, and the worker keeps serving. A job stops between
