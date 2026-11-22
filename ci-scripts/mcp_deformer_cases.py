@@ -741,7 +741,8 @@ def catalog_lists_large_parameter_sets_on_request(case: NativeAcceptance) -> Non
 @acceptance_case
 def parameter_pages_join_to_the_whole_list(case: NativeAcceptance) -> None:
     """fx.parameter.get pages a Deformer Stack's 268 parameters, the pages join to the catalog's
-    list, next_offset is null on the last page, and every other admitted type is one page."""
+    list, next_offset is null on the last page, and every other admitted type pages to its full
+    parameter count (a type with more than 64 parameters takes several pages)."""
     document = case.create("Parameter pages")
     stack = case.mutate("fx.create", document, type="STD_deformerStackFx")["fx_id"]
     catalog = case.success("fx.catalog", {"types": ["STD_deformerStackFx"]})["effects"][0]
@@ -764,9 +765,15 @@ def parameter_pages_join_to_the_whole_list(case: NativeAcceptance) -> None:
         if entry["type"] in DEFORMER_TYPES:
             continue
         effect = case.mutate("fx.create", document, type=entry["type"])["fx_id"]
-        page = case.success("fx.parameter.get", {"document_id": document, "fx_id": effect})
-        case.assertIsNone(page["next_offset"], entry["type"])
-        case.assertEqual(len(page["parameters"]), entry["parameter_count"], entry["type"])
+        total = 0
+        offset = 0
+        while offset is not None:
+            params = {"document_id": document, "fx_id": effect, "offset": offset}
+            page = case.success("fx.parameter.get", params)
+            case.assertLessEqual(len(page["parameters"]), 64, entry["type"])
+            total += len(page["parameters"])
+            offset = page["next_offset"]
+        case.assertEqual(total, entry["parameter_count"], entry["type"])
 
 
 @acceptance_case
