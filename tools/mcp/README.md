@@ -754,7 +754,7 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 113 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 149 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -813,6 +813,23 @@ the native blends `Fore` onto an uncleared tile. Opacity and gamma adjust keep t
 (add's opacity 0 to 10); add's `value` is 0 to 100. Every combination but atop takes a `Source`
 group of 2 to 64 ports (`fx.port_group.set`); atop has an `Up` and a `Down`. The 29 are
 detached-only: the live FX tools refuse them (`type_not_live`).
+The catalog also admits 36 filters: fifteen from the ino set (blur, channel selector, density,
+level master, level rgba, max min, median filter, median, motion blur, negate, warp h/v, and the
+HLS and HSV adds and adjusts) and auto matte, auto patch, cast shadow, color emboss, colour
+script, corner pin, edge extend, fade, HSV key, directional blur (iwa), rainbow (a generator),
+spectrum (iwa), local transparency, multi tone, nothing, RGB key, RGBM cut, RGBM fade, RGBM
+scale, tile and tone highlight. Light shading is not admitted yet (it waits for the two-tiling
+probe). Bounds that the native ranges leave open are narrowed (a blur radius is 0 to 50, the
+adjusts' scales 0 to 10, the RGBM scales 0 to 1,000, the tile margin -100 to 100). Auto patch,
+colour script and corner pin act on palette data and report `TOONZ_LEVEL_SOURCE_REQUIRED` until
+their first input reaches a Toonz raster or vector level; colour script's `keepPrefix` is text of
+0 to 64 units. Cast shadow and corner pin keep their two quads non-degenerate (edges of at least
+1 unit, no collinear corners, no destination edge over 4 times its source edge) at every frame,
+and their corners keep linear keys (`PARAMETER_CONSTRAINT`). The ino blur does not admit its
+`Reference` input: a render with it connected is refused (`fx_preflight_failed`, reason
+`port_not_admitted`). A render whose Source box passes 4 megapixels is refused for auto matte
+and tile (reason `source_box`). The 36 are detached-only: the live FX tools refuse them
+(`type_not_live`).
 Deformer points and lengths are admitted within 1,000 inches of the origin (in the
 native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer
 stack layer keeps the parameters of the types it does not use at their defaults, since

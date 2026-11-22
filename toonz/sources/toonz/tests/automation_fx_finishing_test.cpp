@@ -14,6 +14,7 @@
 #include "toonz/toonzscene.h"
 
 #include <QRegularExpression>
+#include <QSet>
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -135,6 +136,23 @@ void requireWithinNative(TFx* fx) {
   }
 }
 
+// The ino blends (TBlendForeBackRasterFx) are native version 2: the ino
+// filters and ino clouds are version 1.
+bool isInoBlend(const QString& type) {
+  static const QSet<QString> modes{
+      "Add",        "ColorBurn",   "ColorDodge",  "CrossDissolve",
+      "Darken",     "DarkerColor", "Divide",      "HardLight",
+      "HardMix",    "Lighten",     "LighterColor", "LinearBurn",
+      "LinearDodge", "LinearLight", "Multiply",    "Over",
+      "Overlay",    "PinLight",    "Screen",      "SoftLight",
+      "Subtract",   "VividLight"};
+  const QString prefix = "STD_ino";
+  const QString suffix = "Fx";
+  return type.startsWith(prefix) && type.endsWith(suffix) &&
+         modes.contains(type.mid(prefix.size(),
+                                 type.size() - prefix.size() - suffix.size()));
+}
+
 void catalogProfile(Context&) {
   const QJsonObject catalog =
       automationFxCatalog(makeAutomationEffect).toObject();
@@ -147,12 +165,13 @@ void catalogProfile(Context&) {
     const QJsonObject entry = value.toObject();
     const QString type      = entry.value("type").toString();
     require(entry.value("available").toBool(), "Admitted effect missing");
-    // The ino blends (TBlendForeBackRasterFx) are native version 2; ino clouds
-    // is a generator of version 1.
+    // Rainbow and Spectrum are version 2 (gamma), Bloom and Adjust Exposure
+    // version 3.
     int version = 1;
     if (type == "STD_iwa_BloomFx" || type == "STD_iwa_AdjustExposureFx")
       version = 3;
-    else if (type.startsWith("STD_ino") && type != "STD_inopnCloudsFx")
+    else if (isInoBlend(type) || type == "STD_iwa_RainbowFx" ||
+             type == "STD_iwa_SpectrumFx")
       version = 2;
     require(entry.value("native_fx_version").toInt() == version,
             "Admitted effect has an unexpected native version");

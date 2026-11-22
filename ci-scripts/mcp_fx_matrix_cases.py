@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_filters_cases import PALETTE_FILTERS
 from mcp_fx_authoring_cases import (
     NATIVE_PRESETS,
     _artwork_fixture,
@@ -203,7 +204,7 @@ def measure_type(
     # (w8-fx-families section 5).
     if kind in OWN_SOURCE:
         source = OWN_SOURCE[kind](case, document)
-    elif kind in PALETTE:
+    elif kind in PALETTE or kind in PALETTE_FILTERS:
         source = _toonz_source(case, document)
     else:
         source = artwork
