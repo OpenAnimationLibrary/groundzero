@@ -170,9 +170,10 @@ bool runsOutsideProgram(TFx* fx) {
 // Compiled-in effects that read a file through a plain string parameter or a
 // cache, which no parameter type shows.
 bool readsNamedFile(TFx* fx) {
+  // STD_referenceColorMatchFx reads no file: its profile is text with
+  // sample digests (w8-colour D-CO-4).
   static const QStringList files = {"STD_particleCacheFx", "STD_openExrAovFx",
-                                    "STD_glbModelFx", "STD_lut3DBakeFx",
-                                    "STD_referenceColorMatchFx"};
+                                    "STD_glbModelFx", "STD_lut3DBakeFx"};
   return files.contains(fxType(fx)) || dynamic_cast<SceneFxResource*>(fx) ||
          hasFileParameter(fx);
 }

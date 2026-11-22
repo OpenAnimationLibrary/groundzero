@@ -53,6 +53,9 @@ struct ImportLoss final {
 struct ImportPlan final {
   std::map<QString, ImportLoss> losses;
   std::vector<ImportItem> unclassified;
+  // Effects reading a file that cannot become a resource (slice R2):
+  // outside the read roots, missing, linked or aliased.
+  std::vector<ImportItem> forbidden;
   // The first editable bound the kept content breaks, or empty.
   QString blockedLimit;
   qint64 blockedValue   = 0;
@@ -64,7 +67,7 @@ struct ImportPlan final {
   QJsonArray paletteMappings;
 
   bool importable() const {
-    return blockedLimit.isEmpty() && unclassified.empty();
+    return blockedLimit.isEmpty() && unclassified.empty() && forbidden.empty();
   }
 };
 

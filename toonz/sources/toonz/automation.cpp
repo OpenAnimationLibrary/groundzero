@@ -9,6 +9,7 @@
 #include "automation_activity.h"
 #include "automation_files.h"
 #include "automation_resources.h"
+#include "automation_fx_color.h"
 #include "automation_grants.h"
 #include "automation_containment.h"
 #include "automation_live_protocol.h"
@@ -921,6 +922,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationFilesTests(context); }},
       {"AutomationResourceTests",
        [&context] { runAutomationResourceTests(context); }},
+      {"AutomationFxColorTests",
+       [&context] { runAutomationFxColorTests(context); }},
       {"AutomationStoryboardTests",
        [&context] { runAutomationStoryboardTests(context); }},
       {"AutomationLipsyncTests",

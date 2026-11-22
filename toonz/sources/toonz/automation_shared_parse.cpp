@@ -1,6 +1,7 @@
 #include "automation_intake.h"
 #include "automation_shared_parse.h"
 #include "automation_resources.h"
+#include "automation_fx_color.h"
 #include "automation_brush_preset.h"
 #include "automation_helper_launch.h"
 #include "automation_media_decode.h"
@@ -316,6 +317,7 @@ QJsonObject summarize(Context& context, const QString& kind) {
   if (kind == "exr") return resourceHelperSummary(context, kind);
   if (kind == "image") return resourceHelperSummary(context, kind);
   if (kind == "particle_cache") return resourceHelperSummary(context, kind);
+  if (kind.startsWith("color_stats:")) return colorStatsSummary(context, kind);
   static const QRegularExpression shape(QRegularExpression::anchoredPattern(
       "(studio_palette|pli_palette|template|project|tzm|pose_set|"
       "pose_set_entries|"
@@ -559,20 +561,28 @@ QJsonObject parseSharedFile(Context& context, const QString& kind,
       failureCode);
 }
 
-QJsonObject parseResourceEntry(Context& context, const QString& kind,
-                               const QString& entry) {
+QJsonObject parseHelperInputs(Context& context, const QString& kind,
+                              const QList<QPair<QString, QString>>& inputs) {
   if (context.runtimeDirectory.isEmpty())
     throw Error("io_error", "The worker has no private runtime directory.");
   QTemporaryDir directory(
       QDir(context.runtimeDirectory).filePath("resource-parse-XXXXXX"));
   const QString input = QDir(directory.path()).filePath("input");
-  if (!directory.isValid() || !QDir().mkpath(input) ||
-      !copyEntryTree(entry, QDir(input).filePath(QFileInfo(entry).fileName())))
-    throw Error("io_error", "Cannot write the private parse copy.");
+  bool copied         = directory.isValid() && QDir().mkpath(input);
+  for (const auto& item : inputs)
+    copied =
+        copied && copyEntryTree(item.second, QDir(input).filePath(item.first));
+  if (!copied) throw Error("io_error", "Cannot write the private parse copy.");
   QProcess helper;
   return interpret(
       superviseHelper(helper, helperLaunch(context, directory.path(), kind)),
       "invalid_asset");
+}
+
+QJsonObject parseResourceEntry(Context& context, const QString& kind,
+                               const QString& entry) {
+  return parseHelperInputs(context, kind,
+                           {{QFileInfo(entry).fileName(), entry}});
 }
 
 HelperProbeRun runProbeHelper(Context& context, const QString& kind) {

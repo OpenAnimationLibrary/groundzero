@@ -351,6 +351,14 @@ def _effect_resource_list(f: Fixture) -> list[Call]:
     ]
 
 
+def _color_match_analyze(f: Fixture) -> list[Call]:
+    missing = {"resource_id": "res_" + "0" * 32}
+    return [
+        Call("unknown sample", _doc(f, source=missing, reference=missing), "invalid_handle"),
+        Call("no sample", _doc(f, source={}, reference=missing), "invalid_params"),
+    ]
+
+
 def _parameter(f: Fixture) -> list[Call]:
     return [
         Call("keyed", _doc(f, fx_id=f.ids["fx"], frame=2)),
@@ -1372,6 +1380,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "expression.dependencies": _expression_dependencies,
     "curve_data.inspect": _curve_data_inspect,
     "resource.list": _effect_resource_list,
+    "color.match.analyze": _color_match_analyze,
     "fx.catalog": _no_arguments,
     "palette.style_types": _style_types,
     "column.kinds": _no_arguments,

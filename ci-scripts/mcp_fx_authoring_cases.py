@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
 from mcp_png import SIGNATURE, Pixel, decode_png, fixture_pixel
+from mcp_resource_fixtures import RESOURCE_FIXTURES
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -23,6 +24,23 @@ COLORS: dict[int, Pixel] = {
     6: (112, 56, 104, 255),
     12: (200, 40, 16, 255),
 }
+
+# A colour match profile as color.match.analyze writes it (toonzlib/colormatch.cpp serialize).
+COLOR_MATCH_PROFILE = json.dumps(
+    {
+        "version": 1,
+        "space": "srgb-oklab",
+        "sourceMean": [0.6, 0.02, 0.03],
+        "sourceDeviation": [0.1, 0.02, 0.02],
+        "referenceMean": [0.55, 0.05, 0.06],
+        "referenceDeviation": [0.12, 0.03, 0.03],
+        "sourceCrop": [0, 0, 1, 1],
+        "referenceCrop": [0, 0, 1, 1],
+        "preserveLightness": True,
+        "strength": 1,
+    },
+    separators=(",", ":"),
+)
 
 NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "colorCardFx": {"color": [24, 72, 192, 255]},
@@ -160,6 +178,10 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     # Text and Time Code (w8-fx-families S4b).
     "STD_iwa_TextFx": {"text": "GZ", "textColor": [255, 255, 255, 255], "showBorder": True},
     "STD_iwa_TimeCodeFx": {"size": 40, "showBox": True},
+    # Colour (w8-colour S8): a file parameter names a resource fixture, imported per document.
+    "STD_lut3DBakeFx": {"lutFile": {"resource_fixture": "warm_cube"}},
+    "STD_openExrAovFx": {"exrFile": {"resource_fixture": "two_layer_exr"}},
+    "STD_referenceColorMatchFx": {"profile": COLOR_MATCH_PROFILE},
 }
 
 ORIGINAL_TYPES = (
@@ -650,6 +672,19 @@ def fx_preset_capacity_keeps_exact_replay(case: NativeAcceptance) -> None:
     _close_worker(case)
 
 
+def preset_value(case: NativeAcceptance, document: str, value: Any) -> Any:
+    """A preset value, with a resource fixture written, imported and named by its resource_id."""
+    if not (isinstance(value, dict) and "resource_fixture" in value):
+        return value
+    kind, name, make = RESOURCE_FIXTURES[value["resource_fixture"]]
+    path = case.inputs / "preset-resources" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(make())
+    request = {"kind": kind, "path": str(path), "name": path.stem}
+    resource = case.mutate("resource.import", document, **request)["resource"]
+    return {"resource_id": resource["resource_id"]}
+
+
 def _wired_effect(case: NativeAcceptance, document: str, kind: str, artwork: str) -> str:
     node = case.mutate("fx.create", document, type=kind, frame_count=13)
     for port in node["ports"]:
@@ -685,7 +720,11 @@ def presets_cover_native_types(
         baseline = _pixels(case, document, 6)
         for parameter, value in values.items():
             case.mutate(
-                "fx.parameter.set", document, fx_id=source, parameter=parameter, value=value
+                "fx.parameter.set",
+                document,
+                fx_id=source,
+                parameter=parameter,
+                value=preset_value(case, document, value),
             )
         references[kind] = _pixels(case, document, 6)
         if values:

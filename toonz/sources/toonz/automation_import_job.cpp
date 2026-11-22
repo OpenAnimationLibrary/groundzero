@@ -1,4 +1,5 @@
 #include "automation_import.h"
+#include "automation_resources.h"
 #include "automation_expression.h"
 
 #include "automation_build_identity.h"
@@ -426,7 +427,10 @@ private:
   }
 
   void convert() {
-    m_applied = applyLosses(*m_snapshot->scene, m_plan);
+    m_applied   = applyLosses(*m_snapshot->scene, m_plan);
+    m_resources = admitImportResources(
+        m_context, *m_snapshot->scene,
+        QFileInfo(sourceDocument().readOnly->scenePath).path());
     try {
       validateAutomationScene(*m_snapshot->scene);
     } catch (const Error& error) {
@@ -447,6 +451,7 @@ private:
     extras.provenance =
         provenanceObject(sourceDocument(), m_planDigest, m_applied);
     extras.sourceScene = sourceDocument().readOnly->sceneCopy;
+    extras.resources   = m_resources;
     extras.progress    = [this](int done) {
       m_done = done;
       jobRegistry(m_context).publish();
@@ -511,6 +516,8 @@ private:
   ImportPlan m_plan;
   std::unique_ptr<PrivateDirectory> m_staging;
   QJsonArray m_applied;
+  // The resources the converted scene reads (slice R2), for its package.
+  QJsonArray m_resources;
   QString m_manifestSha256;
   qint64 m_packageBytes = 0;
   int m_levels          = 0;
@@ -571,6 +578,11 @@ QJsonValue startImportJob(Context& context, const QJsonObject& params) {
                 "The import plan changed; call scene.import_plan again and "
                 "quote its plan_digest.",
                 {{"plan_digest", digest}});
+  if (!plan.forbidden.empty())
+    throw Error("forbidden_dependency",
+                "An effect of the scene reads a file outside the read roots "
+                "or one that cannot become a resource; nothing was imported.",
+                {{"blockers", importBlockers(plan, 16)}});
   if (!plan.importable())
     throw Error("import_blocked",
                 "The plan has blockers; this scene cannot be imported.",

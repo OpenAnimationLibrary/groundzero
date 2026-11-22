@@ -57,10 +57,13 @@ def _attribute(name: str, kind: str, value: bytes) -> bytes:
     return name.encode() + b"\0" + kind.encode() + b"\0" + struct.pack("<i", len(value)) + value
 
 
-def _channel_list(channels: Sequence[tuple[str, int]]) -> bytes:
+def _channel_list(
+    channels: Sequence[tuple[str, int]], sampling: dict[str, int] | None = None
+) -> bytes:
     data = b""
     for name, pixel_type in sorted(channels):
-        data += name.encode() + b"\0" + struct.pack("<iB3xii", pixel_type, 0, 1, 1)
+        step = (sampling or {}).get(name, 1)
+        data += name.encode() + b"\0" + struct.pack("<iB3xii", pixel_type, 0, step, step)
     return data + b"\0"
 
 
@@ -68,9 +71,14 @@ def _box(width: int, height: int) -> bytes:
     return struct.pack("<iiii", 0, 0, width - 1, height - 1)
 
 
-def _common_header(width: int, height: int, channels: Sequence[tuple[str, int]]) -> bytes:
+def _common_header(
+    width: int,
+    height: int,
+    channels: Sequence[tuple[str, int]],
+    sampling: dict[str, int] | None = None,
+) -> bytes:
     return (
-        _attribute("channels", "chlist", _channel_list(channels))
+        _attribute("channels", "chlist", _channel_list(channels, sampling))
         + _attribute("compression", "compression", b"\0")
         + _attribute("dataWindow", "box2i", _box(width, height))
         + _attribute("displayWindow", "box2i", _box(width, height))
@@ -81,21 +89,33 @@ def _common_header(width: int, height: int, channels: Sequence[tuple[str, int]])
     )
 
 
-def exr_bytes(width: int, height: int, channels: dict[str, float], pixel_type: int = HALF) -> bytes:
+def exr_bytes(
+    width: int,
+    height: int,
+    channels: dict[str, float],
+    pixel_type: int = HALF,
+    sampling: dict[str, int] | None = None,
+) -> bytes:
     """A flat single-part scanline EXR whose every pixel holds the given channel values.
 
-    Channel names with a dot (`diffuse.R`) form layers, as OpenEXR reads them.
+    Channel names with a dot (`diffuse.R`) form layers, as OpenEXR reads them. `sampling`
+    subsamples a channel by the same step in x and y (width and height must divide by it).
     """
     names = sorted(channels)
+    steps = sampling or {}
     header = (
         struct.pack("<ii", EXR_MAGIC, 2)
-        + _common_header(width, height, [(name, pixel_type) for name in names])
+        + _common_header(width, height, [(name, pixel_type) for name in names], steps)
         + b"\0"
     )
     code = "<e" if pixel_type == HALF else "<f"
     blocks = []
     for y in range(height):
-        data = b"".join(struct.pack(code, channels[name]) * width for name in names)
+        data = b"".join(
+            struct.pack(code, channels[name]) * (width // steps.get(name, 1))
+            for name in names
+            if y % steps.get(name, 1) == 0
+        )
         blocks.append(struct.pack("<ii", y, len(data)) + data)
     offset = len(header) + 8 * height
     table = b""
@@ -129,6 +149,31 @@ def deep_exr_bytes(width: int = 2, height: int = 2) -> bytes:
         table += struct.pack("<Q", offset)
         offset += len(block)
     return header + table + b"".join(blocks)
+
+
+def two_layer_exr() -> bytes:
+    """The matrix fixture: an 8 x 8 half EXR, RGBA plus a normal layer."""
+    return exr_bytes(
+        8,
+        8,
+        {
+            "R": 0.8,
+            "G": 0.4,
+            "B": 0.2,
+            "A": 1.0,
+            "normal.X": -1.0,
+            "normal.Y": 0.5,
+            "normal.Z": 1.0,
+        },
+    )
+
+
+# Resource fixtures FX presets name by key: (kind, file name, bytes).
+RESOURCE_FIXTURES: dict[str, tuple[str, str, Callable[[], bytes]]] = {
+    "identity_cube": ("lut", "identity.cube", lambda: cube_text(17)),
+    "warm_cube": ("lut", "warm.cube", lambda: cube_text(17, warm)),
+    "two_layer_exr": ("exr_sequence", "two-layer.exr", two_layer_exr),
+}
 
 
 def pda_frame(ids: Sequence[int], shift: float = 0.0) -> bytes:

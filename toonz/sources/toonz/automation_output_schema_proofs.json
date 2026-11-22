@@ -6331,5 +6331,14 @@
       "requested_ms",
       "source_copy"
     ]
+  },
+  "color.match.analyze": {
+    "handler": "analyzeColorMatch",
+    "read": [
+      "deviation",
+      "height",
+      "mean",
+      "width"
+    ]
   }
 }

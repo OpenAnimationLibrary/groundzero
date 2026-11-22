@@ -1,4 +1,7 @@
 #include "automation_import.h"
+#include <QFileInfo>
+#include "automation_fx_profile_types.h"
+#include "automation_resources.h"
 #include "automation_annotations.h"
 
 #include "automation_drawing.h"
@@ -188,8 +191,30 @@ private:
     add(rule.kind, rule.effect, item);
   }
 
+  // A file-reading effect of an admitted type keeps its effect: the import
+  // job copies the file into the resource store (slice R2). A file it cannot
+  // admit blocks the import as forbidden_dependency.
+  bool resourceRow(const ContentRow& row) {
+    TFx* fx = row.fx;
+    if (auto* wrapper = dynamic_cast<TZeraryColumnFx*>(fx))
+      fx = wrapper->getZeraryFx();
+    if (row.reason != "file_resource" || !fx ||
+        !findAutomationFxTypeProfile(fx->getFxType()))
+      return false;
+    const QString problem = automationImportResourceProblem(
+        *m_document.scene, fx, m_source.readRoots,
+        QFileInfo(m_source.scenePath).path());
+    if (problem.isEmpty()) return true;
+    ImportItem item = rowItem(row);
+    item.detail     = "The file this effect reads cannot become a resource (" +
+                  problem + ").";
+    m_plan.forbidden.push_back(item);
+    return true;
+  }
+
   void row(const ContentRow& row) {
     if (!row.sheetPath.isEmpty() || styleRow(row) || profileRow(row)) return;
+    if (resourceRow(row)) return;
     const auto found = rowRules().find(row.reason);
     if (found == rowRules().end()) {
       ImportItem item = rowItem(row);
@@ -565,6 +590,14 @@ QJsonArray blockerArray(const ImportPlan& plan, int limit,
                              {"maximum", double(plan.blockedMaximum)},
                              {"count", 1},
                              {field, QJsonArray()}});
+  if (!plan.forbidden.empty())
+    array.append(
+        QJsonObject{{"kind", "forbidden_dependency"},
+                    {"limit", QJsonValue()},
+                    {"value", QJsonValue()},
+                    {"maximum", QJsonValue()},
+                    {"count", double(plan.forbidden.size())},
+                    {field, itemArray(plan.forbidden, limit, writer)}});
   if (!plan.unclassified.empty())
     array.append(
         QJsonObject{{"kind", "unclassified"},

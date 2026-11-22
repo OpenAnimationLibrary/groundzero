@@ -84,10 +84,24 @@ def _check_red(case: NativeAcceptance, image: ExrImage, rounded: Any) -> None:
     case.assertEqual(values, {expected})
 
 
+def _integer_effect(case: NativeAcceptance, document: str, card: str) -> str:
+    """An identity HSV scale over the card: an effect that computes in 16 bits, not float.
+
+    A generator column computes in float when its effect does (N-W8-1), so the card alone makes
+    no integer intermediate.
+    """
+    hsv = case.mutate("fx.create", document, type="STD_hsvScaleFx")["fx_id"]
+    case.mutate("fx.connect", document, fx_id=hsv, port="Source", source_fx_id=card)
+    case.mutate("fx.terminal.set", document, fx_id=card, enabled=False)
+    case.mutate("fx.terminal.set", document, fx_id=hsv, enabled=True)
+    return hsv
+
+
 @acceptance_case
 def exr_profiles_decode_and_report_conversions(case: NativeAcceptance) -> None:
     """Render half and float EXR: avoidable conversions refused, then accepted and recorded."""
-    document, effect = _card(case, "EXR card")
+    document, card = _card(case, "EXR card")
+    effect = _integer_effect(case, document, card)
     sequence = {"start_frame": 0, "end_frame": 1, **SIZE}
     report = case.success(
         "render.preflight",

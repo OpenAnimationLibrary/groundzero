@@ -8710,6 +8710,10 @@
                       "linear"
                     ],
                     "type": "string"
+                  },
+                  "display_lut": {
+                    "const": "never_applied",
+                    "type": "string"
                   }
                 },
                 "required": [],
@@ -8819,7 +8823,10 @@
                     "clip_hdr",
                     "fx_integer_intermediate",
                     "linearize_quantized",
-                    "output_setting_ignored"
+                    "output_setting_ignored",
+                    "hdr_source_quantized",
+                    "raw_data_as_display",
+                    "lut_sdr_clip"
                   ],
                   "type": "string"
                 },
@@ -28555,6 +28562,26 @@
                           }
                         },
                         "type": "object"
+                      },
+                      {
+                        "maxLength": 4096,
+                        "minLength": 0,
+                        "type": "string"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "resource_id": {
+                            "pattern": "^res_[0-9a-f]{32}$",
+                            "type": "string"
+                          },
+                          "path_not_admitted": {
+                            "const": true,
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [],
+                        "type": "object"
                       }
                     ]
                   },
@@ -28577,6 +28604,9 @@
                       "text",
                       "font",
                       "style_index_list",
+                      "resource_ref",
+                      "exr_selection",
+                      "color_match_profile",
                       "unsupported"
                     ],
                     "type": "string"
@@ -28699,6 +28729,29 @@
                           }
                         },
                         "type": "object"
+                      },
+                      {
+                        "maxLength": 4096,
+                        "minLength": 0,
+                        "type": "string"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "resource_id": {
+                            "pattern": "^res_[0-9a-f]{32}$",
+                            "type": "string"
+                          },
+                          "path_not_admitted": {
+                            "const": true,
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
                       }
                     ]
                   }
@@ -42965,6 +43018,26 @@
                     }
                   },
                   "type": "object"
+                },
+                {
+                  "maxLength": 4096,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "resource_id": {
+                      "pattern": "^res_[0-9a-f]{32}$",
+                      "type": "string"
+                    },
+                    "path_not_admitted": {
+                      "const": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
                 }
               ]
             },
@@ -43030,6 +43103,9 @@
                 "text",
                 "font",
                 "style_index_list",
+                "resource_ref",
+                "exr_selection",
+                "color_match_profile",
                 "unsupported"
               ],
               "type": "string"
@@ -43175,6 +43251,29 @@
                     }
                   },
                   "type": "object"
+                },
+                {
+                  "maxLength": 4096,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "resource_id": {
+                      "pattern": "^res_[0-9a-f]{32}$",
+                      "type": "string"
+                    },
+                    "path_not_admitted": {
+                      "const": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
                 }
               ]
             }
@@ -43483,6 +43582,26 @@
                 "type": "string"
               }
             },
+            "type": "object"
+          },
+          {
+            "maxLength": 4096,
+            "minLength": 0,
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "resource_id": {
+                "pattern": "^res_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "path_not_admitted": {
+                "const": true,
+                "type": "boolean"
+              }
+            },
+            "required": [],
             "type": "object"
           }
         ]
@@ -44163,6 +44282,9 @@
           "text",
           "font",
           "style_index_list",
+          "resource_ref",
+          "exr_selection",
+          "color_match_profile",
           "unsupported"
         ],
         "type": "string"
@@ -44308,6 +44430,29 @@
               }
             },
             "type": "object"
+          },
+          {
+            "maxLength": 4096,
+            "minLength": 0,
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "resource_id": {
+                "pattern": "^res_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "path_not_admitted": {
+                "const": true,
+                "type": "boolean"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          {
+            "type": "null"
           }
         ]
       }
@@ -44586,6 +44731,26 @@
                 "type": "string"
               }
             },
+            "type": "object"
+          },
+          {
+            "maxLength": 4096,
+            "minLength": 0,
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "resource_id": {
+                "pattern": "^res_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "path_not_admitted": {
+                "const": true,
+                "type": "boolean"
+              }
+            },
+            "required": [],
             "type": "object"
           }
         ]
@@ -45271,6 +45436,9 @@
           "text",
           "font",
           "style_index_list",
+          "resource_ref",
+          "exr_selection",
+          "color_match_profile",
           "unsupported"
         ],
         "type": "string"
@@ -45416,6 +45584,29 @@
               }
             },
             "type": "object"
+          },
+          {
+            "maxLength": 4096,
+            "minLength": 0,
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "resource_id": {
+                "pattern": "^res_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "path_not_admitted": {
+                "const": true,
+                "type": "boolean"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          {
+            "type": "null"
           }
         ]
       }
@@ -52509,6 +52700,10 @@
                           "linear"
                         ],
                         "type": "string"
+                      },
+                      "display_lut": {
+                        "const": "never_applied",
+                        "type": "string"
                       }
                     },
                     "required": [],
@@ -52618,7 +52813,10 @@
                         "clip_hdr",
                         "fx_integer_intermediate",
                         "linearize_quantized",
-                        "output_setting_ignored"
+                        "output_setting_ignored",
+                        "hdr_source_quantized",
+                        "raw_data_as_display",
+                        "lut_sdr_clip"
                       ],
                       "type": "string"
                     },
@@ -55437,6 +55635,10 @@
                                   "linear"
                                 ],
                                 "type": "string"
+                              },
+                              "display_lut": {
+                                "const": "never_applied",
+                                "type": "string"
                               }
                             },
                             "required": [],
@@ -55546,7 +55748,10 @@
                                 "clip_hdr",
                                 "fx_integer_intermediate",
                                 "linearize_quantized",
-                                "output_setting_ignored"
+                                "output_setting_ignored",
+                                "hdr_source_quantized",
+                                "raw_data_as_display",
+                                "lut_sdr_clip"
                               ],
                               "type": "string"
                             },
@@ -58737,6 +58942,10 @@
                           "linear"
                         ],
                         "type": "string"
+                      },
+                      "display_lut": {
+                        "const": "never_applied",
+                        "type": "string"
                       }
                     },
                     "required": [],
@@ -58846,7 +59055,10 @@
                         "clip_hdr",
                         "fx_integer_intermediate",
                         "linearize_quantized",
-                        "output_setting_ignored"
+                        "output_setting_ignored",
+                        "hdr_source_quantized",
+                        "raw_data_as_display",
+                        "lut_sdr_clip"
                       ],
                       "type": "string"
                     },
@@ -81421,6 +81633,10 @@
                           "linear"
                         ],
                         "type": "string"
+                      },
+                      "display_lut": {
+                        "const": "never_applied",
+                        "type": "string"
                       }
                     },
                     "required": [],
@@ -81530,7 +81746,10 @@
                         "clip_hdr",
                         "fx_integer_intermediate",
                         "linearize_quantized",
-                        "output_setting_ignored"
+                        "output_setting_ignored",
+                        "hdr_source_quantized",
+                        "raw_data_as_display",
+                        "lut_sdr_clip"
                       ],
                       "type": "string"
                     },
@@ -81986,6 +82205,10 @@
                       "linear"
                     ],
                     "type": "string"
+                  },
+                  "display_lut": {
+                    "const": "never_applied",
+                    "type": "string"
                   }
                 },
                 "required": [],
@@ -82095,7 +82318,10 @@
                     "clip_hdr",
                     "fx_integer_intermediate",
                     "linearize_quantized",
-                    "output_setting_ignored"
+                    "output_setting_ignored",
+                    "hdr_source_quantized",
+                    "raw_data_as_display",
+                    "lut_sdr_clip"
                   ],
                   "type": "string"
                 },
@@ -82932,6 +83158,10 @@
                       "linear"
                     ],
                     "type": "string"
+                  },
+                  "display_lut": {
+                    "const": "never_applied",
+                    "type": "string"
                   }
                 },
                 "required": [],
@@ -83041,7 +83271,10 @@
                     "clip_hdr",
                     "fx_integer_intermediate",
                     "linearize_quantized",
-                    "output_setting_ignored"
+                    "output_setting_ignored",
+                    "hdr_source_quantized",
+                    "raw_data_as_display",
+                    "lut_sdr_clip"
                   ],
                   "type": "string"
                 },
@@ -88578,7 +88811,8 @@
             "kind": {
               "enum": [
                 "profile_limit",
-                "unclassified"
+                "unclassified",
+                "forbidden_dependency"
               ],
               "type": "string"
             },
@@ -122891,6 +123125,119 @@
     },
     "required": [
       "document_id"
+    ],
+    "type": "object"
+  },
+  "color.match.analyze": {
+    "additionalProperties": false,
+    "properties": {
+      "profile": {
+        "maxLength": 4096,
+        "minLength": 1,
+        "type": "string"
+      },
+      "source_statistics": {
+        "additionalProperties": false,
+        "properties": {
+          "mean": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "deviation": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "width": {
+            "maximum": 1024,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "height": {
+            "maximum": 1024,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mean",
+          "deviation",
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "reference_statistics": {
+        "additionalProperties": false,
+        "properties": {
+          "mean": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "deviation": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "width": {
+            "maximum": 1024,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "height": {
+            "maximum": 1024,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mean",
+          "deviation",
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "sample_digests": {
+        "items": {
+          "maxLength": 128,
+          "type": "string"
+        },
+        "maxItems": 2,
+        "minItems": 2,
+        "type": "array"
+      },
+      "scaled": {
+        "type": "boolean"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "profile",
+      "source_statistics",
+      "reference_statistics",
+      "sample_digests",
+      "scaled",
+      "revision"
     ],
     "type": "object"
   }

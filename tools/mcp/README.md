@@ -687,7 +687,7 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 65 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 68 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -725,6 +725,7 @@ only, and a render whose Text font is not installed on the host is refused by pr
 node. Time Code draws with a fixed family (Helvetica, Arial on Windows); where the host draws
 another, `fx.graph` reports `FONT_SUBSTITUTED` with the family used. These thirteen are
 detached-only: the live FX tools refuse them (`type_not_live`).
+The catalog also admits the colour effects 3D LUT bake, EXR AOV and reference colour match.
 Deformer points and lengths are admitted within 1,000 inches of the origin (in the
 native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer
 stack layer keeps the parameters of the types it does not use at their defaults, since
@@ -846,6 +847,29 @@ otherwise), and the scene file's paths are never trusted: effects are pointed at
 worker's own verified store copy. Before every render job and preview the files of each
 resource an effect reads are checked again; a changed one fails the render as
 `fx_preflight_failed`, reason `dependency_changed`, before any job exists.
+
+Three colour effects read resources. `STD_lut3DBakeFx` applies a 3D LUT (`lutFile`) to its
+Source; `STD_openExrAovFx` is a generator showing an EXR pass or layer (`exrFile`, frame +
+`frameOffset` of a sequence; `interpretation` 0 scene-linear colour, 1 raw data such as normals
+or depth); `STD_referenceColorMatchFx` matches its Source to a reference with a `profile`.
+A file parameter takes `{"resource_id": ...}` of a resource of the document and of its kind
+(`lut`, `exr_sequence`); a path is `UNSUPPORTED_PARAMETER`, another kind `INVALID_PARAMS`, and
+`fx.parameter.get` reads back `{resource_id}`. The AOV's `part`, `layer`, `channel`,
+`redChannel` to `alphaChannel` and `slot1Layer` to `slot4Layer` must name what
+`resource.list` `detail: "full"` lists for that resource; a deep part or a subsampled channel is
+refused (`PARAMETER_CONSTRAINT` `exr_selection_in_resource`), and a frame the sequence lacks
+fails the render preflight (`fx_preflight_failed`, reason `resource_frame_missing`). Three
+avoidable conversions guard colour: `hdr_source_quantized` (an AOV in an 8 or 16-bit pipeline),
+`raw_data_as_display` (raw data reaching a PNG or MP4) and `lut_sdr_clip` (a LUT in a float
+pipeline clips what exceeds 1); each refuses the render until listed in `accept_conversions`.
+`effective.color.output.display_lut` is always `never_applied`: no render applies the editor's
+display LUT. An AOV's `fx_provenance` row adds its interpretation, output mode, resource and
+the resource frames the range reads. `color.match.analyze` builds a `profile` from a source and
+a reference sample, each a `reference_image` resource or `{job_id, frame}` of a completed PNG
+render job of the document, with an optional `mask_resource_id` and normalized `crop`; the
+helper decodes each sample, scales it to the native 1024 x 1024 bound (`scaled`) and returns
+both statistics and the sample digests the profile carries. A profile is a plain value: the
+samples are not render dependencies. The three effects are not live (`type_not_live`).
 
 `cast.list`, `cast.usage`, `scene.dependencies`, and `scene.validate` read the
 current detached document. Supply its `document_id` and latest `expected_revision`

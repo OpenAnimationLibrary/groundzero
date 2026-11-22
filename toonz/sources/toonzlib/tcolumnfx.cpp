@@ -2220,6 +2220,9 @@ void TZeraryColumnFx::setZeraryFx(TFx *fx) {
   }
 
   m_fx = zfx;
+  // The column passes its tile to the effect unchanged, so it computes in
+  // float exactly when the effect does
+  enableComputeInFloat(m_fx && m_fx->canComputeInFloat());
 }
 
 //-------------------------------------------------------------------
@@ -2232,18 +2235,9 @@ std::string TZeraryColumnFx::getAlias(double frame,
 //-------------------------------------------------------------------
 
 void TZeraryColumnFx::loadData(TIStream &is) {
-  if (m_fx) m_fx->release();
-
-  m_fx        = 0;
   TPersist *p = 0;
   is >> p;
-
-  m_fx = dynamic_cast<TZeraryFx *>(p);
-  if (m_fx) {
-    m_fx->addRef();
-    m_fx->m_columnFx = this;
-    m_fx->setNewIdentifier();
-  }
+  setZeraryFx(dynamic_cast<TZeraryFx *>(p));
 
   TFx::loadData(is);
   setNewIdentifier();  // Same as with TColumnFx
