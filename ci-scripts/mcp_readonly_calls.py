@@ -1034,6 +1034,24 @@ def _waveform(f: Fixture) -> list[Call]:
     ]
 
 
+def _move_plan(f: Fixture) -> list[Call]:
+    move: dict[str, Any] = {
+        "first_frame": 0,
+        "last_frame": 1,
+        "insertion_frame": 4,
+        "timing_policy": "exact",
+        "sound_clip_policy": "split_at_cuts",
+    }
+    return [
+        Call("main", _pinned(f, **move)),
+        Call("reopened", _pinned(f, f.reopened, **move)),
+        Call("bake", _pinned(f, **{**move, "timing_policy": "bake"})),
+        Call("paged", _pinned(f, **move, offset=0, limit=1)),
+        Call("without content", _pinned(f, f.bare, **move), "invalid_params"),
+        Call("stale", _stale(f, **move), "revision_conflict"),
+    ]
+
+
 def _assistance(_f: Fixture) -> list[Call]:
     return [
         Call("all", {}),
@@ -1433,6 +1451,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "motion_path.inspect": _path,
     "audio.inspect": _pinned_with("revision_conflict"),
     "audio.waveform": _waveform,
+    "storyboard.move_plan": _move_plan,
     "rig.inspect": _pinned_with("revision_conflict"),
     "deformer.chain.inspect": _deformer_chain,
     "deformer.weights.get": _deformer_weights,

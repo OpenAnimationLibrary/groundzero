@@ -2,15 +2,23 @@
 #include "automation_dispatch.h"
 #include "automation_storyboard.h"
 
+#include "tdoublekeyframe.h"
+#include "tdoubleparam.h"
 #include "toonz/navigationtags.h"
 #include "toonz/toonzscene.h"
+#include "toonz/tstageobject.h"
+#include "toonz/tstageobjectid.h"
+#include "toonz/txshcell.h"
 #include "toonz/txsheet.h"
 
 #include <QDir>
 #include <QJsonDocument>
 
+#include <cmath>
 #include <iostream>
+#include <numeric>
 #include <stdexcept>
+#include <vector>
 
 namespace GroundzeroAutomation {
 namespace {
@@ -22,7 +30,7 @@ void require(bool value, const char* message) {
 QJsonObject request(Dispatcher& dispatcher, const QString& method,
                     QJsonObject params) {
   static int sequence = 0;
-  if (method != "storyboard.panels")
+  if (method != "storyboard.panels" && method != "storyboard.move_plan")
     params.insert("operation_id", "panel-test-" + QString::number(++sequence));
   return dispatcher.dispatch(
       {{"id", "panel"}, {"method", method}, {"params", params}});
@@ -223,14 +231,288 @@ void capacityAndPackages(Context& context) {
   context.removeDocument(document.id);
 }
 
+
+// ------------------------------------------------------------ the move oracle
+
+// One drawing per row: rows 0..rows-1 show drawings 1..rows.
+void distinctColumn(Dispatcher& dispatcher, Document& document,
+                    const QString& name, int rows) {
+  const QString level =
+      result(dispatcher, "level.create",
+             addressed(document, {{"name", name}, {"format", "vector"}}))
+          .value("level_id")
+          .toString();
+  const QString column =
+      result(dispatcher, "column.create", addressed(document, {{"name", name}}))
+          .value("column_id")
+          .toString();
+  for (int row = 0; row < rows; ++row) {
+    const QJsonObject drawing{{"number", row + 1}, {"suffix", ""}};
+    result(dispatcher, "drawing.create",
+           addressed(document, {{"level_id", level},
+                                {"drawing_id", drawing},
+                                {"format", "vector"}}));
+    result(dispatcher, "column.expose",
+           addressed(document, {{"column_id", column},
+                                {"level_id", level},
+                                {"drawing_id", drawing},
+                                {"start_frame", row},
+                                {"length", 1}}));
+  }
+}
+
+// The source row shown at each row after moving [first, last] before
+// insertion: the block is cut out of the list and put back.
+std::vector<int> modelOrder(int frames, int first, int last, int insertion) {
+  std::vector<int> rows(frames);
+  std::iota(rows.begin(), rows.end(), 0);
+  const std::vector<int> block(rows.begin() + first, rows.begin() + last + 1);
+  rows.erase(rows.begin() + first, rows.begin() + last + 1);
+  const int at = insertion > last ? insertion - int(block.size()) : insertion;
+  rows.insert(rows.begin() + at, block.begin(), block.end());
+  return rows;
+}
+
+QJsonObject moveParams(int first, int last, int insertion, const QString& timing) {
+  return {{"first_frame", first},
+          {"last_frame", last},
+          {"insertion_frame", insertion},
+          {"timing_policy", timing},
+          {"sound_clip_policy", "reject"}};
+}
+
+QJsonObject planOf(Dispatcher& dispatcher, Document& document,
+                   const QJsonObject& move) {
+  return result(dispatcher, "storyboard.move_plan", addressed(document, move));
+}
+
+QJsonObject applyPlan(Dispatcher& dispatcher, Document& document,
+                      QJsonObject move, const QJsonObject& plan) {
+  move.insert("plan_digest", plan.value("plan_digest"));
+  return result(dispatcher, "storyboard.move_range", addressed(document, move));
+}
+
+QJsonObject inverseMove(const QJsonObject& applied, const QString& timing) {
+  const QJsonObject inverse = applied.value("inverse").toObject();
+  return moveParams(inverse.value("first_frame").toInt(),
+                    inverse.value("last_frame").toInt(),
+                    inverse.value("insertion_frame").toInt(), timing);
+}
+
+std::vector<int> drawingNumbers(TXsheet* sheet, int frames) {
+  std::vector<int> numbers;
+  for (int row = 0; row < frames; ++row)
+    numbers.push_back(sheet->getCell(row, 0).getFrameId().getNumber());
+  return numbers;
+}
+
+std::vector<double> samples(TDoubleParam* curve, int frames) {
+  std::vector<double> values;
+  for (int row = 0; row < frames; ++row) values.push_back(curve->getValue(row));
+  return values;
+}
+
+QString tagLabelAt(TXsheet* sheet, int frame) {
+  for (const auto& tag : sheet->getNavigationTags()->m_tags)
+    if (tag.m_frame == frame) return tag.m_label;
+  return QString();
+}
+
+void keyCurve(TDoubleParam* curve,
+              const std::vector<std::pair<int, double>>& keys,
+              TDoubleKeyframe::Type type) {
+  for (const auto& [frame, value] : keys) {
+    TDoubleKeyframe key(frame, value);
+    key.m_type = type;
+    key.m_speedIn  = TPointD(-3, -30);
+    key.m_speedOut = TPointD(3, 30);
+    curve->setKeyframe(key);
+  }
+}
+
+// PRD-11 #2 and #4: the permutation, the tags and every curve value at every
+// integer frame, before, after, and after the inverse move.
+void exactMoveAndInverse(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document = createDocument(context, dispatcher);
+  constexpr int frames = 12;
+  distinctColumn(dispatcher, document, "Drawings", frames);
+  TXsheet* sheet = document.scene->getTopXsheet();
+  TDoubleParam* camera =
+      sheet->getStageObject(TStageObjectId::CameraId(0))->getParam(TStageObject::T_Y);
+  keyCurve(camera, {{0, 0}, {6, 60}, {11, 110}}, TDoubleKeyframe::Linear);
+  result(dispatcher, "storyboard.panel.create", createParams(document, 3, "Moved"));
+  result(dispatcher, "storyboard.panel.create", createParams(document, 10, "Kept"));
+  const std::vector<int> drawings = drawingNumbers(sheet, frames);
+  const std::vector<double> values = samples(camera, frames);
+
+  const QJsonObject move = moveParams(2, 4, 9, "exact");
+  const auto plan        = planOf(dispatcher, document, move);
+  const auto runs = plan.value("permutation").toObject().value("runs").toArray();
+  require(plan.value("admissible").toBool() && !plan.value("in_place").toBool() &&
+              runs.size() == 2 &&
+              runs.at(0).toObject().value("source_first_frame").toInt() == 5 &&
+              runs.at(0).toObject().value("destination_first_frame").toInt() == 2 &&
+              runs.at(1).toObject().value("source_first_frame").toInt() == 2 &&
+              runs.at(1).toObject().value("destination_first_frame").toInt() == 6,
+          "The plan's permutation differs from the model");
+  require(plan.value("panels").toArray().size() == 1 &&
+              plan.value("panels").toArray().at(0).toObject().value("to_frame").toInt() == 7,
+          "The plan did not move the panel with its row");
+  const auto curves = plan.value("curves").toArray();
+  require(curves.size() == 1 &&
+              curves.at(0).toObject().value("owner").toString() == "stage_object" &&
+              curves.at(0).toObject().value("treatment").toString() == "exact",
+          "The plan did not list the camera curve as exact");
+
+  const auto applied = applyPlan(dispatcher, document, move, plan);
+  const std::vector<int> order = modelOrder(frames, 2, 4, 9);
+  const std::vector<int> moved = drawingNumbers(sheet, frames);
+  for (int row = 0; row < frames; ++row) {
+    require(moved[row] == drawings[order[row]], "A moved row shows the wrong drawing");
+    require(std::abs(camera->getValue(row) - values[order[row]]) < 1e-9,
+            "A moved curve differs from the model at an integer frame");
+  }
+  require(tagLabelAt(sheet, 7) == "Moved" && tagLabelAt(sheet, 3).isEmpty() &&
+              tagLabelAt(sheet, 10) == "Kept",
+          "A panel did not follow its row");
+  require(applied.value("changed").toBool() &&
+              applied.value("curves_baked").toInt() == 0,
+          "The move reported the wrong counts");
+  require(rejected(dispatcher, document, "storyboard.move_range",
+                   addressed(document, [&] {
+                     QJsonObject again = move;
+                     again.insert("plan_digest", plan.value("plan_digest"));
+                     return again;
+                   }())) == "revision_conflict",
+          "A plan digest of an earlier sheet was accepted");
+
+  const QJsonObject back = inverseMove(applied, "exact");
+  applyPlan(dispatcher, document, back, planOf(dispatcher, document, back));
+  require(drawingNumbers(sheet, frames) == drawings,
+          "The inverse move did not restore the drawings");
+  for (int row = 0; row < frames; ++row)
+    require(std::abs(camera->getValue(row) - values[row]) < 1e-9,
+            "The inverse move did not restore a curve value");
+  require(tagLabelAt(sheet, 3) == "Moved" && tagLabelAt(sheet, 10) == "Kept",
+          "The inverse move did not restore the panels");
+  context.removeDocument(document.id);
+}
+
+// PRD-11 #3: a curve that cannot move exactly blocks the exact plan, and the
+// baked plan samples it so every integer frame matches the model.
+void bakeNeedsTheSecondPolicy(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document = createDocument(context, dispatcher);
+  constexpr int frames = 12;
+  distinctColumn(dispatcher, document, "Drawings", frames);
+  TXsheet* sheet = document.scene->getTopXsheet();
+  TDoubleParam* camera =
+      sheet->getStageObject(TStageObjectId::CameraId(0))->getParam(TStageObject::T_X);
+  keyCurve(camera, {{0, 0}, {11, 110}}, TDoubleKeyframe::SpeedInOut);
+  const std::vector<double> values = samples(camera, frames);
+
+  const QJsonObject exact = moveParams(2, 4, 9, "exact");
+  const auto blocked      = planOf(dispatcher, document, exact);
+  const auto listed = blocked.value("curves").toArray().at(0).toObject();
+  require(!blocked.value("admissible").toBool() &&
+              listed.value("treatment").toString() == "blocked" &&
+              listed.value("reasons").toArray().contains("unrepresentable_cut"),
+          "An inexact curve did not block the exact plan");
+  require(rejected(dispatcher, document, "storyboard.move_range",
+                   addressed(document, [&] {
+                     QJsonObject call = exact;
+                     call.insert("plan_digest", blocked.value("plan_digest"));
+                     return call;
+                   }())) == "timing_conflict",
+          "An exact move with a curve to bake was not refused");
+
+  const QJsonObject bake = moveParams(2, 4, 9, "bake");
+  const auto baked       = planOf(dispatcher, document, bake);
+  require(baked.value("admissible").toBool() &&
+              baked.value("plan_digest") != blocked.value("plan_digest") &&
+              baked.value("curves").toArray().at(0).toObject().value("treatment").toString() == "bake",
+          "The bake plan did not list the curve as baked");
+  const auto applied = applyPlan(dispatcher, document, bake, baked);
+  const std::vector<int> order = modelOrder(frames, 2, 4, 9);
+  for (int row = 0; row < frames; ++row)
+    require(std::abs(camera->getValue(row) - values[order[row]]) < 1e-9,
+            "A baked curve differs from the model at an integer frame");
+  require(applied.value("curves_baked").toInt() == 1, "The bake count is wrong");
+  const QJsonObject back = inverseMove(applied, "bake");
+  applyPlan(dispatcher, document, back, planOf(dispatcher, document, back));
+  for (int row = 0; row < frames; ++row)
+    require(std::abs(camera->getValue(row) - values[row]) < 1e-9,
+            "The inverse of a baked move did not restore a value");
+  context.removeDocument(document.id);
+}
+
+// PRD-11 F1 and F2: a range outside the sheet, a locked column and a locked
+// camera refuse the call and change nothing; an in-place move changes nothing.
+void refusalsChangeNothing(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document = createDocument(context, dispatcher);
+  constexpr int frames = 12;
+  distinctColumn(dispatcher, document, "Drawings", frames);
+  TXsheet* sheet = document.scene->getTopXsheet();
+  TStageObject* camera = sheet->getStageObject(TStageObjectId::CameraId(0));
+  keyCurve(camera->getParam(TStageObject::T_Y), {{0, 0}, {11, 110}},
+           TDoubleKeyframe::Linear);
+  const QJsonObject move = moveParams(2, 4, 9, "exact");
+  const auto plan        = planOf(dispatcher, document, move);
+
+  for (const QJsonObject& bad :
+       {moveParams(5, 2, 9, "exact"), moveParams(0, 12, 3, "exact"),
+        moveParams(2, 4, 13, "exact")})
+    require(rejected(dispatcher, document, "storyboard.move_plan",
+                     addressed(document, bad)) == "invalid_params",
+            "A range outside the sheet was planned");
+
+  sheet->getColumn(0)->lock(true);
+  const auto lockedPlan = planOf(dispatcher, document, move);
+  require(!lockedPlan.value("admissible").toBool(), "A locked column did not block the plan");
+  require(rejected(dispatcher, document, "storyboard.move_range",
+                   addressed(document, [&] {
+                     QJsonObject call = move;
+                     call.insert("plan_digest", lockedPlan.value("plan_digest"));
+                     return call;
+                   }())) == "locked",
+          "A locked column did not refuse the move");
+  sheet->getColumn(0)->lock(false);
+
+  camera->lock(true);
+  const auto cameraPlan = planOf(dispatcher, document, move);
+  require(rejected(dispatcher, document, "storyboard.move_range",
+                   addressed(document, [&] {
+                     QJsonObject call = move;
+                     call.insert("plan_digest", cameraPlan.value("plan_digest"));
+                     return call;
+                   }())) == "locked",
+          "A locked camera did not refuse the move");
+  camera->lock(false);
+
+  const QJsonObject idle = moveParams(2, 4, 3, "exact");
+  const auto idlePlan    = planOf(dispatcher, document, idle);
+  const auto revision    = document.revision;
+  const auto idleResult  = applyPlan(dispatcher, document, idle, idlePlan);
+  require(idlePlan.value("in_place").toBool() && !idleResult.value("changed").toBool() &&
+              document.revision == revision,
+          "An in-place move changed the document");
+  require(plan.value("admissible").toBool(), "The unlocked plan is admissible again");
+  context.removeDocument(document.id);
+}
+
 }  // namespace
 
 void runAutomationStoryboardTests(Context& context) {
   spansAndThumbnails(context);
   editsAndRejections(context);
   capacityAndPackages(context);
-  std::cout << "automation-storyboard-test: spans, edits, limits and packages "
-               "PASS\n";
+  exactMoveAndInverse(context);
+  bakeNeedsTheSecondPolicy(context);
+  refusalsChangeNothing(context);
+  std::cout << "automation-storyboard-test: spans, edits, limits, packages "
+               "and moves PASS\n";
 }
 
 }  // namespace GroundzeroAutomation

@@ -3070,6 +3070,31 @@ color. Notes need a newer reader: `older_reader_compatible` is false whenever an
 panel has notes. Packages record a digest of the panels and `scene.open` compares
 it.
 
+`storyboard.move_plan` and `storyboard.move_range` move the frames `first_frame` to
+`last_frame` before `insertion_frame` on the root sheet with everything that keeps time:
+cells (a sub-xsheet instance is cells, its local time never changes), sound clips, pinned
+ranges, panels and every animated curve the Function Editor lists (stage channels, offset
+layers, Plastic, sound gain, FX parameters). `move_plan` reads the plan under one
+`plan_digest`: `admissible`, `blocking` items (locked columns, objects and channels,
+budgets, a clip across a cut under `sound_clip_policy: reject`, curves that need a bake),
+the permutation as runs, the columns, each clip split with its `cut_frame`, the panels that
+move, the budgets, the `inverse` move and the curves in pages (`offset`, `limit` up to 512).
+Each curve names its owner (`stage_object`, `fx_parameter`, `sound_gain`, `other_native`),
+its treatment (`exact`, `bake`, `blocked`) and the reasons it cannot move exactly
+(`expression`, `cycle`, `time_remap`, `non_keyframe_segment`, `step_not_one`,
+`unrepresentable_cut`, `offset_layer`). A curve moves exactly when every cut keeps its
+interpolation; `timing_policy: bake` samples the others at every integer frame and reports
+what that loses (`loss`: expression, cycle, time remap, subframe keys). `move_range` takes
+the same inputs and the `plan_digest`, recomputes the plan and applies it only for the same
+digest (`revision_conflict` with `details.scope: plan` otherwise), so a bake touches only
+the curves the caller reviewed. A locked column, object (the camera included) or channel
+refuses the call as `locked` with its targets; a plan that is not admissible, as
+`timing_conflict`; a budget (2,000,000 exposure snapshots or bake samples, 4096 clip
+splits), as `resource_limit`. The result returns the `inverse` move: moving again with it
+restores the rows, the clips, the panels and every curve value at every integer frame;
+baked curves keep their sampled keys. A request that leaves every row in place changes
+nothing.
+
 The `lipsync` toolset applies mouth timing to a drawing column. `lipsync.import`
 reads a Papagayo `.dat` file (`MohoSwitch1` header, `<frame> <shape>` lines with
 1-based, strictly increasing frames, Preston Blair shapes with `other` as `etc`) or
@@ -3837,9 +3862,9 @@ the adapter and the live editor bridge add the rest.
   `drawing.merge`, `level.canvas.resize`, `level.duplicate`, `level.remove`, `level.rename`,
   `level.settings.set`, `scene.guides.set`, `scene.output.set`, `scene.properties.inspect`,
   `timeline.retime`
-- `storyboard` toolset (4):
-  `storyboard.panel.create`, `storyboard.panel.delete`, `storyboard.panel.update`,
-  `storyboard.panels`
+- `storyboard` toolset (6):
+  `storyboard.move_plan`, `storyboard.move_range`, `storyboard.panel.create`,
+  `storyboard.panel.delete`, `storyboard.panel.update`, `storyboard.panels`
 - `styles` toolset (11):
   `palette.gradient.set`, `palette.keys.copy`, `palette.keys.delete`, `palette.keys.retime`,
   `palette.keys.set`, `palette.style.remap`, `palette.style.replace_type`,

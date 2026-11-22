@@ -1061,8 +1061,11 @@
      "reason": "no tool copies a panel"
     },
     "reorder": {
-     "disposition": "planned",
-     "outcome": "storyboard.reorder_and_retime"
+     "tools": [
+      "storyboard.move_plan",
+      "storyboard.move_range"
+     ],
+     "evidence": "mcp_storyboard_move_cases.py"
     },
     "remove": {
      "tools": [

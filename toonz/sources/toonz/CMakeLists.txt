@@ -426,6 +426,7 @@ set(SOURCES
     automation_tracker.cpp
     automation_tracker_job.cpp
     automation_storyboard.cpp
+    automation_storyboard_move.cpp
     automation_subxsheet.cpp
     automation_annotations.cpp
     automation_notes.cpp
