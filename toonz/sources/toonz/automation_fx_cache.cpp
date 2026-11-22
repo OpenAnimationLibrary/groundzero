@@ -1032,7 +1032,10 @@ QJsonValue replaceCache(Context& context, const QJsonObject& params) {
     QJsonObject request{{"document_id", document.id},
                         {"kind", "particle_cache"},
                         {"path", job->package()},
-                        {"name", "particles-" + digest.left(16)}};
+                        {"name", QString("particles-%1-%2-%3")
+                                     .arg(digest.left(16))
+                                     .arg(job->bake.start)
+                                     .arg(job->bake.end)}};
     const QJsonObject imported =
         executeResources(context, "resource.import", request).toObject();
     resourceId = imported.value("resource").toObject().value("resource_id").toString();

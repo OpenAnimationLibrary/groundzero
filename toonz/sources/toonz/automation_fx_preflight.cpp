@@ -522,11 +522,15 @@ private:
   }
 
   void requireSprite(TFx* node, TFx* effect, int frame, QJsonObject details) {
-    const int pixels = automationParticleSpritePixels(
-        effect, m_particles[node].widest, m_geometry.scale(node, frame));
+    const double perUnit = m_geometry.scale(node, frame);
+    const int pixels =
+        automationParticleSpritePixels(effect, m_particles[node].widest, perUnit);
     if (pixels <= kParticleMaximumSpritePixels) return;
     details.insert("reason", "extent");
     details.insert("parameter", "scale");
+    details.insert("widest_units", m_particles[node].widest);
+    details.insert("pixels_per_unit", perUnit);
+    details.insert("scale_percent", automationParticleMaximumScale(effect));
     details.insert("extent_px", pixels);
     details.insert("max_px", kParticleMaximumSpritePixels);
     throw Error("fx_preflight_failed",

@@ -10,9 +10,11 @@
 #include "tparamcontainer.h"
 #include "tparamset.h"
 #include "trasterfx.h"
+#include "toonz/dpiscale.h"
 #include "toonz/tcolumnfx.h"
 #include "toonz/txshcell.h"
 #include "toonz/txshlevelcolumn.h"
+#include "toonz/txshsimplelevel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -44,8 +46,9 @@ TRangeParam* rangeParam(TFx* fx, const char* name) {
 }
 
 // The widest side, in fx units, of the box any drawing the column exposes
-// fills at the identity affine; 0 when a box cannot be measured here or is
-// unbounded (the native then sizes the sprite from the output tile).
+// fills at the identity affine, once its dpi is made up for; 0 when a box
+// cannot be measured here or is unbounded (the native then sizes the sprite
+// from the output tile).
 double widestDrawing(TLevelColumnFx* column, int first, int last) {
   TRenderSettings settings;
   std::set<std::pair<TXshLevel*, TFrameId>> seen;
@@ -64,6 +67,11 @@ double widestDrawing(TLevelColumnFx* column, int first, int last) {
     }
     if (box.isEmpty()) continue;
     if (box == TConsts::infiniteRectD) return 0;
+    // The scene builder places a raster level through an affine that makes
+    // up for its dpi (scenefx.cpp), so the sprite is sized from the box in
+    // fx units, not in image pixels.
+    if (TXshSimpleLevel* simple = cell.getSimpleLevel())
+      box = getDpiAffine(simple, cell.m_frameId, true) * box;
     widest = std::max({widest, box.getLx(), box.getLy()});
   }
   return widest;
