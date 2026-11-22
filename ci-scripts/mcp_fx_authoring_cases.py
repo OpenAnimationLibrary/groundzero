@@ -125,7 +125,7 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_celEdgeLinesFx": {"gap": 4, "weight001": 6},
     "STD_printProcessFx": {"cellSize": 4, "seed": 9},
     "STD_celColorExpandFx": {"radius": 12},
-    "STD_celColorKeyFx": {"enabledColors": 1, "use001": 1, "threshold001": 0.6},
+    "STD_celColorKeyFx": {"use001": 1, "key001": [255, 0, 0, 255], "threshold001": 0.1},
     "STD_celBoundaryBlurFx": {"amount": 12},
     "STD_flowDisplaceFx": {"strength": 24, "noiseAmplitude": 8, "seed": 9},
     "STD_dotScreenFx": {"spacing": 4, "seed": 9},
