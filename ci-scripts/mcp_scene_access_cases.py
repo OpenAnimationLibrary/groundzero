@@ -123,7 +123,7 @@ _BASE_CACHE: dict[Path, Path] = {}
 
 
 def kept_base_package(case: NativeAcceptance) -> Path:
-    """Return a copy of the base package in the case's own `base` folder.
+    """Return a copy of the base package in the case's own `base` folder (a new one each call).
 
     The first call of a test process builds the package through the case's worker, as
     `base_package` does, and keeps a copy; later calls copy that one without a worker. The copy
@@ -140,6 +140,10 @@ def kept_base_package(case: NativeAcceptance) -> Path:
         return built
     case.worker.call("automation.list_documents", {})
     copy = case.workspace / "base" / kept.name
+    for number in range(2, 1000):
+        if not copy.exists():
+            break
+        copy = case.workspace / "base" / f"{kept.name}-{number}"
     shutil.copytree(kept, copy)
     return copy
 

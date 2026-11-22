@@ -306,14 +306,26 @@ def _node_writes(case: NativeAcceptance, document: str, effect: str) -> None:
         case.mutate("fx.enabled.set", document, fx_id=effect, enabled=not enabled)
 
 
-# Ports a type's profile refuses to link (PORT_NOT_ADMITTED at fx.connect).
+# Ports a type's profile refuses to link (PORT_NOT_ADMITTED at fx.connect): the ino blur's
+# Reference, and every Control port of the particle node.
 REFUSED_PORTS = {("STD_inoBlurFx", "Reference")}
+CONTROL_REFUSED = {"STD_particlesFx"}
+
+
+def _linkable(entry: dict) -> list[dict]:
+    """The ports of a catalog entry that fx.connect admits."""
+    return [
+        port
+        for port in entry["ports"]
+        if (entry["type"], port["name"]) not in REFUSED_PORTS
+        and not (entry["type"] in CONTROL_REFUSED and port["control"])
+    ]
 
 
 def _type_writes(case: NativeAcceptance, document: str, card: str, entry: dict) -> None:
     effect = case.mutate("fx.create", document, type=entry["type"], name="Typed")["fx_id"]
     _node_writes(case, document, effect)
-    ports = [port for port in entry["ports"] if (entry["type"], port["name"]) not in REFUSED_PORTS]
+    ports = _linkable(entry)
     for port in ports:
         case.mutate("fx.connect", document, fx_id=effect, port=port["name"], source_fx_id=card)
     _node_writes(case, document, effect)
