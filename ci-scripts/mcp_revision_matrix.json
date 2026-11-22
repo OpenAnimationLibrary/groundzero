@@ -16544,6 +16544,7 @@
    "bumps": "none; a decode job is not document content",
    "reads": [],
    "success": null,
+   "unexercised": "the success path needs the configured FFmpeg and a compressed audio file in an input root, and the matrix worker starts without media tools; mcp_audio_decode_cases.py starts a worker with them, decodes, polls the job and imports its result",
    "reject": [
     {
      "args": {
@@ -16573,6 +16574,7 @@
     }
    ],
    "success": null,
+   "unexercised": "the success path needs the configured Rhubarb tool tree and a sound source, and the matrix worker starts without lip-sync tools; mcp_lipsync_cases.py starts a worker with a fake Rhubarb, runs the analysis job and reads its result",
    "reject": [
     {
      "args": {
