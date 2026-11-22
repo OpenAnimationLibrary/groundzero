@@ -3,6 +3,7 @@
 #include "automation_drawing_analysis.h"
 #include "automation_jobs.h"
 #include "automation_journal.h"
+#include "automation_library_write.h"
 #include "automation_dispatch.h"
 #include "automation_activity.h"
 #include "automation_files.h"
@@ -939,6 +940,8 @@ int domainTestResult(Context& context) {
       {"AutomationJobsTests", [&context] { runAutomationJobsTests(context); }},
       {"AutomationJournalTests",
        [&context] { runAutomationJournalTests(context); }},
+      {"AutomationLibraryWriteTests",
+       [&context] { runAutomationLibraryWriteTests(context); }},
       {"AutomationSceneCheckTests",
        [&context] { runAutomationSceneCheckTests(context); }},
       {"AutomationSheetRecordTests",

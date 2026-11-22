@@ -514,6 +514,7 @@ set(SOURCES
     automation_studio_lifecycle.cpp
     automation_color_model.cpp
     automation_library.cpp
+    automation_library_write.cpp
     automation_scene_source.cpp
     automation_scene_access.cpp
     automation_scene_host.cpp
@@ -1572,6 +1573,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_shared_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_palette_links_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_studio_write_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_library_write_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_files_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_host_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_import_test.cpp)

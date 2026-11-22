@@ -954,6 +954,23 @@ def _library_inspect(_f: Fixture) -> list[Call]:
     ]
 
 
+def _library_preview(_f: Fixture) -> list[Call]:
+    stale = {"name": "Rig", "expected_file_revision": "sha256:" + "0" * 64}
+    return [
+        Call(
+            "delete",
+            {"request": {"operation": "library.delete", **stale, "on_known_consumers": "reject"}},
+            EITHER,
+        ),
+        Call(
+            "rename",
+            {"request": {"operation": "library.rename", **stale, "new_name": "Other"}},
+            EITHER,
+        ),
+        Call("unknown operation", {"request": {"operation": "nothing"}}, SCHEMA),
+    ]
+
+
 def _library_thumbnail(_f: Fixture) -> list[Call]:
     return [
         Call("template", {"kind": "template", "name": "Rig"}),
@@ -1389,6 +1406,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "brush.resource.list": _resource_list,
     "brush.resource.inspect": _resource_inspect,
     "library.inspect": _library_inspect,
+    "library.preview": _library_preview,
     "library.thumbnail": _library_thumbnail,
     "storyboard.panels": _pinned_with("revision_conflict"),
     "subxsheet.inspect": _subxsheet_inspect,

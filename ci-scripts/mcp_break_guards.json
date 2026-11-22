@@ -7124,5 +7124,91 @@
     ]
    }
   ]
+ },
+ {
+  "id": "shared-verdict-reads-the-files",
+  "file": "toonz/sources/toonz/automation_journal.cpp",
+  "native": true,
+  "find": "    planned  = planned && now == row.value(\"planned_revision\").toString();\n",
+  "replace": "    planned  = planned;\n",
+  "why": "A shared write is applied only when every planned path holds its planned revision.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationJournalTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_crash_between_commits_reports_each_file"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-delete-keeps-claimed-folder",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "    if (claims.isEmpty())\n",
+  "replace": "    if (true)\n",
+  "why": "library.delete keeps a level folder another item's sidecar claims (PRD-08 F5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_rename_and_delete_keep_recovery_and_claimed_folders"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-revision-needs-current-plan",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "  if (digest != requiredString(target, \"plan_digest\"))\n",
+  "replace": "  if (false && digest != requiredString(target, \"plan_digest\"))\n",
+  "why": "A new revision is refused when the Library or the document changed since its preview.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_writes_refuse_stale_plans_grants_and_known_consumers"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-failed-step-undoes",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "      restored = m_undo.back()() && restored;\n",
+  "replace": "      restored = restored;\n",
+  "why": "A failing Library commit step undoes the steps before it (PRD-08 F6).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_failed_step_rolls_back"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-records-its-intent",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "  recordSharedIntent(context, Role, plan.root,\n",
+  "replace": "  if (false) recordSharedIntent(context, Role, plan.root,\n",
+  "why": "A Library write records its R-DUR intent before the first file effect (P-LC-12).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_crash_between_commits_reports_each_file"
+    ]
+   }
+  ]
  }
 ]
