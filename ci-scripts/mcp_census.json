@@ -18,6 +18,7 @@
   "brush_raster.txt",
   "brush_toonzraster.txt",
   "brush_vector.txt",
+  "com.apple.quarantine",
   "details.blockers",
   "details.cause",
   "details.cause_code",
@@ -29,6 +30,7 @@
   "details.owner_tool",
   "details.path",
   "details.plan_digest",
+  "details.probe_endings",
   "details.reason",
   "details.releasable",
   "details.required_gap_tolerance_centi",
@@ -43,7 +45,10 @@
   "failure.code",
   "formats.admitted",
   "inputs.source_fingerprint",
+  "movie.audio",
   "outputs.directory",
+  "recovery.ini",
+  "session.lock",
   "termination.forced_processes"
  ],
  "formats": [
