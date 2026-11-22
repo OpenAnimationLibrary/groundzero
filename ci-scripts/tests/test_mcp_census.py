@@ -286,7 +286,10 @@ class CensusFailureCases(unittest.TestCase):
         self.assert_reports(problems, "live.receipt: in live-protocol.ts but not in the census")
 
     def test_numeric_claims_must_match(self) -> None:
-        self.readme = self.readme.replace("admits 38 builtins", "admits 37 builtins")
+        builtins = self.census["claims"]["fx_builtins"]
+        self.readme = self.readme.replace(
+            f"admits {builtins} builtins", f"admits {builtins - 1} builtins"
+        )
         self.assert_reports(self.static(), "README FX profile or builtin count differs")
         claimed = self.census["claims"]["protocol_version"]
         self.readme = self.readme.replace(
