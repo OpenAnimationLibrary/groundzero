@@ -408,7 +408,9 @@ void collections(Context& context) {
   // P-LC-7: a removed level's handle stays invalid, even when a new level
   // takes its address.
   result(dispatcher, "level.remove",
-         at(document, {{"level_id", prop}, {"exposure_policy", "refuse"}}));
+         at(document, {{"level_id", prop},
+                       {"exposure_policy", "refuse"},
+                       {"collection_policy", "keep_dormant"}}));
   for (int index = 0; index < 8; ++index)
     createLevel(dispatcher, document, QString("Reuse %1").arg(index), 0);
   require(codeOf(failure(dispatcher, "cast.levels.update",

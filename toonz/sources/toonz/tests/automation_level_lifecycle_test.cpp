@@ -207,7 +207,9 @@ void removeClearsNestedExposures(Context& context) {
       "the refusal did not list the nested usage");
   const QJsonObject result =
       call(fixture, "level.remove",
-           {{"level_id", id}, {"exposure_policy", "clear"}})
+           {{"level_id", id},
+            {"exposure_policy", "clear"},
+            {"collection_policy", "keep_dormant"}})
           .toObject();
   require(result.value("cells_cleared").toInt() == 5,
           "clear did not report 5 cells");
