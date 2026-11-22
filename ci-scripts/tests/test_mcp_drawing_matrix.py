@@ -180,6 +180,78 @@ class ScopeAndPlatformTests(unittest.TestCase):
         self.assertIn("both client modes", matrix.check_platforms(changed, census())[0])
 
 
+class JourneyEvidenceTests(unittest.TestCase):
+    LIVE = "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp::rasterTiles"
+    RIG = "ci-scripts/mcp_w6_journey.py::run_mode"
+    DIGEST = "ab12cd34"
+
+    def recorded(self, journeys: dict[str, Any]) -> dict[str, Any]:
+        changed = data()
+        passed = [matrix.case_test(CASE)]
+        identity = dict.fromkeys(absence.IDENTITY_FIELDS, "x")
+        identity["build"] = f"groundzero 1.8 digest {self.DIGEST}"
+        changed["rows"]["vector.edit"]["pixels"] = {"status": "proven", "cases": [self.LIVE]}
+        changed["rows"]["vector.edit"]["reopen_png"] = {"status": "proven", "cases": [self.RIG]}
+        changed["runs"]["r1"] = {
+            "platform": "macOS",
+            "reason": "A recorded run with journey evidence",
+            "identity": identity,
+            "clients": {
+                "worker": {"passed": passed, "failed": [], "skipped": {}},
+                "sdk": {"passed": passed, "failed": [], "skipped": {}},
+            },
+            "journeys": journeys,
+        }
+        changed["platforms"]["macOS"] = {"latest_run": "r1"}
+        return changed
+
+    def verified(self, journeys: dict[str, Any]) -> set[str]:
+        return matrix.verified_cases(self.recorded(journeys), "macOS")
+
+    def test_a_passed_live_journey_of_the_same_build_verifies_its_native_cases(self) -> None:
+        live = {"live": {"status": "passed", "build_digest": self.DIGEST}}
+        self.assertIn(self.LIVE, self.verified(live))
+        self.assertNotIn(self.RIG, self.verified(live))
+
+    def test_a_journey_of_another_build_or_a_failed_one_verifies_nothing(self) -> None:
+        other = {"live": {"status": "passed", "build_digest": "ffff"}}
+        self.assertNotIn(self.LIVE, self.verified(other))
+        failed = {"live": {"status": "failed", "build_digest": self.DIGEST}}
+        self.assertNotIn(self.LIVE, self.verified(failed))
+        changed = self.recorded(failed)
+        self.assertIn(self.LIVE, matrix.failed_cases(changed, "macOS"))
+
+    def test_the_rig_journey_needs_both_client_modes_passed(self) -> None:
+        modes = {"worker": "passed", "sdk": "passed", "live": "failed"}
+        both = {"rig": {"status": "passed", "modes": modes}}
+        self.assertIn(self.RIG, self.verified(both))
+        only = {"rig": {"status": "passed", "modes": {"worker": "passed"}}}
+        self.assertNotIn(self.RIG, self.verified(only))
+
+    def test_a_run_without_the_journeys_still_cannot_be_labelled_complete(self) -> None:
+        changed = self.recorded({})
+        changed["platforms"]["macOS"] = {"latest_run": "r1", "complete": True}
+        found = matrix.check_platforms(changed, census())
+        self.assertIn("a subset run cannot be labelled complete", found[0])
+        live = {"live": {"status": "passed", "build_digest": self.DIGEST}}
+        rig = {"rig": {"status": "passed", "modes": {"worker": "passed", "sdk": "passed"}}}
+        changed = self.recorded({**live, **rig})
+        revision = matrix.stale_case("vector.edit")
+        self.assertIsNotNone(revision)
+        changed["rows"]["vector.edit"]["cancellation"] = {"status": "proven", "cases": [CASE]}
+        passed = [matrix.case_test(CASE), matrix.case_test(revision or "")]
+        for entry in changed["runs"]["r1"]["clients"].values():
+            entry["passed"] = passed
+        changed["platforms"]["macOS"] = {"latest_run": "r1", "complete": True}
+        self.assertEqual(matrix.platform_summary(changed, "macOS")["complete"], True)
+
+    def test_a_malformed_journey_record_is_reported(self) -> None:
+        changed = self.recorded({"live": {"status": "passed", "build_digest": ""}, "other": {}})
+        found = matrix.check_platforms(changed, census())
+        self.assertTrue(any("without naming its build digest" in text for text in found))
+        self.assertTrue(any("unknown journey other" in text for text in found))
+
+
 class CapabilityTests(unittest.TestCase):
     def check(
         self, tools: dict[str, dict[str, Any]], recorded: dict[str, Any] | None = None

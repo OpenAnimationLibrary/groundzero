@@ -1,6 +1,7 @@
 """Record a run of the cases the drawing parity matrix cites.
 
     mcp_drawing_matrix.py record --executable APP --reason WHY --proof P [--proof P ...]
+                                 [--journey NAME=REPORT.json ...]
 
 APP is the OpenToonz application bundle (or its executable) that ran the cases. Each proof is the
 `proof.json` that `scripts/replay.py` wrote for one client mode: one with `--client native` (the
@@ -8,6 +9,8 @@ raw worker) and one with `--client sdk` (through the adapter). The run stores th
 APP's worker reports through `runtime.inspect` and `render.capabilities` (build, operating
 system, Qt, graphics backend, fonts and codec) and which cases passed, failed or were skipped in
 each mode, then regenerates `doc/mcp_drawing_parity.md`. It refuses in CI and without a reason.
+A `--journey live=REPORT.json` (the report of `mcp_live.py` for the same build) records that the
+native live-editor cases the matrix cites passed; see `mcp_drawing_matrix_journeys.py`.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from typing import Any
 
 import mcp_census
 import mcp_drawing_matrix as matrix
+import mcp_drawing_matrix_journeys as journeys
 from mcp_worker import Worker
 
 MINIMUM_REASON = 20
@@ -93,7 +97,26 @@ def clients_of(proofs: list[dict[str, Any]]) -> dict[str, Any]:
     return clients
 
 
-def record(executable: Path, reason: str, proof_paths: list[Path]) -> str:
+def journeys_of(specs: list[str]) -> dict[str, Any]:
+    """The journey evidence of `NAME=REPORT.json` arguments: each report condensed, once."""
+    kept: dict[str, Any] = {}
+    for spec in specs:
+        name, _, path = spec.partition("=")
+        if name in kept:
+            raise SystemExit(f"two reports for the {name} journey")
+        if not path or not Path(path).is_file():
+            raise SystemExit(f"--journey needs NAME=REPORT.json; {spec!r} names no report")
+        try:
+            report = json.loads(Path(path).read_text(encoding="utf-8"))
+            kept[name] = journeys.condense(name, report)
+        except (ValueError, AttributeError) as problem:
+            raise SystemExit(f"--journey {name}: {problem}") from problem
+    return kept
+
+
+def record(
+    executable: Path, reason: str, proof_paths: list[Path], journey_specs: list[str] | None = None
+) -> str:
     """Store a run as the latest of this platform and regenerate the document."""
     if os.environ.get("CI"):
         raise SystemExit("the matrix is never recorded in CI; run this by hand")
@@ -112,6 +135,8 @@ def record(executable: Path, reason: str, proof_paths: list[Path]) -> str:
         "identity": read_identity(executable),
         "clients": clients,
     }
+    if journey_specs:
+        data["runs"][name]["journeys"] = journeys_of(journey_specs)
     data["platforms"][platform]["latest_run"] = name
     matrix.DATA_PATH.write_text(matrix.dump_data(data), encoding="utf-8")
     matrix.DOCUMENT_PATH.write_text(matrix.document_of(data, census), encoding="utf-8")
@@ -124,10 +149,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--executable", type=Path, required=True)
     parser.add_argument("--reason", default="")
     parser.add_argument("--proof", type=Path, action="append", required=True)
+    parser.add_argument("--journey", action="append", default=[], metavar="NAME=REPORT.json")
     arguments = parser.parse_args(argv)
     executable = arguments.executable
     if executable.suffix == ".app":
         executable = executable / "Contents" / "MacOS" / "OpenToonz"
     os.environ.setdefault("QT_QPA_PLATFORM", "cocoa" if sys.platform == "darwin" else "xcb")
-    print(f"drawing matrix: recorded run {record(executable, arguments.reason, arguments.proof)}")
+    name = record(executable, arguments.reason, arguments.proof, arguments.journey)
+    print(f"drawing matrix: recorded run {name}")
     return 0
