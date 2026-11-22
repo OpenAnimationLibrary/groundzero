@@ -10700,5 +10700,111 @@
     "pattern": "test_mcp_shared_guard.py"
    }
   ]
+ },
+ {
+  "id": "fx-profile-version-pin",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "  if (fx->getFxVersion() != profile.version)\n",
+  "replace": "  if (false)\n",
+  "why": "A stored effect at another native version than its profile row states is refused (UNSUPPORTED_FX), never admitted under the row's bounds.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "compositing_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-profile-enum-subset-applied",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "    if (named(entry.name, name)) schema = subset(schema, entry.values);\n",
+  "replace": "    if (false) schema = subset(schema, entry.values);\n",
+  "why": "A row's enum subset narrows the advertised menu and the accepted values; without it every native item is admitted.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "procedural_fractal_noise_subset_and_pins"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxRegistryTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-preflight-reason-registered",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "        {\"positive_determinant\", &Preflight::requirePositiveDeterminant},\n",
+  "replace": "",
+  "why": "Every render preflight check a profile row names has a function; a dropped check is caught by the table's own soundness test.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxRegistryTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-exclusions-row-needs-registered-type",
+  "file": "ci-scripts/mcp_fx_exclusions.json",
+  "find": "\"type\": \"STD_spiralFx\",",
+  "replace": "\"type\": \"STD_spiralFxx\",",
+  "why": "Every exclusion row names a registered type, and every registered type has a row.",
+  "tests": [
+   {
+    "kind": "static",
+    "script": "mcp_fx_exclusions"
+   }
+  ]
+ },
+ {
+  "id": "fx-exclusions-uncovered-type-fails",
+  "file": "ci-scripts/mcp_fx_exclusions.py",
+  "find": "for kind in sorted(registered - set(admitted) - named)",
+  "replace": "for kind in []",
+  "why": "A registered effect type that is neither admitted nor listed fails the exclusions check.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_fx_exclusions.py"
+   }
+  ]
+ },
+ {
+  "id": "fx-exclusions-admitted-row-fails",
+  "file": "ci-scripts/mcp_fx_exclusions.py",
+  "find": "for kind in sorted(named & set(admitted))",
+  "replace": "for kind in []",
+  "why": "A type that is admitted has no exclusion row; the row is removed when the type is admitted.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_fx_exclusions.py"
+   }
+  ]
+ },
+ {
+  "id": "fx-exclusions-document-current",
+  "file": "ci-scripts/mcp_fx_exclusions.py",
+  "find": "elif not path.exists() or path.read_text(encoding=\"utf-8\") != text:",
+  "replace": "elif False:",
+  "why": "The committed exclusions document is what the tables generate.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_fx_exclusions.py"
+   }
+  ]
  }
 ]
