@@ -117,7 +117,7 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
         "a_point8": [-196, 0],
     },
     # Cel, comic and print finishing (w8-fx-families S2).
-    "STD_celColorKeepFx": {"color001": [24, 72, 192, 255]},
+    "STD_celColorKeepFx": {"color001": [255, 0, 0, 255]},
     "STD_celSmootherFx": {"smoothRange": 24},
     "STD_celSmoother2Fx": {"smoothRange": 12, "smoothness": 40},
     "STD_watercolourFx": {"wobble": 8, "granulation": 0.6, "seed": 9},

@@ -361,20 +361,20 @@ const char* const kRecipes[] = {
    "kind": "frames_differ",
    "frames": [
     0,
-    1
+    2
    ]
   },
   {
    "kind": "reopen_pixels_equal",
    "frames": [
     0,
-    1
+    2
    ]
   }
  ],
  "units": {
   "frame_origin": 0,
-  "frames": "zero-based scene frames; the check frames are 0 and 1",
+  "frames": "zero-based scene frames; the check frames are 0 and 2; the boil changes every cycle frames (2 by default)",
   "lengths": "native fxLength units where a parameter has that measure",
   "frame_rate": "the scene's, unchanged"
  },

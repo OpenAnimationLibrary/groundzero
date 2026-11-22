@@ -87,7 +87,8 @@ def _check_bounds(case: NativeAcceptance, document: str, effect: str, kind: str)
         for number in (low - outside, high + outside):
             params = {"fx_id": effect, "parameter": name, "value": _value(schema, number)}
             _reject_unchanged(case, document, "fx.parameter.set", params, "OUT_OF_RANGE")
-        for number in (low, high):
+        # Ends in the low endpoint, so a later parameter's endpoints meet no constraint.
+        for number in (low, high, low):
             value = _value(schema, number)
             case.mutate("fx.parameter.set", document, fx_id=effect, parameter=name, value=value)
 
@@ -124,10 +125,30 @@ def cel_comic_presets_copy_and_reopen_first_half(case: NativeAcceptance) -> None
     presets_cover_native_types(case, CEL_TYPES[:7])
 
 
+def _disk(case: NativeAcceptance, document: str) -> str:
+    """A disk on transparency: color expansion fills transparent pixels, which artwork lacks."""
+    disk = case.mutate("fx.create", document, type="STD_radialGradientFx", frame_count=13)
+    values = {
+        "period": 3,
+        "innerperiod": 3,
+        "color1": [240, 200, 120, 255],
+        "color2": [0, 0, 0, 0],
+    }
+    for name, value in values.items():
+        case.mutate("fx.parameter.set", document, fx_id=disk["fx_id"], parameter=name, value=value)
+    return disk["fx_id"]
+
+
 @acceptance_case
 def cel_comic_presets_copy_and_reopen_second_half(case: NativeAcceptance) -> None:
-    """Presets of the other seven types (two generators) replay on a copy and after reopen."""
-    presets_cover_native_types(case, CEL_TYPES[7:])
+    """Presets of six more types (two generators) replay on a copy and after a reopen."""
+    presets_cover_native_types(case, CEL_TYPES[8:])
+
+
+@acceptance_case
+def cel_color_expand_preset_copy_and_reopen(case: NativeAcceptance) -> None:
+    """Cel color expand's preset replays on a copy and after a reopen, over a disk."""
+    presets_cover_native_types(case, ("STD_celColorExpandFx",), _disk)
 
 
 def _render(case: NativeAcceptance, document: str, frame: int) -> tuple[list[Any], list[Any]]:
