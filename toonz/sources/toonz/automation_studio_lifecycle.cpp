@@ -1,5 +1,6 @@
 #include "automation_drawing_common.h"
 #include "automation_files.h"
+#include "automation_journal.h"
 #include "automation_palette_links.h"
 #include "automation_shared.h"
 #include "automation_shared_parse.h"
@@ -575,6 +576,10 @@ QJsonObject commitReplace(Context& context, const Plan& plan) {
   SharedRootLock lock(context, plan.root, plan.role);
   const QString relative = recoveryPath(context, plan);
   const QString kept     = makeRecoveryParent(plan, relative);
+  recordSharedIntent(context, plan.role, plan.root,
+                     {sharedIntentFile(plan.path, plan.expected, planned),
+                      sharedIntentFile(relative, QJsonValue(), plan.expected)},
+                     relative.section('/', 0, 1));
   replaceKeepingRecovery(context, plan, staged.fileName(), kept);
   if (hashSharedFile(plan.absolute, PaletteBytes).revision != planned)
     throw Error("io_error", "The replaced palette does not hold the plan.",
@@ -642,6 +647,16 @@ QJsonObject movePalette(Context& context, const QJsonObject& params) {
     throw Error("revision_conflict", "The source changed.",
                 {{"scope", plan.folder ? "tree" : "shared_file"}});
   const QString destination = QDir(plan.root).filePath(plan.destination);
+  const QString moved       = sharedPathRevision(plan.absolute);
+  // A case-only rename names one entry on a case-folding file system.
+  const bool caseOnly = foldedName(plan.destination) == foldedName(plan.path);
+  recordSharedIntent(
+      context, plan.role, plan.root,
+      caseOnly
+          ? QJsonArray{sharedIntentFile(plan.destination, moved, moved)}
+          : QJsonArray{sharedIntentFile(plan.path, moved, QJsonValue()),
+                       sharedIntentFile(plan.destination, QJsonValue(), moved)},
+      {});
   context.markMutationStarted();
   if (foldedName(plan.destination) == foldedName(plan.path)) {
     const QString step = QFileInfo(destination).absolutePath() + "/.gz-move-" +
@@ -670,6 +685,10 @@ QJsonObject deletePalette(Context& context, const QJsonObject& params) {
   requireCurrent(plan);
   const QString relative = recoveryPath(context, plan);
   const QString kept     = makeRecoveryParent(plan, relative);
+  recordSharedIntent(context, plan.role, plan.root,
+                     {sharedIntentFile(plan.path, plan.expected, QJsonValue()),
+                      sharedIntentFile(relative, QJsonValue(), plan.expected)},
+                     relative.section('/', 0, 1));
   context.markMutationStarted();
   moveExclusive(plan.absolute, kept);
   flushDirectory(QFileInfo(plan.absolute).absolutePath());
@@ -707,6 +726,11 @@ QJsonObject deleteFolder(Context& context, const QJsonObject& params) {
       throw Error("already_exists",
                   "The folder is not empty; delete or move its entries first.",
                   {{"entry", entry.fileName()}});
+  recordSharedIntent(
+      context, role, root,
+      {sharedIntentFile(segments.join('/'), sharedPathRevision(absolute),
+                        QJsonValue())},
+      {});
   context.markMutationStarted();
   for (const EntryInfo& entry : entries)
     QFile::remove(QDir(absolute).filePath(entry.fileName()));

@@ -1,8 +1,10 @@
 #include "automation.h"
 #include "automation_build_identity.h"
 #include "automation_drawing_analysis.h"
+#include "automation_helper_launch.h"
 #include "automation_jobs.h"
 #include "automation_journal.h"
+#include "automation_library_write.h"
 #include "automation_dispatch.h"
 #include "automation_activity.h"
 #include "automation_files.h"
@@ -937,9 +939,12 @@ int domainTestResult(Context& context) {
       {"AutomationRenderProfileTests",
        [] { runAutomationRenderProfileTests(); }},
       {"AutomationCompareTests", [] { runAutomationCompareTests(); }},
+      {"AutomationHelperLaunchTests", [] { runAutomationHelperLaunchTests(); }},
       {"AutomationJobsTests", [&context] { runAutomationJobsTests(context); }},
       {"AutomationJournalTests",
        [&context] { runAutomationJournalTests(context); }},
+      {"AutomationLibraryWriteTests",
+       [&context] { runAutomationLibraryWriteTests(context); }},
       {"AutomationSceneCheckTests",
        [&context] { runAutomationSceneCheckTests(context); }},
       {"AutomationSheetRecordTests",
@@ -1014,6 +1019,9 @@ void openJournal(Context& context, const Options& options,
     start.outputRoots.insert(it.key(), it.value().path);
     if (it.value().modify) start.outputModify.append(it.key());
   }
+  for (auto it = context.sharedRoots.constBegin();
+       it != context.sharedRoots.constEnd(); ++it)
+    start.sharedRoots.insert(it.key(), it.value().path);
   start.authorityDigest = authorityReport(context).value("digest").toString();
   // The build digest every other report names; computed on another thread
   // since prefetchBuildIdentity, so this waits for what is left of it.

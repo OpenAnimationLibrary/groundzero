@@ -556,7 +556,7 @@ handshake, since a cold start on a loaded machine spends most of that loading th
 executable. A worker that does not answer in time fails the call with a message that
 says the handshake timed out and after how many milliseconds.
 
-The adapter requires native automation protocol version 5. An older or newer
+The adapter requires native automation protocol version 6. An older or newer
 worker is refused with `INCOMPATIBLE_WORKER`.
 
 Ask the MCP host to list tools to see the capabilities of that binary. Tool input
@@ -648,7 +648,9 @@ A declaration gives:
 - `inputSchema`: the whole input schema, with everything the tool list leaves out.
 - `effects`: the class (`read`, `document_write`, `document_lifecycle`,
   `job_start`, `job_control` or `session`), the effect on documents, the files read
-  or written, the jobs and helper processes started, whether existing state can be
+  or written, the jobs and helper processes started (`processes`: `parse_helper`,
+  `media_tools`, `neural_helper`, `scene_host`, `conversion_helper`, `lipsync_tools`),
+  whether existing state can be
   changed or removed (`overwrites`), and the grants needed. Writes keep no undo
   history, never claim a rollback, replay their receipt on retry, keep the
   revision on an exact no-op, and report `partially_applied` when they fail after
@@ -2355,6 +2357,48 @@ palette in memory can still overwrite the change when it saves.
 `studio_palette.folder.delete` removes an empty folder (only the .DS_Store,
 Thumbs.db or desktop.ini files of the system may be in it), never `Global Palettes`.
 
+Library templates are written the same way, under `--shared-write library`.
+`library.publish` writes a document's root sheet as `templates/<name>.tnz` with
+its sidecar `<name>.libinfo` and, with `thumbnail_artifact_id` (a PNG frame of a
+render job this worker still holds; `artifacts_unavailable` after `job.discard`),
+the icon `templates/sceneIcons/<name> .png`. The document is first saved and
+verified as a private package; its files go into a level folder
+`<name>_r<revision>` (the name in ASCII letters, digits, space, dash and
+underscore) that the scene names as `$scenefolder/<folder>/...`, so no template
+refers to anything outside the Library. Before any Library file changes, the
+staged template is reopened from its private copy in a scene host and must load
+every level with the document's sheets, levels, frames, effects and drawings
+(`reopened` in the result); otherwise the call returns `invalid_package` with
+`details.stage: "reopen"`. `target.mode: "new"` creates an item with
+a new id at revision 1 (`on_collision` `reject` or `suffix`, the native numbering)
+and never overwrites; the item becomes visible last, when its `.tnz` appears.
+`target.mode: "new_revision"` takes the `item_id`, `expected_item_revision`,
+`expected_file_revision`, `write_policy: "write_through"` and the `plan_digest` of
+`library.preview`: the new revision gets a fresh level folder, the earlier ones
+stay for scenes that still read them (listed in the sidecar as
+`supersededLevelFolder` elements, which the editor skips), and the previous
+`.tnz`, sidecar and icon are kept in recovery. `library.rename` moves the sidecar,
+icon and template to a new name, keeping id, revision and level folder;
+`library.delete` moves the template, sidecar, icon and the level folder into
+recovery, except a folder another item's sidecar claims, which stays and is
+reported, and refuses an item a scanned scene names unless
+`on_known_consumers: "proceed"`. Every result lists the files it touched with
+their revisions (`shared_files` in `effects`), the recovery entries and the known
+consumers, whose completeness is always `partial` (`unconfigured_projects`: other
+projects are never scanned). A failing step undoes the earlier ones and returns
+`partially_applied` with `outcome: "rolled_back"` (or `partial` with the files
+that could not be restored).
+
+Every shared write (studio palettes and Library) records a journal intent before
+its first file effect: the root's role, each path it may change with the revision
+expected before and planned after, and the recovery folder. `operation.status` of
+such a write reports a `verdict` in any state, judged from the files as they are
+now: `applied` when every path holds its planned revision, `not_applied` when every
+path holds its expected one, `mixed` otherwise, with each path's `found`
+(`planned_revision`, `expected_revision`, `other` or `absent`) in the
+verdict's `shared_files`; a worker that does not hold the root reports
+`not_checked` and leaves the operation for one that does.
+
 User scenes open read-only in the `core` toolset. `project.list` lists the read
 roots (the workspace and each `--input-root`) and the native projects under them,
 at most depth 4, 20,000 entries and 10 seconds per call, paged at 64. A folder is
@@ -2804,8 +2848,10 @@ Every job tool works on any job kind. `render.preview`, `render.submit` and
 `job.list` lists the worker's retained jobs newest first (filter by `document_id`,
 `kind` and `state` `active`, `terminal` or `any`; `offset` and `limit` up to 64),
 `job.cancel` requests cancellation, and `job.result` returns `{job, artifacts}` for a
-completed render job. A record carries `job_id`, `kind`, `lane` (`render` or
-`analysis`), `executor` (`worker` or `scene_host`), `status` and `terminal`, the
+completed render job. A record carries `job_id`, `kind`, `lane` (`render`,
+`analysis`, `conversion` or `audio`), `executor` (`worker`, `scene_host`,
+`conversion_helper`, or `configured_program` for a job whose work is a program you
+configured, such as FFmpeg or Rhubarb), `status` and `terminal`, the
 owning `worker` (`instance_id` and build identity), `plugin_policy`
 (`builtin_only`), `limits`, `inputs` (the request as admitted, the snapshot
 package's manifest SHA-256, and a read-only document's source fingerprint),
@@ -2817,7 +2863,12 @@ reports. Statuses are `preparing`, `running`,
 `cancellation_requested` and `finalizing`, then terminal `completed`, `failed`,
 `canceled` or `deadline_exceeded`. A stopped job's termination `mode` is `forced`
 when its encoder, movie probe, Neural helper or scene host was killed, and
-`forced_processes` names which; otherwise it is `cooperative`. A job whose writers
+`forced_processes` names which; otherwise it is `cooperative`. Each lane runs one job
+at a time and retains at most 32 (`job.list` `limits`); a second job on a busy lane is
+refused with the lane's busy code (`render_busy`, `analysis_busy`, `conversion_busy`,
+`audio_busy`). The audio lane, for decoding and lip-sync analysis by configured programs,
+also holds at most 1 GiB of job storage, 256 MiB for each running job (`resource_limit`
+with the limit `lane_storage_bytes`). A job whose writers
 are still open 30 seconds after a stop request reports `stalled: true` and stays
 non-terminal while native work may still run; `job.status` and `job.cancel` keep
 answering, and a new worker is the recovery. `job.status`, and `job.cancel` for a
@@ -2847,7 +2898,7 @@ job's result or artifacts. It works on any job kind, but only on a terminal job:
 one is refused with `in_use`, `details.reason` `not_terminal` and `details.next`
 `job.cancel`. It removes the job's private directory (for a render, the frames or movie
 and the snapshot manifest), frees its slot in the lane, and returns `job_id`, `kind`,
-`final_status`, `discarded: true`, `freed_bytes` and `retained_jobs {render, analysis}`;
+`final_status`, `discarded: true`, `freed_bytes` and `retained_jobs {render, analysis, conversion, audio}`;
 an exact retry returns the same result, in a later worker too. Afterwards `job.status`,
 `job.result`, `job.cancel`, `job.discard` and `artifact.read` of the job or its artifacts
 answer `job_discarded` (`details.job_id`, `kind`, `final_status`,
@@ -3505,8 +3556,9 @@ the adapter and the live editor bridge add the rest.
   `offset_layer.train`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.ik.apply`,
   `rig.inspect`, `rig.pin.clear`, `rig.pin.set`, `rig.skeleton.inspect`, `tracker.analyze`,
   `tracker.apply`, `tracker.regions.set`
-- `shared-library` toolset (26):
-  `library.inspect`, `library.list`, `library.thumbnail`, `palette.color_model.inspect`,
+- `shared-library` toolset (30):
+  `library.delete`, `library.inspect`, `library.list`, `library.preview`, `library.publish`,
+  `library.rename`, `library.thumbnail`, `palette.color_model.inspect`,
   `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`,
   `palette.link.set`, `palette.link.update`, `palette.links`, `palette.reference_colors.apply`,
   `palette.studio.load`, `shared.consumers`, `shared.roots`, `studio_palette.delete`,

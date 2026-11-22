@@ -51895,7 +51895,8 @@
             "enum": [
               "worker",
               "scene_host",
-              "conversion_helper"
+              "conversion_helper",
+              "configured_program"
             ],
             "type": "string"
           },
@@ -52033,7 +52034,14 @@
               "to_toonz_raster",
               "svg_import",
               "svg_export",
-              "tracker_analysis"
+              "tracker_analysis",
+              "audio_decode",
+              "lipsync_analysis",
+              "relink_probe",
+              "cast_duplicates",
+              "structured_export",
+              "particle_bake",
+              "particle_export"
             ],
             "type": "string"
           },
@@ -52041,7 +52049,8 @@
             "enum": [
               "render",
               "analysis",
-              "conversion"
+              "conversion",
+              "audio"
             ],
             "type": "string"
           },
@@ -52209,11 +52218,13 @@
                     "parse_helper",
                     "neural_helper",
                     "worker",
-                    "conversion_helper"
+                    "conversion_helper",
+                    "media_tools",
+                    "lipsync_tools"
                   ],
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 9,
                 "minItems": 0,
                 "type": "array"
               },
@@ -52528,7 +52539,8 @@
             "enum": [
               "worker",
               "scene_host",
-              "conversion_helper"
+              "conversion_helper",
+              "configured_program"
             ],
             "type": "string"
           },
@@ -52763,7 +52775,14 @@
               "to_toonz_raster",
               "svg_import",
               "svg_export",
-              "tracker_analysis"
+              "tracker_analysis",
+              "audio_decode",
+              "lipsync_analysis",
+              "relink_probe",
+              "cast_duplicates",
+              "structured_export",
+              "particle_bake",
+              "particle_export"
             ],
             "type": "string"
           },
@@ -52771,7 +52790,8 @@
             "enum": [
               "render",
               "analysis",
-              "conversion"
+              "conversion",
+              "audio"
             ],
             "type": "string"
           },
@@ -52903,11 +52923,13 @@
                     "parse_helper",
                     "neural_helper",
                     "worker",
-                    "conversion_helper"
+                    "conversion_helper",
+                    "media_tools",
+                    "lipsync_tools"
                   ],
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 9,
                 "minItems": 0,
                 "type": "array"
               },
@@ -53260,7 +53282,8 @@
             "enum": [
               "worker",
               "scene_host",
-              "conversion_helper"
+              "conversion_helper",
+              "configured_program"
             ],
             "type": "string"
           },
@@ -53370,7 +53393,14 @@
               "to_toonz_raster",
               "svg_import",
               "svg_export",
-              "tracker_analysis"
+              "tracker_analysis",
+              "audio_decode",
+              "lipsync_analysis",
+              "relink_probe",
+              "cast_duplicates",
+              "structured_export",
+              "particle_bake",
+              "particle_export"
             ],
             "type": "string"
           },
@@ -53378,7 +53408,8 @@
             "enum": [
               "render",
               "analysis",
-              "conversion"
+              "conversion",
+              "audio"
             ],
             "type": "string"
           },
@@ -53510,11 +53541,13 @@
                     "parse_helper",
                     "neural_helper",
                     "worker",
-                    "conversion_helper"
+                    "conversion_helper",
+                    "media_tools",
+                    "lipsync_tools"
                   ],
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 9,
                 "minItems": 0,
                 "type": "array"
               },
@@ -53654,7 +53687,14 @@
           "to_toonz_raster",
           "svg_import",
           "svg_export",
-          "tracker_analysis"
+          "tracker_analysis",
+          "audio_decode",
+          "lipsync_analysis",
+          "relink_probe",
+          "cast_duplicates",
+          "structured_export",
+          "particle_bake",
+          "particle_export"
         ],
         "type": "string"
       },
@@ -53667,6 +53707,11 @@
         "additionalProperties": false,
         "properties": {
           "analysis": {
+            "maximum": 32,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "audio": {
             "maximum": 32,
             "minimum": 0,
             "type": "integer"
@@ -53684,6 +53729,7 @@
         },
         "required": [
           "analysis",
+          "audio",
           "conversion",
           "render"
         ],
@@ -54023,7 +54069,14 @@
                 "to_toonz_raster",
                 "svg_import",
                 "svg_export",
-                "tracker_analysis"
+                "tracker_analysis",
+                "audio_decode",
+                "lipsync_analysis",
+                "relink_probe",
+                "cast_duplicates",
+                "structured_export",
+                "particle_bake",
+                "particle_export"
               ],
               "type": "string"
             },
@@ -54031,7 +54084,8 @@
               "enum": [
                 "render",
                 "analysis",
-                "conversion"
+                "conversion",
+                "audio"
               ],
               "type": "string"
             },
@@ -54125,6 +54179,10 @@
             "const": 32,
             "type": "integer"
           },
+          "retained_audio_jobs": {
+            "const": 32,
+            "type": "integer"
+          },
           "retained_conversion_jobs": {
             "const": 32,
             "type": "integer"
@@ -54137,6 +54195,7 @@
         "required": [
           "retained_render_jobs",
           "retained_analysis_jobs",
+          "retained_audio_jobs",
           "active_per_lane",
           "retained_conversion_jobs"
         ],
@@ -54731,7 +54790,8 @@
                     "enum": [
                       "worker",
                       "scene_host",
-                      "conversion_helper"
+                      "conversion_helper",
+                      "configured_program"
                     ],
                     "type": "string"
                   },
@@ -54868,7 +54928,14 @@
                       "cleanup",
                       "to_toonz_raster",
                       "svg_import",
-                      "svg_export"
+                      "svg_export",
+                      "audio_decode",
+                      "lipsync_analysis",
+                      "relink_probe",
+                      "cast_duplicates",
+                      "structured_export",
+                      "particle_bake",
+                      "particle_export"
                     ],
                     "type": "string"
                   },
@@ -54876,7 +54943,8 @@
                     "enum": [
                       "render",
                       "analysis",
-                      "conversion"
+                      "conversion",
+                      "audio"
                     ],
                     "type": "string"
                   },
@@ -55017,11 +55085,13 @@
                             "parse_helper",
                             "neural_helper",
                             "worker",
-                            "conversion_helper"
+                            "conversion_helper",
+                            "media_tools",
+                            "lipsync_tools"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 6,
+                        "maxItems": 9,
                         "minItems": 0,
                         "type": "array"
                       },
@@ -55340,7 +55410,8 @@
                     "enum": [
                       "worker",
                       "scene_host",
-                      "conversion_helper"
+                      "conversion_helper",
+                      "configured_program"
                     ],
                     "type": "string"
                   },
@@ -55574,7 +55645,14 @@
                       "cleanup",
                       "to_toonz_raster",
                       "svg_import",
-                      "svg_export"
+                      "svg_export",
+                      "audio_decode",
+                      "lipsync_analysis",
+                      "relink_probe",
+                      "cast_duplicates",
+                      "structured_export",
+                      "particle_bake",
+                      "particle_export"
                     ],
                     "type": "string"
                   },
@@ -55582,7 +55660,8 @@
                     "enum": [
                       "render",
                       "analysis",
-                      "conversion"
+                      "conversion",
+                      "audio"
                     ],
                     "type": "string"
                   },
@@ -55704,11 +55783,13 @@
                             "parse_helper",
                             "neural_helper",
                             "worker",
-                            "conversion_helper"
+                            "conversion_helper",
+                            "media_tools",
+                            "lipsync_tools"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 6,
+                        "maxItems": 9,
                         "minItems": 0,
                         "type": "array"
                       },
@@ -55900,7 +55981,8 @@
                     "enum": [
                       "worker",
                       "scene_host",
-                      "conversion_helper"
+                      "conversion_helper",
+                      "configured_program"
                     ],
                     "type": "string"
                   },
@@ -56009,7 +56091,14 @@
                       "cleanup",
                       "to_toonz_raster",
                       "svg_import",
-                      "svg_export"
+                      "svg_export",
+                      "audio_decode",
+                      "lipsync_analysis",
+                      "relink_probe",
+                      "cast_duplicates",
+                      "structured_export",
+                      "particle_bake",
+                      "particle_export"
                     ],
                     "type": "string"
                   },
@@ -56017,7 +56106,8 @@
                     "enum": [
                       "render",
                       "analysis",
-                      "conversion"
+                      "conversion",
+                      "audio"
                     ],
                     "type": "string"
                   },
@@ -56139,11 +56229,13 @@
                             "parse_helper",
                             "neural_helper",
                             "worker",
-                            "conversion_helper"
+                            "conversion_helper",
+                            "media_tools",
+                            "lipsync_tools"
                           ],
                           "type": "string"
                         },
-                        "maxItems": 6,
+                        "maxItems": 9,
                         "minItems": 0,
                         "type": "array"
                       },
@@ -57820,7 +57912,8 @@
             "enum": [
               "worker",
               "scene_host",
-              "conversion_helper"
+              "conversion_helper",
+              "configured_program"
             ],
             "type": "string"
           },
@@ -57958,7 +58051,14 @@
               "to_toonz_raster",
               "svg_import",
               "svg_export",
-              "tracker_analysis"
+              "tracker_analysis",
+              "audio_decode",
+              "lipsync_analysis",
+              "relink_probe",
+              "cast_duplicates",
+              "structured_export",
+              "particle_bake",
+              "particle_export"
             ],
             "type": "string"
           },
@@ -57966,7 +58066,8 @@
             "enum": [
               "render",
               "analysis",
-              "conversion"
+              "conversion",
+              "audio"
             ],
             "type": "string"
           },
@@ -58149,11 +58250,13 @@
                     "parse_helper",
                     "neural_helper",
                     "worker",
-                    "conversion_helper"
+                    "conversion_helper",
+                    "media_tools",
+                    "lipsync_tools"
                   ],
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 9,
                 "minItems": 0,
                 "type": "array"
               },
@@ -58474,7 +58577,8 @@
             "enum": [
               "worker",
               "scene_host",
-              "conversion_helper"
+              "conversion_helper",
+              "configured_program"
             ],
             "type": "string"
           },
@@ -58709,7 +58813,14 @@
               "to_toonz_raster",
               "svg_import",
               "svg_export",
-              "tracker_analysis"
+              "tracker_analysis",
+              "audio_decode",
+              "lipsync_analysis",
+              "relink_probe",
+              "cast_duplicates",
+              "structured_export",
+              "particle_bake",
+              "particle_export"
             ],
             "type": "string"
           },
@@ -58717,7 +58828,8 @@
             "enum": [
               "render",
               "analysis",
-              "conversion"
+              "conversion",
+              "audio"
             ],
             "type": "string"
           },
@@ -58864,11 +58976,13 @@
                     "parse_helper",
                     "neural_helper",
                     "worker",
-                    "conversion_helper"
+                    "conversion_helper",
+                    "media_tools",
+                    "lipsync_tools"
                   ],
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 9,
                 "minItems": 0,
                 "type": "array"
               },
@@ -59227,7 +59341,8 @@
             "enum": [
               "worker",
               "scene_host",
-              "conversion_helper"
+              "conversion_helper",
+              "configured_program"
             ],
             "type": "string"
           },
@@ -59337,7 +59452,14 @@
               "to_toonz_raster",
               "svg_import",
               "svg_export",
-              "tracker_analysis"
+              "tracker_analysis",
+              "audio_decode",
+              "lipsync_analysis",
+              "relink_probe",
+              "cast_duplicates",
+              "structured_export",
+              "particle_bake",
+              "particle_export"
             ],
             "type": "string"
           },
@@ -59345,7 +59467,8 @@
             "enum": [
               "render",
               "analysis",
-              "conversion"
+              "conversion",
+              "audio"
             ],
             "type": "string"
           },
@@ -59492,11 +59615,13 @@
                     "parse_helper",
                     "neural_helper",
                     "worker",
-                    "conversion_helper"
+                    "conversion_helper",
+                    "media_tools",
+                    "lipsync_tools"
                   ],
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 9,
                 "minItems": 0,
                 "type": "array"
               },
@@ -68500,7 +68625,10 @@
                     "not_published",
                     "published",
                     "published_changed",
-                    "job_unknown"
+                    "job_unknown",
+                    "applied",
+                    "not_applied",
+                    "mixed"
                   ],
                   "type": "string"
                 },
@@ -68871,6 +68999,71 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "shared_files": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "expected_revision": {
+                          "oneOf": [
+                            {
+                              "maxLength": 72,
+                              "minLength": 71,
+                              "pattern": "^(sha256|content):[0-9a-f]{64}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "found": {
+                          "enum": [
+                            "planned_revision",
+                            "expected_revision",
+                            "other",
+                            "absent",
+                            "not_checked"
+                          ],
+                          "type": "string"
+                        },
+                        "path": {
+                          "maxLength": 1024,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "planned_revision": {
+                          "oneOf": [
+                            {
+                              "maxLength": 72,
+                              "minLength": 71,
+                              "pattern": "^(sha256|content):[0-9a-f]{64}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "root": {
+                          "maxLength": 32,
+                          "minLength": 1,
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "root",
+                        "path",
+                        "expected_revision",
+                        "planned_revision",
+                        "found"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 64,
+                    "minItems": 0,
+                    "type": "array"
                   }
                 },
                 "required": [
@@ -68888,7 +69081,10 @@
                   "not_published",
                   "published",
                   "published_changed",
-                  "job_unknown"
+                  "job_unknown",
+                  "applied",
+                  "not_applied",
+                  "mixed"
                 ],
                 "type": "string"
               },
@@ -116115,6 +116311,1593 @@
       "revision",
       "undo",
       "unit"
+    ],
+    "type": "object"
+  },
+  "library.preview": {
+    "additionalProperties": false,
+    "properties": {
+      "plan": {
+        "additionalProperties": false,
+        "properties": {
+          "consumers": {
+            "additionalProperties": false,
+            "properties": {
+              "completeness": {
+                "additionalProperties": false,
+                "properties": {
+                  "reasons": {
+                    "items": {
+                      "enum": [
+                        "entry_limit",
+                        "depth_limit",
+                        "file_limit",
+                        "byte_limit",
+                        "time_limit",
+                        "row_limit",
+                        "unreadable_entries",
+                        "oversized_files",
+                        "symlinks_skipped",
+                        "changed_during_scan",
+                        "pli_palettes_not_scanned",
+                        "unopened_scenes_outside_scanned_roots",
+                        "unconfigured_projects",
+                        "other_machines"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 16,
+                    "minItems": 0,
+                    "type": "array"
+                  },
+                  "scanned": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "bytes_read": {
+                        "maximum": 1099511627776,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "directories": {
+                        "maximum": 1000000,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "files_read": {
+                        "maximum": 1000000,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "directories",
+                      "files_read",
+                      "bytes_read"
+                    ],
+                    "type": "object"
+                  },
+                  "status": {
+                    "enum": [
+                      "complete",
+                      "partial"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "status",
+                  "reasons",
+                  "scanned"
+                ],
+                "type": "object"
+              },
+              "consumers_digest": {
+                "maxLength": 74,
+                "minLength": 74,
+                "pattern": "^consumers:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "known_files": {
+                "maximum": 1000000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "known_open_documents": {
+                "maximum": 1000000,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "consumers_digest",
+              "known_open_documents",
+              "known_files",
+              "completeness"
+            ],
+            "type": "object"
+          },
+          "item": {
+            "additionalProperties": false,
+            "properties": {
+              "identity": {
+                "enum": [
+                  "recorded",
+                  "not_recorded"
+                ],
+                "type": "string"
+              },
+              "item_id": {
+                "oneOf": [
+                  {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "revision_after": {
+                "oneOf": [
+                  {
+                    "maximum": 2000000001,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "revision_before": {
+                "oneOf": [
+                  {
+                    "maximum": 2000000000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "identity",
+              "item_id",
+              "revision_after",
+              "revision_before"
+            ],
+            "type": "object"
+          },
+          "kind": {
+            "const": "template"
+          },
+          "level_folder": {
+            "additionalProperties": false,
+            "properties": {
+              "after": {
+                "oneOf": [
+                  {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "retained": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "claimed_by": {
+                      "items": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 4096,
+                      "minItems": 0,
+                      "type": "array"
+                    },
+                    "path": {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    "reason": {
+                      "enum": [
+                        "claimed_by_other_items",
+                        "superseded_revision"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "claimed_by",
+                    "path",
+                    "reason"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 4096,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "after",
+              "before",
+              "retained"
+            ],
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "new_name": {
+            "oneOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operation": {
+            "enum": [
+              "library.publish",
+              "library.rename",
+              "library.delete"
+            ],
+            "type": "string"
+          },
+          "recovery": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 72,
+                      "minLength": 71,
+                      "type": "string",
+                      "pattern": "^(sha256|content):[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "root": {
+                  "enum": [
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_revision",
+                "path",
+                "root"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": "array"
+          },
+          "requires": {
+            "additionalProperties": false,
+            "properties": {
+              "known_consumers_decision": {
+                "type": "boolean"
+              },
+              "write_policy": {
+                "const": "write_through"
+              }
+            },
+            "required": [
+              "write_policy",
+              "known_consumers_decision"
+            ],
+            "type": "object"
+          },
+          "targets": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "create",
+                    "replace",
+                    "move",
+                    "move_to_recovery"
+                  ],
+                  "type": "string"
+                },
+                "current_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 72,
+                      "minLength": 71,
+                      "type": "string",
+                      "pattern": "^(sha256|content):[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "destination": {
+                  "oneOf": [
+                    {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "planned_file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 72,
+                      "minLength": 71,
+                      "type": "string",
+                      "pattern": "^(sha256|content):[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "root": {
+                  "enum": [
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "action",
+                "current_revision",
+                "destination",
+                "path",
+                "planned_file_revision",
+                "root"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "enum": [
+                "editor_memory_can_overwrite",
+                "linked_consumers_keep_previous_folder",
+                "unknown_consumers_not_updated",
+                "path_consumers_unknown",
+                "unknown_consumers_lose_the_item"
+              ],
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "consumers",
+          "item",
+          "kind",
+          "level_folder",
+          "name",
+          "new_name",
+          "operation",
+          "recovery",
+          "requires",
+          "targets",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "plan_digest": {
+        "maxLength": 69,
+        "minLength": 69,
+        "type": "string",
+        "pattern": "^plan:[0-9a-f]{64}$"
+      }
+    },
+    "required": [
+      "plan",
+      "plan_digest"
+    ],
+    "type": "object"
+  },
+  "library.publish": {
+    "additionalProperties": false,
+    "properties": {
+      "bytes": {
+        "maximum": 1099511627776,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "consumers": {
+        "additionalProperties": false,
+        "properties": {
+          "completeness": {
+            "additionalProperties": false,
+            "properties": {
+              "reasons": {
+                "items": {
+                  "enum": [
+                    "entry_limit",
+                    "depth_limit",
+                    "file_limit",
+                    "byte_limit",
+                    "time_limit",
+                    "row_limit",
+                    "unreadable_entries",
+                    "oversized_files",
+                    "symlinks_skipped",
+                    "changed_during_scan",
+                    "pli_palettes_not_scanned",
+                    "unopened_scenes_outside_scanned_roots",
+                    "unconfigured_projects",
+                    "other_machines"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 16,
+                "minItems": 0,
+                "type": "array"
+              },
+              "scanned": {
+                "additionalProperties": false,
+                "properties": {
+                  "bytes_read": {
+                    "maximum": 1099511627776,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "directories": {
+                    "maximum": 1000000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "files_read": {
+                    "maximum": 1000000,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "directories",
+                  "files_read",
+                  "bytes_read"
+                ],
+                "type": "object"
+              },
+              "status": {
+                "enum": [
+                  "complete",
+                  "partial"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reasons",
+              "scanned"
+            ],
+            "type": "object"
+          },
+          "consumers_digest": {
+            "maxLength": 74,
+            "minLength": 74,
+            "pattern": "^consumers:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "known_files": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "known_open_documents": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "consumers_digest",
+          "known_open_documents",
+          "known_files",
+          "completeness"
+        ],
+        "type": "object"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "drawings": {
+        "maximum": 1000000,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "null"
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 72,
+                      "minLength": 71,
+                      "type": "string",
+                      "pattern": "^(sha256|content):[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "root": {
+                  "enum": [
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_revision",
+                "path",
+                "root"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "created",
+                    "directory_created",
+                    "replaced",
+                    "moved",
+                    "moved_to_recovery"
+                  ],
+                  "type": "string"
+                },
+                "destination": {
+                  "oneOf": [
+                    {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 72,
+                      "minLength": 71,
+                      "type": "string",
+                      "pattern": "^(sha256|content):[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "previous_file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 72,
+                      "minLength": 71,
+                      "type": "string",
+                      "pattern": "^(sha256|content):[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "root": {
+                  "enum": [
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "action",
+                "destination",
+                "file_revision",
+                "path",
+                "previous_file_revision",
+                "root"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "native_undo",
+          "recovery",
+          "shared_files"
+        ],
+        "type": "object"
+      },
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      },
+      "item_id": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "item_kind": {
+        "enum": [
+          "rig",
+          "symbol"
+        ],
+        "type": "string"
+      },
+      "item_revision": {
+        "maximum": 2000000000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "kind": {
+        "const": "template"
+      },
+      "level_folder": {
+        "maxLength": 1024,
+        "minLength": 0,
+        "type": "string"
+      },
+      "level_folder_revision": {
+        "maxLength": 72,
+        "minLength": 72,
+        "type": "string",
+        "pattern": "^content:[0-9a-f]{64}$"
+      },
+      "levels": {
+        "maximum": 256,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "name": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "plan_digest": {
+        "oneOf": [
+          {
+            "maxLength": 69,
+            "minLength": 69,
+            "type": "string",
+            "pattern": "^plan:[0-9a-f]{64}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "previous_item_revision": {
+        "oneOf": [
+          {
+            "maximum": 2000000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "published_files": {
+        "items": {
+          "maxLength": 1024,
+          "minLength": 0,
+          "type": "string"
+        },
+        "maxItems": 8200,
+        "minItems": 2,
+        "type": "array"
+      },
+      "reopened": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_in": {
+            "const": "scene_host"
+          },
+          "drawings": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "frames": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "levels_loaded": {
+            "maximum": 256,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked_in",
+          "levels_loaded",
+          "frames",
+          "drawings"
+        ],
+        "type": "object"
+      },
+      "retained_level_folders": {
+        "items": {
+          "maxLength": 1024,
+          "minLength": 0,
+          "type": "string"
+        },
+        "maxItems": 64,
+        "minItems": 0,
+        "type": "array"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)$"
+      },
+      "sidecar_file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      },
+      "thumbnail": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "artifact_id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "file_revision": {
+                "maxLength": 71,
+                "minLength": 71,
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "path": {
+                "maxLength": 1024,
+                "minLength": 0,
+                "type": "string"
+              }
+            },
+            "required": [
+              "artifact_id",
+              "file_revision",
+              "path"
+            ],
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "warnings": {
+        "items": {
+          "enum": [
+            "editor_memory_can_overwrite",
+            "linked_consumers_keep_previous_folder",
+            "unknown_consumers_not_updated",
+            "path_consumers_unknown",
+            "unknown_consumers_lose_the_item"
+          ],
+          "type": "string"
+        },
+        "maxItems": 8,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "bytes",
+      "consumers",
+      "document_id",
+      "drawings",
+      "effects",
+      "file_revision",
+      "item_id",
+      "item_kind",
+      "item_revision",
+      "kind",
+      "level_folder",
+      "level_folder_revision",
+      "levels",
+      "name",
+      "operation_id",
+      "plan_digest",
+      "previous_item_revision",
+      "published_files",
+      "retained_level_folders",
+      "revision",
+      "sidecar_file_revision",
+      "thumbnail",
+      "warnings",
+      "reopened"
+    ],
+    "type": "object"
+  },
+  "library.rename": {
+    "additionalProperties": false,
+    "properties": {
+      "consumers": {
+        "additionalProperties": false,
+        "properties": {
+          "completeness": {
+            "additionalProperties": false,
+            "properties": {
+              "reasons": {
+                "items": {
+                  "enum": [
+                    "entry_limit",
+                    "depth_limit",
+                    "file_limit",
+                    "byte_limit",
+                    "time_limit",
+                    "row_limit",
+                    "unreadable_entries",
+                    "oversized_files",
+                    "symlinks_skipped",
+                    "changed_during_scan",
+                    "pli_palettes_not_scanned",
+                    "unopened_scenes_outside_scanned_roots",
+                    "unconfigured_projects",
+                    "other_machines"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 16,
+                "minItems": 0,
+                "type": "array"
+              },
+              "scanned": {
+                "additionalProperties": false,
+                "properties": {
+                  "bytes_read": {
+                    "maximum": 1099511627776,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "directories": {
+                    "maximum": 1000000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "files_read": {
+                    "maximum": 1000000,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "directories",
+                  "files_read",
+                  "bytes_read"
+                ],
+                "type": "object"
+              },
+              "status": {
+                "enum": [
+                  "complete",
+                  "partial"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reasons",
+              "scanned"
+            ],
+            "type": "object"
+          },
+          "consumers_digest": {
+            "maxLength": 74,
+            "minLength": 74,
+            "pattern": "^consumers:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "known_files": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "known_open_documents": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "consumers_digest",
+          "known_open_documents",
+          "known_files",
+          "completeness"
+        ],
+        "type": "object"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "null"
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 72,
+                      "minLength": 71,
+                      "type": "string",
+                      "pattern": "^(sha256|content):[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "root": {
+                  "enum": [
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_revision",
+                "path",
+                "root"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "created",
+                    "directory_created",
+                    "replaced",
+                    "moved",
+                    "moved_to_recovery"
+                  ],
+                  "type": "string"
+                },
+                "destination": {
+                  "oneOf": [
+                    {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 72,
+                      "minLength": 71,
+                      "type": "string",
+                      "pattern": "^(sha256|content):[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "previous_file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 72,
+                      "minLength": 71,
+                      "type": "string",
+                      "pattern": "^(sha256|content):[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "root": {
+                  "enum": [
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "action",
+                "destination",
+                "file_revision",
+                "path",
+                "previous_file_revision",
+                "root"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "native_undo",
+          "recovery",
+          "shared_files"
+        ],
+        "type": "object"
+      },
+      "file_revision": {
+        "maxLength": 71,
+        "minLength": 71,
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      },
+      "item_id": {
+        "oneOf": [
+          {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "item_revision": {
+        "oneOf": [
+          {
+            "maximum": 2000000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "kind": {
+        "const": "template"
+      },
+      "level_folder": {
+        "oneOf": [
+          {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "name": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+      },
+      "new_name": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "plan_digest": {
+        "maxLength": 69,
+        "minLength": 69,
+        "type": "string",
+        "pattern": "^plan:[0-9a-f]{64}$"
+      },
+      "warnings": {
+        "items": {
+          "enum": [
+            "editor_memory_can_overwrite",
+            "linked_consumers_keep_previous_folder",
+            "unknown_consumers_not_updated",
+            "path_consumers_unknown",
+            "unknown_consumers_lose_the_item"
+          ],
+          "type": "string"
+        },
+        "maxItems": 8,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "consumers",
+      "effects",
+      "file_revision",
+      "item_id",
+      "item_revision",
+      "kind",
+      "level_folder",
+      "name",
+      "new_name",
+      "operation_id",
+      "plan_digest",
+      "warnings"
+    ],
+    "type": "object"
+  },
+  "library.delete": {
+    "additionalProperties": false,
+    "properties": {
+      "consumers": {
+        "additionalProperties": false,
+        "properties": {
+          "completeness": {
+            "additionalProperties": false,
+            "properties": {
+              "reasons": {
+                "items": {
+                  "enum": [
+                    "entry_limit",
+                    "depth_limit",
+                    "file_limit",
+                    "byte_limit",
+                    "time_limit",
+                    "row_limit",
+                    "unreadable_entries",
+                    "oversized_files",
+                    "symlinks_skipped",
+                    "changed_during_scan",
+                    "pli_palettes_not_scanned",
+                    "unopened_scenes_outside_scanned_roots",
+                    "unconfigured_projects",
+                    "other_machines"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 16,
+                "minItems": 0,
+                "type": "array"
+              },
+              "scanned": {
+                "additionalProperties": false,
+                "properties": {
+                  "bytes_read": {
+                    "maximum": 1099511627776,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "directories": {
+                    "maximum": 1000000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "files_read": {
+                    "maximum": 1000000,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "directories",
+                  "files_read",
+                  "bytes_read"
+                ],
+                "type": "object"
+              },
+              "status": {
+                "enum": [
+                  "complete",
+                  "partial"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reasons",
+              "scanned"
+            ],
+            "type": "object"
+          },
+          "consumers_digest": {
+            "maxLength": 74,
+            "minLength": 74,
+            "pattern": "^consumers:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "known_files": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "known_open_documents": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "consumers_digest",
+          "known_open_documents",
+          "known_files",
+          "completeness"
+        ],
+        "type": "object"
+      },
+      "effects": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "null"
+          },
+          "native_undo": {
+            "const": "none"
+          },
+          "recovery": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 72,
+                      "minLength": 71,
+                      "type": "string",
+                      "pattern": "^(sha256|content):[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "root": {
+                  "enum": [
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_revision",
+                "path",
+                "root"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": "array"
+          },
+          "shared_files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "created",
+                    "directory_created",
+                    "replaced",
+                    "moved",
+                    "moved_to_recovery"
+                  ],
+                  "type": "string"
+                },
+                "destination": {
+                  "oneOf": [
+                    {
+                      "maxLength": 1024,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 72,
+                      "minLength": 71,
+                      "type": "string",
+                      "pattern": "^(sha256|content):[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "maxLength": 1024,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "previous_file_revision": {
+                  "oneOf": [
+                    {
+                      "maxLength": 72,
+                      "minLength": 71,
+                      "type": "string",
+                      "pattern": "^(sha256|content):[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "root": {
+                  "enum": [
+                    "library"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "action",
+                "destination",
+                "file_revision",
+                "path",
+                "previous_file_revision",
+                "root"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "native_undo",
+          "recovery",
+          "shared_files"
+        ],
+        "type": "object"
+      },
+      "item_id": {
+        "oneOf": [
+          {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "item_revision": {
+        "oneOf": [
+          {
+            "maximum": 2000000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "kind": {
+        "const": "template"
+      },
+      "name": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "plan_digest": {
+        "maxLength": 69,
+        "minLength": 69,
+        "type": "string",
+        "pattern": "^plan:[0-9a-f]{64}$"
+      },
+      "recovery_folder": {
+        "maxLength": 1024,
+        "minLength": 0,
+        "type": "string"
+      },
+      "retained": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "claimed_by": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 4096,
+              "minItems": 0,
+              "type": "array"
+            },
+            "path": {
+              "maxLength": 1024,
+              "minLength": 0,
+              "type": "string"
+            },
+            "reason": {
+              "enum": [
+                "claimed_by_other_items",
+                "superseded_revision"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "claimed_by",
+            "path",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "maxItems": 4096,
+        "minItems": 0,
+        "type": "array"
+      },
+      "warnings": {
+        "items": {
+          "enum": [
+            "editor_memory_can_overwrite",
+            "linked_consumers_keep_previous_folder",
+            "unknown_consumers_not_updated",
+            "path_consumers_unknown",
+            "unknown_consumers_lose_the_item"
+          ],
+          "type": "string"
+        },
+        "maxItems": 8,
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "consumers",
+      "effects",
+      "item_id",
+      "item_revision",
+      "kind",
+      "name",
+      "operation_id",
+      "plan_digest",
+      "recovery_folder",
+      "retained",
+      "warnings"
     ],
     "type": "object"
   }

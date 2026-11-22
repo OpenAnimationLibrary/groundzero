@@ -142,6 +142,7 @@ export class JobLedger {
         retained_render_jobs: 32,
         retained_analysis_jobs: 32,
         retained_conversion_jobs: 32,
+        retained_audio_jobs: 32,
         active_per_lane: 1,
       },
       worker_loss: loss,
