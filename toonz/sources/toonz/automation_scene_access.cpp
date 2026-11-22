@@ -1411,6 +1411,27 @@ SceneHost* hostForRequest(Context& context, const QJsonObject& params) {
 
 }  // namespace
 
+namespace {
+
+// A contained host writes only inside its own folder, so a level snapshot is
+// written there and the worker moves its files to where the job reads them.
+void moveSnapshotFiles(const QString& from, const QString& to) {
+  const QFileInfoList entries = QDir(from).entryInfoList(
+      QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+  for (const QFileInfo& entry : entries) {
+    if (entry.isSymLink() || !entry.isFile())
+      throw Error("scene_host_failed",
+                  "The scene host wrote something other than a file.",
+                  {{"name", entry.fileName()}});
+    if (!QFile::rename(entry.absoluteFilePath(),
+                       QDir(to).filePath(entry.fileName())))
+      throw Error("io_error", "Cannot move a level snapshot file.",
+                  {{"name", entry.fileName()}});
+  }
+}
+
+}  // namespace
+
 QJsonObject snapshotHostLevel(Context& context, const QString& documentId,
                               const QJsonObject& request) {
   Document& document = context.document(documentId);
@@ -1424,8 +1445,23 @@ QJsonObject snapshotHostLevel(Context& context, const QString& documentId,
     throw Error("scene_host_failed",
                 "The read-only document has no scene host.",
                 {{"document_id", documentId}});
-  return forward(context, *host, "scene_host.level_snapshot", request)
-      .toObject();
+  const QString target = request.value("folder").toString();
+  const QString id     = QUuid::createUuid().toString(QUuid::WithoutBraces);
+  const QString folder = QDir(host->directory).filePath("snapshot-" + id);
+  if (!QDir().mkpath(folder))
+    throw Error("io_error", "Cannot create the level snapshot folder.");
+  QJsonObject hosted = request;
+  hosted.insert("folder", folder);
+  try {
+    const QJsonObject reply =
+        forward(context, *host, "scene_host.level_snapshot", hosted).toObject();
+    moveSnapshotFiles(folder, target);
+    QDir(folder).removeRecursively();
+    return reply;
+  } catch (...) {
+    QDir(folder).removeRecursively();
+    throw;
+  }
 }
 
 // Every host's input is closed first, so all of them end together within one
