@@ -5897,9 +5897,9 @@
   "id": "fx-catalog-deformer-parameters-on-request",
   "file": "toonz/sources/toonz/automation_fx.cpp",
   "native": true,
-  "find": "      full || !automationFxParametersOnRequest(type.toStdString());",
-  "replace": "      true || !automationFxParametersOnRequest(type.toStdString());",
-  "why": "The default fx.catalog leaves the deformers' long parameter lists out so it stays under 64 KiB; types lists them.",
+  "find": "      effects.append(catalogEntry(type, factory, named));",
+  "replace": "      effects.append(catalogEntry(type, factory, true));",
+  "why": "The default fx.catalog lists summary entries only so it stays under 64 KiB with every admitted type; naming types lists their parameters (AM-W7FF-9).",
   "tests": [
    {
     "kind": "acceptance",
@@ -8150,8 +8150,8 @@
   "id": "fx-toonz-level-source-diagnostic",
   "file": "toonz/sources/toonz/automation_fx_profile.cpp",
   "native": true,
-  "find": "  if (listed(profile->dependencies, \"toonz_level_source\") &&\n",
-  "replace": "  if (false && listed(profile->dependencies, \"toonz_level_source\") &&\n",
+  "find": "  if (automationFxToonzLevelSourceReached(fx)) return {};\n",
+  "replace": "  return {};\n",
   "why": "A palette-aware effect whose Source chain reaches no Toonz raster or vector level column is diagnosed TOONZ_LEVEL_SOURCE_REQUIRED (FXR-09 F2).",
   "tests": [
    {
