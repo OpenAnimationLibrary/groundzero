@@ -149,22 +149,6 @@ bool staticScale(TRangeParam* param) {
          low->getDefaultValue() == high->getDefaultValue();
 }
 
-bool whole(double value) { return value == std::floor(value); }
-
-// A birth rate with no fractional part at any frame: unkeyed and whole, or
-// held by constant keys at whole values.
-bool wholeBirthRate(TDoubleParam* curve) {
-  if (!curve->hasKeyframes()) return whole(curve->getDefaultValue());
-  const int count = curve->getKeyframeCount();
-  for (int index = 0; index < count; ++index) {
-    const TDoubleKeyframe& key = curve->getKeyframe(index);
-    if (!whole(key.m_value)) return false;
-    if (index + 1 < count && key.m_type != TDoubleKeyframe::Constant)
-      return false;
-  }
-  return true;
-}
-
 bool controlPortConnected(TFx* fx) {
   for (int index = 0; index < fx->getInputPortCount(); ++index)
     if (fx->getInputPortName(index).compare(0, 7, "Control") == 0 &&
@@ -516,7 +500,7 @@ const std::vector<Recipe>& recipeDefinitions() {
        "Dust motes hang and wander in the light over the subject.",
        "Adds a particle generator that emits specks inside the frame, lets "
        "them wander with turbulence and fade in and out. Their sizes vary, "
-       "and the birth rate is fractional, so the node is sequential: a "
+       "and the scale is a range, so the node is sequential: a "
        "preview of a frame is a cold replay, and bake the node (particle "
        "cache) to get random access. The subject effect already exists; the "
        "recipe adds a generator and an over effect and rewires the current "
@@ -609,7 +593,6 @@ AutomationFxParticleReplay automationFxParticleReplay(TFx* fx) {
   if (!staticScale(range(fx, "scale"))) fail("scale");
   if (!bothEndsAlways(range(fx, "scale_step"), 0)) fail("scale_step");
   if (integer(fx, "depth_layers") != 1) fail("depth_layers");
-  if (!wholeBirthRate(number(fx, "birth_rate"))) fail("birth_rate");
   if (controlPortConnected(fx)) fail("control_port");
   replay.randomAccess = replay.failed.isEmpty();
   return replay;

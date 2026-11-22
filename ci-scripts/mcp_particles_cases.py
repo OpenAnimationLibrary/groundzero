@@ -3,8 +3,8 @@
 `STD_particlesFx` takes one Texture1 level column and never a Control port. Its per-parameter
 admission, its two derived replay classes (`random_access` and `sequential`), the budgets, the
 five render preflight reasons, the `particles` result block and the recipes rain, snow and
-dust-motes are checked here. The probes behind the `random_access` promise (P-PT-1, P-PT-2) are
-owed at the W7 close: `records/w7-probes/particles.md`.
+dust-motes are checked here. The probes behind the `random_access` promise (P-PT-1, P-PT-2) ran at
+the W7 close and dropped the whole-birth-rate condition: `records/w7-probes/particles.md`.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ HALF_EXR = "rgba-half-exr"
 INTERMEDIATE = "fx_integer_intermediate"
 SEQUENTIAL = "PARTICLE_SEQUENTIAL_REPLAY"
 # A node that meets every random_access condition: Older on top, no trail, one static scale, no
-# scale step, one depth layer and a whole birth rate. Drops fall from the middle of the frame.
+# scale step and one depth layer. Drops fall from the middle of the frame.
 RANDOM_ACCESS: dict[str, Any] = {
     "top_layer": 1,
     "birth_rate": 4,
@@ -320,14 +320,18 @@ def particles_sequential_preview_labelled_cold_and_job_rerun_equal(case: NativeA
 
 
 @acceptance_case
-def particles_fractional_birth_rate_is_sequential(case: NativeAcceptance) -> None:
-    """A fractional birth rate keeps a node sequential; whole rates and constant keys do not."""
-    document, node, _artwork, _column = _scene(case, RANDOM_ACCESS)
+def particles_fractional_birth_rate_stays_random_access(case: NativeAcceptance) -> None:
+    """A fractional or keyed birth rate does not keep a node from random_access (P-PT-2, BUGS E18):
+    frame N has the same pixels in a preview and in jobs that start before it or skip frames."""
+    document, node, _artwork, _column = _scene(case, dict(RANDOM_ACCESS, birth_rate=2.5))
     case.assertEqual(_conditions(case, document, node), [])
-    _set(case, document, node, {"birth_rate": 2.5})
-    case.assertEqual(_conditions(case, document, node), ["birth_rate"])
-    _set(case, document, node, {"birth_rate": 2})
-    case.assertEqual(_conditions(case, document, node), [])
+    preview, status = _preview(case, document, FRAME)
+    block = _particle_blocks(status)[0]
+    case.assertEqual((block["replay_mode"], block["history"]), ("random_access", "cold"))
+    case.assertTrue(any(pixel[3] for pixel in preview), "The preview drew no particles")
+    for start, step in ((0, 1), (2, 1), (0, 2)):
+        frames, _record = _job(case, document, start, FRAME, step)
+        case.assertEqual(frames[FRAME], preview, (start, step))
     for frame, value in ((0, 2), (6, 4)):
         case.mutate(
             "fx.parameter.set_key",
@@ -337,8 +341,7 @@ def particles_fractional_birth_rate_is_sequential(case: NativeAcceptance) -> Non
             frame=frame,
             value=value,
         )
-    keyed = _conditions(case, document, node)
-    case.assertEqual(keyed, ["birth_rate"], "Linear keys between whole rates pass fractions")
+    case.assertEqual(_conditions(case, document, node), [], "Linear keys pass fractions")
     _close_worker(case)
 
 

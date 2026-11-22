@@ -10406,22 +10406,6 @@
   ]
  },
  {
-  "id": "particles-fractional-birth-rate",
-  "file": "toonz/sources/toonz/automation_fx_family_particles.cpp",
-  "find": "if (!curve->hasKeyframes()) return whole(curve->getDefaultValue());",
-  "replace": "if (!curve->hasKeyframes()) return true;",
-  "why": "A fractional birth rate keeps a node sequential: a warm start resets the fractional remainder.",
-  "native": true,
-  "tests": [
-   {
-    "kind": "acceptance",
-    "names": [
-     "particles_fractional_birth_rate_is_sequential"
-    ]
-   }
-  ]
- },
- {
   "id": "particles-top-layer-condition",
   "file": "toonz/sources/toonz/automation_fx_family_particles.cpp",
   "find": "if (menu(fx, \"top_layer\") != 1) fail(\"top_layer\");",

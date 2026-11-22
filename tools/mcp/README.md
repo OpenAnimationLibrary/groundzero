@@ -827,8 +827,8 @@ most 10,000 rows of exposure, its first rendered frame replays at most 2,000 tic
 `not_a_column`), `artwork_unbounded` (a generator or over 10,000 rows), `simulation_range`,
 `extent` or `singular_transform`. The replay class is derived per node and never stored. A node is
 `random_access` when `top_layer` is Older, `trail` is [0, 0], `scale` is one static value,
-`scale_step` is [0, 0], `depth_layers` is 1, `birth_rate` is a whole number at every frame (static, or
-held by constant keys) and no Control port is connected: its frame N has the same pixels in a
+`scale_step` is [0, 0], `depth_layers` is 1 and no Control port is connected (a fractional or keyed
+`birth_rate` does not matter): its frame N has the same pixels in a
 preview, in any job that contains N and after a reopen. Every other node is `sequential`:
 `fx.graph` reports `PARTICLE_SEQUENTIAL_REPLAY` naming the failed `conditions`, a preview is a cold
 replay, and a job's later frames continue the simulation from the job's first frame; rerunning the
