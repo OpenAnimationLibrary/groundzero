@@ -8576,6 +8576,94 @@
     }
    ]
   },
+  "library.insert": {
+   "group": "drawing",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "content",
+   "bumps": "document revision",
+   "success": null,
+   "kind": "document",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "unexercised": "the source must be an editable document imported from a Library item, which needs a Library root granted at launch; mcp_library_write_cases.py runs it",
+   "no_noop": "every insertion adds a definition and an instance column",
+   "changes": "a new sub-xsheet definition with copied levels and one instance column",
+   "reject": [
+    {
+     "args": {
+      "source_document_id": "document_absent",
+      "source_revision": "0",
+      "name": "Rig",
+      "column_index": 0,
+      "start_frame": 0,
+      "camera": "keep_source",
+      "level_collision": "rename"
+     },
+     "code": "document_not_found"
+    }
+   ]
+  },
+  "library.pose_set.load": {
+   "group": "drawing",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "content",
+   "bumps": "document revision",
+   "success": null,
+   "kind": "document",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "unexercised": "the success path needs a Library root granted at launch, which this harness worker has not; mcp_library_write_cases.py runs it",
+   "no_noop": "skip_existing with every pose paired and the scene base kept returns changed false and keeps the revision",
+   "changes": "the document's pose library: poses added or replaced by name, the base adopted when missing",
+   "reject": [
+    {
+     "args": {
+      "name": "Moves",
+      "expected_file_revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "collision_policy": "refuse",
+      "base_policy": "keep_scene_base"
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
+  "library.pose_set.publish": {
+   "group": "drawing",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "content",
+   "bumps": "nothing",
+   "success": null,
+   "kind": "file",
+   "fixture": "scene",
+   "reads": [
+    {
+     "tool": "shared.roots"
+    }
+   ],
+   "unexercised": "the success path needs a Library root granted at launch, which this harness worker has not; mcp_library_write_cases.py runs it",
+   "no_noop": "a new item never overwrites (on_collision reject refuses a repeat as already_exists); a revision takes the plan digest of a preview",
+   "changes": "a new pose set and sidecar in a granted Library root, or a new revision of one",
+   "reject": [
+    {
+     "args": {
+      "name": "Moves",
+      "target": {
+       "mode": "new",
+       "on_collision": "reject"
+      }
+     },
+     "code": "root_unavailable"
+    }
+   ]
+  },
   "library.publish": {
    "group": "drawing",
    "domain": "Document lifecycle, files and jobs",

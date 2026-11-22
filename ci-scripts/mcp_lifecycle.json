@@ -1399,7 +1399,8 @@
       "studio_palette.publish",
       "studio_palette.import",
       "studio_palette.folder.create",
-      "library.publish"
+      "library.publish",
+      "library.pose_set.publish"
      ]
     },
     "modify": {
@@ -1411,8 +1412,10 @@
      ]
     },
     "duplicate": {
-     "disposition": "planned",
-     "outcome": "library.publish_and_insert"
+     "tools": [
+      "library.insert"
+     ],
+     "evidence": "mcp_library_write_cases.py"
     },
     "reorder": {
      "disposition": "unsupported",
@@ -1428,7 +1431,8 @@
     "persist": {
      "tools": [
       "studio_palette.publish",
-      "library.publish"
+      "library.publish",
+      "library.pose_set.publish"
      ],
      "evidence": [
       "mcp_studio_write_cases.py",
@@ -1436,8 +1440,8 @@
      ]
     },
     "recover": {
-     "disposition": "planned",
-     "outcome": "library.publish_and_insert"
+     "disposition": "no_undo",
+     "reason": "shared writes keep the previous bytes under the root's .groundzero-recovery folder, restored by a person; operation.status reports what an interrupted write changed"
     }
    }
   },
@@ -1762,7 +1766,8 @@
     },
     "create": {
      "tools": [
-      "subxsheet.create"
+      "subxsheet.create",
+      "library.insert"
      ]
     },
     "modify": {
@@ -1863,7 +1868,8 @@
     },
     "create": {
      "tools": [
-      "pose.capture"
+      "pose.capture",
+      "library.pose_set.load"
      ]
     },
     "modify": {

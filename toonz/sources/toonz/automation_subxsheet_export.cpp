@@ -336,22 +336,21 @@ void adoptLevel(Context& context, Document& document, ToonzScene& package,
 
 }  // namespace
 
-QJsonObject createFromPackage(Context& context, Document& document,
-                              const QJsonObject& params, TXsheet* parent) {
+namespace {
+
+// The insertion service (scene-structure X1 section 4.3): `package` (a
+// private scene the call owns) becomes a new sub-xsheet definition `name` of
+// the document, its levels moved into the document under new cast ids and
+// private paths, and one instance placed at the requested column and row.
+QJsonObject insertScene(Context& context, Document& document,
+                        const QJsonObject& params, TXsheet* parent,
+                        ToonzScene& package) {
   const QJsonObject source = params.value("source").toObject();
-  if (!source.contains("path") || !source.contains("level_collision"))
-    throw Error("invalid_params",
-                "A package source names path and level_collision.");
-  const QJsonArray path = params.value("parent_sheet_path").toArray();
-  const QString name    = requiredString(params, "name");
+  const QJsonArray path    = params.value("parent_sheet_path").toArray();
+  const QString name       = requiredString(params, "name");
   const Placement place{parent, int(path.size()),
                         params.value("column_position").toInt(),
                         params.value("start_row").toInt()};
-  QJsonObject location{{"path", source.value("path")}};
-  if (source.contains("root")) location.insert("root", source.value("root"));
-  OpenedPackage opened = openAutomationPackage(context, location);
-  const CopyRemoval removal{opened.copy};
-  ToonzScene& package = *opened.scene;
   const std::vector<Renamed> names =
       plannedNames(package, *document.scene, name,
                    source.value("level_collision") == "rename");
@@ -399,6 +398,32 @@ QJsonObject createFromPackage(Context& context, Document& document,
       {"expressions_rewritten", 0},
       {"level_map", levelMap},
       {"dropped_source_data", dropped}};
+}
+
+}  // namespace
+
+QJsonObject createFromPackage(Context& context, Document& document,
+                              const QJsonObject& params, TXsheet* parent) {
+  const QJsonObject source = params.value("source").toObject();
+  if (!source.contains("path") || !source.contains("level_collision"))
+    throw Error("invalid_params",
+                "A package source names path and level_collision.");
+  QJsonObject location{{"path", source.value("path")}};
+  if (source.contains("root")) location.insert("root", source.value("root"));
+  OpenedPackage opened = openAutomationPackage(context, location);
+  const CopyRemoval removal{opened.copy};
+  return insertScene(context, document, params, parent, *opened.scene);
+}
+
+QJsonObject createFromDocument(Context& context, Document& document,
+                               const QJsonObject& params, TXsheet* parent,
+                               Document& source) {
+  PrivateDirectory work(context.runtimeDirectory + "/insert-copy-XXXXXX");
+  if (!work.isValid())
+    throw Error("io_error", "Cannot create a private copy directory.");
+  std::unique_ptr<ToonzScene> copy =
+      automationSceneCopy(context, source, work.path());
+  return insertScene(context, document, params, parent, *copy);
 }
 
 QJsonObject exportPackageOperation(const QJsonObject& idSchema) {

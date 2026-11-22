@@ -1547,6 +1547,17 @@ VerifiedPackage writeVerifiedPackage(Context& context, ToonzScene& scene,
   return result;
 }
 
+std::unique_ptr<ToonzScene> automationSceneCopy(Context& context,
+                                                Document& document,
+                                                const QString& directory) {
+  validateAutomationScene(*document.scene);
+  PackageExtras extras;
+  extras.curveData    = automationCurveManifest(document);
+  const Package whole = writeVerified(
+      context, *document.scene, document.revisionText(), directory, extras);
+  return reopenPackage(context, directory, whole);
+}
+
 DefinitionScene automationDefinitionScene(Context& context, Document& document,
                                           const QString& name) {
   PrivateDirectory work(context.runtimeDirectory + "/subxsheet-export-XXXXXX");

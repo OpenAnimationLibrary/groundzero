@@ -154,6 +154,10 @@ struct ReadOnlyScene final {
   qint64 digestedBytes = 0;
   std::vector<ContentRow> rows;
   QHash<TXshLevel*, LevelState> levels;
+  // The Library item this scene is a private copy of (scene.open_read_only
+  // library_item): {item_id, kind, name, revision, file_revision,
+  // dependency_digest}; empty otherwise. The import provenance carries it.
+  QJsonObject libraryOrigin;
 
   QJsonObject summarySource() const;
 };
@@ -229,6 +233,7 @@ struct HostLoadRequest final {
   QString binding;
   QString workerWorkspace;
   QStringList readRoots;
+  QJsonObject libraryOrigin;
 };
 QJsonObject loadReadOnlyDocument(Context& context, const QString& documentId,
                                  const HostLoadRequest& request);
