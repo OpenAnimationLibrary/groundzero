@@ -194,6 +194,9 @@ def storyboard_move_permutes_every_track_and_inverts(case: NativeAcceptance) -> 
     _near(case, _samples(case, document, peg), samples)
     case.assertEqual(_panels(case, document), [(3, "Moved"), (10, "Kept")])
 
+    # The inverse restored the planned state, so the first plan is current again; a move made
+    # since leaves it stale.
+    _apply(case, document, move, _plan(case, document, move))
     stale = case.write_params(document, dict(move, plan_digest=plan["plan_digest"]))
     case.handler_failure("storyboard.move_range", stale, "revision_conflict")
 

@@ -445,7 +445,8 @@ def reopen_without_family_fails_preflight(case: NativeAcceptance) -> None:
     restored = opened["document_id"]
     node = _node_of_type(case, restored, "STD_iwa_TextFx")
     case.assertEqual(_diagnostics(case, restored, node), ["FONT_UNAVAILABLE"])
-    error = case.failure(
+    # A failing preflight check is a result, not an error.
+    report = case.success(
         "render.preflight",
         {
             "document_id": restored,
@@ -457,10 +458,12 @@ def reopen_without_family_fails_preflight(case: NativeAcceptance) -> None:
             "height": 32,
         },
     )
+    case.assertEqual((report["ready"], report["first_failure"]), (False, "fx_extent"), report)
+    check = next(item for item in report["checks"] if item["id"] == "fx_extent")
     case.assertEqual(
-        (error["code"], error["details"]["reason"], error["details"]["field"]),
+        (check["code"], check["details"]["reason"], check["details"]["field"]),
         ("fx_preflight_failed", "missing_font", "family"),
-        error,
+        check,
     )
     _close_worker(case)
 

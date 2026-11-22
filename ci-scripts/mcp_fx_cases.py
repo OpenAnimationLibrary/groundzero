@@ -318,7 +318,7 @@ def _linkable(entry: dict) -> list[dict]:
         port
         for port in entry["ports"]
         if (entry["type"], port["name"]) not in REFUSED_PORTS
-        and not (entry["type"] in CONTROL_REFUSED and port["control"])
+        and not (entry["type"] in CONTROL_REFUSED and port["name"].startswith("Control"))
     ]
 
 

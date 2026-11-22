@@ -255,9 +255,10 @@ def read_only_admission_covers_the_newer_fx_classes(case: NativeAcceptance) -> N
             opened = open_scene(
                 case, worker, _variant(case, base, f"{name}-{label}", scene), "standalone"
             )
-            # The checks run in order: an EXR AOV that names no resource fails fx_extent before
-            # the admission check blocks the scene.
-            refusal = "fx_preflight_failed" if kind == "STD_openExrAovFx" else "render_blocked"
+            # The checks run in order: a connected EXR AOV that names no resource fails
+            # fx_extent before the admission check blocks the scene.
+            exr = kind == "STD_openExrAovFx" and label == "connected"
+            refusal = "fx_preflight_failed" if exr else "render_blocked"
             _admitted(case, opened, f"{name}/{label}", blocker, refusal)
             graph = call(case, worker, "fx.graph", {"document_id": opened["document_id"]})
             case.assertIn(kind, {effect["type"] for effect in graph["effects"]}, name)
