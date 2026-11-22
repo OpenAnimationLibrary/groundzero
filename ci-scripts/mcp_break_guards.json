@@ -10097,5 +10097,120 @@
     ]
    }
   ]
+ },
+ {
+  "id": "export-submit-requires-plan-digest",
+  "file": "toonz/sources/toonz/automation_export.cpp",
+  "native": true,
+  "find": "  if (plan.digest != requiredString(params, \"plan_digest\"))\n    throw Error(\"plan_changed\",",
+  "replace": "  if (false)\n    throw Error(\"plan_changed\",",
+  "why": "export.submit recomputes the plan and requires the digest the person saw (D-RX7-9).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "export_losses_typed_and_required",
+     "export_refuses_what_it_cannot_plan"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "export-submit-requires-every-loss-accepted",
+  "file": "toonz/sources/toonz/automation_export.cpp",
+  "native": true,
+  "find": "    if (!accepted.contains(loss.m_code)) missing.append(loss.m_code);",
+  "replace": "    if (false) missing.append(loss.m_code);",
+  "why": "Every loss code of the plan is listed in accept_losses before a job starts (D-RX7-9).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "export_losses_typed_and_required"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "export-digest-binds-the-revision",
+  "file": "toonz/sources/toonz/automation_export.cpp",
+  "native": true,
+  "find": "      {\"source_revision\", revision},\n",
+  "replace": "      {\"source_revision\", QString()},\n",
+  "why": "A plan's digest names the revision it was made for: an edit makes it stale.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "export_refuses_what_it_cannot_plan"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "export-images-option-follows-the-request",
+  "file": "toonz/sources/toonz/automation_export.cpp",
+  "native": true,
+  "find": "  request.embed = images == \"embed\";",
+  "replace": "  request.embed = true;",
+  "why": "options.images decides embedded images or image files, in the plan and in the job.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "preflight_separates_editable_and_flattened",
+     "export_runs_verifies_and_matches_the_structure"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "export-unrenderable-raster-needs-acceptance",
+  "file": "toonz/sources/toonz/automation_export.cpp",
+  "native": true,
+  "find": "    if (!m_accepted.contains(\"raster_render_failed\"))\n      throw Unverified{\"losses_not_accepted\",",
+  "replace": "    if (false)\n      throw Unverified{\"losses_not_accepted\",",
+  "why": "A raster drawing the renderer cannot make is a loss the request must accept, never a silent hole (FXR-20 F3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "export_reports_unrenderable_raster"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "export-failed-job-leaves-nothing",
+  "file": "toonz/sources/toonz/automation_export.cpp",
+  "native": true,
+  "find": "    if (state != State::Completed) removeEverything();",
+  "replace": "",
+  "why": "A canceled or failed export removes its private directory (D-RX7-10).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "export_publishes_only_through_delivery"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "delivery-publishes-structured-exports",
+  "file": "toonz/sources/toonz/automation_delivery.cpp",
+  "native": true,
+  "find": "  if (!output) output = structuredOutput(*job);\n",
+  "replace": "",
+  "why": "delivery.publish accepts a structured_export job as an item; nothing else writes an export (FXR-20 #4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "export_publishes_only_through_delivery",
+     "export_runs_verifies_and_matches_the_structure"
+    ]
+   }
+  ]
  }
 ]
