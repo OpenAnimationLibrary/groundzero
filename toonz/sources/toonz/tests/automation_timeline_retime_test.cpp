@@ -71,6 +71,51 @@ void rowMaps() {
 // integer rows move exactly (handles scaled); others are refused without
 // bake_inexact and baked with it, the report's deviation equal to an
 // independent measurement over every integer row.
+void moveMaps() {
+  qint64 image = 0;
+  const auto later = TimingRowMap::move(1, 2, 5);
+  require(later.start() == 1 && later.oldLength() == 4 &&
+              later.newLength() == 4 && later.delta() == 0,
+          "A move spans the rows between its block and its insertion");
+  const qint64 destination[] = {0, 3, 4, 1, 2, 5, 6};
+  for (int row = 0; row < 7; ++row) {
+    require(later.image(row, image) && image == destination[row] &&
+                later.place(row) == destination[row] && !later.removes(row),
+            "A move sent a row to the wrong destination");
+    require(later.preimage(double(destination[row])) == row,
+            "A move's preimage is not the source row");
+  }
+  require(later.continuousImage(1.5) == 3.5 && later.preimage(3.25) == 1.25,
+          "A frame lost its fraction inside a moved row");
+  const auto inverse = later.inverse();
+  require(inverse.first() == 3 && inverse.last() == 4 &&
+              inverse.insertion() == 1,
+          "The inverse of a move is not the move back");
+  const TimingRowMap moves[] = {TimingRowMap::move(0, 0, 3),
+                                TimingRowMap::move(4, 4, 1),
+                                TimingRowMap::move(2, 5, 9),
+                                TimingRowMap::move(6, 8, 2), later};
+  for (const TimingRowMap& map : moves)
+    for (int row = 0; row < 12; ++row) {
+      qint64 there = 0, back = 0;
+      require(map.image(row, there) && map.inverse().image(there, back) &&
+                  back == row && map.inverse().inverse().place(row) == there,
+              "A move and its inverse do not cancel");
+    }
+  const auto idle = TimingRowMap::move(2, 3, 2);
+  require(idle.oldLength() == 0 && idle.image(2, image) && image == 2 &&
+              idle.inverse().oldLength() == 0,
+          "A move that leaves every row in place is not the identity");
+  const TDoubleParamP curve = curveOf({{0, 0}, {4, 8}});
+  const TimingCurvePlan plan =
+      planTimingCurve(*curve, later, TimingCurvePolicy{true, false});
+  require(!plan.unchanged && plan.treatment == TimingTreatment::Blocked &&
+              plan.reasons.contains(TimingReason::UnrepresentableCut),
+          "The planner did not refuse a curve under a move map by name");
+  require(planTimingCurve(*curveOf({}), later, TimingCurvePolicy{}).unchanged,
+          "A curve without keys changed under a move map");
+}
+
 void stretchExactnessAndBake() {
   const TimingCurvePolicy exactOnly{};
   const TimingCurvePolicy bake{true, false};
@@ -375,10 +420,11 @@ void exactRetryReplays(Context& context, Dispatcher& dispatcher) {
 
 void runAutomationTimingPlanTests() {
   rowMaps();
+  moveMaps();
   stretchExactnessAndBake();
   shiftsAndRefusals();
-  std::cout << "automation-timing-plan-test: row maps, P-TR-3 stretch and "
-               "bake, shifts PASS\n";
+  std::cout << "automation-timing-plan-test: row maps, move maps, P-TR-3 stretch "
+               "and bake, shifts PASS\n";
 }
 
 void runAutomationTimelineRetimeTests(Context& context) {

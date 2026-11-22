@@ -2173,6 +2173,16 @@
    "toolset": "shared-library",
    "writes": false
   },
+  "storyboard.move_plan": {
+   "origin": "worker",
+   "toolset": "storyboard",
+   "writes": false
+  },
+  "storyboard.move_range": {
+   "origin": "worker",
+   "toolset": "storyboard",
+   "writes": true
+  },
   "storyboard.panel.create": {
    "origin": "worker",
    "toolset": "storyboard",
@@ -4839,11 +4849,13 @@
    "id": "storyboard.reorder_and_retime",
    "domain": "Production assets and timing",
    "outcome": "Reorder storyboard sections with explicit synchronized timing.",
-   "classification": "not_exposed",
-   "tools": [],
+   "classification": "exposed",
+   "tools": [
+    "storyboard.move_plan",
+    "storyboard.move_range"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {

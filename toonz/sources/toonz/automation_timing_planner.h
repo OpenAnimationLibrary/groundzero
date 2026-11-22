@@ -68,13 +68,22 @@ QStringList timingLossKinds();
 /// - stretch: rows `start..start+length-1` become `newLength` rows; a frame
 ///   f inside maps to start + (f - start) * newLength / length; later rows
 ///   move by newLength - length.
+/// - move (the storyboard block move): rows `first..last` go before row
+///   `insertion` and the rows between shift by the block's length; the rows
+///   `start()..start()+oldLength()-1` are permuted and nothing else moves.
+///   A move that leaves every row in place has no rows (oldLength 0).
+///   A frame keeps its fraction inside its row. The map is a permutation:
+///   no row is removed, so `image` always succeeds, and curves are not
+///   planned through it (planTimingCurve blocks them; the storyboard core
+///   moves them).
 class TimingRowMap final {
 public:
-  enum class Kind { Insert, Remove, Stretch };
+  enum class Kind { Insert, Remove, Stretch, Move };
 
   static TimingRowMap insert(int start, int rows);
   static TimingRowMap remove(int start, int rows);
   static TimingRowMap stretch(int start, int length, int newLength);
+  static TimingRowMap move(int first, int last, int insertion);
 
   Kind kind() const { return m_kind; }
   int start() const { return m_start; }
@@ -84,6 +93,10 @@ public:
   int newLength() const { return m_newLength; }
   /// How far rows after the edit move.
   int delta() const { return m_newLength - m_oldLength; }
+  /// The block and the row it goes before (a move; 0 otherwise).
+  int first() const { return m_first; }
+  int last() const { return m_last; }
+  int insertion() const { return m_insertion; }
 
   /// Whether an old row is removed.
   bool removes(qint64 row) const;
@@ -105,10 +118,18 @@ public:
   TimingRowMap inverse() const;
 
 private:
+  /// The row a window row's content comes from, and the row a window row's
+  /// content goes to (a move).
+  qint64 moveSource(qint64 row) const;
+  qint64 moveDestination(qint64 row) const;
+
   Kind m_kind     = Kind::Insert;
   int m_start     = 0;
   int m_oldLength = 0;
   int m_newLength = 0;
+  int m_first     = 0;
+  int m_last      = 0;
+  int m_insertion = 0;
 };
 
 /// How a timing plan treats curves that cannot move exactly.
@@ -143,7 +164,9 @@ struct TimingCurvePlan final {
 /// cycle(), a similar-shape offset, a file key) and reaches a moved row
 /// blocks the curve (expression, non_keyframe_segment); so does a bake of a
 /// cyclic curve (cycle) or of a curve with any live segment. Nothing is
-/// changed.
+/// changed. A move map is not planned here: every curve it would change is
+/// blocked with unrepresentable_cut, since a permutation cuts segments that
+/// the storyboard core (storyboardtimingcore.h) moves and bakes itself.
 ///
 /// Throws:
 ///   Error: resource_limit when a bake would span more than MaxBakeRows.

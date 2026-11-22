@@ -135,6 +135,7 @@ set(MOC_HEADERS
     drawingsubstitutionpane.h
     substitutionsliderpane.h
     storyboardpane.h
+    storyboardtimingcore.h
     mastercontrollerspane.h
     offsetlayerspane.h
     artlayermanagerpane.h
@@ -425,6 +426,7 @@ set(SOURCES
     automation_tracker.cpp
     automation_tracker_job.cpp
     automation_storyboard.cpp
+    automation_storyboard_move.cpp
     automation_subxsheet.cpp
     automation_annotations.cpp
     automation_notes.cpp
@@ -725,6 +727,7 @@ set(SOURCES
     drawingsubstitutionundo.cpp
     substitutionsliderpane.cpp
     storyboardtiming.cpp
+    storyboardtimingcore.cpp
     storyboardpane.cpp
     mastercontrollerspane.cpp
     offsetlayerspane.cpp
