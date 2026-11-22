@@ -90843,7 +90843,6 @@
             "class": {
               "enum": [
                 "reference_images",
-                "fx_external_resources",
                 "models",
                 "fonts",
                 "plugins",
@@ -90855,7 +90854,6 @@
             "reason": {
               "enum": [
                 "not_admitted_in_editable_profile",
-                "not_admitted",
                 "never_packaged",
                 "not_used_by_worker_scenes",
                 "builtin_only",
@@ -90871,8 +90869,8 @@
           ],
           "type": "object"
         },
-        "maxItems": 7,
-        "minItems": 7,
+        "maxItems": 6,
+        "minItems": 6,
         "type": "array"
       },
       "package_id": {
@@ -92672,7 +92670,6 @@
             "class": {
               "enum": [
                 "reference_images",
-                "fx_external_resources",
                 "models",
                 "fonts",
                 "plugins",
@@ -92684,7 +92681,6 @@
             "reason": {
               "enum": [
                 "not_admitted_in_editable_profile",
-                "not_admitted",
                 "never_packaged",
                 "not_used_by_worker_scenes",
                 "builtin_only",
@@ -92700,8 +92696,8 @@
           ],
           "type": "object"
         },
-        "maxItems": 7,
-        "minItems": 7,
+        "maxItems": 6,
+        "minItems": 6,
         "type": "array"
       },
       "plan": {
@@ -121297,6 +121293,351 @@
       "library_origin",
       "copied_file_residues",
       "item_current_revision"
+    ],
+    "type": "object"
+  },
+  "resource.import": {
+    "additionalProperties": false,
+    "properties": {
+      "resource": {
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^res_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "lut",
+              "exr_sequence",
+              "particle_cache",
+              "reference_image"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sha256": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "bytes": {
+            "maximum": 4294967296,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "frames": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "users": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "fx_id": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "parameter": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "fx_id",
+                "parameter"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "changed",
+              "missing",
+              "not_verified"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_id",
+          "kind",
+          "name",
+          "sha256",
+          "bytes",
+          "frames",
+          "users",
+          "status"
+        ],
+        "type": "object"
+      },
+      "warnings": {
+        "items": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 16,
+        "minItems": 0,
+        "type": "array"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "resource",
+      "warnings",
+      "document_id",
+      "operation_id",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "resource.list": {
+    "additionalProperties": false,
+    "properties": {
+      "resources": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "resource_id": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^res_[0-9a-f]{32}$",
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "lut",
+                "exr_sequence",
+                "particle_cache",
+                "reference_image"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "sha256": {
+              "maxLength": 64,
+              "minLength": 64,
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "bytes": {
+              "maximum": 4294967296,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "frames": {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "users": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "fx_id": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "parameter": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fx_id",
+                  "parameter"
+                ],
+                "type": "object"
+              },
+              "maxItems": 64,
+              "minItems": 0,
+              "type": "array"
+            },
+            "status": {
+              "enum": [
+                "ok",
+                "changed",
+                "missing",
+                "not_verified"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "resource_id",
+            "kind",
+            "name",
+            "sha256",
+            "bytes",
+            "frames",
+            "users",
+            "status"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "minItems": 0,
+        "type": "array"
+      },
+      "next_cursor": {
+        "oneOf": [
+          {
+            "maxLength": 16,
+            "minLength": 1,
+            "pattern": "^[0-9]{1,16}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      },
+      "detail": {
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^res_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "summary": {
+            "type": "object"
+          },
+          "provenance": {
+            "additionalProperties": false,
+            "properties": {
+              "source_root": {
+                "enum": [
+                  "workspace",
+                  "input_root"
+                ],
+                "type": "string"
+              },
+              "source_path": {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              "imported_at_revision": {
+                "maxLength": 20,
+                "minLength": 1,
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "source_root",
+              "source_path",
+              "imported_at_revision"
+            ],
+            "type": "object"
+          },
+          "files": {
+            "maximum": 2048,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "first_frame": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_frame": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "resource_id",
+          "summary",
+          "provenance",
+          "files"
+        ],
+        "type": "object"
+      }
+    },
+    "required": [
+      "resources",
+      "next_cursor",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "resource.remove": {
+    "additionalProperties": false,
+    "properties": {
+      "removed": {
+        "maxLength": 36,
+        "minLength": 36,
+        "pattern": "^res_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "removed",
+      "document_id",
+      "operation_id",
+      "revision"
     ],
     "type": "object"
   }

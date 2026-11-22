@@ -793,6 +793,155 @@ bool identityAt(int directory, const QString& name, FileIdentity* identity) {
   return true;
 }
 
+namespace {
+
+void fillIdentity(const struct stat& status, FileIdentity* identity) {
+  identity->device = qint64(status.st_dev);
+  identity->inode  = qint64(status.st_ino);
+  identity->links  = qint64(status.st_nlink);
+  identity->size   = qint64(status.st_size);
+#ifdef __APPLE__
+  identity->modified = qint64(status.st_mtimespec.tv_sec) * 1000000000 +
+                       status.st_mtimespec.tv_nsec;
+#else
+  identity->modified =
+      qint64(status.st_mtim.tv_sec) * 1000000000 + status.st_mtim.tv_nsec;
+#endif
+  identity->regular   = S_ISREG(status.st_mode);
+  identity->directory = S_ISDIR(status.st_mode);
+}
+
+[[noreturn]] void deniedEntry(const QString& reason, const QString& message) {
+  throw Error("path_denied", message, {{"reason", reason}});
+}
+
+// The root of `roots` that holds `path`, or empty.
+QString holdingRoot(const QString& path, const QStringList& roots) {
+  for (const QString& root : roots) {
+    const QString clean = QDir::cleanPath(root);
+    if (path == clean || path.startsWith(clean + '/')) return clean;
+  }
+  return {};
+}
+
+void requireNoParent(const QString& given) {
+  for (const QString& part : given.split('/'))
+    if (part == "..")
+      deniedEntry("parent_reference",
+                  "Name the file without a parent (..) component.");
+}
+
+// The given spelling, refused unless it is exactly the approved path.
+void requireUnaliased(const QString& given, const QString& approved) {
+  const auto form = QString::NormalizationForm_C;
+  if (!QDir::isAbsolutePath(given) || given.contains('$') ||
+      given.normalized(form) != approved.normalized(form))
+    deniedEntry("alias",
+                "Name the file by its absolute path as it is stored, with no "
+                "alias, '.', repeated separator, link or case variant.");
+}
+
+// The next directory of a walk, once lstat says it is no link.
+int walkInto(int current, const QByteArray& name) {
+  struct stat status{};
+  if (::fstatat(current, name.constData(), &status, AT_SYMLINK_NOFOLLOW) != 0)
+    throw Error("not_found", "The named path does not exist.");
+  if (S_ISLNK(status.st_mode))
+    deniedEntry("link", "A component of the path is a symbolic link.");
+  if (!S_ISDIR(status.st_mode))
+    throw Error("not_found", "A component of the path is not a directory.");
+  const int next = ::openat(current, name.constData(),
+                            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (next < 0 && errno == EACCES)
+    throw Error("io_error", "A folder of the path cannot be read.");
+  struct stat opened{};
+  if (next < 0 || ::fstat(next, &opened) != 0 ||
+      opened.st_dev != status.st_dev || opened.st_ino != status.st_ino) {
+    if (next >= 0) ::close(next);
+    deniedEntry("changed",
+                "A component of the path changed while it was opened.");
+  }
+  return next;
+}
+
+// The last component, opened without following a link and checked against
+// what lstat saw.
+int openWalkedEntry(int parent, const QByteArray& name, bool directory,
+                    FileIdentity* identity) {
+  struct stat walked{};
+  if (::fstatat(parent, name.constData(), &walked, AT_SYMLINK_NOFOLLOW) != 0)
+    throw Error("not_found", "The named path does not exist.");
+  if (S_ISLNK(walked.st_mode))
+    deniedEntry("link", "The named path is a symbolic link.");
+  if (directory ? !S_ISDIR(walked.st_mode) : !S_ISREG(walked.st_mode))
+    throw Error("invalid_asset",
+                directory ? "The named path is not a directory."
+                          : "The named path is not a regular file.",
+                {{"reason", directory ? "not_directory" : "not_regular"}});
+  const int flags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC |
+                    (directory ? O_DIRECTORY : 0);
+  const int entry = ::openat(parent, name.constData(), flags);
+  if (entry < 0 && errno == EACCES)
+    throw Error("io_error", "The named path cannot be read.");
+  struct stat opened{};
+  if (entry < 0 || ::fstat(entry, &opened) != 0 ||
+      opened.st_dev != walked.st_dev || opened.st_ino != walked.st_ino) {
+    if (entry >= 0) ::close(entry);
+    deniedEntry("changed", "The named path changed while it was opened.");
+  }
+  if (identity) fillIdentity(opened, identity);
+  return entry;
+}
+
+}  // namespace
+
+bool identityOf(int descriptor, FileIdentity* identity) {
+  struct stat status{};
+  if (::fstat(descriptor, &status) != 0) return false;
+  fillIdentity(status, identity);
+  return true;
+}
+
+int openUnaliasedEntry(const QString& given, const QString& approved,
+                       const QStringList& roots, bool directory,
+                       FileIdentity* identity) {
+  requireNoParent(given);
+  const QString root = holdingRoot(approved, roots);
+  if (root.isEmpty() || root == approved)
+    throw Error("path_denied", "The path is outside the allowed roots.");
+  int current = ::open(QFile::encodeName(root).constData(),
+                       O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (current < 0 || !sameDirectory(descriptorPath(current), root)) {
+    if (current >= 0) ::close(current);
+    redirected();
+  }
+  const QStringList parts =
+      approved.mid(root.size() + 1).split('/', Qt::SkipEmptyParts);
+  try {
+    for (int index = 0; index + 1 < parts.size(); ++index) {
+      const int next = walkInto(current, QFile::encodeName(parts.at(index)));
+      ::close(current);
+      current = next;
+    }
+#ifdef BUILD_UI_PORT_TESTS
+    firePathSwap("pinned", approved);
+#endif
+    const int entry = openWalkedEntry(current, QFile::encodeName(parts.last()),
+                                      directory, identity);
+    ::close(current);
+    try {
+      requireUnaliased(given, approved);
+    } catch (...) {
+      ::close(entry);
+      throw;
+    }
+    return entry;
+  } catch (...) {
+    ::close(current);
+    throw;
+  }
+}
+
 int createExclusive(int directory, const QString& name) {
   return ::openat(directory, QFile::encodeName(name).constData(),
                   O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);

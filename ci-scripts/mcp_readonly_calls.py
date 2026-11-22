@@ -72,6 +72,7 @@ def _string(schema: dict[str, Any]) -> str:
         "plan:" + "0" * 64,
         "0" * 64,
         f"fxgroup_{ZERO}",
+        "res_" + "0" * 32,
     )
     for candidate in (*candidates, "x.tpl"):
         if len(candidate) >= schema.get("minLength", 0) and re.fullmatch(pattern, candidate):
@@ -337,6 +338,16 @@ def _curve_data_inspect(f: Fixture) -> list[Call]:
         ),
         Call("values without id", {**_pinned(f), "values": window}, "invalid_params"),
         Call("stale", _stale(f), "stale_revision"),
+    ]
+
+
+def _effect_resource_list(f: Fixture) -> list[Call]:
+    missing = "res_" + "0" * 32
+    return [
+        Call("no resources", _doc(f)),
+        Call("verified page", _doc(f, verify=True, limit=1)),
+        Call("unknown", _doc(f, resource_id=missing), "invalid_handle"),
+        Call("full detail without id", _doc(f, detail="full"), "invalid_params"),
     ]
 
 
@@ -1347,6 +1358,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "expression.validate": _expression_validate,
     "expression.dependencies": _expression_dependencies,
     "curve_data.inspect": _curve_data_inspect,
+    "resource.list": _effect_resource_list,
     "fx.catalog": _no_arguments,
     "palette.style_types": _style_types,
     "column.kinds": _no_arguments,

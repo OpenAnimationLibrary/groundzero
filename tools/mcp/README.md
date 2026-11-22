@@ -783,6 +783,34 @@ you have run them and looked at the image; the worker cannot see what you read. 
 delivery recipe stops at rendered frames held as job artifacts, because nothing publishes
 them to a project or shared folder yet.
 
+Every file an effect reads enters the document through `resource.import`, also in the
+`fx-finishing` toolset: a `lut` (`.cube` or `.3dl`, 3D only, at most 8 MiB), an
+`exr_sequence` (one `.exr`, or a name with one run of `#` plus `first_frame` and
+`last_frame`, at most 240 frames of 256 MiB and 2 GiB in all), a `particle_cache` (a package
+folder holding its cache.otpc manifest and its `frames` and `assets` folders, at most 2 GiB) or a
+`reference_image` (PNG, JPEG, TIFF or EXR, at most 64 MiB and 16 megapixels). Name it by its
+absolute path in the workspace or an input root, spelled as stored: a relative path, a `.` or
+repeated separator, a case variant (`path_denied`, reason `alias`), `..` (`invalid_path`) or a
+symbolic link in any component (`path_denied`, reason `link`) is refused. The worker copies
+the bytes once into a read-only, content-addressed store in the workspace
+(`.groundzero-resources`), hashes them, and parses its copy in a helper process under the
+parse bounds: a damaged or out-of-profile file is `invalid_asset` (`details.cause` `rejected`,
+`crashed`, `timeout` or `memory`) or `resource_limit` (`out_of_bounds`), and the worker keeps
+serving. The same bytes, kind and name return the existing row unchanged; the same bytes or
+the same name otherwise is `name_conflict`. A document holds at most 64 resources and 4 GiB.
+`resource.list` pages the rows (`resource_id`, kind, name, SHA-256, bytes, frames, the
+effects using each, `status`); `detail: "full"` with a `resource_id` adds what the helper read
+(EXR parts, layers, channels with pixel type and sampling, deep parts; LUT format, mesh and
+domain; particle cache frames each `ok` or `missing_attribute`, motion and baked appearance;
+image size), and `verify: true` re-hashes the store copies (`ok`, `changed`, `missing`).
+`resource.remove` refuses a resource an effect uses (`in_use`). A saved package carries every
+resource under `resources/` with its hashes in the manifest; reopening it hashes each file
+again (`invalid_package` with `resource_id`, `file` and `cause` `changed` or `missing`
+otherwise), and the scene file's paths are never trusted: effects are pointed at the
+worker's own verified store copy. Before every render job and preview the files of each
+resource an effect reads are checked again; a changed one fails the render as
+`fx_preflight_failed`, reason `dependency_changed`, before any job exists.
+
 `cast.list`, `cast.usage`, `scene.dependencies`, and `scene.validate` read the
 current detached document. Supply its `document_id` and latest `expected_revision`
 on every page, with optional `offset` and `limit`; every paged read returns a null
@@ -3652,8 +3680,8 @@ the adapter and the live editor bridge add the rest.
 - `expressions` toolset (7):
   `curve_data.import`, `curve_data.inspect`, `curve_data.remove`, `expression.bake`,
   `expression.dependencies`, `expression.rebind`, `expression.validate`
-- `fx-finishing` toolset (1):
-  `fx.recipe.list`
+- `fx-finishing` toolset (4):
+  `fx.recipe.list`, `resource.import`, `resource.list`, `resource.remove`
 - `fx-graph` toolset (7):
   `fx.group.create`, `fx.group.remove`, `fx.group.rename`, `fx.layout.set`, `fx.link.add`,
   `fx.link.remove`, `fx.port_group.set`

@@ -36,6 +36,7 @@ struct SelectionRegistry;
 struct RegionHandleRegistry;
 struct NoteHandleRegistry;
 struct CurveDataRegistry;
+struct ResourceRegistry;
 
 // The levels of a cast, each once, in cast order. The native level set can list
 // one level twice: it keys levels by name, and a scene whose levels repeat a
@@ -141,6 +142,8 @@ struct Document final {
   std::shared_ptr<NoteHandleRegistry> noteHandles;
   // curve_data.import assets (automation_curve_data.h); null until the first.
   std::shared_ptr<CurveDataRegistry> curveData;
+  // resource.import resources (automation_resources.h); null until the first.
+  std::shared_ptr<ResourceRegistry> resources;
 
   QString revisionText() const;
   QString idForLevel(TXshLevel* level);

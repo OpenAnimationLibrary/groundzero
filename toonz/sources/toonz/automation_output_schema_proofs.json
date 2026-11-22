@@ -6197,5 +6197,45 @@
       "renamed",
       "source_name"
     ]
+  },
+  "resource.import": {
+    "handler": "importResource",
+    "read": [
+      "bytes",
+      "frames",
+      "kind",
+      "name",
+      "resource",
+      "resource_id",
+      "sha256",
+      "status",
+      "users",
+      "warnings"
+    ]
+  },
+  "resource.list": {
+    "handler": "listResources",
+    "read": [
+      "bytes",
+      "files",
+      "frames",
+      "fx_id",
+      "imported_at_revision",
+      "kind",
+      "name",
+      "parameter",
+      "provenance",
+      "resource_id",
+      "sha256",
+      "source_path",
+      "source_root",
+      "status",
+      "summary",
+      "users"
+    ]
+  },
+  "resource.remove": {
+    "handler": "removeResource",
+    "read": []
   }
 }

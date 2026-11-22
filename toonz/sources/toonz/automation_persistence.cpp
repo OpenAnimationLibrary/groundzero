@@ -1,5 +1,6 @@
 #include "automation_curve_data.h"
 #include "automation_cast.h"
+#include "automation_resources.h"
 #include "automation_hook.h"
 #include "automation_intake.h"
 #include "automation_path.h"
@@ -478,7 +479,10 @@ Package writePackage(const Context& context, ToonzScene& scene,
   packageFault(context, "package:sounds", step);
   step = {"curves", "assets/curves"};
   writeAutomationCurves(scene, extras.curveData, directory);
-  step                       = {"scene", "scene.tnz"};
+  step = {"resources", ResourcePackageFolder};
+  writeAutomationResources(context, scene, extras.resources, directory);
+  step = {"scene", "scene.tnz"};
+  const AutomationResourcePaths resourcePaths(context, scene);
   const QJsonObject settings = writeScene(scene, directory);
   packageFault(context, "package:scene", step);
   if (!extras.sourceScene.isEmpty()) {
@@ -505,6 +509,8 @@ Package writePackage(const Context& context, ToonzScene& scene,
     package.manifest.insert("definitions", definitions);
   if (!extras.curveData.isEmpty())
     package.manifest.insert("curves", extras.curveData);
+  if (!extras.resources.isEmpty())
+    package.manifest.insert("resources", extras.resources);
   if (!extras.intake.isEmpty())
     package.manifest.insert("intake", extras.intake);
   if (!extras.project.isEmpty())
@@ -711,6 +717,7 @@ std::unique_ptr<ToonzScene> reopenPackage(
   PaletteTypes::requireTextureFiles(*scene);
   reopenAutomationSounds(*scene, package.manifest);
   reopenAutomationCurves(*scene, package.manifest, directory);
+  reopenAutomationResources(context, *scene, package.manifest, directory);
   if (automationTagsDigest(*scene) !=
       package.manifest.value("tags_sha256").toString())
     throw Error("invalid_package",
@@ -890,6 +897,8 @@ Package publishPackage(Context& context, Document& document,
   written.project       = projectManifest(context, document);
   written.curveData     = automationCurveManifest(document);
   written.soundOrigins  = automationSoundOrigins(document);
+  written.resources =
+      automationResourceManifest(document, extras.resourcesInStore);
   return publishScene(context, *document.scene, document.revisionText(), target,
                       written);
 }
@@ -1028,12 +1037,20 @@ QString copyIn(Context& context, const Admission& admission) {
        admission.package.manifest.value("files").toArray()) {
     const QJsonObject entry = value.toObject();
     const QString relative  = entry.value("path").toString();
-    const QByteArray bytes  = readRegularFile(admission.directory, relative);
+    QByteArray bytes;
+    try {
+      bytes = readRegularFile(admission.directory, relative);
+    } catch (const Error& error) {
+      throw Error(error.code, error.message,
+                  automationResourceFileDetails(admission.package.manifest,
+                                                relative, "missing"));
+    }
     if (bytes.size() != entry.value("size_bytes").toDouble() ||
         QString::fromLatin1(digest(bytes)) != entry.value("sha256").toString())
       throw Error("invalid_package",
                   "A package file changed after publication.",
-                  {{"file", relative}});
+                  automationResourceFileDetails(admission.package.manifest,
+                                                relative, "changed"));
     writePrivateFile(copy.filePath(relative), bytes);
     listed.insert(relative);
     writeFaultFires(context, "reopen:copy");
@@ -1187,6 +1204,7 @@ Document& openAdmitted(Context& context, const Admission& admission,
   Document& document    = context.addDocument(std::move(scene));
   document.soundSources = sounds;
   adoptAutomationCurves(document, admission.package.manifest, copy);
+  adoptAutomationResources(context, document, admission.package.manifest);
   document.project      = project;
   document.privateCopies.append(copy);
   guard.keep = true;
@@ -1529,7 +1547,9 @@ std::unique_ptr<ToonzScene> createRenderSnapshot(Context& context,
   PackageTarget target;
   target.root           = "workspace";
   target.absolute       = context.resolvePath(directory, true);
-  const Package package = publishPackage(context, document, target, {});
+  PackageExtras extras;
+  extras.resourcesInStore = true;
+  const Package package   = publishPackage(context, document, target, extras);
   if (manifestSha256)
     *manifestSha256 = QString::fromLatin1(package.manifestHash);
   return reopenPackage(context, directory, package);

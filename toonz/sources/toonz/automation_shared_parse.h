@@ -44,6 +44,22 @@ QJsonObject parseSharedFile(Context& context, const QString& kind,
                             const QByteArray& bytes,
                             const QString& failureCode);
 
+// Parse a resource store entry (contract w8-resources) in the helper: the
+// entry, a file or a folder of files, is copied (cloned where the volume can)
+// under <private>/input, and the helper reads only that copy.
+//
+// Args:
+//   context: Worker owning the private runtime directory for the copy.
+//   kind: lut, exr, image or particle_cache.
+//   entry: Absolute path of the store entry, written by this worker.
+// Returns:
+//   The helper's bounded summary.
+// Throws:
+//   Error: invalid_asset with details.cause crashed, timeout, memory or
+//   rejected; resource_limit with details.cause out_of_bounds.
+QJsonObject parseResourceEntry(Context& context, const QString& kind,
+                               const QString& entry);
+
 // Run the helper side: parse <workspace>/input.<ext> and write one JSON line.
 //
 // Args:

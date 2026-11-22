@@ -386,6 +386,7 @@ set(SOURCES
     automation_expression.cpp
     automation_expression_edits.cpp
     automation_curve_data.cpp
+    automation_resources.cpp
     automation_expression_graph.cpp
     automation_expression_scan.cpp
     automation_expression_tools.cpp
@@ -1596,6 +1597,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_studio_write_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_library_write_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_files_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_resources_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_host_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_import_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_storyboard_test.cpp)

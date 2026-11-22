@@ -2062,6 +2062,53 @@
    }
   },
   {
+   "id": "resource",
+   "name": "Effect resource (LUT, EXR file or sequence, particle cache or reference image in the document's store)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "resource.list"
+     ]
+    },
+    "create": {
+     "tools": [
+      "resource.import"
+     ],
+     "evidence": "mcp_resource_cases.py"
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "a resource is immutable and content-addressed (contract w8-resources): import the changed file as a new resource and point the effect at it"
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "the same bytes and kind are one resource per document; a second name for them is refused as name_conflict"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "resources have no order a tool or the renderer reads; resource.list lists them in import order"
+    },
+    "remove": {
+     "tools": [
+      "resource.remove"
+     ],
+     "evidence": "mcp_resource_cases.py"
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_resource_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_resource_cases.py"
+    }
+   }
+  },
+  {
    "id": "note",
    "name": "Sticky note",
    "cells": {
