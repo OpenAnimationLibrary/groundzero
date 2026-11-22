@@ -1,5 +1,6 @@
 #include "automation.h"
 #include "automation_dispatch.h"
+#include "automation_fx_profile_types.h"
 #include "automation_fx.h"
 #include "automation_fx_profile.h"
 #include "tdoublekeyframe.h"
@@ -134,7 +135,8 @@ void catalogProfile(Context& context) {
   require(catalog.value("profile") == "builtin-2d-v2",
           "The tightened profile must be builtin-2d-v2");
   const QJsonArray effects = catalog.value("effects").toArray();
-  require(effects.size() == 38, "The profile admits exactly 38 effects");
+  require(effects.size() == kAutomationFxAdmittedTypes,
+          "The profile admits exactly the table's effects");
   for (const QJsonValue& value : effects) {
     const QJsonObject entry = value.toObject();
     const QString type      = entry.value("type").toString();

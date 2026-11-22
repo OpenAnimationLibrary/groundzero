@@ -172,7 +172,7 @@ struct EffectAdmission final {
   QString reason;
   double minimum  = -MaxBound;
   double maximum  = MaxBound;
-  bool linearOnly = false;
+  AutomationFxKeyShape keys = AutomationFxKeyShape::Any;
 };
 
 EffectAdmission effectAdmission(Document& document, const QJsonObject& params,
@@ -187,7 +187,7 @@ EffectAdmission effectAdmission(Document& document, const QJsonObject& params,
         native, native->getParams()->getParam(name), name, item.component);
     result.minimum    = schema.value("minimum").toDouble(-MaxBound);
     result.maximum    = schema.value("maximum").toDouble(MaxBound);
-    result.linearOnly = automationFxLinearOnly(native, name);
+    result.keys       = automationFxKeyShape(native, name);
     result.reason     = animationUnsupportedReason(*item.curve);
   } catch (const Error& error) {
     result.reason = error.message;
@@ -284,9 +284,11 @@ QJsonObject describe(Document& document, const QJsonObject& params,
   if (item.parameter.isEmpty()) return describeRemap(params, item);
   const TDoubleParam& curve       = *item.curve;
   const EffectAdmission admission = effectAdmission(document, params, item);
+  const bool fixed                = admission.keys != AutomationFxKeyShape::Any;
   const QJsonArray kinds =
-      admission.linearOnly
-          ? QJsonArray{"linear"}
+      admission.keys == AutomationFxKeyShape::Linear ? QJsonArray{"linear"}
+      : admission.keys == AutomationFxKeyShape::Constant
+          ? QJsonArray{"constant"}
           : QJsonArray{"constant", "linear", "ease_in_out", "speed_in_out"};
   return {{"channel", item.channel},
           {"unit", item.unit},
@@ -304,7 +306,7 @@ QJsonObject describe(Document& document, const QJsonObject& params,
           {"interpolations", kinds},
           {"frame_bounds", QJsonArray{0, MaxFrame}},
           {"value_bounds", QJsonArray{admission.minimum, admission.maximum}},
-          {"step_bounds", QJsonArray{1, admission.linearOnly ? 1 : 1000}},
+          {"step_bounds", QJsonArray{1, fixed ? 1 : 1000}},
           {"key_time", "integer"},
           {"sample_time", "fractional"}};
 }

@@ -50,7 +50,9 @@ DOCUMENT_PATH = ROOT / "doc" / "mcp_fx_render_matrix.md"
 DOCUMENT_RELATIVE = "doc/mcp_fx_render_matrix.md"
 CENSUS_PATH = SCRIPTS / "mcp_census.json"
 REVISION_MATRIX_PATH = SCRIPTS / "mcp_revision_matrix.json"
-PROFILE_SOURCE = ROOT / "toonz" / "sources" / "toonz" / "automation_fx_profile.cpp"
+FX_SOURCES = ROOT / "toonz" / "sources" / "toonz"
+# The family list (catalog order) and, per family, its file of profile rows.
+PROFILE_SOURCE = FX_SOURCES / "automation_fx_profile_types.cpp"
 SCHEMA_VERSION = 1
 STATUSES = ("passed", "failed", "unverified", "unavailable", "not_tested")
 MEASURED = ("passed", "failed", "unverified")
@@ -66,7 +68,8 @@ TOLERANCE_CAPS: dict[str, dict[str, float]] = {
     "exr_half": {"max_color": 1, "max_alpha": 1},
     "exr_float": {"max_color": 1, "max_alpha": 1},
 }
-PROFILE_ROW = re.compile(r'^ {6}\{"([A-Za-z0-9_]+)",\s*\d+,', re.MULTILINE)
+PROFILE_FAMILY = re.compile(r"&automationFxFamily([A-Z][A-Za-z0-9]*)\(\)")
+PROFILE_ROW = re.compile(r'\bRow\(\s*"([A-Za-z0-9_]+)",\s*\d+,')
 NEGATIVE_CALL = re.compile(
     r"fail|reject|refus|error|invalid|denied|violation|bad|conflict", re.IGNORECASE
 )
@@ -85,12 +88,21 @@ def dump_data(data: dict[str, Any]) -> str:
     return json.dumps(data, indent=1, ensure_ascii=False, sort_keys=False) + "\n"
 
 
+def _family_file(source: Path, family: str) -> Path:
+    snake = re.sub(r"(?<!^)(?=[A-Z])", "_", family).lower()
+    return source.parent / f"automation_fx_family_{snake}.cpp"
+
+
 def admitted_types(source: Path = PROFILE_SOURCE) -> list[str]:
-    """The admitted native FX types in catalog order, read from the profile table."""
+    """The admitted native FX types in catalog order, read from every family file."""
     text = source.read_text(encoding="utf-8")
-    start = text.index("static const std::vector<TypeProfile> table")
+    start = text.index("productFamilies()")
     end = text.index("};", start)
-    return PROFILE_ROW.findall(text[start:end])
+    types: list[str] = []
+    for family in PROFILE_FAMILY.findall(text[start:end]):
+        rows = _family_file(source, family).read_text(encoding="utf-8")
+        types.extend(PROFILE_ROW.findall(rows[rows.index("std::vector<Row> rows()") :]))
+    return types
 
 
 def census_platforms(census: dict[str, Any]) -> list[str]:

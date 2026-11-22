@@ -603,12 +603,14 @@ std::vector<Case> graphCases() {
        }}};
 }
 
-// createEachAdmittedType: every profile type through the live tool, compared
-// with fx.create by the oracle (P-LF-6, D-LF-4).
+// createEachAdmittedType: every profile type the table marks live through the
+// live tool, compared with fx.create by the oracle (P-LF-6, D-LF-4).
 std::vector<Case> profileCases() {
   std::vector<Case> result;
   for (const QString& type : GroundzeroAutomation::automationFxProfileTypes()) {
-    if (!GroundzeroAutomation::isAutomationFxTypeAvailable(type)) continue;
+    if (!GroundzeroAutomation::isAutomationFxTypeAvailable(type) ||
+        !GroundzeroAutomation::automationFxTypeLive(type.toStdString()))
+      continue;
     const QJsonObject input{{"type", type}, {"frame_count", 5}};
     result.push_back({"create-type-" + type,
                       {},
@@ -809,6 +811,28 @@ QJsonObject outputRefusals() {
   require(error.details.value("reason") == "current_output",
           "The current output deletion was refused without its reason");
   return {{"case", "output_refusals"}, {"passed", true}};
+}
+
+// Every admitted type the table does not mark live is refused by name, and
+// the refusal changes nothing (rule 16 of the W7 file map).
+QJsonObject typesNotLive() {
+  buildFixture();
+  Session session;
+  QJsonArray refused;
+  for (const QString& type : GroundzeroAutomation::automationFxProfileTypes()) {
+    if (GroundzeroAutomation::automationFxTypeLive(type.toStdString()))
+      continue;
+    const History before = history();
+    const Error error =
+        session.refused("live.fx.create", session.params({{"type", type}}));
+    requireCode(error, "unsupported_target", "creation of " + type);
+    require(error.details.value("reason") == "type_not_live" &&
+                error.details.value("type") == type,
+            "A type that is not live was refused without its reason");
+    require(history() == before, "A refused live creation changed the history");
+    refused.append(type);
+  }
+  return {{"case", "types_not_live"}, {"refused", refused}};
 }
 
 QJsonObject generatorUnlink() {
@@ -1061,8 +1085,8 @@ QJsonObject run() {
   for (const auto& proof :
        {noChange, staleAfterPersonEdit, lockedCurve, lockedColumn,
         silentRefusal, secondRouteThrows, agentUndo, sceneSwitch, targetDeleted,
-        outputRefusals, generatorUnlink, generatorKeepsEmptyColumn,
-        keyIgnoresPreferences, busyGestures}) {
+        outputRefusals, typesNotLive, generatorUnlink,
+        generatorKeepsEmptyColumn, keyIgnoresPreferences, busyGestures}) {
     progress(QString("proof %1").arg(++index));
     proofs.append(proof());
   }

@@ -6,6 +6,7 @@
 #include <QString>
 
 #include <functional>
+#include <string>
 
 class TDoubleParam;
 class ToonzScene;
@@ -66,8 +67,11 @@ bool isAutomationFxTypeSupported(const QString& type);
 bool isAutomationFxTypeAvailable(const QString& type);
 
 // The static recipe documents behind fx.recipe.list.
-QJsonArray automationFxRecipes();
 QJsonValue listAutomationFxRecipes(const QJsonObject& params);
+
+// Whether automation_fx_preflight.cpp runs a render preflight check of that
+// name (the names profile rows list).
+bool isAutomationFxPreflightCheck(const std::string& id);
 
 // Upper bound, in pixels per stage unit, of the scale of the render affine
 // that fx receives at frame when the camera renders width by height pixels.

@@ -6,6 +6,8 @@
 // fx.delete refuse and change. None reads a Document: a refusal that names an
 // effect takes its handle from the caller.
 
+#include "automation_fx_parameter_kinds.h"
+
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
@@ -47,7 +49,7 @@ TParam* automationEditableParameter(TFx* fx, const QString& name);
 QJsonObject automationParameterValueSchema(TFx* fx, TParam* param,
                                            const QString& name);
 // INVALID_PARAMS or OUT_OF_RANGE when value leaves schema.
-void automationValidateParameterValue(const QJsonValue& value,
+void automationValidateParameterValue(TParam* param, const QJsonValue& value,
                                       const QJsonObject& schema);
 // NOT_ANIMATABLE for a key on a constant parameter, ANIMATED_PARAMETER for a
 // default on a keyed one.
@@ -57,14 +59,16 @@ void automationValidateParameterKind(TParam* param, bool key);
 void automationValidateEditedProfile(TFx* fx, const QString& name,
                                      const QJsonValue& value, int frame,
                                      bool key);
+// edit comes from automationFxEdit (automation_fx_profile.h).
 bool automationParameterUnchanged(TParam* param, const QJsonValue& value,
-                                  int frame, bool key);
-// The native step: a default, or a linear key with step 1 on every channel.
-void automationApplyParameter(TParam* param, const QJsonValue& value, int frame,
-                              bool key);
+                                  const AutomationFxEdit& edit);
+// The native step: a default, or a key with step 1 on every channel, linear
+// unless the parameter keeps constant keys (seeds and holds).
+void automationApplyParameter(TParam* param, const QJsonValue& value,
+                              const AutomationFxEdit& edit);
 // NATIVE_FAILURE when the parameter does not read back the requested value.
 void automationVerifyParameterEdit(TParam* param, const QJsonValue& value,
-                                   int frame, bool key);
+                                   const AutomationFxEdit& edit);
 // What fx.parameter.set returns for the parameter at frame.
 QJsonObject automationDescribeParameter(TFx* fx, TParam* param,
                                         const QString& name, double frame);

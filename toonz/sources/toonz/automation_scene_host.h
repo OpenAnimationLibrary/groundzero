@@ -180,7 +180,7 @@ QJsonObject renderReport(Document& document);
 QJsonObject fxAdmission(Document& document, TFx* fx);
 // The admission class of a graph node: "xsheet", "output", "column", "macro",
 // "unknown" or, for an effect, "external_code", "file_resource",
-// "builtin_admitted" or "builtin_other".
+// "builtin_admitted", "builtin_other" or "internal".
 QString fxNodeClass(TFx* fx);
 // True when a read-only document may describe the node in full.
 bool fxAdmitted(TFx* fx);

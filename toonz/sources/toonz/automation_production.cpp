@@ -289,7 +289,8 @@ void inspectFx(Report& report) {
     if (report.readOnly()) {
       const QString kind =
           fxAdmission(report.document, it.value()).value("class").toString();
-      if (kind != "builtin_other" && kind != "unknown") continue;
+      if (kind != "builtin_other" && kind != "internal" && kind != "unknown")
+        continue;
     }
     auto row = issue("unsupportedFx",
                      "Effect is outside the detached inspection profile.");
