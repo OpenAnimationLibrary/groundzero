@@ -241,6 +241,13 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_lut3DBakeFx": {"lutFile": {"resource_fixture": "warm_cube"}},
     "STD_openExrAovFx": {"exrFile": {"resource_fixture": "two_layer_exr"}},
     "STD_referenceColorMatchFx": {"profile": COLOR_MATCH_PROFILE},
+    # Particles (w8-particles S5): a random_access node, the matrix fixture of the contract.
+    "STD_particlesFx": {
+        "top_layer": 1,
+        "lifetime": [20, 20],
+        "gravity": 4,
+        "opacity": [60, 100],
+    },
 }
 
 ORIGINAL_TYPES = (
@@ -746,7 +753,8 @@ def preset_value(case: NativeAcceptance, document: str, value: Any) -> Any:
 
 def _wired_effect(case: NativeAcceptance, document: str, kind: str, artwork: str) -> str:
     node = case.mutate("fx.create", document, type=kind, frame_count=13)
-    for port in node["ports"]:
+    # A control port is never connected: no admitted effect reads a control image.
+    for port in (port for port in node["ports"] if not port.get("control")):
         case.mutate(
             "fx.connect", document, fx_id=node["fx_id"], port=port["name"], source_fx_id=artwork
         )

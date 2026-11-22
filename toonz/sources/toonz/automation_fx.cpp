@@ -338,7 +338,8 @@ QJsonArray parameterDescriptions(TFx* fx, double frame) {
   return result;
 }
 
-// The group a port belongs to and its position in it, or null.
+// The group a port belongs to and its position in it, or null. fx is the
+// effect that owns the port.
 QJsonValue portGroup(TFx* fx, TFxPort* port) {
   const int group = port->getGroupIndex();
   if (group < 0 || group >= fx->dynamicPortGroupsCount()) return QJsonValue();
@@ -351,7 +352,8 @@ QJsonValue portGroup(TFx* fx, TFxPort* port) {
 
 // sourceName names each connected source; without it sources are omitted.
 QJsonArray portsDescription(
-    TFx* fx, const std::function<QString(TFx*)>& sourceName = {}) {
+    TFx* node, const std::function<QString(TFx*)>& sourceName = {}) {
+  TFx* fx = parameterFx(node);
   QJsonArray ports;
   for (int index = 0; index < fx->getInputPortCount(); ++index) {
     TFxPort* port = fx->getInputPort(index);
@@ -370,11 +372,13 @@ QJsonArray portsDescription(
 
 // A node's dynamic port groups: prefix, the native minimum, the most
 // fx.port_group.set accepts and whether the worker edits the group.
-QJsonArray portGroupsDescription(TFx* fx) {
+QJsonArray portGroupsDescription(TFx* node) {
+  TFx* fx = parameterFx(node);
   QJsonArray groups;
-  const int maximum = automationFxMaxGroupPorts(fx->getFxType());
   for (int group = 0; group < fx->dynamicPortGroupsCount(); ++group) {
     const TFxPortDG* ports = fx->dynamicPortGroup(group);
+    const int maximum      = automationFxPortGroupMaximum(
+        fx->getFxType(), ports->portsPrefix());
     groups.append(
         QJsonObject{{"prefix", QString::fromStdString(ports->portsPrefix())},
                     {"min_ports", ports->minPortsCount()},
@@ -1264,12 +1268,15 @@ void validateEdges(const std::set<TFx*>& members, FxDag* graph) {
   }
 }
 
-TFxPort* editablePort(TFx* fx, const QString& name) {
-  if (!dynamic_cast<TOutputFx*>(fx) && !dynamic_cast<TMacroFx*>(fx))
-    requireEditable(fx);
+TFxPort* editablePort(TFx* node, const QString& name) {
+  if (!dynamic_cast<TOutputFx*>(node) && !dynamic_cast<TMacroFx*>(node))
+    requireEditable(node);
+  TFx* fx       = parameterFx(node);
   TFxPort* port = fx->getInputPort(name.toStdString());
-  if (port) return port;
+  if (port && automationFxPortAdmitted(fx->getFxType(), name.toStdString()))
+    return port;
   QJsonObject details{{"port", name}};
+  if (port) details.insert("reason", "not_admitted");
   for (int group = 0; group < fx->dynamicPortGroupsCount(); ++group) {
     const QString prefix =
         QString::fromStdString(fx->dynamicPortGroup(group)->portsPrefix());
@@ -1349,10 +1356,11 @@ std::vector<std::pair<std::string, TFxPort*>> groupPorts(TFx* fx, int group) {
 
 int editableGroup(TFx* fx, const QString& prefix) {
   QJsonArray prefixes;
-  const bool editable = automationFxMaxGroupPorts(fx->getFxType()) > 0;
   for (int group = 0; group < fx->dynamicPortGroupsCount(); ++group) {
     const QString name =
         QString::fromStdString(fx->dynamicPortGroup(group)->portsPrefix());
+    const bool editable = automationFxPortGroupMaximum(
+                              fx->getFxType(), name.toStdString()) > 0;
     if (editable) prefixes.append(name);
     if (editable && name == prefix) return group;
   }
@@ -1432,29 +1440,33 @@ QJsonValue setPortGroup(Context& context, Document& document,
                 "Expand the macro to edit its members' port groups.");
   requireEditable(fx);
   requireColumnEditable(document, fx);
-  const int group   = editableGroup(fx, requiredString(params, "group"));
-  const int minimum = fx->dynamicPortGroup(group)->minPortsCount();
-  const int maximum = automationFxMaxGroupPorts(fx->getFxType());
+  // A generator's ports belong to its effect, not to its column node.
+  TFx* owner        = parameterFx(fx);
+  const int group   = editableGroup(owner, requiredString(params, "group"));
+  const int minimum = owner->dynamicPortGroup(group)->minPortsCount();
+  const int maximum = automationFxPortGroupMaximum(
+      owner->getFxType(),
+      owner->dynamicPortGroup(group)->portsPrefix());
   const auto sources =
-      groupSources(document, fx, groupPorts(fx, group).front().second,
+      groupSources(document, fx, groupPorts(owner, group).front().second,
                    params.value("sources").toArray(), maximum);
   const int count    = targetPortCount(minimum, maximum, int(sources.size()));
-  const bool changed = !groupMatches(fx, group, sources, count);
+  const bool changed = !groupMatches(owner, group, sources, count);
   QJsonArray added, removed;
   if (changed) {
     context.markMutationStarted();
-    added            = growGroup(fx, group, count);
-    removed          = shrinkGroup(fx, group, count);
-    const auto ports = groupPorts(fx, group);
+    added            = growGroup(owner, group, count);
+    removed          = shrinkGroup(owner, group, count);
+    const auto ports = groupPorts(owner, group);
     for (int index = 0; index < count; ++index)
       ports[index].second->setFx(index < int(sources.size()) ? sources[index]
                                                              : nullptr);
-    if (!groupMatches(fx, group, sources, count))
+    if (!groupMatches(owner, group, sources, count))
       throw Error("NATIVE_FAILURE",
                   "Native port group edit did not take effect.");
   }
   QJsonArray ports;
-  for (const auto& port : groupPorts(fx, group))
+  for (const auto& port : groupPorts(owner, group))
     ports.append(QJsonObject{
         {"name", QString::fromStdString(port.first)},
         {"source_fx_id", port.second->getFx() ? QJsonValue(document.idForFx(

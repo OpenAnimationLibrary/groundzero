@@ -708,7 +708,7 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 111 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 112 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -766,6 +766,32 @@ and a render with `Back` open is refused (`fx_preflight_failed`, reason `missing
 the native blends `Fore` onto an uncleared tile. Opacity and gamma adjust keep their native ranges
 (add's opacity 0 to 10); add's `value` is 0 to 100. Every combination but atop takes a `Source`
 group of 2 to 64 ports (`fx.port_group.set`); atop has an `Up` and a `Down`. The 29 are
+detached-only: the live FX tools refuse them (`type_not_live`).
+The catalog admits particles (`STD_particlesFx`), a generator with one `Texture1` port (the
+`Texture` group takes one port, `Control` none: `fx.connect` of a `Control` port is `UNKNOWN_PORT`
+and every `*_ctrl` parameter, `multi_source`, `source_gradation`, `speeda_use_gradient`,
+`scale_ctrl_all`, `pick_color_for_every_frame`, `perspective_distribution` and `motion_blur` is pinned
+to 0 or off). The birth rate times the longest lifetime stays within 5,000 live particles and
+those times their trail draws within 20,000 (`PARAMETER_CONSTRAINT`, `particle_live_budget` and
+`particle_draw_budget`). A particle node renders only when Texture1 is a visible level column with at
+most 10,000 rows of exposure, its first rendered frame replays at most 2,000 ticks from
+`starting_frame`, its sprites stay within 1,024 px and its placement is nonsingular: otherwise
+`fx_preflight_failed` with reason `missing_input` (cause `unconnected`, `hidden`, `empty` or
+`not_a_column`), `artwork_unbounded` (a generator or over 10,000 rows), `simulation_range`,
+`extent` or `singular_transform`. The replay class is derived per node and never stored. A node is
+`random_access` when `top_layer` is Older, `trail` is [0, 0], `scale` is one static value,
+`scale_step` is [0, 0], `depth_layers` is 1, `birth_rate` is a whole number at every frame (static, or
+held by constant keys) and no Control port is connected: its frame N has the same pixels in a
+preview, in any job that contains N and after a reopen. Every other node is `sequential`:
+`fx.graph` reports `PARTICLE_SEQUENTIAL_REPLAY` naming the failed `conditions`, a preview is a cold
+replay, and a job's later frames continue the simulation from the job's first frame; rerunning the
+same request gives the same pixels, and nothing more is claimed. A render result carries
+`particles`, one block per particle node (`fx_id`, `random_seed`, `starting_frame`, `step`,
+`replay_mode`, `history` `cold` or `warm_from_job_start`, `history_start`, `simulated_ticks`,
+`camera`, `artwork` and `determinant_range`; every frame field is an integer), and `fx_provenance`
+records the seed and the derived class. Pixels are exact within one platform identity; nothing is
+claimed across platforms. Particles compute sprites at 32 bits: a float render names the effect as
+`fx_integer_intermediate`. Recipes `rain`, `snow` and `dust-motes` list their seeds. Particles are
 detached-only: the live FX tools refuse them (`type_not_live`).
 Deformer points and lengths are admitted within 1,000 inches of the origin (in the
 native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer

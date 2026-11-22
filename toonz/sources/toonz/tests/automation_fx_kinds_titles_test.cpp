@@ -494,8 +494,10 @@ void diagnosedDependenciesAreDeclared() {
             "Diagnosed dependency " + name + " is a declared dependency");
   }
   require(automationFxDiagnosedDependencies() ==
-              std::vector<std::string>{"font", "toonz_level_source"},
-          "fx.graph diagnoses the font and Toonz level source dependencies");
+              std::vector<std::string>{"font", "particle_replay",
+                                       "toonz_level_source"},
+          "fx.graph diagnoses the font, particle replay and Toonz level "
+          "source dependencies");
   Row unknown("STD_blurFx", 1, AutomationFxFloat::Float,
               AutomationFxCrossPlatform::Arith);
   unknown.dependsOn("no_such_dependency");
