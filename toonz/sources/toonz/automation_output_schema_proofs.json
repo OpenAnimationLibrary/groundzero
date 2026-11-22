@@ -4537,6 +4537,8 @@
     "read": [
       "elapsed_ms",
       "reason",
+      "sha256",
+      "size_bytes",
       "status"
     ]
   },
