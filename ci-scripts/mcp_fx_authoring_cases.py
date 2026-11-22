@@ -826,3 +826,34 @@ def fx_presets_cover_each_admitted_native_type(case: NativeAcceptance) -> None:
     catalog = case.fx_catalog()
     case.assertEqual({effect["type"] for effect in catalog["effects"]}, set(NATIVE_PRESETS))
     presets_cover_native_types(case, ORIGINAL_TYPES)
+
+
+@acceptance_case
+def preset_file_and_revision_are_separate(case: NativeAcceptance) -> None:
+    """Saving a preset writes a file and keeps the revision; applying one is the scene edit."""
+    tools = {tool["name"]: tool["effects"] for tool in case.capabilities()["tools"]}
+    case.assertEqual(tools["fx.preset.save"]["files"], ["writes_caller_path"])
+    case.assertEqual(tools["fx.preset.save"]["document"], "reads")
+    case.assertEqual(tools["fx.preset.apply"]["files"], ["reads_roots"])
+    case.assertEqual(tools["fx.preset.apply"]["document"], "writes")
+    document, artwork, blur = _blur_fixture(case)
+    case.mutate("fx.parameter.set", document, fx_id=blur, parameter="value", value=3)
+    revision = case.revisions[document]
+    preset = _save(case, document, blur, "separate-look")
+    case.assertEqual(case.revisions[document], revision)
+    case.assertEqual(preset["revision"], revision)
+    directory = Path(preset["preset_directory"])
+    stored = (directory / "effect.preset").read_bytes()
+    target = case.mutate("fx.create", document, type="STD_blurFx", name="Target")["fx_id"]
+    case.mutate("fx.connect", document, fx_id=target, port="Source", source_fx_id=artwork)
+    before_apply = case.revisions[document]
+    applied = case.mutate("fx.preset.apply", document, fx_id=target, directory=str(directory))
+    case.assertTrue(applied["changed"])
+    case.assertNotEqual(case.revisions[document], before_apply)
+    case.assertEqual((directory / "effect.preset").read_bytes(), stored)
+    case.mutate("fx.parameter.set", document, fx_id=blur, parameter="value", value=5)
+    later = _save(case, document, blur, "separate-look-later")
+    case.assertNotEqual(later["manifest"]["source_revision"], revision)
+    first = json.loads((directory / "manifest.json").read_text())
+    case.assertEqual(first["source_revision"], revision)
+    _close_worker(case)
