@@ -112,36 +112,45 @@ Row sandor(Row row) {
   return palette(row).pin("Noise", 0).dependsOn("single_render_thread");
 }
 
+// fx.catalog lists the parameters of these types only when a call names them:
+// the default catalog stays within its 64 KiB result (colour override alone
+// has 25 parameters, star glow 24).
+std::vector<Row> onRequest(std::vector<Row> rows) {
+  for (Row& row : rows) row.listParametersOnRequest();
+  return rows;
+}
+
 std::vector<Row> rows() {
-  return {
-      gradient(
-          Row("STD_diamondGradientFx", 1, Float::Wrapper, Platform::Arith)),
-      gradient(Row("STD_squareGradientFx", 1, Float::Wrapper, Platform::Arith)),
-      periodic(
-          Row("STD_multiLinearGradientFx", 1, Float::Wrapper, Platform::Libm))
-          .bound("wave_amplitude", 0, 1e4)
-          .bound("wave_frequency", -1e4, 1e4)
-          .bound("wave_phase", -1e4, 1e4),
-      periodic(
-          Row("STD_multiRadialGradientFx", 1, Float::Wrapper, Platform::Libm)),
-      Row("STD_spiralFx", 1, Float::Wrapper, Platform::Libm)
-          .pin("type", 0)
-          .bound("phase", -1e4, 1e4)
-          .dependsOn("time"),
-      Row("STD_cloudsFx", 1, Float::Wrapper, Platform::Arith)
-          .bound("size", 1, 200)
-          .bound("evolution", 0, 1e6)
-          .constraint(kCloudsOrder)
-          .dependsOn("time"),
-      starGlow(Row("STD_starGlowFx", 1, Float::Float, Platform::Libm)),
-      levels(Row("STD_adjustLevelsFx", 1, Float::Float, Platform::Arith)),
-      palette(Row("STD_colourOverrideFx", 1, Float::Palette, Platform::Arith)),
-      sandor(Row("STD_outBorderFx", 1, Float::Palette, Platform::Arith)),
-      sandor(Row("STD_calligraphicFx", 1, Float::Palette, Platform::Arith))
-          .kind("Color_Index", "style_index_list"),
-      palette(Row("STD_paletteFilterFx", 1, Float::Palette, Platform::Arith))
-          .kind("indexes", "style_index_list")
-          .dependsOn("single_render_thread")};
+  return onRequest(
+      {gradient(
+           Row("STD_diamondGradientFx", 1, Float::Wrapper, Platform::Arith)),
+       gradient(
+           Row("STD_squareGradientFx", 1, Float::Wrapper, Platform::Arith)),
+       periodic(
+           Row("STD_multiLinearGradientFx", 1, Float::Wrapper, Platform::Libm))
+           .bound("wave_amplitude", 0, 1e4)
+           .bound("wave_frequency", -1e4, 1e4)
+           .bound("wave_phase", -1e4, 1e4),
+       periodic(
+           Row("STD_multiRadialGradientFx", 1, Float::Wrapper, Platform::Libm)),
+       Row("STD_spiralFx", 1, Float::Wrapper, Platform::Libm)
+           .pin("type", 0)
+           .bound("phase", -1e4, 1e4)
+           .dependsOn("time"),
+       Row("STD_cloudsFx", 1, Float::Wrapper, Platform::Arith)
+           .bound("size", 1, 200)
+           .bound("evolution", 0, 1e6)
+           .constraint(kCloudsOrder)
+           .dependsOn("time"),
+       starGlow(Row("STD_starGlowFx", 1, Float::Float, Platform::Libm)),
+       levels(Row("STD_adjustLevelsFx", 1, Float::Float, Platform::Arith)),
+       palette(Row("STD_colourOverrideFx", 1, Float::Palette, Platform::Arith)),
+       sandor(Row("STD_outBorderFx", 1, Float::Palette, Platform::Arith)),
+       sandor(Row("STD_calligraphicFx", 1, Float::Palette, Platform::Arith))
+           .kind("Color_Index", "style_index_list"),
+       palette(Row("STD_paletteFilterFx", 1, Float::Palette, Platform::Arith))
+           .kind("indexes", "style_index_list")
+           .dependsOn("single_render_thread")});
 }
 
 // Recipe documents (grammar in automation_fx_recipes.cpp).
