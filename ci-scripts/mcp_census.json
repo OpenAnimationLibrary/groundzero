@@ -949,6 +949,16 @@
    "toolset": "core",
    "writes": true
   },
+  "export.preflight": {
+   "origin": "worker",
+   "toolset": "delivery",
+   "writes": false
+  },
+  "export.submit": {
+   "origin": "worker",
+   "toolset": "delivery",
+   "writes": true
+  },
   "expression.bake": {
    "origin": "worker",
    "toolset": "expressions",
@@ -4774,12 +4784,14 @@
   {
    "id": "export.lottie",
    "domain": "Rendering and review",
-   "outcome": "Export the sheet as an editable Lottie animation with a typed loss report, and publish it through the delivery tools.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Export the camera view of a frame range as an editable Lottie animation (shape, image and precomposition layers) after a preflight that names what each column becomes and every typed loss, in a contained helper, then publish its verified files into a granted output root.",
+   "classification": "exposed",
+   "tools": [
+    "export.preflight",
+    "export.submit"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {

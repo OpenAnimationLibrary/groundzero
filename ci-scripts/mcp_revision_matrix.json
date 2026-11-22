@@ -16587,6 +16587,34 @@
      "code": "recognizer_unavailable"
     }
    ]
+  },
+  "export.submit": {
+   "group": "render",
+   "kind": "file",
+   "fixture": "shown",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "job",
+   "changes": "starts a structured_export job that exports a snapshot of the document to Lottie in a contained helper; the document is never edited",
+   "bumps": "none; the job exports a snapshot and never edits the document",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "unexercised": "the success path quotes the plan_digest of export.preflight and needs a helper that can start; mcp_export_cases.py plans, submits, verifies and publishes an export",
+   "reject": [
+    {
+     "args": {
+      "format": "lottie",
+      "start_frame": 0,
+      "end_frame": 3,
+      "plan_digest": "plan:0000000000000000000000000000000000000000000000000000000000000000",
+      "accept_losses": []
+     },
+     "code": "plan_changed"
+    }
+   ]
   }
  },
  "known_violations": []

@@ -1523,7 +1523,8 @@
       "job.result",
       "artifact.read",
       "render.preflight",
-      "render.capabilities"
+      "render.capabilities",
+      "export.preflight"
      ]
     },
     "create": {
@@ -1543,7 +1544,8 @@
       "conversion.svg_import",
       "conversion.svg_export",
       "cast.duplicates.submit",
-      "cast.relink.probe"
+      "cast.relink.probe",
+      "export.submit"
      ]
     },
     "modify": {
@@ -1622,7 +1624,8 @@
       "mcp_audio_cases.py",
       "mcp_fx_authoring_cases.py",
       "mcp_intake_cases.py",
-      "mcp_delivery_cases.py"
+      "mcp_delivery_cases.py",
+      "mcp_export_cases.py"
      ]
     },
     "recover": {
