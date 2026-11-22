@@ -8183,5 +8183,27 @@
     ]
    }
   ]
+ },
+ {
+  "id": "level-remove-removal-digest",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "native": true,
+  "find": "    if (current != params.value(\"removal_digest\").toString())\n",
+  "replace": "    if (false)\n",
+  "why": "level.remove refuses a removal digest that no longer matches the level's recomputed one.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "removal_digest_rechecked"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationCastTests"
+    ]
+   }
+  ]
  }
 ]

@@ -502,3 +502,69 @@ def cast_reads_refuse_stale_and_unknown_handles(case: NativeAcceptance) -> None:
         },
     )
     case.assertEqual(error["code"], "invalid_handle")
+
+
+def _digest(case: NativeAcceptance, document: str, level: str) -> str:
+    plan = _read(case, "cast.removal.plan", document, level_ids=[level])
+    return plan["levels"][0]["removal_digest"]
+
+
+@acceptance_case(shared_worker=True)
+def removal_digest_rechecked(case: NativeAcceptance) -> None:
+    """level.remove recomputes the level's removal digest (PRD-07 #4, #7)."""
+    document = _scene(case, "Removal digest")
+    level = _level(case, document, "Spare", 1)
+    digest = _digest(case, document, level)
+    case.mutate("cast.levels.update", document, level_ids=[level], tags=["keep"])
+    error = _refused(
+        case,
+        "level.remove",
+        document,
+        "revision_conflict",
+        level_id=level,
+        exposure_policy="refuse",
+        removal_digest=digest,
+    )
+    case.assertEqual(error["details"]["scope"], "plan")
+    removed = case.mutate(
+        "level.remove",
+        document,
+        level_id=level,
+        exposure_policy="refuse",
+        removal_digest=_digest(case, document, level),
+    )
+    case.assertEqual(removed["files_deleted"], 0)
+
+
+@acceptance_case(shared_worker=True)
+def collection_policy_required(case: NativeAcceptance) -> None:
+    """A collection member is removed only with a stated collection_policy (PRD-07 #4)."""
+    document = _scene(case, "Removal policy")
+    kept = _level(case, document, "Kept", 1)
+    dropped = _level(case, document, "Dropped", 1)
+    case.mutate("cast.collection.create", document, name="Set", level_ids=[kept, dropped])
+    error = _refused(
+        case, "level.remove", document, "invalid_params", level_id=kept, exposure_policy="refuse"
+    )
+    case.assertEqual(error["details"]["reason"], "collection_policy_required")
+    dormant = case.mutate(
+        "level.remove",
+        document,
+        level_id=kept,
+        exposure_policy="refuse",
+        collection_policy="keep_dormant",
+    )
+    case.assertEqual(
+        (dormant["collection_memberships_dormant"], dormant["collection_memberships_dropped"]),
+        (1, 0),
+    )
+    gone = case.mutate(
+        "level.remove",
+        document,
+        level_id=dropped,
+        exposure_policy="refuse",
+        collection_policy="drop",
+    )
+    case.assertEqual(gone["collection_memberships_dropped"], 1)
+    collection = _organization(case, document)["collections"][0]
+    case.assertEqual((collection["level_ids"], collection["dormant_members"]), ([], 1))

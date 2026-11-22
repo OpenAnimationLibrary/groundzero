@@ -62536,6 +62536,11 @@
         "minimum": 0,
         "type": "integer"
       },
+      "collection_memberships_dropped": {
+        "maximum": 128,
+        "minimum": 0,
+        "type": "integer"
+      },
       "document_id": {
         "maxLength": 128,
         "minLength": 1,
@@ -62702,6 +62707,7 @@
       "cells_cleared",
       "cells_replaced",
       "collection_memberships_dormant",
+      "collection_memberships_dropped",
       "document_id",
       "exposure_policy",
       "files_deleted",
