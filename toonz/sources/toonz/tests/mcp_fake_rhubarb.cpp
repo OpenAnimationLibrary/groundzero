@@ -140,16 +140,27 @@ unsigned littleEndian(const std::string& bytes, size_t offset, int size) {
   return value;
 }
 
-// Seconds of a canonical 44-byte-header PCM WAV.
+// Seconds of a PCM WAV: the fmt and data chunks are found by walking the
+// RIFF chunks, as a real reader does.
 double wavSeconds(const std::string& path) {
   const std::string bytes = readFile(path);
-  if (bytes.size() < 44 || bytes.compare(0, 4, "RIFF") != 0 ||
-      bytes.compare(8, 4, "WAVE") != 0 || bytes.compare(36, 4, "data") != 0)
-    fail(6, "input.wav is not a canonical WAV file");
-  const unsigned rate   = littleEndian(bytes, 24, 4);
-  const unsigned block  = littleEndian(bytes, 32, 2);
-  const unsigned length = littleEndian(bytes, 40, 4);
-  if (rate == 0 || block == 0) fail(6, "input.wav has no samples");
+  if (bytes.size() < 12 || bytes.compare(0, 4, "RIFF") != 0 ||
+      bytes.compare(8, 4, "WAVE") != 0)
+    fail(6, "input.wav is not a WAV file");
+  unsigned rate = 0, block = 0, length = 0;
+  size_t offset = 12;
+  while (offset + 8 <= bytes.size()) {
+    const unsigned size = littleEndian(bytes, offset + 4, 4);
+    if (bytes.compare(offset, 4, "fmt ") == 0 && offset + 8 + 16 <= bytes.size()) {
+      rate  = littleEndian(bytes, offset + 12, 4);
+      block = littleEndian(bytes, offset + 20, 2);
+    } else if (bytes.compare(offset, 4, "data") == 0) {
+      length = size;
+      break;
+    }
+    offset += 8 + size + (size & 1);
+  }
+  if (rate == 0 || block == 0 || length == 0) fail(6, "input.wav has no samples");
   return double(length / block) / rate;
 }
 

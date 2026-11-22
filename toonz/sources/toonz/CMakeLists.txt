@@ -222,6 +222,8 @@ set(HEADERS
     automation_live_fx.h
     automation_path.h
     automation_audio.h
+    automation_audio_decode.h
+    automation_audio_job.h
     automation_render_audio.h
     automation_remap.h
     automation_timeline_retime.h
@@ -406,6 +408,8 @@ set(SOURCES
     automation_audio.cpp
     automation_audio_format.cpp
     automation_audio_gain.cpp
+    automation_audio_decode.cpp
+    automation_audio_job.cpp
     automation_remap.cpp
     automation_timeline_retime.cpp
     automation_timing_planner.cpp
@@ -451,6 +455,7 @@ set(SOURCES
     automation_lipsync.cpp
     automation_recovery.cpp
     automation_media_cache.cpp
+    automation_lipsync_job.cpp
     automation_drawing_analysis.cpp
     automation_cleanup.cpp
     automation_bake_report.cpp
@@ -1639,6 +1644,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_intake_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_motion_path_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_audio_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_audio_decode_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_rig_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_ik_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_pose_test.cpp)

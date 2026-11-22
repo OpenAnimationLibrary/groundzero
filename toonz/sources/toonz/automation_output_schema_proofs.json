@@ -559,7 +559,11 @@
   },
   "audio.import": {
     "handler": "importAudio",
-    "read": []
+    "read": [
+      "codec",
+      "decoder_sha256",
+      "lossy_source"
+    ]
   },
   "audio.inspect": {
     "handler": "inspectAudio",
@@ -3307,7 +3311,22 @@
       "warning",
       "width",
       "x",
-      "y"
+      "y",
+      "analysis_id",
+      "cue_count",
+      "decoded",
+      "decoder",
+      "dialog_sha256",
+      "digest",
+      "downmixed",
+      "input_pcm_sha256",
+      "link",
+      "lossy_source",
+      "recognizer",
+      "resampled",
+      "rhubarb",
+      "shapes_used",
+      "stderr_excerpt"
     ],
     "carried": {
       "requested_ms": "if_block"
@@ -6647,6 +6666,18 @@
       "truncated",
       "x",
       "y"
+    ]
+  },
+  "audio.decode": {
+    "handler": "automationDecodeAudio",
+    "read": [
+      "document_id"
+    ]
+  },
+  "lipsync.analyze": {
+    "handler": "automationAnalyzeLipsync",
+    "read": [
+      "document_id"
     ]
   }
 }

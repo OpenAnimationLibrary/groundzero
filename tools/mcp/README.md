@@ -3033,13 +3033,39 @@ is `file` or `canonicalized`, `container` and `source_sha256` name the file that
 imported, `conversion` is `none` or `int32_to_float32`, and `lossy` is true when a
 32-bit sample does not convert back to itself; packages keep the origin in their
 `sounds` rows. Compressed AIFC, float64, more than two channels, other WAV encodings
-and other containers return `unsupported_format`; damaged files return
-`invalid_asset`. A document admits 64 sources, 32 sound
+and other containers return `unsupported_format` (a compressed file adds
+`details.next: audio.decode`); damaged files return `invalid_asset`. Give exactly one
+of `path` and `decoded_job_id`, a completed `audio.decode` job of this worker: the
+stored asset is that job's WAV and the source's `origin` is `{kind: "decoded",
+container, codec, source_sha256, decoder_sha256, lossy_source}`, with `decoded_by`
+`ffmpeg` and `lossy_source` set for MP3, Vorbis, Opus and AAC. A document admits 64 sources, 32 sound
 columns and 1024 clips (256 per column). Imports, clip placement and mixdown
 require a frame rate that the scene file stores exactly, such as 23.976, 24 or
 29.97, and return `timing_conflict` otherwise. `scene.settings` refuses a frame
 rate change while any clip exists, because the native change rounds clip
 positions.
+
+`audio.decode` decodes MP3, OGG (`.ogg`, `.oga`, `.opus`), FLAC, M4A and AAC audio
+with the configured FFmpeg as a job on the `audio` lane (one active, `audio_busy`
+otherwise), and needs `--media-tools`, a contained worker and an FFmpeg with the
+container's demuxer and decoder: otherwise it returns `decoder_unavailable` with
+`details.reason` (`not_configured`, `missing`, `tool_layout`, `tool_permissions`,
+`invalid_signature`, `quarantined`, `hash_mismatch`, `changed`,
+`unsupported_containment`, `probe_failed` or `decoder_missing`). The file (at most
+160 MiB) is copied into the job's directory, its signature is checked, ffprobe reads
+its first audio stream (admitted codecs: MP3; Vorbis, Opus or FLAC in Ogg; FLAC; AAC
+or ALAC in M4A; AAC; 8,000–192,000 Hz, 1–8 channels, at most 600 seconds), and FFmpeg
+decodes that stream with a named decoder to 16-bit stereo 44,100 Hz, the editor's own
+parameters. The worker writes `decoded.wav` itself and reads it back through the WAV
+parser before the job completes. `job.result` reports the source and decoded
+formats, digests, `lossy_source`, `resampled`, `downmixed`, the decoder and a short
+standard error excerpt. A job record names no document (`document_id` is null). Bad
+input fails the job as `decoder_failed` with a `cause`: `rejected`, `exit_status`,
+`crashed`, `timeout`, `memory`, `output_limit`, `malformed_output` or
+`sandbox_failed`; a breach of the `deadline_ms` budget (10,000–600,000, default
+120,000) ends it `deadline_exceeded`. `job.cancel` kills FFmpeg, waits for its exit and
+removes the job directory before the job reports `canceled`; `job.discard` removes
+the files of a finished job.
 
 `audio.column.create` appends a sound column with an explicit `volume_permille`
 (0–1000); `audio.column.set_volume` changes it. `audio.clip.place` puts source
@@ -3309,6 +3335,24 @@ line. A DAT import needs its `frame_rate`; Rhubarb imports must not give one. Fi
 are limited to 1 MiB and 20,000 cues, and a worker keeps 64 immutable analyses.
 `source_link` binds an analysis to a sound source's PCM digest; `lipsync.inspect`
 pages its cues.
+
+`lipsync.analyze` runs the Rhubarb the person configured with `--lipsync-tools DIR`
+(`rhubarb` and its `res/` directory, version 1.13) on a sound source or on the offline
+mix of a frame range as a job on the `audio` lane, bound to the document revision. The
+worker writes the audio as `input.wav` and the `dialog_text` (0 to 65,536 bytes) as
+`dialog.txt` into the job's directory, runs `rhubarb` with a fixed argument list
+(`recognizer` `pocketsphinx` or `phonetic`, `shape_set` `rhubarb_basic` or
+`rhubarb_extended`), and reads `output.json` only through the strict Rhubarb JSON
+parser (at most 1 MiB and 20,000 cues). A completed job registers an analysis with a
+`source_link` to the audio's PCM digest; `job.result` gives its `analysis_id`, digest,
+cue count, shapes, the Rhubarb and `res/` digests and the PCM and dialog digests, and
+`lipsync.apply` revalidates the link. Without the tools, with a quarantined, changed
+or unqualified Rhubarb, or in a worker that cannot contain its helpers, it returns
+`recognizer_unavailable` with `details.reason`. Failures end the job as
+`recognizer_failed` with a `cause`, as for `audio.decode`. `runtime.inspect` reports
+`lipsync` (state, `rhubarb` and `res` digests, version and recognizers; `probes:
+["lipsync"]` probes it again) and `automation.capabilities` reports
+`lipsync_tools_configured` and `authority.lipsync_tools`.
 
 `lipsync.apply` replaces the cells of one unlocked level column with drawings of a
 vector, Toonz raster or RGBA level, mapped per shape. `expected_frame_rate` must
@@ -4025,10 +4069,10 @@ the adapter and the live editor bridge add the rest.
   `note.create`, `note.delete`, `note.list`, `note.update`
 - `assistants` toolset (4):
   `assistants.edit`, `assistants.inspect`, `assistants.preview`, `assistants.types`
-- `audio` toolset (10):
+- `audio` toolset (11):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
-  `audio.column.set_volume`, `audio.gain.set`, `audio.import`, `audio.inspect`, `audio.mixdown`,
-  `audio.waveform`
+  `audio.column.set_volume`, `audio.decode`, `audio.gain.set`, `audio.import`, `audio.inspect`,
+  `audio.mixdown`, `audio.waveform`
 - `brush-presets` toolset (11):
   `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`,
   `brush.preset.inspect`, `brush.preset.list`, `brush.preset.update`, `brush.resource.import`,
@@ -4066,8 +4110,8 @@ the adapter and the live editor bridge add the rest.
   `inbetween.generate`, `inbetween.hints.list`, `inbetween.hints.set`, `inbetween.review`
 - `intake` toolset (4):
   `intake.import`, `intake.preflight`, `intake.provenance`, `intake.refresh`
-- `lipsync` toolset (3):
-  `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
+- `lipsync` toolset (4):
+  `lipsync.analyze`, `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
 - `maintenance` toolset (2):
   `media_cache.preview`, `recovery.list`
 - `poses` toolset (8):

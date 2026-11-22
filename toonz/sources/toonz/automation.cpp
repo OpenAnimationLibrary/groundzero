@@ -1,4 +1,6 @@
 #include "automation.h"
+#include "automation_audio_decode.h"
+#include "automation_audio_job.h"
 #include "automation_build_identity.h"
 #include "automation_drawing_analysis.h"
 #include "automation_configured_program.h"
@@ -975,6 +977,7 @@ int domainTestResult(Context& context) {
       {"AutomationPathTests", [&context] { runAutomationPathTests(context); }},
       {"AutomationAudioTests",
        [&context] { runAutomationAudioTests(context); }},
+      {"AutomationAudioDecodeTests", [] { runAutomationAudioDecodeTests(); }},
       {"AutomationRigTests", [&context] { runAutomationRigTests(context); }},
       {"AutomationIkTests", [&context] { runAutomationIkTests(context); }},
       {"AutomationPoseTests", [&context] { runAutomationPoseTests(context); }},
@@ -1221,6 +1224,7 @@ int executeWorker(QApplication& application, QFile& output,
 #endif
   sweepAbandonedRenders(context);
   sweepAbandonedConversions(context);
+  sweepAbandonedAudioJobs(context);
   JobRegistry& jobs = jobRegistry(context);
   prefetchBuildIdentity();
   const bool host = !context.sceneHostDocument.isEmpty();

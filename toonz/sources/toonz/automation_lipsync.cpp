@@ -12,6 +12,7 @@
 #include "toonz/txshlevelcolumn.h"
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
+#include "toonz/txshsoundlevel.h"
 
 #include <QCryptographicHash>
 #include <QFile>
@@ -38,6 +39,7 @@ constexpr int MaxAppliedFrames   = 100000;
 constexpr int MaxDroppedListed   = 100;
 constexpr qint64 MaxMicroseconds = 3600LL * 1000000;
 constexpr qint64 Microseconds    = 1000000;
+constexpr double MaxAnalysisSeconds = 600;
 
 struct Cue final {
   qint64 start = 0;   // 1-based frame or microseconds, by timebase
@@ -48,6 +50,8 @@ struct Cue final {
 struct Analysis final {
   QString format;
   QString shapeSet;
+  // The recognizer that produced it (lipsync.analyze); empty for an import.
+  QString recognizer;
   double frameRate = 0;  // nonzero for a frames timebase
   std::vector<Cue> cues;
   QString fileSha256;
@@ -331,7 +335,9 @@ QJsonObject analysisJson(const QString& id, const Analysis& analysis) {
           {"digest", analysis.digest},
           {"format", analysis.format},
           {"linked_source", analysis.link},
-          {"recognizer", QJsonValue()},
+          {"recognizer", analysis.recognizer.isEmpty()
+                             ? QJsonValue()
+                             : QJsonValue(analysis.recognizer)},
           {"shape_set", analysis.shapeSet},
           {"timebase", timebase(analysis)}};
 }
@@ -567,18 +573,36 @@ Target readTarget(Document& document, const QJsonObject& params) {
   return {column, index, level};
 }
 
+// Whether the linked audio is still what the analysis was made from: a source
+// level's PCM digest, or the digest of the mix of the linked frame range.
+bool linkedAudioUnchanged(Context& context, const QJsonObject& link) {
+  Document& document = context.document(link.value("document_id").toString());
+  const QString expected = link.value("pcm_sha256").toString();
+  if (link.contains("level_id")) {
+    TXshLevel* level = document.level(link.value("level_id").toString());
+    return automationSoundPcmSha256(document, level) == expected;
+  }
+  const AutomationOfflineMix mix =
+      automationOfflineMix(document, link.value("start_frame").toInt(),
+                           link.value("end_frame").toInt());
+  return QString::fromLatin1(automationTrackSha256(mix.track)) == expected;
+}
+
 void requireFreshLink(Context& context, const Analysis& analysis) {
   if (analysis.link.isNull()) return;
   const QJsonObject link = analysis.link.toObject();
   try {
-    Document& document = context.document(link.value("document_id").toString());
-    TXshLevel* level   = document.level(link.value("level_id").toString());
-    if (automationSoundPcmSha256(document, level) ==
-        link.value("pcm_sha256").toString())
-      return;
+    if (linkedAudioUnchanged(context, link)) return;
   } catch (const Error& error) {
-    if (error.code != "document_not_found" && error.code != "invalid_handle")
-      throw;
+    // A mix that cannot be made again (a muted or removed column, a rate
+    // change) is as stale as a source that is gone.
+    const bool gone = error.code == "document_not_found" ||
+                      error.code == "invalid_handle";
+    const bool unmixable = !link.contains("level_id") &&
+                           (error.code == "invalid_params" ||
+                            error.code == "timing_conflict" ||
+                            error.code == "resource_limit");
+    if (!gone && !unmixable) throw;
   }
   throw Error("stale_analysis",
               "The linked sound source is gone or its audio changed.");
@@ -797,10 +821,110 @@ QJsonObject applyTool() {
       true);
 }
 
+QJsonObject analyzeTool() {
+  const QJsonObject audio{
+      {"type", "object"},
+      {"properties",
+       QJsonObject{{"kind", QJsonObject{{"type", "string"},
+                                        {"enum", QJsonArray{"source", "mix"}}}},
+                   {"level_id", stringSchema(128)},
+                   {"start_frame", integerSchema(0, MaxFrame)},
+                   {"end_frame", integerSchema(0, MaxFrame)}}},
+      {"required", QJsonArray{"kind"}},
+      {"additionalProperties", false}};
+  return tool(
+      "lipsync.analyze",
+      "Analyse a sound source or the mix with the configured Rhubarb as a job; "
+      "lipsync.apply takes the analysis.",
+      {{"document_id", stringSchema(128)},
+       {"expected_revision", revisionSchema()},
+       {"operation_id", stringSchema(128)},
+       {"audio", audio},
+       {"dialog_text",
+        QJsonObject{{"type", "string"}, {"maxLength", 65536}}},
+       {"recognizer", QJsonObject{{"type", "string"},
+                                  {"enum", QJsonArray{"pocketsphinx",
+                                                      "phonetic"}}}},
+       {"shape_set", QJsonObject{{"type", "string"},
+                                 {"enum", QJsonArray{"rhubarb_basic",
+                                                     "rhubarb_extended"}}}},
+       {"deadline_ms", integerSchema(10000, 600000)}},
+      {"document_id", "expected_revision", "operation_id", "audio",
+       "recognizer", "shape_set"},
+      true);
+}
+
 }  // namespace
+
+LipsyncAudio lipsyncAnalysisAudio(Document& document, const QJsonObject& audio) {
+  requireAutomationAudioRate(*document.scene);
+  const QString kind  = audio.value("kind").toString();
+  const double fps    = sceneRate(*document.scene);
+  const bool hasLevel = audio.contains("level_id");
+  const bool hasRange =
+      audio.contains("start_frame") || audio.contains("end_frame");
+  LipsyncAudio result;
+  if (kind == "source") {
+    if (!hasLevel || hasRange)
+      invalid("audio of kind source takes level_id and no frame range.");
+    const QString id      = audio.value("level_id").toString();
+    TXshSoundLevel* level = automationSoundSource(document, id);
+    result.track          = level->getSoundTrack();
+    result.link           = {{"document_id", document.id},
+                             {"level_id", id},
+                             {"pcm_sha256", automationSoundPcmSha256(document, level)},
+                             {"frame_rate", fps}};
+  } else if (kind == "mix") {
+    if (hasLevel || !audio.contains("start_frame") ||
+        !audio.contains("end_frame"))
+      invalid("audio of kind mix takes start_frame and end_frame only.");
+    const int start = audio.value("start_frame").toInt();
+    const int end   = audio.value("end_frame").toInt();
+    const AutomationOfflineMix mix = automationOfflineMix(document, start, end);
+    result.track = mix.track;
+    result.link  = {{"document_id", document.id},
+                    {"start_frame", start},
+                    {"end_frame", end},
+                    {"pcm_sha256",
+                     QString::fromLatin1(automationTrackSha256(mix.track))},
+                    {"frame_rate", fps}};
+  } else {
+    invalid("audio.kind must be source or mix.");
+  }
+  if (!result.track || result.track->getSampleCount() <= 0)
+    invalid("The audio has no samples.");
+  if (double(result.track->getSampleCount()) / result.track->getSampleRate() >
+      MaxAnalysisSeconds)
+    throw Error("resource_limit", "Analysis is limited to 600 seconds of audio.");
+  return result;
+}
+
+QJsonObject registerRhubarbAnalysis(const QByteArray& json,
+                                    const QString& shapeSet,
+                                    const QString& recognizer,
+                                    const QJsonObject& link) {
+  if (int(analyses.size()) >= MaxAnalyses)
+    throw Error("resource_limit",
+                "This worker has reached its 64 lip-sync analysis limit.");
+  Analysis analysis;
+  analysis.format     = "rhubarb_json";
+  analysis.shapeSet   = shapeSet;
+  analysis.recognizer = recognizer;
+  analysis.link       = link;
+  analysis.cues       = parseCues(json, analysis.format, analysis.shapeSet);
+  analysis.fileSha256 = sha256(json);
+  analysis.digest     = analysisDigest(analysis);
+  const QString id =
+      "analysis_" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+  analyses.emplace(id, analysis);
+  QJsonObject result = analysisJson(id, analysis);
+  result.insert("shapes_used", shapesUsed(analysis));
+  return result;
+}
 
 QJsonArray lipsyncOperations() {
   return {importTool(),
+          analyzeTool(),
           tool("lipsync.inspect",
                "Read a page of an analysis's cues and its metadata.",
                {{"analysis_id", stringSchema(128)},
@@ -813,7 +937,8 @@ QJsonArray lipsyncOperations() {
 QJsonValue executeLipsync(Context& context, const QString& method,
                           const QJsonObject& params) {
   static const std::map<QString, QJsonValue (*)(Context&, const QJsonObject&)>
-      handlers{{"lipsync.import", importTiming},
+      handlers{{"lipsync.analyze", automationAnalyzeLipsync},
+               {"lipsync.import", importTiming},
                {"lipsync.inspect", inspectTiming},
                {"lipsync.apply", applyTiming}};
   const auto found = handlers.find(method);
