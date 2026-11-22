@@ -758,6 +758,13 @@ if(BUILD_RELIABILITY_TESTS)
         toonzlib tnzbase tnzcore image Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME levelupdater_abort COMMAND levelupdater_abort_test)
     set_tests_properties(levelupdater_abort PROPERTIES TIMEOUT 120)
+
+    # A sound mix is made at a fractional frame rate, not a truncated one
+    add_executable(soundrate_test tests/soundrate_test.cpp)
+    target_link_libraries(soundrate_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME soundrate COMMAND soundrate_test)
+    set_tests_properties(soundrate PROPERTIES TIMEOUT 60)
 endif()
 
 # Optional benchmark of scene save and load (master plan E6, see

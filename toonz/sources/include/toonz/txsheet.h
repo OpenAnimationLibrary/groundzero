@@ -137,7 +137,7 @@ public:
   public:
     int m_fromFrame;
     int m_toFrame;
-    int m_frameRate;
+    double m_frameRate;  //!< A fractional rate (23.976, 29.97) is kept whole
     bool m_isPreview;
 
     SoundProperties();
