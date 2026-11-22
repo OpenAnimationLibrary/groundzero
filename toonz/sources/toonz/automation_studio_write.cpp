@@ -1,6 +1,7 @@
 #include "automation_drawing_common.h"
 #include "automation_journal.h"
 #include "automation_palette_links.h"
+#include "automation_process.h"
 #include "automation_shared.h"
 #include "automation_shared_parse.h"
 #include "automation_studio_write.h"
@@ -27,13 +28,6 @@
 
 #include <algorithm>
 #include <typeinfo>
-
-#ifdef _WIN32
-#include <qt_windows.h>
-#else
-#include <cerrno>
-#include <csignal>
-#endif
 
 namespace GroundzeroAutomation {
 using namespace DrawingCommon;
@@ -97,21 +91,6 @@ QString joined(const QString& folder, const QString& name) {
 // ---------------------------------------------------------------------------
 // The cross-worker lock of a writable root (D-LP-4, D-LP-11)
 
-bool processAlive(qint64 pid) {
-#ifdef _WIN32
-  const HANDLE process =
-      OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, DWORD(pid));
-  if (!process) return GetLastError() == ERROR_ACCESS_DENIED;
-  DWORD code = 0;
-  const bool running =
-      GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
-  CloseHandle(process);
-  return running;
-#else
-  return pid > 0 && (::kill(pid_t(pid), 0) == 0 || errno == EPERM);
-#endif
-}
-
 QByteArray lockHolder(const Context& context) {
   const QString operation = QString::fromLatin1(
       QCryptographicHash::hash(context.writeOperation.toUtf8(),
@@ -138,7 +117,7 @@ QJsonObject readLockHolder(const QString& path) {
 bool staleLock(const QJsonObject& holder) {
   return holder.value("host").toString() == QSysInfo::machineHostName() &&
          holder.value("pid").isDouble() &&
-         !processAlive(qint64(holder.value("pid").toDouble()));
+         !automationProcessAlive(qint64(holder.value("pid").toDouble()));
 }
 
 }  // namespace

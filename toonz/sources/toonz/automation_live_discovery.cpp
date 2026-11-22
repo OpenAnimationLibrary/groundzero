@@ -3,6 +3,7 @@
 #include "automation.h"
 #include "automation_build_identity.h"
 #include "automation_live_security.h"
+#include "automation_process.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -14,18 +15,12 @@
 
 #include <algorithm>
 
-#ifdef Q_OS_WIN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#else
+#ifndef Q_OS_WIN
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
 
 #include <cerrno>
-#include <csignal>
 #endif
 
 namespace GroundzeroAutomation {
@@ -33,21 +28,6 @@ namespace Live {
 namespace {
 
 constexpr int maximumListed = 8;
-
-bool processAlive(qint64 pid) {
-  if (pid <= 0) return false;
-#ifdef Q_OS_WIN
-  HANDLE process =
-      OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, DWORD(pid));
-  if (!process) return GetLastError() == ERROR_ACCESS_DENIED;
-  DWORD code      = 0;
-  const bool live = GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
-  CloseHandle(process);
-  return live;
-#else
-  return ::kill(pid_t(pid), 0) == 0 || errno == EPERM;
-#endif
-}
 
 QJsonObject readSession(const QString& path) {
   QFile file(path);
@@ -110,7 +90,7 @@ QList<DiscoveredInstance> discoverInstances() {
     const qint64 pid          = qint64(session.value("pid").toDouble());
     // A file being written is skipped; only a dead editor's file is removed.
     if (session.isEmpty()) continue;
-    if (!processAlive(pid)) {
+    if (!automationProcessAlive(pid)) {
       removeStale(directory, path, session);
       continue;
     }

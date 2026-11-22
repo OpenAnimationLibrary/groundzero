@@ -1,6 +1,7 @@
 #include "automation_media_cache.h"
 
 #include "automation_files.h"
+#include "automation_process.h"
 
 #include <QByteArray>
 #include <QDateTime>
@@ -17,14 +18,7 @@
 #include <QVector>
 
 #include <algorithm>
-#include <cerrno>
 #include <cmath>
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <csignal>
-#include <unistd.h>
-#endif
 
 namespace GroundzeroAutomation {
 namespace {
@@ -97,22 +91,6 @@ struct Scan final {
   }
 };
 
-bool processAlive(qint64 pid) {
-  if (pid <= 0) return false;
-#ifdef _WIN32
-  const HANDLE process =
-      OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, DWORD(pid));
-  if (!process) return GetLastError() == ERROR_ACCESS_DENIED;
-  DWORD code = 0;
-  const bool running =
-      GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
-  CloseHandle(process);
-  return running;
-#else
-  return ::kill(pid_t(pid), 0) == 0 || errno == EPERM;
-#endif
-}
-
 // QLockFile's content: process id, application, host, host id, boot id, one
 // per line. A lock of another host is never stale, a lock of an earlier boot
 // always is, and a local one is as old as its process.
@@ -132,7 +110,7 @@ Holder holderOf(const QString& path, const EntryInfo& entry) {
   const QString current = QString::fromLatin1(QSysInfo::bootUniqueId());
   if (!boot.isEmpty() && !current.isEmpty() && boot != current)
     return Holder::Dead;
-  return processAlive(pid) ? Holder::Alive : Holder::Dead;
+  return automationProcessAlive(pid) ? Holder::Alive : Holder::Dead;
 }
 
 // The capture groups of `pattern` in `name`, or none when it does not match.

@@ -276,6 +276,7 @@ set(HEADERS
     automation_grants.h
     automation_containment.h
     automation_ownership.h
+    automation_process.h
     automation_files.h
     automation_package.h
     automation_import.h
@@ -386,6 +387,7 @@ set(SOURCES
     automation_context.cpp
     automation_containment.cpp
     automation_ownership.cpp
+    automation_process.cpp
     automation_files.cpp
     automation_error.cpp
     automation_dispatch.cpp
@@ -1565,6 +1567,7 @@ if(BUILD_UI_PORT_TESTS)
             automation_live_protocol.cpp
             automation_live_security.cpp automation_live_security_posix.cpp
             automation_live_connector.cpp automation_live_discovery.cpp
+            automation_process.cpp
             automation_live_state.cpp
             automation_live_files.cpp
             automation_live_transport.cpp tests/automation_live_security_test.cpp)
