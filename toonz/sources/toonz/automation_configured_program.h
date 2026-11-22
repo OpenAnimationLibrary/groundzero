@@ -158,8 +158,9 @@ public:
   // when it exited in that time; an ended program returns true at once.
   bool stop();
   bool running() const { return !m_ended; }
-  // Empty after exit status 0; else exit_status, crashed, timeout, memory or
-  // output_limit.
+  // Empty after exit status 0; else exit_status, crashed, timeout, memory,
+  // output_limit or sandbox_failed (the trampoline could not apply the
+  // profile).
   QString cause() const { return m_cause; }
   int exitCode() const { return m_exitCode; }
   // True when the worker ended the program (a breach or stop()).

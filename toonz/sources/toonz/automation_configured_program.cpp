@@ -1,6 +1,7 @@
 #include "automation_configured_program.h"
 
 #include "automation_helper_launch.h"
+#include "automation_sandbox.h"
 #include "automation_shared_parse.h"
 
 #include <QCryptographicHash>
@@ -424,6 +425,9 @@ void ProgramProcess::finished() {
   else if (m_stdout.size() > m_run.stdoutBytes ||
            m_stderr.size() > m_run.stderrBytes || !outputFilesWithinBounds())
     m_cause = "output_limit";
+  else if (m_exitCode == SandboxFailedExit &&
+           m_stderr.contains(SandboxFailureMarker))
+    m_cause = SandboxFailedCause;
   else if (m_exitCode != 0)
     m_cause = "exit_status";
 }

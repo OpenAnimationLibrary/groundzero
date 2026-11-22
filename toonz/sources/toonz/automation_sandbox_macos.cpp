@@ -202,18 +202,24 @@ std::string applyProfile(const char* profile) {
   return message.substr(0, 256);
 }
 
+[[noreturn]] void trampolineFailure(const std::string& reason) {
+  std::cerr << SandboxFailureMarker << ' ' << reason << '\n';
+  std::_Exit(SandboxFailedExit);
+}
+
 }  // namespace
 
 SandboxPlan planHelperSandbox(const HelperPolicy& policy,
                               const HelperLaunch& launch) {
   SandboxPlan plan;
-  plan.program   = launch.program.isEmpty()
-                       ? QCoreApplication::applicationFilePath()
-                       : launch.program;
-  plan.arguments = launch.arguments;
-  // A configured program starts through the trampoline (next commit).
-  if (!policy.configuredProgram)
-    plan.profile = sandboxProfileText(requestFor(policy, launch));
+  plan.profile = sandboxProfileText(requestFor(policy, launch));
+  plan.program = QCoreApplication::applicationFilePath();
+  if (policy.configuredProgram) {
+    plan.arguments = QStringList{SandboxTrampolineOption, launch.program};
+    plan.arguments += launch.arguments;
+  } else {
+    plan.arguments = launch.arguments;
+  }
   return plan;
 }
 
@@ -226,6 +232,18 @@ void enterHelperSandbox() {
   const std::string failure = applyProfile(text.c_str());
   if (!failure.empty())
     failClosed(SandboxFailedExit, QString::fromStdString(failure));
+}
+
+int runSandboxTrampoline(int argc, char* argv[]) {
+  if (argc < 3) trampolineFailure("no program was named");
+  const char* profile = std::getenv(SandboxProfileVariable);
+  if (!profile || !*profile) trampolineFailure("no sandbox profile was given");
+  const std::string text = profile;
+  unsetenv(SandboxProfileVariable);
+  const std::string failure = applyProfile(text.c_str());
+  if (!failure.empty()) trampolineFailure(failure);
+  execv(argv[2], argv + 2);
+  trampolineFailure(std::string("exec failed: ") + std::strerror(errno));
 }
 
 }  // namespace GroundzeroAutomation
