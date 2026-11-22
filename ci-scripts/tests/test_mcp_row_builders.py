@@ -157,6 +157,26 @@ QJsonValue runDemo(Context&, const QJsonObject& params) {
         schema = rows("name")
         self.assertEqual(nested_keys({"automation_a.cpp": around(handler)}, schema), set())
 
+    def test_a_property_written_in_two_shapes_has_no_row_shape(self) -> None:
+        """One site gives the property as a call (rows still to be found), the other as an
+        array already filled with rows that lack the field; the walk follows neither."""
+        handler = """
+QJsonArray rowsOf() {
+  QJsonArray out;
+  out.append(QJsonObject{{"name", 1}});
+  return out;
+}
+QJsonValue runDemo(Context&, const QJsonObject& params) {
+  QJsonArray rows;
+  rows.append(QJsonObject{{"id", 1}});
+  QJsonObject result;
+  if (params.isEmpty()) result.insert("items", rowsOf());
+  else result.insert("items", rows);
+  return result;
+}
+"""
+        self.assertEqual(nested_keys({"automation_a.cpp": around(handler)}, rows("name")), set())
+
     def test_one_row_without_the_field_defeats_it(self) -> None:
         handler = """
 QJsonValue runDemo(Context&, const QJsonObject& params) {

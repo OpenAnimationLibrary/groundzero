@@ -6,7 +6,10 @@ sheet-scoped write (echoing the request's validated `sheet_path`), the import jo
 (reached through the job registry's virtual call), and rows built in loops (palette mappings,
 sub-xsheet blocking rows, shaped text runs). These fields are
 listed under `read` in automation_output_schema_proofs.json; the cases here read them where
-they are written.
+they are written. Fields whose writer the check cannot follow (the alternatives of a `oneOf`
+chosen by `kind`, a graph delta the dispatcher attaches) stay under `carried` with a
+`proven_by` link to the case that reads them, here or in another case file; the close runs
+those cases and `mcp_schema_required.py --promote-cases` moves the fields to `read`.
 """
 
 from __future__ import annotations
@@ -14,10 +17,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_gradient_cases import _gradient
 from mcp_import_job_cases import imported
 from mcp_import_report_cases import _linked_scene
 from mcp_scene_access_cases import open_scene, project_id
 from mcp_studio_palette_cases import call
+from mcp_style_key_cases import RED, _level, _sample, _style
+from mcp_style_type_cases import _create, catalog, procedural
 from mcp_subxsheet_cases import _collapse, _expression_scene
 from mcp_text_cases import _fixture as _text_fixture
 
@@ -115,3 +121,58 @@ def text_font_runs_carry_every_field(case: NativeAcceptance) -> None:
         case.assertIsInstance(run["right_to_left"], bool)
         case.assertTrue(run["glyph_ids"] and all(item > 0 for item in run["glyph_ids"]), run)
         case.assertRegex(run["name_table_sha256"], r"^[0-9a-f]{64}$")
+
+
+@acceptance_case
+def gradient_and_procedural_styles_report_their_value_kinds(case: NativeAcceptance) -> None:
+    """palette.rename_style and palette.clone_style on a gradient style report its main color
+    (`color`) and a static value of kind linear_gradient with main_color and point_color;
+    palette.style.sample reports `color` for a solid style, both gradient colors for a gradient
+    and `native_tag` for a class that is neither (a fur style)."""
+    document = case.create("Style value kinds")
+    level = _level(case, document, length=1)["level_id"]
+    solid = _style(case, document, level, "Flat", RED)
+    gradient = _gradient(case, document, level, "linear_gradient", "Sky")
+    fur = next(item for item in procedural(catalog(case, "vector")) if item["kind"] == "fur")
+    furry = _create(case, document, level, fur, "mid")
+    renamed = case.mutate(
+        "palette.rename_style", document, level_id=level, style_id=gradient, name="Sky 2"
+    )
+    cloned = case.mutate(
+        "palette.clone_style",
+        document,
+        level_id=level,
+        style_id=gradient,
+        name="Sky copy",
+        page_index=0,
+    )
+    for record in (renamed, cloned):
+        case.assertIsInstance(record["color"], dict)
+        case.assertEqual(record["static_value"]["kind"], "linear_gradient")
+        case.assertIn("main_color", record["static_value"])
+        case.assertIn("point_color", record["static_value"])
+    values = {
+        row["style_id"]: row["value"]
+        for row in _sample(case, document, level, [solid, gradient, furry], [0])
+    }
+    case.assertEqual(values[solid]["kind"], "solid")
+    case.assertIn("color", values[solid])
+    case.assertEqual(values[gradient]["kind"], "linear_gradient")
+    case.assertIn("main_color", values[gradient])
+    case.assertIn("point_color", values[gradient])
+    case.assertEqual(values[furry]["kind"], "not_admitted")
+    case.assertIn("native_tag", values[furry])
+
+
+@acceptance_case
+def reopened_package_reports_where_it_lives(case: NativeAcceptance) -> None:
+    """scene.open of a package this workspace registered reports its `location`: the root it
+    lies under and its path beneath that root (admission always records both)."""
+    document = case.create("Located")
+    _level(case, document, length=1)
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "located"))
+    case.mutate("scene.discard", document)
+    opened = case.mutate("scene.open", None, path=saved["package_directory"])
+    location = opened["location"]
+    case.assertIsInstance(location, dict)
+    case.assertTrue(location["root"] and location["path"], location)
