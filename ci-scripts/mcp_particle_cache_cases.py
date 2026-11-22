@@ -54,6 +54,17 @@ def _ready(case: NativeAcceptance) -> tuple[str, str, str]:
 
 
 @acceptance_case
+def particles_cache_seed_is_a_recorded_seed(case: NativeAcceptance) -> None:
+    """The cache's seed picks each particle's artwork source and jitters its trail, so the
+    catalog lists it as the seed of a seeded stateless effect and a render records it."""
+    entry = case.success("fx.catalog", {"types": [CACHE]})["effects"][0]
+    case.assertEqual(
+        (entry["replay_class"], entry["seed_parameters"]), ("seeded_stateless", ["seed"])
+    )
+    _close_worker(case)
+
+
+@acceptance_case
 def particles_replace_keeps_source_and_one_revision(case: NativeAcceptance) -> None:
     """Bake and replace: one revision, node kept and disabled, consumers on the cache (#1, #2)."""
     document, node, artwork = _ready(case)

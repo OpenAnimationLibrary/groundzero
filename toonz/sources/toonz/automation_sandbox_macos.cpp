@@ -41,10 +41,11 @@ const QStringList SystemReadFiles{"/",          "/private/etc/localtime",
                                   "/dev/random", "/dev/urandom",
                                   "/dev/dtracehelper"};
 // Where a package manager keeps the libraries a configured program links by
-// absolute path (probe P-AU-5: the pinned FFmpeg is a Homebrew build).
-const QStringList PackagePrefixes{
-    "/opt/homebrew/lib", "/opt/homebrew/opt", "/opt/homebrew/Cellar",
-    "/usr/local/lib",    "/usr/local/opt",    "/usr/local/Cellar"};
+// absolute path (probes P-AU-5 and P-SB-2: the pinned FFmpeg is a Homebrew
+// build, and the 18 files its start and a decode open are dylibs under
+// Cellar/<formula>/<version>/lib; the lib and opt folders are links into it,
+// and the sandbox compares resolved paths).
+const QStringList PackagePrefixes{"/opt/homebrew/Cellar", "/usr/local/Cellar"};
 const QStringList FixedWriteFiles{"/dev/null", "/dev/dtracehelper"};
 
 // A path the sandbox compares: the resolved one.
@@ -205,7 +206,13 @@ SandboxRequest requestFor(const HelperPolicy& policy,
     request.writeSubpaths.append(
         canonicalPath(launch.stagingDirectory, "staging", policy.kind));
   request.gpu = policy.gpu;
-  if (policy.gpu) request.writeSubpaths += gpuCacheSubpaths();
+  // The graphics driver reads and writes its shader cache; refused, it tries
+  // again on every start (P-SB-3).
+  if (policy.gpu) {
+    const QStringList cache = gpuCacheSubpaths();
+    request.readSubpaths += cache;
+    request.writeSubpaths += cache;
+  }
   if (policy.configuredProgram)
     request.execFiles =
         withShellVariant(executableFiles(launch.program, policy.kind));

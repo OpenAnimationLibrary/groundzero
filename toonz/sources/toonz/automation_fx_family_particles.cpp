@@ -21,8 +21,9 @@
 // with its per-parameter admission, the two replay classes the profile derives
 // per node, the budgets and the recipes rain, snow and dust-motes. The Texture
 // port takes one level column, the Control ports are never connected, so every
-// *_ctrl parameter is pinned to 0. STD_particleCacheFx (S7) is the stateless
-// effect a bake produces.
+// *_ctrl parameter is pinned to 0. STD_particleCacheFx (S7) is the effect a
+// bake produces: seeded_stateless, since its seed picks each particle's
+// artwork source and jitters its trail (W7 close, AM-W7PT-1).
 
 namespace GroundzeroAutomation {
 namespace {
@@ -583,6 +584,8 @@ Row cacheEffect(Row row) {
       .bound("artworkSpeed", -100, 100)
       .requiredInput("Artwork1")
       .refusedPort("Placement1")
+      .seed("seed")
+      .replay("seeded_stateless")
       .preflightCheck("particle_cache")
       .dependsOn("particle_cache_source")
       .dependsOn("time");
