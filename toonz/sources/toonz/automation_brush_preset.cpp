@@ -1,6 +1,7 @@
 #include "automation_brush_preset.h"
 #include "automation_drawing_common.h"
 #include "automation_files.h"
+#include "automation_journal.h"
 #include "automation_shared.h"
 #include "automation_shared_parse.h"
 
@@ -398,11 +399,33 @@ QString commitPreset(Context& context, const QString& root,
   const QString staged =
       directory.filePath(".groundzero-stage-" +
                          QUuid::createUuid().toString(QUuid::WithoutBraces));
-  QString recovery;
+  // The staged file and the lock go on every exit, a refused journal record
+  // included.
+  struct Cleanup final {
+    QFile& lock;
+    QString staged;
+    ~Cleanup() {
+      QFile::remove(staged);
+      lock.close();
+      lock.remove();
+    }
+  } cleanup{lock, staged};
+  recordSharedStage(context, "brush_presets", root, staged);
   QFile stage(staged);
   const bool written = stage.open(QIODevice::WriteOnly | QIODevice::NewOnly) &&
                        stage.write(bytes) == bytes.size() && stage.flush();
   stage.close();
+  // R-DUR: the preset file and, for a replacement, its recovery copy.
+  const QString planned = sha256Revision(bytes);
+  const QString recovery =
+      file.revision.isEmpty() ? QString() : recoveryName(file);
+  const QJsonValue expected =
+      file.revision.isEmpty() ? QJsonValue() : QJsonValue(file.revision);
+  QJsonArray files{sharedIntentFile(file.name, expected, planned)};
+  if (!recovery.isEmpty())
+    files.append(sharedIntentFile(recovery, QJsonValue(), file.revision));
+  recordSharedIntent(context, "brush_presets", root, files,
+                     recovery.isEmpty() ? QString() : ".groundzero-recovery");
   context.markMutationStarted();
   bool done = false;
   if (written && file.revision.isEmpty()) {
@@ -410,14 +433,10 @@ QString commitPreset(Context& context, const QString& root,
            PublishResult::Published;
   } else if (written) {
     directory.mkpath(".groundzero-recovery");
-    recovery = recoveryName(file);
-    done     = replaceApproved(staged, directory.filePath(file.name),
-                               directory.filePath(recovery),
-                               file.revision) == ReplaceResult::Replaced;
+    done = replaceApproved(staged, directory.filePath(file.name),
+                           directory.filePath(recovery),
+                           file.revision) == ReplaceResult::Replaced;
   }
-  QFile::remove(staged);
-  lock.close();
-  lock.remove();
   if (!done)
     refuse("io_error", "The preset file could not be replaced.",
            {{"stage", "publish"}});

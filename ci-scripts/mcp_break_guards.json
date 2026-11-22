@@ -7383,5 +7383,39 @@
     ]
    }
   ]
+ },
+ {
+  "id": "brush-preset-intent",
+  "file": "toonz/sources/toonz/automation_brush_preset.cpp",
+  "native": true,
+  "find": "  recordSharedIntent(context, \"brush_presets\", root, files,\n",
+  "replace": "  if (false) recordSharedIntent(context, \"brush_presets\", root, files,\n",
+  "why": "W7L-2: a brush preset write records its R-DUR intent before its first file effect, so a lost worker's write is judged file by file.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_writes_record_their_intents",
+     "brush_preset_crash_reports_its_files"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "brush-resource-intent",
+  "file": "toonz/sources/toonz/automation_brush_import.cpp",
+  "native": true,
+  "find": "  recordSharedIntent(context, \"library\", root, rows, QString());\n",
+  "replace": "\n",
+  "why": "W7L-2: brush resource and ABR tip imports record one R-DUR intent naming every file before the first is published.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_writes_record_their_intents",
+     "brush_resource_crash_reports_its_files"
+    ]
+   }
+  ]
  }
 ]

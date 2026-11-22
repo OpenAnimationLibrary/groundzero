@@ -2409,20 +2409,21 @@ local copies (saved as the native `libraryOrigin` attribute). The result lists
 `level_map`, `dropped_source_data`, `copied_file_residues` (always empty) and
 `item_current_revision`, the item's revision in the Library now, for information.
 
-Every shared write (studio palettes and Library) records a journal intent before
-its first file effect: the root's role, each path it may change with the revision
-expected before and planned after, and the recovery folder. `operation.status` of
-such a write reports a `verdict` in any state, judged from the files as they are
-now: `applied` when every path holds its planned revision, `not_applied` when every
-path holds its expected one, `mixed` otherwise, with each path's `found`
-(`planned_revision`, `expected_revision`, `other` or `absent`) in the
-verdict's `shared_files`; a worker that does not hold the root reports
-`not_checked` and leaves the operation for one that does.
-Each staging folder or file such a write makes in the shared root (`.gz-stage-`) is
-recorded as it is made; when the writer is lost, the next worker granted
-`--shared-write` on the root removes those still there, never through a link, and lists
-them in the verdict's `staging_removed` (or `staging_left` when one cannot be removed);
-until then the operation stays unreconciled.
+Every shared write (studio palettes, Library, brush presets and brush resources)
+records a journal intent before its first file effect: the root's role, each path it
+may change with the revision expected before and planned after, and the recovery
+folder. `operation.status` of such a write reports a `verdict` in any state, judged
+from the files as they are now: `applied` when every path holds its planned
+revision, `not_applied` when every path holds its expected one, `mixed` otherwise,
+with each path's `found` (`planned_revision`, `expected_revision`, `other` or
+`absent`) in the verdict's `shared_files`; a worker that does not hold the root
+reports `not_checked` and leaves the operation for one that does.
+Each staging folder or file such a write makes in the shared root (`.gz-stage-`,
+`.groundzero-stage-` for brush writes) is recorded as it is made; when the writer is
+lost, the next worker granted `--shared-write` on the root removes those still
+there, never through a link, and lists them in the verdict's `staging_removed` (or
+`staging_left` when one cannot be removed); until then the operation stays
+unreconciled.
 
 User scenes open read-only in the `core` toolset. `project.list` lists the read
 roots (the workspace and each `--input-root`) and the native projects under them,

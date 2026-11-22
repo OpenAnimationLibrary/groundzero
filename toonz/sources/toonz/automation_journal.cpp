@@ -1171,7 +1171,11 @@ void Journal::removeStaging(const JournalOperation& operation) {
 
 namespace {
 
-bool stagingName(const QString& name) { return name.startsWith(".gz-stage-"); }
+// The studio palette and Library writers stage as .gz-stage-, the brush
+// writers as .groundzero-stage-.
+bool stagingName(const QString& name) {
+  return name.startsWith(".gz-stage-") || name.startsWith(".groundzero-stage-");
+}
 
 // Removes a recorded staging entry directly in its recorded folder: never
 // through a link, and only an entry named as staging.
