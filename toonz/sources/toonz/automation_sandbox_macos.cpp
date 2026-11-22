@@ -8,6 +8,7 @@
 #include "automation_helper_launch.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 
@@ -178,6 +179,21 @@ void addReads(SandboxRequest& request, const HelperPolicy& policy,
   }
 }
 
+// The editor's LZO codec runs two programs of the application directory to
+// compress and decompress rasters (common/trasterimage/tcodec.cpp), so a
+// helper that reads a TLV level or an LZO-coded raster may execute them
+// (P-SB-1: Sandbox log).
+QStringList lzoPrograms() {
+  QStringList files;
+  const QDir directory(QCoreApplication::applicationDirPath());
+  for (const char* name : {"lzocompress", "lzodecompress"}) {
+    const QString resolved =
+        QFileInfo(directory.filePath(name)).canonicalFilePath();
+    if (!resolved.isEmpty()) files.append(resolved);
+  }
+  return files;
+}
+
 SandboxRequest requestFor(const HelperPolicy& policy,
                           const HelperLaunch& launch) {
   SandboxRequest request;
@@ -192,6 +208,8 @@ SandboxRequest requestFor(const HelperPolicy& policy,
   if (policy.configuredProgram)
     request.execFiles =
         withShellVariant(executableFiles(launch.program, policy.kind));
+  else
+    request.execFiles = lzoPrograms();
   request.readSubpaths.removeDuplicates();
   return request;
 }
