@@ -734,6 +734,59 @@
    }
   },
   {
+   "id": "seexpr_program",
+   "name": "SeExpr program (the document of a SeExpr generator or colour effect, with its controls)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "fx.seexpr.inspect",
+      "fx.seexpr.validate"
+     ]
+    },
+    "create": {
+     "tools": [
+      "fx.create"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "modify": {
+     "tools": [
+      "fx.seexpr.apply"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "duplicate": {
+     "tools": [
+      "fx.duplicate"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "reorder": {
+     "tools": [
+      "fx.seexpr.apply"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "remove": {
+     "tools": [
+      "fx.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    }
+   }
+  },
+  {
    "id": "fx_schematic_group",
    "name": "FX schematic group",
    "cells": {

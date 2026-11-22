@@ -708,7 +708,7 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 68 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 70 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -891,6 +891,42 @@ render job of the document, with an optional `mask_resource_id` and normalized `
 helper decodes each sample, scales it to the native 1024 x 1024 bound (`scaled`) and returns
 both statistics and the sample digests the profile carries. A profile is a plain value: the
 samples are not render dependencies. The three effects are not live (`type_not_live`).
+
+The SeExpr generator and colour effects (`STD_seexprGeneratorFx`, `STD_seexprColorFx`) are
+procedures: effect class `procedure`, admitted in an editable document when their program
+validates under procedure policy 1, and not live. A program is a JSON document the effect stores
+as `seexprDocument` (a private parameter: only `fx.seexpr.apply` writes it). Policy 1 runs the
+interpreter only (`backend: llvm` is `UNAVAILABLE_BACKEND`), takes the 99 builtins of the pinned
+function registry plus `animCurve`, `sample_rgb` and `sample_alpha` (the worker hashes its live
+registry at first use; a changed registry answers `UNAVAILABLE_BACKEND` with
+`details.cause: "registry_changed"` and admits no SeExpr effect), refuses `printf` (`sprintf` is
+allowed), and bounds the document to 256 KiB, a channel's source to 64 KiB, 128 active and 512
+stored controls, and a string control that names a file or a directory is refused. `width` and
+`height` are 1 to 4096, `fps` 1 to 240, `samplingRadius` 0 to 256 and `seed` an integer with
+constant keys (replay class `seeded_stateless`). `fx.seexpr.inspect` returns the stored program
+whole with its SHA-256, version, backend, the registry hash, the active and archived controls,
+the limits and the builtins by family, on a read-only scene too (`read_only_render:
+"blocked_external_code"`: a read-only scene's SeExpr effect blocks renders as external code until
+it is imported, and the import keeps the effect only when its program validates).
+`fx.seexpr.validate` runs exactly apply's checks without storing anything and may evaluate the
+draft at up to 64 frames with u = v = 0.5 and no source pixels; a draft that fails is `valid:
+false` with positioned diagnostics (field, begin, end, line, column). `fx.seexpr.apply` checks
+`expected_source_sha256` (`DOCUMENT_CHANGED`), then the policy (`INVALID_DOCUMENT`,
+`RESOURCE_LIMIT`, `UNSUPPORTED_DOCUMENT_VERSION`, `UNAVAILABLE_BACKEND`) before any change, sets
+the program once as one revision, and validates what the effect holds (a failure then is
+`partially_applied`). A control keeps its id and type: a changed type needs a new id and the old
+control goes to `archive` with its keys. Colour controls take `[r, g, b]` as three doubles
+(kind `seexpr_rgb`, never scaled by 255), string controls are part of the program (kind
+`seexpr_string`, changed only by apply), a curve's stops increase strictly with linear keys
+(`PARAMETER_CONSTRAINT`, `seexpr_curve_stops`). `fx.duplicate` rebuilds the controls with the
+effect's own clone, and a macro takes no SeExpr effect. A render gives every SeExpr effect a
+budget of 2000 steps for each output pixel and channel program; a frame that spends it, gives a
+nonfinite colour, samples beyond the radius or holds a program that no longer compiles ends the
+job as `expression_failed` (`failure.details`: `fx_id`, `channel` rgb, alpha or document,
+`cause` budget, frame_budget, nonfinite, sample_radius, compile or unsupported_document,
+`frame`, `message`), read from the failure's kind and never from message text. The render's
+`fx_provenance` row adds `document_sha256` and `function_policy`. The recipe
+`procedural-texture` adds a generator with a seeded noise program.
 
 `cast.list`, `cast.usage`, `scene.dependencies`, and `scene.validate` read the
 current detached document. Supply its `document_id` and latest `expected_revision`
@@ -3912,8 +3948,9 @@ the adapter and the live editor bridge add the rest.
 - `expressions` toolset (7):
   `curve_data.import`, `curve_data.inspect`, `curve_data.remove`, `expression.bake`,
   `expression.dependencies`, `expression.rebind`, `expression.validate`
-- `fx-finishing` toolset (5):
-  `color.match.analyze`, `fx.recipe.list`, `resource.import`, `resource.list`, `resource.remove`
+- `fx-finishing` toolset (8):
+  `color.match.analyze`, `fx.recipe.list`, `fx.seexpr.apply`, `fx.seexpr.inspect`,
+  `fx.seexpr.validate`, `resource.import`, `resource.list`, `resource.remove`
 - `fx-graph` toolset (7):
   `fx.group.create`, `fx.group.remove`, `fx.group.rename`, `fx.layout.set`, `fx.link.add`,
   `fx.link.remove`, `fx.port_group.set`

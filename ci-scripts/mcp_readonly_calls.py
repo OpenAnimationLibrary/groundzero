@@ -359,6 +359,22 @@ def _color_match_analyze(f: Fixture) -> list[Call]:
     ]
 
 
+def _seexpr_inspect(f: Fixture) -> list[Call]:
+    return [
+        Call("not a SeExpr effect", _doc(f, fx_id=f.ids["fx"]), "UNSUPPORTED_FX"),
+        Call("unknown effect", _doc(f, fx_id="fx_missing"), "invalid_handle"),
+    ]
+
+
+def _seexpr_validate(f: Fixture) -> list[Call]:
+    draft = '{"alpha":"1","controls":[],"rgb":"[$u,$v,0.5]","version":1}'
+    return [
+        Call("not a SeExpr effect", _doc(f, fx_id=f.ids["fx"], draft=draft), "UNSUPPORTED_FX"),
+        Call("unknown effect", _doc(f, fx_id="fx_missing", draft=draft), "invalid_handle"),
+        Call("draft too short", _doc(f, fx_id=f.ids["fx"], draft="{"), SCHEMA),
+    ]
+
+
 def _parameter(f: Fixture) -> list[Call]:
     return [
         Call("keyed", _doc(f, fx_id=f.ids["fx"], frame=2)),
@@ -1398,6 +1414,8 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "expression.dependencies": _expression_dependencies,
     "curve_data.inspect": _curve_data_inspect,
     "resource.list": _effect_resource_list,
+    "fx.seexpr.inspect": _seexpr_inspect,
+    "fx.seexpr.validate": _seexpr_validate,
     "color.match.analyze": _color_match_analyze,
     "fx.catalog": _no_arguments,
     "palette.style_types": _style_types,

@@ -9063,5 +9063,182 @@
     ]
    }
   ]
+ },
+ {
+  "id": "seexpr-llvm-backend-allowed",
+  "file": "toonz/sources/toonz/automation_fx_seexpr.cpp",
+  "native": true,
+  "find": "  if (backend != \"interpreter\")",
+  "replace": "  if (false)",
+  "why": "A document that asks for the LLVM backend is refused: procedure policy 1 runs the interpreter only (D-SE-2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "llvm_backend_refused"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxSeExprTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-stale-source-applied",
+  "file": "toonz/sources/toonz/automation_fx_seexpr.cpp",
+  "native": true,
+  "find": "    throw Error(\"DOCUMENT_CHANGED\",",
+  "replace": "    throw Error(\"INVALID_DOCUMENT\",",
+  "why": "An apply that names a program the effect no longer holds is refused as DOCUMENT_CHANGED.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "invalid_draft_keeps_source_and_revision"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-refused-draft-applied",
+  "file": "toonz/sources/toonz/automation_fx_seexpr.cpp",
+  "native": true,
+  "find": "  if (!problems.empty()) refuse(problems, id);",
+  "replace": "  if (false) refuse(problems, id);",
+  "why": "A draft that fails the policy is refused before any change, and the program and the revision stay.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "invalid_draft_keeps_source_and_revision",
+     "printf_refused",
+     "llvm_backend_refused"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxSeExprTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-file-control-allowed",
+  "file": "toonz/sources/toonz/automation_fx_seexpr.cpp",
+  "native": true,
+  "find": "      if (control.value(\"type\").toString() == \"string\" &&",
+  "replace": "      if (false && control.value(\"type\").toString() == \"string\" &&",
+  "why": "A string control that names a file or a directory is refused: it would store a local path in the document.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "printf_refused"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxSeExprTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-frame-budget-unset",
+  "file": "toonz/sources/toonz/automation_render.cpp",
+  "native": true,
+  "find": "  settings.m_expressionStepsPerPixel      = kAutomationSeExprStepsPerPixel;",
+  "replace": "  settings.m_expressionStepsPerPixel      = 0;",
+  "why": "A worker render gives every SeExpr effect a step budget for the frame (N-SE-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "budget_nonfinite_radius_end_in_expression_failed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-failure-read-from-text",
+  "file": "toonz/sources/toonz/automation_expression_failure.cpp",
+  "native": true,
+  "find": "  if (!TSeExprFailure::parse(message.toStdString(), tag)) return {};",
+  "replace": "  return {};",
+  "why": "A frame failure of a SeExpr effect is read from its tag into expression_failed.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "budget_nonfinite_radius_end_in_expression_failed"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxSeExprTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-duplicate-copies-parameters",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "  if (!dynamic_cast<TFxSeExprSource*>(native)) {",
+  "replace": "  if (true) {",
+  "why": "fx.duplicate of a SeExpr effect uses the effect's own clone, which rebuilds the controls of the document.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "duplicate_rebuilds_controls_not_macro"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxSeExprTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-procedure-class-external",
+  "file": "toonz/sources/toonz/automation_scene_content.cpp",
+  "native": true,
+  "find": "  if (runsProcedure(fx)) return \"procedure\";",
+  "replace": "  if (runsProcedure(fx)) return \"external_code\";",
+  "why": "A SeExpr effect is classed as a procedure, not as external code (D-SE-5).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxAdmissionTests",
+     "AutomationFxSeExprTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-import-keeps-refused-program",
+  "file": "toonz/sources/toonz/automation_import.cpp",
+  "native": true,
+  "find": "        !(fxAdmitted(node) || automationIsProcedure(node)) ||",
+  "replace": "        !fxAdmitted(node) ||",
+  "why": "An import checks a SeExpr effect's program under the policy and drops the effect when it is refused (D-SE-4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "unknown_version_repairable_not_evaluable"
+    ]
+   }
+  ]
  }
 ]

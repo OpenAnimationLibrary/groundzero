@@ -3,7 +3,7 @@
  "claims": {
   "protocol_version": 6,
   "fx_profile": "builtin-2d-v2",
-  "fx_builtins": 68
+  "fx_builtins": 70
  },
  "platforms": {
   "qualified": [
@@ -1032,6 +1032,21 @@
    "origin": "worker",
    "toolset": "core",
    "writes": true
+  },
+  "fx.seexpr.apply": {
+   "origin": "worker",
+   "toolset": "fx-finishing",
+   "writes": true
+  },
+  "fx.seexpr.inspect": {
+   "origin": "worker",
+   "toolset": "fx-finishing",
+   "writes": false
+  },
+  "fx.seexpr.validate": {
+   "origin": "worker",
+   "toolset": "fx-finishing",
+   "writes": false
   },
   "fx.terminal.set": {
    "origin": "worker",
@@ -4462,7 +4477,7 @@
   {
    "id": "fx.expressions_and_particles",
    "domain": "Effects",
-   "outcome": "Author expression-driven effects and deterministic particle systems with caches.",
+   "outcome": "Author deterministic particle systems with caches.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {
@@ -5212,6 +5227,20 @@
    "classification": "exposed",
    "tools": [
     "color.match.analyze"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "fx.seexpr_procedures",
+   "domain": "Effects",
+   "outcome": "Write a SeExpr program for a generator or colour effect, read it whole with its SHA-256, check a draft against the procedure policy before storing it, and see a render that exhausts its step budget fail as expression_failed.",
+   "classification": "exposed",
+   "tools": [
+    "fx.seexpr.inspect",
+    "fx.seexpr.validate",
+    "fx.seexpr.apply"
    ],
    "disposition": {
     "kind": "implemented"
