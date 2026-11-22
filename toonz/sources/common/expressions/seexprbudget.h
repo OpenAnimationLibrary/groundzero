@@ -1,5 +1,7 @@
 #pragma once
 
+#include "tseexpr.h"
+
 #include <cstddef>
 #include <functional>
 #include <exception>
@@ -10,10 +12,15 @@ namespace TSeExprInternal {
 // evaluation guard installed, standalone SDK evaluation behaves as upstream.
 class EvaluationBudgetGuard {
 public:
+  // `exhausted` is the kind of failure thrown when this guard's operations run
+  // out: InstructionBudget for one evaluation's own limit, FrameBudget for a
+  // render-scoped guard around many evaluations (TSeExpr::FrameBudget).
   EvaluationBudgetGuard(std::size_t operations,
                         const std::function<bool()> &cancelled,
                         std::size_t maxStringBytes = 1048576,
-                        std::size_t maxAstDepth = 128);
+                        std::size_t maxAstDepth = 128,
+                        TSeExpr::ErrorKind exhausted =
+                            TSeExpr::ErrorKind::InstructionBudget);
   ~EvaluationBudgetGuard();
   EvaluationBudgetGuard(const EvaluationBudgetGuard &) = delete;
   EvaluationBudgetGuard &operator=(const EvaluationBudgetGuard &) = delete;
@@ -32,6 +39,7 @@ private:
   std::exception_ptr m_failure;
   std::size_t m_maxStringBytes;
   std::size_t m_maxAstDepth;
+  TSeExpr::ErrorKind m_exhausted;
 };
 
 void instructionStep();
