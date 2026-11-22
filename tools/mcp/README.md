@@ -708,7 +708,7 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 68 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 82 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -747,6 +747,16 @@ node. Time Code draws with a fixed family (Helvetica, Arial on Windows); where t
 another, `fx.graph` reports `FONT_SUBSTITUTED` with the family used. These thirteen are
 detached-only: the live FX tools refuse them (`type_not_live`).
 The catalog also admits the colour effects 3D LUT bake, EXR AOV and reference colour match.
+The catalog also admits fourteen procedural background, distortion and cel motion blur effects
+(checker board, spin gradient, four-point gradient, ino clouds, fractal noise, kaleidoscope, alpha
+distance gradient, warp, ripple, random wave, linear wave, Perlin noise, cel directional blur and
+cel radial blur). Fractal noise admits the fractal types 0, 1, 2, 3, 6 and 7 and keeps its
+conical option off (`OUT_OF_RANGE` for another value). Warp reports `REQUIRED_INPUT_MISSING` in
+`fx.graph` until its `warper` input is connected. The two cel blurs are `seeded_stateless`
+(`noiseSeed` and `seed`: an integer from 1 to 1,000, constant keys only). Tile
+(`STD_iwa_TileFx`) is not admitted: it places its tiles from the tile that renders it, which
+differs between renders of the same frame. The fourteen are detached-only: the live FX tools
+refuse them (`type_not_live`).
 Deformer points and lengths are admitted within 1,000 inches of the origin (in the
 native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer
 stack layer keeps the parameters of the types it does not use at their defaults, since
