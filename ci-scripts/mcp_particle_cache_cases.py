@@ -138,7 +138,7 @@ def particles_bake_cancel_leaves_no_package(case: NativeAcceptance) -> None:
     )
     params = {"fx_id": node, "width": 512, "height": 512, "start_frame": 0, "end_frame": 119}
     started = case.mutate("particles.bake.submit", document, **params)
-    case.success("job.cancel", {"job_id": started["job_id"]})
+    case.success("job.cancel", case.write_params(None, {"job_id": started["job_id"]}))
     final = case.wait_job(started["job_id"])
     case.assertIn(final["status"], ("canceled", "completed"), final)
     if final["status"] == "canceled":

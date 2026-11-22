@@ -569,6 +569,10 @@ private:
     TFxP source(wrapper ? wrapper->getZeraryFx() : nullptr);
     if (!source || !ParticleBake::isSupported(source.getPointer()))
       return "The snapshot lost the particle node.";
+    // A node a cache replaced is disabled in the document; its snapshot bakes
+    // it as the node is, enabled, so a changed node can be baked again.
+    wrapper->getAttributes()->enable(true);
+    source->getAttributes()->enable(true);
     const TAffine cameraDpi    = getDpiAffine(camera).inv();
     const TAffine outputAffine = output->getRenderSettings().m_affine;
     if (!usable(cameraDpi) || !usable(outputAffine))
