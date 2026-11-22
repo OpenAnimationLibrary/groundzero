@@ -16,8 +16,11 @@ it), `not_proven` (a gap, with the reason), `not_applicable` (with the reason) o
     mcp_drawing_matrix.py --suggest TOOL        list the cases that name TOOL
     mcp_drawing_matrix.py --document PATH       write the document to PATH
     mcp_drawing_matrix.py record --executable APP --reason WHY --proof P [--proof P ...]
-                                                store a run: the identity APP reports and the
-                                                `replay.py` proofs of the cited cases
+                                                [--journey live=REPORT.json]
+                                                store a run: the identity APP reports, the
+                                                `replay.py` proofs of the cited cases and the
+                                                report of the live-editor journey that ran the
+                                                native cases no proof lists
 
 The check fails when
 
@@ -27,7 +30,9 @@ The check fails when
   pixels, a stale revision, a job cancel, a refusal) or is a schema-only case (DRW-22 F3);
 - a cell that is not proven has no reason, or undo is claimed by a tool;
 - a platform is labelled complete although a case it cites was not run and passed by its latest
-  run in both client modes, so a subset run cannot be labelled complete;
+  run in both client modes, or by a recorded journey of that run (the live editor's native cases
+  and the rig journey: `mcp_drawing_matrix_journeys.py`), so a subset run cannot be labelled
+  complete;
 - a capability recorded as absent (style erasure offered as reversible, live drawing undo) is
   advertised by a tool in scope, or one recorded as proven names no case that shows it;
 - the generated document differs from the data.
@@ -46,6 +51,7 @@ from typing import Any
 
 import mcp_census
 import mcp_drawing_matrix_absence as absence
+import mcp_drawing_matrix_journeys as journeys
 from mcp_drawing_matrix_evidence import (
     ACCEPTANCE,
     JOURNEYS,
@@ -147,7 +153,7 @@ UNDO_REASON = (
 )
 # The live journey's native drawing cases (contract w5-live-drawing): an undo cell of a tool with
 # a qualified live variant names its case here as LIVE_CASES::<function>.
-LIVE_CASES = "toonz/sources/toonz/tests/mcp_live_drawing_test.cpp"
+LIVE_CASES = journeys.LIVE_DRAWING_SOURCE
 LIVE_UNDO_CASE = re.compile(r"^\w+ (\w+)\(Session&", re.MULTILINE)
 READ_REASON = "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
 SYNC_REASON = "one synchronous call applied whole or refused; no job exists to cancel"
@@ -395,7 +401,8 @@ def verified_cases(data: dict[str, Any], platform: str) -> set[str]:
     latest = data["platforms"][platform].get("latest_run")
     if latest is None:
         return set()
-    clients = data["runs"][latest]["clients"]
+    run = data["runs"][latest]
+    clients = run["clients"]
     passed = {name: set(entry["passed"]) for name, entry in clients.items()}
     skipped = {name: set(entry["skipped"]) for name, entry in clients.items()}
     verified = set()
@@ -403,7 +410,7 @@ def verified_cases(data: dict[str, Any], platform: str) -> set[str]:
         name = case_test(case_id)
         worker_ok = name in passed.get("worker", set())
         sdk_ok = name in passed.get("sdk", set()) or name in skipped.get("sdk", set())
-        if worker_ok and sdk_ok:
+        if (worker_ok and sdk_ok) or journeys.carries(run, case_id):
             verified.add(case_id)
     return verified
 
@@ -413,10 +420,13 @@ def failed_cases(data: dict[str, Any], platform: str) -> list[str]:
     latest = data["platforms"][platform].get("latest_run")
     if latest is None:
         return []
-    failed = {
-        name for entry in data["runs"][latest]["clients"].values() for name in entry["failed"]
-    }
-    return [case for case in cited_cases(data) if case_test(case) in failed]
+    run = data["runs"][latest]
+    failed = {name for entry in run["clients"].values() for name in entry["failed"]}
+    return [
+        case
+        for case in cited_cases(data)
+        if case_test(case) in failed or journeys.failed(run, case)
+    ]
 
 
 def platform_summary(data: dict[str, Any], platform: str) -> dict[str, Any]:
@@ -469,7 +479,7 @@ def _run_problems(name: str, run: dict[str, Any], data: dict[str, Any]) -> list[
             found.append(f"run {name}: no {field} identity from runtime.inspect")
     if set(run.get("clients", {})) != {"worker", "sdk"}:
         found.append(f"run {name}: needs the proofs of both client modes (worker and sdk)")
-    return found
+    return found + journeys.problems(name, run)
 
 
 def check_data(

@@ -285,6 +285,47 @@ void mirroredPlacement(Context& context) {
   context.removeDocument(document.id);
 }
 
+// An ordinary flip is not isotropic, so the host hands an effect that accepts
+// only isotropic placements a plain scale with a positive determinant, and
+// the preflight lets it render. The rule is per placement: only a tiny mirror
+// on any upstream column refuses, whatever the other placements are.
+void flippedPlacement(Context& context) {
+  auto& document       = scene(context, 64, 48);
+  TFx* first           = create(context, document, "colorCardFx");
+  TFx* second          = create(context, document, "colorCardFx");
+  TStageObject* column = object(document, TStageObjectId::ColumnId(0));
+  setChannel(column, TStageObject::T_ScaleX, -1);
+  AffineProbeFx::mode = AffineProbeFx::Mode::Isotropic;
+  TFx* probe          = insertProbe(document, first);
+  require(received(*document.scene, 0).det() > 0,
+          "The native host hands an effect an ordinary flip as a mirrored "
+          "affine");
+  output(document, nullptr);
+  probe->getInputPort(0)->setFx(nullptr);
+  TFx* over = create(context, document, "overFx");
+  over->getInputPort(0)->setFx(first);
+  over->getInputPort(1)->setFx(second);
+  TFx* erode = create(context, document, "STD_erodeDilateFx");
+  erode->getInputPort(0)->setFx(over);
+  output(document, erode);
+  preflightAutomationRender(document, 64, 48, 0, 0, 1);
+  TStageObject* other = object(document, TStageObjectId::ColumnId(1));
+  setChannel(other, TStageObject::T_ScaleX, -0.0001);
+  setChannel(other, TStageObject::T_ScaleY, 0.0001);
+  QJsonObject details;
+  rejects(
+      context, [&] { preflightAutomationRender(document, 64, 48, 0, 0, 1); },
+      "fx_preflight_failed", &details);
+  require(details.value("reason") == "positive_determinant" &&
+              details.value("determinant").toDouble() <= 0,
+          "A tiny mirror beside an ordinary flip must still be refused");
+  setChannel(other, TStageObject::T_ScaleX, 1);
+  setChannel(other, TStageObject::T_ScaleY, 1);
+  preflightAutomationRender(document, 64, 48, 0, 0, 1);
+  output(document, nullptr);
+  context.removeDocument(document.id);
+}
+
 void extentPreflight(Context& context) {
   auto& document = scene(context, 64, 48);
   TFx* card      = create(context, document, "colorCardFx");
@@ -421,6 +462,7 @@ void runAutomationFxPreflightTests(Context& context) {
   columnPlacements(context);
   sharedPlacements(context);
   mirroredPlacement(context);
+  flippedPlacement(context);
   extentPreflight(context);
   macroMemberExtent(context);
 }

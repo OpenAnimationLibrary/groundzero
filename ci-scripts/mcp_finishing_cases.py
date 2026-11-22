@@ -259,16 +259,22 @@ def finishing_preflight_bounds_render_extent(case: NativeAcceptance) -> None:
 
 
 @acceptance_case
-def finishing_preflight_requires_unmirrored_erosion(case: NativeAcceptance) -> None:
-    """Reject erode/dilate under a mirrored placement before rendering, then render unmirrored."""
+def finishing_preflight_refuses_only_a_tiny_mirror(case: NativeAcceptance) -> None:
+    """Render erode/dilate under an ordinary flip and refuse a mirror that reads as isotropic."""
     document, target, artwork = _artwork(case)
     erode = _create(case, document, "STD_erodeDilateFx")
     case.mutate("fx.connect", document, fx_id=erode, port="Source", source_fx_id=artwork)
     _output(case, document, erode)
     _scale_keys(case, document, target, "scale_x", ((0, -1),))
+    case.assertEqual(len(_pixels(case, document, 0)), 32 * 32)
+    _scale_keys(case, document, target, "scale_x", ((0, -0.0001),))
+    _scale_keys(case, document, target, "scale_y", ((0, 0.0001),))
     details = _preflight_failure(case, document, "render.preview", {"frame": 0})
     case.assertEqual((details["reason"], details["fx_id"]), ("positive_determinant", erode))
+    case.assertEqual(details["frame"], 0)
+    case.assertLessEqual(details["determinant"], 0)
     _scale_keys(case, document, target, "scale_x", ((0, 1),))
+    _scale_keys(case, document, target, "scale_y", ((0, 1),))
     case.assertEqual(len(_pixels(case, document, 0)), 32 * 32)
     _close_worker(case)
 

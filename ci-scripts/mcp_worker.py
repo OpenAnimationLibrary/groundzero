@@ -13,6 +13,8 @@ from queue import Empty, Queue
 from threading import Thread
 from typing import Any, BinaryIO, ClassVar
 
+from mcp_shared_guard import SharedGuard
+
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 SDK_CLIENT = "native-client.mjs"
 DESCRIBE_BATCH = 16
@@ -255,6 +257,7 @@ class Worker:
         for role in shared_write:
             arguments.extend(["--shared-write", role])
         arguments.extend(test_arguments)
+        self.guard = SharedGuard.from_arguments(arguments)
         self.process = subprocess.Popen(
             arguments,
             stdin=subprocess.PIPE,
@@ -308,10 +311,13 @@ class Worker:
         self.sequence += 1
         identifier = f"acceptance-{self.sequence}"
         payload = json.dumps({"id": identifier, "method": method, "params": params}).encode()
+        tool = self._catalog().get(method)
+        ticket = self.guard.before(method, tool) if self.guard else None
         response = self.exchange(payload)
         if response.get("id") != identifier:
             raise AssertionError(f"Worker returned an unrelated request id: {response!r}")
-        tool = self._catalog().get(method)
+        if self.guard and ticket is not None:
+            self.guard.after(ticket, tool, response)
         if tool is not None:
             self._check_declared(tool, response)
             if "result" in response:

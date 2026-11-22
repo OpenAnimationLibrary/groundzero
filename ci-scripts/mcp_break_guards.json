@@ -7113,8 +7113,8 @@
   "id": "fx-provenance-replay-class-from-table",
   "file": "toonz/sources/toonz/automation_fx_profile.cpp",
   "native": true,
-  "find": "          {\"replay_class\", profile ? profile->replayClass : \"stateless\"},",
-  "replace": "          {\"replay_class\", \"stateless\"},",
+  "find": "  QString replayClass = profile ? profile->replayClass : \"stateless\";\n",
+  "replace": "  QString replayClass = \"stateless\";\n",
   "why": "fx_provenance takes the replay class from the profile table (w8-fx-families section 3); a constant would label a seeded type stateless.",
   "tests": [
    {
@@ -7646,7 +7646,7 @@
   "id": "fx-text-needs-a-visible-character",
   "file": "toonz/sources/toonz/automation_fx_kinds_titles.cpp",
   "native": true,
-  "find": "  if (!visible)\n",
+  "find": "  if (!text.isEmpty() && !visible)\n",
   "replace": "  if (false)\n",
   "why": "Whitespace-only text is refused: the Text effect casts an infinite fit ratio to int (stdfx/iwa_textfx.cpp).",
   "tests": [
@@ -8793,8 +8793,8 @@
  {
   "id": "delivery-folder-audio-record",
   "file": "toonz/sources/toonz/automation_delivery.cpp",
-  "find": "          {\"audio\", item.output.audio.isEmpty()\n                        ? QJsonValue()\n                        : QJsonValue(item.output.audio)},\n",
-  "replace": "          {\"audio\", QJsonValue()},\n",
+  "find": "                     {\"audio\", item.output.audio.isEmpty()\n                                   ? QJsonValue()\n                                   : QJsonValue(item.output.audio)},\n",
+  "replace": "                     {\"audio\", QJsonValue()},\n",
   "why": "delivery.json records each folder's audio.wav beside the movie's audio stream.",
   "tests": [
    {
@@ -10217,8 +10217,8 @@
   "id": "fx-filters-blur-reference-refused",
   "file": "toonz/sources/toonz/automation_fx_family_filters.cpp",
   "native": true,
-  "find": "  return row.extent(\"radius\", 0, 50, 1, 1024)\n      .preflightCheck(\"reference_port_open\");\n",
-  "replace": "  return row.extent(\"radius\", 0, 50, 1, 1024);\n",
+  "find": "      .refusedPort(\"Reference\")\n      .preflightCheck(\"reference_port_open\");\n",
+  "replace": "      .refusedPort(\"Reference\");\n",
   "why": "The ino blur does not admit a Reference input: a render with it connected is refused.",
   "tests": [
    {
@@ -10547,6 +10547,263 @@
     "names": [
      "particles_sequential_preview_labelled_cold_and_job_rerun_equal"
     ]
+   }
+  ]
+ },
+ {
+  "id": "fx-mirror-rule-isotropic-only",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "      if (affine.isIsotropic(kIsotropicTolerance))\n        result = std::min(result, affine.det());\n",
+  "replace": "      result = std::min(result, affine.det());\n",
+  "why": "The mirrored-placement rule applies only to a placement the effect would receive as it is (isotropic within 0.001); an ordinary flip renders (W8 item 4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "finishing_preflight_refuses_only_a_tiny_mirror"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxPreflightTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-mirror-rule-refuses-tiny-mirror",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "        m_geometry.minimumIsotropicDeterminant(node, frame);\n    if (determinant > 0) return;\n",
+  "replace": "        m_geometry.minimumIsotropicDeterminant(node, frame);\n    if (determinant > 0 || true) return;\n",
+  "why": "A mirror small enough to read as isotropic reaches erode/dilate with a negative determinant and is refused before the render (positive_determinant).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "finishing_preflight_refuses_only_a_tiny_mirror"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxPreflightTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-provenance-native-version-from-fx",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "          {\"native_fx_version\", fx->getFxVersion()},\n",
+  "replace": "          {\"native_fx_version\", 1},\n",
+  "why": "A render's fx_provenance names the native version of each effect (3 for Bloom and Adjust Exposure), never a constant.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_provenance_names_versions_and_macro_members",
+     "fx_provenance_survives_a_read_only_render"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-provenance-macro-member-key",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "      identity.insert(\"member_key\", QString::fromStdWString(effect->getFxId()));\n",
+  "replace": "",
+  "why": "A macro's members appear in fx_provenance one row each, told apart by member_key.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_provenance_names_versions_and_macro_members"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxPreflightTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-recipe-missing-types-listed",
+  "file": "toonz/sources/toonz/automation_fx_recipes.cpp",
+  "native": true,
+  "find": "    if (!isAutomationFxTypeAvailable(type.toString())) missing.append(type);\n",
+  "replace": "    if (false) missing.append(type);\n",
+  "why": "A recipe whose effect this build cannot create lists available:false with the type in missing_types (FXR-09 F3).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxRegistryTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "shared-guard-allows-undeclared-writers",
+  "file": "ci-scripts/mcp_shared_guard.py",
+  "find": "            if changes and needed not in allowed:",
+  "replace": "            if changes and needed not in allowed and not changes:",
+  "why": "A change under a granted root by a tool that does not declare writing there fails the call (W7 exit item on shared files).",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_shared_guard.py"
+   }
+  ]
+ },
+ {
+  "id": "shared-guard-trusts-size-and-time",
+  "file": "ci-scripts/mcp_shared_guard.py",
+  "find": "        key = (info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino)",
+  "replace": "        key = (info.st_size, info.st_mtime_ns, 0, info.st_ino)",
+  "why": "A file rewritten to the same size with its modification time put back is hashed again through its change time, so a tool cannot hide a write.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_shared_guard.py"
+   }
+  ]
+ },
+ {
+  "id": "shared-guard-never-ends-a-writer",
+  "file": "ci-scripts/mcp_shared_guard.py",
+  "find": "                self._writers.pop(job, None)",
+  "replace": "                pass",
+  "why": "A job that was seen ending no longer excuses changes under the root.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_shared_guard.py"
+   }
+  ]
+ },
+ {
+  "id": "shared-guard-skipped-by-the-worker",
+  "file": "ci-scripts/mcp_worker.py",
+  "find": "            self.guard.after(ticket, tool, response)",
+  "replace": "            pass",
+  "why": "Worker.call checks the shared-file guard after every call of a worker that grants a shared or output root.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_shared_guard.py"
+   }
+  ]
+ },
+ {
+  "id": "fx-profile-version-pin",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "  if (fx->getFxVersion() != profile.version)\n",
+  "replace": "  if (false)\n",
+  "why": "A stored effect at another native version than its profile row states is refused (UNSUPPORTED_FX), never admitted under the row's bounds.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "compositing_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-profile-enum-subset-applied",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "    if (named(entry.name, name)) schema = subset(schema, entry.values);\n",
+  "replace": "    if (false) schema = subset(schema, entry.values);\n",
+  "why": "A row's enum subset narrows the advertised menu and the accepted values; without it every native item is admitted.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "procedural_fractal_noise_subset_and_pins"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxRegistryTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-preflight-reason-registered",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "        {\"positive_determinant\", &Preflight::requirePositiveDeterminant},\n",
+  "replace": "",
+  "why": "Every render preflight check a profile row names has a function; a dropped check is caught by the table's own soundness test.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxRegistryTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-exclusions-row-needs-registered-type",
+  "file": "ci-scripts/mcp_fx_exclusions.json",
+  "find": "\"type\": \"STD_spiralFx\",",
+  "replace": "\"type\": \"STD_spiralFxx\",",
+  "why": "Every exclusion row names a registered type, and every registered type has a row.",
+  "tests": [
+   {
+    "kind": "static",
+    "script": "mcp_fx_exclusions"
+   }
+  ]
+ },
+ {
+  "id": "fx-exclusions-uncovered-type-fails",
+  "file": "ci-scripts/mcp_fx_exclusions.py",
+  "find": "for kind in sorted(registered - set(admitted) - named)",
+  "replace": "for kind in []",
+  "why": "A registered effect type that is neither admitted nor listed fails the exclusions check.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_fx_exclusions.py"
+   }
+  ]
+ },
+ {
+  "id": "fx-exclusions-admitted-row-fails",
+  "file": "ci-scripts/mcp_fx_exclusions.py",
+  "find": "for kind in sorted(named & set(admitted))",
+  "replace": "for kind in []",
+  "why": "A type that is admitted has no exclusion row; the row is removed when the type is admitted.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_fx_exclusions.py"
+   }
+  ]
+ },
+ {
+  "id": "fx-exclusions-document-current",
+  "file": "ci-scripts/mcp_fx_exclusions.py",
+  "find": "elif not path.exists() or path.read_text(encoding=\"utf-8\") != text:",
+  "replace": "elif False:",
+  "why": "The committed exclusions document is what the tables generate.",
+  "tests": [
+   {
+    "kind": "unit",
+    "pattern": "test_mcp_fx_exclusions.py"
    }
   ]
  },

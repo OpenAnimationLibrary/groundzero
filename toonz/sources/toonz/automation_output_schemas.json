@@ -130690,10 +130690,7 @@
         ]
       },
       "executor": {
-        "enum": [
-          "worker",
-          "scene_host"
-        ],
+        "const": "configured_program",
         "type": "string"
       },
       "failure": {
@@ -130701,6 +130698,21 @@
           {
             "additionalProperties": false,
             "properties": {
+              "cause": {
+                "enum": [
+                  "crashed",
+                  "memory",
+                  "rejected",
+                  "unverified",
+                  "native",
+                  "sandbox_failed",
+                  "exit_status",
+                  "timeout",
+                  "output_limit",
+                  "malformed_output"
+                ],
+                "type": "string"
+              },
               "code": {
                 "maxLength": 64,
                 "minLength": 1,
@@ -130719,7 +130731,11 @@
                   "verify",
                   "analyze",
                   "executor",
-                  "worker"
+                  "worker",
+                  "decode",
+                  "apply",
+                  "convert",
+                  "publish"
                 ],
                 "type": "string"
               }
@@ -130731,128 +130747,6 @@
             "type": "null"
           }
         ]
-      },
-      "import": {
-        "additionalProperties": false,
-        "properties": {
-          "adopted_documents": {
-            "maximum": 32,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "drawings": {
-            "oneOf": [
-              {
-                "maximum": 4096,
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "levels": {
-            "oneOf": [
-              {
-                "maximum": 256,
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "losses_applied": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "count": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "kind": {
-                  "enum": [
-                    "unrecognized_scene_tag",
-                    "sub_xsheet",
-                    "fx_not_admitted",
-                    "fx_value_out_of_range",
-                    "level_not_admitted",
-                    "level_load_failed",
-                    "raster_depth_reduced",
-                    "empty_level",
-                    "style_not_admitted",
-                    "column_not_admitted",
-                    "exposure_not_admitted",
-                    "sound_not_admitted",
-                    "camera_not_active",
-                    "motion_path_not_admitted",
-                    "rig_not_admitted",
-                    "storyboard_not_admitted",
-                    "cast_organization",
-                    "library_origin"
-                  ],
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "count"
-              ],
-              "type": "object"
-            },
-            "maxItems": 18,
-            "minItems": 0,
-            "type": "array"
-          },
-          "package_bytes": {
-            "oneOf": [
-              {
-                "maximum": 268435456,
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "package_id": {
-            "oneOf": [
-              {
-                "maxLength": 72,
-                "minLength": 1,
-                "pattern": "^package:[0-9a-f]{64}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "plan_digest": {
-            "maxLength": 69,
-            "minLength": 1,
-            "pattern": "^plan:[0-9a-f]{64}$",
-            "type": "string"
-          },
-          "source_copy": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "plan_digest",
-          "package_id",
-          "package_bytes",
-          "levels",
-          "drawings",
-          "losses_applied",
-          "source_copy",
-          "adopted_documents"
-        ],
-        "type": "object"
       },
       "inputs": {
         "additionalProperties": false,
@@ -130894,14 +130788,11 @@
         "type": "string"
       },
       "kind": {
-        "const": "cast_duplicates",
+        "const": "audio_decode",
         "type": "string"
       },
       "lane": {
-        "enum": [
-          "render",
-          "analysis"
-        ],
+        "const": "audio",
         "type": "string"
       },
       "last_observed_ms": {
@@ -130922,7 +130813,7 @@
             "type": "integer"
           },
           "storage_reserved_bytes": {
-            "maximum": 134217728,
+            "maximum": 536870912,
             "minimum": 0,
             "type": "integer"
           }
@@ -131046,11 +130937,14 @@
                 "scene_host",
                 "parse_helper",
                 "neural_helper",
-                "worker"
+                "worker",
+                "conversion_helper",
+                "media_tools",
+                "lipsync_tools"
               ],
               "type": "string"
             },
-            "maxItems": 6,
+            "maxItems": 9,
             "minItems": 0,
             "type": "array"
           },
@@ -131194,10 +131088,7 @@
         "type": "string"
       },
       "executor": {
-        "enum": [
-          "worker",
-          "scene_host"
-        ],
+        "const": "configured_program",
         "type": "string"
       },
       "failure": {
@@ -131205,6 +131096,21 @@
           {
             "additionalProperties": false,
             "properties": {
+              "cause": {
+                "enum": [
+                  "crashed",
+                  "memory",
+                  "rejected",
+                  "unverified",
+                  "native",
+                  "sandbox_failed",
+                  "exit_status",
+                  "timeout",
+                  "output_limit",
+                  "malformed_output"
+                ],
+                "type": "string"
+              },
               "code": {
                 "maxLength": 64,
                 "minLength": 1,
@@ -131223,7 +131129,11 @@
                   "verify",
                   "analyze",
                   "executor",
-                  "worker"
+                  "worker",
+                  "decode",
+                  "apply",
+                  "convert",
+                  "publish"
                 ],
                 "type": "string"
               }
@@ -131235,128 +131145,6 @@
             "type": "null"
           }
         ]
-      },
-      "import": {
-        "additionalProperties": false,
-        "properties": {
-          "adopted_documents": {
-            "maximum": 32,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "drawings": {
-            "oneOf": [
-              {
-                "maximum": 4096,
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "levels": {
-            "oneOf": [
-              {
-                "maximum": 256,
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "losses_applied": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "count": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "kind": {
-                  "enum": [
-                    "unrecognized_scene_tag",
-                    "sub_xsheet",
-                    "fx_not_admitted",
-                    "fx_value_out_of_range",
-                    "level_not_admitted",
-                    "level_load_failed",
-                    "raster_depth_reduced",
-                    "empty_level",
-                    "style_not_admitted",
-                    "column_not_admitted",
-                    "exposure_not_admitted",
-                    "sound_not_admitted",
-                    "camera_not_active",
-                    "motion_path_not_admitted",
-                    "rig_not_admitted",
-                    "storyboard_not_admitted",
-                    "cast_organization",
-                    "library_origin"
-                  ],
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "count"
-              ],
-              "type": "object"
-            },
-            "maxItems": 18,
-            "minItems": 0,
-            "type": "array"
-          },
-          "package_bytes": {
-            "oneOf": [
-              {
-                "maximum": 268435456,
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "package_id": {
-            "oneOf": [
-              {
-                "maxLength": 72,
-                "minLength": 1,
-                "pattern": "^package:[0-9a-f]{64}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "plan_digest": {
-            "maxLength": 69,
-            "minLength": 1,
-            "pattern": "^plan:[0-9a-f]{64}$",
-            "type": "string"
-          },
-          "source_copy": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "plan_digest",
-          "package_id",
-          "package_bytes",
-          "levels",
-          "drawings",
-          "losses_applied",
-          "source_copy",
-          "adopted_documents"
-        ],
-        "type": "object"
       },
       "inputs": {
         "additionalProperties": false,
@@ -131398,14 +131186,11 @@
         "type": "string"
       },
       "kind": {
-        "const": "cast_duplicates",
+        "const": "lipsync_analysis",
         "type": "string"
       },
       "lane": {
-        "enum": [
-          "render",
-          "analysis"
-        ],
+        "const": "audio",
         "type": "string"
       },
       "last_observed_ms": {
@@ -131426,7 +131211,7 @@
             "type": "integer"
           },
           "storage_reserved_bytes": {
-            "maximum": 134217728,
+            "maximum": 536870912,
             "minimum": 0,
             "type": "integer"
           }
@@ -131543,11 +131328,14 @@
                 "scene_host",
                 "parse_helper",
                 "neural_helper",
-                "worker"
+                "worker",
+                "conversion_helper",
+                "media_tools",
+                "lipsync_tools"
               ],
               "type": "string"
             },
-            "maxItems": 6,
+            "maxItems": 9,
             "minItems": 0,
             "type": "array"
           },

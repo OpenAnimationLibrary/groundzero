@@ -1,0 +1,2044 @@
+{
+ "schema_version": 1,
+ "scope": {
+  "toolsets": [
+   "maintenance"
+  ],
+  "prefixes": [
+   "audio.",
+   "storyboard.",
+   "lipsync.",
+   "library.",
+   "cast.",
+   "reference.",
+   "recovery.",
+   "export."
+  ],
+  "names": [
+   "scene.import_plan",
+   "scene.import_editable",
+   "scene.open_read_only"
+  ],
+  "planned": {},
+  "job_tools": [
+   "audio.decode",
+   "cast.duplicates.submit",
+   "cast.relink.probe",
+   "export.submit",
+   "lipsync.analyze",
+   "scene.import_editable"
+  ],
+  "outside": {
+   "live.": "Live editor variants (live.recovery.*, live.intake.import): qualified by the live journeys (ci-scripts/mcp_live.py), not by detached acceptance cases; each carries its own native undo, which the detached tools do not"
+  },
+  "neutral": {
+   "fractional_rate": {
+    "library.rename": "a Library item's name is metadata: no frame or time value enters the result",
+    "library.delete": "a removal of a Library item: no frame or time value enters the result",
+    "library.pose_set.": "a pose set holds transforms, not times: the scene's frame rate does not enter",
+    "cast.": "a cast operation moves files, names and folders: no frame or time value enters the result",
+    "reference.": "a reference listing names image files: no frame or time value enters the result",
+    "recovery.": "a recovery listing names files and their ages: no frame rate enters the result",
+    "media_cache.": "a cache listing names files and sizes: no frame rate enters the result",
+    "audio.decode": "decoding converts one file to PCM: the scene's frame rate does not enter the result",
+    "audio.column.": "a sound column holds no time value: its clips carry the frames",
+    "storyboard.panel.": "a panel is placed by frame number: the frame rate does not enter the result"
+   },
+   "mix_no_device": {
+    "library.": "the tool neither reads nor changes the sound mix",
+    "cast.": "the tool neither reads nor changes the sound mix",
+    "reference.": "the tool neither reads nor changes the sound mix",
+    "recovery.": "the tool neither reads nor changes the sound mix",
+    "media_cache.": "the tool neither reads nor changes the sound mix",
+    "export.": "the tool neither reads nor changes the sound mix",
+    "lipsync.": "the tool neither reads nor changes the sound mix",
+    "scene.": "the tool neither reads nor changes the sound mix",
+    "audio.import": "an import adds a source but places no clip: the mix does not change",
+    "audio.decode": "decoding produces a file for a later import: the mix does not change",
+    "audio.column.create": "a new column holds no clip: the mix does not change",
+    "storyboard.panel.": "a panel is a navigation tag: the mix does not change"
+   }
+  }
+ },
+ "platforms": {
+  "macOS": {
+   "latest_run": null
+  },
+  "Linux": {
+   "latest_run": null
+  },
+  "Windows": {
+   "latest_run": null
+  }
+ },
+ "runs": {},
+ "capabilities": {
+  "w7_undo": {
+   "state": "absent",
+   "why": "No audio, storyboard, lip-sync, Library, cast, reference, recovery or export tool declares undo in its effect row, has an undo or redo name or describes itself as undoable or reversible: the detached worker keeps no history, and the inverse of an edit is a sequence of operations built from what each call returned"
+  },
+  "audio_output_device": {
+   "state": "absent",
+   "why": "No tool plays or monitors sound on an output device: the mix is offline (audio.mixdown, the movie audio of render.submit), so a worker needs no sound hardware"
+  }
+ },
+ "rows": {
+  "audio.clip.place": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_update_survives_save_and_reopen_at_a_fractional_rate",
+     "ci-scripts/mcp_acceptance.py::test_audio_aiff24_round_trips_every_sample"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_production"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_empty_column_keys_refuse_save",
+     "ci-scripts/mcp_acceptance.py::test_audio_waveform_refusals"
+    ]
+   },
+   "fractional_rate": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_inverse_restores_mix",
+     "ci-scripts/mcp_acceptance.py::test_audio_mixdown_matches_independent_model"
+    ]
+   },
+   "mix_no_device": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_mixdown_rejections_and_receipts",
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_inverse_restores_mix"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "audio.clip.remove": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_level_remove_sound_source"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_production"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_edits_reject_before_mutation",
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_inverse_by_operations_restores_the_start"
+    ]
+   },
+   "fractional_rate": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_inverse_by_operations_restores_the_start"
+    ]
+   },
+   "mix_no_device": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_inverse_by_operations_restores_the_start",
+     "ci-scripts/mcp_acceptance.py::test_audio_level_remove_sound_source"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "audio.clip.update": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_update_survives_save_and_reopen_at_a_fractional_rate"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_production"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_edits_reject_before_mutation",
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_update_survives_save_and_reopen_at_a_fractional_rate"
+    ]
+   },
+   "fractional_rate": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_update_survives_save_and_reopen_at_a_fractional_rate",
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_inverse_by_operations_restores_the_start"
+    ]
+   },
+   "mix_no_device": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_update_survives_save_and_reopen_at_a_fractional_rate",
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_inverse_by_operations_restores_the_start"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "audio.column.create": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_update_survives_save_and_reopen_at_a_fractional_rate",
+     "ci-scripts/mcp_acceptance.py::test_audio_aiff24_round_trips_every_sample"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_production"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_empty_column_keys_refuse_save",
+     "ci-scripts/mcp_acceptance.py::test_audio_waveform_refusals"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a sound column holds no time value: its clips carry the frames"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a new column holds no clip: the mix does not change"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "audio.column.set_volume": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_production"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_edits_reject_before_mutation",
+     "ci-scripts/mcp_acceptance.py::test_analysis_job_with_fake_rhubarb"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a sound column holds no time value: its clips carry the frames"
+   },
+   "mix_no_device": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_movie_audio_uses_snapshot_revision"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "audio.decode": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_decode_cancel_and_busy_lane"
+    ]
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_decode_cancel_and_busy_lane",
+     "ci-scripts/mcp_acceptance.py::test_decode_import_refuses_a_changed_file"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "decoding converts one file to PCM: the scene's frame rate does not enter the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "decoding produces a file for a later import: the mix does not change"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "audio.gain.set": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_curve_round_trip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_production"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_empty_column_keys_refuse_save",
+     "ci-scripts/mcp_acceptance.py::test_audio_waveform_stale_revision"
+    ]
+   },
+   "fractional_rate": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_inverse_restores_mix",
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_curve_round_trip"
+    ]
+   },
+   "mix_no_device": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_inverse_restores_mix",
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_curve_round_trip"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "audio.import": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_update_survives_save_and_reopen_at_a_fractional_rate",
+     "ci-scripts/mcp_acceptance.py::test_audio_aiff24_round_trips_every_sample"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_production"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_decode_import_takes_only_a_completed_job",
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_empty_column_keys_refuse_save"
+    ]
+   },
+   "fractional_rate": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_inverse_restores_mix",
+     "ci-scripts/mcp_acceptance.py::test_audio_mixdown_matches_independent_model"
+    ]
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "an import adds a source but places no clip: the mix does not change"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "audio.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "audio.mixdown": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_clip_update_survives_save_and_reopen_at_a_fractional_rate",
+     "ci-scripts/mcp_acceptance.py::test_audio_aiff24_round_trips_every_sample"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_lifecycle"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_mixdown_rejections_and_receipts",
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_inverse_restores_mix"
+    ]
+   },
+   "fractional_rate": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_inverse_restores_mix",
+     "ci-scripts/mcp_acceptance.py::test_audio_mixdown_matches_independent_model"
+    ]
+   },
+   "mix_no_device": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_audio_mixdown_rejections_and_receipts",
+     "ci-scripts/mcp_acceptance.py::test_audio_gain_inverse_restores_mix"
+    ]
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "audio.waveform": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "cast.collection.create": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cast_organization_round_trip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_collection_policy_required",
+     "ci-scripts/mcp_acceptance.py::test_cast_previous_restores_with_the_inverse_call"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a cast operation moves files, names and folders: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "cast.collection.delete": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a cast operation moves files, names and folders: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "cast.collection.update": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cast_previous_restores_with_the_inverse_call",
+     "ci-scripts/mcp_acceptance.py::test_cast_refusals_change_nothing"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a cast operation moves files, names and folders: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "cast.consolidate": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_stale_consolidation_plan"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_stale_consolidation_plan"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a cast operation moves files, names and folders: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "cast.consolidation.plan": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "cast.duplicates.submit": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_stale_consolidation_plan"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_different_palettes_not_identical",
+     "ci-scripts/mcp_acceptance.py::test_duplicates_are_candidates_only"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a cast operation moves files, names and folders: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "cast.folder.create": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cast_organization_round_trip"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cast_previous_restores_with_the_inverse_call",
+     "ci-scripts/mcp_acceptance.py::test_cast_organization_round_trip"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a cast operation moves files, names and folders: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "cast.folder.remove": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cast_refusals_change_nothing"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a cast operation moves files, names and folders: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "cast.folder.rename": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cast_previous_restores_with_the_inverse_call",
+     "ci-scripts/mcp_acceptance.py::test_cast_refusals_change_nothing"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a cast operation moves files, names and folders: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "cast.level.make_local": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_make_local_keeps_origin_and_switches_ownership"
+    ]
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_make_local_refuses_changed_source",
+     "ci-scripts/mcp_acceptance.py::test_make_local_keeps_origin_and_switches_ownership"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a cast operation moves files, names and folders: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "cast.level.relink": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_relink_probe_then_relink"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_relink_refuses_changed_copy_and_document",
+     "ci-scripts/mcp_acceptance.py::test_relink_refuses_locked_column"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_relink_uses_private_copy_after_source_change",
+     "ci-scripts/mcp_acceptance.py::test_relink_probe_cancel_leaves_nothing"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a cast operation moves files, names and folders: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "cast.levels.update": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cast_organization_round_trip",
+     "ci-scripts/mcp_acceptance.py::test_relink_probe_then_relink"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_scene"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_removal_digest_rechecked",
+     "ci-scripts/mcp_acceptance.py::test_cast_sound_levels_stay_in_audio"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a cast operation moves files, names and folders: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "cast.list": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "cast.organization": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "cast.relink.probe": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_relink_probe_then_relink"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_relink_refuses_changed_copy_and_document",
+     "ci-scripts/mcp_acceptance.py::test_relink_refuses_locked_column"
+    ]
+   },
+   "cancellation": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_relink_probe_cancel_leaves_nothing"
+    ]
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_relink_probe_failure_is_typed",
+     "ci-scripts/mcp_acceptance.py::test_relink_uses_private_copy_after_source_change"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a cast operation moves files, names and folders: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "cast.removal.plan": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "cast.usage": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "export.preflight": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "export.submit": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_export_refuses_what_it_cannot_plan"
+    ]
+   },
+   "cancellation": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_export_publishes_only_through_delivery"
+    ]
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_export_refuses_what_it_cannot_plan",
+     "ci-scripts/mcp_acceptance.py::test_export_reports_unrenderable_raster"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "library.delete": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_writes_refuse_stale_plans_grants_and_known_consumers"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_writes_hold_the_file_boundary",
+     "ci-scripts/mcp_acceptance.py::test_library_rename_and_delete_keep_recovery_and_claimed_folders"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a removal of a Library item: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "library.insert": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_insert_via_import"
+    ]
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_writes_hold_the_file_boundary",
+     "ci-scripts/mcp_acceptance.py::test_library_insert_via_import"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "library.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "library.list": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "library.pose_set.load": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_pose_set_load_refuses_changed_and_damaged_files"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_writes_hold_the_file_boundary",
+     "ci-scripts/mcp_acceptance.py::test_library_pose_set_load_refuses_changed_and_damaged_files"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a pose set holds transforms, not times: the scene's frame rate does not enter"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "library.pose_set.publish": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_pose_set_load_refuses_changed_and_damaged_files"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_writes_hold_the_file_boundary",
+     "ci-scripts/mcp_acceptance.py::test_library_pose_set_load_refuses_changed_and_damaged_files"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a pose set holds transforms, not times: the scene's frame rate does not enter"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "library.preview": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "library.publish": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_insert_via_import"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_item_revised_before_open_conflicts",
+     "ci-scripts/mcp_acceptance.py::test_library_writes_refuse_stale_plans_grants_and_known_consumers"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_crash_staging_is_removed_by_the_root_writer",
+     "ci-scripts/mcp_acceptance.py::test_library_publish_refuses_a_template_that_does_not_reopen"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "library.rename": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_writes_refuse_stale_plans_grants_and_known_consumers"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_writes_hold_the_file_boundary",
+     "ci-scripts/mcp_acceptance.py::test_library_rename_and_delete_keep_recovery_and_claimed_folders"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a Library item's name is metadata: no frame or time value enters the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "library.thumbnail": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "lipsync.analyze": {
+   "reopen": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_second_analysis_is_audio_busy",
+     "ci-scripts/mcp_acceptance.py::test_cancel_reports_after_exit"
+    ]
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_second_analysis_is_audio_busy",
+     "ci-scripts/mcp_acceptance.py::test_cancel_reports_after_exit"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "lipsync.apply": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_lipsync_dat_import_inspect_and_apply",
+     "ci-scripts/mcp_acceptance.py::test_audio_level_remove_sound_source"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_production"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_lipsync_dat_import_inspect_and_apply",
+     "ci-scripts/mcp_acceptance.py::test_lipsync_analysis_is_unchanged_by_applies_and_a_discarded_sound"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "lipsync.import": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_lipsync_dat_import_inspect_and_apply",
+     "ci-scripts/mcp_acceptance.py::test_audio_level_remove_sound_source"
+    ]
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_lipsync_dat_import_inspect_and_apply",
+     "ci-scripts/mcp_acceptance.py::test_lipsync_analysis_is_unchanged_by_applies_and_a_discarded_sound"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "lipsync.inspect": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "media_cache.preview": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "recovery.list": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "reference.list": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "scene.import_editable": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_changed_and_foreign_packages_are_refused",
+     "ci-scripts/mcp_acceptance.py::test_corpus_scenes_import_save_reopen_and_render_the_same"
+    ]
+   },
+   "stale_revision": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "cancellation": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_source_changed_during_import_adopts_nothing"
+    ]
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_changed_and_foreign_packages_are_refused",
+     "ci-scripts/mcp_acceptance.py::test_recovery_list_states"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "scene.import_plan": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "scene.open_read_only": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_cast_organization_round_trip",
+     "ci-scripts/mcp_acceptance.py::test_corpus_scenes_import_save_reopen_and_render_the_same"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_item_revised_before_open_conflicts",
+     "ci-scripts/mcp_acceptance.py::test_preflight_reports_every_failing_check"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_library_item_revised_before_open_conflicts",
+     "ci-scripts/mcp_acceptance.py::test_cast_organization_round_trip"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "the tool neither reads nor changes the sound mix"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "storyboard.move_plan": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  },
+  "storyboard.move_range": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_storyboard_move_permutes_every_track_and_inverts"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_production"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_storyboard_move_child_sheet_instance_moves_as_cells",
+     "ci-scripts/mcp_acceptance.py::test_storyboard_move_annotation_policy_is_required_and_followed"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "mix_no_device": {
+    "status": "not_proven",
+    "reason": "no case in the suite shows this yet"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "storyboard.panel.create": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_storyboard_text_round_trips_and_receipts",
+     "ci-scripts/mcp_acceptance.py::test_storyboard_move_permutes_every_track_and_inverts"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_production"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_storyboard_rejections_preserve_panels",
+     "ci-scripts/mcp_acceptance.py::test_storyboard_text_round_trips_and_receipts"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a panel is placed by frame number: the frame rate does not enter the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a panel is a navigation tag: the mix does not change"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "storyboard.panel.delete": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_storyboard_text_round_trips_and_receipts"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_production"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_storyboard_rejections_preserve_panels",
+     "ci-scripts/mcp_acceptance.py::test_storyboard_text_round_trips_and_receipts"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a panel is placed by frame number: the frame rate does not enter the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a panel is a navigation tag: the mix does not change"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "storyboard.panel.update": {
+   "reopen": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_storyboard_text_round_trips_and_receipts"
+    ]
+   },
+   "stale_revision": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_revision_matrix_production"
+    ]
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "one synchronous call applied whole or refused; no job exists to cancel"
+   },
+   "partial_failure": {
+    "status": "proven",
+    "cases": [
+     "ci-scripts/mcp_acceptance.py::test_storyboard_rejections_preserve_panels",
+     "ci-scripts/mcp_acceptance.py::test_storyboard_text_round_trips_and_receipts"
+    ]
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a panel is placed by frame number: the frame rate does not enter the result"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a panel is a navigation tag: the mix does not change"
+   },
+   "undo": {
+    "status": "not_available",
+    "reason": "undo is not available in the detached worker: it keeps no history, the tool's effect row says undo none and its description offers none; the inverse is a sequence of operations built from what each call returned"
+   }
+  },
+  "storyboard.panels": {
+   "reopen": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "stale_revision": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "cancellation": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "partial_failure": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "fractional_rate": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "mix_no_device": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   },
+   "undo": {
+    "status": "not_applicable",
+    "reason": "a read changes nothing, so there is nothing to reopen, retry, cancel or undo"
+   }
+  }
+ }
+}

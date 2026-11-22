@@ -10,7 +10,11 @@ drops every required field that is neither proven nor read, and records the entr
 A call is followed into the function the compiler would run (mcp_source_index): by the
 structure of the sources, or, with clang and a compile database of this checkout
 (`--compile-commands`, or MCP_COMPILE_COMMANDS), by clang's own resolution. A call that may
-run one of several definitions proves only the keys all of them write. Fields listed under
+run one of several definitions proves only the keys all of them write. A value chosen by a
+condition (`auto result = meta ? A() : B();`) has the keys both choices write. A field of a row
+or of a nested object is proven by the functions that build that object (mcp_schema_rows): the
+handler may call a row builder from a loop or under a condition, because every row has what
+the builder writes on every one of its returns. Fields listed under
 `carried` were proven only while calls were resolved by name alone (into `if (...) {` blocks
 and same-named functions of other files); they are accepted, and counted, until a reviewer
 reads the handler and moves them to `read` or makes them optional.
@@ -22,12 +26,13 @@ import argparse
 import json
 import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from mcp_schema_keys import CALL, HANDLER, ROOT, SCHEMAS, SOURCES, WRITTEN, sources
+from mcp_schema_rows import Walk, conditional, expression_end, required_paths
 from mcp_source_index import (
     Definition,
     SourceIndex,
@@ -46,6 +51,7 @@ METHOD = re.compile(
     r'method\s*==\s*"([a-z_]+(?:\.[a-z_]+)+)"\s*\)\s*return\s+'
     r"(?:[A-Za-z_][A-Za-z0-9_]*::)*(?:[A-Za-z_][A-Za-z0-9_]*(?:->|\.))?([A-Za-z_][A-Za-z0-9_]*)\("
 )
+VALUE = re.compile(r"\breturn\b|(?<![=!<>+\-*/%&|^])=(?!=)")
 DEPTH = 3
 
 
@@ -97,6 +103,7 @@ class Tree:
     files: Sources
     index: SourceIndex
     cache: dict[tuple[int, int, int], set[str]] = field(default_factory=dict)
+    walk: Walk | None = None
 
 
 def tree(texts: dict[Path, str], database: Path | None = None, jobs: int = 4) -> Tree:
@@ -105,7 +112,36 @@ def tree(texts: dict[Path, str], database: Path | None = None, jobs: int = 4) ->
     index = SourceIndex([code for _text, code in files])
     if database is not None:
         index.clang = clang_calls(index, list(texts), database, jobs)
-    return Tree(files, index)
+    source = Tree(files, index)
+    source.walk = Walk(
+        index,
+        [text for text, _code in files],
+        lambda item: unconditional(source, item),
+        lambda item, origin: definite_before(source, item, origin),
+    )
+    return source
+
+
+def definite_before(
+    source: Tree, definition: Definition, origin: int
+) -> Callable[[int, int], bool]:
+    """Return the test for a write that has run by a later position on every path from origin.
+
+    A write counts when it comes first, no condition opened after origin holds it without
+    also holding the later position, and its statement does not start with a condition.
+    """
+    _text, code = source.files[definition.file]
+    spans = [
+        span for span in control_spans(code, definition.start, definition.end) if span[0] > origin
+    ]
+
+    def definite(position: int, later: int) -> bool:
+        inside = any(
+            opened < position < closed and not opened < later < closed for opened, closed in spans
+        )
+        return position < later and not inside and not guarded(code, origin, position)
+
+    return definite
 
 
 def unconditional(source: Tree, definition: Definition, depth: int = DEPTH) -> set[str]:
@@ -133,6 +169,7 @@ def unconditional(source: Tree, definition: Definition, depth: int = DEPTH) -> s
         for match in WRITTEN.finditer(text, start, end)
         if plain(match.start())
     }
+    keys |= chosen_keys(source, definition, plain)
     if depth > 0:
         for call in CALL.finditer(code, start, end):
             if plain(call.start()):
@@ -141,6 +178,21 @@ def unconditional(source: Tree, definition: Definition, depth: int = DEPTH) -> s
                 )
                 keys |= intersection(unconditional(source, item, depth - 1) for item in targets)
     source.cache[cache_key] = keys
+    return keys
+
+
+def chosen_keys(source: Tree, definition: Definition, plain: Callable[[int], bool]) -> set[str]:
+    """Return the keys of a value chosen by a condition: what both of its choices carry.
+
+    `auto result = meta ? A() : B();` and `return flag ? A() : B();` run one of the two calls,
+    so the object has the keys that both of them write on every path.
+    """
+    code = source.files[definition.file][1]
+    keys: set[str] = set()
+    for mark in VALUE.finditer(code, definition.start, definition.end):
+        stop = expression_end(code, mark.end(), definition.end)
+        if conditional(code, mark.end(), stop) and plain(mark.start()) and source.walk:
+            keys |= source.walk.expression_keys(definition, mark.end(), stop) or set()
     return keys
 
 
@@ -168,14 +220,28 @@ def handlers(source: Tree) -> Iterator[tuple[str, str, list[Definition]]]:
             yield tool, handler, source.index.resolve(file, position, name)
 
 
-def proven(source: Tree) -> dict[str, tuple[str, set[str]]]:
-    """Map each tool with a handler entry to its handler and its unconditional keys."""
+Found = tuple[str, set[str], list[Definition]]
+
+
+def proven(source: Tree) -> dict[str, Found]:
+    """Map each tool with a handler entry to its handler, its unconditional keys and its code."""
     result = {}
     for tool, handler, targets in handlers(source):
         if tool not in result:
             keys = intersection(unconditional(source, item) for item in targets)
-            result[tool] = (handler, keys)
+            result[tool] = (handler, keys, targets)
     return result
+
+
+def nested(source: Tree, schema: Any, found: Found | None) -> set[str]:
+    """Return the required fields of rows and nested objects that their builders always write."""
+    if found is None or source.walk is None:
+        return set()
+    return {
+        key
+        for key, paths in required_paths(schema).items()
+        if key not in found[1] and source.walk.proves(found[2], key, paths)
+    }
 
 
 CAUSES = frozenset(
@@ -187,13 +253,19 @@ def _listed(entry: Any, word: str) -> set[str]:
     return set(entry.get(word, [])) if isinstance(entry, dict) else set()
 
 
-def unproven(tool: str, schema: Any, found: tuple[str, set[str]] | None, entry: Any) -> set[str]:
+def written(source: Tree, schema: Any, found: Found | None) -> set[str]:
+    """Return the fields a tool's handler and the builders of its rows write on every path."""
+    if found is None:
+        return set()
+    return found[1] | nested(source, schema, found)
+
+
+def unproven(schema: Any, keys: set[str], entry: Any) -> set[str]:
     """Return the required fields of one tool that neither the tooling nor a reader proved.
 
     Fields under `carried` were counted as proven only while calls were resolved by name; they
     are accepted until a reviewer moves them to `read` or makes them optional.
     """
-    keys = found[1] if found else set()
     accepted = _listed(entry, "read") | _listed(entry, "carried")
     return required_keys(schema) - keys - accepted - WRITE_KEYS
 
@@ -237,9 +309,9 @@ def problems(schemas: dict[str, Any], review: dict[str, Any], source: Tree) -> l
                 "and add one, listing under read the required fields you confirmed"
             )
             continue
-        keys = found[tool][1] if tool in found else set()
+        keys = written(source, schema, found.get(tool))
         messages += stale_carried(tool, schema, review[tool], keys)
-        for key in sorted(unproven(tool, schema, found.get(tool), review[tool])):
+        for key in sorted(unproven(schema, keys, review[tool])):
             messages.append(
                 f"{tool}: {key} is required but not written on every success path; make it "
                 "optional or list it under read after checking the handler"
@@ -277,7 +349,7 @@ def apply_relax(schemas: dict[str, Any], review: dict[str, Any], source: Tree) -
     changed = 0
     for tool, schema in sorted(schemas.items()):
         entry = review.setdefault(tool, {"read": []})
-        drop = unproven(tool, schema, found.get(tool), entry)
+        drop = unproven(schema, written(source, schema, found.get(tool)), entry)
         changed += len(drop)
         schemas[tool] = relax(schema, required_keys(schema) - drop)
         entry["handler"] = found[tool][0] if tool in found else None
