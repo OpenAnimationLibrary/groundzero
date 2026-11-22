@@ -133,9 +133,11 @@ void everyRegisteredKindGetsAPlan() {
   for (const HelperPolicy& policy : helperPolicies()) {
     const HelperLaunch launch = launchFor(policy, staging);
     const SandboxPlan plan    = planHelperSandbox(policy, launch);
-    if (sandboxMode() == SandboxMode::None) {
+    // Only macOS gives a profile and a trampoline; a Windows container is
+    // made at the start itself.
+    if (sandboxMode() != SandboxMode::Profile) {
       require(plan.profile.isEmpty() && plan.arguments == launch.arguments,
-              "A platform without a sandbox changed a start");
+              "A platform without a sandbox profile changed a start");
       continue;
     }
     require(plan.profile.contains("(deny network*)") &&
@@ -164,22 +166,30 @@ void everyRegisteredKindGetsAPlan() {
 }
 
 void everyKindStartsUnderTheSandbox() {
-  QSet<QString> registered;
-  for (const HelperPolicy& policy : helperPolicies())
-    registered.insert(policy.kind);
+  QSet<QString> expected;
+  for (const HelperPolicy& policy : helperPolicies()) {
+#ifdef _WIN32
+    // A Windows container cannot reach the input roots a scene host reads.
+    if (policy.reads.contains("input_roots")) continue;
+#endif
+    expected.insert(policy.kind);
+  }
   const QStringList contained = sandboxContainedKinds();
   if (sandboxMode() == SandboxMode::None) {
     require(contained.isEmpty(), "A platform without a sandbox lists kinds");
     return;
   }
-  require(QSet<QString>(contained.begin(), contained.end()) == registered &&
-              contained.size() == registered.size(),
+  require(QSet<QString>(contained.begin(), contained.end()) == expected &&
+              contained.size() == expected.size(),
           "The contained kinds are not exactly the registered kinds");
 }
 
-void exclusionsAreTheRecordedTwo() {
-  require(sandboxExclusions() ==
-              QStringList({"neural_helper", "mp4_writer_ffmpeg"}),
+void exclusionsAreTheRecordedOnes() {
+  QStringList recorded{"neural_helper", "mp4_writer_ffmpeg"};
+#ifdef _WIN32
+  recorded.append("scene_host_windows");
+#endif
+  require(sandboxExclusions() == recorded,
           "The recorded sandbox exclusions changed without a new decision");
 }
 
@@ -463,7 +473,7 @@ void runAutomationSandboxTests() {
       {"profile quotes paths", profileQuotesPaths},
       {"every registered kind gets a plan", everyRegisteredKindGetsAPlan},
       {"every kind starts under the sandbox", everyKindStartsUnderTheSandbox},
-      {"exclusions are the recorded two", exclusionsAreTheRecordedTwo},
+      {"exclusions are the recorded ones", exclusionsAreTheRecordedOnes},
       {"start refuses a caller's profile", startRefusesACallersProfile},
 #ifdef __APPLE__
       {"a helper cannot escape", helperCannotEscape},

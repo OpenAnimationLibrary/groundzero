@@ -73,8 +73,10 @@ QStringList fileRules(const SandboxRequest& request) {
 }  // namespace
 
 SandboxMode sandboxMode() {
-#ifdef __APPLE__
+#if defined(__APPLE__)
   return SandboxMode::Profile;
+#elif defined(_WIN32)
+  return SandboxMode::AppContainer;
 #else
   return SandboxMode::None;
 #endif
@@ -101,13 +103,22 @@ QString sandboxProfileText(const SandboxRequest& request) {
 QStringList sandboxContainedKinds() {
   QStringList kinds;
   if (sandboxMode() == SandboxMode::None) return kinds;
-  for (const HelperPolicy& policy : helperPolicies()) kinds.append(policy.kind);
+  for (const HelperPolicy& policy : helperPolicies()) {
+#ifdef _WIN32
+    if (!containsOnWindows(policy)) continue;
+#endif
+    kinds.append(policy.kind);
+  }
   return kinds;
 }
 
 QStringList sandboxExclusions() {
   QStringList names;
   for (const char* name : Exclusions) names.append(QString::fromLatin1(name));
+#ifdef _WIN32
+  // The scene host reads the worker's input roots (contract section 4).
+  names.append("scene_host_windows");
+#endif
   return names;
 }
 

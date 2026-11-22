@@ -89,19 +89,23 @@ def sandbox_report_names_the_contained_kinds(case: NativeAcceptance) -> None:
     equal the pinned starts of this file.
     """
     report = case.success("runtime.inspect", {})["sandbox"]
-    darwin = sys.platform == "darwin"
-    case.assertEqual(report["mode"], "profile" if darwin else "none", report)
-    case.assertIs(report["enforced"], darwin, report)
-    if darwin:
+    mode = {"darwin": "profile", "win32": "app_container"}.get(sys.platform, "none")
+    case.assertEqual(report["mode"], mode, report)
+    case.assertIs(report["enforced"], mode != "none", report)
+    if mode != "none":
         case.assertIs(report["helpers_contained"], True, report)
     registered = set(registered_kinds().values())
+    # A Windows container cannot reach the input roots the scene host reads.
+    uncontained = {"scene_host"} if mode == "app_container" else set()
     listed = set(report["contained_kinds"])
     case.assertEqual(len(listed), len(report["contained_kinds"]), "A kind is listed twice")
-    if darwin:
-        case.assertTrue(registered - TEST_ONLY_KINDS <= listed <= registered, report)
+    if mode != "none":
+        case.assertTrue(registered - TEST_ONLY_KINDS - uncontained <= listed, report)
+        case.assertTrue(listed <= registered - uncontained, report)
     else:
         case.assertEqual(listed, set(), report)
-    case.assertEqual(sorted(report["excluded"]), sorted(EXCLUDED_STARTS), report)
+    excluded = set(EXCLUDED_STARTS) | ({"scene_host_windows"} if uncontained else set())
+    case.assertEqual(sorted(report["excluded"]), sorted(excluded), report)
 
 
 @acceptance_case

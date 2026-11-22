@@ -6,6 +6,7 @@
 #include <QStringList>
 
 class QFile;
+class QProcess;
 
 namespace GroundzeroAutomation {
 
@@ -112,6 +113,18 @@ QStringList sandboxContainedKinds();
 // D-SB-10 and D-SB-11). One row each; removing a row is the whole change when
 // its start is routed.
 QStringList sandboxExclusions();
+
+#ifdef _WIN32
+// Whether the AppContainer contains this kind: not a kind that reads the
+// worker's input roots (the scene host), which stays under the job alone.
+bool containsOnWindows(const HelperPolicy& policy);
+// Create the start's AppContainer and make `process` start inside it.
+//
+// Throws:
+//   Error: unsupported_containment when the container cannot be set up.
+void containHelperProcess(QProcess& process, const HelperPolicy& policy,
+                          const HelperLaunch& launch);
+#endif
 
 #ifdef BUILD_UI_PORT_TESTS
 void runAutomationSandboxTests();

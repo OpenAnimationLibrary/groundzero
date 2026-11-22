@@ -547,6 +547,7 @@ set(SOURCES
     automation_helper_launch.cpp
     automation_sandbox.cpp
     automation_sandbox_macos.cpp
+    automation_sandbox_windows.cpp
     automation_configured_program.cpp
     automation_jobs.cpp
     automation_journal.cpp
@@ -1431,7 +1432,7 @@ if(APPLE)
 endif()
 if(WIN32)
     target_compile_definitions(OpenToonz PRIVATE SPDLOG_WCHAR_FILENAMES)
-    target_link_libraries(OpenToonz shell32 bcrypt advapi32)
+    target_link_libraries(OpenToonz shell32 bcrypt advapi32 userenv)
 endif()
 
 if(BUILD_UI_PORT_TESTS)

@@ -228,7 +228,7 @@ bool establishAutomationContainment() {
 }
 
 bool helperSandboxAvailable() {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
   return true;
 #else
   return false;

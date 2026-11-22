@@ -198,6 +198,9 @@ const HelperPolicy& startHelper(QProcess& process, const HelperLaunch& launch) {
     process.setStandardErrorFile(QProcess::nullDevice());
   process.setProgram(plan.program);
   process.setArguments(plan.arguments);
+#ifdef _WIN32
+  containHelperProcess(process, policy, launch);
+#endif
   process.start();
   return policy;
 }
