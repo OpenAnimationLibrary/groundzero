@@ -580,7 +580,10 @@ QJsonObject particleCacheSummary(const QFileInfo& input) {
 }  // namespace
 
 QJsonObject resourceHelperSummary(Context& context, const QString& kind) {
-  const QFileInfo input = helperInput(context);
+  return resourceSummaryOf(helperInput(context), kind);
+}
+
+QJsonObject resourceSummaryOf(const QFileInfo& input, const QString& kind) {
   if (kind == "lut") return lutSummary(input);
   if (kind == "exr") return exrSummary(input);
   if (kind == "image") return imageSummary(input);

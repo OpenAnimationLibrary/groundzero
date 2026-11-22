@@ -39,6 +39,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <thread>
 #include <typeinfo>
@@ -348,9 +349,9 @@ QJsonObject summarize(Context& context, const QString& kind) {
   return poseSummary(path, thumbnail);
 }
 
-QJsonObject helperReply(Context& context, const QString& kind) {
+QJsonObject parsedReply(const std::function<QJsonObject()>& summary) {
   try {
-    return {{"status", "parsed"}, {"summary", summarize(context, kind)}};
+    return {{"status", "parsed"}, {"summary", summary()}};
   } catch (const Error& error) {
     return {{"status", error.code == "resource_limit" ? "limit" : "rejected"},
             {"message", error.message.left(512)}};
@@ -363,6 +364,10 @@ QJsonObject helperReply(Context& context, const QString& kind) {
   } catch (...) {
     return {{"status", "rejected"}, {"message", "Unrecognized native error."}};
   }
+}
+
+QJsonObject helperReply(Context& context, const QString& kind) {
+  return parsedReply([&] { return summarize(context, kind); });
 }
 
 int helperDeadlineMs(const QString& kind) {
@@ -682,6 +687,25 @@ QJsonObject parseSharedFile(Context& context, const QString& kind,
   return interpret(superviseHelper(helper, launch), failureCode);
 }
 
+// A contained process cannot start another contained helper (the system
+// refuses the second profile), so the scene host, itself bounded and ended on
+// a failure, parses the resource copy in process and answers as the helper
+// would.
+QJsonObject parseResourceInProcess(const QString& directory,
+                                   const QString& kind) {
+  HelperRun run;
+  run.output = QJsonDocument(parsedReply([&] {
+                 const QFileInfoList entries =
+                     QDir(QDir(directory).filePath("input"))
+                         .entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot |
+                                        QDir::Hidden | QDir::System);
+                 if (entries.size() != 1)
+                   throw Error("rejected", "The parse copy is incomplete.");
+                 return resourceSummaryOf(entries.first(), kind);
+               })).toJson(QJsonDocument::Compact);
+  return interpret(run, "invalid_asset");
+}
+
 QJsonObject parseHelperInputs(Context& context, const QString& kind,
                               const QList<QPair<QString, QString>>& inputs) {
   if (context.runtimeDirectory.isEmpty())
@@ -694,6 +718,9 @@ QJsonObject parseHelperInputs(Context& context, const QString& kind,
     copied =
         copied && copyEntryTree(item.second, QDir(input).filePath(item.first));
   if (!copied) throw Error("io_error", "Cannot write the private parse copy.");
+  static const QStringList resourceKinds{"lut", "exr", "image", "particle_cache"};
+  if (!context.sceneHostDocument.isEmpty() && resourceKinds.contains(kind))
+    return parseResourceInProcess(directory.path(), kind);
   QProcess helper;
   return interpret(
       superviseHelper(helper, helperLaunch(context, directory.path(), kind)),

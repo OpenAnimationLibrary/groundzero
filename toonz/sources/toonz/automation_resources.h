@@ -7,6 +7,7 @@
 
 #include "automation.h"
 
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
@@ -106,6 +107,9 @@ std::vector<int> automationResourceFramesAt(const QString& path);
 // The helper side of the four resource parse kinds (lut, exr, image,
 // particle_cache): the copy is the single entry under <workspace>/input.
 QJsonObject resourceHelperSummary(Context& context, const QString& kind);
+
+// The summary of one parse copy (a file or a folder) of a resource kind.
+QJsonObject resourceSummaryOf(const QFileInfo& input, const QString& kind);
 
 // The manifest entries of a document's resources; empty when it has none.
 // `inStore` marks them as left in the worker's store (render snapshots), not
