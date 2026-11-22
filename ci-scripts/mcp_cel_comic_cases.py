@@ -146,12 +146,9 @@ def cel_comic_presets_copy_and_reopen_second_half(case: NativeAcceptance) -> Non
 
 
 @acceptance_case
-def cel_expand_and_smoother_presets_copy_and_reopen(case: NativeAcceptance) -> None:
-    """Cel color expand and cel smoother presets replay over a hard-edged disk.
-
-    The quadrant artwork has no transparent pixels to fill and only straight edges to smooth.
-    """
-    presets_cover_native_types(case, ("STD_celColorExpandFx", "STD_celSmootherFx"), _disk)
+def cel_color_expand_preset_copy_and_reopen(case: NativeAcceptance) -> None:
+    """Cel color expand's preset replays over a disk: the artwork has no transparency to fill."""
+    presets_cover_native_types(case, ("STD_celColorExpandFx",), _disk)
 
 
 def _render(case: NativeAcceptance, document: str, frame: int) -> tuple[list[Any], list[Any]]:

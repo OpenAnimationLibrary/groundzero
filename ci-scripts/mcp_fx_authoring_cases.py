@@ -130,7 +130,13 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_flowDisplaceFx": {"strength": 24, "noiseAmplitude": 8, "seed": 9},
     "STD_dotScreenFx": {"spacing": 4, "seed": 9},
     "STD_motionLinesFx": {"lines": 30, "thickness": 12, "seed": 9},
-    "STD_burstLinesFx": {"lines": 30, "thickness": 12, "seed": 9},
+    "STD_burstLinesFx": {
+        "innerRadius": 0,
+        "outerRadius": 40,
+        "lines": 30,
+        "thickness": 12,
+        "seed": 9,
+    },
 }
 
 ORIGINAL_TYPES = (
