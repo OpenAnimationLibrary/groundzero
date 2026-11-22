@@ -36,7 +36,6 @@ CHECKS = [
 ]
 NOT_CONTAINED = [
     {"class": "reference_images", "reason": "not_admitted_in_editable_profile"},
-    {"class": "cast_collections", "reason": "conversion_production_c1"},
     {"class": "fx_external_resources", "reason": "not_admitted"},
     {"class": "models", "reason": "never_packaged"},
     {"class": "fonts", "reason": "not_used_by_worker_scenes"},

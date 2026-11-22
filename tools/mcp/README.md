@@ -316,8 +316,11 @@ the save is named where the package went): `package_directory`, `scene_path` and
 `manifest_sha256`, `files`, `bytes`, `save_mode` and `staging` (`private_rename` in
 the workspace, `private_then_copy` in an output root), and every manifest states
 `save_mode: self_contained` and `not_contained`, the fixed list of what a package
-never holds (reference images, cast collections, FX external resources, models,
-fonts, plugins, project settings and editor view state, each with its reason).
+never holds (reference images, FX external resources, models, fonts, plugins, project
+settings and editor view state, each with its reason). Cast folders, level tags and covers
+and collections are in the package: its manifest records them under `cast_organization`
+when they differ from the native default, and a reopen that reads them back differently is
+`invalid_package`.
 
 `package.remove` (`directory`, optional `root`, `expected_package_id`, `operation_id`)
 removes a package only when its `manifest.json` hashes to `expected_package_id`, that id
@@ -1609,6 +1612,40 @@ delete keep the entries on their objects (a deleted column's entries go with it)
 poses need a base, unique names, existing top-sheet objects, native stage channel names and
 values within ±1,000,000. Pose sets (`.tposes`) are the Library's, not these tools'.
 
+The `cast` toolset organizes the cast as the editor's Cast window does. `cast.organization`
+reads the folder tree (each folder's opaque `folder_id`, which survives renames, its `kind`
+`default`, `audio` or `user`, parent, native path and levels), every level's folder, tags,
+cover drawing, collections and `role` (`sound`; `reference` for a drawing level shown only
+in columns with preview off and camera stand on; `drawing`; `other` for sub-xsheet, palette
+and annotation levels), and the collections with their members and the count of dormant
+members (identities of levels no longer in the cast). It reports `complete: false` with its
+reasons instead of truncating past 256 levels or 258 folders, or when the role walk of every
+sheet stops at 1,000,000 cells or 128 sheets; it also runs on read-only documents.
+`cast.list` rows gain `folder_id`, `collection_ids` and `role`.
+
+`cast.folder.create` adds an empty folder under a folder other than Audio: names are 1 to
+64 ASCII letters, digits, spaces, `_` and `-` without a space at either end (the native save
+keeps only the text before a dot and narrows other characters), unique among siblings
+ignoring case (`name_conflict`), at most 8 deep and 256 user folders. `cast.folder.rename`
+renames a user folder (its sub-folders and levels follow, handles stay); the default and
+Audio folders, and a folder that holds the default one, are `unsupported_target`.
+`cast.folder.remove` removes a user folder and its sub-folders: `levels: "refuse_if_any"`
+answers `in_use` with the level ids, `move_to_default` moves them to the default folder (a
+sound level to Audio). `cast.levels.update` moves 1 to 256 levels to a folder, replaces their
+tags (0 to 32 of 1 to 80 characters, no commas, controls or white space at either end, unique
+ignoring case) or sets or clears one level's `cover` drawing; sound levels stay in Audio and
+only they go there, and a sub-xsheet level stays in the default folder (the native load
+places it nowhere else). `cast.collection.create`, `cast.collection.update` (rename;
+`members` with `mode` `replace`, `add` or `remove`; add and remove keep dormant members,
+replace drops them) and `cast.collection.delete` keep at most 128 collections with names of 1 to 80 characters unique ignoring case;
+members are cast identities, so a level whose identity another level shares is refused. The
+native setters drop or change such values silently, so every value is checked first and the
+stored state compared after. Every write returns `previous` (what it replaced, for the
+inverse call) and `consumers` (`scope: this_document`, whether the usage walk was
+complete, and `unopened_or_external: unknown_for_linked_sources` when a level links to a
+source in an input root). There is no undo: the way back is the inverse call with
+`previous`, or the last saved package.
+
 The `inbetween` toolset makes vector inbetweens as the editor's Inbetween command does, with
 every choice explicit. `inbetween.review` reads two drawings of one vector level and returns
 the stroke correspondence the native engine uses: manual pairs first, then zone hints (the
@@ -2400,7 +2437,7 @@ goes, and on Windows the worker holds it in a job object that closes with the wo
 
 A read-only document's revision is always `"0"`. `scene.summary` (with optional
 `include_drawings: false` and paging, see below), `camera.inspect`, `level.inspect`, `cast.list`,
-`cast.usage`, `scene.dependencies`, `scene.validate`, `fx.graph`, `scene.inventory`,
+`cast.usage`, `cast.organization`, `scene.dependencies`, `scene.validate`, `fx.graph`, `scene.inventory`,
 `scene.source_status`, `column.cells`, `drawing.inspect`, `palette.inspect`,
 `palette.pages`, `palette.style.sample`, `fx.parameter.get`, `animation.channels`, `animation.keys`,
 `animation.sample`, `expression.validate`, `expression.dependencies`, `vector.inspect`, `vector.structure`, `vector.opacity.inspect`,
@@ -3457,6 +3494,10 @@ the adapter and the live editor bridge add the rest.
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`
+- `cast` toolset (8):
+  `cast.collection.create`, `cast.collection.delete`, `cast.collection.update`,
+  `cast.folder.create`, `cast.folder.remove`, `cast.folder.rename`, `cast.levels.update`,
+  `cast.organization`
 - `conversion` toolset (9):
   `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
   `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,

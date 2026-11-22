@@ -1,0 +1,294 @@
+"""Qualify the cast toolset (contract w7-library-cast §3) through the native worker."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from mcp_audio_model import tone, wav_file
+from mcp_case import acceptance_case
+from mcp_rig_cases import _drawing, _level, _read, _refused, _revision, _scene
+
+if TYPE_CHECKING:
+    from mcp_acceptance import NativeAcceptance
+
+CONSUMERS = {
+    "scope": "this_document",
+    "inventory_complete": True,
+    "other_open_documents": "not_shared_private_copies",
+    "unopened_or_external": "none_possible_private_copies",
+    "shared_files_written": [],
+}
+
+
+SCHEMA = frozenset({"invalid_params", "INVALID_ARGUMENTS"})
+
+
+def _invalid(case: NativeAcceptance, method: str, document: str, **params: Any) -> None:
+    """Refused as invalid by the input schema (adapter or worker) or the handler."""
+    error = case.failure(method, case.write_params(document, params))
+    case.assertIn(error["code"], SCHEMA, error)
+    case.assertEqual(_revision(case, document), case.revisions[document])
+
+
+def _organization(case: NativeAcceptance, document: str) -> dict[str, Any]:
+    return _read(case, "cast.organization", document)
+
+
+def _folder(organized: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(item for item in organized["folders"] if item["name"] == name)
+
+
+def _row(organized: dict[str, Any], level: str) -> dict[str, Any]:
+    return next(item for item in organized["levels"] if item["level_id"] == level)
+
+
+def _shape(organized: dict[str, Any]) -> dict[str, Any]:
+    """The organization by names and paths, which a reopen keeps; handles do not survive it."""
+    paths = {item["folder_id"]: item["native_path"] for item in organized["folders"]}
+    names = {item["level_id"]: item["name"] for item in organized["levels"]}
+    return {
+        "folders": sorted((item["native_path"], item["kind"]) for item in organized["folders"]),
+        "levels": sorted(
+            (item["name"], paths[item["folder_id"]], tuple(item["tags"]), json.dumps(item["cover"]))
+            for item in organized["levels"]
+        ),
+        "collections": [
+            (item["name"], sorted(names[level] for level in item["level_ids"]))
+            for item in organized["collections"]
+        ],
+    }
+
+
+def _organized_scene(case: NativeAcceptance, name: str) -> dict[str, Any]:
+    """A scene with a nested folder, a tagged and covered level and a collection."""
+    document = _scene(case, name)
+    hero = _level(case, document, "Hero", 2)
+    prop = _level(case, document, "Prop", 1)
+    root = _folder(_organization(case, document), "Cast")["folder_id"]
+    folder = case.mutate("cast.folder.create", document, parent_id=root, name="Characters")
+    case.assertEqual(folder["consumers"], CONSUMERS)
+    case.assertIsNone(folder["previous"])
+    characters = folder["folder"]["folder_id"]
+    case.mutate("cast.folder.create", document, parent_id=characters, name="Empty 2")
+    case.mutate(
+        "cast.levels.update",
+        document,
+        level_ids=[hero],
+        folder_id=characters,
+        tags=["Lead", "日本"],
+        cover=_drawing(2),
+    )
+    collection = case.mutate(
+        "cast.collection.create", document, name="Act 1", level_ids=[hero, prop]
+    )
+    return {
+        "document": document,
+        "hero": hero,
+        "prop": prop,
+        "root": root,
+        "characters": characters,
+        "collection": collection["collection"]["collection_id"],
+    }
+
+
+@acceptance_case(shared_worker=True)
+def cast_organization_round_trip(case: NativeAcceptance) -> None:
+    """Folders, tags, cover and collections survive a package save and reopen (PRD-07 #5)."""
+    scene = _organized_scene(case, "Cast round trip")
+    document = scene["document"]
+    organized = _organization(case, document)
+    case.assertTrue(organized["complete"])
+    hero = _row(organized, scene["hero"])
+    case.assertEqual(hero["folder_id"], scene["characters"])
+    case.assertEqual((hero["tags"], hero["cover"]), (["Lead", "日本"], _drawing(2)))
+    case.assertEqual(hero["collection_ids"], [scene["collection"]])
+    case.assertEqual(_row(organized, scene["prop"])["folder_id"], scene["root"])
+    listed = _read(case, "cast.list", document)["items"]
+    row = next(item for item in listed if item["level_id"] == scene["hero"])
+    case.assertEqual(
+        (row["folder_id"], row["collection_ids"], row["role"]),
+        (scene["characters"], [scene["collection"]], "drawing"),
+    )
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "cast-pkg"))
+    manifest = json.loads((Path(saved["package_directory"]) / "manifest.json").read_text())
+    record = manifest["cast_organization"]
+    case.assertIn("Cast/Characters/Empty 2", record["folders"])
+    case.assertEqual(record["collections"][0]["name"], "Act 1")
+    case.assertNotIn("cast_collections", [item["class"] for item in manifest["not_contained"]])
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    case.assertEqual(_shape(_organization(case, reopened)), _shape(organized))
+    scene_path = str(Path(saved["package_directory"]) / "scene.tnz")
+    read_only = case.mutate("scene.open_read_only", None, path=scene_path, project_id="standalone")[
+        "document_id"
+    ]
+    case.revisions[read_only] = "0"
+    case.assertEqual(
+        _shape(_organization(case, read_only))["folders"], _shape(organized)["folders"]
+    )
+    _refused(case, "cast.folder.create", read_only, "read_only_document", parent_id="x", name="X")
+
+
+@acceptance_case(shared_worker=True)
+def cast_previous_restores_with_the_inverse_call(case: NativeAcceptance) -> None:
+    """Each write returns previous; the inverse call built from it restores the organization."""
+    scene = _organized_scene(case, "Cast inverse")
+    document = scene["document"]
+    before = _shape(_organization(case, document))
+    updated = case.mutate(
+        "cast.levels.update", document, level_ids=[scene["hero"]], tags=[], cover=None
+    )
+    previous = updated["previous"][0]
+    case.mutate(
+        "cast.levels.update",
+        document,
+        level_ids=[scene["hero"]],
+        tags=previous["tags"],
+        cover=previous["cover"],
+    )
+    renamed = case.mutate(
+        "cast.folder.rename", document, folder_id=scene["characters"], name="Cast Members"
+    )
+    case.mutate(
+        "cast.folder.rename",
+        document,
+        folder_id=scene["characters"],
+        name=renamed["previous"]["name"],
+    )
+    changed = case.mutate(
+        "cast.collection.update",
+        document,
+        collection_id=scene["collection"],
+        name="Act 2",
+        members={"mode": "remove", "level_ids": [scene["prop"]]},
+    )
+    case.mutate(
+        "cast.collection.update",
+        document,
+        collection_id=scene["collection"],
+        name=changed["previous"]["name"],
+        members={"mode": "replace", "level_ids": changed["previous"]["level_ids"]},
+    )
+    case.assertEqual(_shape(_organization(case, document)), before)
+    unchanged = case.mutate(
+        "cast.levels.update", document, level_ids=[scene["hero"]], tags=["Lead", "日本"]
+    )
+    case.assertFalse(unchanged["changed"])
+
+
+@acceptance_case(shared_worker=True)
+def cast_refusals_change_nothing(case: NativeAcceptance) -> None:
+    """Native hazards are refused before the native call; the revision stays (P-LC-5)."""
+    scene = _organized_scene(case, "Cast refusals")
+    document = scene["document"]
+    audio = _folder(_organization(case, document), "Audio")["folder_id"]
+    for name in ("Ep.01", "Épisode", " Lead", "a/b"):
+        _invalid(case, "cast.folder.create", document, parent_id=scene["root"], name=name)
+    _refused(
+        case,
+        "cast.folder.create",
+        document,
+        "name_conflict",
+        parent_id=scene["root"],
+        name="characters",
+    )
+    _refused(
+        case, "cast.folder.create", document, "unsupported_target", parent_id=audio, name="Music"
+    )
+    for folder in (scene["root"], audio):
+        _refused(
+            case, "cast.folder.rename", document, "unsupported_target", folder_id=folder, name="X"
+        )
+        _refused(
+            case,
+            "cast.folder.remove",
+            document,
+            "unsupported_target",
+            folder_id=folder,
+            levels="move_to_default",
+        )
+    error = _refused(
+        case,
+        "cast.folder.remove",
+        document,
+        "in_use",
+        folder_id=scene["characters"],
+        levels="refuse_if_any",
+    )
+    case.assertEqual(error["details"]["level_ids"], [scene["hero"]])
+    for tags in (["a", "A"], ["x,y"], [" padded"], ["t"] * 33):
+        _invalid(case, "cast.levels.update", document, level_ids=[scene["hero"]], tags=tags)
+    _refused(
+        case,
+        "cast.levels.update",
+        document,
+        "missing_drawing",
+        level_ids=[scene["hero"]],
+        cover=_drawing(7),
+    )
+    _refused(
+        case,
+        "cast.levels.update",
+        document,
+        "invalid_params",
+        level_ids=[scene["hero"], scene["prop"]],
+        cover=None,
+    )
+    _refused(
+        case,
+        "cast.levels.update",
+        document,
+        "unsupported_target",
+        level_ids=[scene["prop"]],
+        folder_id=audio,
+    )
+    _refused(case, "cast.collection.create", document, "name_conflict", name="act 1", level_ids=[])
+    _refused(
+        case, "cast.collection.update", document, "not_found", collection_id="missing", name="X"
+    )
+    removed = case.mutate(
+        "cast.folder.remove", document, folder_id=scene["characters"], levels="move_to_default"
+    )
+    case.assertEqual((removed["removed_folders"], removed["moved_level_ids"]), (2, [scene["hero"]]))
+    _refused(
+        case,
+        "cast.folder.rename",
+        document,
+        "invalid_handle",
+        folder_id=scene["characters"],
+        name="X",
+    )
+
+
+@acceptance_case(shared_worker=True)
+def cast_sound_levels_stay_in_audio(case: NativeAcceptance) -> None:
+    """A sound level is in Audio, has the sound role and cannot leave it or take a cover."""
+    document = _scene(case, "Cast sound")
+    path = case.inputs / "cast-tone.wav"
+    path.write_bytes(wav_file(tone(44100, "pcm_s16", 4410)))
+    sound = case.mutate("audio.import", document, path=str(path), name="Tone")["source"]["level_id"]
+    organized = _organization(case, document)
+    row = _row(organized, sound)
+    case.assertEqual(
+        (row["folder_id"], row["role"]), (_folder(organized, "Audio")["folder_id"], "sound")
+    )
+    root = _folder(organized, "Cast")["folder_id"]
+    _refused(
+        case,
+        "cast.levels.update",
+        document,
+        "unsupported_target",
+        level_ids=[sound],
+        folder_id=root,
+    )
+    _refused(
+        case,
+        "cast.levels.update",
+        document,
+        "unsupported_level",
+        level_ids=[sound],
+        cover=_drawing(1),
+    )
+    tagged = case.mutate("cast.levels.update", document, level_ids=[sound], tags=["Dialogue"])
+    case.assertEqual(tagged["levels"][0]["tags"], ["Dialogue"])

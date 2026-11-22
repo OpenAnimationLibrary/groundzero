@@ -722,6 +722,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   audio: 105_400,
   brushes: 106_200,
   "brush-presets": 101_700,
+  cast: 91_700,
   conversion: 107_800,
   deformers: 99_400,
   delivery: 101_800,

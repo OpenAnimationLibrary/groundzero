@@ -562,9 +562,49 @@
    "toolset": "core",
    "writes": true
   },
+  "cast.collection.create": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.collection.delete": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.collection.update": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.folder.create": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.folder.remove": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.folder.rename": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.levels.update": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
   "cast.list": {
    "origin": "worker",
    "toolset": "core",
+   "writes": false
+  },
+  "cast.organization": {
+   "origin": "worker",
+   "toolset": "cast",
    "writes": false
   },
   "cast.usage": {
@@ -2968,9 +3008,28 @@
    }
   },
   {
+   "id": "cast.organize",
+   "domain": "Levels, cast and drawings",
+   "outcome": "Organize the cast into folders, tag levels, set cover drawings and keep named collections, each write returning the previous state.",
+   "classification": "exposed",
+   "tools": [
+    "cast.organization",
+    "cast.folder.create",
+    "cast.folder.rename",
+    "cast.folder.remove",
+    "cast.levels.update",
+    "cast.collection.create",
+    "cast.collection.update",
+    "cast.collection.delete"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "cast.organize_and_relink",
    "domain": "Levels, cast and drawings",
-   "outcome": "Organize the cast into folders and tags, relink missing files, make local copies and merge duplicates.",
+   "outcome": "Relink missing files, make local copies, plan removals and merge duplicates.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {

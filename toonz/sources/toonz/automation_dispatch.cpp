@@ -31,6 +31,7 @@
 #include "automation_inbetween.h"
 #include "automation_morph_hints.h"
 #include "automation_pose.h"
+#include "automation_cast.h"
 #include "automation_remap.h"
 #include "automation_timeline_retime.h"
 #include "automation_retarget.h"
@@ -221,6 +222,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "Vector inbetweens: the reviewed stroke correspondence of two key "
        "drawings, editable inbetween drawings generated from it, and the "
        "morph hints a level saves for the editor's Inbetween."},
+      {"cast",
+       "Cast organization: folders, level tags and covers, collections and "
+       "each level's role."},
       {"poses",
        "The scene's pose library: a base pose, named poses captured as "
        "offsets from it, and their application as keys or offset layers."},
@@ -456,6 +460,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(hookOperations(), executeHook, "rigging");
   add(trackerOperations(), executeTracker, "rigging");
   add(poseOperations(), executePose, "poses");
+  add(castOperations(), executeCast, "cast");
   add(inbetweenOperations(), executeInbetween, "inbetween");
   add(morphHintOperations(), executeMorphHints, "inbetween");
   add(retargetOperations(), executeRetarget, "poses");
