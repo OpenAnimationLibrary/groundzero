@@ -1886,7 +1886,7 @@ QJsonArray fxRecipeOperations() {
   const QJsonArray categories{
       "background", "title",       "transition", "atmosphere", "cel_finishing",
       "matte",      "stylization", "light",      "particles",  "procedural",
-      "shot",       "rig",         "delivery"};
+      "shot",       "rig",         "delivery",   "color",      "titles"};
   return {operation(
       "fx.recipe.list",
       "List static recipes (FX, shot, rig and delivery): atomic tool-call "

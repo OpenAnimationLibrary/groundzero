@@ -509,3 +509,14 @@ def title_card_recipe_is_editable(case: NativeAcceptance) -> None:
 def recipe_timecode_burn_in_runs_literally(case: NativeAcceptance) -> None:
     """Run the timecode burn-in recipe as listed and qualify its checks."""
     run_recipe_literally(case, "timecode-burn-in", _source_inputs)
+
+
+@acceptance_case
+def recipe_list_filters_by_the_color_and_titles_categories(case: NativeAcceptance) -> None:
+    """W7PR-1: the category input admits the categories the titles recipes use."""
+    for category, ids in (
+        ("color", ["palette-recolor"]),
+        ("titles", ["timecode-burn-in", "title-card"]),
+    ):
+        listed = case.success("fx.recipe.list", {"category": category})["recipes"]
+        case.assertEqual(sorted(recipe["id"] for recipe in listed), ids)
