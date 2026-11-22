@@ -15,11 +15,13 @@
 #include "toonz/tstageobject.h"
 #include "toonz/txshcell.h"
 #include "toonz/txshcolumn.h"
+#include "toonz/txshnoteset.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshsoundcolumn.h"
 
 #include <QCryptographicHash>
 #include <QJsonDocument>
+#include <QMap>
 #include <QSet>
 
 #include <algorithm>
@@ -61,6 +63,10 @@ struct Request final {
   int offset    = 0;
   int limit     = DefaultPageLimit;
   QString digest;
+  // annotation_policy: given at all, and whether each kind follows its rows.
+  bool hasAnnotationPolicy = false;
+  bool moveNotes           = false;
+  bool moveMarks           = false;
 };
 
 int requiredFrame(const QJsonObject& params, const QString& field) {
@@ -82,6 +88,11 @@ Request readRequest(const QJsonObject& params) {
   request.offset = params.value("offset").toInt(0);
   request.limit  = params.value("limit").toInt(DefaultPageLimit);
   request.digest = params.value("plan_digest").toString();
+  const QJsonObject annotation = params.value("annotation_policy").toObject();
+  request.hasAnnotationPolicy  = params.value("annotation_policy").isObject();
+  request.moveNotes = annotation.value("notes").toString() == "move_with_rows";
+  request.moveMarks =
+      annotation.value("cell_marks").toString() == "move_with_rows";
   return request;
 }
 
@@ -242,6 +253,11 @@ CurveRecord describeCurve(Document& document, TXsheet& sheet,
 
 // ------------------------------------------------------------------- the plan
 
+struct MarkMove final {
+  TXshCellColumn* column = nullptr;
+  QMap<int, int> marks;
+};
+
 struct MovePlan final {
   Document* document = nullptr;
   TXsheet* sheet     = nullptr;
@@ -260,6 +276,14 @@ struct MovePlan final {
   int soundColumns  = 0;
   int clipSplits    = 0;
   int movedPanels   = 0;
+  // Sticky notes and cell marks in the moved rows (AU-7b): the notes whose
+  // row changes, the marks of each column after the move, and the counts.
+  std::vector<std::pair<int, int>> noteRows;
+  std::vector<MarkMove> markMoves;
+  int notesInRange = 0;
+  int marksInRange = 0;
+  int notesMoved   = 0;
+  int marksMoved   = 0;
 };
 
 Document& currentDocument(Context& context, const QJsonObject& params) {
@@ -290,6 +314,8 @@ bool lockedKind(const QString& kind) {
   return kind == "locked_column" || kind == "locked_channel" ||
          kind == "locked_object";
 }
+
+bool collisionKind(const QString& kind) { return kind == "tag_collision"; }
 
 bool budgetKind(const QString& kind) {
   return kind == "snapshot_budget" || kind == "sample_budget" ||
@@ -411,7 +437,60 @@ QJsonArray planPanels(MovePlan& plan, QJsonArray& collisions) {
                               {"to_frame", frame},
                               {"caption", tag.m_label}});
   }
+  for (const QJsonValue& frame : collisions)
+    plan.blocking.append(blockingItem(
+        "tag_collision", "Two panels would start on one frame.",
+        {{"frame", frame}}));
   return panels;
+}
+
+// Sticky notes and cell marks in the moved rows follow their rows under
+// move_with_rows and stay under keep_rows. The policy is required when the
+// moved rows hold any, so a move never decides it silently.
+QJsonObject planAnnotations(MovePlan& plan) {
+  const int start = plan.core.start;
+  const int end   = start + int(plan.core.source.size());
+  TXshNoteSet* notes = plan.sheet->getNotes();
+  for (int index = 0; index < notes->getCount(); ++index) {
+    const int row = notes->getNoteRow(index);
+    if (row < start || row >= end) continue;
+    ++plan.notesInRange;
+    const int moved = plan.map.place(row);
+    if (plan.request.moveNotes && moved != row) {
+      plan.noteRows.push_back({index, moved});
+      ++plan.notesMoved;
+    }
+  }
+  for (int index = 0; index < plan.sheet->getColumnCount(); ++index) {
+    TXshColumn* column = plan.sheet->getColumn(index);
+    TXshCellColumn* cells = column ? column->getCellColumn() : nullptr;
+    if (!cells) continue;
+    const QMap<int, int> marks = cells->getCellMarks();
+    MarkMove move;
+    move.column = cells;
+    bool changes = false;
+    for (auto it = marks.begin(); it != marks.end(); ++it) {
+      const int row = it.key();
+      const bool inside = row >= start && row < end;
+      plan.marksInRange += inside;
+      const int moved = inside && plan.request.moveMarks ? plan.map.place(row) : row;
+      move.marks.insert(moved, it.value());
+      changes = changes || moved != row;
+      plan.marksMoved += moved != row;
+    }
+    if (changes) plan.markMoves.push_back(move);
+  }
+  if ((plan.notesInRange > 0 || plan.marksInRange > 0) &&
+      !plan.request.hasAnnotationPolicy)
+    refuse("annotation_policy_required",
+           "The moved rows hold notes or cell marks: give annotation_policy "
+           "with move_with_rows or keep_rows for each.",
+           {{"notes_in_range", plan.notesInRange},
+            {"cell_marks_in_range", plan.marksInRange}});
+  return {{"notes_in_range", plan.notesInRange},
+          {"cell_marks_in_range", plan.marksInRange},
+          {"notes_moved", plan.notesMoved},
+          {"cell_marks_moved", plan.marksMoved}};
 }
 
 QJsonArray planRuns(const MovePlan& plan) {
@@ -514,6 +593,10 @@ MovePlan buildPlan(Context& context, const QJsonObject& params) {
   plan.inPlace = plan.core.inPlace;
 
   QJsonArray splits, collisions, columns, panels, curves, runs;
+  QJsonObject annotations = {{"notes_in_range", 0},
+                             {"cell_marks_in_range", 0},
+                             {"notes_moved", 0},
+                             {"cell_marks_moved", 0}};
   std::map<TDoubleParam*, QString> owners;
   if (!plan.inPlace) {
     curves = describeCurves(plan, owners);
@@ -525,8 +608,9 @@ MovePlan buildPlan(Context& context, const QJsonObject& params) {
     for (const StoryboardTiming::Blocker& blocker : plan.core.blockers)
       overBudget = overBudget || blocker.kind == "snapshot_budget";
     if (!overBudget) {
-      columns = planColumns(plan, splits);
-      panels  = planPanels(plan, collisions);
+      columns     = planColumns(plan, splits);
+      panels      = planPanels(plan, collisions);
+      annotations = planAnnotations(plan);
     }
     runs = planRuns(plan);
   }
@@ -540,6 +624,14 @@ MovePlan buildPlan(Context& context, const QJsonObject& params) {
       {"range", moveJson(request.first, request.last, request.insertion)},
       {"timing_policy", request.bake ? "bake" : "exact"},
       {"sound_clip_policy", request.split ? "split_at_cuts" : "reject"},
+      {"annotation_policy",
+       request.hasAnnotationPolicy
+           ? QJsonValue(QJsonObject{
+                 {"notes", request.moveNotes ? "move_with_rows" : "keep_rows"},
+                 {"cell_marks",
+                  request.moveMarks ? "move_with_rows" : "keep_rows"}})
+           : QJsonValue()},
+      {"annotations", annotations},
       {"in_place", plan.inPlace},
       {"admissible", plan.admissible},
       {"blocking", plan.blocking},
@@ -603,7 +695,9 @@ QJsonObject countsJson(const MovePlan& plan) {
           {"clips_split", plan.clipSplits},
           {"curves_exact", plan.exactCurves},
           {"curves_baked", plan.bakedCurves},
-          {"panels_moved", plan.movedPanels}};
+          {"panels_moved", plan.movedPanels},
+          {"notes_moved", plan.notesMoved},
+          {"cell_marks_moved", plan.marksMoved}};
 }
 
 QJsonObject rangeResult(const MovePlan& plan, bool changed) {
@@ -630,6 +724,12 @@ void requireApplicable(const MovePlan& plan) {
     throw Error("resource_limit",
                 "The move is over a budget; split it or reduce the sheet.",
                 {{"limit", limit}, {"blocking", plan.blocking}});
+  for (const QJsonValue& item : plan.blocking)
+    if (collisionKind(item.toObject().value("kind").toString()))
+      throw Error("already_exists",
+                  "Two panels would start on one frame; move or remove one "
+                  "first.",
+                  {{"blocking", plan.blocking}});
   if (plan.digest != plan.request.digest)
     throw Error("revision_conflict",
                 "The plan changed since plan_digest was read; plan the move "
@@ -640,6 +740,16 @@ void requireApplicable(const MovePlan& plan) {
                 "The move cannot be applied as planned; the blocking items "
                 "name each cause.",
                 {{"plan_digest", plan.digest}, {"blocking", plan.blocking}});
+}
+
+void applyAnnotations(const MovePlan& plan) {
+  TXshNoteSet* notes = plan.sheet->getNotes();
+  for (const auto& [index, row] : plan.noteRows) notes->setNoteRow(index, row);
+  for (const MarkMove& move : plan.markMoves) {
+    move.column->clearCellMarks();
+    for (auto it = move.marks.begin(); it != move.marks.end(); ++it)
+      move.column->setCellMark(it.key(), it.value());
+  }
 }
 
 QJsonValue moveRangeTool(Context& context, const QJsonObject& params) {
@@ -657,6 +767,7 @@ QJsonValue moveRangeTool(Context& context, const QJsonObject& params) {
   }
   context.markMutationStarted();
   transaction->apply(true);
+  applyAnnotations(plan);
   return rangeResult(plan, true);
 }
 
@@ -675,7 +786,17 @@ QJsonObject moveInputs() {
           {"last_frame", integerField(0, MaxFrame)},
           {"insertion_frame", integerField(0, MaxFrame)},
           {"timing_policy", choiceField({"exact", "bake"})},
-          {"sound_clip_policy", choiceField({"reject", "split_at_cuts"})}};
+          {"sound_clip_policy", choiceField({"reject", "split_at_cuts"})},
+          {"annotation_policy",
+           QJsonObject{
+               {"type", "object"},
+               {"properties",
+                QJsonObject{
+                    {"notes", choiceField({"move_with_rows", "keep_rows"})},
+                    {"cell_marks",
+                     choiceField({"move_with_rows", "keep_rows"})}}},
+               {"required", QJsonArray{"notes", "cell_marks"}},
+               {"additionalProperties", false}}}};
 }
 
 QJsonObject moveTool(const QString& name, const QString& description,

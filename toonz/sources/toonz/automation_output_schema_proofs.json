@@ -4873,6 +4873,8 @@
     "handler": "storyboardMovePlan",
     "read": [
       "admissible",
+      "annotation_policy",
+      "annotations",
       "blocking",
       "budgets",
       "clip_splits",
