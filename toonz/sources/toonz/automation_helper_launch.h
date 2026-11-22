@@ -38,6 +38,11 @@ inline constexpr char ProgramFfmpeg[] = "program:ffmpeg";
 inline constexpr char ProgramRhubarb[] = "program:rhubarb";
 // The configured Rhubarb reporting its version.
 inline constexpr char LipsyncToolsProbe[] = "lipsync_tools_probe";
+#ifdef BUILD_UI_PORT_TESTS
+// This executable trying to escape its sandbox (tests only; a release build
+// has no such kind).
+inline constexpr char SandboxProbe[] = "sandbox_probe";
+#endif
 }  // namespace HelperKinds
 
 // What one kind of helper may do. The policy is declarative: the launcher
@@ -82,8 +87,13 @@ struct HelperLaunch final {
   QString stagingDirectory;
   // Files outside its categories the helper reads (named_files).
   QStringList readPaths;
+  // The directories a helper that reads input_roots may read (the worker's
+  // input roots).
+  QStringList inputRoots;
   // Variables added to the worker's environment, which a self-launched
-  // helper inherits without the worker's private control channel. A
+  // helper inherits without the worker's private control channel. The
+  // sandbox profile variable is never accepted here: startHelper() alone
+  // sets it. A
   // configured program inherits nothing and takes none: it starts with the
   // fixed environment of R-PROG-8 (contract w7-audio §2), PATH of the system
   // directories, LC_ALL=C and, when the start has a staging directory, HOME
@@ -104,7 +114,8 @@ const QVector<HelperPolicy>& helperPolicies();
 //   Error: internal_error for a kind that is not registered.
 const HelperPolicy& helperPolicy(const QString& kind);
 
-// Configure `process` for `launch` under its kind's policy and start it.
+// Configure `process` for `launch` under its kind's policy and start it,
+// under the platform's sandbox (automation_sandbox.h).
 //
 // Args:
 //   process: A process that has not been started; the caller supervises it.
@@ -115,8 +126,10 @@ const HelperPolicy& helperPolicy(const QString& kind);
 //   Error: internal_error, before anything starts, when the kind is not
 //   registered or the start does not fit the policy (a program for a
 //   self-launched kind or none for a configured one, no staging directory
-//   for a kind that writes it, named files the policy does not read, added
-//   environment variables for a configured program).
+//   for a kind that writes it, named files or input roots the policy does
+//   not read, added environment variables for a configured program or the
+//   sandbox profile variable), or, with details.reason sandbox_profile, a
+//   path the sandbox profile cannot name.
 const HelperPolicy& startHelper(QProcess& process, const HelperLaunch& launch);
 
 #ifdef BUILD_UI_PORT_TESTS

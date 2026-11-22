@@ -1,5 +1,7 @@
 #include "automation_helper_launch.h"
 
+#include "automation_sandbox.h"
+
 #include <QDir>
 #include <QFile>
 #include <QProcess>
@@ -38,7 +40,7 @@ const QStringList& launchedKinds() {
       HelperKinds::ConversionHelper, HelperKinds::MovieProbe,
       HelperKinds::MediaToolsProbe,  HelperKinds::ProgramFfprobe,
       HelperKinds::ProgramFfmpeg,    HelperKinds::ProgramRhubarb,
-      HelperKinds::LipsyncToolsProbe};
+      HelperKinds::LipsyncToolsProbe, HelperKinds::SandboxProbe};
   return kinds;
 }
 
@@ -114,6 +116,14 @@ void startsOutsideThePolicyAreRefused() {
   parse.program          = "/bin/sh";
   require(refusalReason(parse) == "program_not_allowed",
           "A self-launched kind started another program");
+  parse.program.clear();
+  parse.inputRoots = QStringList{"/nonexistent-root"};
+  require(refusalReason(parse) == "input_roots_not_allowed",
+          "A helper read input roots its policy does not allow");
+  parse.inputRoots.clear();
+  parse.environment = {{SandboxProfileVariable, "(allow default)"}};
+  require(refusalReason(parse) == "environment_not_allowed",
+          "A caller supplied a sandbox profile");
   HelperLaunch probe;
   probe.kind = HelperKinds::MediaToolsProbe;
   require(refusalReason(probe) == "program_missing",
@@ -160,7 +170,8 @@ void startConfiguresTheProcess() {
   const QString script =
       "printf '%s|%s|%s|%s|%s|%s|' \"${GROUNDZERO_AUTOMATION_CONTROL_FD-unset}\" "
       "\"${GROUNDZERO_HELPER_TEST_MARKER-unset}\" \"$PATH\" \"${LC_ALL-unset}\" "
-      "\"${HOME-unset}\" \"${TMPDIR-unset}\"; cat; printf '|'; pwd -P";
+      "\"${HOME-unset}\" \"${TMPDIR-unset}\"; read -r input_line; "
+      "printf '%s|' \"$input_line\"; pwd -P";
   HelperLaunch probe;
   probe.kind      = HelperKinds::MovieProbe;
   probe.readPaths = QStringList{"/bin/sh"};

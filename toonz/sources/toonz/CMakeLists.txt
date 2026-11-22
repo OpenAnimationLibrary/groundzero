@@ -207,6 +207,7 @@ set(HEADERS
     automation_animation_targets.h
     automation_build_identity.h
     automation_helper_launch.h
+    automation_sandbox.h
     automation_configured_program.h
     automation_jobs.h
     automation_journal.h
@@ -544,6 +545,7 @@ set(SOURCES
     automation_scene_inventory.cpp
     automation_build_identity.cpp
     automation_helper_launch.cpp
+    automation_sandbox.cpp
     automation_configured_program.cpp
     automation_jobs.cpp
     automation_journal.cpp
