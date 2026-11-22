@@ -158,6 +158,14 @@ VerifiedPackage writeVerifiedPackage(Context& context, ToonzScene& scene,
 QJsonObject savePreflightOperation();
 QJsonObject savePreflight(Context& context, const QJsonObject& params);
 
+// A private copy of an editable document's scene: the document is written
+// and verified as a package in the existing empty private `directory` and
+// reopened from there, registering nothing. The caller removes `directory`
+// once the copy is no longer used (library.insert, AM-W7L-12).
+std::unique_ptr<ToonzScene> automationSceneCopy(Context& context,
+                                                Document& document,
+                                                const QString& directory);
+
 // The sheet of one sub-xsheet definition as the root sheet of its own scene
 // (subxsheet.export_package): the document is written and verified as a
 // private package, the native sub-xsheet save runs on a reopened copy of it,

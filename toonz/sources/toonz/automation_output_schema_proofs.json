@@ -4658,7 +4658,14 @@
   },
   "scene.open_read_only": {
     "handler": "openReadOnly",
-    "read": []
+    "read": [
+      "dependency_digest",
+      "file_revision",
+      "item_id",
+      "kind",
+      "name",
+      "revision"
+    ]
   },
   "scene.output.set": {
     "handler": "setOutput",
@@ -4686,16 +4693,21 @@
     "read": [
       "classifier_version",
       "count",
+      "dependency_digest",
       "executable_sha256",
+      "file_revision",
       "importer",
       "input_index",
+      "item_id",
       "kind",
       "losses_applied",
+      "name",
       "path",
       "plan_digest",
       "profile",
       "project_id",
       "relative_path",
+      "revision",
       "root",
       "root_path_sha256",
       "root_sha256",
@@ -6155,6 +6167,35 @@
       "shared_files_written",
       "source_revision",
       "unopened_or_external"
+    ]
+  },
+  "library.pose_set.publish": {
+    "handler": "publishPoseSet",
+    "read": [
+      "action",
+      "destination",
+      "previous_file_revision"
+    ]
+  },
+  "library.pose_set.load": {
+    "handler": "loadPoseSet",
+    "read": []
+  },
+  "library.insert": {
+    "handler": "insertItem",
+    "read": [
+      "dependency_digest",
+      "depth",
+      "file_revision",
+      "instance_columns",
+      "item_id",
+      "kind",
+      "level_id",
+      "nested_definitions",
+      "orphan",
+      "relationship",
+      "renamed",
+      "source_name"
     ]
   }
 }

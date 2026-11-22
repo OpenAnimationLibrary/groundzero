@@ -528,6 +528,7 @@ set(SOURCES
     automation_color_model.cpp
     automation_library.cpp
     automation_library_write.cpp
+    automation_library_insert.cpp
     automation_scene_source.cpp
     automation_scene_access.cpp
     automation_scene_host.cpp

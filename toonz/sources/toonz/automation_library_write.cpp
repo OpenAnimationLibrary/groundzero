@@ -6,11 +6,16 @@
 #include "automation_library_items.h"
 #include "automation_library_write.h"
 #include "automation_package.h"
+#include "automation_pose.h"
 #include "automation_scene_host.h"
 #include "automation_shared.h"
+#include "automation_shared_parse.h"
 #include "automation_studio_write.h"
 
+#include "toonz/poselibrary.h"
 #include "toonz/toonzscene.h"
+#include "texception.h"
+#include "tstream.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -38,10 +43,12 @@ namespace {
 const QString Role             = "library";
 const QString Templates        = "templates";
 const QString Icons            = "templates/sceneIcons";
+const QString Poses            = "poses";
 const QString RecoveryFolder   = ".groundzero-recovery";
 constexpr qint64 TemplateBytes = 16 * 1024 * 1024;
 constexpr qint64 SidecarBytes  = 32 * 1024;
 constexpr qint64 IconBytes     = 1024 * 1024;
+constexpr qint64 PoseSetBytes  = 4 * 1024 * 1024;
 constexpr int SupersededLimit  = 64;
 constexpr int SuffixAttempts   = 1000;
 constexpr int SidecarScanFiles = 4096;
@@ -92,8 +99,12 @@ QString requireItemName(const QJsonObject& params, const QString& key) {
 // ---------------------------------------------------------------------------
 // The Library item on disk
 
+// One Library item: a template (templates/<name>.tnz, its sidecar and icon)
+// or a pose set (poses/<name>.tposes and its sidecar; tnz names the main
+// file of either kind).
 struct Item final {
   QString name;
+  bool poseSet = false;
   QString tnz, sidecar, icon;
   QString tnzRevision, sidecarRevision, iconRevision;
   LibrarySidecar identity;
@@ -106,35 +117,41 @@ QString sidecarPath(const QString& name) {
 }
 QString iconPath(const QString& name) { return Icons + '/' + name + " .png"; }
 
-Item readItem(const QString& root, const QString& name) {
+Item readItem(const QString& root, const QString& name, bool poseSet = false) {
   Item item;
-  item.name            = name;
-  item.tnz             = tnzPath(name);
-  item.sidecar         = sidecarPath(name);
-  item.icon            = iconPath(name);
+  item.name    = name;
+  item.poseSet = poseSet;
+  item.tnz     = poseSet ? Poses + '/' + name + ".tposes" : tnzPath(name);
+  item.sidecar = poseSet ? Poses + '/' + name + ".libinfo" : sidecarPath(name);
+  item.icon    = poseSet ? QString() : iconPath(name);
   item.tnzRevision     = revisionAt(root, item.tnz);
   item.sidecarRevision = revisionAt(root, item.sidecar);
-  item.iconRevision    = revisionAt(root, item.icon);
+  item.iconRevision    = poseSet ? QString() : revisionAt(root, item.icon);
   if (!item.sidecarRevision.isEmpty()) {
     const SharedFile file = readSharedFile(
         resolveSharedPath(root, item.sidecar.split('/')), SidecarBytes);
     item.recorded = parseLibrarySidecar(file.bytes, item.identity) &&
-                    item.identity.kind != "poseSet";
+                    (item.identity.kind == "poseSet") == poseSet;
   }
   return item;
 }
 
+bool poseSetKind(const QJsonObject& params) {
+  return params.value("kind").toString() == "pose_set";
+}
+
 Item requireTemplate(const QString& root, const QJsonObject& params) {
-  const Item item = readItem(root, requireItemName(params, "name"));
+  const Item item =
+      readItem(root, requireItemName(params, "name"), poseSetKind(params));
   if (item.tnzRevision.isEmpty())
-    throw Error("not_found", "The Library has no template of this name.",
+    throw Error("not_found", "The Library has no item of this kind and name.",
                 {{"name", item.name}});
   if (!item.tnzRevision.startsWith("sha256:"))
-    throw Error("invalid_library_item", "The template is not a regular file.",
+    throw Error("invalid_library_item", "The item is not a regular file.",
                 {{"reason", "not_a_file"}});
   const QString expected = requiredString(params, "expected_file_revision");
   if (expected != item.tnzRevision)
-    throw Error("revision_conflict", "The template file changed.",
+    throw Error("revision_conflict", "The item file changed.",
                 {{"scope", "shared_file"},
                  {"path", item.tnz},
                  {"file_revision", item.tnzRevision}});
@@ -274,7 +291,9 @@ QJsonObject requireReopened(Context& context, Document& document,
 // <name>.tnz, its level folder, the sidecar and the icon.
 struct StagedTemplate final {
   std::unique_ptr<PrivateDirectory> directory;
-  QString folder;
+  // The staged main file (<name>.tnz or <name>.tposes) and level folder
+  // (empty for a pose set), relative to the directory.
+  QString main, folder;
   QString tnzRevision, folderRevision, sidecarRevision, iconRevision;
   QByteArray sidecar;
   int levels = 0, drawings = 0;
@@ -333,6 +352,7 @@ StagedTemplate stageTemplate(Context& context, Document& document,
                 {{"stage", "stage"}, {"published", false}});
   writePrivateBytes(QDir(root).filePath(name + ".tnz"),
                     templateScene(package.path(), folder));
+  staged.main    = name + ".tnz";
   staged.folder  = folder;
   staged.sidecar = librarySidecarBytes(sidecar);
   writePrivateBytes(QDir(root).filePath(name + ".libinfo"), staged.sidecar);
@@ -371,6 +391,7 @@ struct Target final {
 
 struct Plan final {
   QString operation, root, name;
+  QString kind = "template";
   Item item;
   std::vector<Target> targets;
   QJsonObject json;
@@ -457,7 +478,7 @@ void finishPlan(Context& context, Plan& plan, const QJsonObject& item,
                                   {"file_revision", target.current}});
   }
   plan.json = {{"operation", plan.operation},
-               {"kind", "template"},
+               {"kind", plan.kind},
                {"name", plan.name},
                {"new_name", optional(plan.newName)},
                {"item", item},
@@ -491,8 +512,9 @@ std::vector<Target> publicationTargets(const Item& item,
                                        const StagedTemplate& staged,
                                        bool created) {
   std::vector<Target> targets;
-  targets.push_back({Templates + '/' + staged.folder, "create", QJsonValue(),
-                     staged.folderRevision, QJsonValue(), staged.folder});
+  if (!staged.folder.isEmpty())
+    targets.push_back({Templates + '/' + staged.folder, "create", QJsonValue(),
+                       staged.folderRevision, QJsonValue(), staged.folder});
   if (!staged.iconRevision.isEmpty())
     targets.push_back({item.icon,
                        item.iconRevision.isEmpty() ? "create" : "replace",
@@ -506,7 +528,7 @@ std::vector<Target> publicationTargets(const Item& item,
                    optional(item.tnzRevision),
                    staged.tnzRevision,
                    QJsonValue(),
-                   item.name + ".tnz"};
+                   staged.main};
   const Target sidecar{item.sidecar,
                        created ? "create" : "replace",
                        optional(item.sidecarRevision),
@@ -593,23 +615,27 @@ Plan renamePlan(Context& context, const QJsonObject& request) {
   if (foldedName(plan.newName) == foldedName(plan.name))
     throw Error("invalid_params",
                 "new_name must differ from name by more than letter case.");
-  const QSet<QString> templates = takenNames(plan.root, Templates);
-  const QSet<QString> icons     = takenNames(plan.root, Icons);
-  if (templates.contains(foldedName(plan.newName + ".tnz")) ||
-      templates.contains(foldedName(plan.newName + ".libinfo")) ||
-      icons.contains(foldedName(plan.newName + " .png")))
+  const Item renamed = readItem(plan.root, plan.newName, plan.item.poseSet);
+  const QSet<QString> taken =
+      takenNames(plan.root, QFileInfo(plan.item.tnz).path());
+  const QSet<QString> icons = takenNames(plan.root, Icons);
+  if (taken.contains(foldedName(QFileInfo(renamed.tnz).fileName())) ||
+      taken.contains(foldedName(QFileInfo(renamed.sidecar).fileName())) ||
+      (!plan.item.poseSet &&
+       icons.contains(foldedName(plan.newName + " .png"))))
     throw Error("already_exists",
                 "A Library item, sidecar or icon of the new name exists.",
                 {{"name", plan.newName}});
+  plan.kind = plan.item.poseSet ? "pose_set" : "template";
   if (!plan.item.sidecarRevision.isEmpty())
-    plan.targets.push_back(
-        {plan.item.sidecar, "move", plan.item.sidecarRevision,
-         plan.item.sidecarRevision, sidecarPath(plan.newName)});
+    plan.targets.push_back({plan.item.sidecar, "move",
+                            plan.item.sidecarRevision,
+                            plan.item.sidecarRevision, renamed.sidecar});
   if (!plan.item.iconRevision.isEmpty())
     plan.targets.push_back({plan.item.icon, "move", plan.item.iconRevision,
-                            plan.item.iconRevision, iconPath(plan.newName)});
+                            plan.item.iconRevision, renamed.icon});
   plan.targets.push_back({plan.item.tnz, "move", plan.item.tnzRevision,
-                          plan.item.tnzRevision, tnzPath(plan.newName)});
+                          plan.item.tnzRevision, renamed.tnz});
   const QJsonValue folder = plan.item.recorded
                                 ? optional(plan.item.identity.levelFolder)
                                 : QJsonValue();
@@ -631,6 +657,7 @@ Plan deletePlan(Context& context, const QJsonObject& request) {
   plan.root      = writableSharedRoot(context, Role);
   plan.item      = requireTemplate(plan.root, request);
   plan.name      = plan.item.name;
+  plan.kind      = plan.item.poseSet ? "pose_set" : "template";
   plan.targets.push_back({plan.item.tnz, "move_to_recovery",
                           plan.item.tnzRevision, QJsonValue(), QJsonValue()});
   if (!plan.item.sidecarRevision.isEmpty())
@@ -679,9 +706,127 @@ Plan deletePlan(Context& context, const QJsonObject& request) {
   return plan;
 }
 
+// ---------------------------------------------------------------------------
+// Pose sets (library.pose_set.publish)
+
+// The native pose-set writer (LibraryCmd writePoseSet): <poseSet version="1">
+// around PoseLibrary::saveData.
+void writePoseSetFile(const QString& path, const PoseLibrary& poses) {
+  try {
+    TOStream os(TFilePath(path.toStdWString()));
+    if (!os) throw Error("io_error", "Cannot write the staged pose set.");
+    os.openChild("poseSet", {{"version", "1"}});
+    poses.saveData(os);
+    os.closeChild();
+    if (!os.checkStatus())
+      throw Error("io_error", "Cannot write the staged pose set.");
+  } catch (const TException& error) {
+    throw Error("io_error", "The native pose set writer failed.",
+                {{"native_message",
+                  QString::fromStdWString(error.getMessage()).left(256)}});
+  }
+}
+
+// The document's pose library staged as poses/<name>.tposes and its
+// sidecar, reloaded in the parse helper and compared before any commit.
+StagedTemplate stagePoseSet(Context& context, Document& document,
+                            const QString& name,
+                            const LibrarySidecar& sidecar) {
+  if (document.readOnly)
+    throw Error("unsupported_target",
+                "Publish pose sets from an editable document.");
+  validateAutomationPoses(*document.scene);
+  const PoseLibrary& poses = *document.scene->getPoseLibrary();
+  if (poses.getPoseCount() == 0)
+    throw Error("invalid_params", "The document has no poses to publish.",
+                {{"reason", "no_poses"}});
+  StagedTemplate staged;
+  staged.directory = std::make_unique<PrivateDirectory>(
+      context.runtimeDirectory + "/library-poses-XXXXXX");
+  if (!staged.directory->isValid())
+    throw Error("io_error", "Cannot create a private staging folder.",
+                {{"stage", "stage"}, {"published", false}});
+  const QString root = staged.directory->path();
+  staged.main        = name + ".tposes";
+  writePoseSetFile(QDir(root).filePath(staged.main), poses);
+  const SharedFile written =
+      readSharedFile(QDir(root).filePath(staged.main), PoseSetBytes);
+  const QJsonObject reloaded = parseSharedFile(
+      context, "pose_set_entries", written.bytes, "invalid_library_item");
+  const QJsonArray rows = reloaded.value("poses").toArray();
+  bool same =
+      rows.size() == poses.getPoseCount() &&
+      reloaded.value("base").toArray().size() == int(poses.getBase().size());
+  for (int index = 0; same && index < rows.size(); ++index)
+    same =
+        rows[index].toObject().value("name") == poses.getPose(index).m_name &&
+        rows[index].toObject().value("entries").toArray().size() ==
+            int(poses.getPose(index).m_entries.size());
+  if (!same)
+    throw Error("io_error",
+                "The staged pose set did not reload as written; nothing was "
+                "published.",
+                {{"stage", "verify"}});
+  staged.sidecar = librarySidecarBytes(sidecar);
+  writePrivateBytes(QDir(root).filePath(name + ".libinfo"), staged.sidecar);
+  staged.tnzRevision     = written.revision;
+  staged.sidecarRevision = "sha256:" + sha256(staged.sidecar);
+  staged.bytes           = written.bytes.size();
+  staged.files =
+      QJsonArray{Poses + '/' + staged.main, Poses + '/' + name + ".libinfo"};
+  staged.reopened = {{"checked_in", "parse_helper"}, {"poses", rows.size()}};
+  return staged;
+}
+
+// library.pose_set.publish of a new revision of an existing pose set.
+Plan poseRevisionPlan(Context& context, const QJsonObject& request) {
+  Plan plan;
+  plan.operation     = "library.pose_set.publish";
+  plan.kind          = "pose_set";
+  plan.root          = writableSharedRoot(context, Role);
+  Document& document = context.document(requiredString(request, "document_id"));
+  if (requiredString(request, "expected_revision") != document.revisionText())
+    throw Error(
+        "revision_conflict", "The document changed.",
+        {{"document_id", document.id}, {"revision", document.revisionText()}});
+  const QJsonObject target = request.value("target").toObject();
+  if (target.value("mode") != "new_revision")
+    throw Error("invalid_params",
+                "Only target mode new_revision is previewed; a new pose set "
+                "is published directly with on_collision.");
+  QJsonObject pins = target;
+  pins.insert("name", request.value("name"));
+  pins.insert("kind", "pose_set");
+  plan.item = requireTemplate(plan.root, pins);
+  plan.name = plan.item.name;
+  if (!plan.item.recorded)
+    throw Error("invalid_library_item",
+                "A new revision needs the pose set's recorded identity.",
+                {{"reason", "identity_not_recorded"}});
+  const LibrarySidecar& old = plan.item.identity;
+  if (requiredString(target, "item_id") != old.id ||
+      target.value("expected_item_revision").toDouble() != old.revision)
+    throw Error("revision_conflict", "The item's identity or revision changed.",
+                {{"scope", "item"},
+                 {"item_id", old.id},
+                 {"revision", double(old.revision)}});
+  LibrarySidecar sidecar = old;
+  sidecar.revision       = old.revision + 1;
+  plan.staged            = std::make_unique<StagedTemplate>(
+      stagePoseSet(context, document, plan.name, sidecar));
+  plan.targets = publicationTargets(plan.item, *plan.staged, false);
+  finishPlan(context, plan, itemJson(plan.item, double(sidecar.revision)),
+             folderJson(QJsonValue(), QJsonValue(), {}),
+             {"editor_memory_can_overwrite", "unknown_consumers_not_updated"},
+             false);
+  return plan;
+}
+
 Plan planFor(Context& context, const QJsonObject& request) {
   const QString operation = requiredString(request, "operation");
   if (operation == "library.publish") return revisionPlan(context, request);
+  if (operation == "library.pose_set.publish")
+    return poseRevisionPlan(context, request);
   if (operation == "library.rename") return renamePlan(context, request);
   if (operation == "library.delete") return deletePlan(context, request);
   throw Error("invalid_params", "Unknown previewed Library operation.");
@@ -943,10 +1088,11 @@ void ensureFolder(const QString& root, const QString& relative) {
 // The private template copied beside its targets, so every step is a rename
 // within one volume. Removed with everything left in it.
 std::unique_ptr<PrivateDirectory> sharedStage(const QString& root,
+                                              const QString& folder,
                                               const StagedTemplate& staged) {
-  ensureFolder(root, Templates);
+  ensureFolder(root, folder);
   auto stage = std::make_unique<PrivateDirectory>(
-      QDir(root).filePath(Templates + "/.gz-stage-XXXXXX"));
+      QDir(root).filePath(folder + "/.gz-stage-XXXXXX"));
   if (!stage->isValid())
     throw Error("io_error", "Cannot create a staging folder in the Library.",
                 {{"stage", "stage"}, {"published", false}});
@@ -1008,7 +1154,9 @@ struct Committed final {
 // the ordered steps, verify, and undo everything on a failure.
 Committed commitPlan(Context& context, const Plan& plan) {
   std::unique_ptr<PrivateDirectory> stage;
-  if (plan.staged) stage = sharedStage(plan.root, *plan.staged);
+  if (plan.staged)
+    stage = sharedStage(plan.root, plan.item.poseSet ? Poses : Templates,
+                        *plan.staged);
   SharedRootLock lock(context, plan.root, Role);
   requireCurrent(plan.root, plan.targets);
   const QString recovery = recoveryFolderOf(context);
@@ -1026,7 +1174,7 @@ Committed commitPlan(Context& context, const Plan& plan) {
     if (!commit.started()) throw;
     commit.fail(error);
   }
-  for (const QString& folder : {Templates, Icons, recovery})
+  for (const QString& folder : {Templates, Icons, Poses, recovery})
     flushDirectory(QDir(plan.root).filePath(folder));
   return {commit.rows(), commit.recovered(),
           commit.recovered().isEmpty() ? QString() : recovery};
@@ -1045,12 +1193,13 @@ QJsonObject effectsOf(const Committed& committed) {
 // The name a new item takes: the requested one, or with on_collision suffix
 // the native makeUniqueName rule (trailing digits count up from 2).
 QString freeItemName(const QString& root, const QString& name,
-                     const QString& onCollision) {
-  const QSet<QString> templates = takenNames(root, Templates);
-  const QSet<QString> icons     = takenNames(root, Icons);
-  const auto free               = [&](const QString& stem) {
-    return !templates.contains(foldedName(stem + ".tnz")) &&
-           !templates.contains(foldedName(stem + ".libinfo")) &&
+                     const QString& onCollision, bool poseSet = false) {
+  const QSet<QString> items = takenNames(root, poseSet ? Poses : Templates);
+  const QSet<QString> icons =
+      poseSet ? QSet<QString>() : takenNames(root, Icons);
+  const auto free = [&](const QString& stem) {
+    return !items.contains(foldedName(stem + (poseSet ? ".tposes" : ".tnz"))) &&
+           !items.contains(foldedName(stem + ".libinfo")) &&
            !icons.contains(foldedName(stem + " .png"));
   };
   if (free(name)) return name;
@@ -1147,19 +1296,21 @@ QJsonObject publishNew(Context& context, const QJsonObject& params) {
                            thumbnail.artifactId);
 }
 
-QJsonObject publishTemplate(Context& context, const QJsonObject& params) {
+// A target mode new takes only on_collision.
+void requireNewTarget(const QJsonObject& target) {
+  for (const char* key :
+       {"item_id", "expected_item_revision", "expected_file_revision",
+        "write_policy", "plan_digest"})
+    if (target.contains(QLatin1String(key)))
+      throw Error("invalid_params", "target mode new takes only on_collision.",
+                  {{"field", QString(key)}});
+}
+
+// A new revision: the plan recomputed from the request must have the
+// preview's digest.
+Plan acceptedRevision(Context& context, const QJsonObject& params,
+                      const QString& operation, QString& digest) {
   const QJsonObject target = params.value("target").toObject();
-  const QString mode       = requiredString(target, "mode");
-  if (mode == "new") {
-    for (const char* key :
-         {"item_id", "expected_item_revision", "expected_file_revision",
-          "write_policy", "plan_digest"})
-      if (target.contains(QLatin1String(key)))
-        throw Error("invalid_params",
-                    "target mode new takes only on_collision.",
-                    {{"field", QString(key)}});
-    return publishNew(context, params);
-  }
   if (target.contains("on_collision"))
     throw Error("invalid_params",
                 "target mode new_revision takes no on_collision.");
@@ -1171,27 +1322,105 @@ QJsonObject publishTemplate(Context& context, const QJsonObject& params) {
   pins.remove("plan_digest");
   request.insert("target", pins);
   request.remove("operation_id");
-  request.insert("operation", "library.publish");
-  Plan plan            = planFor(context, request);
-  const QString digest = digestOf("plan", plan.json);
+  request.insert("operation", operation);
+  Plan plan = planFor(context, request);
+  digest    = digestOf("plan", plan.json);
   if (digest != requiredString(target, "plan_digest"))
     throw Error("revision_conflict",
                 "The Library or the document changed since the preview; "
                 "preview again.",
                 {{"scope", "plan"}, {"plan_digest", digest}});
+  return plan;
+}
+
+LibrarySidecar stagedSidecar(const Plan& plan) {
   LibrarySidecar sidecar;
   if (!parseLibrarySidecar(plan.staged->sidecar, sidecar))
     throw Error("internal_error", "The staged sidecar does not parse.");
-  const Committed committed = commitPlan(context, plan);
+  return sidecar;
+}
+
+QJsonObject publishTemplate(Context& context, const QJsonObject& params) {
+  const QJsonObject target = params.value("target").toObject();
+  if (requiredString(target, "mode") == "new") {
+    requireNewTarget(target);
+    return publishNew(context, params);
+  }
+  QString digest;
+  const Plan plan =
+      acceptedRevision(context, params, "library.publish", digest);
+  const LibrarySidecar sidecar = stagedSidecar(plan);
+  const Committed committed    = commitPlan(context, plan);
   return publicationResult(plan, sidecar, committed,
                            double(plan.item.identity.revision), digest,
                            params.value("thumbnail_artifact_id").toString());
 }
 
+QJsonObject poseSetResult(const Plan& plan, const LibrarySidecar& sidecar,
+                          const Committed& committed,
+                          const QJsonValue& previous,
+                          const QJsonValue& digest) {
+  return {{"kind", "pose_set"},
+          {"name", plan.name},
+          {"item_id", sidecar.id},
+          {"item_revision", double(sidecar.revision)},
+          {"previous_item_revision", previous},
+          {"file_revision", plan.staged->tnzRevision},
+          {"sidecar_file_revision", plan.staged->sidecarRevision},
+          {"poses", plan.staged->reopened.value("poses")},
+          {"published_files", plan.staged->files},
+          {"consumers", plan.consumers},
+          {"plan_digest", digest},
+          {"warnings", plan.json.value("warnings")},
+          {"effects", effectsOf(committed)}};
+}
+
+// library.pose_set.publish: the document's pose library as a new Library
+// pose set, or a new revision of one after library.preview.
+QJsonObject publishPoseSet(Context& context, const QJsonObject& params) {
+  const QJsonObject target = params.value("target").toObject();
+  if (requiredString(target, "mode") != "new") {
+    QString digest;
+    const Plan plan =
+        acceptedRevision(context, params, "library.pose_set.publish", digest);
+    const LibrarySidecar sidecar = stagedSidecar(plan);
+    const Committed committed    = commitPlan(context, plan);
+    return poseSetResult(plan, sidecar, committed,
+                         double(plan.item.identity.revision), digest);
+  }
+  requireNewTarget(target);
+  Plan plan;
+  plan.operation     = "library.pose_set.publish";
+  plan.kind          = "pose_set";
+  plan.root          = writableSharedRoot(context, Role);
+  Document& document = context.document(requiredString(params, "document_id"));
+  plan.name = freeItemName(plan.root, requireItemName(params, "name"),
+                           requiredString(target, "on_collision"), true);
+  plan.item = readItem(plan.root, plan.name, true);
+  LibrarySidecar sidecar;
+  sidecar.id       = QUuid::createUuid().toString(QUuid::WithoutBraces);
+  sidecar.revision = 1;
+  sidecar.kind     = "poseSet";
+  plan.staged      = std::make_unique<StagedTemplate>(
+      stagePoseSet(context, document, plan.name, sidecar));
+  plan.targets       = publicationTargets(plan.item, *plan.staged, true);
+  plan.item.identity = sidecar;
+  plan.item.recorded = true;
+  finishPlan(context, plan,
+             {{"item_id", sidecar.id},
+              {"revision_before", QJsonValue()},
+              {"revision_after", 1},
+              {"identity", "recorded"}},
+             folderJson(QJsonValue(), QJsonValue(), {}),
+             {"editor_memory_can_overwrite"}, false);
+  const Committed committed = commitPlan(context, plan);
+  return poseSetResult(plan, sidecar, committed, QJsonValue(), QJsonValue());
+}
+
 QJsonObject renameTemplate(Context& context, const QJsonObject& params) {
   const Plan plan           = acceptedPlan(context, "library.rename", params);
   const Committed committed = commitPlan(context, plan);
-  return {{"kind", "template"},
+  return {{"kind", plan.kind},
           {"name", plan.name},
           {"new_name", plan.newName},
           {"item_id", plan.json.value("item").toObject().value("item_id")},
@@ -1209,7 +1438,7 @@ QJsonObject renameTemplate(Context& context, const QJsonObject& params) {
 QJsonObject deleteTemplate(Context& context, const QJsonObject& params) {
   const Plan plan           = acceptedPlan(context, "library.delete", params);
   const Committed committed = commitPlan(context, plan);
-  return {{"kind", "template"},
+  return {{"kind", plan.kind},
           {"name", plan.name},
           {"item_id", plan.json.value("item").toObject().value("item_id")},
           {"item_revision",
@@ -1269,26 +1498,37 @@ QJsonObject publishShape(bool commit) {
 }
 
 QJsonObject renameShape() {
-  return {{"name", nameSchema()},
+  return {{"kind", choice({"template", "pose_set"})},
+          {"name", nameSchema()},
           {"new_name", nameSchema()},
           {"expected_file_revision", sharedRevisionSchema("sha256")}};
 }
 
+QJsonObject poseSetShape() {
+  return {{"document_id", text(1, 128)},
+          {"name", nameSchema()},
+          {"target", targetSchema({"new", "new_revision"}, true)}};
+}
+
 QJsonObject deleteShape() {
-  return {{"name", nameSchema()},
+  return {{"kind", choice({"template", "pose_set"})},
+          {"name", nameSchema()},
           {"expected_file_revision", sharedRevisionSchema("sha256")},
           {"on_known_consumers", choice({"reject", "proceed"})}};
 }
 
 QJsonObject previewRequest() {
   QJsonObject properties{
-      {"operation",
-       choice({"library.publish", "library.rename", "library.delete"})},
+      {"operation", choice({"library.publish", "library.pose_set.publish",
+                            "library.rename", "library.delete"})},
       {"expected_revision", text(1, 128)}};
   for (const QJsonObject& shape :
        {publishShape(false), renameShape(), deleteShape()})
     for (auto it = shape.begin(); it != shape.end(); ++it)
       properties.insert(it.key(), it.value());
+  // A template's kind (rig, symbol) for a publication, the item's kind for a
+  // rename or delete.
+  properties.insert("kind", choice({"rig", "symbol", "template", "pose_set"}));
   return {{"type", "object"},
           {"additionalProperties", false},
           {"properties", properties},
@@ -1303,7 +1543,8 @@ QJsonObject committed(QJsonObject shape) {
 
 QJsonArray keysOf(const QJsonObject& shape) {
   QJsonArray keys;
-  for (const QString& key : shape.keys()) keys.append(key);
+  for (const QString& key : shape.keys())
+    if (key != "kind") keys.append(key);
   return keys;
 }
 
@@ -1338,8 +1579,9 @@ QJsonArray libraryWriteOperations() {
   return {
       sharedDescriptor(
           "library.preview",
-          "Plan a Library template revision, rename or delete; changes "
-          "nothing. The plan lists every file with its current and planned "
+          "Plan a Library template or pose set revision, rename or "
+          "delete; changes nothing. The plan lists every file with its current "
+          "and planned "
           "revision, the level folders kept, recovery paths, known "
           "consumers and warnings, and the plan_digest the write takes.",
           {{"request", previewRequest()}}, {"request"}),
@@ -1351,14 +1593,21 @@ QJsonArray libraryWriteOperations() {
                 "changed.",
                 publishShape(true), {"document_id", "name", "kind", "target"},
                 true),
+      operation("library.pose_set.publish",
+                "Publish the document's pose library as a Library pose set. "
+                "A new item (target mode new) or, after library.preview, a "
+                "new revision; the previous file stays in recovery. Worker "
+                "poses carry no thumbnails. The document is read, not changed.",
+                poseSetShape(), {"document_id", "name", "target"}, true),
       operation("library.rename",
-                "Rename a Library template, its sidecar and icon. Identity, "
+                "Rename a Library template (default kind) or pose set, with "
+                "its sidecar and icon. Identity, "
                 "revision and level folder stay; takes the plan_digest of "
                 "library.preview.",
                 committed(renameShape()), keysOf(committed(renameShape())),
                 true),
       operation("library.delete",
-                "Move a Library template into the root's recovery folder. "
+                "Move a Library template or pose set into recovery. "
                 "Its sidecar, icon and unclaimed level folder go too; known "
                 "consumers refuse it unless on_known_consumers is proceed. "
                 "Takes the plan_digest of library.preview.",
@@ -1370,6 +1619,8 @@ QJsonValue executeLibraryWrite(Context& context, const QString& method,
                                const QJsonObject& params) {
   if (method == "library.preview") return previewLibraryWrite(context, params);
   if (method == "library.publish") return publishTemplate(context, params);
+  if (method == "library.pose_set.publish")
+    return publishPoseSet(context, params);
   if (method == "library.rename") return renameTemplate(context, params);
   if (method == "library.delete") return deleteTemplate(context, params);
   throw Error("method_not_found", "The Library write is not available.");

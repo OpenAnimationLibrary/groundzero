@@ -32,6 +32,7 @@
 #include <QTemporaryDir>
 
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <memory>
 #include <thread>
@@ -246,6 +247,42 @@ QJsonObject poseSummary(const TFilePath& path, int thumbnail) {
   return summary;
 }
 
+// Every entry of a pose set, for library.pose_set.load: the base and each
+// pose's entries as {object, channel, value}, at most 65,536 in all; the
+// thumbnails are only counted (worker poses carry none, RA-13).
+QJsonArray poseEntries(const std::vector<PoseLibrary::Entry>& entries) {
+  QJsonArray rows;
+  for (const PoseLibrary::Entry& entry : entries)
+    rows.append(QJsonObject{
+        {"object", QString::fromStdString(entry.m_objectId.toString())},
+        {"channel", QString::fromStdString(entry.m_channel).left(256)},
+        {"value", std::isfinite(entry.m_value) ? QJsonValue(entry.m_value)
+                                               : QJsonValue()}});
+  return rows;
+}
+
+QJsonObject poseSetEntries(const TFilePath& path) {
+  PoseLibrary poses;
+  if (!LibraryCmd::readPoseSet(path, poses))
+    throw Error("rejected", "The pose set cannot be read.");
+  if (poses.getPoseCount() > MaxPoses)
+    outOfBounds("The pose set has more than 1024 poses.");
+  std::size_t total = poses.getBase().size();
+  QJsonArray rows;
+  for (int index = 0; index < poses.getPoseCount(); ++index) {
+    const PoseLibrary::Pose& pose = poses.getPose(index);
+    total += pose.m_entries.size();
+    if (total > 65536 || pose.m_name.size() > 256)
+      outOfBounds(
+          "The pose set exceeds 65,536 entries or a 256-character "
+          "name.");
+    rows.append(QJsonObject{{"name", pose.m_name},
+                            {"has_thumbnail", !pose.m_thumbnail.isEmpty()},
+                            {"entries", poseEntries(pose.m_entries)}});
+  }
+  return {{"base", poseEntries(poses.getBase())}, {"poses", rows}};
+}
+
 // The worker passes the real project file's path, not a copy: relative
 // project folders resolve against the folder that holds it.
 QJsonObject projectSummary(const TFilePath& input) {
@@ -274,6 +311,7 @@ QJsonObject summarize(Context& context, const QString& kind) {
   if (kind == "abr_tips") return abrTipsSummary(context);
   static const QRegularExpression shape(QRegularExpression::anchoredPattern(
       "(studio_palette|pli_palette|template|project|tzm|pose_set|"
+      "pose_set_entries|"
       "pose_thumbnail:([0-9]{1,4}))"));
   const auto match = shape.match(kind);
   if (!match.hasMatch()) throw Error("rejected", "Unknown parse kind.");
@@ -285,6 +323,7 @@ QJsonObject summarize(Context& context, const QString& kind) {
   if (kind == "template") return templateSummary(context, path);
   if (kind == "project") return projectSummary(path);
   if (kind == "tzm") return metaFileSummary(path);
+  if (kind == "pose_set_entries") return poseSetEntries(path);
   const int thumbnail =
       match.captured(2).isEmpty() ? -1 : match.captured(2).toInt();
   return poseSummary(path, thumbnail);

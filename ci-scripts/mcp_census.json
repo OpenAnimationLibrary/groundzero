@@ -1142,6 +1142,11 @@
    "toolset": "shared-library",
    "writes": true
   },
+  "library.insert": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
   "library.inspect": {
    "origin": "worker",
    "toolset": "shared-library",
@@ -1151,6 +1156,16 @@
    "origin": "worker",
    "toolset": "shared-library",
    "writes": false
+  },
+  "library.pose_set.load": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "library.pose_set.publish": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
   },
   "library.preview": {
    "origin": "worker",
@@ -4785,12 +4800,15 @@
   {
    "id": "library.publish_and_insert",
    "domain": "Production assets and timing",
-   "outcome": "Insert Library items into a scene and publish and load pose sets.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Insert Library templates into a scene as sub-xsheets from a pinned private copy, and publish and load pose sets.",
+   "classification": "exposed",
+   "tools": [
+    "library.insert",
+    "library.pose_set.publish",
+    "library.pose_set.load"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {
