@@ -7646,7 +7646,7 @@
   "id": "fx-text-needs-a-visible-character",
   "file": "toonz/sources/toonz/automation_fx_kinds_titles.cpp",
   "native": true,
-  "find": "  if (!visible)\n",
+  "find": "  if (!text.isEmpty() && !visible)\n",
   "replace": "  if (false)\n",
   "why": "Whitespace-only text is refused: the Text effect casts an infinite fit ratio to int (stdfx/iwa_textfx.cpp).",
   "tests": [
