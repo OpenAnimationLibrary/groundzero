@@ -195,15 +195,16 @@ void channelProblems(const QJsonObject& object,
                      std::vector<SeExprProblem>& problems) {
   for (const char* channel : {"rgb", "alpha"}) {
     const QJsonValue source = object.value(channel);
+    const QString name      = QString::fromLatin1(channel);
     if (!source.isString()) {
       addProblem(problems, "INVALID_DOCUMENT", channel,
-                 QString("The %1 source must be a string.").arg(channel));
+                 QString("The %1 source must be a string.").arg(name));
       continue;
     }
     if (source.toString().toUtf8().size() > kMaxChannelBytes)
       addProblem(problems, "RESOURCE_LIMIT", channel,
                  QString("The %1 source is longer than 65536 bytes.")
-                     .arg(channel));
+                     .arg(name));
   }
 }
 
