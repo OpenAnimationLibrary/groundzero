@@ -1448,7 +1448,8 @@ private:
     check.unavailable("gl_unavailable",
                       "This worker has no usable OpenGL context; renders "
                       "need native OpenGL.",
-                      {{"probe_result", probe.value("result")}});
+                      {{"probe_result", probe.value("result")},
+                       {"probe_endings", probe.value("endings")}});
   }
 
   // PA-2: a frame that reaches a PlasticDeformerFx renders only when the
