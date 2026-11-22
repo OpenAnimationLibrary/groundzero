@@ -10008,7 +10008,7 @@
   "native": true,
   "find": "  if (!decodeMagicMatches(container, header)) {\n    fail(\"decoder_failed\", \"rejected\", \"prepare\",\n         \"The file does not begin as .\" + extension + \" audio does.\");\n    return -1;\n  }\n",
   "replace": "",
-  "why": "The private copy must begin as its extension says before any program reads it (\u00a74 step 2).",
+  "why": "The private copy must begin as its extension says before any program reads it (§4 step 2).",
   "tests": [
    {
     "kind": "acceptance",
@@ -10040,7 +10040,7 @@
   "native": true,
   "find": "  if (known && seconds > MaxSourceSecond)\n    return rejected(\"The audio is longer than 600 seconds.\");\n",
   "replace": "",
-  "why": "A source longer than 600 seconds is refused before it is decoded (\u00a74 step 3).",
+  "why": "A source longer than 600 seconds is refused before it is decoded (§4 step 3).",
   "tests": [
    {
     "kind": "domain",
@@ -10072,7 +10072,7 @@
   "native": true,
   "find": "  if (source.info.container != \"wav\" || !source.info.canonical.isEmpty() ||\n      QString::fromLatin1(source.info.pcmSha256) != decoded.pcmSha256)\n    throw Error(\"invalid_asset\",\n                \"The decoded file changed after its job verified it.\",\n                {{\"job_id\", jobId}});\n",
   "replace": "",
-  "why": "audio.import takes only the PCM the decode job verified, parsed again before it stores it (\u00a74).",
+  "why": "audio.import takes only the PCM the decode job verified, parsed again before it stores it (§4).",
   "tests": [
    {
     "kind": "acceptance",
@@ -10329,8 +10329,8 @@
   "id": "fx-refused-port-at-connect",
   "file": "toonz/sources/toonz/automation_fx.cpp",
   "native": true,
-  "find": "  if (!automationFxPortAdmitted(destination->getFxType(), name))\n",
-  "replace": "  if (false && !automationFxPortAdmitted(destination->getFxType(), name))\n",
+  "find": "  if (!automationFxPortAdmitted(owner->getFxType(), name))\n",
+  "replace": "  if (false && !automationFxPortAdmitted(owner->getFxType(), name))\n",
   "why": "A link to a port the effect's table row refuses (the ino blur's Reference) is refused by fx.connect and the live twin before the graph changes, not first at render preflight.",
   "tests": [
    {
