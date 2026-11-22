@@ -10549,5 +10549,104 @@
     ]
    }
   ]
+ },
+ {
+  "id": "fx-mirror-rule-isotropic-only",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "      if (affine.isIsotropic(kIsotropicTolerance))\n        result = std::min(result, affine.det());\n",
+  "replace": "      result = std::min(result, affine.det());\n",
+  "why": "The mirrored-placement rule applies only to a placement the effect would receive as it is (isotropic within 0.001); an ordinary flip renders (W8 item 4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "finishing_preflight_refuses_only_a_tiny_mirror"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxPreflightTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-mirror-rule-refuses-tiny-mirror",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "        m_geometry.minimumIsotropicDeterminant(node, frame);\n    if (determinant > 0) return;\n",
+  "replace": "        m_geometry.minimumIsotropicDeterminant(node, frame);\n    if (determinant > 0 || true) return;\n",
+  "why": "A mirror small enough to read as isotropic reaches erode/dilate with a negative determinant and is refused before the render (positive_determinant).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "finishing_preflight_refuses_only_a_tiny_mirror"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxPreflightTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-provenance-native-version-from-fx",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "          {\"native_fx_version\", fx->getFxVersion()},\n",
+  "replace": "          {\"native_fx_version\", 1},\n",
+  "why": "A render's fx_provenance names the native version of each effect (3 for Bloom and Adjust Exposure), never a constant.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_provenance_names_versions_and_macro_members",
+     "fx_provenance_survives_a_read_only_render"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-provenance-macro-member-key",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "      identity.insert(\"member_key\", QString::fromStdWString(effect->getFxId()));\n",
+  "replace": "",
+  "why": "A macro's members appear in fx_provenance one row each, told apart by member_key.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "fx_provenance_names_versions_and_macro_members"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxPreflightTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-recipe-missing-types-listed",
+  "file": "toonz/sources/toonz/automation_fx_recipes.cpp",
+  "native": true,
+  "find": "    if (!isAutomationFxTypeAvailable(type.toString())) missing.append(type);\n",
+  "replace": "    if (false) missing.append(type);\n",
+  "why": "A recipe whose effect this build cannot create lists available:false with the type in missing_types (FXR-09 F3).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxRegistryTests"
+    ]
+   }
+  ]
  }
 ]

@@ -43,6 +43,9 @@ constexpr int kXsheetPlacement = -1;
 // box, in the effect's render pixels, may hold at most this many (w8-fx-families
 // S9b).
 constexpr double kMaximumSourceBoxPixels = 4.0 * 1024 * 1024;
+// The tolerance of isAlmostIsotropic (stdfx/stdfx.cpp), by which an effect
+// decides whether the host may hand it the placement unchanged.
+constexpr double kIsotropicTolerance = 0.001;
 
 // The largest factor by which the affine scales any direction. A host that
 // cannot hand an effect its affine renders it at TScale(spectralNorm), and an
@@ -74,10 +77,16 @@ public:
     return result;
   }
 
-  double minimumDeterminant(TFx* fx, int frame) {
+  // The smallest determinant among the placements an effect that handles
+  // only isotropic affines (isAlmostIsotropic, 0.001) would receive as they
+  // are. The host hands any other placement over as a plain scale with a
+  // positive determinant, so those are not mirrored for the effect. Infinity
+  // when no placement reaches the effect unchanged.
+  double minimumIsotropicDeterminant(TFx* fx, int frame) {
     double result = std::numeric_limits<double>::infinity();
     for (const TAffine& affine : affines(fx, frame))
-      result = std::min(result, affine.det());
+      if (affine.isIsotropic(kIsotropicTolerance))
+        result = std::min(result, affine.det());
     return result;
   }
 
@@ -395,13 +404,16 @@ private:
   void requirePositiveDeterminant(TFx* node, TFx*, int frame,
                                   const QJsonObject& identity) {
     QJsonObject details      = identity;
-    const double determinant = m_geometry.minimumDeterminant(node, frame);
+    const double determinant =
+        m_geometry.minimumIsotropicDeterminant(node, frame);
     if (determinant > 0) return;
     details.insert("reason", "positive_determinant");
     details.insert("frame", frame);
     details.insert("determinant", finite(determinant));
     throw Error("fx_preflight_failed",
-                "This effect requires an unmirrored, nonsingular placement.",
+                "This effect would receive a mirrored or singular placement "
+                "within its isotropic tolerance; enlarge the scale of the "
+                "column or camera, or unmirror it.",
                 details);
   }
 
