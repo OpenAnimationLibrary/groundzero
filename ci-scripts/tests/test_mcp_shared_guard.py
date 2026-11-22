@@ -121,6 +121,33 @@ class GuardTest(unittest.TestCase):
         self.assertIn("changed item.txt: content", text)
         self.assertIn("writes_shared_roots", text)
 
+    def test_a_workers_first_call_may_see_its_start_up_remove_staging(self) -> None:
+        staging = self.shared / ".gz-stage-abc123"
+        staging.mkdir()
+        (staging / "palette.tpl").write_text("x")
+        fresh = guard.SharedGuard.from_arguments(
+            ["app", "--shared-root", f"library={self.shared}", "--shared-write", "library"]
+        )
+        assert fresh is not None
+        ticket = fresh.before("operation.status", READ)
+        shutil.rmtree(staging)
+        fresh.after(ticket, READ, {"result": {}})
+        staging.mkdir()
+        ticket = fresh.before("operation.status", READ)
+        shutil.rmtree(staging)
+        with self.assertRaisesRegex(guard.SharedFileViolation, r"removed \.gz-stage-abc123"):
+            fresh.after(ticket, READ, {"result": {}})
+
+    def test_a_workers_first_call_may_not_remove_anything_else(self) -> None:
+        fresh = guard.SharedGuard.from_arguments(
+            ["app", "--shared-root", f"library={self.shared}", "--shared-write", "library"]
+        )
+        assert fresh is not None
+        ticket = fresh.before("operation.status", READ)
+        self.shared_file.unlink()
+        with self.assertRaisesRegex(guard.SharedFileViolation, "removed item.txt"):
+            fresh.after(ticket, READ, {"result": {}})
+
     def test_every_kind_of_change_is_seen(self) -> None:
         changes = {
             "added new.txt": lambda: (self.shared / "new.txt").write_text("x"),

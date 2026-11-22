@@ -19,6 +19,10 @@ reports it is still allowed to change files.
 
 Calls of different workers on one root can overlap in a threaded case; such a bracket cannot say
 who wrote a file, so its comparison is skipped and counted in `SharedGuard.skipped`.
+
+A worker's start-up has no call of its own: it removes the staging a crashed worker left (the
+journal's reconcile of dead writers) before it reads its first request, and the guard cannot tell
+that apart from the first call. Staging removals are therefore allowed in a worker's first bracket.
 """
 
 from __future__ import annotations
@@ -38,6 +42,7 @@ FLAGS = {"--shared-root": SHARED, "--output-root": OUTPUT}
 DECLARES = {SHARED: "writes_shared_roots", OUTPUT: "writes_output_roots"}
 TERMINAL = frozenset({"completed", "failed", "canceled", "deadline_exceeded"})
 REPORTED = 12
+STAGING_PREFIXES = (".gz-stage-", ".groundzero-stage-", ".groundzero-staging-")
 
 _epochs: dict[str, int] = {}
 _epoch_lock = threading.Lock()
@@ -162,6 +167,7 @@ class Ticket:
     declared: frozenset[str]
     before: dict[int, Listing]
     epochs: dict[int, int]
+    first: bool
 
 
 class SharedGuard:
@@ -171,6 +177,7 @@ class SharedGuard:
         self.roots = list(roots)
         self.skipped = 0
         self._writers: dict[str, frozenset[str]] = {}
+        self._calls = 0
 
     @classmethod
     def from_arguments(cls, arguments: Sequence[str]) -> SharedGuard | None:
@@ -188,7 +195,9 @@ class SharedGuard:
         files = (tool or {}).get("effects", {}).get("files", [])
         listings = {index: root.walk() for index, root in enumerate(self.roots)}
         epochs = {index: _bump(root.key) for index, root in enumerate(self.roots)}
-        return Ticket(method, frozenset(files), listings, epochs)
+        first = self._calls == 0
+        self._calls += 1
+        return Ticket(method, frozenset(files), listings, epochs, first)
 
     def after(self, ticket: Ticket, tool: dict[str, Any] | None, response: dict[str, Any]) -> None:
         """Compare every root with its listing before the call and refuse an undeclared change.
@@ -207,6 +216,8 @@ class SharedGuard:
                 continue
             needed = DECLARES[root.kind]
             changes = differences(ticket.before[index], after)
+            if ticket.first:
+                changes = [change for change in changes if not _startup_cleanup(change)]
             if changes and needed not in allowed:
                 problems.append((root, needed, changes))
         self._track_jobs(ticket, tool, response)
@@ -227,6 +238,13 @@ class SharedGuard:
         job = result.get("job_id")
         if writes and starts and isinstance(job, str) and result.get("status") not in TERMINAL:
             self._writers[job] = frozenset(writes)
+
+
+def _startup_cleanup(change: str) -> bool:
+    """Whether a difference is the removal of staging, which a worker's start-up may do."""
+    if not change.startswith("removed "):
+        return False
+    return any(part.startswith(STAGING_PREFIXES) for part in change[len("removed ") :].split("/"))
 
 
 def _job_states(result: dict[str, Any]) -> Iterator[tuple[str, str]]:
