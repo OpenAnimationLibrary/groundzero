@@ -1540,7 +1540,7 @@
  },
  {
   "id": "fx-key-speed-handle-bound",
-  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "file": "toonz/sources/toonz/automation_fx_parameter_kinds.cpp",
   "find": "    if (key.m_type != TDoubleKeyframe::SpeedInOut || index + 1 == count)\n      continue;",
   "replace": "    if (true || key.m_type != TDoubleKeyframe::SpeedInOut || index + 1 == count)\n      continue;",
   "native": true,
@@ -5751,10 +5751,10 @@
  },
  {
   "id": "deformer-stack-inactive-layer-defaults",
-  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "file": "toonz/sources/toonz/automation_fx_family_deformers.cpp",
   "native": true,
-  "find": "  if (id == kInactiveLayers) requireInactiveLayerDefaults(fx);",
-  "replace": "  if (false && id == kInactiveLayers) requireInactiveLayerDefaults(fx);",
+  "find": "  for (const char* layer : kStackLayers) requireLayerDefaults(fx, fresh, layer);",
+  "replace": "  for (const char* layer : kStackLayers) (void)layer;",
   "why": "A Deformer Stack layer's unused types keep their defaults; otherwise an edit the native file does not save is lost at save and reopen.",
   "tests": [
    {
@@ -5767,7 +5767,7 @@
  },
  {
   "id": "deformer-weight-painting-canonical",
-  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "file": "toonz/sources/toonz/automation_fx_family_deformers.cpp",
   "native": true,
   "find": "  if (ascii && TDeformerWeightPainting::fromString(bytes).toString() == bytes)\n    return;",
   "replace": "  if (ascii)\n    return;",
@@ -5785,8 +5785,8 @@
   "id": "deformer-weight-painting-private",
   "file": "toonz/sources/toonz/automation_fx.cpp",
   "native": true,
-  "find": "    if (entry->isHidden() || entry->isObsolete() ||\n        automationFxPrivateWriter(parameterFx(fx), entry->getName()))\n      continue;",
-  "replace": "    if (entry->isHidden() || entry->isObsolete())\n      continue;",
+  "find": "        automationFxPrivateWriter(parameterFx(fx), entry->getName()) ||\n        automationFxHiddenParameter(parameterFx(fx), entry->getName()))\n      continue;",
+  "replace": "        automationFxHiddenParameter(parameterFx(fx), entry->getName()))\n      continue;",
   "why": "fx.parameter.* does not list the Deformer Stack's weight paintings; only the deformer weight tools read and write them.",
   "tests": [
    {
@@ -7105,6 +7105,70 @@
     "kind": "live",
     "names": [
      "skeletonVertexHandlesAreNotLiveEdits"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-provenance-replay-class-from-table",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "          {\"replay_class\", profile ? profile->replayClass : \"stateless\"},",
+  "replace": "          {\"replay_class\", \"stateless\"},",
+  "why": "fx_provenance takes the replay class from the profile table (w8-fx-families section 3); a constant would label a seeded type stateless.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-provenance-seeds-from-table",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "      seeds.insert(seed, seedValue(fx, seed));",
+  "replace": "      (void)seed;",
+  "why": "fx_provenance lists every seed of the table with its value or constant keys, so a render can be replayed (FXR-09 #3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-catalog-replay-class-from-table",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "          {\"replay_class\", profile->replayClass}};",
+  "replace": "          {\"replay_class\", \"stateless\"}};",
+  "why": "fx.catalog advertises the replay class of the table, not a constant (fx-finishing S2 table extension).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-internal-admission-class",
+  "file": "toonz/sources/toonz/automation_scene_content.cpp",
+  "native": true,
+  "find": "  if (internalPlumbing(fx)) return \"internal\";",
+  "replace": "",
+  "why": "The eight hidden scene-builder and renderer types have their own admission class (D-FF-10); the class table of the admission test fails without it.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "native_domain_regressions"
     ]
    }
   ]

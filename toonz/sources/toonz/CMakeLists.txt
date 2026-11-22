@@ -209,7 +209,9 @@ set(HEADERS
     automation_helper_launch.h
     automation_jobs.h
     automation_journal.h
+    automation_fx_parameter_kinds.h
     automation_fx_profile.h
+    automation_fx_profile_types.h
     automation_fx_journal.h
     automation_fx_parameter.h
     automation_live_drawing.h
@@ -482,7 +484,11 @@ set(SOURCES
     automation_fx_groups.cpp
     automation_fx_link.cpp
     automation_fx_preflight.cpp
+    automation_fx_family_core.cpp
+    automation_fx_family_deformers.cpp
+    automation_fx_parameter_kinds.cpp
     automation_fx_profile.cpp
+    automation_fx_profile_types.cpp
     automation_fx_recipes.cpp
     automation_drawing.cpp
     automation_render.cpp
@@ -1550,6 +1556,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_fx_finishing_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_fx_preflight_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_fx_admission_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_fx_registry_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_deformer_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_plastic_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_tracker_test.cpp)

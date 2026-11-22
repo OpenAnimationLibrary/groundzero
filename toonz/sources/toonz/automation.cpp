@@ -844,6 +844,7 @@ int domainTestResult(Context& context) {
   const std::vector<std::pair<const char*, std::function<void()>>> tests{
       // First: the registry holds only the application's own types.
       {"AutomationFxAdmissionTests", [] { runAutomationFxAdmissionTests(); }},
+      {"AutomationFxRegistryTests", [] { runAutomationFxRegistryTests(); }},
       {"AutomationFxTests", [&context] { runAutomationFxTests(context); }},
       {"AutomationFxAuthoringTests",
        [&context] { runAutomationFxAuthoringTests(context); }},

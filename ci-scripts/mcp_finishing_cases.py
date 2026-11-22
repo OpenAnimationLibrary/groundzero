@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
@@ -21,7 +23,10 @@ if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
 
 PROFILE = "builtin-2d-v2"
-ADMITTED_TYPES = 38
+# The admitted-type count is the census claim each admitting slice raises with
+# kAutomationFxAdmittedTypes (automation_fx_profile_types.h).
+CENSUS_PATH = Path(__file__).resolve().parent / "mcp_census.json"
+ADMITTED_TYPES: int = json.loads(CENSUS_PATH.read_text(encoding="utf-8"))["claims"]["fx_builtins"]
 GENERATORS = {
     "STD_radialGradientFx",
     "STD_iwa_LinearGradientFx",
