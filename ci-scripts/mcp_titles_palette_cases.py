@@ -211,7 +211,8 @@ def _toonz_source(case: NativeAcceptance, document: str, gap: bool = False) -> s
 
     With `gap` the left edge of the outline is open at four rows, which the paint runs through.
     """
-    level = case.mutate("level.create", document, name="Cel", format="toonzRaster")
+    name = "Cel gap" if gap else "Cel"
+    level = case.mutate("level.create", document, name=name, format="toonzRaster")
     target = {"level_id": level["level_id"], "drawing_id": {"number": 1, "suffix": ""}}
     case.mutate(
         "drawing.create", document, **target, format="toonzRaster", width=32, height=32, dpi=128
@@ -241,7 +242,7 @@ def _toonz_source(case: NativeAcceptance, document: str, gap: bool = False) -> s
         sharing="all_exposures",
         pixels=pixels,
     )
-    column = case.mutate("column.create", document, name="Cel")
+    column = case.mutate("column.create", document, name=name)
     case.mutate(
         "column.expose",
         document,
