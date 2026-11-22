@@ -1682,7 +1682,19 @@ QJsonValue inspectGrantedProject(Context& context, const QString& projectId) {
   const ProjectEntry project =
       grantedProject(context, {{"project_id", projectId}});
   QString revision;
-  const QJsonObject summary = parsedProject(context, project, revision);
+  QJsonObject summary;
+  try {
+    summary = parsedProject(context, project, revision);
+  } catch (const Error& error) {
+    // A project file deleted after project.list is a project that is gone.
+    if (error.code != "invalid_project" ||
+        error.details.value("cause") != "missing")
+      throw;
+    throw Error("not_found",
+                "The project file no longer exists; call project.list for "
+                "this worker.",
+                {{"project_id", projectId}, {"hint", "project.list"}});
+  }
   return QJsonObject{{"kind", "granted_project"},
                      {"project_id", projectId},
                      {"name", summary.value("name").toString().isEmpty()
