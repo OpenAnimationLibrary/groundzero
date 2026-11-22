@@ -31,6 +31,17 @@ def _program(rgb: str, alpha: str = "1", controls: list | None = None, **extra: 
     return json.dumps(document, separators=(",", ":"), sort_keys=True)
 
 
+def _same_program(case: NativeAcceptance, stored: str, draft: str) -> None:
+    """The effect stores a draft in its canonical form (engine, policy and registry fields added,
+    removed controls archived): compare the program and the control ids the draft states."""
+    kept, given = json.loads(stored), json.loads(draft)
+    case.assertEqual((kept["rgb"], kept["alpha"]), (given["rgb"], given["alpha"]))
+    case.assertEqual(
+        [control["id"] for control in kept["controls"]],
+        [control["id"] for control in given["controls"]],
+    )
+
+
 def _scene(case: NativeAcceptance) -> str:
     return case.create("Procedures")
 
@@ -90,7 +101,8 @@ def invalid_draft_keeps_source_and_revision(case: NativeAcceptance) -> None:
     document = _scene(case)
     effect = _generator(case, document)
     before = _inspect(case, document, effect)
-    case.assertEqual(before["document_text"], _program(*DEFAULT_PROGRAM))
+    stored = json.loads(before["document_text"])
+    case.assertEqual((stored["rgb"], stored["alpha"], stored["controls"]), (*DEFAULT_PROGRAM, []))
     broken = _program("[1,\n  broken(")
     report = case.success(
         "fx.seexpr.validate", {"document_id": document, "fx_id": effect, "draft": broken}
@@ -122,7 +134,7 @@ def invalid_draft_keeps_source_and_revision(case: NativeAcceptance) -> None:
         case.success("scene.summary", {"document_id": document})["revision"],
     )
     applied = _apply(case, document, effect, good)
-    case.assertEqual(_inspect(case, document, effect)["document_text"], good)
+    _same_program(case, _inspect(case, document, effect)["document_text"], good)
     stored = _inspect(case, document, effect)["document_sha256"]
     case.assertEqual(applied["document_sha256"], stored)
     case.assertIsNotNone(applied["graph_delta"])
@@ -363,13 +375,13 @@ def read_only_scene_blocked_but_inspectable(case: NativeAcceptance) -> None:
     read_only = opened["document_id"]
     node = _node(case, read_only, "STD_seexprGeneratorFx")
     shown = case.success("fx.seexpr.inspect", {"document_id": read_only, "fx_id": node})
-    case.assertEqual(shown["document_text"], program)
+    _same_program(case, shown["document_text"], program)
     case.assertEqual(shown["read_only_render"], "blocked_external_code")
     case.assertFalse(shown["admitted"])
     blocked = case.failure(
         "render.preview", case.write_params(read_only, {"frame": 0, "width": 32, "height": 32})
     )
-    case.assertEqual(blocked["code"], "render_blocked")
+    case.assertEqual(blocked["code"], "render_blocked", blocked)
     plan = case.success("scene.import_plan", {"document_id": read_only})
     case.assertNotIn("fx_not_admitted", [loss["kind"] for loss in plan["losses"]])
     request = {
@@ -383,7 +395,7 @@ def read_only_scene_blocked_but_inspectable(case: NativeAcceptance) -> None:
     imported = case.mutate("scene.open", None, import_job_id=job["job_id"])["document_id"]
     copy = _node(case, imported, "STD_seexprGeneratorFx")
     case.assertTrue(_inspect(case, imported, copy)["admitted"])
-    case.assertEqual(_inspect(case, imported, copy)["document_text"], program)
+    _same_program(case, _inspect(case, imported, copy)["document_text"], program)
 
 
 @acceptance_case(shared_worker=True)
@@ -414,10 +426,11 @@ def duplicate_rebuilds_controls_not_macro(case: NativeAcceptance) -> None:
     control = {"id": "gain", "name": "gain", "type": "scalar", "value": 1, "min": 0, "max": 4}
     program = _program("[$u * gain, 0, 0]", "1", [control])
     _apply(case, document, effect, program)
+    stored = _inspect(case, document, effect)["document_text"]
     copy = case.mutate("fx.duplicate", document, fx_id=effect, name="Twin", frame_count=4)
     twin = copy["fx_id"]
     case.assertNotEqual(twin, effect)
-    case.assertEqual(_inspect(case, document, twin)["document_text"], program)
+    case.assertEqual(_inspect(case, document, twin)["document_text"], stored)
     case.mutate(
         "fx.parameter.set",
         document,
@@ -439,7 +452,7 @@ def duplicate_rebuilds_controls_not_macro(case: NativeAcceptance) -> None:
         node["name"]: node["fx_id"]
         for node in case.success("fx.graph", {"document_id": reopened})["effects"]
     }
-    case.assertEqual(_inspect(case, reopened, names["Twin"])["document_text"], program)
+    case.assertEqual(_inspect(case, reopened, names["Twin"])["document_text"], stored)
     kept = _parameters(case, reopened, names["Twin"])["seexprControl_gain__value"]
     case.assertEqual(kept["value"], 3)
     case.mutate("fx.delete", reopened, fx_id=names["Twin"])

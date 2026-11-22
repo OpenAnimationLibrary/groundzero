@@ -846,6 +846,8 @@ bool reportsDelta(const QString& tool) {
       "fx.preset.apply", "fx.macro.create", "fx.macro.expand",
       "fx.group.create", "fx.group.remove", "fx.group.rename", "fx.layout.set",
       "fx.link.add", "fx.link.remove", "fx.port_group.set",
+      // Replaces a SeExpr effect's program.
+      "fx.seexpr.apply",
       // Key writes that can address an effect
       // channel (fx_id).
       "animation.set_keys", "animation.delete_keys", "animation.move_keys",

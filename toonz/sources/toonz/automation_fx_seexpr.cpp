@@ -526,6 +526,24 @@ void requireUnlinked(TFx* native, const QString& id) {
                 {{"fx_id", id}, {"reason", "linked_parameters"}});
 }
 
+// The effect stores the document in its canonical form (it adds the engine
+// and policy versions and the registry, and moves removed controls to the
+// archive), so the stored text is compared by what the draft states: its
+// program and the ids of its controls.
+bool storedTakesDraft(const QString& stored, const QString& draft) {
+  const QJsonObject kept  = documentObject(stored);
+  const QJsonObject given = documentObject(draft);
+  for (const char* field : {"rgb", "alpha"})
+    if (kept.value(field) != given.value(field)) return false;
+  QStringList keptIds;
+  for (const QJsonValue& control : kept.value("controls").toArray())
+    keptIds.append(control.toObject().value("id").toString());
+  for (const QJsonValue& control : given.value("controls").toArray())
+    if (!keptIds.contains(control.toObject().value("id").toString()))
+      return false;
+  return true;
+}
+
 QJsonValue applySeExpr(Context& context, const QJsonObject& params) {
   Document& document = context.document(requiredString(params, "document_id"));
   const QString id   = requiredString(params, "fx_id");
@@ -555,7 +573,7 @@ QJsonValue applySeExpr(Context& context, const QJsonObject& params) {
     const QString stored = automationSeExprText(native);
     const std::vector<SeExprProblem> after =
         automationSeExprPolicyProblems(native, stored);
-    if (stored != draft || !after.empty()) {
+    if (!storedTakesDraft(stored, draft) || !after.empty()) {
       parameter->setValue(before.toStdWString());
       throw Error("INVALID_DOCUMENT",
                   "The effect did not take the program; it keeps the "

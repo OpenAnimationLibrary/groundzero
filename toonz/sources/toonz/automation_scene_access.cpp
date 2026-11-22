@@ -1118,6 +1118,7 @@ const QSet<QString>& forwardedTools() {
                                       "palette.pages",
                                       "palette.style.sample",
                                       "fx.parameter.get",
+                                      "fx.seexpr.inspect",
                                       "animation.channels",
                                       "animation.keys",
                                       "animation.sample",
