@@ -684,6 +684,62 @@ void checkFailuresAndWorkers() {
     require(first->pixels(y)[x] == second->pixels(y)[x], "parallel workers shared mutable interpreter state");
 }
 
+// The kind of the failure a render of fx throws, or None when it renders.
+TSeExpr::ErrorKind failureKind(TRasterFx &fx, int size, const TRenderSettings &settings,
+                               std::string *channel = nullptr) {
+  try {
+    rendered<TPixelF>(fx, size, size, TPointD(-size / 2, -size / 2), 0, settings);
+  } catch (const TSeExprFailure &failure) {
+    TSeExprFailure::Tag tag;
+    require(TSeExprFailure::parse(QString::fromStdWString(failure.getMessage()).toStdString(), tag),
+            "a failure's message does not carry its tag");
+    require(tag.kind == failure.kind() && tag.channel == failure.channel(),
+            "a failure's tag differs from its kind and channel");
+    if (channel) *channel = failure.channel();
+    return failure.kind();
+  }
+  return TSeExpr::ErrorKind::None;
+}
+
+// N-SE-1: a frame has a step budget of its own, and a failure names its kind.
+void checkFrameBudget() {
+  SeExprGeneratorFx fx;
+  set(fx, "width", 8); set(fx, "height", 8);
+  document(fx, "[$u,$v,0.25]", "0.5");
+  TRenderSettings unlimited;
+  const auto reference = rendered<TPixelF>(fx, 8, 8, TPointD(-4, -4), 0, unlimited);
+  TRenderSettings generous; generous.m_expressionStepsPerPixel = 1000;
+  const auto budgeted = rendered<TPixelF>(fx, 8, 8, TPointD(-4, -4), 0, generous);
+  for (int y = 0; y < 8; ++y) for (int x = 0; x < 8; ++x)
+    require(budgeted->pixels(y)[x] == reference->pixels(y)[x],
+            "a frame budget changed the pixels of a frame that fits it");
+  // Every pixel evaluates at least the vector and its three components, so one
+  // step a pixel for each of the two programs cannot cover the frame.
+  TRenderSettings starved; starved.m_expressionStepsPerPixel = 1;
+  std::string channel;
+  require(failureKind(fx, 8, starved, &channel) == TSeExpr::ErrorKind::FrameBudget,
+          "an exhausted frame budget did not fail as frame_budget");
+  require(channel == "RGB", "the frame budget failure does not name the channel that ran out");
+  require(failureKind(fx, 8, unlimited) == TSeExpr::ErrorKind::None,
+          "a frame budget outlived its render");
+  document(fx, "[1/0,0,0]");
+  require(failureKind(fx, 8, unlimited) == TSeExpr::ErrorKind::Nonfinite,
+          "a nonfinite result did not fail as nonfinite");
+  document(fx, "[broken,");
+  require(failureKind(fx, 8, unlimited) == TSeExpr::ErrorKind::Compile,
+          "a source that does not compile did not fail as compile");
+  TRasterPT<TPixelF> input(3, 1); input->fill(TPixelF(0, 0, 0, 1));
+  SeExprColorFx color; color.getInputPort("Source")->setFx(new Source(input));
+  set(color, "samplingRadius", 4);
+  document(color, "sample_rgb(100, 0)");
+  require(failureKind(color, 3, unlimited) == TSeExpr::ErrorKind::SampleRadius,
+          "a sample beyond the radius did not fail as sample_radius");
+  TSeExprFailure::Tag tag;
+  require(!TSeExprFailure::parse("SeExpr RGB: no tag", tag) &&
+              !TSeExprFailure::parse("SeExpr RGB [nonsense]: x", tag),
+          "an untagged message parsed as a tagged failure");
+}
+
 // Control IDs may contain "__": Import Annotations turns `a = curve(...);
 // a__b = 0.5;` into _annot_a and _annot_a__b. Matching parameters by the
 // prefix "seexprControl_c__" read c__x's value as a knot of c, threw
@@ -1198,6 +1254,7 @@ int main(int argc, char **argv) {
     checkDoubleUnderscoreIds(temporary.path());
     checkConcurrentDocumentEdits();
     checkControlLimit();
+    checkFrameBudget();
     std::cout << "seexpr-fx: PASS\n"; return 0;
   } catch (const TException &error) {
     std::cerr << QString::fromStdWString(error.getMessage()).toStdString() << '\n';

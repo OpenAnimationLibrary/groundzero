@@ -125640,6 +125640,445 @@
     ],
     "type": "object"
   },
+  "recovery.list": {
+    "additionalProperties": false,
+    "properties": {
+      "complete": {
+        "type": "boolean"
+      },
+      "copies": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "copied_count": {
+              "maximum": 4096,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "details": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "reason": {
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reason"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "expires_at": {
+              "oneOf": [
+                {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "folder": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "open_with": {
+              "items": {
+                "enum": [
+                  "scene.open_read_only",
+                  "scene.import_plan",
+                  "scene.import_editable"
+                ],
+                "type": "string"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "original_scene": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "exists": {
+                      "oneOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "maxLength": 512,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    "path": {
+                      "oneOf": [
+                        {
+                          "maxLength": 4096,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "root": {
+                      "oneOf": [
+                        {
+                          "maxLength": 4096,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "exists",
+                    "name",
+                    "path",
+                    "root"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "project_link": {
+              "enum": [
+                "present",
+                "missing"
+              ],
+              "type": "string"
+            },
+            "rollback_point": {
+              "type": "boolean"
+            },
+            "saved_at": {
+              "oneOf": [
+                {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "scene_file": {
+              "oneOf": [
+                {
+                  "maxLength": 8192,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "scene_name": {
+              "oneOf": [
+                {
+                  "maxLength": 512,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "state": {
+              "enum": [
+                "complete",
+                "partial",
+                "unreadable"
+              ],
+              "type": "string"
+            },
+            "uncopied": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "maxLength": 512,
+                    "minLength": 0,
+                    "type": "string"
+                  },
+                  "note": {
+                    "maxLength": 512,
+                    "minLength": 0,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "note"
+                ],
+                "type": "object"
+              },
+              "maxItems": 64,
+              "minItems": 0,
+              "type": "array"
+            },
+            "uncopied_count": {
+              "maximum": 4096,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "copied_count",
+            "details",
+            "expires_at",
+            "folder",
+            "open_with",
+            "original_scene",
+            "project_link",
+            "rollback_point",
+            "saved_at",
+            "scene_file",
+            "scene_name",
+            "state",
+            "uncopied",
+            "uncopied_count"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "minItems": 0,
+        "type": "array"
+      },
+      "levels": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "copy": {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              "next_offset": {
+                "oneOf": [
+                  {
+                    "maximum": 8192,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "offset": {
+                "maximum": 8192,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "rows": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "copy_name": {
+                      "oneOf": [
+                        {
+                          "maxLength": 512,
+                          "minLength": 0,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "kind": {
+                      "enum": [
+                        "copied",
+                        "uncopied"
+                      ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "maxLength": 512,
+                      "minLength": 0,
+                      "type": "string"
+                    },
+                    "note": {
+                      "oneOf": [
+                        {
+                          "maxLength": 512,
+                          "minLength": 0,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "original": {
+                      "oneOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "maxLength": 512,
+                              "minLength": 0,
+                              "type": "string"
+                            },
+                            "path": {
+                              "oneOf": [
+                                {
+                                  "maxLength": 4096,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "root": {
+                              "oneOf": [
+                                {
+                                  "maxLength": 4096,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "path",
+                            "root"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "copy_name",
+                    "kind",
+                    "name",
+                    "note",
+                    "original"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 256,
+                "minItems": 0,
+                "type": "array"
+              },
+              "total": {
+                "maximum": 8192,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "copy",
+              "next_offset",
+              "offset",
+              "rows",
+              "total"
+            ],
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "next_offset": {
+        "oneOf": [
+          {
+            "maximum": 4096,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "offset": {
+        "maximum": 4096,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "reasons": {
+        "items": {
+          "enum": [
+            "folders_over_limit",
+            "result_bytes"
+          ],
+          "type": "string"
+        },
+        "maxItems": 2,
+        "minItems": 0,
+        "type": "array"
+      },
+      "recovery_directory": {
+        "maxLength": 8192,
+        "minLength": 1,
+        "type": "string"
+      },
+      "session_marker": {
+        "enum": [
+          "present",
+          "absent"
+        ],
+        "type": "string"
+      },
+      "total": {
+        "maximum": 256,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "complete",
+      "copies",
+      "levels",
+      "next_offset",
+      "offset",
+      "reasons",
+      "recovery_directory",
+      "session_marker",
+      "total"
+    ],
+    "type": "object"
+  },
   "cast.relink.probe": {
     "additionalProperties": false,
     "properties": {

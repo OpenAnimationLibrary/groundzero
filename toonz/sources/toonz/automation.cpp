@@ -100,6 +100,7 @@
 #include "automation_shared.h"
 #include "automation_storyboard.h"
 #include "automation_lipsync.h"
+#include "automation_recovery.h"
 #include "automation_text.h"
 #include "automation_brush.h"
 #include "automation_palette_types.h"
@@ -992,6 +993,8 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationStoryboardTests(context); }},
       {"AutomationLipsyncTests",
        [&context] { runAutomationLipsyncTests(context); }},
+      {"AutomationRecoveryTests",
+       [&context] { runAutomationRecoveryTests(context); }},
       {"AutomationProductionTests",
        [&context] { runAutomationProductionTests(context); }},
       {"AutomationAssistanceTests", [] { runAutomationAssistanceTests(); }},

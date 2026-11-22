@@ -3,7 +3,7 @@
  "claims": {
   "protocol_version": 6,
   "fx_profile": "builtin-2d-v2",
-  "fx_builtins": 68
+  "fx_builtins": 111
  },
  "platforms": {
   "qualified": [
@@ -18,6 +18,7 @@
   "brush_raster.txt",
   "brush_toonzraster.txt",
   "brush_vector.txt",
+  "com.apple.quarantine",
   "details.blockers",
   "details.cause",
   "details.cause_code",
@@ -29,6 +30,7 @@
   "details.owner_tool",
   "details.path",
   "details.plan_digest",
+  "details.probe_endings",
   "details.reason",
   "details.releasable",
   "details.required_gap_tolerance_centi",
@@ -43,7 +45,10 @@
   "failure.code",
   "formats.admitted",
   "inputs.source_fingerprint",
+  "movie.audio",
   "outputs.directory",
+  "recovery.ini",
+  "session.lock",
   "termination.forced_processes"
  ],
  "formats": [
@@ -1998,6 +2003,11 @@
    "toolset": "core",
    "writes": false
   },
+  "recovery.list": {
+   "origin": "worker",
+   "toolset": "maintenance",
+   "writes": false
+  },
   "reference.list": {
    "origin": "worker",
    "toolset": "cast",
@@ -2920,18 +2930,22 @@
    "tools": [],
    "disposition": {
     "kind": "planned",
-    "milestone": "W7"
+    "milestone": "W10"
    }
   },
   {
    "id": "scene.recover_autosave",
    "domain": "Projects and scenes",
-   "outcome": "Restore an autosaved or checkpointed scene into a new copy.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "List the editor's recovery copies in a granted recovery folder and open one through the editable import into a new draft, with its unsaved levels and its original scene reported.",
+   "classification": "exposed",
+   "tools": [
+    "recovery.list",
+    "scene.open_read_only",
+    "scene.import_plan",
+    "scene.import_editable"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {
@@ -2951,12 +2965,17 @@
   {
    "id": "project.portable_collection",
    "domain": "Projects and scenes",
-   "outcome": "Collect a scene and its assets into a relocatable delivery project.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Collect a scene and its assets into a relocatable package: preflight it, save a verified copy into the workspace or an output root, reopen and inspect it, and remove it. A delivery-project folder with a project file is excluded, as a package carries no project file.",
+   "classification": "exposed",
+   "tools": [
+    "scene.save_preflight",
+    "scene.save_copy",
+    "scene.open",
+    "scene.package_info",
+    "package.remove"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {
@@ -4375,7 +4394,7 @@
   {
    "id": "fx.finishing_recipes",
    "domain": "Effects",
-   "outcome": "Build light wrap, rim light, exposure grade, cross dissolve and iris wipe, and the seeded cel edge boil, comic speed lines, halftone print and watercolour wash, from listed recipes of ordinary tool calls.",
+   "outcome": "Build light wrap, rim light, exposure grade, cross dissolve and iris wipe, the seeded cel edge boil, comic speed lines, halftone print and watercolour wash, and the procedural fractal cloud sky, heat haze, kaleidoscope background and spin gradient backdrop, from listed recipes of ordinary tool calls.",
    "classification": "compositional",
    "tools": [
     "fx.recipe.list",
@@ -4394,7 +4413,11 @@
     "ci-scripts/mcp_acceptance.py::test_recipe_cel_edge_boil_runs_literally",
     "ci-scripts/mcp_acceptance.py::test_recipe_comic_speed_lines_runs_literally",
     "ci-scripts/mcp_acceptance.py::test_recipe_halftone_print_runs_literally",
-    "ci-scripts/mcp_acceptance.py::test_recipe_watercolour_wash_runs_literally"
+    "ci-scripts/mcp_acceptance.py::test_recipe_watercolour_wash_runs_literally",
+    "ci-scripts/mcp_acceptance.py::test_recipe_fractal_cloud_sky_runs_literally",
+    "ci-scripts/mcp_acceptance.py::test_recipe_heat_haze_runs_literally",
+    "ci-scripts/mcp_acceptance.py::test_recipe_kaleidoscope_background_runs_literally",
+    "ci-scripts/mcp_acceptance.py::test_recipe_spin_gradient_backdrop_runs_literally"
    ],
    "disposition": {
     "kind": "implemented"
@@ -4645,7 +4668,29 @@
   {
    "id": "render.other_delivery_formats",
    "domain": "Rendering and review",
-   "outcome": "Export other movie, image and interchange formats with a fidelity report.",
+   "outcome": "Export animated SVG, layered PSD and other movie, image and interchange formats with a fidelity report.",
+   "classification": "not_exposed",
+   "tools": [],
+   "disposition": {
+    "kind": "planned",
+    "milestone": "W10"
+   }
+  },
+  {
+   "id": "export.lottie",
+   "domain": "Rendering and review",
+   "outcome": "Export the sheet as an editable Lottie animation with a typed loss report, and publish it through the delivery tools.",
+   "classification": "not_exposed",
+   "tools": [],
+   "disposition": {
+    "kind": "planned",
+    "milestone": "W7"
+   }
+  },
+  {
+   "id": "export.atlas_and_spine",
+   "domain": "Rendering and review",
+   "outcome": "Export a texture atlas or a Spine skeleton with a loss report.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {
@@ -4878,6 +4923,17 @@
    }
   },
   {
+   "id": "audio.inline_preview",
+   "domain": "Production assets and timing",
+   "outcome": "Hear a short inline preview of a clip or the mix without leaving the conversation.",
+   "classification": "not_exposed",
+   "tools": [],
+   "disposition": {
+    "kind": "planned",
+    "milestone": "W10"
+   }
+  },
+  {
    "id": "lipsync.run_analysis",
    "domain": "Production assets and timing",
    "outcome": "Run a mouth-shape analysis on sound and review it before applying.",
@@ -5014,7 +5070,19 @@
    "tools": [],
    "disposition": {
     "kind": "restricted",
-    "reason": "Needs separate authority and an impact preview."
+    "reason": "Needs separate authority. Execution (eviction, retention and deletion of recovery copies, media caches and logs) stays with the editor; admin.recovery_and_cache_preview shows what it would do."
+   }
+  },
+  {
+   "id": "admin.recovery_and_cache_preview",
+   "domain": "Administration",
+   "outcome": "Preview the editor's recovery copies and what its media-cache cleanup would remove, without changing anything.",
+   "classification": "exposed",
+   "tools": [
+    "recovery.list"
+   ],
+   "disposition": {
+    "kind": "implemented"
    }
   },
   {

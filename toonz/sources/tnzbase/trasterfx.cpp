@@ -1308,7 +1308,8 @@ TRenderSettings::TRenderSettings()
     , m_isCanceled(NULL)
     , m_getFullSizeBBox(false)
     , m_linearColorSpace(false)
-    , m_colorSpaceGamma(2.2) {}
+    , m_colorSpaceGamma(2.2)
+    , m_expressionStepsPerPixel(0) {}
 
 //------------------------------------------------------------------------------
 

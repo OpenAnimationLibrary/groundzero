@@ -265,6 +265,7 @@ private:
     static const std::map<std::string, NamedCheck> named{
         {"positive_determinant", &Preflight::requirePositiveDeterminant},
         {"boundary_blur_extent", &Preflight::requireBoundaryBlurExtent},
+        {"blend_back_input", &Preflight::requireBlendBack},
         {"missing_font", &Preflight::requireInstalledFont},
         {"resource_frame_missing", &Preflight::requireResourceFrame}};
     return named;
@@ -362,6 +363,23 @@ private:
         std::max(1.0, std::floor(extentValue(effect, "repeats", frame) + 0.5));
     requireExtent(effect, {"amount", repeats, 1024}, frame,
                   m_geometry.scale(node, frame), identity);
+  }
+
+  // The ino blends draw Fore onto an uncleared tile while Back is open
+  // (stdfx/ino_common.cpp), so their pixels would be undefined: a render with
+  // Back open is refused (w8-fx-families S9a).
+  void requireBlendBack(TFx*, TFx* effect, int frame,
+                        const QJsonObject& identity) {
+    TFxPort* back = effect->getInputPort("Back");
+    if (back && back->isConnected()) return;
+    QJsonObject details = identity;
+    details.insert("reason", "missing_input");
+    details.insert("port", "Back");
+    details.insert("frame", frame);
+    throw Error("fx_preflight_failed",
+                "This blend needs its Back input: connect it before "
+                "rendering, or its pixels are undefined.",
+                details);
   }
 
   // Fonts are never files: a family or style that is not installed on this

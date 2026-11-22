@@ -48,6 +48,7 @@
 #include "automation_annotations.h"
 #include "automation_notes.h"
 #include "automation_lipsync.h"
+#include "automation_recovery.h"
 #include "automation_meta.h"
 #include "automation_palette_types.h"
 #include "automation_runtime.h"
@@ -250,6 +251,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"lipsync",
        "Lip-sync timing import from Papagayo and Rhubarb files and exact "
        "application to drawing columns."},
+      {"maintenance",
+       "Read-only previews of what the editor keeps and cleans up: its "
+       "recovery copies and the media cache it would trim."},
       {"subxsheets",
        "Sub-xsheet definitions: create, inspect, instance timing, rename, "
        "independent clones and deletion."},
@@ -485,6 +489,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(remapOperations(), executeRemap, "sheet");
   add(timelineRetimeOperations(), executeTimelineRetime, "sheet");
   add(lipsyncOperations(), executeLipsync, "lipsync");
+  add(recoveryOperations(), executeRecovery, "maintenance");
   add(
       assistanceOperations(),
       [](Context&, const QString& method, const QJsonObject& params) {

@@ -708,7 +708,7 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 68 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 111 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -747,6 +747,26 @@ node. Time Code draws with a fixed family (Helvetica, Arial on Windows); where t
 another, `fx.graph` reports `FONT_SUBSTITUTED` with the family used. These thirteen are
 detached-only: the live FX tools refuse them (`type_not_live`).
 The catalog also admits the colour effects 3D LUT bake, EXR AOV and reference colour match.
+The catalog also admits fourteen procedural background, distortion and cel motion blur effects
+(checker board, spin gradient, four-point gradient, ino clouds, fractal noise, kaleidoscope, alpha
+distance gradient, warp, ripple, random wave, linear wave, Perlin noise, cel directional blur and
+cel radial blur). Fractal noise admits the fractal types 0, 1, 2, 3, 6 and 7 and keeps its
+conical option off (`OUT_OF_RANGE` for another value). Warp reports `REQUIRED_INPUT_MISSING` in
+`fx.graph` until its `warper` input is connected. The two cel blurs are `seeded_stateless`
+(`noiseSeed` and `seed`: an integer from 1 to 1,000, constant keys only). Tile
+(`STD_iwa_TileFx`) is not admitted: it places its tiles from the tile that renders it, which
+differs between renders of the same frame. The fourteen are detached-only: the live FX tools
+refuse them (`type_not_live`).
+The catalog also admits twenty-nine compositing modes: the 22 ino blends (add, color burn,
+color dodge, cross dissolve, darken, darker color, divide, hard light, hard mix, lighten, lighter
+color, linear burn, linear dodge, linear light, multiply, over, overlay, pin light, screen, soft
+light, subtract and vivid light) and the core add, atop, color burn, color dodge, max, min and
+subtract. An ino blend needs its `Back` input: `fx.graph` reports `REQUIRED_INPUT_MISSING` on it
+and a render with `Back` open is refused (`fx_preflight_failed`, reason `missing_input`), because
+the native blends `Fore` onto an uncleared tile. Opacity and gamma adjust keep their native ranges
+(add's opacity 0 to 10); add's `value` is 0 to 100. Every combination but atop takes a `Source`
+group of 2 to 64 ports (`fx.port_group.set`); atop has an `Up` and a `Down`. The 29 are
+detached-only: the live FX tools refuse them (`type_not_live`).
 Deformer points and lengths are admitted within 1,000 inches of the origin (in the
 native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer
 stack layer keeps the parameters of the types it does not use at their defaults, since
@@ -3204,6 +3224,28 @@ hold sticky notes or cell marks; the plan counts both under `annotations`. Panel
 with their rows. A block move permutes rows, so two panels never land on one frame: the plan
 lists `tag_collisions` (empty) and a collision would refuse the call as `already_exists`.
 
+The `maintenance` toolset previews what the editor keeps and cleans up, and changes
+nothing. `recovery.list` reads the folder the editor's recovery mode writes its copies to
+(`<profile>/recovery`), which the person grants as an input root: the worker never reads the
+editor's profile and takes no option for it. Each `<date>_<time>_<scene>` folder with a
+`recovery.ini` is one copy, listed newest first (`offset`, `limit` up to 64, at most 256
+folders; `complete: false` with `reasons` when a bound cut the listing). A copy's `state` is
+`complete`, `partial` (levels with unsaved changes the editor could not copy, listed in
+`uncopied` and, with `copy` and `level_offset`, `level_limit`, in `levels`) or `unreadable` with
+`details.reason` (`manifest_missing`, `manifest_too_large` over 64 KiB, `manifest_format`,
+`manifest_section`, `manifest_version`, `scene_file_missing` and the other reasons the editor's
+own reader would refuse for). `saved_at` and `expires_at` (14 days later: when the editor
+removes it) are UTC. `original_scene` names the saved scene the copy came from, with its
+granted `root` and the `path` below it, and `exists` only when a granted root holds it: a path
+outside the roots is never probed. `rollback_point` is always false: a copy is a recovery
+source, never a rollback point. `recovery.ini` is copied into the worker's private runtime and
+decoded there with `QSettings`, so nothing in the granted folder is touched. A copy opens as
+any read-only scene: `scene.open_read_only` on its `scene_file`, `scene.import_plan` (levels the
+copy refers to by absolute path outside the roots come out as `level_load_failed` losses) and
+`scene.import_editable` into a new draft; the original scene is never replaced. The editor
+deletes recovery copies, the worker never does. `session_marker` says whether the editor's
+`session.lock` is there: an editor is running, or the last session did not end normally.
+
 The `lipsync` toolset applies mouth timing to a drawing column. `lipsync.import`
 reads a Papagayo `.dat` file (`MohoSwitch1` header, `<frame> <shape>` lines with
 1-based, strictly increasing frames, Preston Blair shapes with `other` as `etc`) or
@@ -3972,6 +4014,8 @@ the adapter and the live editor bridge add the rest.
   `intake.import`, `intake.preflight`, `intake.provenance`, `intake.refresh`
 - `lipsync` toolset (3):
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
+- `maintenance` toolset (1):
+  `recovery.list`
 - `poses` toolset (8):
   `pose.apply`, `pose.base.set`, `pose.capture`, `pose.delete`, `pose.inspect`, `pose.update`,
   `retarget.apply`, `retarget.propose`
