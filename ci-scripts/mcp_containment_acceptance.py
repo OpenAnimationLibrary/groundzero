@@ -95,6 +95,8 @@ def read_identity(child: subprocess.Popen[str]) -> dict[str, Any]:
     identity = json.loads(line)
     if identity.get("contained") is not True or identity.get("helper", -1) < 1:
         raise ValueError("Fixture did not establish helper containment")
+    if identity.get("sandbox") is not (sys.platform == "darwin"):
+        raise ValueError("Fixture reports the wrong operating-system sandbox availability")
     return identity
 
 

@@ -3,6 +3,7 @@
 #include "automation_drawing_analysis.h"
 #include "automation_configured_program.h"
 #include "automation_helper_launch.h"
+#include "automation_sandbox.h"
 #include "automation_jobs.h"
 #include "automation_journal.h"
 #include "automation_library_write.h"
@@ -1190,6 +1191,11 @@ int executeWorker(QApplication& application, QFile& output,
   context.outputRoots         = options.outputRoots;
   context.authority           = options.authority;
   context.runtimeDirectory    = runtime;
+  // Helpers apply their sandbox profile now: start-up is done and no input
+  // has been read.
+  if (!options.parseHelper.isEmpty() || !options.conversionHelper.isEmpty() ||
+      !options.sceneHost.isEmpty())
+    enterHelperSandbox();
   if (!options.parseHelper.isEmpty())
     return runSharedParseHelper(context, options.parseHelper, output);
   if (!options.conversionHelper.isEmpty())
@@ -1283,7 +1289,8 @@ int runWorker(int argc, char* argv[]) {
     const bool helper =
         !options.parseHelper.isEmpty() || !options.conversionHelper.isEmpty();
     const bool helpersContained = !helper && options.sceneHost.isEmpty() &&
-                                  establishAutomationContainment();
+                                  establishAutomationContainment() &&
+                                  helperSandboxAvailable();
 #ifndef _WIN32
     if (std::signal(SIGPIPE, SIG_IGN) == SIG_ERR)
       throw Error("io_error",

@@ -546,6 +546,7 @@ set(SOURCES
     automation_build_identity.cpp
     automation_helper_launch.cpp
     automation_sandbox.cpp
+    automation_sandbox_macos.cpp
     automation_configured_program.cpp
     automation_jobs.cpp
     automation_journal.cpp

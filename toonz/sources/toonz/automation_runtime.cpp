@@ -2,6 +2,7 @@
 #include "automation_helper_launch.h"
 #include "automation_jobs.h"
 #include "automation_plastic.h"
+#include "automation_sandbox.h"
 #include "automation_shared_parse.h"
 
 #include "tiio.h"
@@ -59,7 +60,8 @@ constexpr int MaxGraphicsElapsedMs = GraphicsProbeDeadlineMs;
 constexpr int MaxGraphicsProbeRuns = 2;
 const QStringList GraphicsResults{
     "context_ready", "no_context", "no_framebuffer", "readback_mismatch",
-    "crashed",       "timeout",    "memory",         "disk_full"};
+    "crashed",       "timeout",    "memory",         "disk_full",
+    "sandbox_failed"};
 // Below this much free space on the runtime volume a helper that died is
 // taken to have died for want of disk: it builds a private runtime folder
 // (settings, string table, caches) before it reaches OpenGL.
@@ -688,6 +690,17 @@ QJsonObject fontsReport() {
           {"families", std::min(families, 65536)}};
 }
 
+// What contains the helpers this worker starts (contract w7-helper-sandbox).
+QJsonObject sandboxReport(const Context& context) {
+  const SandboxMode mode = sandboxMode();
+  return {{"mode", sandboxModeName(mode)},
+          {"enforced", mode != SandboxMode::None},
+          {"helpers_contained", context.helpersContained()},
+          {"contained_kinds",
+           QJsonArray::fromStringList(sandboxContainedKinds())},
+          {"excluded", QJsonArray::fromStringList(sandboxExclusions())}};
+}
+
 QJsonArray toolsetsReport(const Context& context) {
   QJsonArray result;
   for (const QString& name : context.toolsets) {
@@ -768,6 +781,7 @@ QJsonValue inspect(Context& context, const QJsonObject& params) {
       {"stuff", QJsonObject{{"kind", "private_runtime"}, {"library", "empty"}}},
       {"fonts", fontsReport()},
       {"components", QJsonObject{{"see", "assistance.inspect"}}},
+      {"sandbox", sandboxReport(context)},
       {"toolsets", toolsetsReport(context)}};
   if (QJsonDocument(result).toJson(QJsonDocument::Compact).size() >
       ResponseBytes)

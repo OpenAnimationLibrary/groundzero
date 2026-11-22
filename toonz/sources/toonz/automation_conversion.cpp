@@ -16,6 +16,7 @@
 #include "automation_level_lifecycle.h"
 #include "automation_ownership.h"
 #include "automation_runtime.h"
+#include "automation_sandbox.h"
 #include "automation_scene_host.h"
 #include "automation_scene_shared.h"
 #include "automation_shared_parse.h"
@@ -317,6 +318,7 @@ private:
     if (m_process.exitStatus() == QProcess::CrashExit) return "crashed";
     if (m_process.exitCode() == 124) return "timeout";
     if (m_process.exitCode() == 125) return "memory";
+    if (isSandboxExit(m_process.exitCode())) return SandboxFailedCause;
     return m_process.exitCode() == 0 ? QString() : QString("crashed");
   }
 
