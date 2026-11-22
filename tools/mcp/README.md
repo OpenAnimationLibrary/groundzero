@@ -718,7 +718,8 @@ never turning the link into a disconnection. Each catalog entry also lists `exte
 (`kind: builtin` and the native `plugin_id`) and `hidden`; `menu_categories` is
 `not_reported` (the editor's menu layout is not in the worker's runtime). Each parameter of
 the catalog and of `fx.parameter.get`, `set` and `set_key` describes its `kind` (`number`,
-`integer_choice`, `integer`, `enum`, `boolean`, `color`, `point` or `unsupported`), its
+`integer_choice`, `integer`, `enum`, `boolean`, `color`, `point`, `range`, `spectrum`,
+`text`, `font`, `style_index_list` or `unsupported`), its
 `default` (color components 0 to 255), `bounds` with `admitted` (what the worker accepts),
 `native` and `slider` ranges (a null side is unbounded) and their `source`, its `measure`
 and `unit` (as `animation.channels` names it), and for menus `choices` of `{id, label}`
@@ -726,6 +727,16 @@ where the id is the value. `fx.parameter.get` also gives the result's `revision`
 `native_fx_version`, and per parameter `sample {frame, value}`, `animated` and
 `edit_constraint`: null, `locked_column` (via the column), `outside_profile`,
 `unsupported_type`, or `linked_parameters` (via the group: a write changes every member).
+The titles and particles kinds take these values: a `range` is `[minimum, maximum]`, ordered at
+every frame, and a key sets both ends at its frame; a `spectrum` is 2 to 16 stops
+`{position, color}` with positions from 0 to 1 that never decrease, and is static (a key is
+`NOT_ANIMATABLE`); `text` is 1 to 1,000 UTF-16 units with at least one non-whitespace
+character and no control character other than a line feed; a `font` is
+`{family, style, pixel_size}` with a pixel size from 4 to 512, and the family and style must
+already be installed on the worker host (`text.fonts` lists them; otherwise
+`FONT_UNAVAILABLE`, before any change; no font file is ever loaded); a `style_index_list` is 1
+to 256 palette style indexes from 0 to 4,095 or `[first, last]` ranges, stored as the native
+comma list.
 Parameters still carry `value` and `keyframes`; their removal waits for the next protocol
 version. Each catalog entry gives `parameter_count`; a call without `types` lists every type's
 parameters except the deformers' (`parameters_listed: false` and an empty list, since the

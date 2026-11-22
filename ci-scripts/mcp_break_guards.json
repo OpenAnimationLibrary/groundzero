@@ -7290,5 +7290,101 @@
     ]
    }
   ]
+ },
+ {
+  "id": "fx-range-ends-share-keys",
+  "file": "toonz/sources/toonz/automation_fx_kinds_titles.cpp",
+  "native": true,
+  "find": "  if (!shared)\n",
+  "replace": "  if (false)\n",
+  "why": "Range ends keyed at different frames are refused, so a range key always sets both ends (fx-finishing S4).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxTitleKindsTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-range-ordered",
+  "file": "toonz/sources/toonz/automation_fx_kinds_titles.cpp",
+  "native": true,
+  "find": "  if (low <= high) return;\n",
+  "replace": "  return;\n",
+  "why": "A range's minimum never exceeds its maximum at a key or a speed handle point, so it is ordered at every frame.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxTitleKindsTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-spectrum-static",
+  "file": "toonz/sources/toonz/automation_fx_kinds_titles.cpp",
+  "native": true,
+  "find": "  if (edit.key)\n",
+  "replace": "  if (false)\n",
+  "why": "A key on a spectrum is NOT_ANIMATABLE: spectra are static (w8-fx-families section 4).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxTitleKindsTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-text-needs-a-visible-character",
+  "file": "toonz/sources/toonz/automation_fx_kinds_titles.cpp",
+  "native": true,
+  "find": "  if (!visible)\n",
+  "replace": "  if (false)\n",
+  "why": "Whitespace-only text is refused: the Text effect casts an infinite fit ratio to int (stdfx/iwa_textfx.cpp).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxTitleKindsTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-font-installed-only",
+  "file": "toonz/sources/toonz/automation_fx_kinds_titles.cpp",
+  "native": true,
+  "find": "  if (!missing.isEmpty())\n",
+  "replace": "  if (false)\n",
+  "why": "A font family or style that is not installed is FONT_UNAVAILABLE before any change; no font file is loaded.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxTitleKindsTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-style-index-range-upward",
+  "file": "toonz/sources/toonz/automation_fx_kinds_titles.cpp",
+  "native": true,
+  "find": "  if (last > kMaximumStyleId || first > last)\n",
+  "replace": "  if (last > kMaximumStyleId)\n",
+  "why": "A stored style index range that runs downwards is refused instead of being skipped by the native parser.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxTitleKindsTests"
+    ]
+   }
+  ]
  }
 ]
