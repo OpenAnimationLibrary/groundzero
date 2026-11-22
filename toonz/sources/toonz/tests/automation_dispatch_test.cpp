@@ -327,7 +327,9 @@ QString domainToolset(const QString& name) {
   if (name.startsWith("recovery.") || name.startsWith("media_cache."))
     return "maintenance";
   if (name.startsWith("pose.") || name.startsWith("retarget.")) return "poses";
-  if (name.startsWith("cast.") && name != "cast.list" && name != "cast.usage")
+  if ((name.startsWith("cast.") && name != "cast.list" &&
+       name != "cast.usage") ||
+      name == "reference.list")
     return "cast";
   if (name.startsWith("inbetween.")) return "inbetween";
   if (name.startsWith("deformer.")) return "deformers";
