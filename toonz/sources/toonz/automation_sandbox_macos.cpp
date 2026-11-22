@@ -32,8 +32,12 @@ const QStringList SystemReadSubpaths{
     "/System",          "/usr/lib",           "/usr/share",
     "/Library/Apple",   "/Library/Frameworks", "/Library/Fonts",
     "/Library/ColorSync", "/private/var/db/timezone"};
-const QStringList SystemReadFiles{"/private/etc/localtime", "/dev/null",
-                                  "/dev/zero", "/dev/random", "/dev/urandom"};
+// "/" is read by every shell resolving its working directory, and the system
+// library opens /dev/dtracehelper in each process (P-SB-1: Sandbox log).
+const QStringList SystemReadFiles{"/",          "/private/etc/localtime",
+                                  "/dev/null",  "/dev/zero",
+                                  "/dev/random", "/dev/urandom",
+                                  "/dev/dtracehelper"};
 // Where a package manager keeps the libraries a configured program links by
 // absolute path (probe P-AU-5: the pinned FFmpeg is a Homebrew build).
 const QStringList PackagePrefixes{
@@ -127,6 +131,17 @@ QStringList executableFiles(const QString& program, const QString& kind) {
   return files;
 }
 
+// macOS starts /bin/sh by executing /bin/bash as its variant, so a program or
+// interpreter that is /bin/sh may execute and read /bin/bash too.
+QStringList withShellVariant(QStringList files) {
+  const QString shell = QFileInfo("/bin/sh").canonicalFilePath();
+  const QString bash  = QFileInfo("/bin/bash").canonicalFilePath();
+  if (!shell.isEmpty() && !bash.isEmpty() && files.contains(shell) &&
+      !files.contains(bash))
+    files.append(bash);
+  return files;
+}
+
 [[noreturn]] void unknownCategory(const HelperPolicy& policy,
                                   const QString& category) {
   throw Error("internal_error",
@@ -174,7 +189,8 @@ SandboxRequest requestFor(const HelperPolicy& policy,
         canonicalPath(launch.stagingDirectory, "staging", policy.kind));
   if (policy.gpu) request.writeSubpaths += gpuCacheSubpaths();
   if (policy.configuredProgram)
-    request.execFiles = executableFiles(launch.program, policy.kind);
+    request.execFiles =
+        withShellVariant(executableFiles(launch.program, policy.kind));
   request.readSubpaths.removeDuplicates();
   return request;
 }
