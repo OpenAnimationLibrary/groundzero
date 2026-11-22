@@ -1052,6 +1052,19 @@ def _move_plan(f: Fixture) -> list[Call]:
     ]
 
 
+def _export_preflight(f: Fixture) -> list[Call]:
+    request: dict[str, Any] = {"format": "lottie", "start_frame": 0, "end_frame": 0}
+    named = {"images": "files", "name": "take"}
+    return [
+        Call("main", _pinned(f, **request)),
+        Call("reopened", _pinned(f, f.reopened, **request)),
+        Call("images as files", _pinned(f, **request, options=named)),
+        Call("without content", _pinned(f, f.bare, **request)),
+        Call("stale", _stale(f, **request), "stale_revision"),
+        Call("unknown format", _pinned(f, format="gif"), SCHEMA),
+    ]
+
+
 def _assistance(_f: Fixture) -> list[Call]:
     return [
         Call("all", {}),
@@ -1452,6 +1465,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "motion_path.inspect": _path,
     "audio.inspect": _pinned_with("revision_conflict"),
     "audio.waveform": _waveform,
+    "export.preflight": _export_preflight,
     "storyboard.move_plan": _move_plan,
     "rig.inspect": _pinned_with("revision_conflict"),
     "deformer.chain.inspect": _deformer_chain,

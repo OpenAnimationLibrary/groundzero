@@ -398,6 +398,52 @@ grammar and refusals above; the parent must already exist) and `items`, 1 to 8
   and `not_included`. An exact retry returns the recorded result and writes nothing,
   after a restart too (`receipt.source: journal`).
 
+### Structured exports (`export.preflight`, `export.submit`)
+
+A Lottie export writes the camera view of a frame range as an editable animation:
+shape layers for vector drawings, image layers for raster drawings, precomposition
+layers for sub-xsheets, one null layer per column with its placement keyed frame by
+frame. Both tools take `document_id`, `format` (`lottie`), `start_frame` and `end_frame`
+(scene rows, default the whole scene) and `options {images: embed | files, name}`.
+Editable documents only: a read-only scene goes through `scene.import_editable` first.
+
+- `export.preflight` (`expected_revision`) writes nothing. It runs the exporter's own
+  classification without rendering raster drawings and reports `representation`: per
+  column its `representations` (`editable_vector`, `embedded_raster` or
+  `raster_files`, `precomposition`, `omitted`) and the codes of its losses, `camera`
+  (the composition), `losses`, `possible_losses`, `estimate {layers, files, bytes}`,
+  `composition`, five `checks` (`range`, `size`, `lane`, `retention`, `storage`: each
+  `{name, state, code, detail}`; a failing check is a result, `ready` false),
+  `flattened_alternative` (`render.submit` and its profiles, for a pixel-exact
+  delivery) and `plan_digest`. A loss is `{code, treatment, count, targets,
+  total_targets}`: `treatment` is `approximated` or `omitted`; `targets` are up to 64
+  column, object or level handles. The codes are `fx`, `fx_columns`, `color_filter`,
+  `clipping_mask`, `z_depth`, `stacking_order`, `shear`, `plastic_or_mesh`, `sound`,
+  `nested_too_deep`, `other_level_type`, `raster_render_failed`,
+  `special_style_main_color` and `opacity_envelope_uniform`. `raster_render_failed`
+  only a render can tell: `possible_losses` lists it when the range has raster
+  drawings.
+- `export.submit` (`operation_id`, `plan_digest`, `accept_losses`, `deadline_ms` up to
+  600,000) recomputes the plan (`plan_changed` with the current digest), requires every
+  loss code of the plan in `accept_losses` (`losses_not_accepted`, `details.missing`;
+  `raster_render_failed` may be listed beforehand) and the checks (`invalid_params`,
+  `resource_limit`, `render_busy`, `render_limit`), then starts a `structured_export`
+  job on the render lane. The document is written as a verified private snapshot; a
+  contained helper process of this executable (no network, no GPU, 600 s, 2 GiB)
+  reopens it, runs the exporter, renders raster drawings with the native level writers
+  and writes `animation.json` and `images/` in the job's private directory. The worker
+  then verifies: the animation parses (at most 64 MiB, no repeated key), every image
+  asset is embedded or a file that exists, no file is unreferenced, the layer count,
+  frame span, composition size and frame rate equal the plan's and the losses equal
+  the plan's. A mismatch fails the job (`export_verification_failed`); a canceled or
+  failed job leaves nothing. `job.status` carries `export` (`plan_digest`, range,
+  size, `content_layers`, `editable_layers`, `files`, `bytes`); `job.result` pages
+  `files` (`{path, role, size_bytes, sha256, media_type}`) and lists `losses`.
+- `delivery.preflight` and `delivery.publish` accept the job as an item: its folder
+  holds `animation.json` and `images/`, roles `animation` and `image`, and
+  `delivery.json` lists it with kind `lottie` and a `structured` block (format, losses,
+  editable layers, composition). Nothing is ever written to a path the caller names.
+
 A failure after copying began is `partially_applied` with `details.cause_code`
 `delivery_write_failed` (a refused rename is `publication_unsupported` itself),
 `details.stage` (`stage`, `copy`, `verify`, `flush`, `publish`), `details.reason`
@@ -3907,8 +3953,8 @@ the adapter and the live editor bridge add the rest.
   `plastic.deformation.detach`, `plastic.mesh.create`, `plastic.mesh.inspect`,
   `plastic.mesh.remesh`, `plastic.rigidity.set`, `plastic.skeleton.create`,
   `plastic.skeleton.delete`, `plastic.skeleton.edit`, `plastic.skeleton.inspect`
-- `delivery` toolset (2):
-  `delivery.preflight`, `delivery.publish`
+- `delivery` toolset (4):
+  `delivery.preflight`, `delivery.publish`, `export.preflight`, `export.submit`
 - `expressions` toolset (7):
   `curve_data.import`, `curve_data.inspect`, `curve_data.remove`, `expression.bake`,
   `expression.dependencies`, `expression.rebind`, `expression.validate`
