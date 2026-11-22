@@ -3417,6 +3417,7 @@
   "level.remove": {
     "handler": "removeLevel",
     "read": [
+      "collection_memberships_dropped",
       "column_id",
       "column_index",
       "first_frame",

@@ -1,5 +1,7 @@
 #include "automation_level_lifecycle.h"
 
+#include "automation_cast.h"
+
 #include "automation_consequences.h"
 #include "automation_drawing.h"
 #include "automation_drawing_common.h"
@@ -844,6 +846,60 @@ void restoreSharedName(TLevelSet& cast, const std::wstring& name) {
 }
 
 // The removal record every policy reports before the level goes.
+// LC-3 (contract w7-library-cast §3.2): a removal bound to the level's
+// removal_digest from cast.removal.plan, and the collection policy a member
+// level needs. Both are checked before anything changes; returns whether the
+// level's memberships are dropped.
+bool requireCastRemoval(Document& document, TXshLevel& level,
+                        const QJsonObject& params) {
+  const int memberships = dormantMemberships(document, level);
+  if (memberships > 0 && !params.contains("collection_policy"))
+    invalidParams(
+        "The level is a collection member; set collection_policy drop or "
+        "keep_dormant.",
+        "collection_policy_required");
+  if (params.contains("removal_digest")) {
+    const QString current = automationRemovalDigest(document, &level);
+    if (current.isEmpty())
+      throw Error("resource_limit",
+                  "The usage inventory is incomplete, so no removal digest "
+                  "can be checked.",
+                  {{"limit", "inventory"}, {"reason", "inventory_incomplete"}});
+    if (current != params.value("removal_digest").toString())
+      throw Error("revision_conflict",
+                  "The level's usage, keep tag or collections changed since "
+                  "cast.removal.plan; plan again.",
+                  {{"scope", "plan"},
+                   {"level_id", params.value("level_id")},
+                   {"removal_digest", current}});
+  }
+  return memberships > 0 && params.value("collection_policy") == "drop";
+}
+
+// Remove the level's identity from every collection, comparing what the
+// native setter stored; returns the memberships dropped.
+int dropMemberships(Document& document, const TXshLevel& level) {
+  TSceneProperties& properties = *document.scene->getProperties();
+  auto collections             = properties.getCastCollections();
+  int dropped                  = 0;
+  for (auto& collection : collections)
+    dropped += collection.members.removeAll(level.getCastId());
+  properties.setCastCollections(collections);
+  if (properties.getCastCollections() != collections)
+    throw Error("native_error",
+                "The native collections differ from the planned drop.");
+  return dropped;
+}
+
+// Drop the level's collection memberships when the policy is drop, and report
+// how many were dropped; keep_dormant leaves them, counted as dormant.
+void applyCollectionPolicy(Document& document, const TXshLevel& level,
+                           bool drop, QJsonObject& result) {
+  const int dropped = drop ? dropMemberships(document, level) : 0;
+  result.insert("collection_memberships_dropped", dropped);
+  if (drop) result.insert("collection_memberships_dormant", 0);
+}
+
 QJsonObject removalRecord(Document& document, const QJsonObject& params,
                           TXshLevel& level, const LevelUsage& usage,
                           TXshSimpleLevel* replacement) {
@@ -903,8 +959,10 @@ QJsonValue removeSoundLevel(Context& context, Document& document,
   requirePolicyFields(params, policy);
   const LevelUsage usage = scanLevelUsage(document, level);
   requireRemovable(document, usage, policy, nullptr);
+  const bool drop    = requireCastRemoval(document, *level, params);
   QJsonObject result = removalRecord(document, params, *level, usage, nullptr);
   context.markMutationStarted();
+  applyCollectionPolicy(document, *level, drop, result);
   clearSoundClips(usage);
   if (scanLevelUsage(document, level).cells != 0)
     throw Error("native_error",
@@ -933,9 +991,11 @@ QJsonValue removeLevel(Context& context, const QJsonObject& params) {
     requireReplacement(*level, *replacement, usage,
                        params.value("allow_type_change").toBool());
   requireRemovable(document, usage, policy, replacement);
+  const bool drop = requireCastRemoval(document, *level, params);
   QJsonObject result =
       removalRecord(document, params, *level, usage, replacement);
   context.markMutationStarted();
+  applyCollectionPolicy(document, *level, drop, result);
   const qint64 rewritten = rewriteLevelUsage(usage, replacement);
   result.insert("cells_cleared", replacement ? 0 : rewritten);
   result.insert("cells_replaced", replacement ? rewritten : 0);
@@ -1767,7 +1827,12 @@ QJsonArray levelLifecycleOperations() {
        {"level_id", handleSchema()},
        {"exposure_policy", enumSchema({"refuse", "clear", "replace"})},
        {"replacement_level_id", handleSchema()},
-       {"allow_type_change", QJsonObject{{"type", "boolean"}}}},
+       {"allow_type_change", QJsonObject{{"type", "boolean"}}},
+       {"removal_digest", QJsonObject{{"type", "string"},
+                                      {"minLength", 64},
+                                      {"maxLength", 64},
+                                      {"pattern", "^[0-9a-f]{64}$"}}},
+       {"collection_policy", enumSchema({"drop", "keep_dormant"})}},
       {"document_id", "level_id", "exposure_policy"}, true));
   catalog.append(operation(
       "drawing.merge",

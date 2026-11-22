@@ -1697,6 +1697,15 @@ each blocker with the first exposing top-sheet column and frame. An inventory st
 its budget or a cycle gives no removable level and null digests; `plan_digest` covers the
 levels' digests. It never changes the document.
 
+`level.remove` takes the plan's per-level `removal_digest` (optional): it is recomputed for
+that level, and a change in its exposures, column locks or reference flags, keep tag or
+collections is `revision_conflict` with `scope: plan`; an inventory that cannot be completed
+is `resource_limit` (`reason: inventory_incomplete`). A level in a collection needs
+`collection_policy`: `drop` removes its identity from every collection
+(`collection_memberships_dropped`), `keep_dormant` leaves the memberships dormant; without it
+the call is `invalid_params` (`reason: collection_policy_required`). Remove several unused
+levels with one call each, each bound to its own digest.
+
 `cast.duplicates.submit` (optional `level_ids`, `deadline_ms` 1,000 to 600,000, default
 120,000) starts a `cast_duplicates` job on the analysis lane bound to the document's
 revision: each vector, Toonz raster or raster level is written twice with the native level

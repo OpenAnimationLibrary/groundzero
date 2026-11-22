@@ -718,6 +718,61 @@ void consolidation(Context& context) {
   std::cout << "automation-cast-test: duplicates and consolidation PASS\n";
 }
 
+// level.remove with removal_digest and collection_policy (LC-3).
+void removalDigestAndPolicy(Context& context) {
+  Dispatcher dispatcher(context);
+  Document& document =
+      createDocument(context, dispatcher, "Cast removal digest");
+  const QString member = createLevel(dispatcher, document, "Member", 1);
+  const QString loose  = createLevel(dispatcher, document, "Loose", 1);
+  const QString set =
+      result(dispatcher, "cast.collection.create",
+             at(document, {{"name", "Set"}, {"level_ids", QJsonArray{member}}}))
+          .value("collection")
+          .toObject()
+          .value("collection_id")
+          .toString();
+  auto plan = result(dispatcher, "cast.removal.plan", at(document));
+  const QString looseDigest =
+      planRow(plan, loose).value("removal_digest").toString();
+  const QString memberDigest =
+      planRow(plan, member).value("removal_digest").toString();
+  const auto unset = failure(
+      dispatcher, "level.remove",
+      at(document, {{"level_id", member}, {"exposure_policy", "refuse"}}));
+  require(reasonOf(unset) == "collection_policy_required",
+          "a collection member was removed without a policy");
+  result(dispatcher, "cast.levels.update",
+         at(document, {{"level_ids", QJsonArray{loose}},
+                       {"tags", QJsonArray{"Keep"}}}));
+  const auto stale = failure(dispatcher, "level.remove",
+                             at(document, {{"level_id", loose},
+                                           {"exposure_policy", "refuse"},
+                                           {"removal_digest", looseDigest}}));
+  require(codeOf(stale) == "revision_conflict" &&
+              stale.value("details").toObject().value("scope") == "plan",
+          "a stale removal digest was admitted");
+  plan = result(dispatcher, "cast.removal.plan", at(document));
+  result(dispatcher, "level.remove",
+         at(document, {{"level_id", loose},
+                       {"exposure_policy", "refuse"},
+                       {"removal_digest",
+                        planRow(plan, loose).value("removal_digest")}}));
+  const auto removed = result(dispatcher, "level.remove",
+                              at(document, {{"level_id", member},
+                                            {"exposure_policy", "refuse"},
+                                            {"removal_digest", memberDigest},
+                                            {"collection_policy", "drop"}}));
+  require(removed.value("collection_memberships_dropped") == 1 &&
+              removed.value("collection_memberships_dormant") == 0,
+          "drop did not remove the membership");
+  for (const auto& collection :
+       document.scene->getProperties()->getCastCollections())
+    require(collection.id != set || collection.members.isEmpty(),
+            "the dropped member is still in its collection");
+  std::cout << "automation-cast-test: level.remove digest and policy PASS\n";
+}
+
 void releaseDocuments(Context& context, const QSet<QString>& kept) {
   for (const QJsonValue& row : context.documents()) {
     const QString id = row.toObject().value("document_id").toString();
@@ -734,7 +789,7 @@ void runAutomationCastTests(Context& context) {
   // most 32 and later domain tests create their own.
   for (void (*test)(Context&) :
        {foldersAndLevels, collections, organizationRoundTrip, removalPlan,
-        consolidation}) {
+        removalDigestAndPolicy, consolidation}) {
     QSet<QString> before;
     for (const QJsonValue& row : context.documents())
       before.insert(row.toObject().value("document_id").toString());
