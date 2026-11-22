@@ -9544,6 +9544,804 @@
   ]
  },
  {
+  "id": "media-cache-retired-removal-lock",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "    if (retired.held) {\n",
+  "replace": "    if (true) {\n",
+  "why": "A retired folder whose removal lock is held is not offered for removal, as in MediaCache::trim.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_lists_leases_and_the_plan"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-cache-active-never-removed",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "    if (generation.active() || plan.bytesAfter <= target) continue;\n",
+  "replace": "    if (plan.bytesAfter <= target) continue;\n",
+  "why": "A generation with an active or foreign-host lease is never in would_remove (PRD-22 #4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_lists_leases_and_the_plan"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-cache-trim-order",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "                return left.accessedMs < right.accessedMs;\n",
+  "replace": "                return left.accessedMs > right.accessedMs;\n",
+  "why": "Generations are visited by last access, oldest first, as MediaCache::trim sorts them.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_lists_leases_and_the_plan"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-cache-foreign-host-lease-protects",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "      state = \"foreign_host\";\n",
+  "replace": "      state = \"stale\";\n",
+  "why": "A lease of another host is never stale, so its generation is never removed.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_lists_leases_and_the_plan"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-cache-held-gate-reported",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "== Holder::Dead ? \"stale\"",
+  "replace": "== Holder::Dead ? \"held\"",
+  "why": "A gate held by a live process is reported held, a dead holder's stale.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_target_gate_and_foreign_entries"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-cache-foreign-entries-counted",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "    ++root.foreign;\n",
+  "replace": "    root.foreign += 0;\n",
+  "why": "Entries the cache never writes are counted and never sized (PRD-22 #5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_target_gate_and_foreign_entries"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-cache-metadata-bytes",
+  "file": "toonz/sources/toonz/automation_media_cache.cpp",
+  "native": true,
+  "find": "    generation.bytes += sizeOfFile(root, generation.name + \".txt\");\n",
+  "replace": "    generation.bytes += 0;\n",
+  "why": "A generation's bytes include its .txt metadata file, as MediaCache::usage counts them.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "media_cache_preview_lists_leases_and_the_plan"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationMediaCacheTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-llvm-backend-allowed",
+  "file": "toonz/sources/toonz/automation_fx_seexpr.cpp",
+  "native": true,
+  "find": "  if (backend != \"interpreter\")",
+  "replace": "  if (false)",
+  "why": "A document that asks for the LLVM backend is refused: procedure policy 1 runs the interpreter only (D-SE-2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "llvm_backend_refused"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxSeExprTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-stale-source-applied",
+  "file": "toonz/sources/toonz/automation_fx_seexpr.cpp",
+  "native": true,
+  "find": "    throw Error(\"DOCUMENT_CHANGED\",",
+  "replace": "    throw Error(\"INVALID_DOCUMENT\",",
+  "why": "An apply that names a program the effect no longer holds is refused as DOCUMENT_CHANGED.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "invalid_draft_keeps_source_and_revision"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-refused-draft-applied",
+  "file": "toonz/sources/toonz/automation_fx_seexpr.cpp",
+  "native": true,
+  "find": "  if (!problems.empty()) refuse(problems, id);",
+  "replace": "  if (false) refuse(problems, id);",
+  "why": "A draft that fails the policy is refused before any change, and the program and the revision stay.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "invalid_draft_keeps_source_and_revision",
+     "printf_refused",
+     "llvm_backend_refused"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxSeExprTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-file-control-allowed",
+  "file": "toonz/sources/toonz/automation_fx_seexpr.cpp",
+  "native": true,
+  "find": "      if (control.value(\"type\").toString() == \"string\" &&",
+  "replace": "      if (false && control.value(\"type\").toString() == \"string\" &&",
+  "why": "A string control that names a file or a directory is refused: it would store a local path in the document.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "printf_refused"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxSeExprTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-frame-budget-unset",
+  "file": "toonz/sources/toonz/automation_render.cpp",
+  "native": true,
+  "find": "  settings.m_expressionStepsPerPixel      = kAutomationSeExprStepsPerPixel;",
+  "replace": "  settings.m_expressionStepsPerPixel      = 0;",
+  "why": "A worker render gives every SeExpr effect a step budget for the frame (N-SE-1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "budget_nonfinite_radius_end_in_expression_failed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-failure-read-from-text",
+  "file": "toonz/sources/toonz/automation_expression_failure.cpp",
+  "native": true,
+  "find": "  if (!TSeExprFailure::parse(message.toStdString(), tag)) return {};",
+  "replace": "  return {};",
+  "why": "A frame failure of a SeExpr effect is read from its tag into expression_failed.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "budget_nonfinite_radius_end_in_expression_failed"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxSeExprTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-duplicate-copies-parameters",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "  if (!dynamic_cast<TFxSeExprSource*>(native)) {",
+  "replace": "  if (true) {",
+  "why": "fx.duplicate of a SeExpr effect uses the effect's own clone, which rebuilds the controls of the document.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "duplicate_rebuilds_controls_not_macro"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxSeExprTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-procedure-class-external",
+  "file": "toonz/sources/toonz/automation_scene_content.cpp",
+  "native": true,
+  "find": "  if (runsProcedure(fx)) return \"procedure\";",
+  "replace": "  if (runsProcedure(fx)) return \"external_code\";",
+  "why": "A SeExpr effect is classed as a procedure, not as external code (D-SE-5).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxAdmissionTests",
+     "AutomationFxSeExprTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "seexpr-import-keeps-refused-program",
+  "file": "toonz/sources/toonz/automation_import.cpp",
+  "native": true,
+  "find": "        !(fxAdmitted(node) || automationIsProcedure(node)) ||",
+  "replace": "        !fxAdmitted(node) ||",
+  "why": "An import checks a SeExpr effect's program under the policy and drops the effect when it is refused (D-SE-4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "unknown_version_repairable_not_evaluable"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-probe-failure-sticky",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "      (state.media && !force && !repinnable(state.media->tree)))\n",
+  "replace": "      (state.media && !force))\n",
+  "why": "A media tool tree that broke a rule the person can fix is probed again on the next request, so MP4 and decodes recover after the fix (W7P-2).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRuntimeTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "media-tools-not-rechecked-for-decode",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "  if (!mediaToolsUnchanged(context))\n    return state.mediaChanged ? QString(\"changed\")\n                              : state.media->tree.failure;\n",
+  "replace": "",
+  "why": "Before every decode the pinned media tools are checked again, so a changed or newly quarantined file refuses the run (R-PROG-4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "decode_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lipsync-tools-not-rechecked",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "  if (!lipsyncToolsUnchanged(context))\n    return state.lipsyncChanged ? QString(\"changed\")\n                                : state.lipsync->tree.failure;\n",
+  "replace": "",
+  "why": "Before every analysis the pinned Rhubarb tree is checked again, so a changed file refuses the run (R-PROG-4).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationLipsyncTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lipsync-models-unchecked",
+  "file": "toonz/sources/toonz/automation_lipsync_job.cpp",
+  "native": true,
+  "find": "  if (reason.isEmpty() && recognizer == \"pocketsphinx\" &&\n      !lipsyncProbeResult(context)->pocketsphinx)\n    reason = \"recognizer_missing\";\n",
+  "replace": "",
+  "why": "pocketsphinx is refused when res/ holds no models for it, rather than started and failed.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "recognizer_unavailable_reasons"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lipsync-lane-not-checked",
+  "file": "toonz/sources/toonz/automation_lipsync_job.cpp",
+  "native": true,
+  "find": "  registry.admitAudio();\n  auto job                = std::make_shared<LipsyncAnalysisJob>();",
+  "replace": "  auto job                = std::make_shared<LipsyncAnalysisJob>();",
+  "why": "One audio job runs at a time: a second analysis is refused audio_busy, never started beside the first (D8).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "second_analysis_is_audio_busy"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lipsync-link-dropped",
+  "file": "toonz/sources/toonz/automation_lipsync_job.cpp",
+  "native": true,
+  "find": "  job->link               = audio.link;\n",
+  "replace": "  job->link               = QJsonObject{};\n",
+  "why": "An analysis keeps the source_link of the audio it was made from, so lipsync.apply can tell it went stale.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "analysis_job_with_fake_rhubarb"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lipsync-mix-link-not-compared",
+  "file": "toonz/sources/toonz/automation_lipsync.cpp",
+  "native": true,
+  "find": "  return QString::fromLatin1(automationTrackSha256(mix.track)) == expected;\n",
+  "replace": "  return true;\n",
+  "why": "lipsync.apply compares a mix analysis's digest with the mix of its range now, so a changed mix is stale_analysis.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "analysis_job_with_fake_rhubarb"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lipsync-output-parsed-loosely",
+  "file": "toonz/sources/toonz/automation_lipsync_job.cpp",
+  "native": true,
+  "find": "    registered = registerRhubarbAnalysis(bytes, shapeSet, recognizer, link);\n",
+  "replace": "    registered = QJsonObject{{\"analysis_id\", \"analysis_unparsed\"}};\n",
+  "why": "Rhubarb's output reaches an analysis only through the strict JSON parser (R-PROG-11).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "recognizer_failures"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "decode-magic-unchecked",
+  "file": "toonz/sources/toonz/automation_audio_decode.cpp",
+  "native": true,
+  "find": "  if (!decodeMagicMatches(container, header)) {\n    fail(\"decoder_failed\", \"rejected\", \"prepare\",\n         \"The file does not begin as .\" + extension + \" audio does.\");\n    return -1;\n  }\n",
+  "replace": "",
+  "why": "The private copy must begin as its extension says before any program reads it (\u00a74 step 2).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "decode_failures_are_typed"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "decode-codec-list-unchecked",
+  "file": "toonz/sources/toonz/automation_audio_decode.cpp",
+  "native": true,
+  "find": "  if (decoder.isEmpty())\n    return rejected(\"The first audio stream's codec (\" + codec.left(32) +\n                    \") is not admitted for .\" + container + \" audio.\");\n",
+  "replace": "",
+  "why": "Only the six admitted codecs by container reach the decoder (D-AU7-8).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioDecodeTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "decode-duration-unbounded",
+  "file": "toonz/sources/toonz/automation_audio_decode.cpp",
+  "native": true,
+  "find": "  if (known && seconds > MaxSourceSecond)\n    return rejected(\"The audio is longer than 600 seconds.\");\n",
+  "replace": "",
+  "why": "A source longer than 600 seconds is refused before it is decoded (\u00a74 step 3).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioDecodeTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "decode-network-protocols-allowed",
+  "file": "toonz/sources/toonz/automation_audio_decode.cpp",
+  "native": true,
+  "find": "          \"-loglevel\",\n          \"error\",\n          \"-protocol_whitelist\",\n          \"file\",\n",
+  "replace": "          \"-loglevel\",\n          \"error\",\n",
+  "why": "FFmpeg reads files only: the protocol whitelist stays on the decode command (R-PROG-7, D-AU7-21).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioDecodeTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "decode-import-takes-unverified-job",
+  "file": "toonz/sources/toonz/automation_audio.cpp",
+  "native": true,
+  "find": "  if (source.info.container != \"wav\" || !source.info.canonical.isEmpty() ||\n      QString::fromLatin1(source.info.pcmSha256) != decoded.pcmSha256)\n    throw Error(\"invalid_asset\",\n                \"The decoded file changed after its job verified it.\",\n                {{\"job_id\", jobId}});\n",
+  "replace": "",
+  "why": "audio.import takes only the PCM the decode job verified, parsed again before it stores it (\u00a74).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "decode_import_refuses_a_changed_file"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "live-recovery-retry-needs-recovery-mode",
+  "file": "toonz/sources/toonz/automation_live_recovery.cpp",
+  "native": true,
+  "find": "  if (AutosaveRecovery::status().state == AutosaveRecovery::State::Disabled)\n",
+  "replace": "  if (false)\n",
+  "why": "A retry with recovery mode off is unsupported_target by name; the preference is never turned on (D-RX7-6).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "retryRespectsRecoveryMode"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "export-submit-requires-plan-digest",
+  "file": "toonz/sources/toonz/automation_export.cpp",
+  "native": true,
+  "find": "  if (plan.digest != requiredString(params, \"plan_digest\"))\n    throw Error(\"plan_changed\",",
+  "replace": "  if (false)\n    throw Error(\"plan_changed\",",
+  "why": "export.submit recomputes the plan and requires the digest the person saw (D-RX7-9).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "export_losses_typed_and_required",
+     "export_refuses_what_it_cannot_plan"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "export-submit-requires-every-loss-accepted",
+  "file": "toonz/sources/toonz/automation_export.cpp",
+  "native": true,
+  "find": "    if (!accepted.contains(loss.m_code)) missing.append(loss.m_code);",
+  "replace": "    if (false) missing.append(loss.m_code);",
+  "why": "Every loss code of the plan is listed in accept_losses before a job starts (D-RX7-9).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "export_losses_typed_and_required"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "export-digest-binds-the-revision",
+  "file": "toonz/sources/toonz/automation_export.cpp",
+  "native": true,
+  "find": "      {\"source_revision\", revision},\n",
+  "replace": "      {\"source_revision\", QString()},\n",
+  "why": "A plan's digest names the revision it was made for: an edit makes it stale.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "export_refuses_what_it_cannot_plan"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "export-images-option-follows-the-request",
+  "file": "toonz/sources/toonz/automation_export.cpp",
+  "native": true,
+  "find": "  request.embed = images == \"embed\";",
+  "replace": "  request.embed = true;",
+  "why": "options.images decides embedded images or image files, in the plan and in the job.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "preflight_separates_editable_and_flattened",
+     "export_runs_verifies_and_matches_the_structure"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "export-unrenderable-raster-needs-acceptance",
+  "file": "toonz/sources/toonz/automation_export.cpp",
+  "native": true,
+  "find": "    if (!m_accepted.contains(\"raster_render_failed\"))\n      throw Unverified{\"losses_not_accepted\",",
+  "replace": "    if (false)\n      throw Unverified{\"losses_not_accepted\",",
+  "why": "A raster drawing the renderer cannot make is a loss the request must accept, never a silent hole (FXR-20 F3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "export_reports_unrenderable_raster"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "export-failed-job-leaves-nothing",
+  "file": "toonz/sources/toonz/automation_export.cpp",
+  "native": true,
+  "find": "    if (state != State::Completed) removeEverything();",
+  "replace": "",
+  "why": "A canceled or failed export removes its private directory (D-RX7-10).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "export_publishes_only_through_delivery"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "delivery-publishes-structured-exports",
+  "file": "toonz/sources/toonz/automation_delivery.cpp",
+  "native": true,
+  "find": "  if (!output) output = structuredOutput(*job);\n",
+  "replace": "",
+  "why": "delivery.publish accepts a structured_export job as an item; nothing else writes an export (FXR-20 #4).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "export_publishes_only_through_delivery",
+     "export_runs_verifies_and_matches_the_structure"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-filters-blur-reference-refused",
+  "file": "toonz/sources/toonz/automation_fx_family_filters.cpp",
+  "native": true,
+  "find": "  return row.extent(\"radius\", 0, 50, 1, 1024)\n      .preflightCheck(\"reference_port_open\");\n",
+  "replace": "  return row.extent(\"radius\", 0, 50, 1, 1024);\n",
+  "why": "The ino blur does not admit a Reference input: a render with it connected is refused.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_ino_blur_does_not_admit_a_reference"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-filters-source-box-limit",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "    if (!(pixels > kMaximumSourceBoxPixels)) return;\n",
+  "replace": "    if (true) return;\n",
+  "why": "Auto matte and tile render their whole Source box: a box over 4 megapixels is refused.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_source_box_is_bounded_for_auto_matte_and_tile"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-filters-quad-ratio",
+  "file": "toonz/sources/toonz/automation_fx_family_filters.cpp",
+  "native": true,
+  "find": "constexpr double kMaximumEdgeRatio = 4;\n",
+  "replace": "constexpr double kMaximumEdgeRatio = 400;\n",
+  "why": "Cast shadow and corner pin render their input at the largest destination to source edge ratio: past 4 is refused.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_distortion_quads_stay_non_degenerate"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-filters-shift-bound",
+  "file": "toonz/sources/toonz/automation_fx_family_filters.cpp",
+  "native": true,
+  "find": "          .bound(\"shift_lightness\", -1, 1)\n",
+  "replace": "",
+  "why": "The HLS adjust's lightness shift has no native range: the profile bounds it to -1 to 1 (the hue loop of the native never ends for infinity).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-filters-keep-prefix-empty",
+  "file": "toonz/sources/toonz/automation_fx_family_filters.cpp",
+  "native": true,
+  "find": "          .bound(\"keepPrefix\", 0, 64)",
+  "replace": "          .bound(\"keepPrefix\", 1, 64)",
+  "why": "Colour script's style prefix is empty by default and the text kind admits it through the row's length bound.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_colour_script_keep_prefix_is_short_text"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-text-kind-row-length",
+  "file": "toonz/sources/toonz/automation_fx_kinds_titles.cpp",
+  "native": true,
+  "find": "      limits.maximum = static_cast<int>(bound.maximum);\n",
+  "replace": "      limits.maximum = kMaximumTextUnits;\n",
+  "why": "A row's bound on a text parameter states its length limits: colour script's prefix is at most 64 units.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_colour_script_keep_prefix_is_short_text"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-filters-palette-source-diagnostic",
+  "file": "toonz/sources/toonz/automation_fx_family_filters.cpp",
+  "native": true,
+  "find": "  return row.dependsOn(\"palette\").dependsOn(\"toonz_level_source\");\n",
+  "replace": "  return row.dependsOn(\"palette\");\n",
+  "why": "Auto patch, colour script and corner pin act on palette data: off a Toonz level they report TOONZ_LEVEL_SOURCE_REQUIRED.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "filters_palette_types_need_a_toonz_source"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-refused-port-at-connect",
+  "file": "toonz/sources/toonz/automation_fx.cpp",
+  "native": true,
+  "find": "  if (!automationFxPortAdmitted(destination->getFxType(), name))\n",
+  "replace": "  if (false && !automationFxPortAdmitted(destination->getFxType(), name))\n",
+  "why": "A link to a port the effect's table row refuses (the ino blur's Reference) is refused by fx.connect and the live twin before the graph changes, not first at render preflight.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationFxRegistryTests"
+    ]
+   }
+  ]
+ },
+ {
   "id": "particles-texture-group-one-port",
   "file": "toonz/sources/toonz/automation_fx_profile.cpp",
   "find": "if (type == \"STD_particlesFx\") return prefix == \"Texture\" ? 1 : 0;",
@@ -9561,10 +10359,10 @@
  },
  {
   "id": "particles-control-port-refused",
-  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
-  "find": "return !(type == \"STD_particlesFx\" && port.compare(0, 7, \"Control\") == 0);",
-  "replace": "return true;",
-  "why": "Control ports of a particle node are never connected: its control parameters are pinned to 0.",
+  "file": "toonz/sources/toonz/automation_fx_family_particles.cpp",
+  "find": "      .refusedPort(\"Control1\")\n",
+  "replace": "",
+  "why": "Control1 of a particle node is never linked: its control parameters are pinned to 0.",
   "native": true,
   "tests": [
    {

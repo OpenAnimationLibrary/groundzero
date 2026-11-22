@@ -100,6 +100,9 @@ bool automationFxParametersOnRequest(const std::string& type);
 std::vector<std::string> automationFxPreflightChecks(const std::string& type);
 // Whether the live FX tools create and edit the type (the table's live flag).
 bool automationFxTypeLive(const std::string& type);
+// Whether a link may feed `port` of an effect of `type`: false for a port
+// its table row refuses (refusedPort); true for every other port and type.
+bool automationFxPortAdmitted(const std::string& type, const std::string& port);
 // How many ports a dynamic port group of an admitted type may hold through
 // fx.port_group.set; 0 when the worker does not edit that group.
 int automationFxMaxGroupPorts(const std::string& type);
@@ -109,10 +112,6 @@ int automationFxMaxGroupPorts(const std::string& type);
 // section 3). 0 when the worker does not edit the group.
 int automationFxPortGroupMaximum(const std::string& type,
                                  const std::string& prefix);
-// Whether fx.connect may use the named input port of an admitted type: false
-// for the Control ports of a particle node (its control parameters are
-// pinned to 0, so no control image is ever read).
-bool automationFxPortAdmitted(const std::string& type, const std::string& port);
 // The replay class of one particle node (w8-particles section 2) and the
 // conditions that keep it from random_access. Derived, never stored.
 // Implemented by the particles family.

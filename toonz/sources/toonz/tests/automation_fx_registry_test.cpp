@@ -297,6 +297,18 @@ void boundaryBlurSupport() {
 
 }  // namespace
 
+// A refused port is refused by name for its type only (w7-base: the ino blur's
+// Reference, w8-fx-families S9b).
+void refusedPortsAreRefusedByName() {
+  require(!automationFxPortAdmitted("STD_inoBlurFx", "Reference"),
+          "The ino blur's Reference port is admitted");
+  require(automationFxPortAdmitted("STD_inoBlurFx", "Source"),
+          "The ino blur's Source port is refused");
+  require(automationFxPortAdmitted("STD_blurFx", "Reference") &&
+              automationFxPortAdmitted("no_such_type", "Reference"),
+          "A port of another type is refused");
+}
+
 void runAutomationFxRegistryTests() {
   productTableIsSound();
   floatKindsMatchNative();
@@ -305,6 +317,7 @@ void runAutomationFxRegistryTests() {
   namedKindsTakeOnlyNamedParameters();
   recipeFactoryFailsLoudly();
   boundaryBlurSupport();
+  refusedPortsAreRefusedByName();
   productTableIsSound();
   std::cout << "automation-fx-registry-test: table, float kinds, readers, "
                "registry problems and recipe factory PASS\n";

@@ -1,6 +1,7 @@
 #include "automation_import.h"
 #include <QFileInfo>
 #include "automation_fx_profile_types.h"
+#include "automation_fx_seexpr.h"
 #include "automation_resources.h"
 #include "automation_annotations.h"
 
@@ -212,9 +213,17 @@ private:
     return true;
   }
 
+  // A SeExpr effect of an admitted type keeps its effect here: effect() checks
+  // its program under procedure policy 1, and a program the policy refuses
+  // drops the effect there (w8-procedures D-SE-4).
+  static bool procedureRow(const ContentRow& row) {
+    return row.reason == "external_code" && row.fx &&
+           automationIsProcedure(row.fx);
+  }
+
   void row(const ContentRow& row) {
     if (!row.sheetPath.isEmpty() || styleRow(row) || profileRow(row)) return;
-    if (resourceRow(row)) return;
+    if (resourceRow(row) || procedureRow(row)) return;
     const auto found = rowRules().find(row.reason);
     if (found == rowRules().end()) {
       ImportItem item = rowItem(row);
@@ -355,7 +364,8 @@ private:
     if (auto* wrapper = dynamic_cast<TZeraryColumnFx*>(node))
       fx = wrapper->getZeraryFx();
     QStringList violations;
-    if (!fx || m_droppedFx.count(node) || !fxAdmitted(node) ||
+    if (!fx || m_droppedFx.count(node) ||
+        !(fxAdmitted(node) || automationIsProcedure(node)) ||
         !automationFxProfileViolations(fx, violations) || violations.isEmpty())
       return;
     ImportItem item;
@@ -374,6 +384,11 @@ private:
     m_droppedFx.insert(node);
     item.detail =
         "Outside the profile even when clamped: " + remaining.join(", ");
+    if (remaining.contains("constraint:seexpr_policy") ||
+        remaining.contains("seexprDocument"))
+      item.detail +=
+          ". Its program is refused by procedure policy 1; fx.seexpr.inspect "
+          "shows why.";
     add("fx_not_admitted", "dropped", item);
   }
 

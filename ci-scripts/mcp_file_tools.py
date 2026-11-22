@@ -214,6 +214,10 @@ def _list_recovery(case: NativeAcceptance, _state: State, path: str) -> dict[str
     return case.worker.call("recovery.list", {"recovery_directory": path})
 
 
+def _list_cache(case: NativeAcceptance, _state: State, path: str) -> dict[str, Any]:
+    return case.worker.call("media_cache.preview", {"cache_directory": path})
+
+
 def _packaged(case: NativeAcceptance) -> State:
     existing = case.workspace / "rig-package"
     return {"package": existing if existing.is_dir() else _package_scene(case)}
@@ -836,6 +840,17 @@ PATH_TOOLS: dict[str, PathTool] = {
             pinned=False,
         ),
         PathTool(
+            "media_cache.preview",
+            ("cache_directory",),
+            "read",
+            "",
+            READ_ONLY_REFUSED,
+            _document,
+            _list_cache,
+            _recovery_folder,
+            pinned=False,
+        ),
+        PathTool(
             "scene.open_read_only",
             ("path",),
             "read",
@@ -1002,6 +1017,11 @@ DELIVERY_TOOLS = {
 }
 
 
+# A tool that runs a configured program on a file reads its path only when the worker has the
+# program; its boundary cases live in mcp_audio_decode_cases.py, which starts such a worker.
+PROGRAM_TOOLS = {"audio.decode": ("path",)}
+
+
 def path_parameters(schema: Any, prefix: str = "") -> list[str]:
     """Return the dotted names of every property in a schema that names a file system path."""
     found: list[str] = []
@@ -1027,6 +1047,10 @@ SEPARATE_CASES = (
     (
         PROJECT_TOOLS,
         "its cases in ci-scripts/mcp_file_project_cases.py and PROJECT_TOOLS in mcp_file_tools.py",
+    ),
+    (
+        PROGRAM_TOOLS,
+        "its cases in ci-scripts/mcp_audio_decode_cases.py and PROGRAM_TOOLS in mcp_file_tools.py",
     ),
 )
 
@@ -1076,6 +1100,7 @@ def unqualified_tools(tools: list[dict[str, Any]]) -> list[str]:
         | set(PROJECT_TOOLS)
         | set(PACKAGE_TOOLS)
         | set(DELIVERY_TOOLS)
+        | set(PROGRAM_TOOLS)
     )
     for name in sorted(qualified - names):
         problems.append(f"{name} is qualified in mcp_file_tools.py but absent from the catalog")

@@ -18,9 +18,11 @@
 //    opacity is the opacity of these layers.
 //  - Lottie layers are listed top first: the columns from the last one.
 //
-// Not exported (listed in Result::m_skipped when met): FX, color filters,
-// clipping masks, Z depth and stacking order changes, shear, Plastic
-// deformations and mesh columns, sound and FX columns.
+// Not exported (listed in Result::m_skipped when met, and typed in
+// Result::m_losses by the codes of lossCodes()): FX, color filters, clipping
+// masks, Z depth and stacking order changes, shear, Plastic deformations and
+// mesh columns, sound and FX columns. With Options::m_dryRun the same
+// classification runs without rendering the raster drawings.
 
 #include "toonz/lottieexporter.h"
 #include "toonz/lottiemath.h"
@@ -34,6 +36,7 @@
 #include "toonz/txshsimplelevel.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txshleveltypes.h"
+#include "toonz/levelproperties.h"
 #include "toonz/tstageobject.h"
 #include "toonz/tstageobjectid.h"
 #include "toonz/tstageobjecttree.h"
@@ -64,6 +67,25 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+
+const QStringList &LottieExport::lossCodes() {
+  static const QStringList codes{
+      "fx",
+      "fx_columns",
+      "color_filter",
+      "clipping_mask",
+      "z_depth",
+      "stacking_order",
+      "shear",
+      "plastic_or_mesh",
+      "sound",
+      "nested_too_deep",
+      "other_level_type",
+      "raster_render_failed",
+      "special_style_main_color",
+      "opacity_envelope_uniform"};
+  return codes;
+}
 
 namespace {
 
@@ -175,10 +197,13 @@ struct ShapeContext {
   TAffine m_toLayer;
   double m_scale;      // of the lengths
   QJsonArray m_items;  // bottom first
-  QStringList *m_notes;
+  std::vector<LottieExport::Note> *m_notes;
 
-  void note(const QString &text) {
-    if (m_notes && !m_notes->contains(text)) m_notes->append(text);
+  void note(const char *code, const QString &text) {
+    if (!m_notes) return;
+    for (const LottieExport::Note &known : *m_notes)
+      if (known.m_code == code && known.m_text == text) return;
+    m_notes->push_back({QString::fromLatin1(code), text});
   }
 
   // The main color of a style; false if it shows nothing.
@@ -188,9 +213,9 @@ struct ShapeContext {
     if (!style) return false;
     color = style->getMainColor();
     if (style->getTagId() != c_solidStyleTag)
-      note(
-          QObject::tr("Special styles (gradients, textures, brushes) are "
-                      "exported with their main color."));
+      note("special_style_main_color",
+           QObject::tr("Special styles (gradients, textures, brushes) are "
+                       "exported with their main color."));
     return color.m != 0;
   }
 };
@@ -261,10 +286,12 @@ int lottieJoin(int joinStyle) {
 void addStroke(const TStroke *stroke, ShapeContext &context) {
   if (!stroke || stroke->getChunkCount() <= 0) return;
   if (!stroke->getOpacityProfile().empty())
-    context.note(QObject::tr(
-        "Along-stroke opacity envelopes are exported with uniform stroke opacity. "
-        "Use Animated SVG with Render Scene for the rendered appearance; "
-        "keep PLI 150.1 drawings to edit the envelopes."));
+    context.note(
+        "opacity_envelope_uniform",
+        QObject::tr(
+            "Along-stroke opacity envelopes are exported with uniform stroke "
+            "opacity. Use Animated SVG with Render Scene for the rendered "
+            "appearance; keep PLI 150.1 drawings to edit the envelopes."));
 
   TPixel32 color;
   if (!context.styleColor(stroke->getStyle(), color)) return;
@@ -391,9 +418,50 @@ public:
   std::map<std::tuple<TXshSimpleLevel *, TFrameId, double, double>, QJsonArray>
       m_shapes;
   int m_imageCount = 0, m_compCount = 0;
+  // The column of the exported xsheet being built, which every loss met in a
+  // sub-xsheet names; m_childDepth is above 0 while a sub-xsheet is built.
+  TStageObjectId m_rootColumn;
+  int m_childDepth = 0;
 
-  void skip(const QString &what) {
-    if (!m_result.m_skipped.contains(what)) m_result.m_skipped.append(what);
+  // Records a loss: its text once in m_skipped, its code once in m_losses
+  // with every target once and the times it was met.
+  void loss(const char *code, bool approximated, const QString &text,
+            const LottieExport::LossTarget &target) {
+    if (!m_result.m_skipped.contains(text)) m_result.m_skipped.append(text);
+    LottieExport::Loss *row = nullptr;
+    for (LottieExport::Loss &known : m_result.m_losses)
+      if (known.m_code == code) row = &known;
+    if (!row) {
+      LottieExport::Loss added;
+      added.m_code         = QString::fromLatin1(code);
+      added.m_approximated = approximated;
+      m_result.m_losses.push_back(added);
+      row = &m_result.m_losses.back();
+    }
+    ++row->m_count;
+    for (const LottieExport::LossTarget &known : row->m_targets)
+      if (known.m_object == target.m_object && known.m_level == target.m_level)
+        return;
+    row->m_targets.push_back(target);
+  }
+
+  // A stage object, or the column holding the sub-xsheet being built.
+  LottieExport::LossTarget objectTarget(const TStageObjectId &id) const {
+    LottieExport::LossTarget target;
+    target.m_object = m_childDepth > 0 ? m_rootColumn : id;
+    return target;
+  }
+
+  LottieExport::LossTarget rootTarget() const {
+    LottieExport::LossTarget target;
+    target.m_object = m_rootColumn;
+    return target;
+  }
+
+  static LottieExport::LossTarget levelTarget(const TXshLevel *level) {
+    LottieExport::LossTarget target;
+    if (level) target.m_level = level->getName();
+    return target;
   }
 
   void initComposition(Composition &c, TXsheet *xsheet, int r0, int r1);
@@ -415,14 +483,15 @@ public:
   const CompInfo *composition(TXsheet *child, int depth);
 
   QJsonObject transform(const std::vector<LAffine> &frames, double firstFrame,
-                        double opacity) {
+                        double opacity, const TStageObjectId &owner) {
     double shear   = 0.0;
     QJsonObject ks = LottieMath::layerTransform(
         frames, firstFrame, opacity, LottieMath::KeyTolerance(), &shear);
     if (shear > c_reportedShear)
-      skip(
-          QObject::tr("Shear: Lottie layers are written without skew, "
-                      "sheared placements are approximated."));
+      loss("shear", true,
+           QObject::tr("Shear: Lottie layers are written without skew, "
+                       "sheared placements are approximated."),
+           objectTarget(owner));
     return ks;
   }
 };
@@ -474,7 +543,10 @@ void Exporter::initComposition(Composition &c, TXsheet *xsheet, int r0,
     if (!isIdentity(inv)) moves = true;
     if (xsheet->getZ(cameraId, r0 + f) != 0.0) depth = true;
   }
-  if (depth) skip(QObject::tr("Z depth and perspective (camera and columns)."));
+  if (depth)
+    loss("z_depth", false,
+         QObject::tr("Z depth and perspective (camera and columns)."),
+         objectTarget(cameraId));
   if (moves) {
     std::vector<LAffine> frames;
     for (const TAffine &inv : c.m_cameraInv)
@@ -483,7 +555,8 @@ void Exporter::initComposition(Composition &c, TXsheet *xsheet, int r0,
     c.m_base.m_kind = Rig::World;
     c.m_base.m_ind  = c.m_nextInd++;
     c.m_nullLayers.append(baseLayer(3, c.m_base.m_ind, 0, "Camera", 0,
-                                    c.m_count, transform(frames, 0, 100)));
+                                    c.m_count,
+                                    transform(frames, 0, 100, cameraId)));
   }
 }
 
@@ -559,9 +632,10 @@ Rig Exporter::rigOf(Composition &c, const TStageObjectId &id, int guard) {
   if (still) return c.m_rigs[id] = parent;
 
   if (obj->getPlasticSkeletonDeformation())
-    skip(
-        QObject::tr("Plastic deformations and mesh columns (drawings are "
-                    "exported undeformed)."));
+    loss("plastic_or_mesh", false,
+         QObject::tr("Plastic deformations and mesh columns (drawings are "
+                     "exported undeformed)."),
+         objectTarget(id));
 
   Rig rig;
   rig.m_kind = Rig::Object;
@@ -569,7 +643,7 @@ Rig Exporter::rigOf(Composition &c, const TStageObjectId &id, int guard) {
   rig.m_ind  = c.m_nextInd++;
   c.m_nullLayers.append(baseLayer(
       3, rig.m_ind, parent.m_ind, QString::fromStdString(obj->getName()), 0,
-      c.m_count, transform(lottieLocals(c, locals, parent), 0, 100)));
+      c.m_count, transform(lottieLocals(c, locals, parent), 0, 100, id)));
   return c.m_rigs[id] = rig;
 }
 
@@ -586,10 +660,12 @@ const QJsonArray &Exporter::shapes(Composition &c, TXshSimpleLevel *sl,
   if (vi) {
     const TPalette *palette = vi->getPalette();
     if (!palette) palette = sl->getPalette();
-    QStringList notes;
+    std::vector<LottieExport::Note> notes;
     result = LottieExport::vectorShapes(vi.getPointer(), palette,
                                         c_flipY * c.m_toPixels, &notes);
-    for (const QString &note : notes) skip(note);
+    for (const LottieExport::Note &note : notes)
+      loss(note.m_code.toLatin1().constData(), true, note.m_text,
+           levelTarget(sl));
   }
   return m_shapes[key] = result;
 }
@@ -602,6 +678,16 @@ const ImageInfo &Exporter::image(TXshSimpleLevel *sl, const TFrameId &fid) {
   if (it != m_images.end()) return it->second;
 
   ImageInfo info;
+  ++m_result.m_imageCount;
+  if (m_options.m_dryRun) {
+    // Nothing is rendered: the layer takes the size of the level's drawings
+    const TDimension res = sl->getProperties()->getImageRes();
+    info.m_id            = "dry_run";
+    info.m_width         = std::max(1, res.lx);
+    info.m_height        = std::max(1, res.ly);
+    m_result.m_rasterBytes += 4LL * info.m_width * info.m_height;
+    return m_images[key] = info;
+  }
   LottieExport::RasterImage raster;
   if (m_options.m_renderRaster && m_options.m_renderRaster(sl, fid, raster) &&
       !raster.m_png.isEmpty() && raster.m_width > 0 && raster.m_height > 0) {
@@ -609,6 +695,7 @@ const ImageInfo &Exporter::image(TXshSimpleLevel *sl, const TFrameId &fid) {
     info.m_width  = raster.m_width;
     info.m_height = raster.m_height;
     info.m_offset = raster.m_offset;
+    m_result.m_rasterBytes += 4LL * info.m_width * info.m_height;
 
     QJsonObject asset;
     asset["id"] = info.m_id;
@@ -630,7 +717,9 @@ const ImageInfo &Exporter::image(TXshSimpleLevel *sl, const TFrameId &fid) {
     }
     m_assets.append(asset);
   } else
-    skip(QObject::tr("Raster drawings that could not be rendered."));
+    loss("raster_render_failed", false,
+         QObject::tr("Raster drawings that could not be rendered."),
+         levelTarget(sl));
   return m_images[key] = info;
 }
 
@@ -640,14 +729,17 @@ const CompInfo *Exporter::composition(TXsheet *child, int depth) {
   auto it = m_comps.find(child);
   if (it != m_comps.end()) return &it->second;
   if (!child || depth >= c_maxDepth || m_building.count(child)) {
-    skip(QObject::tr("Sub-xsheets nested too deeply."));
+    loss("nested_too_deep", false,
+         QObject::tr("Sub-xsheets nested too deeply."), rootTarget());
     return nullptr;
   }
 
   m_building.insert(child);
+  ++m_childDepth;
   Composition c;
   initComposition(c, child, 0, std::max(1, child->getFrameCount()) - 1);
   buildComposition(c, depth + 1);
+  --m_childDepth;
   m_building.erase(child);
 
   CompInfo info;
@@ -688,20 +780,25 @@ void Exporter::addColumn(Composition &c, int col, int depth) {
   TXshColumn *column = xsh->getColumn(col);
   if (!column || column->isEmpty() || !column->isPreviewVisible()) return;
 
+  TStageObjectId columnId = TStageObjectId::ColumnId(col);
+  if (m_childDepth == 0) m_rootColumn = columnId;
   switch (column->getColumnType()) {
   case TXshColumn::eLevelType:
     break;
   case TXshColumn::eSoundType:
   case TXshColumn::eSoundTextType:
-    skip(QObject::tr("Sound and sound text columns."));
+    loss("sound", false, QObject::tr("Sound and sound text columns."),
+         objectTarget(columnId));
     return;
   case TXshColumn::eZeraryFxType:
-    skip(QObject::tr("FX columns."));
+    loss("fx_columns", false, QObject::tr("FX columns."),
+         objectTarget(columnId));
     return;
   case TXshColumn::eMeshType:
-    skip(
-        QObject::tr("Plastic deformations and mesh columns (drawings are "
-                    "exported undeformed)."));
+    loss("plastic_or_mesh", false,
+         QObject::tr("Plastic deformations and mesh columns (drawings are "
+                     "exported undeformed)."),
+         objectTarget(columnId));
     return;
   default:
     return;
@@ -710,26 +807,30 @@ void Exporter::addColumn(Composition &c, int col, int depth) {
   if (!levelColumn) return;
 
   if (column->isMask()) {
-    skip(
-        QObject::tr("Clipping mask columns (the masked columns are "
-                    "exported unclipped)."));
+    loss("clipping_mask", false,
+         QObject::tr("Clipping mask columns (the masked columns are "
+                     "exported unclipped)."),
+         objectTarget(columnId));
     return;
   }
   if (column->getColorFilterId() != 0)
-    skip(QObject::tr("Column color filters."));
+    loss("color_filter", false, QObject::tr("Column color filters."),
+         objectTarget(columnId));
   if (TFx *fx = column->getFx())
     if (fx->getOutputConnectionCount() > 0)
-      skip(QObject::tr("FX (columns are exported without their effects)."));
+      loss("fx", false,
+           QObject::tr("FX (columns are exported without their effects)."),
+           objectTarget(columnId));
 
-  TStageObjectId columnId = TStageObjectId::ColumnId(col);
   TStageObject *columnObj = xsh->getStageObject(columnId);
   TStageObjectId parentId = columnObj->getParent();
   if (parentId.isColumn()) {
     TXshColumn *parentColumn = xsh->getColumn(parentId.getIndex());
     if (parentColumn && parentColumn->getColumnType() == TXshColumn::eMeshType)
-      skip(
-          QObject::tr("Plastic deformations and mesh columns (drawings are "
-                      "exported undeformed)."));
+      loss("plastic_or_mesh", false,
+           QObject::tr("Plastic deformations and mesh columns (drawings are "
+                       "exported undeformed)."),
+           objectTarget(columnId));
   }
 
   // Runs of the same drawing, or of the same sub-xsheet
@@ -745,13 +846,16 @@ void Exporter::addColumn(Composition &c, int col, int depth) {
   for (int f = 0; f < c.m_count; ++f) {
     int row = c.m_r0 + f;
     if (!depthReported && columnObj->getZ(row) != 0.0) {
-      skip(QObject::tr("Z depth and perspective (camera and columns)."));
+      loss("z_depth", false,
+           QObject::tr("Z depth and perspective (camera and columns)."),
+           objectTarget(columnId));
       depthReported = true;
     }
     if (!orderReported && columnObj->getSO(row) != 0.0) {
-      skip(
-          QObject::tr("Stacking order (SO) changes: the column order is "
-                      "kept."));
+      loss("stacking_order", false,
+           QObject::tr("Stacking order (SO) changes: the column order is "
+                       "kept."),
+           objectTarget(columnId));
       orderReported = true;
     }
 
@@ -761,7 +865,8 @@ void Exporter::addColumn(Composition &c, int col, int depth) {
     TXshChildLevel *cl  = xl ? xl->getChildLevel() : nullptr;
     if (sl && sl->getType() != PLI_XSHLEVEL && sl->getType() != TZP_XSHLEVEL &&
         sl->getType() != OVL_XSHLEVEL) {
-      skip(QObject::tr("Levels of other types."));
+      loss("other_level_type", false, QObject::tr("Levels of other types."),
+           levelTarget(sl));
       sl = nullptr;
     }
     if (!sl && !cl) continue;
@@ -844,7 +949,7 @@ void Exporter::addColumn(Composition &c, int col, int depth) {
       }
       layer          = baseLayer(0, c.m_nextInd++, rig.m_ind,
                                  QString::fromStdWString(run.m_cl->getName()), ip, op,
-                                 transform(frames, ip, opacity));
+                                 transform(frames, ip, opacity, columnId));
       layer["refId"] = info->m_id;
       layer["w"]     = (int)std::lround(info->m_width);
       layer["h"]     = (int)std::lround(info->m_height);
@@ -864,7 +969,7 @@ void Exporter::addColumn(Composition &c, int col, int depth) {
 QJsonArray LottieExport::vectorShapes(const TVectorImage *vi,
                                       const TPalette *palette,
                                       const TAffine &toLayer,
-                                      QStringList *notes) {
+                                      std::vector<Note> *notes) {
   if (!vi) return QJsonArray();
 
   ShapeContext context;

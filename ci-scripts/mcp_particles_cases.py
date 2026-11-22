@@ -180,7 +180,7 @@ def particles_catalog_pins_bounds_and_ports(case: NativeAcceptance) -> None:
     params = {"fx_id": node, "parameter": "multi_source", "value": True}
     _reject_unchanged(case, document, "fx.parameter.set", params, "OUT_OF_RANGE")
     control = {"fx_id": node, "port": "Control1", "source_fx_id": artwork}
-    _reject_unchanged(case, document, "fx.connect", control, "UNKNOWN_PORT")
+    _reject_unchanged(case, document, "fx.connect", control, "PORT_NOT_ADMITTED")
     group = {"fx_id": node, "group": "Control", "sources": [artwork]}
     _reject_unchanged(case, document, "fx.port_group.set", group, "unknown_port_group")
     other = case.mutate("fx.create", document, type="colorCardFx", frame_count=13)["fx_id"]

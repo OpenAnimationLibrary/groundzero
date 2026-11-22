@@ -120,7 +120,8 @@ QJsonObject authorityReport(const Context& context) {
     outputs.append(QJsonObject{{"name", it.key()},
                                {"path", it.value().path},
                                {"modify", it.value().modify}});
-  const QString media = context.mediaToolsDirectory;
+  const QString media   = context.mediaToolsDirectory;
+  const QString lipsync = context.lipsyncToolsDirectory;
   QJsonObject report{
       {"grants", QJsonArray::fromStringList(grantedClasses(context))},
       {"domains", QJsonArray::fromStringList(grantedDomains(context))},
@@ -128,7 +129,9 @@ QJsonObject authorityReport(const Context& context) {
       {"input_roots", QJsonArray::fromStringList(inputs)},
       {"shared_roots", shared},
       {"output_roots", outputs},
-      {"media_tools", media.isEmpty() ? QJsonValue() : QJsonValue(media)}};
+      {"media_tools", media.isEmpty() ? QJsonValue() : QJsonValue(media)},
+      {"lipsync_tools",
+       lipsync.isEmpty() ? QJsonValue() : QJsonValue(lipsync)}};
   const QByteArray digest = QCryptographicHash::hash(
       QJsonDocument(report).toJson(QJsonDocument::Compact),
       QCryptographicHash::Sha256);

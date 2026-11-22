@@ -51,8 +51,9 @@ double finite(double value, const char *message) {
   return value;
 }
 // The exception a failed channel program throws, tagged with why it failed.
-TSeExprFailure failure(const char *channel, const TSeExpr::Program &program) {
-  return TSeExprFailure(program.errorKind(), channel, program.errorMessage());
+TSeExprFailure failure(const char *channel, const TSeExpr::Program &program,
+                       const std::string &fxId) {
+  return TSeExprFailure(program.errorKind(), channel, program.errorMessage(), fxId);
 }
 // The instruction steps one frame of width x height pixels may spend: the
 // allowance of each pixel for each of the two channel programs, which count
@@ -1135,7 +1136,16 @@ protected:
   void render(const TRasterPT<Pixel> &output, const TPointD &position, double frame,
               const TRenderSettings &settings, InputSampler &sampler, const TTile &mask) {
     std::unique_lock<std::recursive_mutex> state(m_stateMutex);
-    const auto document = SeExprFx::parseDocument(m_documentText);
+    const std::string fxId = QString::fromStdWString(this->getFxId()).toStdString();
+    // A document this build cannot run (an unknown version, engine or policy)
+    // fails the frame as unsupported_document, not as a program error.
+    const SeExprFx::Document document = [&]() {
+      try { return SeExprFx::parseDocument(m_documentText); }
+      catch (const TException &error) {
+        throw TSeExprFailure(TSeExpr::ErrorKind::UnsupportedDocument, "document",
+                             QString::fromStdWString(error.getMessage()).toStdString(), fxId);
+      }
+    }();
     auto variables = variablesFor(document, frame, settings.m_linearColorSpace, settings.m_colorSpaceGamma);
     const auto attributes = TSeExprAttributes::snapshot(settings);
     TSeExprAttributes::appendVariables(variables, attributes,
@@ -1173,10 +1183,10 @@ protected:
       options.cancelled = [owned = entry.get()]() { return canceled(owned->cancelFlag); };
       options.backend = document.backend == "llvm" ? TSeExpr::Backend::LLVM : TSeExpr::Backend::Interpreter;
       if (!entry->rgb.compile(document.rgb.toStdString(), variables, functions, options))
-        throw failure("RGB", entry->rgb);
+        throw failure("RGB", entry->rgb, fxId);
       options.resultType = TSeExpr::Type::Scalar;
       if (!entry->alpha.compile(document.alpha.toStdString(), variables, functions, options))
-        throw failure("alpha", entry->alpha);
+        throw failure("alpha", entry->alpha, fxId);
       cache.push_front({key, std::move(entry)});
       if (cache.size() > 8) cache.pop_back();
     } else cache.splice(cache.begin(), cache, found);
@@ -1189,15 +1199,15 @@ protected:
     } release{prepared};
     auto &rgb = prepared.rgb; auto &alpha = prepared.alpha;
     for (const auto &variable : variables) {
-      if (!rgb.setVariable(variable.name, variable.value)) throw failure("RGB", rgb);
-      if (!alpha.setVariable(variable.name, variable.value)) throw failure("alpha", alpha);
+      if (!rgb.setVariable(variable.name, variable.value)) throw failure("RGB", rgb, fxId);
+      if (!alpha.setVariable(variable.name, variable.value)) throw failure("alpha", alpha, fxId);
     }
     const TRectD canvas = localCanvas(frame, settings);
     const TAffine inverse = settings.m_affine.inv();
     const double mix = unit(finite(m_mix->getValue(frame), "mix must be finite"));
     auto set = [&](const char *name, double value) {
-      if (!rgb.setScalar(name, value)) throw failure("RGB", rgb);
-      if (!alpha.setScalar(name, value)) throw failure("alpha", alpha);
+      if (!rgb.setScalar(name, value)) throw failure("RGB", rgb, fxId);
+      if (!alpha.setScalar(name, value)) throw failure("alpha", alpha, fxId);
     };
     set("width", canvas.getLx()); set("height", canvas.getLy());
     RasterLock outputLock(output), sourceLock(sampler.image), maskLock(mask.getRaster());
@@ -1222,11 +1232,11 @@ protected:
         set("x", point.x); set("y", point.y);
         set("u", (point.x - canvas.x0) / canvas.getLx()); set("v", (point.y - canvas.y0) / canvas.getLy());
         set("r", source.r); set("g", source.g); set("b", source.b); set("a", source.m);
-        if (!rgb.setVector("src", source.r, source.g, source.b)) throw failure("RGB", rgb);
-        if (!alpha.setVector("src", source.r, source.g, source.b)) throw failure("alpha", alpha);
+        if (!rgb.setVector("src", source.r, source.g, source.b)) throw failure("RGB", rgb, fxId);
+        if (!alpha.setVector("src", source.r, source.g, source.b)) throw failure("alpha", alpha, fxId);
         TSeExpr::Value colorValue, alphaValue;
-        if (!rgb.evaluate(colorValue)) throw failure("RGB", rgb);
-        if (!alpha.evaluate(alphaValue)) throw failure("alpha", alpha);
+        if (!rgb.evaluate(colorValue)) throw failure("RGB", rgb, fxId);
+        if (!alpha.evaluate(alphaValue)) throw failure("alpha", alpha, fxId);
         const double a = unit(alphaValue.number[0]);
         const TPixelD processed(colorValue.number[0] * a, colorValue.number[1] * a, colorValue.number[2] * a, a);
         double weight = mix;

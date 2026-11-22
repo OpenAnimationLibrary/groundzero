@@ -2636,6 +2636,22 @@
      }
     }
    ]
+  },
+  "seexpr_generator": {
+   "extends": "scene",
+   "steps": [
+    {
+     "tool": "fx.create",
+     "args": {
+      "type": "STD_seexprGeneratorFx",
+      "name": "Procedure",
+      "frame_count": 4
+     },
+     "save": {
+      "seexpr": "fx_id"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -6237,6 +6253,53 @@
    "noop": {
     "policy": "preserves",
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "fx.seexpr.apply": {
+   "group": "fx",
+   "kind": "document",
+   "fixture": "seexpr_generator",
+   "domain": "Effects",
+   "class": "content",
+   "changes": "the program of a SeExpr effect",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "fx.seexpr.inspect",
+     "args": {
+      "fx_id": "$seexpr"
+     }
+    }
+   ],
+   "success": {
+    "args": {
+     "fx_id": "$seexpr",
+     "expected_source_sha256": "c1b581fa30fb4a90034e4e2ab7bbeb2d4718c74bc65dee42e2f7ffd2eaec766f",
+     "draft": "{\"alpha\":\"1\",\"controls\":[],\"rgb\":\"[$v,$u,0.5]\",\"version\":1}"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "fx_id": "fx_missing",
+      "expected_source_sha256": "c1b581fa30fb4a90034e4e2ab7bbeb2d4718c74bc65dee42e2f7ffd2eaec766f",
+      "draft": "{\"alpha\":\"1\",\"controls\":[],\"rgb\":\"[$v,$u,0.5]\",\"version\":1}"
+     },
+     "code": "invalid_handle"
+    },
+    {
+     "args": {
+      "fx_id": "$seexpr",
+      "expected_source_sha256": "c1b581fa30fb4a90034e4e2ab7bbeb2d4718c74bc65dee42e2f7ffd2eaec766f",
+      "draft": "{\"alpha\":\"1\",\"controls\":[],\"rgb\":\"[broken,\",\"version\":1}"
+     },
+     "code": "INVALID_DOCUMENT"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "DOCUMENT_CHANGED",
+    "documented": "The repeat names the program it replaced, which has changed; it is refused, and the rule applies: a rejected call changes nothing."
    }
   },
   "fx.terminal.set": {
@@ -16468,6 +16531,88 @@
       "level_id": "level_absent"
      },
      "code": "invalid_handle"
+    }
+   ]
+  },
+  "audio.decode": {
+   "group": "production",
+   "kind": "file",
+   "fixture": "empty",
+   "domain": "Audio, storyboard and lip-sync",
+   "class": "job",
+   "changes": "starts a job that decodes a private copy of a compressed audio file; it needs the configured FFmpeg, so the matrix worker, started without media tools, only refuses",
+   "bumps": "none; a decode job is not document content",
+   "reads": [],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "path": "${inputs}/missing.mp3"
+     },
+     "code": "invalid_asset"
+    },
+    {
+     "args": {
+      "path": "${inputs}/tone.wav"
+     },
+     "code": "unsupported_format"
+    }
+   ]
+  },
+  "lipsync.analyze": {
+   "group": "production",
+   "kind": "file",
+   "fixture": "audio_src",
+   "domain": "Audio, storyboard and lip-sync",
+   "class": "job",
+   "changes": "starts a job that analyses a copy of a sound source's audio with the configured Rhubarb; the matrix worker, started without lip-sync tools, only refuses, and the document is never edited",
+   "bumps": "none; the job reads the document at its revision and never edits it",
+   "reads": [
+    {
+     "tool": "audio.inspect"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "audio": {
+       "kind": "source",
+       "level_id": "$source"
+      },
+      "dialog_text": "",
+      "recognizer": "phonetic",
+      "shape_set": "rhubarb_basic"
+     },
+     "code": "recognizer_unavailable"
+    }
+   ]
+  },
+  "export.submit": {
+   "group": "render",
+   "kind": "file",
+   "fixture": "shown",
+   "domain": "Document lifecycle, files and jobs",
+   "class": "job",
+   "changes": "starts a structured_export job that exports a snapshot of the document to Lottie in a contained helper; the document is never edited",
+   "bumps": "none; the job exports a snapshot and never edits the document",
+   "reads": [
+    {
+     "tool": "scene.summary"
+    }
+   ],
+   "success": null,
+   "unexercised": "the success path quotes the plan_digest of export.preflight and needs a helper that can start; mcp_export_cases.py plans, submits, verifies and publishes an export",
+   "reject": [
+    {
+     "args": {
+      "format": "lottie",
+      "start_frame": 0,
+      "end_frame": 3,
+      "plan_digest": "plan:0000000000000000000000000000000000000000000000000000000000000000",
+      "accept_losses": []
+     },
+     "code": "plan_changed"
     }
    ]
   }

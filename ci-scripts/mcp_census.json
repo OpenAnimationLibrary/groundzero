@@ -3,7 +3,7 @@
  "claims": {
   "protocol_version": 6,
   "fx_profile": "builtin-2d-v2",
-  "fx_builtins": 112
+  "fx_builtins": 150
  },
  "platforms": {
   "qualified": [
@@ -15,6 +15,7 @@
   ]
  },
  "non_tool_tokens": [
+  "authority.lipsync_tools",
   "brush_raster.txt",
   "brush_toonzraster.txt",
   "brush_vector.txt",
@@ -39,6 +40,7 @@
   "details.stage",
   "details.status",
   "details.toolset",
+  "dialog.txt",
   "effective.color.output.display_lut",
   "expression.references",
   "failure.cause",
@@ -305,6 +307,45 @@
     "kind": "tool",
     "tool": "intake.import"
    }
+  },
+  {
+   "id": "mp3",
+   "tokens": [
+    "MP3"
+   ],
+   "role": "compressed sound decoded by audio.decode",
+   "state": "supported",
+   "evidence": {
+    "kind": "description",
+    "tool": "audio.decode",
+    "text": "MP3"
+   }
+  },
+  {
+   "id": "ogg",
+   "tokens": [
+    "OGG"
+   ],
+   "role": "compressed sound decoded by audio.decode",
+   "state": "supported",
+   "evidence": {
+    "kind": "description",
+    "tool": "audio.decode",
+    "text": "OGG"
+   }
+  },
+  {
+   "id": "flac",
+   "tokens": [
+    "FLAC"
+   ],
+   "role": "compressed sound decoded by audio.decode",
+   "state": "supported",
+   "evidence": {
+    "kind": "description",
+    "tool": "audio.decode",
+    "text": "FLAC"
+   }
   }
  ],
  "tools": {
@@ -424,6 +465,11 @@
    "writes": true
   },
   "audio.column.set_volume": {
+   "origin": "worker",
+   "toolset": "audio",
+   "writes": true
+  },
+  "audio.decode": {
    "origin": "worker",
    "toolset": "audio",
    "writes": true
@@ -903,6 +949,16 @@
    "toolset": "core",
    "writes": true
   },
+  "export.preflight": {
+   "origin": "worker",
+   "toolset": "delivery",
+   "writes": false
+  },
+  "export.submit": {
+   "origin": "worker",
+   "toolset": "delivery",
+   "writes": true
+  },
   "expression.bake": {
    "origin": "worker",
    "toolset": "expressions",
@@ -1052,6 +1108,21 @@
    "origin": "worker",
    "toolset": "core",
    "writes": true
+  },
+  "fx.seexpr.apply": {
+   "origin": "worker",
+   "toolset": "fx-finishing",
+   "writes": true
+  },
+  "fx.seexpr.inspect": {
+   "origin": "worker",
+   "toolset": "fx-finishing",
+   "writes": false
+  },
+  "fx.seexpr.validate": {
+   "origin": "worker",
+   "toolset": "fx-finishing",
+   "writes": false
   },
   "fx.terminal.set": {
    "origin": "worker",
@@ -1232,6 +1303,11 @@
    "origin": "worker",
    "toolset": "shared-library",
    "writes": false
+  },
+  "lipsync.analyze": {
+   "origin": "worker",
+   "toolset": "lipsync",
+   "writes": true
   },
   "lipsync.apply": {
    "origin": "worker",
@@ -1503,6 +1579,16 @@
    "toolset": "core",
    "writes": false
   },
+  "live.recovery.retry": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": true
+  },
+  "live.recovery.status": {
+   "origin": "live_bridge",
+   "toolset": "core",
+   "writes": false
+  },
   "live.scene.output.set": {
    "origin": "live_bridge",
    "toolset": "sheet",
@@ -1547,6 +1633,11 @@
    "origin": "live_bridge",
    "toolset": "vector",
    "writes": true
+  },
+  "media_cache.preview": {
+   "origin": "worker",
+   "toolset": "maintenance",
+   "writes": false
   },
   "motion_path.create": {
    "origin": "worker",
@@ -2944,6 +3035,20 @@
     "scene.import_plan",
     "scene.import_editable"
    ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "scene.recovery_status_live",
+   "domain": "Projects and scenes",
+   "outcome": "Read the open editor's recovery-copy status, and ask it to write its recovery copy again while the person's recovery mode is on.",
+   "classification": "optional",
+   "tools": [
+    "live.recovery.status",
+    "live.recovery.retry"
+   ],
+   "requires": "an editor launched with live automation, and for a retry its recovery mode turned on in the preferences",
    "disposition": {
     "kind": "implemented"
    }
@@ -4682,12 +4787,14 @@
   {
    "id": "export.lottie",
    "domain": "Rendering and review",
-   "outcome": "Export the sheet as an editable Lottie animation with a typed loss report, and publish it through the delivery tools.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Export the camera view of a frame range as an editable Lottie animation (shape, image and precomposition layers) after a preflight that names what each column becomes and every typed loss, in a contained helper, then publish its verified files into a granted output root.",
+   "classification": "exposed",
+   "tools": [
+    "export.preflight",
+    "export.submit"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {
@@ -4911,6 +5018,19 @@
    }
   },
   {
+   "id": "audio.compressed_import",
+   "domain": "Production assets and timing",
+   "outcome": "Decode MP3, OGG, FLAC, M4A or AAC audio with the configured FFmpeg as a cancellable job and import the decoded WAV as a sound source.",
+   "classification": "exposed",
+   "tools": [
+    "audio.decode",
+    "audio.import"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "audio.movie_mix",
    "domain": "Production assets and timing",
    "outcome": "Render the scene's audible sound with its frames: muxed into an MP4 and written as audio.wav, equal to the offline mixdown of the range, and published with the render.",
@@ -4939,12 +5059,13 @@
   {
    "id": "lipsync.run_analysis",
    "domain": "Production assets and timing",
-   "outcome": "Run a mouth-shape analysis on sound and review it before applying.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Run a mouth-shape analysis of sound with a Rhubarb the person configured, and review it before applying.",
+   "classification": "exposed",
+   "tools": [
+    "lipsync.analyze"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {
@@ -5082,7 +5203,8 @@
    "outcome": "Preview the editor's recovery copies and what its media-cache cleanup would remove, without changing anything.",
    "classification": "exposed",
    "tools": [
-    "recovery.list"
+    "recovery.list",
+    "media_cache.preview"
    ],
    "disposition": {
     "kind": "implemented"
@@ -5307,6 +5429,20 @@
    "classification": "exposed",
    "tools": [
     "color.match.analyze"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "fx.seexpr_procedures",
+   "domain": "Effects",
+   "outcome": "Write a SeExpr program for a generator or colour effect, read it whole with its SHA-256, check a draft against the procedure policy before storing it, and see a render that exhausts its step budget fail as expression_failed.",
+   "classification": "exposed",
+   "tools": [
+    "fx.seexpr.inspect",
+    "fx.seexpr.validate",
+    "fx.seexpr.apply"
    ],
    "disposition": {
     "kind": "implemented"

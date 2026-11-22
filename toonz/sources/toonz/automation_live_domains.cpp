@@ -4,6 +4,7 @@
 #include "automation_live_fx.h"
 #include "automation_live_intake.h"
 #include "automation_live_protocol.h"
+#include "automation_live_recovery.h"
 #include "automation_live_sheet.h"
 
 namespace GroundzeroAutomation {
@@ -25,6 +26,7 @@ const QJsonArray& domainCatalog() {
     for (const QJsonValue& tool : fxOperations()) result.append(tool);
     for (const QJsonValue& tool : intakeOperations()) result.append(tool);
     for (const QJsonValue& tool : liveDrawingOperations()) result.append(tool);
+    for (const QJsonValue& tool : liveRecoveryOperations()) result.append(tool);
     return result;
   }();
   return catalog;
@@ -61,6 +63,7 @@ QJsonObject runDomainTool(SceneState& state, const QString& method,
   if (method == "live.level.settings.set")
     return levelSettingsSet(state, params);
   if (method == "live.intake.import") return intakeImport(state, params);
+  if (method == "live.recovery.retry") return recoveryRetry(state, params);
   if (!detachedDrawingTool(method).isEmpty())
     return runDrawingTool(state, method, params);
   return runSheetTool(state, method, params);

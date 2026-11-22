@@ -1555,6 +1555,34 @@ std::unique_ptr<ToonzScene> createRenderSnapshot(Context& context,
   return reopenPackage(context, directory, package);
 }
 
+QString writeAutomationSnapshot(Context& context, Document& document,
+                                const QString& directory) {
+  validateAutomationScene(*document.scene);
+  PackageExtras written;
+  written.intake       = intakeManifest(document);
+  written.project      = projectManifest(context, document);
+  written.curveData    = automationCurveManifest(document);
+  written.soundOrigins = automationSoundOrigins(document);
+  // A helper process cannot reach the worker's resource store.
+  written.resources =
+      automationResourceManifest(document, /*resourcesInStore=*/false);
+  const Package package = writeVerified(context, *document.scene,
+                                        document.revisionText(), directory,
+                                        written);
+  return QString::fromLatin1(package.manifestHash);
+}
+
+std::unique_ptr<ToonzScene> reopenAutomationSnapshot(Context& context,
+                                                     const QString& directory) {
+  const QByteArray bytes = readRegularFile(directory, "manifest.json");
+  Package package;
+  package.manifest      = QJsonDocument::fromJson(bytes).object();
+  package.manifestBytes = bytes;
+  package.manifestHash  = digest(bytes);
+  // The macro fingerprint is a property of the worker that wrote the package.
+  return reopenPackage(context, directory, package, false);
+}
+
 VerifiedPackage writeVerifiedPackage(Context& context, ToonzScene& scene,
                                      const QString& revision,
                                      const QString& directory,

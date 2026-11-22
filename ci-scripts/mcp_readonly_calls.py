@@ -241,6 +241,17 @@ def _recovery(f: Fixture) -> list[Call]:
     ]
 
 
+def _media_cache(f: Fixture) -> list[Call]:
+    listed = {"cache_directory": str(f.case.inputs)}
+    return [
+        Call("folder without generations", listed),
+        Call("with a target", {**listed, "target_bytes": 0, "limit": 1}),
+        Call("outside every root", {"cache_directory": "/etc"}, "path_denied"),
+        Call("missing folder", {"cache_directory": str(f.case.inputs / "absent")}, "not_found"),
+        Call("negative target", {**listed, "target_bytes": -1}, SCHEMA),
+    ]
+
+
 def _describe(_f: Fixture) -> list[Call]:
     return [
         Call("two tools", {"names": ["scene.summary", "tool.describe"]}),
@@ -369,6 +380,22 @@ def _color_match_analyze(f: Fixture) -> list[Call]:
     return [
         Call("unknown sample", _doc(f, source=missing, reference=missing), "invalid_handle"),
         Call("no sample", _doc(f, source={}, reference=missing), "invalid_params"),
+    ]
+
+
+def _seexpr_inspect(f: Fixture) -> list[Call]:
+    return [
+        Call("not a SeExpr effect", _doc(f, fx_id=f.ids["fx"]), "UNSUPPORTED_FX"),
+        Call("unknown effect", _doc(f, fx_id="fx_missing"), "invalid_handle"),
+    ]
+
+
+def _seexpr_validate(f: Fixture) -> list[Call]:
+    draft = '{"alpha":"1","controls":[],"rgb":"[$u,$v,0.5]","version":1}'
+    return [
+        Call("not a SeExpr effect", _doc(f, fx_id=f.ids["fx"], draft=draft), "UNSUPPORTED_FX"),
+        Call("unknown effect", _doc(f, fx_id="fx_missing", draft=draft), "invalid_handle"),
+        Call("draft too short", _doc(f, fx_id=f.ids["fx"], draft="{"), SCHEMA),
     ]
 
 
@@ -1065,6 +1092,19 @@ def _move_plan(f: Fixture) -> list[Call]:
     ]
 
 
+def _export_preflight(f: Fixture) -> list[Call]:
+    request: dict[str, Any] = {"format": "lottie", "start_frame": 0, "end_frame": 0}
+    named = {"images": "files", "name": "take"}
+    return [
+        Call("main", _pinned(f, **request)),
+        Call("reopened", _pinned(f, f.reopened, **request)),
+        Call("images as files", _pinned(f, **request, options=named)),
+        Call("without content", _pinned(f, f.bare, **request)),
+        Call("stale", _stale(f, **request), "stale_revision"),
+        Call("unknown format", _pinned(f, format="gif"), SCHEMA),
+    ]
+
+
 def _assistance(_f: Fixture) -> list[Call]:
     return [
         Call("all", {}),
@@ -1399,6 +1439,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "scene.source_status": _editable_source_status,
     "project.list": _projects,
     "recovery.list": _recovery,
+    "media_cache.preview": _media_cache,
     "scene.summary": _per_document,
     "camera.inspect": _per_document,
     "level.inspect": _level,
@@ -1412,6 +1453,8 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "expression.dependencies": _expression_dependencies,
     "curve_data.inspect": _curve_data_inspect,
     "resource.list": _effect_resource_list,
+    "fx.seexpr.inspect": _seexpr_inspect,
+    "fx.seexpr.validate": _seexpr_validate,
     "color.match.analyze": _color_match_analyze,
     "fx.catalog": _no_arguments,
     "palette.style_types": _style_types,
@@ -1466,6 +1509,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "motion_path.inspect": _path,
     "audio.inspect": _pinned_with("revision_conflict"),
     "audio.waveform": _waveform,
+    "export.preflight": _export_preflight,
     "storyboard.move_plan": _move_plan,
     "rig.inspect": _pinned_with("revision_conflict"),
     "deformer.chain.inspect": _deformer_chain,

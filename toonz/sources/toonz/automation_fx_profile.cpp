@@ -545,7 +545,11 @@ int automationFxPortGroupMaximum(const std::string& type,
 
 bool automationFxPortAdmitted(const std::string& type,
                               const std::string& port) {
-  return !(type == "STD_particlesFx" && port.compare(0, 7, "Control") == 0);
+  const AutomationFxTypeProfile* profile = findAutomationFxTypeProfile(type);
+  if (!profile) return true;
+  for (const char* refused : profile->refusedPorts)
+    if (port == refused) return false;
+  return true;
 }
 
 bool automationFxParametersOnRequest(const std::string& type) {

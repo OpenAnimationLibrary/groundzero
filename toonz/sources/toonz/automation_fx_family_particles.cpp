@@ -237,6 +237,7 @@ Row particles(Row row) {
   for (const Bound& bound : kBounds)
     row.bound(bound.name, bound.minimum, bound.maximum);
   return row.requiredInput("Texture1")
+      .refusedPort("Control1")
       .seed("random_seed")
       .constraint(kLiveBudget)
       .constraint(kDrawBudget)

@@ -37,6 +37,7 @@ const QStringList& launchedKinds() {
   static const QStringList kinds{
       HelperKinds::ParseHelper,      HelperKinds::GraphicsProbe,
       HelperKinds::ImageDecode,      HelperKinds::SceneHost,
+      HelperKinds::LottieExport,
       HelperKinds::ConversionHelper, HelperKinds::MovieProbe,
       HelperKinds::MediaToolsProbe,  HelperKinds::ProgramFfprobe,
       HelperKinds::ProgramFfmpeg,    HelperKinds::ProgramRhubarb,

@@ -269,6 +269,51 @@ void mediaIdentityAndChange(Context& context) {
   context.mediaToolsDirectory = previous;
   context.runtimeState.reset();
 }
+
+// A rule the person can fix (W7P-2): the fix is picked up by the next request,
+// while a tool that changed after its pin stays refused.
+void mediaTreeRuleIsRepinned(Context& context) {
+  QTemporaryDir directory(
+      QDir(context.workspace()).filePath("runtime-media-XXXXXX"));
+  require(directory.isValid(), "Cannot create stub media storage");
+  const QString canonical     = QFileInfo(directory.path()).canonicalFilePath();
+  const QString previous      = context.mediaToolsDirectory;
+  context.mediaToolsDirectory = canonical;
+  const QByteArray encoders   = " V....D stubx264   Stub (codec h264)";
+  const QString ffmpeg        = QDir(canonical).filePath("ffmpeg");
+  writeStub(ffmpeg, stubFfmpeg(encoders));
+  writeStub(QDir(canonical).filePath("ffprobe"),
+            "echo 'ffprobe version stub-1'\n");
+  require(QFile::setPermissions(ffmpeg, QFileDevice::ReadOwner |
+                                            QFileDevice::WriteOwner |
+                                            QFileDevice::ExeOwner |
+                                            QFileDevice::WriteGroup),
+          "Cannot make the stub ffmpeg writable by its group");
+  context.runtimeState.reset();
+  require(ensureMediaProbe(context), "The first media probe did not run");
+  require(mediaState(context).reasons.contains("tool_permissions") &&
+              !mediaToolsUnchanged(context),
+          "A group-writable media tool was not refused by its rule");
+  require(!mediaState(context).reasons.contains("media_tools_changed"),
+          "A tool that never pinned cleanly was reported as changed");
+  require(QFile::setPermissions(ffmpeg, QFileDevice::ReadOwner |
+                                            QFileDevice::WriteOwner |
+                                            QFileDevice::ExeOwner),
+          "Cannot restore the stub ffmpeg's permissions");
+  require(ensureMediaProbe(context),
+          "A fixed media tool tree was not probed again");
+  require(mediaToolsUnchanged(context) &&
+              mediaState(context).verified == "passed",
+          "A fixed media tool tree stayed refused");
+  QFile replaced(ffmpeg);
+  require(replaced.open(QIODevice::Append) && replaced.write("exit 0\n") > 0,
+          "Cannot replace the stub ffmpeg");
+  replaced.close();
+  require(!mediaToolsUnchanged(context) && !ensureMediaProbe(context),
+          "A replaced media tool was probed again");
+  context.mediaToolsDirectory = previous;
+  context.runtimeState.reset();
+}
 #endif
 
 void platformReport() {
@@ -413,6 +458,7 @@ void runAutomationRuntimeTests(Context& context) {
   mediaWithoutConfiguration(context);
 #ifndef _WIN32
   mediaIdentityAndChange(context);
+  mediaTreeRuleIsRepinned(context);
 #endif
   preflightOrderAndCodes(context);
   std::cout << "automation-runtime-test: capability states, probes, parsers "

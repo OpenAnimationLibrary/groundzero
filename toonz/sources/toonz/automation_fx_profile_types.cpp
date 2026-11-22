@@ -18,6 +18,8 @@ const AutomationFxFamily& automationFxFamilyColour();
 const AutomationFxFamily& automationFxFamilyProcedural();
 const AutomationFxFamily& automationFxFamilyCompositing();
 const AutomationFxFamily& automationFxFamilyParticles();
+const AutomationFxFamily& automationFxFamilyProcedures();
+const AutomationFxFamily& automationFxFamilyFilters();
 
 namespace {
 
@@ -26,7 +28,8 @@ const std::vector<const AutomationFxFamily*>& productFamilies() {
       &automationFxFamilyCore(), &automationFxFamilyDeformers(),
       &automationFxFamilyCel(), &automationFxFamilyTitles(),
       &automationFxFamilyColour(), &automationFxFamilyProcedural(),
-      &automationFxFamilyCompositing(), &automationFxFamilyParticles()};
+      &automationFxFamilyCompositing(), &automationFxFamilyProcedures(),
+      &automationFxFamilyFilters(), &automationFxFamilyParticles()};
   return families;
 }
 
@@ -170,6 +173,12 @@ AutomationFxTypeProfile& AutomationFxTypeProfile::extent(const char* name,
 AutomationFxTypeProfile& AutomationFxTypeProfile::requiredInput(
     const char* port) {
   requiredInputs.push_back(port);
+  return *this;
+}
+
+AutomationFxTypeProfile& AutomationFxTypeProfile::refusedPort(
+    const char* port) {
+  refusedPorts.push_back(port);
   return *this;
 }
 

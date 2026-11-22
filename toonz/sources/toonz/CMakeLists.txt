@@ -220,8 +220,11 @@ set(HEADERS
     automation_fx_parameter.h
     automation_live_drawing.h
     automation_live_fx.h
+    automation_live_recovery.h
     automation_path.h
     automation_audio.h
+    automation_audio_decode.h
+    automation_audio_job.h
     automation_render_audio.h
     automation_remap.h
     automation_timeline_retime.h
@@ -246,6 +249,7 @@ set(HEADERS
     automation_notes.h
     automation_lipsync.h
     automation_recovery.h
+    automation_media_cache.h
     automation_drawing_analysis.h
     automation_cleanup.h
     automation_bake_report.h
@@ -278,6 +282,7 @@ set(HEADERS
     automation_production.h
     automation_root_publish.h
     automation_delivery.h
+    automation_export.h
     automation_scene_check.h
     automation_assistance.h
     automation_neural.h
@@ -395,6 +400,9 @@ set(SOURCES
     automation_resources.cpp
     automation_fx_family_colour.cpp
     automation_fx_color.cpp
+    automation_fx_family_procedures.cpp
+    automation_fx_seexpr.cpp
+    automation_expression_failure.cpp
     automation_expression_graph.cpp
     automation_expression_scan.cpp
     automation_expression_tools.cpp
@@ -402,6 +410,8 @@ set(SOURCES
     automation_audio.cpp
     automation_audio_format.cpp
     automation_audio_gain.cpp
+    automation_audio_decode.cpp
+    automation_audio_job.cpp
     automation_remap.cpp
     automation_timeline_retime.cpp
     automation_timing_planner.cpp
@@ -446,6 +456,8 @@ set(SOURCES
     automation_subxsheet_scope.cpp
     automation_lipsync.cpp
     automation_recovery.cpp
+    automation_media_cache.cpp
+    automation_lipsync_job.cpp
     automation_drawing_analysis.cpp
     automation_cleanup.cpp
     automation_bake_report.cpp
@@ -513,6 +525,7 @@ set(SOURCES
     automation_fx_family_deformers.cpp
     automation_fx_family_particles.cpp
     automation_fx_particles.cpp
+    automation_fx_family_filters.cpp
     automation_fx_family_procedural.cpp
     automation_fx_family_titles.cpp
     automation_fx_kinds_titles.cpp
@@ -534,6 +547,7 @@ set(SOURCES
     automation_import_job.cpp
     automation_root_publish.cpp
     automation_delivery.cpp
+    automation_export.cpp
     automation_production.cpp
     automation_scene_check.cpp
     automation_assistance.cpp
@@ -592,6 +606,7 @@ set(SOURCES
     automation_live_drawing.cpp
     automation_live_fx.cpp
     automation_live_intake.cpp
+    automation_live_recovery.cpp
     automation_live_curves.cpp
     automation_schema_check.cpp
     automation_live_security.cpp
@@ -1636,6 +1651,7 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_intake_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_motion_path_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_audio_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_audio_decode_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_rig_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_ik_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_pose_test.cpp)
@@ -1649,11 +1665,13 @@ if(BUILD_UI_PORT_TESTS)
     target_sources(OpenToonz PRIVATE tests/automation_files_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_resources_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_fx_color_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_fx_seexpr_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_scene_host_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_import_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_storyboard_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_lipsync_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_recovery_test.cpp)
+    target_sources(OpenToonz PRIVATE tests/automation_media_cache_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_vector_opacity_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_png_alpha_test.cpp)
     target_sources(OpenToonz PRIVATE tests/automation_drawing_digest_test.cpp)
@@ -1691,6 +1709,7 @@ if(BUILD_UI_PORT_TESTS)
         tests/mcp_live_panel_test.cpp tests/mcp_live_panel_test.h
         tests/mcp_live_document_test.cpp tests/mcp_live_document_test.h
         tests/mcp_live_intake_test.cpp tests/mcp_live_intake_test.h
+        tests/mcp_live_recovery_test.cpp tests/mcp_live_recovery_test.h
         tests/mcp_live_drawing_test.cpp tests/mcp_live_drawing_test.h
         tests/mcp_live_lifecycle_test.cpp tests/mcp_live_lifecycle_test.h
         tests/mcp_live_disabled_test.cpp tests/mcp_live_disabled_test.h

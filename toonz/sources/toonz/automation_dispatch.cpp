@@ -20,10 +20,12 @@
 #include "automation_curve_data.h"
 #include "automation_resources.h"
 #include "automation_fx_color.h"
+#include "automation_fx_seexpr.h"
 #include "automation_expression.h"
 #include "automation_hook.h"
 #include "automation_tracker.h"
 #include "automation_delivery.h"
+#include "automation_export.h"
 #include "automation_import.h"
 #include "automation_files.h"
 #include "automation_fx_journal.h"
@@ -48,6 +50,7 @@
 #include "automation_annotations.h"
 #include "automation_notes.h"
 #include "automation_lipsync.h"
+#include "automation_media_cache.h"
 #include "automation_recovery.h"
 #include "automation_meta.h"
 #include "automation_palette_types.h"
@@ -290,9 +293,11 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "Brush presets of a granted brush_presets root and brush resources of "
        "the library root, read through the editor's own serializer."},
       {"delivery",
-       "Publication of completed render jobs into a granted output root: a "
-       "preflight of every file and check, and a verified no-replace "
-       "publication with its delivery.json manifest."},
+       "Publication of completed render jobs and structured exports into a "
+       "granted output root: a preflight of every file and check, and a "
+       "verified no-replace publication with its delivery.json manifest. "
+       "Lottie export: a preflight of what is kept and lost, and a contained "
+       "export job."},
       {"conversion",
        "Vectorize and rasterize levels as cancellable jobs in helper "
        "processes, with staged, verified output published as a new level."}};
@@ -435,6 +440,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(fxRecipeOperations(), executeFx, "fx-finishing");
   add(resourceOperations(), executeResources, "fx-finishing");
   add(colorOperations(), executeColor, "fx-finishing");
+  add(seExprOperations(), executeSeExpr, "fx-finishing");
   add(fxGraphOperations(), executeFx, "fx-graph");
   add(withoutVectorWrites(drawingOperations()), executeDrawing, "core");
   add(vectorWritesOf(drawingOperations()), executeDrawing, "vector");
@@ -458,6 +464,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(jobOperations(), executeJobs, "core");
   add(persistenceOperations(), executePersistence, "core");
   add(deliveryOperations(), executeDelivery, "delivery");
+  add(exportOperations(), executeExport, "delivery");
   add(conversionOperations(), executeConversion, "conversion");
   add(assistantsOperations(), executeAssistants, "assistants");
   add(importOperations(), executeImport, "core");
@@ -490,6 +497,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(timelineRetimeOperations(), executeTimelineRetime, "sheet");
   add(lipsyncOperations(), executeLipsync, "lipsync");
   add(recoveryOperations(), executeRecovery, "maintenance");
+  add(mediaCacheOperations(), executeMediaCache, "maintenance");
   add(
       assistanceOperations(),
       [](Context&, const QString& method, const QJsonObject& params) {
@@ -670,6 +678,7 @@ QJsonObject Dispatcher::capabilities(const QJsonObject& params) const {
       {"next_offset", end < m_catalog.size() ? QJsonValue(end) : QJsonValue()},
       {"toolsets", toolsetCatalog()},
       {"media_tools_configured", !m_context.mediaToolsDirectory.isEmpty()},
+      {"lipsync_tools_configured", !m_context.lipsyncToolsDirectory.isEmpty()},
       {"platform", runtimePlatform()},
       {"isolation", "private_process"},
       {"read_only_scenes", readOnlyCapabilities(m_context)},

@@ -145,6 +145,25 @@ struct VerifiedPackage final {
   int drawings = 0;
 };
 
+// A verified package of an editable document, written into the existing empty
+// private `directory` for a helper process: it holds every file the scene
+// reads, resources included, and registers nothing. The helper reopens it with
+// reopenAutomationSnapshot. Returns the manifest's SHA-256.
+//
+// Throws:
+//   Error: the document's profile refusal, or the failing step's error with
+//   details.stage, details.file and details.published false.
+QString writeAutomationSnapshot(Context& context, Document& document,
+                                const QString& directory);
+
+// Reopens a package that writeAutomationSnapshot wrote, from a context that
+// is not the writing worker's, and checks it against its manifest.
+//
+// Throws:
+//   Error: invalid_package, or the failing check's error.
+std::unique_ptr<ToonzScene> reopenAutomationSnapshot(Context& context,
+                                                     const QString& directory);
+
 // Validates `scene` against the editable profile, writes it with the native
 // writers into the existing empty private `directory`, and reopens it there
 // with the package verifier. scene.save_copy, render snapshots and the import

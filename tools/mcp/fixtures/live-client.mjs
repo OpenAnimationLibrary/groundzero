@@ -12,7 +12,7 @@ import { blurParameters, fxDependencies, fxGraph, fxRefusals } from "#fixtures/l
 import { verifyLiveSecurity } from "#fixtures/live-security";
 import { drawingJourney } from "#fixtures/live-drawing";
 import { levelSettingsJourney } from "#fixtures/live-intake";
-import { sessionJourney } from "#fixtures/live-session";
+import { recoveryJourney, sessionJourney } from "#fixtures/live-session";
 import { sheetJourney } from "#fixtures/live-sheet";
 import { liveEditorCatalog } from "#mcp/live-protocol";
 import { liveToolset } from "#mcp/live-toolsets";
@@ -515,6 +515,7 @@ async function journey(context, report, slots) {
   assert(capabilities.fingerprint_exclusions.includes("palette_colors_and_animation"));
   await undoJourney(journeyHelpers(report), first, second);
   await sessionJourney(journeyHelpers(report), first, second);
+  await recoveryJourney(journeyHelpers(report), first);
   await queuedBesidePerson(journeyHelpers(report), first, second);
   report.queued_beside_person_observed = true;
   await stageJourney(first, second, report);

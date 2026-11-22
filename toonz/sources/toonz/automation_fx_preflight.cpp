@@ -3,6 +3,7 @@
 #include "automation_fx_profile.h"
 #include "automation_fx_color.h"
 #include "automation_fx_particles.h"
+#include "automation_fx_seexpr.h"
 #include "automation_resources.h"
 #include "tnotanimatableparam.h"
 
@@ -12,6 +13,7 @@
 #include "tmacrofx.h"
 #include "tparamcontainer.h"
 #include "tparamset.h"
+#include "trasterfx.h"
 #include "toonz/fxdag.h"
 #include "toonz/scenefx.h"
 #include "toonz/stageunits.h"
@@ -36,6 +38,11 @@ namespace {
 
 // The placement of effects that consume the composited Xsheet node.
 constexpr int kXsheetPlacement = -1;
+
+// Auto matte fills over, and tile repeats, the whole box of its Source: the
+// box, in the effect's render pixels, may hold at most this many (w8-fx-families
+// S9b).
+constexpr double kMaximumSourceBoxPixels = 4.0 * 1024 * 1024;
 
 // The largest factor by which the affine scales any direction. A host that
 // cannot hand an effect its affine renders it at TScale(spectralNorm), and an
@@ -262,6 +269,9 @@ public:
             effect, m_frames.start, m_frames.end, m_frames.step);
         for (auto field = colour.begin(); field != colour.end(); ++field)
           entry.insert(field.key(), field.value());
+        const QJsonObject procedure = automationProcedureProvenance(effect);
+        for (auto field = procedure.begin(); field != procedure.end(); ++field)
+          entry.insert(field.key(), field.value());
         for (auto field = identity.begin(); field != identity.end(); ++field)
           entry.insert(field.key(), field.value());
         provenance.append(entry);
@@ -303,6 +313,8 @@ private:
         {"positive_determinant", &Preflight::requirePositiveDeterminant},
         {"boundary_blur_extent", &Preflight::requireBoundaryBlurExtent},
         {"blend_back_input", &Preflight::requireBlendBack},
+        {"reference_port_open", &Preflight::requireReferenceOpen},
+        {"source_box_pixels", &Preflight::requireSourceBox},
         {"missing_font", &Preflight::requireInstalledFont},
         {"particles", &Preflight::requireParticles},
         {"resource_frame_missing", &Preflight::requireResourceFrame}};
@@ -508,6 +520,51 @@ private:
         effect, identity.value("fx_id").toString(), artwork, m_width, m_height,
         m_frames.start, last, std::isfinite(facts.lowest) ? facts.lowest : 0,
         std::isfinite(facts.highest) ? facts.highest : 0);
+  }
+
+  // The ino blur's Reference is not admitted: its margin rows reuse the edge
+  // row (stdfx/igs_gaussian_blur.cpp), so a render with it connected would
+  // differ at the tile edges (w8-fx-families S9b).
+  void requireReferenceOpen(TFx*, TFx* effect, int frame,
+                            const QJsonObject& identity) {
+    TFxPort* reference = effect->getInputPort("Reference");
+    if (!reference || !reference->isConnected()) return;
+    QJsonObject details = identity;
+    details.insert("reason", "port_not_admitted");
+    details.insert("port", "Reference");
+    details.insert("frame", frame);
+    throw Error("fx_preflight_failed",
+                "This effect does not admit a Reference input: disconnect it "
+                "before rendering.",
+                details);
+  }
+
+  // A Source box of any size is rendered whole by auto matte and tile; one
+  // that is empty or unbounded falls back natively (the matte is the Source's
+  // own alpha, the tile passes the Source through) and is not refused.
+  void requireSourceBox(TFx* node, TFx* effect, int frame,
+                        const QJsonObject& identity) {
+    auto* source = effect->getInputPortCount() > 0
+                       ? dynamic_cast<TRasterFx*>(
+                             effect->getInputPort(0)->getFx())
+                       : nullptr;
+    TRectD box;
+    if (!source || !source->getBBox(frame, box, TRenderSettings()) ||
+        box.isEmpty() || box == TConsts::infiniteRectD)
+      return;
+    const double scale  = m_geometry.scale(node, frame);
+    const double pixels = box.getLx() * scale * box.getLy() * scale;
+    if (!(pixels > kMaximumSourceBoxPixels)) return;
+    QJsonObject details = identity;
+    details.insert("reason", "source_box");
+    details.insert("frame", frame);
+    details.insert("box_px", finite(pixels));
+    details.insert("max_px", kMaximumSourceBoxPixels);
+    throw Error("fx_preflight_failed",
+                "This effect renders its whole Source box and the box is "
+                "larger than 4 megapixels; crop the Source, lower the output "
+                "size or the camera zoom.",
+                details);
   }
 
   // Fonts are never files: a family or style that is not installed on this

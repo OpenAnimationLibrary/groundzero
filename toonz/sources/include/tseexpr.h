@@ -43,11 +43,12 @@ enum class ErrorKind {
   Nonfinite,          // the result has a NaN or infinite component
   SampleRadius,       // a host function was asked beyond its declared extent
   Cancelled,          // Options::cancelled said stop
+  UnsupportedDocument,  // a host's saved document is of a version it cannot run
   Other
 };
 
 // The stable name of a kind: none, compile, budget, frame_budget, nonfinite,
-// sample_radius, cancelled or other.
+// sample_radius, cancelled, unsupported_document or other.
 DVAPI const char *errorKindName(ErrorKind kind);
 // The kind a name stands for; ErrorKind::None for a name no kind has.
 DVAPI ErrorKind parseErrorKind(const std::string &name);

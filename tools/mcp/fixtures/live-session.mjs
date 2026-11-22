@@ -75,3 +75,32 @@ export async function sessionJourney(io, first, second) {
     "unsupported_target",
   );
 }
+
+/** Read the recovery status and ask for a retry while recovery mode is off (RX-L): the read
+ * changes nothing, and the retry is refused by name and turns no preference on.
+ *
+ * Args:
+ *   io: phase, inspect, success and failure helpers bound to the report.
+ *   client: The SDK client that asks.
+ */
+export async function recoveryJourney(io, client) {
+  const snapshot = await io.inspect(client);
+  const epoch = (await io.success(client, "live.status", {})).scene_epoch;
+  const before = (await io.phase("snapshot")).native;
+  const status = await io.success(client, "live.recovery.status", { scene_epoch: epoch });
+  assert.equal(status.state, "disabled");
+  assert.equal(status.recovery_mode_enabled, false);
+  assert.deepEqual((await io.phase("snapshot")).native, before, "A recovery read changed state");
+  await io.failure(client, "live.recovery.status", { scene_epoch: "999999999" }, "scene_changed");
+  await io.failure(
+    client,
+    "live.recovery.retry",
+    {
+      instance_id: snapshot.instance_id,
+      scene_epoch: epoch,
+      operation_id: randomUUID(),
+    },
+    "unsupported_target",
+  );
+  assert.deepEqual((await io.phase("snapshot")).native, before, "A refused retry changed state");
+}

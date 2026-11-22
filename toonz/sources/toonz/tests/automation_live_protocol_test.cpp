@@ -341,6 +341,25 @@ void intakeImportSchemas() {
               "invalid_params");
 }
 
+// RX-L: the recovery status is a read, the retry a write that takes no
+// fingerprint and nothing else.
+void recoverySchemas() {
+  require(!isWrite("live.recovery.status") && isWrite("live.recovery.retry") &&
+              !isFileTool("live.recovery.retry"),
+          "The recovery tools are not a read and a write outside the file tools");
+  validateParams("live.recovery.status", {{"scene_epoch", "1"}});
+  const QJsonObject retry{{"instance_id", instance},
+                          {"scene_epoch", "1"},
+                          {"operation_id", "00000000-0000-4000-8000-000000000061"}};
+  validateParams("live.recovery.retry", retry);
+  QJsonObject fingerprinted = retry;
+  fingerprinted.insert("expected_fingerprint", QString(64, 'a'));
+  expectError([&]() { validateParams("live.recovery.retry", fingerprinted); },
+              "invalid_params");
+  expectError([&]() { validateParams("live.recovery.status", {}); },
+              "invalid_params");
+}
+
 // The live FX writes take the detached input without document_id and
 // expected_revision, plus the live write fields (R-T2); value is any JSON
 // value the handler checks against the parameter (AM-LF-2).
@@ -626,6 +645,7 @@ const QJsonArray& standaloneCatalog() {
   static const QJsonArray catalog = []() {
     QJsonArray tools = fxOperations();
     for (const QJsonValue& tool : intakeOperations()) tools.append(tool);
+    for (const QJsonValue& tool : liveRecoveryOperations()) tools.append(tool);
     return tools;
   }();
   return catalog;
@@ -651,6 +671,7 @@ void runAutomationLiveProtocolTests() {
       {"Session schemas", sessionSchemas},
       {"Level settings schemas", levelSettingsSchemas},
       {"Intake import schemas", intakeImportSchemas},
+      {"Recovery schemas", recoverySchemas},
       {"Document tool needs a root", documentToolNeedsRoot},
       {"plain schema roots", plainSchemaRoots},
       {"shared replay", sharedReplay},
