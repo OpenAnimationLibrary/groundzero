@@ -15,6 +15,7 @@
   ]
  },
  "non_tool_tokens": [
+  "authority.lipsync_tools",
   "brush_raster.txt",
   "brush_toonzraster.txt",
   "brush_vector.txt",
@@ -38,6 +39,7 @@
   "details.stage",
   "details.status",
   "details.toolset",
+  "dialog.txt",
   "effective.color.output.display_lut",
   "expression.references",
   "failure.cause",
@@ -1257,6 +1259,11 @@
    "origin": "worker",
    "toolset": "shared-library",
    "writes": false
+  },
+  "lipsync.analyze": {
+   "origin": "worker",
+   "toolset": "lipsync",
+   "writes": true
   },
   "lipsync.apply": {
    "origin": "worker",
@@ -4920,12 +4927,13 @@
   {
    "id": "lipsync.run_analysis",
    "domain": "Production assets and timing",
-   "outcome": "Run a mouth-shape analysis on sound and review it before applying.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Run a mouth-shape analysis of sound with a Rhubarb the person configured, and review it before applying.",
+   "classification": "exposed",
+   "tools": [
+    "lipsync.analyze"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {

@@ -1358,7 +1358,8 @@
     },
     "create": {
      "tools": [
-      "lipsync.import"
+      "lipsync.import",
+      "lipsync.analyze"
      ]
     },
     "modify": {
@@ -1487,7 +1488,8 @@
       "conversion.svg_import",
       "conversion.svg_export",
       "cast.duplicates.submit",
-      "audio.decode"
+      "audio.decode",
+      "lipsync.analyze"
      ]
     },
     "modify": {

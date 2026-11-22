@@ -9097,6 +9097,102 @@
   ]
  },
  {
+  "id": "lipsync-tools-not-rechecked",
+  "file": "toonz/sources/toonz/automation_runtime.cpp",
+  "native": true,
+  "find": "  if (!lipsyncToolsUnchanged(context))\n    return state.lipsyncChanged ? QString(\"changed\")\n                                : state.lipsync->tree.failure;\n",
+  "replace": "",
+  "why": "Before every analysis the pinned Rhubarb tree is checked again, so a changed file refuses the run (R-PROG-4).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationLipsyncTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lipsync-models-unchecked",
+  "file": "toonz/sources/toonz/automation_lipsync_job.cpp",
+  "native": true,
+  "find": "  if (reason.isEmpty() && recognizer == \"pocketsphinx\" &&\n      !lipsyncProbeResult(context)->pocketsphinx)\n    reason = \"recognizer_missing\";\n",
+  "replace": "",
+  "why": "pocketsphinx is refused when res/ holds no models for it, rather than started and failed.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "recognizer_unavailable_reasons"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lipsync-lane-not-checked",
+  "file": "toonz/sources/toonz/automation_lipsync_job.cpp",
+  "native": true,
+  "find": "  registry.admitAudio();\n  auto job                = std::make_shared<LipsyncAnalysisJob>();",
+  "replace": "  auto job                = std::make_shared<LipsyncAnalysisJob>();",
+  "why": "One audio job runs at a time: a second analysis is refused audio_busy, never started beside the first (D8).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "second_analysis_is_audio_busy"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lipsync-link-dropped",
+  "file": "toonz/sources/toonz/automation_lipsync_job.cpp",
+  "native": true,
+  "find": "  job->link               = audio.link;\n",
+  "replace": "  job->link               = QJsonObject{};\n",
+  "why": "An analysis keeps the source_link of the audio it was made from, so lipsync.apply can tell it went stale.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "analysis_job_with_fake_rhubarb"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lipsync-mix-link-not-compared",
+  "file": "toonz/sources/toonz/automation_lipsync.cpp",
+  "native": true,
+  "find": "  return QString::fromLatin1(automationTrackSha256(mix.track)) == expected;\n",
+  "replace": "  return true;\n",
+  "why": "lipsync.apply compares a mix analysis's digest with the mix of its range now, so a changed mix is stale_analysis.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "analysis_job_with_fake_rhubarb"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lipsync-output-parsed-loosely",
+  "file": "toonz/sources/toonz/automation_lipsync_job.cpp",
+  "native": true,
+  "find": "    registered = registerRhubarbAnalysis(bytes, shapeSet, recognizer, link);\n",
+  "replace": "    registered = QJsonObject{{\"analysis_id\", \"analysis_unparsed\"}};\n",
+  "why": "Rhubarb's output reaches an analysis only through the strict JSON parser (R-PROG-11).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "recognizer_failures"
+    ]
+   }
+  ]
+ },
+ {
   "id": "decode-magic-unchecked",
   "file": "toonz/sources/toonz/automation_audio_decode.cpp",
   "native": true,

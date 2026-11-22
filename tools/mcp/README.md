@@ -3193,6 +3193,24 @@ are limited to 1 MiB and 20,000 cues, and a worker keeps 64 immutable analyses.
 `source_link` binds an analysis to a sound source's PCM digest; `lipsync.inspect`
 pages its cues.
 
+`lipsync.analyze` runs the Rhubarb the person configured with `--lipsync-tools DIR`
+(`rhubarb` and its `res/` directory, version 1.13) on a sound source or on the offline
+mix of a frame range as a job on the `audio` lane, bound to the document revision. The
+worker writes the audio as `input.wav` and the `dialog_text` (0 to 65,536 bytes) as
+`dialog.txt` into the job's directory, runs `rhubarb` with a fixed argument list
+(`recognizer` `pocketsphinx` or `phonetic`, `shape_set` `rhubarb_basic` or
+`rhubarb_extended`), and reads `output.json` only through the strict Rhubarb JSON
+parser (at most 1 MiB and 20,000 cues). A completed job registers an analysis with a
+`source_link` to the audio's PCM digest; `job.result` gives its `analysis_id`, digest,
+cue count, shapes, the Rhubarb and `res/` digests and the PCM and dialog digests, and
+`lipsync.apply` revalidates the link. Without the tools, with a quarantined, changed
+or unqualified Rhubarb, or in a worker that cannot contain its helpers, it returns
+`recognizer_unavailable` with `details.reason`. Failures end the job as
+`recognizer_failed` with a `cause`, as for `audio.decode`. `runtime.inspect` reports
+`lipsync` (state, `rhubarb` and `res` digests, version and recognizers; `probes:
+["lipsync"]` probes it again) and `automation.capabilities` reports
+`lipsync_tools_configured` and `authority.lipsync_tools`.
+
 `lipsync.apply` replaces the cells of one unlocked level column with drawings of a
 vector, Toonz raster or RGBA level, mapped per shape. `expected_frame_rate` must
 equal the scene rate, and a DAT applies only at its own rate (`timing_conflict`).
@@ -3947,8 +3965,8 @@ the adapter and the live editor bridge add the rest.
   `inbetween.generate`, `inbetween.hints.list`, `inbetween.hints.set`, `inbetween.review`
 - `intake` toolset (4):
   `intake.import`, `intake.preflight`, `intake.provenance`, `intake.refresh`
-- `lipsync` toolset (3):
-  `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
+- `lipsync` toolset (4):
+  `lipsync.analyze`, `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
 - `poses` toolset (8):
   `pose.apply`, `pose.base.set`, `pose.capture`, `pose.delete`, `pose.inspect`, `pose.update`,
   `retarget.apply`, `retarget.propose`

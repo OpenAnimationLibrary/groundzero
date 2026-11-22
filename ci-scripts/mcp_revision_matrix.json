@@ -16417,6 +16417,35 @@
      "code": "unsupported_format"
     }
    ]
+  },
+  "lipsync.analyze": {
+   "group": "production",
+   "kind": "file",
+   "fixture": "audio_src",
+   "domain": "Audio, storyboard and lip-sync",
+   "class": "job",
+   "changes": "starts a job that analyses a copy of a sound source's audio with the configured Rhubarb; the matrix worker, started without lip-sync tools, only refuses, and the document is never edited",
+   "bumps": "none; the job reads the document at its revision and never edits it",
+   "reads": [
+    {
+     "tool": "audio.inspect"
+    }
+   ],
+   "success": null,
+   "reject": [
+    {
+     "args": {
+      "audio": {
+       "kind": "source",
+       "level_id": "$source"
+      },
+      "dialog_text": "",
+      "recognizer": "phonetic",
+      "shape_set": "rhubarb_basic"
+     },
+     "code": "recognizer_unavailable"
+    }
+   ]
   }
  },
  "known_violations": []

@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
+import subprocess
+import sys
 from dataclasses import dataclass
 from fractions import Fraction
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from mcp_audio_model import constant, wav_file
+from mcp_audio_model import constant, tone, wav_file
 from mcp_case import acceptance_case
+from mcp_worker import Worker
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -432,3 +437,311 @@ def lipsync_rejections_preserve_cells(case: NativeAcceptance) -> None:
     error = case.failure("lipsync.apply", case.write_params(document, params))
     case.assertEqual(error["code"], "timing_conflict")
     _apply_rejections(case, document, level, column, analysis["analysis_id"])
+
+
+# ---------------------------------------------------------------------------
+# lipsync.analyze with the fake Rhubarb that the build places beside the application. A job
+# runs only in a worker whose helpers are contained: through the SDK client on macOS, never on
+# Linux (no OS sandbox), so the success and failure cases skip themselves otherwise.
+
+FAKE_RHUBARB = "mcp_fake_rhubarb"
+EXECUTABLE = 0o755
+READABLE = 0o644
+DEADLINE_MS = 10000
+
+
+def _tools(case: NativeAcceptance, name: str = "rhubarb-tools", sphinx: bool = True) -> Path:
+    """A private tool directory holding a copy of the fake Rhubarb and a small res/ tree."""
+    fake = case.native_executable.parent / FAKE_RHUBARB
+    if not fake.exists():
+        case.fail("The fake Rhubarb is not built beside the application")
+    directory = case.directory / name
+    (directory / "res").mkdir(parents=True)
+    shutil.copy2(fake, directory / "rhubarb")
+    (directory / "rhubarb").chmod(EXECUTABLE)
+    (directory / "res" / "words").write_bytes(b"words")
+    (directory / "res" / "words").chmod(READABLE)
+    if sphinx:
+        (directory / "res" / "sphinx").mkdir()
+        (directory / "res" / "sphinx" / "model").write_bytes(b"model")
+        (directory / "res" / "sphinx" / "model").chmod(READABLE)
+    return directory
+
+
+def _recognizer_worker(case: NativeAcceptance, tools: Path | None, *extra: str) -> None:
+    case.workspace = case.directory / f"recognizer-workspace-{len(list(case.directory.iterdir()))}"
+    case.workspace.mkdir()
+    arguments = (*(("--lipsync-tools", str(tools)) if tools else ()), *extra)
+    log = case.workspace.with_suffix(".stderr.log")
+    worker = Worker(
+        case.executable, case.workspace, case.inputs, log, test_arguments=arguments
+    )
+    case.worker = worker
+    case.addCleanup(worker.close)
+
+
+def _contained(case: NativeAcceptance) -> bool:
+    return bool(case.success("runtime.inspect", {})["sandbox"]["helpers_contained"])
+
+
+def _require_contained(case: NativeAcceptance) -> None:
+    if not _contained(case):
+        case.skipTest(
+            "this worker does not contain its helpers (a direct worker on macOS or Linux, or "
+            "no OS sandbox on this platform); run in SDK mode"
+        )
+
+
+def _voice_scene(case: NativeAcceptance) -> tuple[str, str]:
+    document = case.mutate("scene.create", None, name="Voice", frame_rate=24)["document_id"]
+    path = case.inputs / "analysis-voice.wav"
+    path.write_bytes(wav_file(tone(16000, "pcm_s16", 24000)))
+    level = case.mutate("audio.import", document, path=str(path), name="Voice")["source"][
+        "level_id"
+    ]
+    return document, level
+
+
+def _analyze_params(level: str, dialog: str = "", **extra: Any) -> dict[str, Any]:
+    return {
+        "audio": {"kind": "source", "level_id": level},
+        "dialog_text": dialog,
+        "recognizer": "phonetic",
+        "shape_set": "rhubarb_basic",
+        **extra,
+    }
+
+
+def _start(case: NativeAcceptance, document: str, params: dict[str, Any]) -> dict[str, Any]:
+    started = case.success("lipsync.analyze", case.write_params(document, params))
+    case.assertEqual(started["kind"], "lipsync_analysis")
+    case.assertEqual(started["lane"], "audio")
+    case.assertEqual(started["executor"], "configured_program")
+    case.assertEqual(started["document_id"], document)
+    return started
+
+
+def _job_directory(case: NativeAcceptance, job: str) -> Path:
+    return case.workspace / "audio-jobs" / job
+
+
+@acceptance_case
+def analysis_job_with_fake_rhubarb(case: NativeAcceptance) -> None:
+    """A source and a mix are analysed in a private job directory and apply with a fresh link.
+
+    The job directory holds `input.wav`, `dialog.txt` and `output.json`; the analysis registers
+    with the recognizer and a `source_link`; `lipsync.apply` writes its cells; a changed mix makes
+    the mix analysis `stale_analysis`; `job.discard` removes the directory. Needs a contained
+    worker (SDK mode on macOS).
+    """
+    _recognizer_worker(case, _tools(case))
+    _require_contained(case)
+    document, level = _voice_scene(case)
+    started = _start(case, document, _analyze_params(level, "hello there"))
+    directory = _job_directory(case, started["job_id"])
+    case.assertEqual(case.wait_job(started["job_id"])["status"], "completed")
+    case.assertEqual((directory / "dialog.txt").read_bytes(), b"hello there")
+    case.assertTrue((directory / "input.wav").exists() and (directory / "output.json").exists())
+    result = case.success("job.result", {"job_id": started["job_id"]})
+    case.assertEqual(result["recognizer"], "phonetic")
+    case.assertEqual(result["link"]["level_id"], level)
+    case.assertEqual(result["rhubarb"]["version"], "1.13.0")
+    case.assertEqual(
+        result["dialog_sha256"], hashlib.sha256(b"hello there").hexdigest(), result
+    )
+    inspected = case.success(
+        "lipsync.inspect", {"analysis_id": result["analysis_id"], "offset": 0, "limit": 4}
+    )
+    case.assertEqual(inspected["recognizer"], "phonetic")
+    case.assertEqual([cue["shape"] for cue in inspected["cues"]], ["A", "B", "C", "D"])
+    _apply_analysis(case, document, result["analysis_id"])
+    _mix_analysis_goes_stale(case, document, level)
+    case.success("job.discard", case.write_params(None, {"job_id": started["job_id"]}))
+    case.assertFalse(directory.exists())
+
+
+def _apply_analysis(case: NativeAcceptance, document: str, analysis: str) -> None:
+    mouth = case.mutate("level.create", document, name="Mouth", format="vector")["level_id"]
+    for number in range(1, 7):
+        case.mutate(
+            "drawing.create", document, level_id=mouth, drawing_id=_drawing(number), format="vector"
+        )
+    column = case.mutate("column.create", document, name="Lips")["column_id"]
+    params = _apply_params(mouth, column, analysis, 24, 0, dict(zip("ABCDEF", range(1, 7))))
+    applied = case.mutate("lipsync.apply", document, **params)
+    case.assertGreater(applied["runs_count"], 1)
+
+
+def _mix_analysis_goes_stale(case: NativeAcceptance, document: str, level: str) -> None:
+    column = case.mutate("audio.column.create", document, name="Voice", volume_permille=1000)[
+        "column"
+    ]["column_id"]
+    case.mutate(
+        "audio.clip.place",
+        document,
+        column_id=column,
+        level_id=level,
+        overlap_policy="reject",
+        placement={"timeline_start_frame": 0, "source_start_frame": 0, "frame_count": 24},
+    )
+    params = {**_analyze_params(level), "audio": {"kind": "mix", "start_frame": 0, "end_frame": 12}}
+    started = _start(case, document, params)
+    case.assertEqual(case.wait_job(started["job_id"])["status"], "completed")
+    result = case.success("job.result", {"job_id": started["job_id"]})
+    case.assertEqual(result["link"]["start_frame"], 0)
+    case.assertNotIn("level_id", result["link"])
+    case.mutate("audio.column.set_volume", document, column_id=column, volume_permille=500)
+    mouth = case.mutate("level.create", document, name="Mouth two", format="vector")["level_id"]
+    case.mutate("drawing.create", document, level_id=mouth, drawing_id=_drawing(1), format="vector")
+    target = case.mutate("column.create", document, name="Lips two")["column_id"]
+    mapping = dict.fromkeys("ABCDEF", 1)
+    stale = _apply_params(mouth, target, result["analysis_id"], 24, 0, mapping)
+    error = case.failure("lipsync.apply", case.write_params(document, stale))
+    case.assertEqual(error["code"], "stale_analysis")
+
+
+@acceptance_case
+def recognizer_unavailable_reasons(case: NativeAcceptance) -> None:
+    """Each reason a recognizer cannot run is typed, and runtime.inspect reports the state.
+
+    Not configured, a quarantined program (macOS), a digest that differs from the expected one, a
+    resource changed after the pin, an unqualified version, a tree without the pocketsphinx
+    models and a worker that cannot contain its helpers each answer `recognizer_unavailable`
+    with `details.reason`, or show it in `runtime.inspect lipsync`.
+    """
+    document, level = _voice_scene(case)
+    case.assertEqual(_refused(case, document, level), "not_configured")
+    case.assertIs(case.capabilities()["lipsync_tools_configured"], False)
+    case.assertIsNone(case.capabilities()["authority"]["lipsync_tools"])
+    tools = _tools(case)
+    _recognizer_worker(case, tools)
+    document, level = _voice_scene(case)
+    capabilities = case.capabilities()
+    case.assertIs(capabilities["lipsync_tools_configured"], True)
+    case.assertEqual(capabilities["authority"]["lipsync_tools"], str(tools))
+    report = case.success("runtime.inspect", {"probes": ["lipsync"]})["lipsync"]
+    case.assertEqual(report["version"], "1.13.0")
+    case.assertEqual(report["recognizers"], {"pocketsphinx": True, "phonetic": True})
+    case.assertEqual(len(report["rhubarb"]["sha256"]), 64)
+    case.assertEqual(report["res"]["files"], 2)
+    if not _contained(case):
+        case.assertEqual(_refused(case, document, level), "unsupported_containment")
+    _digest_and_change_reasons(case)
+    _version_and_models(case)
+
+
+def _refused(case: NativeAcceptance, document: str, level: str) -> str:
+    """The reason a phonetic analysis of the source is refused with `recognizer_unavailable`."""
+    error = case.failure("lipsync.analyze", case.write_params(document, _analyze_params(level)))
+    case.assertEqual(error["code"], "recognizer_unavailable", error)
+    return str(error["details"]["reason"])
+
+
+def _digest_and_change_reasons(case: NativeAcceptance) -> None:
+    wrong = _tools(case, "rhubarb-digest")
+    _recognizer_worker(case, wrong, "--lipsync-tools-sha256", f"rhubarb={'0' * 64},res={'0' * 64}")
+    document, level = _voice_scene(case)
+    case.assertEqual(_refused(case, document, level), "hash_mismatch")
+    changed = _tools(case, "rhubarb-changed")
+    _recognizer_worker(case, changed)
+    document, level = _voice_scene(case)
+    case.success("runtime.inspect", {"probes": ["lipsync"]})
+    (changed / "res" / "words").write_bytes(b"other words")
+    case.assertEqual(_refused(case, document, level), "changed")
+    if sys.platform == "darwin":
+        marked = _tools(case, "rhubarb-quarantined")
+        program = marked / "rhubarb"
+        subprocess.run(
+            ["xattr", "-w", "com.apple.quarantine", "0081;00000000;Safari;", str(program)],
+            check=True,
+        )
+        # A fixture that a missed check could start fails to exec instead of running.
+        program.chmod(READABLE)
+        _recognizer_worker(case, marked)
+        document, level = _voice_scene(case)
+        case.assertIn(_refused(case, document, level), {"quarantined", "tool_permissions"})
+
+
+def _version_and_models(case: NativeAcceptance) -> None:
+    old = _tools(case, "rhubarb-old", sphinx=False)
+    (old / "res" / "fake-version").write_bytes(b"1.12.0\n")
+    (old / "res" / "fake-version").chmod(READABLE)
+    _recognizer_worker(case, old)
+    report = case.success("runtime.inspect", {"probes": ["lipsync"]})["lipsync"]
+    case.assertIn("unqualified_version", report["state"]["reasons"])
+    models = _tools(case, "rhubarb-nomodels", sphinx=False)
+    _recognizer_worker(case, models)
+    report = case.success("runtime.inspect", {"probes": ["lipsync"]})["lipsync"]
+    case.assertEqual(report["recognizers"], {"pocketsphinx": False, "phonetic": True})
+    if _contained(case):
+        document, level = _voice_scene(case)
+        sent = case.write_params(document, _analyze_params(level, recognizer="pocketsphinx"))
+        error = case.failure("lipsync.analyze", sent)
+        case.assertEqual(error["details"]["reason"], "recognizer_missing")
+
+
+FAILURES = (
+    ("fake:exit", "exit_status", "failed"),
+    ("fake:crash", "crashed", "failed"),
+    ("fake:malformed", "malformed_output", "failed"),
+    ("fake:big_output", "output_limit", "failed"),
+    ("fake:big_stdout", "output_limit", "failed"),
+    ("fake:big_stderr", "output_limit", "failed"),
+    ("fake:memory", "memory", "failed"),
+    ("fake:hang", "timeout", "deadline_exceeded"),
+)
+
+
+@acceptance_case
+def recognizer_failures(case: NativeAcceptance) -> None:
+    """Exit status, crash, memory, oversized and malformed output and a hang end typed.
+
+    A failure is `recognizer_failed` with its `cause`; a run past `deadline_ms` is
+    `deadline_exceeded`; every job directory is gone afterwards. Needs a contained worker.
+    """
+    _recognizer_worker(case, _tools(case))
+    _require_contained(case)
+    document, level = _voice_scene(case)
+    for dialog, cause, status in FAILURES:
+        with case.subTest(mode=dialog):
+            params = _analyze_params(level, dialog, deadline_ms=DEADLINE_MS)
+            started = _start(case, document, params)
+            ended = case.wait_job(started["job_id"])
+            case.assertEqual(ended["status"], status, ended)
+            if status == "failed":
+                case.assertEqual(ended["failure"]["code"], "recognizer_failed")
+                case.assertEqual(ended["failure"]["cause"], cause, ended)
+            else:
+                case.assertEqual(ended["termination"]["forced_processes"], ["lipsync_tools"])
+            case.assertIsNone(ended["outputs"]["directory"])
+            case.assertFalse(_job_directory(case, started["job_id"]).exists())
+
+
+@acceptance_case
+def second_analysis_is_audio_busy(case: NativeAcceptance) -> None:
+    """While an analysis runs, a second one and a decode are refused `audio_busy`."""
+    _recognizer_worker(case, _tools(case))
+    _require_contained(case)
+    document, level = _voice_scene(case)
+    first = _start(case, document, _analyze_params(level, "fake:hang"))
+    error = case.failure("lipsync.analyze", case.write_params(document, _analyze_params(level)))
+    case.assertEqual(error["code"], "audio_busy")
+    case.assertEqual(error["details"]["active_job_id"], first["job_id"])
+    case.success("job.cancel", case.write_params(None, {"job_id": first["job_id"]}))
+
+
+@acceptance_case
+def cancel_reports_after_exit(case: NativeAcceptance) -> None:
+    """`job.cancel` kills Rhubarb, removes the job directory and only then reports canceled."""
+    _recognizer_worker(case, _tools(case))
+    _require_contained(case)
+    document, level = _voice_scene(case)
+    started = _start(case, document, _analyze_params(level, "fake:hang"))
+    canceled = case.success("job.cancel", case.write_params(None, {"job_id": started["job_id"]}))
+    case.assertEqual(canceled["status"], "canceled", canceled)
+    case.assertIs(canceled["cancellation"]["effective"], True)
+    case.assertEqual(canceled["termination"]["mode"], "forced")
+    case.assertEqual(canceled["termination"]["forced_processes"], ["lipsync_tools"])
+    case.assertFalse(_job_directory(case, started["job_id"]).exists())
+    again = _start(case, document, _analyze_params(level))
+    case.assertEqual(case.wait_job(again["job_id"])["status"], "completed")

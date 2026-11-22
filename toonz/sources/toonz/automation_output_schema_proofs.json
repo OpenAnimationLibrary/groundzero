@@ -3193,6 +3193,7 @@
       "adopted_documents",
       "affine",
       "alpha",
+      "analysis_id",
       "angle_degrees",
       "antialias_applied",
       "artifacts",
@@ -3208,9 +3209,12 @@
       "content_sha256",
       "control_points",
       "count",
+      "cue_count",
       "decoded",
       "decoder",
+      "dialog_sha256",
       "differences",
+      "digest",
       "digest_stable",
       "discarded",
       "downmixed",
@@ -3236,6 +3240,7 @@
       "helper",
       "hook_number",
       "ink_pixels",
+      "input_pcm_sha256",
       "input_sha256",
       "job",
       "job_id",
@@ -3243,6 +3248,7 @@
       "last_row",
       "level_id",
       "levels",
+      "link",
       "losses",
       "losses_applied",
       "lossy_source",
@@ -3266,14 +3272,17 @@
       "preview_artifact_id",
       "proposals",
       "reasons",
+      "recognizer",
       "regions",
       "registration",
       "requested",
       "resampled",
+      "rhubarb",
       "row",
       "rows",
       "settings_sha256",
       "sha256",
+      "shapes_used",
       "source",
       "source_center_px",
       "source_copy",
@@ -6459,6 +6468,12 @@
   },
   "audio.decode": {
     "handler": "automationDecodeAudio",
+    "read": [
+      "document_id"
+    ]
+  },
+  "lipsync.analyze": {
+    "handler": "automationAnalyzeLipsync",
     "read": [
       "document_id"
     ]

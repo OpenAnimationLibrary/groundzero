@@ -665,6 +665,7 @@ QJsonObject Dispatcher::capabilities(const QJsonObject& params) const {
       {"next_offset", end < m_catalog.size() ? QJsonValue(end) : QJsonValue()},
       {"toolsets", toolsetCatalog()},
       {"media_tools_configured", !m_context.mediaToolsDirectory.isEmpty()},
+      {"lipsync_tools_configured", !m_context.lipsyncToolsDirectory.isEmpty()},
       {"platform", runtimePlatform()},
       {"isolation", "private_process"},
       {"read_only_scenes", readOnlyCapabilities(m_context)},

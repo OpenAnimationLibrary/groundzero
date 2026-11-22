@@ -685,6 +685,181 @@ QJsonValue mediaToolIdentity(Context& context) {
 
 namespace {
 
+// The lines of `rhubarb --version`: "Rhubarb Lip Sync version 1.13.0".
+QString parseRhubarbVersion(const QByteArray& output) {
+  static const QRegularExpression pattern(
+      "version\\s+(\\d+\\.\\d+\\.\\d+)",
+      QRegularExpression::CaseInsensitiveOption);
+  const QRegularExpressionMatch match =
+      pattern.match(QString::fromUtf8(output.left(4096)));
+  return match.hasMatch() ? match.captured(1) : QString();
+}
+
+// Only the 1.13 line is qualified (contract w7-audio §5; probe P-AU-1).
+bool qualifiedRhubarb(const QString& version) {
+  return version.startsWith("1.13.");
+}
+
+QString probeRhubarb(LipsyncProbe& probe) {
+  ProgramRun run;
+  run.kind      = HelperKinds::LipsyncToolsProbe;
+  run.program   = probe.tree.executablePath("rhubarb");
+  run.arguments = {"--version"};
+  ProgramResult result;
+  try {
+    result = runProgram(run);
+  } catch (const Error&) {
+    return "probe_failed";
+  }
+  if (result.cause == "timeout") return "probe_timeout";
+  if (result.cause == "sandbox_failed") return "sandbox_failed";
+  if (!result.cause.isEmpty()) return "probe_failed";
+  const QString text = QString::fromUtf8(result.standardOutput.left(4096));
+  probe.versionLine  = text.section('\n', 0, 0).trimmed().left(256);
+  probe.version      = parseRhubarbVersion(result.standardOutput);
+  if (probe.version.isEmpty()) return "probe_failed";
+  return qualifiedRhubarb(probe.version) ? QString()
+                                         : QString("unqualified_version");
+}
+
+// pocketsphinx reads its models from res/sphinx; the phonetic recognizer
+// needs no file. Probe P-AU-1 qualifies the layout of a real build.
+bool hasSphinxModels(const ToolTree& tree) {
+  for (const PinnedFile& file : tree.resources)
+    if (file.path.startsWith("res/sphinx/")) return true;
+  return false;
+}
+
+}  // namespace
+
+const ToolTreeSpec& lipsyncToolsSpec() {
+  static const ToolTreeSpec spec{"--lipsync-tools", {"rhubarb"}, true};
+  return spec;
+}
+
+bool ensureLipsyncProbe(Context& context, bool force) {
+  RuntimeState& state     = runtimeState(context);
+  const QString directory = context.lipsyncToolsDirectory;
+  if (directory.isEmpty() ||
+      (state.lipsync && !force && !repinnable(state.lipsync->tree)))
+    return false;
+  QElapsedTimer timer;
+  timer.start();
+  LipsyncProbe probe;
+  probe.tree =
+      pinToolTree(lipsyncToolsSpec(), directory, context.lipsyncToolsSha256);
+  // No command runs on a tree that breaks a rule (a quarantined program
+  // would wait for a dialog nobody answers).
+  if (!probe.tree.failure.isEmpty())
+    probe.failure = probe.tree.failure == "missing"
+                        ? QString("lipsync_tools_missing")
+                        : probe.tree.failure;
+  else
+    probe.failure = probeRhubarb(probe);
+  probe.pocketsphinx = probe.tree.failure.isEmpty() && hasSphinxModels(probe.tree);
+  probe.elapsedMs    = timer.elapsed();
+  state.lipsync        = probe;
+  state.lipsyncChanged = false;
+  return true;
+}
+
+const LipsyncProbe* lipsyncProbeResult(Context& context) {
+  const RuntimeState& state = runtimeState(context);
+  return state.lipsync ? &*state.lipsync : nullptr;
+}
+
+namespace {
+
+bool lipsyncToolsUnchanged(Context& context) {
+  RuntimeState& state = runtimeState(context);
+  if (!state.lipsync || state.lipsyncChanged) return !state.lipsyncChanged;
+  if (repinnable(state.lipsync->tree)) return false;
+  const QString failure =
+      recheckToolTree(lipsyncToolsSpec(), state.lipsync->tree);
+  if (failure == "changed") state.lipsyncChanged = true;
+  return failure.isEmpty();
+}
+
+}  // namespace
+
+QString lipsyncToolsRunReason(Context& context) {
+  if (context.lipsyncToolsDirectory.isEmpty()) return "not_configured";
+  ensureLipsyncProbe(context);
+  const RuntimeState& state = runtimeState(context);
+  if (!state.lipsync) return "not_configured";
+  if (!lipsyncToolsUnchanged(context))
+    return state.lipsyncChanged ? QString("changed")
+                                : state.lipsync->tree.failure;
+  const LipsyncProbe& probe = *state.lipsync;
+  if (!probe.tree.failure.isEmpty()) return probe.tree.failure;
+  if (!context.helpersContained()) return "unsupported_containment";
+  if (probe.failure == "unqualified_version") return probe.failure;
+  if (!probe.failure.isEmpty()) return "probe_failed";
+  return {};
+}
+
+CapabilityState lipsyncState(Context& context) {
+  const RuntimeState& state = runtimeState(context);
+  CapabilityState capability;
+  capability.activationKind = "launch_option";
+  capability.activationName = "--lipsync-tools";
+  const bool configured     = !context.lipsyncToolsDirectory.isEmpty();
+  capability.configured     = configured;
+  capability.installed      = configured;
+  capability.loaded         = std::nullopt;
+  if (!configured) {
+    capability.reasons.append("not_configured");
+    return capability;
+  }
+  if (!state.lipsync) {
+    capability.reasons.append("probe_not_run");
+    return capability;
+  }
+  const LipsyncProbe& probe = *state.lipsync;
+  capability.installed      = !probe.tree.executables.isEmpty();
+  const QString tree        = probe.tree.failure;
+  const QString failure =
+      state.lipsyncChanged ? QString("lipsync_tools_changed")
+      : !tree.isEmpty() && tree != "missing" ? tree
+                                             : probe.failure;
+  capability.verified = failure.isEmpty() ? "passed" : "failed";
+  if (!failure.isEmpty()) capability.reasons.append(failure);
+  return capability;
+}
+
+QJsonObject lipsyncReport(Context& context) {
+  const RuntimeState& state = runtimeState(context);
+  const bool probed         = bool(state.lipsync);
+  QJsonValue rhubarb(QJsonValue::Null);
+  QJsonValue resources(QJsonValue::Null);
+  if (probed && !state.lipsync->tree.executables.isEmpty()) {
+    const PinnedFile& file = state.lipsync->tree.executables.first();
+    rhubarb                = QJsonObject{{"sha256", file.sha256},
+                          {"size_bytes", double(file.size)}};
+  }
+  if (probed && !state.lipsync->tree.resourcesDigest.isEmpty())
+    resources =
+        QJsonObject{{"digest", state.lipsync->tree.resourcesDigest},
+                    {"files", int(state.lipsync->tree.resources.size())},
+                    {"bytes", double(state.lipsync->tree.resourceBytes)}};
+  const bool versioned = probed && !state.lipsync->version.isEmpty();
+  return {{"state", lipsyncState(context).toJson()},
+          {"rhubarb", rhubarb},
+          {"res", resources},
+          {"version", versioned ? QJsonValue(state.lipsync->version)
+                                : QJsonValue(QJsonValue::Null)},
+          {"recognizers",
+           probed && state.lipsync->failure.isEmpty()
+               ? QJsonValue(QJsonObject{
+                     {"pocketsphinx", state.lipsync->pocketsphinx},
+                     {"phonetic", state.lipsync->phonetic}})
+               : QJsonValue(QJsonValue::Null)},
+          {"probed_ms", probed ? QJsonValue(double(state.lipsync->elapsedMs))
+                               : QJsonValue(QJsonValue::Null)}};
+}
+
+namespace {
+
 QJsonObject mediaReport(Context& context) {
   const RuntimeState& state = runtimeState(context);
   const bool probed         = bool(state.media);
@@ -848,11 +1023,13 @@ QJsonValue inspect(Context& context, const QJsonObject& params) {
     ensurePlasticRenderCheck(context, true);
   }
   if (probes.contains("media")) ensureMediaProbe(context, true);
+  if (probes.contains("lipsync")) ensureLipsyncProbe(context, true);
   const QJsonObject result{
       {"worker", workerIdentity(context)},
       {"platform", runtimePlatform()},
       {"graphics", graphicsReport(context)},
       {"media", mediaReport(context)},
+      {"lipsync", lipsyncReport(context)},
       {"formats", QJsonObject{{"native", nativeFormats()},
                               {"admitted", admittedFormats(context)}}},
       {"plugins",
@@ -945,9 +1122,9 @@ QJsonArray runtimeOperations() {
   const QJsonObject probes{
       {"type", "array"},
       {"items", QJsonObject{{"type", "string"},
-                            {"enum", QJsonArray{"graphics", "media"}}}},
+                            {"enum", QJsonArray{"graphics", "media", "lipsync"}}}},
       {"minItems", 1},
-      {"maxItems", 2}};
+      {"maxItems", 3}};
   return {operation(
       "runtime.inspect",
       "Report what this worker can actually run: build and platform, a "

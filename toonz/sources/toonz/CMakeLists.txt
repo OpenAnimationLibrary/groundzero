@@ -446,6 +446,7 @@ set(SOURCES
     automation_subxsheet_nest.cpp
     automation_subxsheet_scope.cpp
     automation_lipsync.cpp
+    automation_lipsync_job.cpp
     automation_drawing_analysis.cpp
     automation_cleanup.cpp
     automation_bake_report.cpp

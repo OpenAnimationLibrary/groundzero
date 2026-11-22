@@ -799,6 +799,15 @@ const QHash<QString, Declaration>& declarations() {
        {kParseShared,
         {"asset_unavailable", "not_found", "resource_limit",
          "root_unavailable"}}},
+      {"lipsync.analyze",
+       {ToolEffects{"job_start",
+                    "reads",
+                    {"writes_private"},
+                    "starts",
+                    {"lipsync_tools"},
+                    false},
+        {"audio_busy", "recognizer_unavailable", "revision_conflict",
+         "timing_conflict"}}},
       {"lipsync.apply",
        {kEdit,
         {"incompatible_column", "locked", "missing_drawing", "stale_analysis",
@@ -1860,6 +1869,9 @@ QJsonObject authoritySchema() {
        {"media_tools",
         QJsonObject{
             {"oneOf", QJsonArray{path, QJsonObject{{"type", "null"}}}}}},
+       {"lipsync_tools",
+        QJsonObject{
+            {"oneOf", QJsonArray{path, QJsonObject{{"type", "null"}}}}}},
        {"digest", stringSchema(64, 64)}});
 }
 
@@ -1883,6 +1895,7 @@ QJsonObject capabilitiesResultSchema() {
                                          QJsonObject{{"type", "null"}}}}}},
        {"toolsets", arraySchema(toolset, 1, 64)},
        {"media_tools_configured", QJsonObject{{"type", "boolean"}}},
+       {"lipsync_tools_configured", QJsonObject{{"type", "boolean"}}},
        {"isolation",
         QJsonObject{{"type", "string"}, {"const", "private_process"}}},
        {"platform", runtimeFieldSchema("platform")},
