@@ -7,21 +7,7 @@
       "edit_via",
       "kind",
       "target"
-    ],
-    "carried": {
-      "channel": "if_block",
-      "editor_locked": "if_block",
-      "frame_bounds": "if_block",
-      "interpolations": "if_block",
-      "key_count": "if_block",
-      "key_time": "if_block",
-      "sample_time": "if_block",
-      "step_bounds": "if_block",
-      "unit": "if_block",
-      "unsupported_reason": "if_block",
-      "value_bounds": "if_block",
-      "writable": "if_block"
-    }
+    ]
   },
   "animation.copy_curve": {
     "handler": "copyAnimationCurve",
@@ -1004,10 +990,7 @@
     "read": [
       "marks",
       "row"
-    ],
-    "carried": {
-      "column_id": "cross_file_name"
-    }
+    ]
   },
   "cell_mark.set": {
     "handler": "setMarks",
@@ -1540,21 +1523,12 @@
       "y"
     ],
     "carried": {
-      "number": "cross_file_name",
-      "suffix": "cross_file_name",
       "type": "if_block"
     }
   },
   "deformer.chain.inspect": {
     "handler": "inspectDeformerChain",
-    "read": [],
-    "carried": {
-      "drawing_id": "cross_file_name",
-      "frame": "cross_file_name",
-      "mode": "cross_file_name",
-      "number": "if_block",
-      "suffix": "if_block"
-    }
+    "read": []
   },
   "deformer.weights.get": {
     "handler": "getDeformerWeights",
@@ -1577,10 +1551,7 @@
       "kind",
       "name",
       "state"
-    ],
-    "carried": {
-      "profile": "cross_file_name"
-    }
+    ]
   },
   "delivery.publish": {
     "handler": "publish",
@@ -1607,14 +1578,7 @@
   },
   "drawing.clone": {
     "handler": "cloneDrawing",
-    "read": [],
-    "carried": {
-      "coordinate_space": "cross_file_name",
-      "drawing_id": "cross_file_name",
-      "format": "cross_file_name",
-      "sharing": "cross_file_name",
-      "suffix": "cross_file_name"
-    }
+    "read": []
   },
   "drawing.create": {
     "handler": "createDrawing",
@@ -1622,14 +1586,7 @@
   },
   "drawing.inspect": {
     "handler": "inspectDrawing",
-    "read": [],
-    "carried": {
-      "coordinate_space": "cross_file_name",
-      "drawing_id": "cross_file_name",
-      "format": "cross_file_name",
-      "sharing": "cross_file_name",
-      "suffix": "cross_file_name"
-    }
+    "read": []
   },
   "drawing.merge": {
     "handler": "mergeDrawings",
@@ -1703,11 +1660,7 @@
   },
   "drawing.renumber": {
     "handler": "renumberDrawing",
-    "read": [],
-    "carried": {
-      "drawing_id": "if_block",
-      "number": "if_block"
-    }
+    "read": []
   },
   "expression.bake": {
     "handler": "expressionBake",
@@ -1742,17 +1695,7 @@
       "frame",
       "from",
       "to"
-    ],
-    "carried": {
-      "channel": "if_block",
-      "column_id": "if_block",
-      "cost": "if_block",
-      "depth": "if_block",
-      "object_id": "if_block",
-      "reason": "cross_file_name",
-      "status": "if_block",
-      "token": "if_block"
-    }
+    ]
   },
   "expression.rebind": {
     "handler": "expressionRebind",
@@ -1779,18 +1722,7 @@
       "maximum",
       "minimum",
       "start_frame"
-    ],
-    "carried": {
-      "channel": "if_block",
-      "column_id": "if_block",
-      "end": "if_block",
-      "frame_argument": "if_block",
-      "message": "if_block",
-      "object_id": "if_block",
-      "start": "if_block",
-      "status": "if_block",
-      "token": "if_block"
-    }
+    ]
   },
   "fx.catalog": {
     "handler": "effectCatalog",
@@ -2861,12 +2793,7 @@
       "height_inch",
       "tracker_object_id",
       "width_inch"
-    ],
-    "carried": {
-      "drawing_id": "cross_file_name",
-      "number": "if_block",
-      "suffix": "if_block"
-    }
+    ]
   },
   "hook.set": {
     "handler": "setHook",
@@ -3327,10 +3254,7 @@
       "rhubarb",
       "shapes_used",
       "stderr_excerpt"
-    ],
-    "carried": {
-      "requested_ms": "if_block"
-    }
+    ]
   },
   "job.status": {
     "handler": "record",
@@ -3507,21 +3431,12 @@
     "handler": "listItems",
     "read": [],
     "carried": {
-      "case_fold_collision": "lambda_or_virtual",
-      "identity": "lambda_or_virtual",
       "items": "lambda_or_virtual",
       "kind": "lambda_or_virtual",
       "listing_revision": "cross_file_name",
-      "name": "cross_file_name",
       "next_offset": "lambda_or_virtual",
-      "oversized": "lambda_or_virtual",
-      "path": "lambda_or_virtual",
-      "size_bytes": "lambda_or_virtual",
       "skipped": "lambda_or_virtual",
-      "symlinks": "lambda_or_virtual",
-      "thumbnail": "lambda_or_virtual",
-      "total": "lambda_or_virtual",
-      "unsafe_names": "lambda_or_virtual"
+      "total": "lambda_or_virtual"
     }
   },
   "library.thumbnail": {
@@ -3541,10 +3456,7 @@
   },
   "lipsync.inspect": {
     "handler": "inspectTiming",
-    "read": [],
-    "carried": {
-      "shape": "cross_file_name"
-    }
+    "read": []
   },
   "motion_path.create": {
     "handler": "createPath",
@@ -3825,19 +3737,7 @@
   },
   "operation.list": {
     "handler": "listOperations",
-    "read": [],
-    "carried": {
-      "admitted_seq": "if_block",
-      "alive": "if_block",
-      "authority_matches": "if_block",
-      "current": "if_block",
-      "method": "if_block",
-      "recorded_at_ms": "if_block",
-      "recorded_by": "if_block",
-      "state": "if_block",
-      "verdict_kind": "if_block",
-      "worker_instance_id": "if_block"
-    }
+    "read": []
   },
   "operation.status": {
     "handler": "operationStatus",
@@ -3885,11 +3785,7 @@
     ],
     "carried": {
       "color": "if_block",
-      "color_space": "if_block",
-      "frame": "if_block",
-      "kind": "cross_file_name",
-      "timing": "if_block",
-      "value": "if_block"
+      "kind": "cross_file_name"
     }
   },
   "palette.color_model.inspect": {
@@ -3926,11 +3822,7 @@
     ],
     "carried": {
       "color": "if_block",
-      "color_space": "if_block",
-      "frame": "if_block",
-      "kind": "cross_file_name",
-      "timing": "if_block",
-      "value": "if_block"
+      "kind": "cross_file_name"
     }
   },
   "palette.gradient.set": {
@@ -3999,11 +3891,7 @@
       "width",
       "x_percent",
       "y_percent"
-    ],
-    "carried": {
-      "frame": "if_block",
-      "timing": "if_block"
-    }
+    ]
   },
   "palette.keys.copy": {
     "handler": "copyKeys",
@@ -4186,11 +4074,7 @@
     ],
     "carried": {
       "color": "if_block",
-      "color_space": "if_block",
-      "frame": "if_block",
-      "kind": "cross_file_name",
-      "timing": "if_block",
-      "value": "if_block"
+      "kind": "cross_file_name"
     }
   },
   "palette.studio.load": {
@@ -4265,9 +4149,7 @@
     ],
     "carried": {
       "color": "if_block",
-      "kind": "if_block",
-      "native_tag": "if_block",
-      "style_id": "if_block"
+      "native_tag": "if_block"
     }
   },
   "palette.style.set_params": {
@@ -4300,10 +4182,7 @@
       "native_name",
       "r",
       "value"
-    ],
-    "carried": {
-      "index": "cross_file_name"
-    }
+    ]
   },
   "palette.update_style": {
     "handler": "updateStyle",
@@ -4323,11 +4202,7 @@
     ],
     "carried": {
       "color": "if_block",
-      "color_space": "if_block",
-      "frame": "if_block",
-      "kind": "if_block",
-      "timing": "if_block",
-      "value": "if_block"
+      "kind": "if_block"
     }
   },
   "pose.apply": {
@@ -4870,11 +4745,7 @@
   },
   "shared.roots": {
     "handler": "sharedRoots",
-    "read": [],
-    "carried": {
-      "poses_folder": "if_block",
-      "templates_folder": "if_block"
-    }
+    "read": []
   },
   "storyboard.panel.create": {
     "handler": "createPanel",
@@ -4974,11 +4845,7 @@
       "root"
     ],
     "carried": {
-      "document": "if_block",
-      "effects": "if_block",
-      "native_undo": "if_block",
-      "recovery": "if_block",
-      "shared_files": "if_block"
+      "effects": "if_block"
     }
   },
   "studio_palette.folder.delete": {
@@ -5002,23 +4869,11 @@
     "handler": "listPalettes",
     "read": [],
     "carried": {
-      "case_fold_collision": "lambda_or_virtual",
       "entries": "lambda_or_virtual",
-      "hidden": "lambda_or_virtual",
-      "id_status": "lambda_or_virtual",
-      "kind": "lambda_or_virtual",
       "listing_revision": "cross_file_name",
-      "name": "lambda_or_virtual",
       "next_offset": "lambda_or_virtual",
-      "other_files": "lambda_or_virtual",
-      "palette_id": "lambda_or_virtual",
-      "path": "lambda_or_virtual",
-      "read_only": "lambda_or_virtual",
-      "size_bytes": "lambda_or_virtual",
       "skipped": "lambda_or_virtual",
-      "symlinks": "lambda_or_virtual",
-      "total": "lambda_or_virtual",
-      "unsafe_names": "lambda_or_virtual"
+      "total": "lambda_or_virtual"
     }
   },
   "studio_palette.move": {
@@ -5136,10 +4991,7 @@
       "relationship",
       "renamed",
       "source_name"
-    ],
-    "carried": {
-      "kind": "cross_file_name"
-    }
+    ]
   },
   "subxsheet.delete": {
     "handler": "deleteDefinition",
@@ -5209,13 +5061,7 @@
   },
   "subxsheet.instance.set": {
     "handler": "setInstance",
-    "read": [],
-    "carried": {
-      "child_start_frame": "cross_file_name",
-      "length": "cross_file_name",
-      "mode": "cross_file_name",
-      "parent_start_row": "cross_file_name"
-    }
+    "read": []
   },
   "subxsheet.rename": {
     "handler": "renameDefinition",
@@ -5513,7 +5359,6 @@
       "y_percent"
     ],
     "carried": {
-      "frame": "cross_file_name",
       "main_color": "cross_file_name",
       "point_color": "cross_file_name"
     }
@@ -5874,10 +5719,7 @@
       "number",
       "suffix",
       "vertices"
-    ],
-    "carried": {
-      "drawing_id": "cross_file_name"
-    }
+    ]
   },
   "plastic.mesh.inspect": {
     "handler": "inspectMesh",
@@ -5887,10 +5729,7 @@
       "vertices",
       "x",
       "y"
-    ],
-    "carried": {
-      "index": "cross_file_name"
-    }
+    ]
   },
   "plastic.mesh.remesh": {
     "handler": "remeshDrawings",
@@ -5961,11 +5800,7 @@
       "rest",
       "x",
       "y"
-    ],
-    "carried": {
-      "kind": "cross_file_name",
-      "object_id": "if_block"
-    }
+    ]
   },
   "library.preview": {
     "handler": "previewLibraryWrite",
