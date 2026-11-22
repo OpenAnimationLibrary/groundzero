@@ -580,3 +580,86 @@ def staged_file_changed_before_copy_is_refused(case: NativeAcceptance) -> None:
         ("package_write_failed", "staged_changed", False),
     )
     case.assertEqual(os.listdir(root), [])
+
+
+def _availability(items: list[dict[str, Any]]) -> dict[tuple[str, str | None], str]:
+    return {(item["role"], item["name"]): item["availability"] for item in items}
+
+
+def _private_files(case: NativeAcceptance, folder: str) -> list[Path]:
+    return sorted(path for path in case.workspace.glob(f"runtime_*/{folder}/*") if path.is_file())
+
+
+def _agrees_with_the_save(
+    case: NativeAcceptance, document: str, directory: Path, result: dict[str, Any]
+) -> None:
+    """The preflight is ready exactly when `scene.save_copy` then succeeds; a refusal names the
+    first failure and publishes nothing."""
+    params = case.write_params(document, {"directory": str(directory)})
+    if result["ready"]:
+        saved = case.success("scene.save_copy", params)
+        case.revisions[document] = saved["revision"]
+        return
+    case.assertIsNotNone(result["first_failure"])
+    case.assertEqual(_failed(result, result["first_failure"])["state"], "fail")
+    case.failure("scene.save_copy", params)
+    case.assertFalse(directory.exists())
+
+
+@acceptance_case
+def preflight_names_a_missing_private_copy(case: NativeAcceptance) -> None:
+    """The sound copy and the level copies the worker holds privately are deleted: the sound
+    item reads `missing` with no size, a level whose copy is gone no longer reads `present`,
+    and the preflight is not ready, as the save that follows is refused (PRD-10 #1)."""
+    document = case.create("Gone")
+    _raster(case, document)
+    _vector(case, document)
+    _sound(case, document)
+    target = case.workspace / "gone"
+    ready = _preflight(case, document, str(target))
+    case.assertEqual((ready["ready"], ready["first_failure"]), (True, None))
+    before = _availability(_all_items(case, document, str(target)))
+    case.assertEqual(before[("sound", "Tone")], "present")
+    sounds, copies = _private_files(case, "sounds"), _private_files(case, "levels")
+    case.assertEqual(len(sounds), 1, sounds)
+    for private in [*sounds, *copies]:
+        private.unlink()
+    result = _preflight(case, document, str(target))
+    items = _all_items(case, document, str(target))
+    after = _availability(items)
+    case.assertEqual(after[("sound", "Tone")], "missing")
+    case.assertIsNone(next(item for item in items if item["role"] == "sound")["size_bytes"])
+    if copies:
+        case.assertNotEqual(after[("primary", "Noise")], "present")
+    case.assertFalse(result["ready"], "a save would refuse the missing sound copy")
+    _agrees_with_the_save(case, document, target, result)
+
+
+@acceptance_case
+def preflight_names_a_missing_hook_sidecar(case: NativeAcceptance) -> None:
+    """A level's hook sidecar is deleted from the package a document was opened from: the item
+    is still listed and no longer reads `present`, and the preflight is ready only if the save
+    that follows succeeds and writes the sidecar again (F3)."""
+    document = case.create("Sidecar")
+    _vector(case, document)
+    package = case.workspace / "package"
+    sidecar = next(
+        item
+        for item in _all_items(case, document, str(package))
+        if item["role"] == "hook_sidecar"
+    )
+    saved = case.mutate("scene.save_copy", document, directory=str(package))
+    opened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    file = Path(saved["package_directory"]) / sidecar["package_path"]
+    case.assertTrue(file.is_file(), f"the package holds no sidecar at {file}")
+    target = case.workspace / "again"
+    present = _availability(_all_items(case, opened, str(target)))
+    case.assertEqual(present[("hook_sidecar", sidecar["name"])], "present")
+    file.unlink()
+    result = _preflight(case, opened, str(target))
+    after = _availability(_all_items(case, opened, str(target)))
+    case.assertIn(("hook_sidecar", sidecar["name"]), after)
+    case.assertNotEqual(after[("hook_sidecar", sidecar["name"])], "present")
+    _agrees_with_the_save(case, opened, target, result)
+    if result["ready"]:
+        case.assertTrue((target / sidecar["package_path"]).is_file())

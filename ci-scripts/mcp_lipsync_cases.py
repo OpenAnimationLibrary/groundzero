@@ -432,3 +432,62 @@ def lipsync_rejections_preserve_cells(case: NativeAcceptance) -> None:
     error = case.failure("lipsync.apply", case.write_params(document, params))
     case.assertEqual(error["code"], "timing_conflict")
     _apply_rejections(case, document, level, column, analysis["analysis_id"])
+
+
+def _analysis_pages(case: NativeAcceptance, analysis: str) -> list[dict[str, Any]]:
+    """Every `lipsync.inspect` page of an analysis, two cues at a time."""
+    pages: list[dict[str, Any]] = []
+    offset: int | None = 0
+    while offset is not None:
+        page = case.success(
+            "lipsync.inspect", {"analysis_id": analysis, "offset": offset, "limit": 2}
+        )
+        pages.append(page)
+        offset = page["next_offset"]
+    return pages
+
+
+@acceptance_case
+def lipsync_analysis_is_unchanged_by_applies_and_a_discarded_sound(
+    case: NativeAcceptance,
+) -> None:
+    """An analysis keeps its digest and every `lipsync.inspect` page through two applies and
+    after its linked sound level is removed and its document discarded (PRD-13 #1); a later
+    apply is refused as stale and leaves the cells as they were."""
+    owner, link = _linked_source(case)
+    cues = [Cue(micro, shape) for micro, shape in ((0, "X"), (250_000, "A"), (500_000, "B"))]
+    cues += [Cue(750_000, "C"), Cue(1_000_000, "X")]
+    imported = _import(
+        case,
+        "kept.tsv",
+        tsv_file(cues),
+        format="rhubarb_tsv",
+        shape_set="rhubarb_extended",
+        source_link=link["link"],
+    )
+    analysis = imported["analysis_id"]
+    before = _analysis_pages(case, analysis)
+    case.assertEqual(sum(len(page["cues"]) for page in before), len(cues))
+    case.assertEqual({page["digest"] for page in before}, {imported["digest"]})
+    document, level, column = _drawing_scene(case, 24, len(EXTENDED))
+    mapping = {shape: index + 1 for index, shape in enumerate(EXTENDED)}
+    first = case.mutate(
+        "lipsync.apply", document, **_apply_params(level, column, analysis, 24, 0, mapping)
+    )
+    case.assertEqual(_analysis_pages(case, analysis), before)
+    second = case.mutate(
+        "lipsync.apply", document, **_apply_params(level, column, analysis, 24, 40, mapping)
+    )
+    case.assertEqual(_analysis_pages(case, analysis), before)
+    case.assertNotEqual(first["revision"], second["revision"])
+    applied = _cell_runs(case, document, column, 0, 80)
+    removal = {"level_id": link["link"]["level_id"], "exposure_policy": "refuse"}
+    case.mutate("level.remove", owner, **removal)
+    case.assertEqual(_analysis_pages(case, analysis), before)
+    case.mutate("scene.discard", owner)
+    case.assertEqual(_analysis_pages(case, analysis), before)
+    stale = _apply_params(level, column, analysis, 24, 80, mapping)
+    error = case.failure("lipsync.apply", case.write_params(document, stale))
+    case.assertEqual(error["code"], "stale_analysis", error)
+    case.assertEqual(_cell_runs(case, document, column, 0, 80), applied)
+    case.assertEqual(_analysis_pages(case, analysis), before)

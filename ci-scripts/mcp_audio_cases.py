@@ -1195,3 +1195,113 @@ def audio_level_remove_sound_source(case: NativeAcceptance) -> None:
     params = mcp_lipsync_cases._apply_params(lips_level, lips_column, analysis, 24, 0, {"A": 1})
     error = case.failure("lipsync.apply", case.write_params(lips_document, params))
     case.assertEqual(error["code"], "stale_analysis", error)
+
+
+def _stable(inspected: dict[str, Any]) -> dict[str, Any]:
+    """An `audio.inspect` result without the revision, which every write moves."""
+    return {key: value for key, value in inspected.items() if key != "revision"}
+
+
+def _clip_key(column: str, timeline: int) -> dict[str, Any]:
+    return {"column_id": column, "timeline_start_frame": timeline}
+
+
+def _update_clip(
+    case: NativeAcceptance, document: str, column: str, timeline: int, placement: Clip
+) -> dict[str, Any]:
+    return case.mutate(
+        "audio.clip.update",
+        document,
+        clip=_clip_key(column, timeline),
+        overlap_policy="reject",
+        placement=_placement(placement),
+    )["clip"]
+
+
+@acceptance_case
+def audio_clip_inverse_by_operations_restores_the_start(case: NativeAcceptance) -> None:
+    """Place, update, remove and re-place give back the starting `audio.inspect` and mix digest.
+
+    The detached worker keeps no history, so the inverse is a sequence of operations built from
+    what each call returned; no audio tool offers or declares undo."""
+    document = _scene(case, 29.97)
+    source = tone(48000, "pcm_s16", 48000 * 2, step=211)
+    level = _import(case, document, "Dialogue", wav_file(source))["level_id"]
+    column = _column(case, document, 900)
+    kept, moving = Clip(source, 0, 2, 8), Clip(source, 12, 0, 6)
+    _place(case, document, column, level, kept)
+    _place(case, document, column, level, moving)
+    end = 36
+    start_inspect = _stable(_inspect(case, document))
+    start_mix = _mixdown(case, document, 0, end)
+    _assert_mix(case, start_mix, offline_mix([Column([kept, moving], 900)], 0, end, 29.97))
+    extra, moved = Clip(source, 30, 5, 4), Clip(source, 20, 3, 7)
+    _place(case, document, column, level, extra)
+    _update_clip(case, document, column, 12, moved)
+    removed = case.mutate("audio.clip.remove", document, clip=_clip_key(column, 0))["removed"]
+    changed = _mixdown(case, document, 0, end)
+    case.assertNotEqual(changed["pcm_sha256"], start_mix["pcm_sha256"])
+    case.assertNotEqual(_stable(_inspect(case, document)), start_inspect)
+    again = Clip(source, removed["timeline_start_frame"], removed["source_start_frame"], 8)
+    case.assertEqual(removed["frame_count"], again.count)
+    case.mutate("audio.clip.place", document, **_place_params(column, removed["level_id"], again))
+    _update_clip(case, document, column, 20, moving)
+    case.mutate("audio.clip.remove", document, clip=_clip_key(column, 30))
+    case.assertEqual(_stable(_inspect(case, document)), start_inspect)
+    restored = _mixdown(case, document, 0, end)
+    case.assertEqual(restored["pcm_sha256"], start_mix["pcm_sha256"])
+    first_file, last_file = Path(start_mix["output_path"]), Path(restored["output_path"])
+    case.assertEqual(last_file.read_bytes(), first_file.read_bytes())
+    for tool in case.capabilities()["tools"]:
+        if tool["name"].startswith("audio."):
+            with case.subTest(tool=tool["name"]):
+                case.assertEqual(tool["effects"].get("undo", "none"), "none")
+                case.assertNotRegex(tool["name"], r"(^|\.)(undo|redo)(\.|$)")
+
+
+@acceptance_case
+def audio_clip_update_survives_save_and_reopen_at_a_fractional_rate(
+    case: NativeAcceptance,
+) -> None:
+    """`audio.clip.update` at 23.976 keeps a negative native start and the exact mix through two
+    package round trips, the second after another update of the reopened clip (R10)."""
+    document = _scene(case, 23.976)
+    source = tone(44100, "pcm_s16", 44100 * 2, step=127)
+    level = _import(case, document, "Dialogue", wav_file(source))["level_id"]
+    column = _column(case, document, 800)
+    _place(case, document, column, level, Clip(source, 6, 4, 10))
+    first = Clip(source, 2, 9, 12)
+    updated = _update_clip(case, document, column, 6, first)
+    case.assertEqual(
+        (updated["native_start_frame"], updated["timeline_start_frame"]), (-7, first.timeline)
+    )
+    end = 18
+    _assert_mix(
+        case, _mixdown(case, document, 0, end), offline_mix([Column([first], 800)], 0, end, 23.976)
+    )
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "first"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    inspected = _inspect(case, reopened)
+    clip = inspected["columns"][0]["clips"][0]
+    case.assertEqual(
+        (
+            clip["native_start_frame"],
+            clip["timeline_start_frame"],
+            clip["source_start_frame"],
+            clip["frame_count"],
+        ),
+        (-7, 2, 9, 12),
+    )
+    case.assertEqual(_without_ids(inspected), _without_ids(_inspect(case, document)))
+    _assert_mix(
+        case, _mixdown(case, reopened, 0, end), offline_mix([Column([first], 800)], 0, end, 23.976)
+    )
+    second = Clip(source, 3, 11, 8)
+    moved = _update_clip(case, reopened, inspected["columns"][0]["column_id"], 2, second)
+    case.assertEqual(moved["native_start_frame"], -8)
+    resaved = case.mutate("scene.save_copy", reopened, directory=str(case.workspace / "second"))
+    again = case.mutate("scene.open", None, path=resaved["package_directory"])["document_id"]
+    case.assertEqual(_without_ids(_inspect(case, again)), _without_ids(_inspect(case, reopened)))
+    _assert_mix(
+        case, _mixdown(case, again, 0, end), offline_mix([Column([second], 800)], 0, end, 23.976)
+    )
