@@ -1305,6 +1305,16 @@ def _ro_parameters(f: Fixture, document: str) -> list[Call]:
     return [*calls, Call("unknown", missing, "invalid_handle")]
 
 
+def _ro_seexpr_inspect(f: Fixture, document: str) -> list[Call]:
+    effects = f.case.success("fx.graph", {"document_id": document})["effects"]
+    calls = [
+        Call(f"{row['type']} {index}", {"document_id": document, "fx_id": row["fx_id"]}, EITHER)
+        for index, row in enumerate(effects)
+    ]
+    missing = {"document_id": document, "fx_id": _missing("fx")}
+    return [*calls, Call("unknown", missing, "invalid_handle")]
+
+
 def _inventory(f: Fixture, document: str) -> list[Call]:
     revision = f.revision(document)
     pinned = {"document_id": document, "expected_revision": revision}
@@ -1404,6 +1414,7 @@ READ_ONLY_CALLS: dict[str, Callable[[Fixture, str], list[Call]]] = {
     "palette.links": _ro_links,
     "palette.color_model.inspect": _ro_color_model,
     "fx.parameter.get": _ro_parameters,
+    "fx.seexpr.inspect": _ro_seexpr_inspect,
     "animation.channels": _ro_channels,
     "animation.keys": _ro_keys,
     "animation.sample": _ro_samples,

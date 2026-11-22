@@ -29167,7 +29167,7 @@
                   },
                   "max_ports": {
                     "maximum": 65,
-                    "minimum": 1,
+                    "minimum": 0,
                     "type": "integer"
                   },
                   "min_ports": {
@@ -29353,6 +29353,11 @@
         "items": {
           "additionalProperties": false,
           "properties": {
+            "baked_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "code": {
               "maxLength": 65536,
               "minLength": 0,
@@ -29368,12 +29373,22 @@
                 "maxLength": 64
               }
             },
+            "current_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "message": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
             },
             "port": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
+            "source_native_fx_id": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
@@ -30216,7 +30231,7 @@
             },
             "max_ports": {
               "maximum": 65,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer"
             },
             "min_ports": {
@@ -30341,6 +30356,11 @@
         "items": {
           "additionalProperties": false,
           "properties": {
+            "baked_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "code": {
               "maxLength": 65536,
               "minLength": 0,
@@ -30356,12 +30376,22 @@
                 "maxLength": 64
               }
             },
+            "current_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "message": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
             },
             "port": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
+            "source_native_fx_id": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
@@ -31204,7 +31234,7 @@
             },
             "max_ports": {
               "maximum": 65,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer"
             },
             "min_ports": {
@@ -32022,6 +32052,11 @@
         "items": {
           "additionalProperties": false,
           "properties": {
+            "baked_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "code": {
               "maxLength": 65536,
               "minLength": 0,
@@ -32037,12 +32072,22 @@
                 "maxLength": 64
               }
             },
+            "current_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "message": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
             },
             "port": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
+            "source_native_fx_id": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
@@ -32885,7 +32930,7 @@
             },
             "max_ports": {
               "maximum": 65,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer"
             },
             "min_ports": {
@@ -33013,6 +33058,11 @@
         "items": {
           "additionalProperties": false,
           "properties": {
+            "baked_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "code": {
               "maxLength": 65536,
               "minLength": 0,
@@ -33028,12 +33078,22 @@
                 "maxLength": 64
               }
             },
+            "current_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "message": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
             },
             "port": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
+            "source_native_fx_id": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
@@ -33876,7 +33936,7 @@
             },
             "max_ports": {
               "maximum": 65,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer"
             },
             "min_ports": {
@@ -34019,6 +34079,11 @@
         "items": {
           "additionalProperties": false,
           "properties": {
+            "baked_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "code": {
               "maxLength": 65536,
               "minLength": 0,
@@ -34034,12 +34099,22 @@
                 "maxLength": 64
               }
             },
+            "current_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "message": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
             },
             "port": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
+            "source_native_fx_id": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
@@ -34882,7 +34957,7 @@
             },
             "max_ports": {
               "maximum": 65,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer"
             },
             "min_ports": {
@@ -35097,6 +35172,11 @@
               "items": {
                 "additionalProperties": false,
                 "properties": {
+                  "baked_digest": {
+                    "maxLength": 65536,
+                    "minLength": 0,
+                    "type": "string"
+                  },
                   "code": {
                     "maxLength": 65536,
                     "minLength": 0,
@@ -35112,12 +35192,22 @@
                       "maxLength": 64
                     }
                   },
+                  "current_digest": {
+                    "maxLength": 65536,
+                    "minLength": 0,
+                    "type": "string"
+                  },
                   "message": {
                     "maxLength": 65536,
                     "minLength": 0,
                     "type": "string"
                   },
                   "port": {
+                    "maxLength": 65536,
+                    "minLength": 0,
+                    "type": "string"
+                  },
+                  "source_native_fx_id": {
                     "maxLength": 65536,
                     "minLength": 0,
                     "type": "string"
@@ -35377,7 +35467,7 @@
                   },
                   "max_ports": {
                     "maximum": 65,
-                    "minimum": 1,
+                    "minimum": 0,
                     "type": "integer"
                   },
                   "min_ports": {
@@ -41477,6 +41567,11 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "baked_digest": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
+                },
                 "code": {
                   "maxLength": 65536,
                   "minLength": 0,
@@ -41492,12 +41587,22 @@
                     "maxLength": 64
                   }
                 },
+                "current_digest": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
+                },
                 "message": {
                   "maxLength": 65536,
                   "minLength": 0,
                   "type": "string"
                 },
                 "port": {
+                  "maxLength": 65536,
+                  "minLength": 0,
+                  "type": "string"
+                },
+                "source_native_fx_id": {
                   "maxLength": 65536,
                   "minLength": 0,
                   "type": "string"
@@ -41678,7 +41783,7 @@
                 },
                 "max_ports": {
                   "maximum": 65,
-                  "minimum": 1,
+                  "minimum": 0,
                   "type": "integer"
                 },
                 "min_ports": {
@@ -48068,6 +48173,11 @@
         "items": {
           "additionalProperties": false,
           "properties": {
+            "baked_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "code": {
               "maxLength": 65536,
               "minLength": 0,
@@ -48083,12 +48193,22 @@
                 "maxLength": 64
               }
             },
+            "current_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "message": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
             },
             "port": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
+            "source_native_fx_id": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
@@ -48931,7 +49051,7 @@
             },
             "max_ports": {
               "maximum": 65,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer"
             },
             "min_ports": {
@@ -49065,6 +49185,11 @@
         "items": {
           "additionalProperties": false,
           "properties": {
+            "baked_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "code": {
               "maxLength": 65536,
               "minLength": 0,
@@ -49080,12 +49205,22 @@
                 "maxLength": 64
               }
             },
+            "current_digest": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
             "message": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
             },
             "port": {
+              "maxLength": 65536,
+              "minLength": 0,
+              "type": "string"
+            },
+            "source_native_fx_id": {
               "maxLength": 65536,
               "minLength": 0,
               "type": "string"
@@ -49928,7 +50063,7 @@
             },
             "max_ports": {
               "maximum": 65,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer"
             },
             "min_ports": {
@@ -54466,6 +54601,121 @@
               "configured_program"
             ],
             "type": "string"
+          },
+          "export": {
+            "additionalProperties": false,
+            "properties": {
+              "bytes": {
+                "oneOf": [
+                  {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "content_layers": {
+                "oneOf": [
+                  {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "editable_layers": {
+                "oneOf": [
+                  {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "end_frame": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "files": {
+                "oneOf": [
+                  {
+                    "maximum": 1000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "format": {
+                "const": "lottie",
+                "type": "string"
+              },
+              "frame_rate": {
+                "maximum": 1000,
+                "minimum": 0,
+                "type": "number"
+              },
+              "height": {
+                "maximum": 65536,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "losses_applied": {
+                "oneOf": [
+                  {
+                    "maximum": 15,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "plan_digest": {
+                "maxLength": 69,
+                "minLength": 1,
+                "pattern": "^plan:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "start_frame": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "width": {
+                "maximum": 65536,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "bytes",
+              "content_layers",
+              "editable_layers",
+              "end_frame",
+              "files",
+              "format",
+              "frame_rate",
+              "height",
+              "losses_applied",
+              "plan_digest",
+              "start_frame",
+              "width"
+            ],
+            "type": "object"
           },
           "failure": {
             "oneOf": [

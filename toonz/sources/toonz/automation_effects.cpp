@@ -1395,7 +1395,7 @@ const QHash<QString, Declaration>& declarations() {
       {"storyboard.move_plan",
        {kInspect, {"resource_limit", "revision_conflict"}}},
       {"storyboard.move_range",
-       {kEdit, {"already_exists", "locked", "timing_conflict"}}},
+       {kFxEdit, {"already_exists", "locked", "timing_conflict"}}},
       {"storyboard.panel.delete", {kEdit, {"not_found"}}},
       {"storyboard.panel.update", {kEdit, {"already_exists", "not_found"}}},
       {"storyboard.panels", {kInspect, {"revision_conflict"}}},

@@ -172,16 +172,21 @@ def filters_light_shading_is_not_admitted(case: NativeAcceptance) -> None:
 
 @acceptance_case
 def filters_ino_blur_does_not_admit_a_reference(case: NativeAcceptance) -> None:
-    """A render with the ino blur's Reference connected is refused before any pixel."""
+    """Connecting the ino blur's Reference is refused as `PORT_NOT_ADMITTED`, changing nothing,
+    so no render ever carries it."""
     document, artwork = _artwork_fixture(case)
     blur = _wired_effect(case, document, "STD_inoBlurFx", artwork)
     _output(case, document, blur)
     _width, _height, pixels = decode_png(case.preview(document))
     case.assertEqual(len(pixels), 32 * 32)
-    case.mutate("fx.connect", document, fx_id=blur, port="Reference", source_fx_id=artwork)
-    details = _preflight_failure(case, document, "render.submit", SMALL_RENDER)
-    case.assertEqual((details["reason"], details["fx_id"]), ("port_not_admitted", blur))
-    case.assertEqual((details["port"], details["frame"]), ("Reference", 0))
+    params = {"fx_id": blur, "port": "Reference", "source_fx_id": artwork}
+    _reject_unchanged(case, document, "fx.connect", params, "PORT_NOT_ADMITTED")
+    error = case.failure("fx.connect", case.write_params(document, params))
+    case.assertEqual(
+        (error["details"]["reason"], error["details"]["port"]), ("port_not_admitted", "Reference")
+    )
+    _width, _height, after = decode_png(case.preview(document))
+    case.assertEqual(after, pixels)
     _close_worker(case)
 
 

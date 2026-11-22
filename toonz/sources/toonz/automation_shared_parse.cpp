@@ -671,9 +671,13 @@ QJsonObject parseSharedFile(Context& context, const QString& kind,
   copy.close();
   HelperLaunch launch = helperLaunch(context, directory.path(), kind);
   // The helper reads the project file where it lies (the copy holds its path),
-  // so the folders it names resolve against the folder that holds it.
-  if (kind == "project")
-    launch.readPaths = QStringList{QString::fromUtf8(bytes)};
+  // so the folders it names resolve against the folder that holds it. The
+  // native loader also lists that folder for the project file's versions;
+  // naming the folder allows its listing, not the files in it.
+  if (kind == "project") {
+    const QString file = QString::fromUtf8(bytes);
+    launch.readPaths   = QStringList{file, QFileInfo(file).absolutePath()};
+  }
   QProcess helper;
   return interpret(superviseHelper(helper, launch), failureCode);
 }
