@@ -186,8 +186,11 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
     "STD_inopnCloudsFx": {"size": 20, "z": 3},
     "STD_iwa_FractalNoiseFx": {"fractalType": 1, "scale": 200, "evolution": 20},
     "STD_kaleidoFx": {"count": 6, "angle": 15},
+    # The default threshold of 128 units reaches 2,400 pixels at the matrix camera, past the
+    # extent limit of 512.
     "STD_alphaDistanceGradientFx": {
         "insideThreshold": 6,
+        "outsideThreshold": 8,
         "gradationColor": [24, 72, 192, 255],
     },
     "STD_warpFx": {"intensity": 60, "sensitivity": 4},
