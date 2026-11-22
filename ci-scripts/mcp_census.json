@@ -577,6 +577,21 @@
    "toolset": "cast",
    "writes": true
   },
+  "cast.consolidate": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.consolidation.plan": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": false
+  },
+  "cast.duplicates.submit": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
   "cast.folder.create": {
    "origin": "worker",
    "toolset": "cast",
@@ -3045,9 +3060,23 @@
    }
   },
   {
+   "id": "cast.merge_duplicates",
+   "domain": "Levels, cast and drawings",
+   "outcome": "Find levels with identical content as review candidates and merge confirmed duplicates into one survivor under a checked plan.",
+   "classification": "exposed",
+   "tools": [
+    "cast.duplicates.submit",
+    "cast.consolidation.plan",
+    "cast.consolidate"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "cast.organize_and_relink",
    "domain": "Levels, cast and drawings",
-   "outcome": "Relink missing files, make local copies, plan removals and merge duplicates.",
+   "outcome": "Relink missing files and make local copies of linked levels.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {

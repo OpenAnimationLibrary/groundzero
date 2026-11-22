@@ -2538,6 +2538,48 @@
      }
     }
    ]
+  },
+  "cast_twins": {
+   "extends": "vec_empty",
+   "steps": [
+    {
+     "tool": "level.duplicate",
+     "args": {
+      "level_id": "$vlevel",
+      "name": "V2"
+     },
+     "save": {
+      "twin": "level.level_id"
+     }
+    },
+    {
+     "tool": "cast.duplicates.submit",
+     "args": {},
+     "save": {
+      "dupjob": "job_id"
+     }
+    },
+    {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$dupjob"
+     },
+     "until_terminal": true
+    },
+    {
+     "tool": "cast.consolidation.plan",
+     "args": {
+      "job_id": "$dupjob",
+      "survivor_level_id": "$vlevel",
+      "duplicate_level_ids": [
+       "$twin"
+      ]
+     },
+     "save": {
+      "merge_digest": "plan_digest"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -15824,6 +15866,93 @@
    "noop": {
     "policy": "rejects",
     "code": "not_found",
+    "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
+   }
+  },
+  "cast.duplicates.submit": {
+   "group": "scene",
+   "kind": "file",
+   "fixture": "vec_empty",
+   "domain": "Scenes and levels",
+   "class": "job",
+   "changes": "starts a job that compares the native serializations of drawing levels; the job reads the document and never edits it",
+   "bumps": "none; the job reads the document at its revision and never edits it",
+   "reads": [
+    {
+     "tool": "cast.organization"
+    }
+   ],
+   "success": {
+    "args": {},
+    "save": {
+     "job": "job_id"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "level_ids": [
+       "level_missing"
+      ]
+     },
+     "code": "invalid_handle"
+    }
+   ],
+   "effect": {
+    "read": {
+     "tool": "job.status",
+     "args": {
+      "job_id": "$job"
+     },
+     "pick": "job_id"
+    }
+   },
+   "settle": {
+    "tool": "job.status",
+    "args": {
+     "job_id": "$job"
+    }
+   }
+  },
+  "cast.consolidate": {
+   "group": "scene",
+   "kind": "document",
+   "fixture": "cast_twins",
+   "domain": "Scenes and levels",
+   "class": "content",
+   "changes": "merges a duplicate level into the survivor and removes it from the cast",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "cast.organization"
+    }
+   ],
+   "success": {
+    "args": {
+     "job_id": "$dupjob",
+     "survivor_level_id": "$vlevel",
+     "duplicate_level_ids": [
+      "$twin"
+     ],
+     "plan_digest": "$merge_digest"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "job_id": "$dupjob",
+      "survivor_level_id": "$vlevel",
+      "duplicate_level_ids": [
+       "$twin"
+      ],
+      "plan_digest": "0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "revision_conflict"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "invalid_handle",
     "documented": "Not stated; the repeat is rejected and the rule applies: a rejected call changes nothing."
    }
   }

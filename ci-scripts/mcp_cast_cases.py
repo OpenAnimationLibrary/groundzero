@@ -354,3 +354,127 @@ def removal_plan_walks_nested_sheets(case: NativeAcceptance) -> None:
     case.assertNotEqual(kept["plan_digest"], again["plan_digest"])
     listed = _read(case, "cast.removal.plan", document, include_keep_tagged=True)
     case.assertEqual(listed["removable_level_ids"], [scene["unused"]])
+
+
+def _stroke(case: NativeAcceptance, document: str, level: str, number: int, x: float) -> None:
+    points = [{"x": x, "y": 0, "thickness": 1}, {"x": x + 1, "y": 1, "thickness": 1}]
+    case.mutate(
+        "vector.edit",
+        document,
+        level_id=level,
+        drawing_id=_drawing(number),
+        coordinate_space="drawing_native",
+        sharing="all_exposures",
+        edits=[{"action": "add", "style_id": 1, "closed": False, "points": points}],
+    )
+
+
+def _twins(case: NativeAcceptance, name: str) -> dict[str, Any]:
+    """A level, its duplicate exposed in a column, and a different level."""
+    document = _scene(case, name)
+    hero = _level(case, document, "Hero", 2)
+    _stroke(case, document, hero, 1, 0)
+    twin = case.mutate("level.duplicate", document, level_id=hero, name="Twin")["level"]["level_id"]
+    other = _level(case, document, "Other", 2)
+    _stroke(case, document, other, 2, 4)
+    column = case.mutate("column.create", document, name="Show")["column_id"]
+    case.mutate(
+        "column.expose",
+        document,
+        column_id=column,
+        level_id=twin,
+        drawing_id=_drawing(2),
+        start_frame=0,
+        length=3,
+    )
+    job = case.mutate("cast.duplicates.submit", document)["job_id"]
+    case.assertEqual(case.wait_job(job)["status"], "completed")
+    return {"document": document, "hero": hero, "twin": twin, "other": other, "job": job}
+
+
+@acceptance_case(shared_worker=True)
+def duplicates_are_candidates_only(case: NativeAcceptance) -> None:
+    """Equal native serializations form a group; the search changes nothing (PRD-07 #3)."""
+    scene = _twins(case, "Duplicates")
+    before = _organization(case, scene["document"])
+    rows = {
+        row["level_id"]: row for row in case.success("job.result", {"job_id": scene["job"]})["rows"]
+    }
+    case.assertEqual((rows[scene["hero"]]["group"], rows[scene["twin"]]["group"]), (0, 0))
+    case.assertTrue(rows[scene["twin"]]["compatible_with_group_first"])
+    case.assertIsNone(rows[scene["other"]]["group"])
+    case.assertEqual(_organization(case, scene["document"]), before)
+    case.assertEqual(_revision(case, scene["document"]), case.revisions[scene["document"]])
+
+
+@acceptance_case(shared_worker=True)
+def stale_consolidation_plan(case: NativeAcceptance) -> None:
+    """A plan digest from before a change is refused; the current one consolidates (F7)."""
+    scene = _twins(case, "Consolidation")
+    document = scene["document"]
+    plan_args = {
+        "job_id": scene["job"],
+        "survivor_level_id": scene["hero"],
+        "duplicate_level_ids": [scene["twin"]],
+    }
+    plan = _read(case, "cast.consolidation.plan", document, **plan_args)
+    case.assertTrue(plan["admissible"])
+    blocked = _read(
+        case,
+        "cast.consolidation.plan",
+        document,
+        **{**plan_args, "duplicate_level_ids": [scene["other"]]},
+    )
+    case.assertEqual(blocked["blockers"][0]["reason"], "not_identical")
+    case.assertIsNone(blocked["plan_digest"])
+    _refused(
+        case,
+        "cast.consolidate",
+        document,
+        "unsupported_target",
+        **{**plan_args, "duplicate_level_ids": [scene["other"]], "plan_digest": "0" * 64},
+    )
+    _refused(
+        case, "cast.consolidate", document, "revision_conflict", **plan_args, plan_digest="0" * 64
+    )
+    merged = case.mutate("cast.consolidate", document, **plan_args, plan_digest=plan["plan_digest"])
+    case.assertEqual(merged["removed_level_ids"], [scene["twin"]])
+    case.assertEqual(merged["effects"]["cells_rewritten"], 3)
+    error = case.failure(
+        "cast.consolidation.plan",
+        {"document_id": document, "expected_revision": case.revisions[document], **plan_args},
+    )
+    case.assertEqual(error["code"], "revision_conflict")
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "merged"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    names = sorted(row["name"] for row in _organization(case, reopened)["levels"])
+    case.assertEqual(names, ["Hero", "Other"])
+
+
+@acceptance_case(shared_worker=True)
+def different_palettes_not_identical(case: NativeAcceptance) -> None:
+    """Equal drawings with another palette are no duplicate and cannot be merged (F5)."""
+    document = _scene(case, "Palettes")
+    hero = _level(case, document, "Hero", 1)
+    _stroke(case, document, hero, 1, 0)
+    twin = case.mutate("level.duplicate", document, level_id=hero, name="Twin")["level"]["level_id"]
+    case.mutate(
+        "palette.create_style",
+        document,
+        level_id=twin,
+        name="Red",
+        color={"r": 200, "g": 30, "b": 30, "a": 255},
+    )
+    job = case.mutate("cast.duplicates.submit", document, level_ids=[hero, twin])["job_id"]
+    case.assertEqual(case.wait_job(job)["status"], "completed")
+    rows = case.success("job.result", {"job_id": job})["rows"]
+    case.assertEqual([row["group"] for row in rows], [None, None])
+    plan = _read(
+        case,
+        "cast.consolidation.plan",
+        document,
+        job_id=job,
+        survivor_level_id=hero,
+        duplicate_level_ids=[twin],
+    )
+    case.assertEqual([item["reason"] for item in plan["blockers"]], ["not_identical"])

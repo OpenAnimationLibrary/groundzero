@@ -715,6 +715,19 @@ def _pinned_with(stale_code: str) -> Callable[[Fixture], list[Call]]:
     return calls
 
 
+def _consolidation(f: Fixture) -> list[Call]:
+    plan = {
+        "job_id": f.ids["cast_duplicates_job"],
+        "survivor_level_id": f.ids["arm_level"],
+        "duplicate_level_ids": [f.ids["toonz_level"]],
+    }
+    return [
+        Call("main", _pinned(f, **plan)),
+        Call("stale", _stale(f, **plan), "stale_revision"),
+        Call("unknown job", _pinned(f, **{**plan, "job_id": _missing("job")}), "unknown_job"),
+    ]
+
+
 def _fonts(_f: Fixture) -> list[Call]:
     return [
         Call("prefix", {"family_prefix": "Arial", "offset": 0, "limit": 4}),
@@ -1360,6 +1373,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "cast.usage": _pinned_with("stale_revision"),
     "cast.organization": _pinned_with("stale_revision"),
     "cast.removal.plan": _pinned_with("stale_revision"),
+    "cast.consolidation.plan": _consolidation,
     "scene.dependencies": _pinned_with("stale_revision"),
     "scene.validate": _pinned_with("stale_revision"),
     "text.fonts": _fonts,

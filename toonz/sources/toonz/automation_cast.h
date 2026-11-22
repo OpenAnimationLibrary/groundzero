@@ -34,6 +34,12 @@ QJsonArray castRemovalOperations();
 QJsonValue executeCastRemoval(Context& context, const QString& method,
                               const QJsonObject& params);
 
+// cast.duplicates.submit, cast.consolidation.plan and cast.consolidate
+// (automation_cast_consolidate.cpp).
+QJsonArray castConsolidateOperations();
+QJsonValue executeCastConsolidate(Context& context, const QString& method,
+                                  const QJsonObject& params);
+
 // The removal_digest of a level: SHA-256 of its identity, every exposure the
 // native usage index finds in every sheet (with each exposing column's
 // reference and lock state), its keep tag and its collections. Empty when the
@@ -105,6 +111,9 @@ bool hasControl(const QString& text);
 
 #ifdef BUILD_UI_PORT_TESTS
 void runAutomationCastTests(Context& context);
+// Run one step of a cast_duplicates job on the calling thread; false once it
+// is terminal.
+bool stepCastDuplicates(Context& context, const QString& jobId);
 #endif
 
 }  // namespace GroundzeroAutomation

@@ -1658,6 +1658,28 @@ each blocker with the first exposing top-sheet column and frame. An inventory st
 its budget or a cycle gives no removable level and null digests; `plan_digest` covers the
 levels' digests. It never changes the document.
 
+`cast.duplicates.submit` (optional `level_ids`, `deadline_ms` 1,000 to 600,000, default
+120,000) starts a `cast_duplicates` job on the analysis lane bound to the document's
+revision: each vector, Toonz raster or raster level is written twice with the native level
+writer into a private folder and hashed (a level whose two writes differ is
+`digest_stable: false` and no candidate). `job.result` rows give each level's
+`content_sha256`, its `group` (levels with an equal stable digest; null alone) and, against
+the group's first, `compatible_with_group_first` by the native Consolidate rule and the
+`differences` (`type`, `drawing_ids`, `options`, `dpi`, `resolution`, `depth`, `palette`,
+`metadata`). Rows are candidates only; nothing changes. A later write ends the job failed
+(`revision_changed`). `cast.consolidation.plan` (`job_id`, `survivor_level_id`,
+`duplicate_level_ids`) reads a completed search of the current revision (an older one is
+`revision_conflict` with `scope: job`) and lists every blocker (`not_identical`,
+`digest_unstable`, `incompatible`, `ambiguous_identity`, `locked_column`,
+`reference_column`, `inventory_incomplete`, `tag_limit`), the effects (cells rewritten,
+columns, collections remapped, levels removed, merged tags) and a `plan_digest`, null while
+blocked. `cast.consolidate` recomputes the plan (`revision_conflict` with `scope: plan` when
+the digest differs, `unsupported_target` with the blockers when it is blocked), then moves
+every exposure of the duplicates in every sheet to the survivor with the same drawing ids,
+merges the tags, remaps collection members and removes the duplicates from the cast; files
+are never deleted. Its `previous` names each duplicate's name, identity, folder and tags,
+the survivor's tags and the collections before the change.
+
 The `inbetween` toolset makes vector inbetweens as the editor's Inbetween command does, with
 every choice explicit. `inbetween.review` reads two drawings of one vector level and returns
 the stroke correspondence the native engine uses: manual pairs first, then zone hints (the
@@ -3506,10 +3528,11 @@ the adapter and the live editor bridge add the rest.
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`
-- `cast` toolset (9):
+- `cast` toolset (12):
   `cast.collection.create`, `cast.collection.delete`, `cast.collection.update`,
-  `cast.folder.create`, `cast.folder.remove`, `cast.folder.rename`, `cast.levels.update`,
-  `cast.organization`, `cast.removal.plan`
+  `cast.consolidate`, `cast.consolidation.plan`, `cast.duplicates.submit`, `cast.folder.create`,
+  `cast.folder.remove`, `cast.folder.rename`, `cast.levels.update`, `cast.organization`,
+  `cast.removal.plan`
 - `conversion` toolset (9):
   `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
   `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,

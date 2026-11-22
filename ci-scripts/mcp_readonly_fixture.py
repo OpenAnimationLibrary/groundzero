@@ -407,6 +407,9 @@ def build(case: NativeAcceptance) -> Fixture:
     saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "saved"))
     package = Path(saved["package_directory"])
     case.mutate("scene.save_copy", document, directory="saved", root="renders")
+    duplicates = case.mutate("cast.duplicates.submit", document)["job_id"]
+    case.assertEqual(case.wait_job(duplicates)["status"], "completed")
+    ids["cast_duplicates_job"] = duplicates
     project = case.inputs / "Shots" / "Shot A"
     project.mkdir(parents=True)
     (project / "Shot A_otprj.xml").write_text("<project/>\n")
