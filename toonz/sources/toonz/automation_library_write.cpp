@@ -926,6 +926,7 @@ public:
     const QString target = absolute(relative);
     const QString beside = QFileInfo(target).absolutePath() + "/.gz-stage-" +
                            QUuid::createUuid().toString(QUuid::Id128);
+    recordSharedStage(m_context, Role, m_root, beside);
     requirePublished(publishApproved(staged, beside), relative);
     const QString kept = recoveryParent(relative);
     const ReplaceResult result =
@@ -1087,7 +1088,8 @@ void ensureFolder(const QString& root, const QString& relative) {
 
 // The private template copied beside its targets, so every step is a rename
 // within one volume. Removed with everything left in it.
-std::unique_ptr<PrivateDirectory> sharedStage(const QString& root,
+std::unique_ptr<PrivateDirectory> sharedStage(Context& context,
+                                              const QString& root,
                                               const QString& folder,
                                               const StagedTemplate& staged) {
   ensureFolder(root, folder);
@@ -1096,6 +1098,7 @@ std::unique_ptr<PrivateDirectory> sharedStage(const QString& root,
   if (!stage->isValid())
     throw Error("io_error", "Cannot create a staging folder in the Library.",
                 {{"stage", "stage"}, {"published", false}});
+  recordSharedStage(context, Role, root, stage->path());
   const QString from = staged.directory->path();
   QDirIterator entries(from, QDir::Files | QDir::Hidden,
                        QDirIterator::Subdirectories);
@@ -1155,8 +1158,8 @@ struct Committed final {
 Committed commitPlan(Context& context, const Plan& plan) {
   std::unique_ptr<PrivateDirectory> stage;
   if (plan.staged)
-    stage = sharedStage(plan.root, plan.item.poseSet ? Poses : Templates,
-                        *plan.staged);
+    stage = sharedStage(context, plan.root,
+                        plan.item.poseSet ? Poses : Templates, *plan.staged);
   SharedRootLock lock(context, plan.root, Role);
   requireCurrent(plan.root, plan.targets);
   const QString recovery = recoveryFolderOf(context);

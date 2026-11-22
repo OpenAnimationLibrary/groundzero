@@ -5,6 +5,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QTemporaryDir>
 #include <QUuid>
@@ -337,6 +338,120 @@ void sharedVerdictsFollowTheFiles(const QString& workspace) {
           "per-file found of a mixed write");
 }
 
+// W7L-1: the staging entries a lost shared write recorded are removed by the
+// next worker holding the root, never by one without it, and only entries
+// named as staging directly in their recorded folder, never through a link.
+void sharedStagingIsRemovedByTheRootHolder(const QString& workspace) {
+  require(QDir().mkpath(workspace + "/shared/templates/.gz-stage-abc/sub") &&
+              QDir().mkpath(workspace + "/outside/.gz-stage-out"),
+          "cannot create the shared root");
+  const QString root = QFileInfo(workspace + "/shared").canonicalFilePath();
+  writeFile(root + "/templates/.gz-stage-abc/sub/scene.tnz", "scene");
+  writeFile(root + "/templates/.gz-stage-x.tpl", "palette");
+  writeFile(root + "/templates/kept.tpl", "kept");
+  writeFile(root + "/templates/.gz-stage-int", "intended");
+  QStringList left{"templates/kept.tpl"};
+#ifndef _WIN32
+  require(QFile::link(workspace + "/outside", root + "/linked"),
+          "cannot link a folder into the shared root");
+  left.append("linked/.gz-stage-out");
+#endif
+  const auto start = [&](bool held, bool write) {
+    Journal::Start start;
+    start.workspace       = workspace;
+    start.instance        = uuid();
+    start.runtimeName     = "runtime_" + uuid();
+    start.authorityDigest = "authority";
+    if (held) start.sharedRoots.insert("library", root);
+    if (write) start.sharedWrite.append("library");
+    return start;
+  };
+  const QString digest = QString::fromLatin1(
+      QCryptographicHash::hash(root.toUtf8(), QCryptographicHash::Sha256)
+          .toHex());
+  const auto staged = [&](Journal& journal, const QString& id,
+                          const QStringList& paths) {
+    for (const QString& path : paths)
+      journal.sharedStage(
+          {{"operation_id", id},
+           {"shared_stage", QJsonObject{{"role", "library"},
+                                        {"root_sha256", digest},
+                                        {"paths", QJsonArray{path}}}}});
+  };
+  {
+    auto dead = Journal::open(start(true, true));
+    require(dead->admit(admission("op-staged", "publication")), "refused");
+    staged(*dead, "op-staged",
+           QStringList{"templates/.gz-stage-abc", "templates/.gz-stage-x.tpl",
+                       "templates/.gz-stage-gone"} +
+               left);
+    require(dead->admit(admission("op-intended", "publication")), "refused");
+    staged(*dead, "op-intended", {"templates/.gz-stage-int"});
+    dead->intent(
+        {{"operation_id", "op-intended"},
+         {"shared",
+          QJsonObject{
+              {"role", "library"},
+              {"root_sha256", digest},
+              {"files", QJsonArray{sharedIntentFile(
+                            "templates/new.tpl", QJsonValue(),
+                            fileRevision(root + "/templates/kept.tpl"))}},
+              {"recovery_folder", QJsonValue()}}}});
+  }
+  const auto exists = [&](const QString& path) {
+    return QFileInfo::exists(root + '/' + path);
+  };
+  {
+    auto other                = Journal::open(start(false, false));
+    const QJsonObject verdict = other->verdict(*other->find("op-staged"));
+    require(verdict.value("reconciled") == false &&
+                verdict.value("evidence").toObject().value("found") ==
+                    "root_not_granted",
+            "a worker without the shared root judged staging it cannot remove");
+    // A worker that may only read the root leaves it to one that may write.
+    auto reader = Journal::open(start(true, false));
+    require(
+        reader->verdict(*reader->find("op-intended")).value("reconciled") ==
+                false &&
+            reader->verdict(*reader->find("op-staged")).value("reconciled") ==
+                false,
+        "a worker reading the shared root reconciled a staged write");
+    require(exists("templates/.gz-stage-abc") &&
+                exists("templates/.gz-stage-x.tpl") &&
+                exists("templates/.gz-stage-int"),
+            "a worker without the shared root removed staging");
+  }
+  auto journal     = Journal::open(start(true, true));
+  const auto paths = [&](const char* id, const char* key) {
+    QStringList listed;
+    const QJsonObject verdict = journal->verdict(*journal->find(id));
+    require(verdict.value("reconciled") == true, "staging was not reconciled");
+    for (const QJsonValue& row :
+         verdict.value("evidence").toObject().value(key).toArray()) {
+      require(row.toObject().value("root") == "library", "staging row root");
+      listed.append(row.toObject().value("path").toString());
+    }
+    return listed;
+  };
+  require(
+      paths("op-staged", "staging_removed") ==
+          QStringList({"templates/.gz-stage-abc", "templates/.gz-stage-x.tpl"}),
+      "the recorded staging was not removed");
+  require(paths("op-staged", "staging_left") == left,
+          "an entry not named as staging, or behind a link, was not left");
+  require(paths("op-intended", "staging_removed") ==
+                  QStringList{"templates/.gz-stage-int"} &&
+              journal->verdict(*journal->find("op-intended")).value("kind") ==
+                  "not_applied",
+          "the staging of an intended shared write was not removed");
+  require(!exists("templates/.gz-stage-abc") &&
+              !exists("templates/.gz-stage-x.tpl") &&
+              !exists("templates/.gz-stage-int") &&
+              exists("templates/kept.tpl") &&
+              QFileInfo::exists(workspace + "/outside/.gz-stage-out"),
+          "staging removal touched the wrong entries");
+}
+
 // Each maintenance step rewrites at most one sealed segment and brings the
 // journal within its limits: settled operations become stubs, old jobs and
 // package registrations go, and past the size limit old operations go.
@@ -423,6 +538,7 @@ void runAutomationJournalTests(Context& context) {
   verdictsFollowTheEffectClass(fresh()->path());
   maintenanceKeepsTheLimits(fresh()->path());
   sharedVerdictsFollowTheFiles(fresh()->path());
+  sharedStagingIsRemovedByTheRootHolder(fresh()->path());
   reservedPathsAreRefused(context);
 }
 

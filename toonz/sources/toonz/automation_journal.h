@@ -70,6 +70,9 @@ struct JournalOperation final {
   QString responseSegment;
   qint64 responseOffset = -1;
   QJsonObject reconcile;
+  // The staging entries a shared write made: {role, root_sha256, paths[]}
+  // per shared_stage record.
+  QJsonArray sharedStages;
   // Set for an operation compacted to a stub: its state then.
   QString stubState;
 };
@@ -94,6 +97,9 @@ public:
     // The granted shared roots by role, with their canonical directories:
     // a shared write's intent is judged only by a worker holding its root.
     QMap<QString, QString> sharedRoots;
+    // The shared roots granted --shared-write: only in these is a lost
+    // write's staging removed.
+    QStringList sharedWrite;
     // The shared build digest (runtime.inspect, the live handshake).
     QString buildDigest;
     JournalLimits limits;
@@ -157,6 +163,9 @@ public:
   // Appends and flushes the stage record of a publication into an output
   // root, before its staging container exists.
   void stage(const QJsonObject& fields);
+  // Appends and flushes a staging entry made in a shared root (R-DUR), before
+  // anything is written into it.
+  void sharedStage(const QJsonObject& fields);
   // Appends and flushes a pin: an operation reading the package at a
   // location, which package.remove refuses to remove meanwhile.
   void pin(const QJsonObject& fields);
@@ -226,6 +235,13 @@ private:
   // Finishes an interrupted package removal whose trash lies in a root this
   // worker may modify.
   void finishRemoval(const JournalOperation& operation);
+  // Removes the staging entries a shared write recorded, in roots this
+  // worker holds; returns {removed, left} as {root, path} rows.
+  QJsonObject removeSharedStaging(const JournalOperation& operation) const;
+  // The canonical directory of a shared_stage record's root when this worker
+  // holds it under the same canonical path, or empty.
+  QString heldSharedRoot(const QJsonObject& stage, bool write) const;
+  bool sharedStagesHeld(const JournalOperation& operation, bool write) const;
   // The canonical directory of a location's root when this worker holds it
   // (and may modify it, with `modify`), or empty.
   QString heldRoot(const QJsonObject& location, bool modify) const;
@@ -315,6 +331,12 @@ void recordPublicationStage(Context& context, const QJsonObject& location,
 void recordSharedIntent(Context& context, const QString& role,
                         const QString& root, const QJsonArray& files,
                         const QString& recoveryFolder);
+// A staging folder or file a write made at `absolute` in a shared root,
+// recorded once it exists and before anything is written into it, so that a
+// worker holding the root removes it when the writer is lost. Nothing without
+// a journal or outside a write.
+void recordSharedStage(Context& context, const QString& role,
+                       const QString& root, const QString& absolute);
 // One row of a shared intent's files.
 QJsonObject sharedIntentFile(const QString& path, const QJsonValue& expected,
                              const QJsonValue& planned);

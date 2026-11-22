@@ -2418,6 +2418,11 @@ path holds its expected one, `mixed` otherwise, with each path's `found`
 (`planned_revision`, `expected_revision`, `other` or `absent`) in the
 verdict's `shared_files`; a worker that does not hold the root reports
 `not_checked` and leaves the operation for one that does.
+Each staging folder or file such a write makes in the shared root (`.gz-stage-`) is
+recorded as it is made; when the writer is lost, the next worker granted
+`--shared-write` on the root removes those still there, never through a link, and lists
+them in the verdict's `staging_removed` (or `staging_left` when one cannot be removed);
+until then the operation stays unreconciled.
 
 User scenes open read-only in the `core` toolset. `project.list` lists the read
 roots (the workspace and each `--input-root`) and the native projects under them,

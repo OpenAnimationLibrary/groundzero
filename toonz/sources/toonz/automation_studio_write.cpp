@@ -336,6 +336,7 @@ Written writeNewPalette(Context& context, const QString& role,
   if (!stage.isValid())
     throw Error("io_error",
                 "Cannot create a staging folder beside the target.");
+  recordSharedStage(context, role, root, stage.path());
   const QString staged = stage.filePath("palette.tpl");
   writeStudioPaletteFile(staged, palette);
   const SharedFile bytes     = readSharedFile(staged, PaletteBytes);

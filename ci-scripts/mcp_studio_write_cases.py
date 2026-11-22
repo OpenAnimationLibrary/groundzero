@@ -338,3 +338,66 @@ def studio_palette_crash_reports_its_files(case: NativeAcceptance) -> None:
         case.assertEqual(answer["verdict"]["kind"], verdict, answer)
         row = answer["verdict"]["evidence"]["shared_files"][0]
         case.assertEqual(row["path"], f"Global Palettes/{name}.tpl")
+
+
+@acceptance_case(worker_only="needs --test-write-fault, which the adapter never passes")
+def studio_palette_crash_staging_is_removed_by_the_root_writer(case: NativeAcceptance) -> None:
+    """W7L-1: a publication killed after staging leaves its `.gz-stage-` folder beside the
+    target; a worker without the root leaves it, the next worker writing the root removes it
+    and names it in the verdict."""
+    studio = case.directory / "studio"
+    (studio / GLOBAL).mkdir(parents=True)
+    name = "Hero-staged"
+    case.worker.close()
+    case.worker = Worker(
+        case.executable,
+        case.workspace,
+        case.inputs,
+        case.directory / "studio-staged.stderr.log",
+        shared_roots={"studio_palettes": studio},
+        shared_write=("studio_palettes",),
+        test_arguments=(
+            "--test-write-fault",
+            "journal:shared-intent:crash",
+            "--test-fault-operation",
+            name,
+        ),
+    )
+    case.addCleanup(case.worker.close)
+    document = case.create("Palette")
+    level_id = case.mutate("level.create", document, name="Ink", format="vector")["level_id"]
+    params = case.write_params(
+        document,
+        {
+            "level_id": level_id,
+            "root": "studio_palettes",
+            "folder": GLOBAL,
+            "name": name,
+            "on_collision": "reject",
+        },
+    )
+    params["operation_id"] = name
+    try:
+        case.worker.call("studio_palette.publish", params)
+    except (RuntimeError, TimeoutError):
+        pass
+    else:
+        raise AssertionError("the worker survived the journal:shared-intent crash")
+    case.worker.process.wait(timeout=10)
+    staged = sorted(path.name for path in (studio / GLOBAL).glob(".gz-stage-*"))
+    case.assertEqual(len(staged), 1, staged)
+    other = shared_worker(case, {})
+    answer = call(case, other, "operation.status", {"operation_id": name})
+    case.assertEqual(answer["verdict"]["evidence"]["found"], "root_not_granted", answer)
+    case.assertFalse(answer["verdict"]["reconciled"])
+    other.close()
+    case.assertTrue((studio / GLOBAL / staged[0]).is_dir())
+    reader = shared_worker(case, {"studio_palettes": studio}, ("studio_palettes",))
+    verdict = call(case, reader, "operation.status", {"operation_id": name})["verdict"]
+    case.assertEqual((verdict["kind"], verdict["reconciled"]), ("not_applied", True), verdict)
+    case.assertEqual(
+        verdict["evidence"]["staging_removed"],
+        [{"root": "studio_palettes", "path": f"{GLOBAL}/{staged[0]}"}],
+    )
+    case.assertEqual(verdict["evidence"]["staging_left"], [])
+    case.assertEqual(list((studio / GLOBAL).glob(".gz-stage-*")), [])

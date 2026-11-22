@@ -775,3 +775,44 @@ def library_item_revised_before_open_conflicts(case: NativeAcceptance) -> None:
     )
     case.assertEqual(changed["details"]["scope"], "dependencies")
     case.assertEqual(case.success("automation.list_documents", {})["documents"][1:], [])
+
+
+@acceptance_case(worker_only=FAULTS)
+def library_crash_staging_is_removed_by_the_root_writer(case: NativeAcceptance) -> None:
+    """W7L-1: a publication killed after its first commit leaves its staging folder in
+    `templates/`; workers without the root or reading it only leave it, the next worker
+    writing the root removes it and names it in the verdict."""
+    root = library_root(case)
+    operation = "crash-staged"
+    _faulted(case, root, "library:step-1:crash", operation)
+    document = character(case)
+    params = case.write_params(
+        document,
+        {"name": "Hero", "kind": "rig", "target": {"mode": "new", "on_collision": "reject"}},
+    )
+    params["operation_id"] = operation
+    try:
+        case.worker.call("library.publish", params)
+    except (RuntimeError, TimeoutError):
+        pass
+    else:
+        raise AssertionError("the worker survived the library:step-1 crash")
+    case.worker.process.wait(timeout=10)
+    staged = sorted(path.name for path in (root / "templates").glob(".gz-stage-*"))
+    case.assertEqual(len(staged), 1, staged)
+    for roots, write in (({}, ()), ({"library": root}, ())):
+        other = shared_worker(case, roots, write)
+        answer = call(case, other, "operation.status", {"operation_id": operation})
+        case.assertFalse(answer["verdict"]["reconciled"], answer)
+        case.assertNotIn("staging_removed", answer["verdict"]["evidence"])
+        other.close()
+    case.assertTrue((root / "templates" / staged[0]).is_dir())
+    writer(case, root)
+    verdict = _status(case, operation)["verdict"]
+    case.assertEqual((verdict["kind"], verdict["reconciled"]), ("mixed", True), verdict)
+    case.assertEqual(
+        verdict["evidence"]["staging_removed"],
+        [{"root": "library", "path": f"templates/{staged[0]}"}],
+    )
+    case.assertEqual(verdict["evidence"]["staging_left"], [])
+    case.assertEqual(list((root / "templates").glob(".gz-stage-*")), [])

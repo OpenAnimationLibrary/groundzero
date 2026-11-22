@@ -1020,8 +1020,10 @@ void openJournal(Context& context, const Options& options,
     if (it.value().modify) start.outputModify.append(it.key());
   }
   for (auto it = context.sharedRoots.constBegin();
-       it != context.sharedRoots.constEnd(); ++it)
+       it != context.sharedRoots.constEnd(); ++it) {
     start.sharedRoots.insert(it.key(), it.value().path);
+    if (it.value().writable) start.sharedWrite.append(it.key());
+  }
   start.authorityDigest = authorityReport(context).value("digest").toString();
   // The build digest every other report names; computed on another thread
   // since prefetchBuildIdentity, so this waits for what is left of it.
