@@ -206,6 +206,14 @@ def _list_projects(case: NativeAcceptance, _state: State, path: str) -> dict[str
     return case.worker.call("project.list", {"folder": path})
 
 
+def _recovery_folder(_case: NativeAcceptance, _state: State, path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+
+
+def _list_recovery(case: NativeAcceptance, _state: State, path: str) -> dict[str, Any]:
+    return case.worker.call("recovery.list", {"recovery_directory": path})
+
+
 def _packaged(case: NativeAcceptance) -> State:
     existing = case.workspace / "rig-package"
     return {"package": existing if existing.is_dir() else _package_scene(case)}
@@ -795,6 +803,17 @@ PATH_TOOLS: dict[str, PathTool] = {
             _document,
             _list_projects,
             _project_folder,
+            pinned=False,
+        ),
+        PathTool(
+            "recovery.list",
+            ("recovery_directory",),
+            "read",
+            "",
+            READ_ONLY_REFUSED,
+            _document,
+            _list_recovery,
+            _recovery_folder,
             pinned=False,
         ),
         PathTool(

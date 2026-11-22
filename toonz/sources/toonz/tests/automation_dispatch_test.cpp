@@ -324,6 +324,8 @@ QString domainToolset(const QString& name) {
       name == "annotation_column.set_text")
     return "annotations";
   if (name.startsWith("lipsync.")) return "lipsync";
+  if (name.startsWith("recovery.") || name.startsWith("media_cache."))
+    return "maintenance";
   if (name.startsWith("pose.") || name.startsWith("retarget.")) return "poses";
   if (name.startsWith("cast.") && name != "cast.list" && name != "cast.usage")
     return "cast";

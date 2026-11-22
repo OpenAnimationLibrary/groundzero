@@ -168,8 +168,8 @@
      "evidence": "mcp_project_write_cases.py"
     },
     "recover": {
-     "disposition": "planned",
-     "outcome": "scene.recover_autosave"
+     "disposition": "unsupported",
+     "reason": "a project folder is not recovered; a scene's recovery copies are the recovery_copy family"
     }
    }
   },
@@ -2543,6 +2543,52 @@
       "scene.open"
      ],
      "evidence": "mcp_cast_cases.py"
+    }
+   }
+  },
+  {
+   "id": "recovery_copy",
+   "name": "Editor recovery copy (a folder of the editor's recovery mode)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "recovery.list"
+     ]
+    },
+    "create": {
+     "disposition": "restricted",
+     "reason": "the editor writes recovery copies when its recovery mode is on; the worker writes none (D-RX7-3), and a worker draft is checkpointed by scene.save_copy"
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "a recovery copy is written once by the editor and never changed"
+    },
+    "duplicate": {
+     "tools": [
+      "scene.import_editable"
+     ],
+     "evidence": "mcp_recovery_cases.py"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "copies are listed newest first by their folder name"
+    },
+    "remove": {
+     "disposition": "restricted",
+     "reason": "the editor removes recovery copies after 14 days and the person discards them in the editor; the worker deletes nothing in a recovery folder (D-RX7-3)"
+    },
+    "persist": {
+     "disposition": "unsupported",
+     "reason": "a recovery copy is the editor's own persistence of an open scene; scene.save_copy saves the imported draft as a package"
+    },
+    "recover": {
+     "tools": [
+      "recovery.list",
+      "scene.open_read_only",
+      "scene.import_plan",
+      "scene.import_editable"
+     ],
+     "evidence": "mcp_recovery_cases.py"
     }
    }
   }

@@ -9063,5 +9063,159 @@
     ]
    }
   ]
+ },
+ {
+  "id": "recovery-manifest-size-bound",
+  "file": "toonz/sources/toonz/automation_recovery.cpp",
+  "native": true,
+  "find": "constexpr qint64 MaxManifestBytes = 64 * 1024;\n",
+  "replace": "constexpr qint64 MaxManifestBytes = 64 * 1024 * 1024;\n",
+  "why": "A recovery.ini over 64 KiB is refused unread, not decoded.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "recovery_list_states"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRecoveryTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "recovery-newest-first",
+  "file": "toonz/sources/toonz/automation_recovery.cpp",
+  "native": true,
+  "find": "[](const QString& left, const QString& right) { return left > right; }",
+  "replace": "[](const QString& left, const QString& right) { return left < right; }",
+  "why": "Copies are listed newest first by their date-and-time folder names.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "recovery_list_states"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRecoveryTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "recovery-outside-roots-never-placed",
+  "file": "toonz/sources/toonz/automation_recovery.cpp",
+  "native": true,
+  "find": "    if (!clean.startsWith(candidate + '/')) continue;\n",
+  "replace": "    if (false) continue;\n",
+  "why": "A path the editor recorded outside the granted roots reports no root and is never probed.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "recovery_list_states"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRecoveryTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "recovery-foreign-section-refused",
+  "file": "toonz/sources/toonz/automation_recovery.cpp",
+  "native": true,
+  "find": "    if (!line.endsWith(']') || !sections.contains(name))\n",
+  "replace": "    if (!line.endsWith(']'))\n",
+  "why": "A recovery.ini with a section the editor's writer never writes is unreadable.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "recovery_list_states"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRecoveryTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "recovery-copy-never-a-rollback-point",
+  "file": "toonz/sources/toonz/automation_recovery.cpp",
+  "native": true,
+  "find": "      {\"rollback_point\", false},\n",
+  "replace": "      {\"rollback_point\", true},\n",
+  "why": "A recovery copy is a recovery source and never a rollback point (PRD-22 #1).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "recovery_list_states"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRecoveryTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "recovery-partial-state",
+  "file": "toonz/sources/toonz/automation_recovery.cpp",
+  "native": true,
+  "find": "  return reading.manifest.uncopied.isEmpty() ? \"complete\" : \"partial\";\n",
+  "replace": "  return \"complete\";\n",
+  "why": "A copy with an uncopied level is partial.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "recovery_list_states"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRecoveryTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "recovery-scene-file-required",
+  "file": "toonz/sources/toonz/automation_recovery.cpp",
+  "native": true,
+  "find": "  if (!scene || !scene->isFile()) reading.problem = \"scene_file_missing\";\n",
+  "replace": "  if (false) reading.problem = \"scene_file_missing\";\n",
+  "why": "A copy whose scene file is gone is unreadable, as the editor's own reader decides.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "recovery_list_states"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationRecoveryTests"
+    ]
+   }
+  ]
  }
 ]
