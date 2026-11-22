@@ -9179,5 +9179,86 @@
     ]
    }
   ]
+ },
+ {
+  "id": "fx-blend-back-required",
+  "file": "toonz/sources/toonz/automation_fx_family_compositing.cpp",
+  "native": true,
+  "find": "  return row.requiredInput(\"Back\").preflightCheck(\"blend_back_input\");\n",
+  "replace": "  return row;\n",
+  "why": "An ino blend lists Back as a required input and a render with it open is refused: the native blends Fore onto an uncleared tile.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "compositing_blend_back_is_required",
+     "compositing_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-blend-back-preflight",
+  "file": "toonz/sources/toonz/automation_fx_preflight.cpp",
+  "native": true,
+  "find": "    if (back && back->isConnected()) return;\n",
+  "replace": "    if (back || true) return;\n",
+  "why": "The render preflight refuses an ino blend whose Back input is open (fx_preflight_failed, reason missing_input).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "compositing_blend_back_is_required"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-blend-native-version",
+  "file": "toonz/sources/toonz/automation_fx_family_compositing.cpp",
+  "native": true,
+  "find": "blend(Row(\"STD_inoMultiplyFx\", 2, Float::Float, Platform::Libm)),\n",
+  "replace": "blend(Row(\"STD_inoMultiplyFx\", 1, Float::Float, Platform::Libm)),\n",
+  "why": "The ino blends are native version 2 (the colour space by gamma adjust); a stored version 1 blend is refused.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "compositing_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-combination-source-groups",
+  "file": "toonz/sources/toonz/automation_fx_profile.cpp",
+  "native": true,
+  "find": "\"minFx\",  \"maxFx\",  \"colorBurnFx\", \"colorDodgeFx\", \"subFx\"};",
+  "replace": "\"minFx\",  \"maxFx\",  \"colorBurnFx\", \"colorDodgeFx\"};",
+  "why": "Add, color burn, color dodge, max, min and subtract composite an editable Source group of 2 to 64 ports.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "compositing_combinations_take_a_source_group"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fx-add-value-bound",
+  "file": "toonz/sources/toonz/automation_fx_family_compositing.cpp",
+  "native": true,
+  "find": "      Row(\"addFx\", 1, Float::Float, Platform::Arith)\n          .bound(\"value\", 0, 100),\n",
+  "replace": "      Row(\"addFx\", 1, Float::Float, Platform::Arith),\n",
+  "why": "Add's value has no native range (tround(up * value) overflows): it is admitted from 0 to 100.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "compositing_catalog_bounds_and_refusals"
+    ]
+   }
+  ]
  }
 ]

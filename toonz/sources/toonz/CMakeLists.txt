@@ -504,6 +504,7 @@ set(SOURCES
     automation_fx_link.cpp
     automation_fx_preflight.cpp
     automation_fx_family_cel.cpp
+    automation_fx_family_compositing.cpp
     automation_fx_family_core.cpp
     automation_fx_family_deformers.cpp
     automation_fx_family_procedural.cpp

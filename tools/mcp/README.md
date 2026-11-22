@@ -708,7 +708,7 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 82 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 111 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -757,6 +757,16 @@ conical option off (`OUT_OF_RANGE` for another value). Warp reports `REQUIRED_IN
 (`STD_iwa_TileFx`) is not admitted: it places its tiles from the tile that renders it, which
 differs between renders of the same frame. The fourteen are detached-only: the live FX tools
 refuse them (`type_not_live`).
+The catalog also admits twenty-nine compositing modes: the 22 ino blends (add, color burn,
+color dodge, cross dissolve, darken, darker color, divide, hard light, hard mix, lighten, lighter
+color, linear burn, linear dodge, linear light, multiply, over, overlay, pin light, screen, soft
+light, subtract and vivid light) and the core add, atop, color burn, color dodge, max, min and
+subtract. An ino blend needs its `Back` input: `fx.graph` reports `REQUIRED_INPUT_MISSING` on it
+and a render with `Back` open is refused (`fx_preflight_failed`, reason `missing_input`), because
+the native blends `Fore` onto an uncleared tile. Opacity and gamma adjust keep their native ranges
+(add's opacity 0 to 10); add's `value` is 0 to 100. Every combination but atop takes a `Source`
+group of 2 to 64 ports (`fx.port_group.set`); atop has an `Up` and a `Down`. The 29 are
+detached-only: the live FX tools refuse them (`type_not_live`).
 Deformer points and lengths are admitted within 1,000 inches of the origin (in the
 native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer
 stack layer keeps the parameters of the types it does not use at their defaults, since
