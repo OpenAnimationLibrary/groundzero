@@ -1731,7 +1731,7 @@ QJsonArray sceneAccessOperations() {
              QJsonObject{
                  {"kind", QJsonObject{{"type", "string"},
                                       {"enum", QJsonArray{"template"}}}},
-                 {"name", text(100)},
+                 {"name", boundedNameSchema(100)},
                  {"expected_file_revision", text(71)},
                  {"expected_dependency_digest", text(69)}}},
             {"required", QJsonArray{"kind", "name", "expected_file_revision",
