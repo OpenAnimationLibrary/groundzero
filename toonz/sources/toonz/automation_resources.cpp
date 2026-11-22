@@ -1566,8 +1566,7 @@ QJsonArray resourceOperations() {
                             "reference_image"})},
        {"path",
         QJsonObject{{"type", "string"}, {"minLength", 1}, {"maxLength", 4096}}},
-       {"name", QJsonObject{{"type", "string"},
-                            {"pattern", "^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$"}}},
+       {"name", boundedNameSchema(64, true)},
        {"first_frame", integerSchema(0, 1000000)},
        {"last_frame", integerSchema(0, 1000000)}},
       {"document_id", "kind", "path", "name"}, true));
