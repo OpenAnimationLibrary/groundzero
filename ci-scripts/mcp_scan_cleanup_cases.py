@@ -354,5 +354,5 @@ def tiff_scans_clean_up_and_mutations_end_typed(case: NativeAcceptance) -> None:
             case.assertEqual(record["failure"]["code"], "conversion_failed", record)
         outcomes[record["status"]] = outcomes.get(record["status"], 0) + 1
         case.success("job.discard", case.write_params(None, {"job_id": record["job_id"]}))
-    case.assertEqual(case.success("automation.capabilities", {})["protocol_version"], 5)
+    case.assertEqual(case.success("automation.capabilities", {})["protocol_version"], 6)
     print(f"probe P-13: {outcomes}")

@@ -451,11 +451,106 @@ void retentionNamesReleasable(Context& context) {
   context.jobs = saved;
 }
 
+void audioLane() {
+  JobRegistry registry(instance, 0);
+  registry.admitAudio();
+  const QString running = registry.newJobId();
+  registry.add(std::make_shared<FakeJob>(running, JobLane::Audio, false,
+                                         AudioJobStorageBytes));
+  registry.admitAnalysis({}, 0);
+  const Error busy = refused([&]() { registry.admitAudio(); });
+  require(busy.code == "audio_busy" &&
+              busy.details.value("active_job_id") == running &&
+              busy.details.value("lane") == "audio",
+          "A second audio job was admitted while one runs");
+  JobRegistry full(instance, 0);
+  for (int index = 0; index < JobsPerLane; ++index)
+    full.add(std::make_shared<FakeJob>(full.newJobId(), JobLane::Audio, true));
+  const Error retained = refused([&]() { full.admitAudio(); });
+  require(retained.code == "resource_limit" &&
+              retained.details.value("limit") == "retained_audio_jobs" &&
+              retained.details.value("lane") == "audio" &&
+              retained.details.value("retained") == JobsPerLane &&
+              retained.details.value("next") == "job.discard" &&
+              retained.message.contains("job.discard"),
+          "A 33rd audio job was admitted or refused without its details");
+  JobRegistry storage(instance, 0);
+  const qint64 kept = AudioLaneStorageBytes - AudioJobStorageBytes;
+  storage.add(std::make_shared<FakeJob>(storage.newJobId(), JobLane::Audio,
+                                        true, kept));
+  storage.admitAudio();
+  storage.add(
+      std::make_shared<FakeJob>(storage.newJobId(), JobLane::Audio, true, 1));
+  storage.add(std::make_shared<FakeJob>(storage.newJobId(), JobLane::Render,
+                                        true, AudioLaneStorageBytes));
+  const Error bytes = refused([&]() { storage.admitAudio(); });
+  require(
+      bytes.code == "resource_limit" &&
+          bytes.details.value("limit") == "lane_storage_bytes" &&
+          bytes.details.value("reserved_bytes").toDouble() == kept + 1 &&
+          bytes.details.value("max_bytes").toDouble() == AudioLaneStorageBytes,
+      "The audio lane admitted a job past its 1 GiB of storage");
+}
+
+void kindRegistry(Context& context) {
+  const QStringList& kinds = jobKinds();
+  QStringList distinct     = kinds;
+  require(kinds.size() == 23 && distinct.removeDuplicates() == 0,
+          "The registry does not hold 23 distinct job kinds");
+  const std::pair<const char*, JobLane> w7[]{
+      {"audio_decode", JobLane::Audio},
+      {"lipsync_analysis", JobLane::Audio},
+      {"relink_probe", JobLane::Analysis},
+      {"cast_duplicates", JobLane::Analysis},
+      {"structured_export", JobLane::Render},
+      {"particle_bake", JobLane::Render},
+      {"particle_export", JobLane::Render}};
+  for (const auto& row : w7)
+    require(kinds.contains(row.first) && jobKindLane(row.first) == row.second,
+            "A W7 job kind is missing or in the wrong lane");
+  require(refused([]() { jobKindLane("audio_mix"); }).code == "internal_error",
+          "An unregistered job kind was given a lane");
+  QJsonArray listed;
+  for (const QJsonValue& value : jobOperations())
+    if (value.toObject().value("name") == "job.list")
+      listed = value.toObject()
+                   .value("inputSchema")
+                   .toObject()
+                   .value("properties")
+                   .toObject()
+                   .value("kind")
+                   .toObject()
+                   .value("enum")
+                   .toArray();
+  require(listed == QJsonArray::fromStringList(kinds),
+          "job.list does not filter by every registered kind");
+  QStringList lanes;
+  for (const JobLane lane : jobLanes()) lanes.append(laneText(lane));
+  require(lanes == QStringList({"render", "analysis", "conversion", "audio"}),
+          "The lanes are not render, analysis, conversion and audio");
+  JobCommon common;
+  common.id       = "job_test";
+  common.kind     = "lipsync_analysis";
+  common.lane     = jobKindLane(common.kind);
+  common.executor = "configured_program";
+  const QJsonObject record =
+      commonRecord(context, common, "running", false, {}, {}, {});
+  require(record.value("executor") == "configured_program" &&
+              record.value("lane") == "audio",
+          "A configured program's job does not name its executor and lane");
+  common.executor.clear();
+  require(commonRecord(context, common, "running", false, {}, {}, {})
+                  .value("executor") == "worker",
+          "A worker's job does not name the worker as its executor");
+}
+
 void runAutomationJobsTests(Context& context) {
   const std::pair<const char*, std::function<void()>> cases[]{
       {"identifiers", identifiers},
       {"lanes", lanes},
       {"retention", retention},
+      {"audio lane", audioLane},
+      {"kind registry", [&context]() { kindRegistry(context); }},
       {"unknown ids", unknownIds},
       {"order", order},
       {"published polls", publishedPolls},

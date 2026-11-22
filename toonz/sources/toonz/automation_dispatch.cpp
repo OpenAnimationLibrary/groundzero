@@ -644,7 +644,7 @@ QJsonObject Dispatcher::capabilities(const QJsonObject& params) const {
     page.append(descriptor);
   }
   return QJsonObject{
-      {"protocol_version", 5},
+      {"protocol_version", 6},
       {"worker", workerIdentity(m_context)},
       {"workspace", m_context.workspace()},
       {"tools", page},

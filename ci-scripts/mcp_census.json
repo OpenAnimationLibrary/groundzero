@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
  "claims": {
-  "protocol_version": 5,
+  "protocol_version": 6,
   "fx_profile": "builtin-2d-v2",
   "fx_builtins": 38
  },

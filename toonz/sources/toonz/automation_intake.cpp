@@ -4,6 +4,7 @@
 #include "automation_cells.h"
 #include "automation_drawing.h"
 #include "automation_files.h"
+#include "automation_helper_launch.h"
 #include "automation_jobs.h"
 #include "automation_path.h"
 #include "automation_scene_shared.h"
@@ -804,19 +805,19 @@ QStringList helperArguments(const QString& directory, const QString& extension,
 
 // Run the helper to its end, killing it on cancellation, at the deadline or
 // past the memory bound; returns its one reply line.
-QByteArray superviseDecode(QProcess& helper, const std::atomic<bool>& stop,
-                           const QString& name) {
+QByteArray superviseDecode(QProcess& helper, const HelperLaunch& launch,
+                           const std::atomic<bool>& stop, const QString& name) {
   QElapsedTimer timer;
   timer.start();
-  helper.start();
-  QString cause = helper.waitForStarted(SharedParseDeadlineMs) ? "" : "crashed";
+  const HelperPolicy& policy = startHelper(helper, launch);
+  QString cause = helper.waitForStarted(policy.deadlineMs) ? "" : "crashed";
   QByteArray output;
   while (cause.isEmpty() && helper.state() != QProcess::NotRunning) {
     helper.waitForFinished(20);
     output += helper.readAllStandardOutput();
     if (stop.load()) cause = "canceled";
-    if (timer.elapsed() > SharedParseDeadlineMs) cause = "timeout";
-    if (processMemoryBytes(helper.processId()) > SharedParseMemoryBytes)
+    if (timer.elapsed() > policy.deadlineMs) cause = "timeout";
+    if (processMemoryBytes(helper.processId()) > policy.memoryBytes)
       cause = "memory";
   }
   if (!cause.isEmpty()) {
@@ -865,18 +866,14 @@ QImage decodeInHelper(const DecodeTask& task, const QByteArray& bytes,
     throw Error("io_error", "Cannot write the private decode copy.",
                 {{"name", file.name}});
   input.close();
+  HelperLaunch launch;
+  launch.kind             = HelperKinds::ImageDecode;
+  launch.stagingDirectory = directory.path();
+  launch.arguments =
+      helperArguments(directory.path(), extension, task.childFault);
   QProcess helper;
-  auto environment = QProcessEnvironment::systemEnvironment();
-  environment.remove("GROUNDZERO_AUTOMATION_CONTROL_FD");
-  helper.setProcessEnvironment(environment);
-  helper.setWorkingDirectory(directory.path());
-  helper.setStandardInputFile(QProcess::nullDevice());
-  helper.setStandardErrorFile(QProcess::nullDevice());
-  helper.setProgram(QCoreApplication::applicationFilePath());
-  helper.setArguments(
-      helperArguments(directory.path(), extension, task.childFault));
-  const QJsonObject summary =
-      decoderSummary(superviseDecode(helper, stop, file.name), file.name);
+  const QJsonObject summary = decoderSummary(
+      superviseDecode(helper, launch, stop, file.name), file.name);
   premultiplied = summary.value("alpha_premultiplied_by_helper").toBool();
   if (summary.value("width").toInt() != file.header.width ||
       summary.value("height").toInt() != file.header.height)
