@@ -1646,6 +1646,18 @@ complete, and `unopened_or_external: unknown_for_linked_sources` when a level li
 source in an input root). There is no undo: the way back is the inverse call with
 `previous`, or the last saved package.
 
+`cast.removal.plan` (optional `level_ids`, `include_keep_tagged`) runs the native usage
+index of the editor's Cast over the top sheet with every exposed sub-xsheet instance, then
+over each sub-xsheet definition of the cast the top sheet does not reach, within 2,000,000
+cells. Each level gets its `blockers` (`exposed`, `reference_column` when only reference
+columns show it, `locked_column`, `keep_tag` unless `include_keep_tagged`,
+`unsupported_level` for sub-xsheet, palette and annotation levels, `inventory_incomplete`),
+its collection memberships and a `removal_digest` over its identity, every exposure with
+its column's reference and lock state, its keep tag and its collections; `blocked` lists
+each blocker with the first exposing top-sheet column and frame. An inventory stopped by
+its budget or a cycle gives no removable level and null digests; `plan_digest` covers the
+levels' digests. It never changes the document.
+
 The `inbetween` toolset makes vector inbetweens as the editor's Inbetween command does, with
 every choice explicit. `inbetween.review` reads two drawings of one vector level and returns
 the stroke correspondence the native engine uses: manual pairs first, then zone hints (the
@@ -3494,10 +3506,10 @@ the adapter and the live editor bridge add the rest.
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`
-- `cast` toolset (8):
+- `cast` toolset (9):
   `cast.collection.create`, `cast.collection.delete`, `cast.collection.update`,
   `cast.folder.create`, `cast.folder.remove`, `cast.folder.rename`, `cast.levels.update`,
-  `cast.organization`
+  `cast.organization`, `cast.removal.plan`
 - `conversion` toolset (9):
   `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
   `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,

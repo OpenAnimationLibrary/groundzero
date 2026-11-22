@@ -29,6 +29,17 @@ QJsonArray castCollectionOperations();
 QJsonValue executeCastCollection(Context& context, const QString& method,
                                  const QJsonObject& params);
 
+// cast.removal.plan (automation_cast_removal.cpp).
+QJsonArray castRemovalOperations();
+QJsonValue executeCastRemoval(Context& context, const QString& method,
+                              const QJsonObject& params);
+
+// The removal_digest of a level: SHA-256 of its identity, every exposure the
+// native usage index finds in every sheet (with each exposing column's
+// reference and lock state), its keep tag and its collections. Empty when the
+// inventory is incomplete or has a cycle.
+QString automationRemovalDigest(Document& document, TXshLevel* level);
+
 // What each cast level is for: sound for sound levels; reference for a
 // drawing level every exposing column of which is a reference column
 // (preview off, camera stand on); drawing for any other drawing level; other

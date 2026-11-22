@@ -931,6 +931,7 @@ QJsonArray castOperations() {
       {"level_ids"}, true));
   for (const QJsonValue& tool : castCollectionOperations())
     catalog.append(tool);
+  for (const QJsonValue& tool : castRemovalOperations()) catalog.append(tool);
   return catalog;
 }
 
@@ -944,7 +945,9 @@ QJsonValue executeCast(Context& context, const QString& method,
                {"cast.levels.update", updateLevels}};
   const auto found = handlers.find(method);
   if (found != handlers.end()) return found->second(context, params);
-  return executeCastCollection(context, method, params);
+  if (method.startsWith("cast.collection."))
+    return executeCastCollection(context, method, params);
+  return executeCastRemoval(context, method, params);
 }
 
 }  // namespace GroundzeroAutomation

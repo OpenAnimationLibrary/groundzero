@@ -32,7 +32,7 @@ QJsonObject request(Dispatcher& dispatcher, const QString& method,
                     QJsonObject params) {
   static int sequence = 0;
   if (!params.contains("operation_id") && method != "cast.organization" &&
-      method != "cast.list")
+      method != "cast.list" && method != "cast.removal.plan")
     params.insert("operation_id", "cast-test-" + QString::number(++sequence));
   return dispatcher.dispatch(
       {{"id", "cast"}, {"method", method}, {"params", params}});
@@ -502,6 +502,86 @@ void organizationRoundTrip(Context& context) {
   std::cout << "automation-cast-test: package round trip PASS\n";
 }
 
+QJsonObject planRow(const QJsonObject& plan, const QString& level) {
+  for (const QJsonValue& row : plan.value("levels").toArray())
+    if (row.toObject().value("level_id") == level) return row.toObject();
+  throw std::runtime_error(("no plan row " + level).toStdString());
+}
+
+QJsonArray blockersOf(const QJsonObject& plan, const QString& level) {
+  return planRow(plan, level).value("blockers").toArray();
+}
+
+// cast.removal.plan walks exposed sub-xsheet instances and unexposed
+// definitions (correction 6: D-LC7-16 has expired).
+void removalPlan(Context& context) {
+  Dispatcher dispatcher(context);
+  Document& document   = createDocument(context, dispatcher, "Cast removal");
+  const QString inner  = createLevel(dispatcher, document, "Inner", 1);
+  const QString kept   = createLevel(dispatcher, document, "Kept", 1);
+  const QString unused = createLevel(dispatcher, document, "Unused", 1);
+  result(dispatcher, "cast.levels.update",
+         at(document,
+            {{"level_ids", QJsonArray{kept}}, {"tags", QJsonArray{"Keep"}}}));
+  const auto nest = result(
+      dispatcher, "subxsheet.create",
+      at(document, {{"name", "Nest"},
+                    {"column_position", 0},
+                    {"start_row", 0},
+                    {"source", QJsonObject{{"kind", "empty"},
+                                           {"camera", "match_parent"}}}}));
+  const QString definition =
+      nest.value("definition").toObject().value("level_id").toString();
+  const QString instance = nest.value("instance_column_id").toString();
+  const QJsonArray path{
+      QJsonObject{{"column_id", instance}, {"level_id", definition}}};
+  const QString column =
+      result(dispatcher, "column.create",
+             at(document, {{"name", "Inner"}, {"sheet_path", path}}))
+          .value("column_id")
+          .toString();
+  result(
+      dispatcher, "column.expose",
+      at(document, {{"column_id", column},
+                    {"level_id", inner},
+                    {"drawing_id", QJsonObject{{"number", 1}, {"suffix", ""}}},
+                    {"start_frame", 0},
+                    {"length", 2},
+                    {"sheet_path", path}}));
+  auto plan = result(dispatcher, "cast.removal.plan", at(document));
+  require(plan.value("inventory").toObject().value("complete").toBool() &&
+              plan.value("plan_digest").isString(),
+          "the inventory of a nested scene is not complete");
+  require(blockersOf(plan, inner) == QJsonArray{"exposed"} &&
+              blockersOf(plan, kept) == QJsonArray{"keep_tag"} &&
+              blockersOf(plan, unused).isEmpty() &&
+              blockersOf(plan, definition).contains("unsupported_level"),
+          "the plan's blockers are wrong");
+  require(plan.value("removable_level_ids").toArray() == QJsonArray{unused},
+          "the removable set is wrong");
+  const QString before =
+      planRow(plan, unused).value("removal_digest").toString();
+  require(
+      before.size() == 64 &&
+          before == automationRemovalDigest(document, document.level(unused)),
+      "the per-level digest is not the one level.remove recomputes");
+  const auto keep = result(dispatcher, "cast.removal.plan",
+                           at(document, {{"level_ids", QJsonArray{kept}},
+                                         {"include_keep_tagged", true}}));
+  require(keep.value("removable_level_ids").toArray() == QJsonArray{kept},
+          "include_keep_tagged did not admit the keep-tagged level");
+  // The definition stays in the cast when its only instance column goes:
+  // its cells still expose the inner level.
+  result(dispatcher, "column.delete", at(document, {{"column_id", instance}}));
+  plan = result(dispatcher, "cast.removal.plan", at(document));
+  require(blockersOf(plan, inner) == QJsonArray{"exposed"},
+          "a level shown only in an unexposed definition was removable");
+  result(dispatcher, "cast.collection.create",
+         at(document, {{"name", "Set"}, {"level_ids", QJsonArray{unused}}}));
+  require(automationRemovalDigest(document, document.level(unused)) != before,
+          "a new collection membership did not change the digest");
+  std::cout << "automation-cast-test: removal plan over nested sheets PASS\n";
+}
 void releaseDocuments(Context& context, const QSet<QString>& kept) {
   for (const QJsonValue& row : context.documents()) {
     const QString id = row.toObject().value("document_id").toString();
@@ -517,7 +597,7 @@ void runAutomationCastTests(Context& context) {
   // Each test's documents are released, whatever it did: the worker holds at
   // most 32 and later domain tests create their own.
   for (void (*test)(Context&) :
-       {foldersAndLevels, collections, organizationRoundTrip}) {
+       {foldersAndLevels, collections, organizationRoundTrip, removalPlan}) {
     QSet<QString> before;
     for (const QJsonValue& row : context.documents())
       before.insert(row.toObject().value("document_id").toString());

@@ -416,6 +416,7 @@ const QHash<QString, Declaration>& declarations() {
        {kEdit, {"missing_drawing", "unsupported_level", "unsupported_target"}}},
       {"cast.list", {kInspect, {"stale_revision"}}},
       {"cast.organization", {kInspect, {"stale_revision"}}},
+      {"cast.removal.plan", {kInspect, {"resource_limit", "stale_revision"}}},
       {"cast.usage", {kInspect, {"stale_revision"}}},
       {"column.cells", {kInspect, {"incompatible_column"}}},
       {"column.create", {kFxAdd, {"unsupported_target"}}},

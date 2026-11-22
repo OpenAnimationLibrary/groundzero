@@ -117608,5 +117608,257 @@
       "revision"
     ],
     "type": "object"
+  },
+  "cast.removal.plan": {
+    "additionalProperties": false,
+    "properties": {
+      "blocked": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "column_id": {
+              "oneOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "first_frame": {
+              "oneOf": [
+                {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "level_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "reason": {
+              "enum": [
+                "exposed",
+                "keep_tag",
+                "reference_column",
+                "locked_column",
+                "inventory_incomplete",
+                "unsupported_level"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "column_id",
+            "first_frame",
+            "level_id",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "maxItems": 1536,
+        "minItems": 0,
+        "type": "array"
+      },
+      "collection_memberships": {
+        "maximum": 32768,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "consumers": {
+        "additionalProperties": false,
+        "properties": {
+          "inventory_complete": {
+            "type": "boolean"
+          },
+          "other_open_documents": {
+            "const": "not_shared_private_copies"
+          },
+          "scope": {
+            "const": "this_document"
+          },
+          "shared_files_written": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 0,
+            "minItems": 0,
+            "type": "array"
+          },
+          "unopened_or_external": {
+            "enum": [
+              "none_possible_private_copies",
+              "unknown_for_linked_sources"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventory_complete",
+          "other_open_documents",
+          "scope",
+          "shared_files_written",
+          "unopened_or_external"
+        ],
+        "type": "object"
+      },
+      "document_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "inventory": {
+        "additionalProperties": false,
+        "properties": {
+          "cells_scanned": {
+            "maximum": 2000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "cycle": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "items": {
+              "enum": [
+                "budget",
+                "cycle"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "cells_scanned",
+          "complete",
+          "cycle",
+          "reasons"
+        ],
+        "type": "object"
+      },
+      "levels": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "blockers": {
+              "items": {
+                "enum": [
+                  "exposed",
+                  "keep_tag",
+                  "reference_column",
+                  "locked_column",
+                  "inventory_incomplete",
+                  "unsupported_level"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "minItems": 0,
+              "type": "array"
+            },
+            "collection_memberships": {
+              "maximum": 128,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "level_id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "removable": {
+              "type": "boolean"
+            },
+            "removal_digest": {
+              "oneOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 64,
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "blockers",
+            "collection_memberships",
+            "level_id",
+            "removable",
+            "removal_digest"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "plan_digest": {
+        "oneOf": [
+          {
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "removable_level_ids": {
+        "items": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "maxItems": 256,
+        "minItems": 0,
+        "type": "array"
+      },
+      "source_revision": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)$"
+      }
+    },
+    "required": [
+      "blocked",
+      "collection_memberships",
+      "consumers",
+      "document_id",
+      "inventory",
+      "levels",
+      "plan_digest",
+      "removable_level_ids",
+      "source_revision"
+    ],
+    "type": "object"
   }
 }

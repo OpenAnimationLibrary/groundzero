@@ -607,6 +607,11 @@
    "toolset": "cast",
    "writes": false
   },
+  "cast.removal.plan": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": false
+  },
   "cast.usage": {
    "origin": "worker",
    "toolset": "core",
@@ -3021,6 +3026,19 @@
     "cast.collection.create",
     "cast.collection.update",
     "cast.collection.delete"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "cast.plan_removal",
+   "domain": "Levels, cast and drawings",
+   "outcome": "Plan removing unused levels from a complete usage inventory of every sheet, each level bound to a removal digest level.remove checks.",
+   "classification": "exposed",
+   "tools": [
+    "cast.removal.plan",
+    "level.remove"
    ],
    "disposition": {
     "kind": "implemented"

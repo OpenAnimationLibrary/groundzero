@@ -398,6 +398,7 @@ set(SOURCES
     automation_pose.cpp
     automation_cast.cpp
     automation_cast_collection.cpp
+    automation_cast_removal.cpp
     automation_inbetween.cpp
     automation_morph_hints.cpp
     automation_retarget.cpp

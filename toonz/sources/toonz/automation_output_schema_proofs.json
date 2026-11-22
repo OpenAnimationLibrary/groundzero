@@ -5999,5 +5999,34 @@
       "shared_files_written",
       "unopened_or_external"
     ]
+  },
+  "cast.removal.plan": {
+    "handler": "removalPlan",
+    "read": [
+      "blocked",
+      "blockers",
+      "cells_scanned",
+      "collection_memberships",
+      "column_id",
+      "complete",
+      "consumers",
+      "cycle",
+      "first_frame",
+      "inventory",
+      "inventory_complete",
+      "level_id",
+      "levels",
+      "other_open_documents",
+      "plan_digest",
+      "reason",
+      "reasons",
+      "removable",
+      "removable_level_ids",
+      "removal_digest",
+      "scope",
+      "shared_files_written",
+      "source_revision",
+      "unopened_or_external"
+    ]
   }
 }

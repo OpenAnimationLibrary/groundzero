@@ -292,3 +292,65 @@ def cast_sound_levels_stay_in_audio(case: NativeAcceptance) -> None:
     )
     tagged = case.mutate("cast.levels.update", document, level_ids=[sound], tags=["Dialogue"])
     case.assertEqual(tagged["levels"][0]["tags"], ["Dialogue"])
+
+
+def _nested(case: NativeAcceptance, name: str) -> dict[str, Any]:
+    """A level exposed only inside a sub-xsheet, an unused level and the definition."""
+    document = _scene(case, name)
+    inner = _level(case, document, "Inner", 1)
+    unused = _level(case, document, "Unused", 1)
+    nest = case.mutate(
+        "subxsheet.create",
+        document,
+        name="Nest",
+        column_position=0,
+        start_row=0,
+        source={"kind": "empty", "camera": "match_parent"},
+    )
+    path = [{"column_id": nest["instance_column_id"], "level_id": nest["definition"]["level_id"]}]
+    column = case.mutate("column.create", document, name="Inner", sheet_path=path)["column_id"]
+    case.mutate(
+        "column.expose",
+        document,
+        column_id=column,
+        level_id=inner,
+        drawing_id=_drawing(1),
+        start_frame=0,
+        length=2,
+        sheet_path=path,
+    )
+    return {
+        "document": document,
+        "inner": inner,
+        "unused": unused,
+        "definition": nest["definition"]["level_id"],
+        "instance": nest["instance_column_id"],
+    }
+
+
+def _blockers(plan: dict[str, Any], level: str) -> list[str]:
+    return next(row["blockers"] for row in plan["levels"] if row["level_id"] == level)
+
+
+@acceptance_case(shared_worker=True)
+def removal_plan_walks_nested_sheets(case: NativeAcceptance) -> None:
+    """The usage inventory covers sub-xsheet instances and definitions (PRD-07 #4, F9)."""
+    scene = _nested(case, "Removal nested")
+    document = scene["document"]
+    plan = _read(case, "cast.removal.plan", document)
+    case.assertTrue(plan["inventory"]["complete"])
+    case.assertEqual(plan["removable_level_ids"], [scene["unused"]])
+    case.assertEqual(_blockers(plan, scene["inner"]), ["exposed"])
+    case.assertIn("unsupported_level", _blockers(plan, scene["definition"]))
+    exposed = next(row for row in plan["blocked"] if row["level_id"] == scene["inner"])
+    case.assertEqual((exposed["column_id"], exposed["first_frame"]), (None, 0))
+    case.assertRegex(plan["plan_digest"], "^[0-9a-f]{64}$")
+    case.mutate("column.delete", document, column_id=scene["instance"])
+    again = _read(case, "cast.removal.plan", document)
+    case.assertEqual(_blockers(again, scene["inner"]), ["exposed"])
+    case.mutate("cast.levels.update", document, level_ids=[scene["unused"]], tags=["keep"])
+    kept = _read(case, "cast.removal.plan", document)
+    case.assertEqual(kept["removable_level_ids"], [])
+    case.assertNotEqual(kept["plan_digest"], again["plan_digest"])
+    listed = _read(case, "cast.removal.plan", document, include_keep_tagged=True)
+    case.assertEqual(listed["removable_level_ids"], [scene["unused"]])
