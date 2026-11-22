@@ -49,7 +49,9 @@ TParam* automationEditableParameter(TFx* fx, const QString& name);
 QJsonObject automationParameterValueSchema(TFx* fx, TParam* param,
                                            const QString& name);
 // INVALID_PARAMS or OUT_OF_RANGE when value leaves schema.
-void automationValidateParameterValue(TParam* param, const QJsonValue& value,
+// edit comes from automationFxEdit (automation_fx_profile.h).
+void automationValidateParameterValue(const AutomationFxEdit& edit,
+                                      const QJsonValue& value,
                                       const QJsonObject& schema);
 // NOT_ANIMATABLE for a key on a constant parameter, ANIMATED_PARAMETER for a
 // default on a keyed one.
@@ -59,7 +61,6 @@ void automationValidateParameterKind(TParam* param, bool key);
 void automationValidateEditedProfile(TFx* fx, const QString& name,
                                      const QJsonValue& value, int frame,
                                      bool key);
-// edit comes from automationFxEdit (automation_fx_profile.h).
 bool automationParameterUnchanged(TParam* param, const QJsonValue& value,
                                   const AutomationFxEdit& edit);
 // The native step: a default, or a key with step 1 on every channel, linear

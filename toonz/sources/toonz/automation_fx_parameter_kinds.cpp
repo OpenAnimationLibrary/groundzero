@@ -497,7 +497,8 @@ void requireConst(const QJsonValue& value, const QJsonObject& schema) {
                 {{"const", schema.value("const")}});
 }
 
-void validateScalar(const QJsonValue& value, const QJsonObject& schema) {
+void validateScalar(const QJsonValue& value, const QJsonObject& schema,
+                    const AutomationFxEdit&) {
   validateAutomationFxNumber(value, schema);
   if (schema.contains("enum") &&
       !schema.value("enum").toArray().contains(value))
@@ -506,13 +507,15 @@ void validateScalar(const QJsonValue& value, const QJsonObject& schema) {
   requireConst(value, schema);
 }
 
-void validateBooleanValue(const QJsonValue& value, const QJsonObject& schema) {
+void validateBooleanValue(const QJsonValue& value, const QJsonObject& schema,
+                          const AutomationFxEdit&) {
   if (!value.isBool())
     throw Error("INVALID_PARAMS", "Parameter value must be a boolean.");
   requireConst(value, schema);
 }
 
-void validateArray(const QJsonValue& value, const QJsonObject& schema) {
+void validateArray(const QJsonValue& value, const QJsonObject& schema,
+                   const AutomationFxEdit&) {
   const int count = schema.value("minItems").toInt();
   if (!value.isArray() || value.toArray().size() != count)
     throw Error("INVALID_PARAMS", "Parameter array has the wrong size.",
@@ -558,10 +561,16 @@ const AutomationFxParameterKind kPoint{
 
 }  // namespace
 
-const AutomationFxParameterKind* automationFxParameterKind(TParam* param) {
+const AutomationFxParameterKind* automationFxParameterKind(
+    const AutomationFxTypeProfile* profile, const std::string& name,
+    TParam* param) {
+  if (profile)
+    for (const AutomationFxNamedKind& entry : profile->namedKinds)
+      if (named(entry.parameter, name))
+        return findAutomationFxParameterKind(entry.kind);
   for (const AutomationFxParameterKind* kind :
        automationFxFamilyParameterKinds())
-    if (kind->matches(param)) return kind;
+    if (kind->matches && kind->matches(param)) return kind;
   for (const AutomationFxParameterKind* kind :
        {&kNumber, &kIntegerChoice, &kInteger, &kEnum, &kBoolean, &kColor,
         &kPoint})

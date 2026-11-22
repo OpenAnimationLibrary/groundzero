@@ -110,7 +110,8 @@ QJsonObject subset(QJsonObject schema, const std::vector<int>& values) {
 
 QJsonObject profileSchema(const AutomationFxTypeProfile& profile,
                           const std::string& name, TParam* param) {
-  const AutomationFxParameterKind* kind = automationFxParameterKind(param);
+  const AutomationFxParameterKind* kind =
+      automationFxParameterKind(&profile, name, param);
   if (!kind) return {};
   QJsonObject schema = kind->schema(profile, name, param);
   if (schema.isEmpty()) return schema;
@@ -124,8 +125,8 @@ QJsonObject profileSchema(const AutomationFxTypeProfile& profile,
 void validateStored(const AutomationFxTypeProfile& profile, TParam* param,
                     const QJsonObject& schema, const std::string& name) {
   const QString text = QString::fromStdString(name);
-  automationFxParameterKind(param)->validateStored(
-      param, schema, {text, text, keyShape(profile, name)});
+  automationFxParameterKind(&profile, name, param)
+      ->validateStored(param, schema, {text, text, keyShape(profile, name)});
 }
 
 // Validates one stored parameter of an admitted type: a private one by its
@@ -232,7 +233,17 @@ AutomationFxKeyShape automationFxKeyShape(TFx* fx, const std::string& name) {
 
 AutomationFxEdit automationFxEdit(TFx* fx, const QString& name, int frame,
                                   bool key) {
-  return {frame, key, automationFxKeyShape(fx, name.toStdString())};
+  const std::string parameter            = name.toStdString();
+  const AutomationFxTypeProfile& profile = requireProfile(fx);
+  return {frame, key, keyShape(profile, parameter),
+          automationFxParameterKind(&profile, parameter,
+                                    fx->getParams()->getParam(parameter))};
+}
+
+const AutomationFxParameterKind* automationFxKindOf(TFx* fx, TParam* param,
+                                                    const std::string& name) {
+  return automationFxParameterKind(findAutomationFxTypeProfile(fx->getFxType()),
+                                   name, param);
 }
 
 bool automationFxHiddenParameter(TFx* fx, const std::string& name) {
@@ -321,13 +332,11 @@ QJsonArray choices(TParam* param) {
   return result;
 }
 
-QString parameterKind(TParam* param) {
-  const AutomationFxParameterKind* kind = automationFxParameterKind(param);
+QString parameterKind(const AutomationFxParameterKind* kind) {
   return kind ? kind->id : "unsupported";
 }
 
-QJsonValue defaultValue(TParam* param) {
-  const AutomationFxParameterKind* kind = automationFxParameterKind(param);
+QJsonValue defaultValue(const AutomationFxParameterKind* kind, TParam* param) {
   return kind ? kind->defaultValue(param) : QJsonValue();
 }
 
@@ -354,9 +363,10 @@ QJsonObject automationFxParameterFacts(TFx* fx, TParam* param,
                                                               : "native";
   TDoubleParam* curve       = firstCurve(param);
   const std::string measure = curve ? curve->getMeasureName() : std::string();
+  const AutomationFxParameterKind* kind = automationFxKindOf(fx, param, name);
   QJsonObject result{
-      {"kind", parameterKind(param)},
-      {"default", defaultValue(param)},
+      {"kind", parameterKind(kind)},
+      {"default", defaultValue(kind, param)},
       {"bounds", QJsonObject{{"admitted", admittedBounds(schema)},
                              {"native", nativeBounds(param)},
                              {"slider", sliderBounds(param)},
@@ -399,7 +409,8 @@ void clampAutomationFxValues(TFx* fx) {
     if (entry->isObsolete()) continue;
     TParam* param = entry->getParam();
     const QJsonObject schema = profileSchema(*profile, entry->getName(), param);
-    const AutomationFxParameterKind* kind = automationFxParameterKind(param);
+    const AutomationFxParameterKind* kind =
+        automationFxParameterKind(profile, entry->getName(), param);
     if (schema.isEmpty() || !kind->clamp) continue;
     kind->clamp(param, schema);
   }

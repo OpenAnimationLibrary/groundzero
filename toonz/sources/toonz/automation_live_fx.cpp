@@ -407,6 +407,7 @@ struct ParameterEdit final {
   QJsonValue value;
   int frame = 0;
   bool key  = false;
+  AutomationFxEdit shape;
 };
 
 // The ring's members are all in the root graph and the profile (D-LF-8).
@@ -453,8 +454,10 @@ ParameterEdit checkedParameter(SceneState& state, const QJsonObject& params,
   edit.key   = key;
   edit.frame = key ? integerParam(params, "frame", 0, 999999, 0) : 0;
   edit.value = params.value("value");
+  edit.shape = automationFxEdit(automationParameterFx(edit.fx), edit.name,
+                                edit.frame, key);
   automationValidateParameterValue(
-      edit.param, edit.value,
+      edit.shape, edit.value,
       automationParameterValueSchema(edit.fx, edit.param, edit.name));
   automationValidateParameterKind(edit.param, key);
   try {
@@ -484,8 +487,7 @@ QJsonObject setParameter(SceneState& state, const QJsonObject& params,
   const ParameterEdit edit = checkedParameter(state, params, key);
   const Names names(state);
   const auto fields = [&]() { return parameterFields(state, edit, names); };
-  const AutomationFxEdit shape = automationFxEdit(
-      automationParameterFx(edit.fx), edit.name, edit.frame, key);
+  const AutomationFxEdit& shape = edit.shape;
   if (automationParameterUnchanged(edit.param, edit.value, shape))
     return unchanged(state, params, fields);
   std::set<QString> ring;

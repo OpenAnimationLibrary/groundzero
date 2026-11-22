@@ -38,9 +38,14 @@ QJsonObject automationFxChannelSchema(TFx* fx, TParam* param,
 // The keys a parameter's curves keep: linear with step 1 when a constraint of
 // the type reads it, constant with step 1 for seeds and holds, else any.
 AutomationFxKeyShape automationFxKeyShape(TFx* fx, const std::string& name);
-// One fx.parameter.set (key false) or .set_key at frame of a parameter.
+// One fx.parameter.set (key false) or .set_key at frame of a parameter of an
+// admitted type, with the parameter's kind.
 AutomationFxEdit automationFxEdit(TFx* fx, const QString& name, int frame,
                                   bool key);
+// The kind of a parameter of fx (its row's named kind, else by native type);
+// null when no kind takes it.
+const AutomationFxParameterKind* automationFxKindOf(TFx* fx, TParam* param,
+                                                    const std::string& name);
 // Whether the profile hides a parameter of an admitted type from
 // fx.parameter.*; admission still validates it.
 bool automationFxHiddenParameter(TFx* fx, const std::string& name);
