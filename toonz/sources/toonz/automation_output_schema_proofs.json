@@ -6446,5 +6446,74 @@
       "sha256",
       "suffix"
     ]
+  },
+  "fx.seexpr.inspect": {
+    "handler": "inspectSeExpr",
+    "read": [
+      "admitted",
+      "backend",
+      "controls",
+      "diagnostics",
+      "document_sha256",
+      "document_text",
+      "evaluable",
+      "field",
+      "fx_id",
+      "message",
+      "registry_sha256"
+    ]
+  },
+  "fx.seexpr.validate": {
+    "handler": "validateSeExpr",
+    "read": [
+      "diagnostics",
+      "draft_sha256",
+      "field",
+      "message",
+      "samples",
+      "valid"
+    ]
+  },
+  "fx.seexpr.apply": {
+    "handler": "applySeExpr",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "document_sha256",
+      "editable",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "max_ports",
+      "member_count_after",
+      "member_count_before",
+      "min_ports",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "prefix",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
   }
 }

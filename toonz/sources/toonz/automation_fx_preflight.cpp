@@ -2,6 +2,7 @@
 #include "automation_fx.h"
 #include "automation_fx_profile.h"
 #include "automation_fx_color.h"
+#include "automation_fx_seexpr.h"
 #include "automation_resources.h"
 #include "tnotanimatableparam.h"
 
@@ -234,6 +235,9 @@ public:
         const QJsonObject colour = automationColorProvenance(
             effect, m_frames.start, m_frames.end, m_frames.step);
         for (auto field = colour.begin(); field != colour.end(); ++field)
+          entry.insert(field.key(), field.value());
+        const QJsonObject procedure = automationProcedureProvenance(effect);
+        for (auto field = procedure.begin(); field != procedure.end(); ++field)
           entry.insert(field.key(), field.value());
         for (auto field = identity.begin(); field != identity.end(); ++field)
           entry.insert(field.key(), field.value());

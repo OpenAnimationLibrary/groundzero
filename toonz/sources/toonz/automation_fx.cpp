@@ -8,6 +8,7 @@
 #include "automation_fx_parameter.h"
 #include "automation_macro.h"
 #include "tmacrofx.h"
+#include "tseexprfx.h"
 
 #include "tdoublekeyframe.h"
 #include "tdoubleparam.h"
@@ -881,6 +882,23 @@ QJsonValue enableEffect(Context& context, Document& document,
   return result;
 }
 
+// A new effect of native's type with its parameters. A SeExpr effect's
+// parameters follow its program, so only its own clone rebuilds the controls
+// of the document (w8-procedures section 4); the clone's schematic attributes
+// stay behind, as a fresh effect has none.
+TFxP duplicateNative(TFx* native, const QString& type) {
+  if (!dynamic_cast<TFxSeExprSource*>(native)) {
+    TFxP copy = makeEffect(type);
+    copy->setFxVersion(native->getFxVersion());
+    copy->getParams()->copy(native->getParams());
+    return copy;
+  }
+  TFxP copy(native->clone(false));
+  copy->setFxVersion(native->getFxVersion());
+  *copy->getAttributes() = TFxAttributes();
+  return copy;
+}
+
 QJsonValue duplicateEffect(Context& context, Document& document,
                            const QJsonObject& params) {
   TFx* source = ownedFx(document, requiredString(params, "fx_id"));
@@ -900,9 +918,7 @@ QJsonValue duplicateEffect(Context& context, Document& document,
                         : native->getName();
   constraintForFx(document, source,
                   [native] { validateAutomationFxProfile(native); });
-  TFxP copy = makeEffect(type);
-  copy->setFxVersion(native->getFxVersion());
-  copy->getParams()->copy(native->getParams());
+  TFxP copy = duplicateNative(native, type);
   copy->setName(name);
   const bool enabled = source->getAttributes()->isEnabled() &&
                        native->getAttributes()->isEnabled();
@@ -1128,6 +1144,23 @@ void replacePresetParameters(TFx* target, TFx* candidate, TFx* backup,
   }
 }
 
+// A preset of a SeExpr effect carries values, not a program: the effect
+// rebuilds its controls only when its program is set (fx.seexpr.apply), so a
+// preset applies only to an effect that holds the program the preset was saved
+// with.
+void requireSameProgram(TFx* native, TFx* candidate) {
+  auto* target = dynamic_cast<TFxSeExprSource*>(native);
+  auto* source = dynamic_cast<TFxSeExprSource*>(candidate);
+  if (!target && !source) return;
+  if (target && source &&
+      target->seExprDocumentParam()->getValue() ==
+          source->seExprDocumentParam()->getValue())
+    return;
+  throw Error("INCOMPATIBLE_PRESET",
+              "A preset of a SeExpr effect applies only to an effect with the "
+              "same program; set the program with fx.seexpr.apply.");
+}
+
 QJsonValue applyPreset(Context& context, Document& document,
                        const QJsonObject& params) {
   TFx* fx = ownedFx(document, requiredString(params, "fx_id"));
@@ -1143,12 +1176,12 @@ QJsonValue applyPreset(Context& context, Document& document,
   TFxP candidate = constraintForFx(document, fx, [&] {
     return verifiedPreset(document, native, bytes, staging.path());
   });
+  requireSameProgram(native, candidate.getPointer());
   const bool changed =
       saveNativePreset(native, staging.path() + "/previous.preset") != bytes;
   if (changed) {
-    TFxP backup = makeEffect(QString::fromStdString(native->getFxType()));
-    backup->setFxVersion(native->getFxVersion());
-    backup->getParams()->copy(native->getParams());
+    TFxP backup =
+        duplicateNative(native, QString::fromStdString(native->getFxType()));
     context.markMutationStarted();
     replacePresetParameters(native, candidate.getPointer(), backup.getPointer(),
                             bytes, staging.path());

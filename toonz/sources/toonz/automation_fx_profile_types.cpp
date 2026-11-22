@@ -15,6 +15,7 @@ const AutomationFxFamily& automationFxFamilyDeformers();
 const AutomationFxFamily& automationFxFamilyCel();
 const AutomationFxFamily& automationFxFamilyTitles();
 const AutomationFxFamily& automationFxFamilyColour();
+const AutomationFxFamily& automationFxFamilyProcedures();
 
 namespace {
 
@@ -22,7 +23,7 @@ const std::vector<const AutomationFxFamily*>& productFamilies() {
   static const std::vector<const AutomationFxFamily*> families = {
       &automationFxFamilyCore(), &automationFxFamilyDeformers(),
       &automationFxFamilyCel(), &automationFxFamilyTitles(),
-      &automationFxFamilyColour()};
+      &automationFxFamilyColour(), &automationFxFamilyProcedures()};
   return families;
 }
 

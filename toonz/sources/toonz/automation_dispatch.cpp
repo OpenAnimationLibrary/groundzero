@@ -20,6 +20,7 @@
 #include "automation_curve_data.h"
 #include "automation_resources.h"
 #include "automation_fx_color.h"
+#include "automation_fx_seexpr.h"
 #include "automation_expression.h"
 #include "automation_hook.h"
 #include "automation_tracker.h"
@@ -431,6 +432,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(fxRecipeOperations(), executeFx, "fx-finishing");
   add(resourceOperations(), executeResources, "fx-finishing");
   add(colorOperations(), executeColor, "fx-finishing");
+  add(seExprOperations(), executeSeExpr, "fx-finishing");
   add(fxGraphOperations(), executeFx, "fx-graph");
   add(withoutVectorWrites(drawingOperations()), executeDrawing, "core");
   add(vectorWritesOf(drawingOperations()), executeDrawing, "vector");
