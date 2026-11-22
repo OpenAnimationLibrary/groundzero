@@ -107,6 +107,10 @@ def resource_import_list_and_remove(case: NativeAcceptance) -> None:
     case.assertEqual([row["resource_id"] for row in listed["resources"]], [resource["resource_id"]])
     case.assertEqual(listed["resources"][0]["status"], "not_verified")
     case.assertIsNone(listed["next_cursor"])
+    unknown = {"document_id": document, "resource_id": "res_" + "0" * 32}
+    case.assertEqual(case.failure("resource.list", unknown)["code"], "invalid_handle")
+    no_id = {"document_id": document, "detail": "full"}
+    case.assertEqual(case.failure("resource.list", no_id)["code"], "invalid_params")
     full = _list(case, document, resource_id=resource["resource_id"], detail="full", verify=True)
     case.assertEqual(full["resources"][0]["status"], "ok")
     summary = full["detail"]["summary"]
