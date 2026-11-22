@@ -473,9 +473,7 @@ def _recognizer_worker(case: NativeAcceptance, tools: Path | None, *extra: str) 
     case.workspace.mkdir()
     arguments = (*(("--lipsync-tools", str(tools)) if tools else ()), *extra)
     log = case.workspace.with_suffix(".stderr.log")
-    worker = Worker(
-        case.executable, case.workspace, case.inputs, log, test_arguments=arguments
-    )
+    worker = Worker(case.executable, case.workspace, case.inputs, log, test_arguments=arguments)
     case.worker = worker
     case.addCleanup(worker.close)
 
@@ -546,9 +544,7 @@ def analysis_job_with_fake_rhubarb(case: NativeAcceptance) -> None:
     case.assertEqual(result["recognizer"], "phonetic")
     case.assertEqual(result["link"]["level_id"], level)
     case.assertEqual(result["rhubarb"]["version"], "1.13.0")
-    case.assertEqual(
-        result["dialog_sha256"], hashlib.sha256(b"hello there").hexdigest(), result
-    )
+    case.assertEqual(result["dialog_sha256"], hashlib.sha256(b"hello there").hexdigest(), result)
     inspected = case.success(
         "lipsync.inspect", {"analysis_id": result["analysis_id"], "offset": 0, "limit": 4}
     )
@@ -745,3 +741,62 @@ def cancel_reports_after_exit(case: NativeAcceptance) -> None:
     case.assertFalse(_job_directory(case, started["job_id"]).exists())
     again = _start(case, document, _analyze_params(level))
     case.assertEqual(case.wait_job(again["job_id"])["status"], "completed")
+
+
+def _analysis_pages(case: NativeAcceptance, analysis: str) -> list[dict[str, Any]]:
+    """Every `lipsync.inspect` page of an analysis, two cues at a time."""
+    pages: list[dict[str, Any]] = []
+    offset: int | None = 0
+    while offset is not None:
+        page = case.success(
+            "lipsync.inspect", {"analysis_id": analysis, "offset": offset, "limit": 2}
+        )
+        pages.append(page)
+        offset = page["next_offset"]
+    return pages
+
+
+@acceptance_case
+def lipsync_analysis_is_unchanged_by_applies_and_a_discarded_sound(
+    case: NativeAcceptance,
+) -> None:
+    """An analysis keeps its digest and every `lipsync.inspect` page through two applies and
+    after its linked sound level is removed and its document discarded (PRD-13 #1); a later
+    apply is refused as stale and leaves the cells as they were."""
+    owner, link = _linked_source(case)
+    cues = [Cue(micro, shape) for micro, shape in ((0, "X"), (250_000, "A"), (500_000, "B"))]
+    cues += [Cue(750_000, "C"), Cue(1_000_000, "X")]
+    imported = _import(
+        case,
+        "kept.tsv",
+        tsv_file(cues),
+        format="rhubarb_tsv",
+        shape_set="rhubarb_extended",
+        source_link=link["link"],
+    )
+    analysis = imported["analysis_id"]
+    before = _analysis_pages(case, analysis)
+    case.assertEqual(sum(len(page["cues"]) for page in before), len(cues))
+    case.assertEqual({page["digest"] for page in before}, {imported["digest"]})
+    document, level, column = _drawing_scene(case, 24, len(EXTENDED))
+    mapping = {shape: index + 1 for index, shape in enumerate(EXTENDED)}
+    first = case.mutate(
+        "lipsync.apply", document, **_apply_params(level, column, analysis, 24, 0, mapping)
+    )
+    case.assertEqual(_analysis_pages(case, analysis), before)
+    second = case.mutate(
+        "lipsync.apply", document, **_apply_params(level, column, analysis, 24, 40, mapping)
+    )
+    case.assertEqual(_analysis_pages(case, analysis), before)
+    case.assertNotEqual(first["revision"], second["revision"])
+    applied = _cell_runs(case, document, column, 0, 80)
+    removal = {"level_id": link["link"]["level_id"], "exposure_policy": "refuse"}
+    case.mutate("level.remove", owner, **removal)
+    case.assertEqual(_analysis_pages(case, analysis), before)
+    case.mutate("scene.discard", owner)
+    case.assertEqual(_analysis_pages(case, analysis), before)
+    stale = _apply_params(level, column, analysis, 24, 80, mapping)
+    error = case.failure("lipsync.apply", case.write_params(document, stale))
+    case.assertEqual(error["code"], "stale_analysis", error)
+    case.assertEqual(_cell_runs(case, document, column, 0, 80), applied)
+    case.assertEqual(_analysis_pages(case, analysis), before)

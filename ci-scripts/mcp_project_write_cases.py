@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
@@ -190,3 +191,106 @@ def drafts_bind_explicit_projects(case: NativeAcceptance) -> None:
         "scene.create", case.write_params(None, {"name": "Lost", "project_id": "project_x"})
     )
     case.assertEqual(unknown["code"], "not_found", unknown)
+
+
+BAD_ALIASES = ("Upper", "9lives", "has-dash", "has space", "_lead", "café")
+BAD_PATHS = (
+    "../escape",
+    "a/../b",
+    "/absolute",
+    "$scenefolder/..",
+    "$other/x",
+    "a//b",
+    "trailing/",
+    "back\\slash",
+)
+
+
+def _project_ids(case: NativeAcceptance) -> set[str]:
+    listed = case.success("project.list", {"limit": 64})
+    return {row["project_id"] for row in listed["projects"]}
+
+
+def _refused_definition(
+    case: NativeAcceptance, name: str, folders: list[dict[str, Any]], word: str
+) -> None:
+    """A folder list the grammar refuses: invalid_params naming the field, nothing created."""
+    target = case.workspace / "projects" / name
+    known = _project_ids(case)
+    params = case.write_params(None, {"directory": str(target), "folders": folders})
+    error = case.failure("project.create", params)
+    case.assertEqual(error["code"], "invalid_params", error)
+    case.assertIn(word, error["message"].lower())
+    case.assertFalse(target.exists(), f"{name} left a folder behind")
+    case.assertEqual(_project_ids(case), known)
+
+
+@acceptance_case
+def project_create_refuses_alias_and_path_grammar_violations(case: NativeAcceptance) -> None:
+    """A folder alias outside [a-z][a-z0-9_]{0,31}, a repeated alias, and a folder path that
+    climbs out, is absolute, names an unknown alias or is not a clean relative path are each
+    refused before anything is written; an empty or over-long alias is a schema violation."""
+    (case.workspace / "projects").mkdir()
+    for index, alias in enumerate(BAD_ALIASES):
+        with case.subTest(alias=alias):
+            _refused_definition(case, f"Alias{index}", [{"alias": alias, "path": "art"}], "alias")
+    for index, path in enumerate(BAD_PATHS):
+        with case.subTest(path=path):
+            _refused_definition(case, f"Path{index}", [{"alias": "art", "path": path}], "path")
+    twice = [{"alias": "art", "path": "a"}, {"alias": "art", "path": "b"}]
+    _refused_definition(case, "Twice", twice, "alias")
+    for name, alias in (("Empty", ""), ("Long", "a" * 33)):
+        with case.subTest(alias=name):
+            target = case.workspace / "projects" / name
+            params = case.write_params(
+                None, {"directory": str(target), "folders": [{"alias": alias, "path": "art"}]}
+            )
+            case.schema_failure("project.create", params)
+            case.assertFalse(target.exists())
+    longest = "a" * 32
+    ok = _create(case, "Fine", longest, 24)
+    case.assertIn(ok["project_id"], _project_ids(case))
+
+
+@acceptance_case
+def project_duplicate_of_an_unknown_id_is_not_found(case: NativeAcceptance) -> None:
+    """A project_id this worker never listed or created is `not_found`, naming project.list, and
+    nothing is created at the destination."""
+    (case.workspace / "projects").mkdir()
+    known = _project_ids(case)
+    target = case.workspace / "projects" / "Orphan"
+    params = case.write_params(None, {"project_id": "project_x", "directory": str(target)})
+    error = case.failure("project.duplicate", params)
+    case.assertEqual(error["code"], "not_found", error)
+    case.assertEqual(error["details"]["hint"], "project.list")
+    case.assertFalse(target.exists())
+    case.assertEqual(_project_ids(case), known)
+    standalone = case.write_params(None, {"project_id": "standalone", "directory": str(target)})
+    case.assertEqual(case.failure("project.duplicate", standalone)["code"], "invalid_params")
+    case.assertFalse(target.exists())
+
+
+@acceptance_case
+def project_file_deleted_between_list_and_inspect(case: NativeAcceptance) -> None:
+    """A project whose file is deleted after `project.list` is refused as `not_found` by
+    `project.inspect` and `project.duplicate`, creates nothing, and leaves the other projects
+    and the worker usable."""
+    (case.workspace / "projects").mkdir()
+    vanishing = _create(case, "Vanishing", "art", 24)["project_id"]
+    staying = _create(case, "Staying", "art", 25)
+    case.assertIn(vanishing, _project_ids(case))
+    project_file = Path(_inspect(case, vanishing)["project_file"])
+    project_file.unlink()
+    error = case.failure("project.inspect", {"project_id": vanishing})
+    case.assertEqual(error["code"], "not_found", error)
+    target = case.workspace / "projects" / "Copy"
+    copy = case.failure(
+        "project.duplicate",
+        case.write_params(None, {"project_id": vanishing, "directory": str(target)}),
+    )
+    case.assertEqual(copy["code"], "not_found", copy)
+    case.assertFalse(target.exists())
+    case.assertEqual(
+        _inspect(case, staying["project_id"])["file_revision"], staying["file_revision"]
+    )
+    case.success("project.inspect", {})
