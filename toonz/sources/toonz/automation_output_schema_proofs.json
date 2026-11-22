@@ -4424,21 +4424,19 @@
   },
   "render.preview": {
     "handler": "submit",
-    "read": [],
-    "carried": {
-      "code": "lambda_or_virtual",
-      "message": "lambda_or_virtual",
-      "phase": "lambda_or_virtual"
-    }
+    "read": [
+      "code",
+      "message",
+      "phase"
+    ]
   },
   "render.submit": {
     "handler": "submit",
-    "read": [],
-    "carried": {
-      "code": "lambda_or_virtual",
-      "message": "lambda_or_virtual",
-      "phase": "lambda_or_virtual"
-    }
+    "read": [
+      "code",
+      "message",
+      "phase"
+    ]
   },
   "retarget.apply": {
     "handler": "retargetApply",

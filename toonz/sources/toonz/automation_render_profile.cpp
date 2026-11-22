@@ -262,7 +262,7 @@ QJsonObject Conversion::toJson() const {
 }
 
 QJsonArray outputOmissions(const SceneOutputFacts& scene, int requestAspectMode,
-                           double requestAspectRatio) {
+                           double requestAspectRatio, bool audioMixed) {
   QJsonArray result;
   if (scene.stretchFrom != scene.stretchTo)
     result.append(omission(
@@ -286,7 +286,7 @@ QJsonArray outputOmissions(const SceneOutputFacts& scene, int requestAspectMode,
     result.append(omission("aspect_export",
                            QJsonObject{{"mode", aspectText(scene.aspectMode)},
                                        {"ratio", scene.aspectRatio}}));
-  if (scene.sound) result.append(omission("audio", true));
+  if (scene.sound && !audioMixed) result.append(omission("audio", true));
   return result;
 }
 

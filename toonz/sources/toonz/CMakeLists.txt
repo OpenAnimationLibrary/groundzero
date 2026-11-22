@@ -220,6 +220,7 @@ set(HEADERS
     automation_live_fx.h
     automation_path.h
     automation_audio.h
+    automation_render_audio.h
     automation_remap.h
     automation_timeline_retime.h
     automation_timing_planner.h
@@ -507,6 +508,7 @@ set(SOURCES
     automation_drawing.cpp
     automation_render.cpp
     automation_render_profile.cpp
+    automation_render_audio.cpp
     automation_compare.cpp
     automation_media.cpp
     automation_runtime.cpp

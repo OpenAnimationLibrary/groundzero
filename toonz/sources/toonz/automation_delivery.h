@@ -22,18 +22,20 @@ class Job;
 struct RenderedFile final {
   QString path;  // the private file, absolute
   QString name;  // its name inside the job's folder: frame.0001.png, movie.mp4
-  QString role;  // frame or movie
-  int frame    = -1;  // the scene frame of a frame file; -1 for a movie
+  QString role;  // frame, movie or audio
+  int frame    = -1;  // the scene frame of a frame file; -1 otherwise
   qint64 bytes = 0;
   QString sha256;  // as the render verified it
   QString mediaType;
 };
 
 // What a completed render job publishes: its record, the verified movie
-// metadata (empty for a sequence) and its files in frame order.
+// metadata (empty for a sequence), the metadata of its audio.wav (empty when
+// the render mixed no sound) and its files in frame order, audio.wav last.
 struct RenderedOutput final {
   QJsonObject record;
   QJsonObject movie;
+  QJsonObject audio;
   std::vector<RenderedFile> files;
 };
 

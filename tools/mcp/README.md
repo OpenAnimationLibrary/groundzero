@@ -417,7 +417,10 @@ one `folders` row per job as its record states it (`job_id`, `kind`, `profile`,
 folder, role, frame, size_bytes, sha256, media_type}`, `not_included` and `totals`.
 `not_included` names what a delivery never holds: the render snapshot
 (`private_to_job`), the scene package (`publish_with_scene_save_copy`), audio
-(`renders_are_video_only`) and the job records (`in_the_journal`).
+(`renders_are_video_only`, listed only when no item carries audio) and the job
+records (`in_the_journal`). A job that mixed the scene's sound adds its `audio.wav`
+(role `audio`, `media_type` `audio/wav`) to its folder, and its folder row an `audio`
+record; a movie's `movie.audio` names its codec, rate and channels.
 
 The `conversion` toolset converts levels as jobs on their own lane (one active
 conversion job, 32 retained, busy answer `conversion_busy`, beside the render and
@@ -2960,7 +2963,8 @@ Packages store each sound source as a byte-exact copy, and `scene.open` checks
 every source, clip, volume, mute and lock state and the frame rate. Saving refuses
 an empty sound column that is locked or muted, and a last sound column whose clips
 span a single frame, since native scene files drop them. Trailing empty columns
-are not saved. Renders mute sound columns, so movies stay video-only.
+are not saved. Renders mute sound columns, so movies stay video-only, unless
+`render.submit` asks for `audio: "scene_mix"`.
 
 The `subxsheets` toolset makes and times sub-xsheets. `subxsheet.create` adds an empty
 definition (its camera matches the parent sheet's current camera) and one instance
@@ -3248,8 +3252,24 @@ retains 32 (`resource_limit`, `details.limit: retained_analysis_jobs`).
 alpha), `opaque8-mp4` when the configured media tools and native movie writer are
 available, `rgba-half-exr` or `rgba-float-exr` (OpenEXR scanline files, ZIP, RGBA,
 premultiplied alpha, linear light). MP4 requires even dimensions up to 2048 pixels,
-`step: 1`, and at most 120 frames. Its output has no audio or alpha; transparent areas
-use a black matte. `job.result` returns a movie's or an EXR frame's
+`step: 1`, and at most 120 frames. Its output has no alpha; transparent areas
+use a black matte. It has no audio unless the request says `audio: "scene_mix"`.
+
+`render.submit` and `render.preflight` take `audio`: `none` (the default) or
+`scene_mix`. `scene_mix` mixes the audible sound columns of the submitted revision over
+frames `start_frame` to `end_frame` (continuous whatever the `step`), as `audio.mixdown`
+does, and the job writes the mix as `audio.wav`, the last artifact of `job.result`
+(`kind: "audio"`, `pcm_sha256`, `sample_count`, `format`). An `opaque8-mp4` movie also
+carries the mix as its audio stream, in the media tools' default audio codec for the mp4
+muxer; the movie's `audio` then reports `{codec, sample_rate, channels, duration_seconds,
+encoder_input_pcm_sha256}`, the digest of the samples the encoder was given, which equals
+`audio.mixdown`'s `pcm_sha256` for the range (a movie without audio reports `audio:
+false`). The `audio` check refuses a frame rate the scene file does not store exactly
+(`timing_conflict`), a scene with no audible sound column (`invalid_params`,
+`details.reason: no_audible_columns`), a mix beyond the mixdown limits (`render_limit`,
+`details.reason: audio_mix_limit`), a read-only document (`render_unavailable`) and, for
+MP4, media tools with no encoder for the muxer's audio codec (`render_unavailable`,
+`details.cause: audio_encoder_unavailable`). `job.result` returns a movie's or an EXR frame's
 `workspace_relative_path`, SHA-256, size and dimensions after verification (an EXR
 frame's header, channels, sample type, compression and chunk table are checked).
 Those bytes stay in the workspace file; `artifact.read` serves PNG images only and
@@ -3336,11 +3356,12 @@ Every render requires usable graphics. `render.preflight` takes the arguments of
 (`kind: "sequence"`, `start_frame`, `end_frame`, `step`, `profile`, `pipeline`,
 `accept_conversions`), plus `expected_revision`, and runs all 17 checks the job tools
 apply, in order: `frame_range`, `dimensions`, `scene_numbering`, `fx_graph`,
-`fx_extent`, `expression_evaluation`, `graphics`, `writer`, `media_tools`, `encoder`, `conversions`,
-`dependencies`, `storage`, `lane`, `retention`, `render_admission` and `source_pins`.
+`fx_extent`, `expression_evaluation`, `graphics`, `writer`, `media_tools`, `encoder`, `audio`,
+`conversions`, `dependencies`, `storage`, `lane`, `retention`, `render_admission` and
+`source_pins`.
 Every check runs and reports its status, code and details, so one call lists every
 problem; `effective` describes the output (size, preview fit scale, frames, rate,
-profile, color pipeline and output, conversions, omissions, alpha, no audio, camera
+profile, color pipeline and output, conversions, omissions, alpha, audio, camera
 resolution, size and DPI, and a full-camera crop). `render.preview`, `render.submit` and
 `assistance.neural.preview` refuse with the first failing check's code and
 `details.check` before any job, directory or snapshot exists; an `end_frame`

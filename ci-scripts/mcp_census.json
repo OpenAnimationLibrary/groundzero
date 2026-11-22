@@ -4825,6 +4825,21 @@
    }
   },
   {
+   "id": "audio.movie_mix",
+   "domain": "Production assets and timing",
+   "outcome": "Render the scene's audible sound with its frames: muxed into an MP4 and written as audio.wav, equal to the offline mixdown of the range, and published with the render.",
+   "classification": "optional",
+   "tools": [
+    "delivery.publish",
+    "render.preflight",
+    "render.submit"
+   ],
+   "requires": "ffmpeg and ffprobe granted at launch, with an encoder for the mp4 muxer's default audio codec, for the MP4",
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "lipsync.run_analysis",
    "domain": "Production assets and timing",
    "outcome": "Run a mouth-shape analysis on sound and review it before applying.",
