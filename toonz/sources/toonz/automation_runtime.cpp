@@ -704,7 +704,7 @@ QString probeRhubarb(LipsyncProbe& probe) {
   ProgramRun run;
   run.kind      = HelperKinds::LipsyncToolsProbe;
   run.program   = probe.tree.executablePath("rhubarb");
-  run.arguments = {"--version"};
+  run.arguments = QStringList{"--version"};
   ProgramResult result;
   try {
     result = runProgram(run);

@@ -55,11 +55,11 @@ QString canonicalTemporary(const QTemporaryDir& directory) {
 
 void profileDeniesWhatItNames() {
   SandboxRequest request;
-  request.readSubpaths  = {"/a/staging", "/b/tools"};
-  request.readFiles     = {"/c/movie.mp4"};
-  request.writeSubpaths = {"/a/staging"};
-  request.writeFiles    = {"/dev/null"};
-  request.execFiles     = {"/b/tools/ffmpeg"};
+  request.readSubpaths  = QStringList{"/a/staging", "/b/tools"};
+  request.readFiles     = QStringList{"/c/movie.mp4"};
+  request.writeSubpaths = QStringList{"/a/staging"};
+  request.writeFiles    = QStringList{"/dev/null"};
+  request.execFiles     = QStringList{"/b/tools/ffmpeg"};
   const QString text    = sandboxProfileText(request);
   require(text.startsWith("(version 1)\n(allow default)\n"),
           "The profile does not start from its version and default");
@@ -87,20 +87,20 @@ void profileDeniesWhatItNames() {
 
 void profileWithoutAProgramDeniesAllExecution() {
   SandboxRequest request;
-  request.readSubpaths  = {"/a/staging"};
-  request.writeSubpaths = {"/a/staging"};
+  request.readSubpaths  = QStringList{"/a/staging"};
+  request.writeSubpaths = QStringList{"/a/staging"};
   require(sandboxProfileText(request).contains("\n(deny process-exec*)\n"),
           "A start without a program may execute one");
 }
 
 void profileQuotesPaths() {
   SandboxRequest request;
-  request.readSubpaths  = {"/a/with \"quote\" and \\slash"};
-  request.writeSubpaths = {"/a/staging"};
+  request.readSubpaths  = QStringList{"/a/with \"quote\" and \\slash"};
+  request.writeSubpaths = QStringList{"/a/staging"};
   require(sandboxProfileText(request).contains(
               "(subpath \"/a/with \\\"quote\\\" and \\\\slash\")"),
           "A path was not quoted for the profile");
-  request.readSubpaths = {QString("/a/line\nbreak")};
+  request.readSubpaths = QStringList{QString("/a/line\nbreak")};
   require(refused([&]() { sandboxProfileText(request); })
                   .details.value("reason") == "sandbox_profile",
           "A path with a control character was written into a profile");
