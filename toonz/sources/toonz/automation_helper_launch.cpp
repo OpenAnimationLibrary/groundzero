@@ -1,6 +1,7 @@
 #include "automation_helper_launch.h"
 
 #include "automation_conversion.h"
+#include "automation_export.h"
 #include "automation_sandbox.h"
 #include "automation_scene_host.h"
 #include "automation_shared_parse.h"
@@ -80,6 +81,10 @@ QVector<HelperPolicy> registeredPolicies() {
       selfHelper(ImageDecode, "parse_helper", false, SharedParseDeadlineMs,
                  SharedParseMemoryBytes, -1),
       host,
+      // The exporter renders raster drawings with the native level writers,
+      // never through OpenGL; the reply is one line.
+      selfHelper(HelperKinds::LottieExport, "parse_helper", false,
+                 LottieExportDeadlineMs, LottieExportMemoryBytes, 1 * MiB),
       // Rasterize and SVG export draw vectors through offline GL.
       selfHelper(ConversionHelper, "conversion_helper", true,
                  ConversionMaxDeadlineMs, ConversionHelperMemoryBytes,

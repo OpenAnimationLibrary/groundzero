@@ -25,6 +25,10 @@ inline constexpr char ImageDecode[] = "image_decode";
 inline constexpr char SceneHost[] = "scene_host";
 // This executable converting or verifying drawings for a conversion job.
 inline constexpr char ConversionHelper[] = "conversion_helper";
+// This executable exporting one private snapshot of a document to Lottie
+// (export.submit): it reads the snapshot in its staging directory and writes
+// animation.json and images/ there; no network, no GPU.
+inline constexpr char LottieExport[] = "lottie_export";
 // The configured ffprobe checking a rendered movie.
 inline constexpr char MovieProbe[] = "movie_probe";
 // The configured FFmpeg programs reporting their versions and abilities.
