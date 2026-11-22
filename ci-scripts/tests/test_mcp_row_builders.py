@@ -213,6 +213,37 @@ class VariableTest(unittest.TestCase):
         self.assertEqual(self.keys(body), set())
 
 
+class AssignedVariableTest(unittest.TestCase):
+    SCHEMA = {
+        "type": "object",
+        "properties": {"source": {"type": "object", "required": ["status", "name"]}},
+    }
+
+    def keys(self, assignments: str) -> set[str]:
+        handler = (
+            "QJsonValue runDemo(Context&, const QJsonObject& params) {\n"
+            "  QJsonValue source;\n"
+            + assignments
+            + '\n  return QJsonObject{{"source", source}};\n}\n'
+            'QJsonObject fullRow() { return {{"status", 1}, {"name", 2}}; }\n'
+            'QJsonObject statusRow() { return {{"status", 1}}; }\n'
+        )
+        return nested_keys({"automation_a.cpp": around(handler)}, self.SCHEMA)
+
+    def test_a_variable_that_is_null_or_a_row_has_the_rows_keys(self) -> None:
+        self.assertEqual(
+            self.keys("  if (params.isEmpty()) source = fullRow();"), {"status", "name"}
+        )
+
+    def test_every_assignment_must_carry_the_field(self) -> None:
+        body = "  if (params.isEmpty()) source = fullRow(); else source = statusRow();"
+        self.assertEqual(self.keys(body), {"status"})
+
+    def test_an_assignment_the_walk_cannot_follow_is_not_proven(self) -> None:
+        body = "  if (params.isEmpty()) source = fullRow(); else source = library().row();"
+        self.assertEqual(self.keys(body), set())
+
+
 class ArrayReturnTest(unittest.TestCase):
     def test_rows_a_function_returns_are_the_ones_it_appends_to_that_array(self) -> None:
         handler = """
@@ -356,6 +387,34 @@ QJsonValue runDemo(Context&, const QJsonObject& params) {
 QJsonArray again(const QJsonObject& params) { return again(params); }
 """
         self.assertEqual(nested_keys({"automation_a.cpp": around(handler)}, rows("name")), set())
+
+
+class WrapperTest(unittest.TestCase):
+    SCHEMA = {
+        "type": "object",
+        "properties": {"view": {"type": "object", "required": ["kind", "color"]}},
+    }
+
+    def keys(self, builder: str) -> set[str]:
+        handler = (
+            "QJsonValue runDemo(Context&, const QJsonObject& params) {\n"
+            '  return QJsonObject{{"view", params.isEmpty() ? QJsonValue() '
+            ": QJsonValue(viewOf(params))}};\n}\n" + builder
+        )
+        return nested_keys({"automation_a.cpp": around(handler)}, self.SCHEMA)
+
+    def test_a_value_wrapped_in_a_json_value_has_its_builders_keys(self) -> None:
+        builder = 'QJsonObject viewOf(const QJsonObject&) { return {{"kind", 1}, {"color", 2}}; }'
+        self.assertEqual(self.keys(builder), {"kind", "color"})
+
+    def test_a_wrapped_value_still_needs_every_return_to_carry_the_field(self) -> None:
+        builder = """
+QJsonObject viewOf(const QJsonObject& params) {
+  if (params.contains("x")) return {{"kind", 1}};
+  return {{"kind", 1}, {"color", 2}};
+}
+"""
+        self.assertEqual(self.keys(builder), {"kind"})
 
 
 class ResolutionTest(unittest.TestCase):

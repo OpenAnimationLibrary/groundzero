@@ -3422,10 +3422,7 @@
   },
   "library.inspect": {
     "handler": "inspectItem",
-    "read": [],
-    "carried": {
-      "format": "cross_file_name"
-    }
+    "read": []
   },
   "library.list": {
     "handler": "listItems",
@@ -3781,8 +3778,7 @@
       "y_percent"
     ],
     "carried": {
-      "color": "if_block",
-      "kind": "cross_file_name"
+      "color": "if_block"
     }
   },
   "palette.color_model.inspect": {
@@ -3818,8 +3814,7 @@
       "y_percent"
     ],
     "carried": {
-      "color": "if_block",
-      "kind": "cross_file_name"
+      "color": "if_block"
     }
   },
   "palette.gradient.set": {
@@ -4024,10 +4019,7 @@
       "source_style_id",
       "state",
       "style_id"
-    ],
-    "carried": {
-      "status": "if_block"
-    }
+    ]
   },
   "palette.page.create": {
     "handler": "createPage",
@@ -4070,8 +4062,7 @@
       "y_percent"
     ],
     "carried": {
-      "color": "if_block",
-      "kind": "cross_file_name"
+      "color": "if_block"
     }
   },
   "palette.studio.load": {
@@ -4198,8 +4189,7 @@
       "y_percent"
     ],
     "carried": {
-      "color": "if_block",
-      "kind": "if_block"
+      "color": "if_block"
     }
   },
   "pose.apply": {

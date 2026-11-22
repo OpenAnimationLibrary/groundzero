@@ -40,7 +40,7 @@ EMPTY = re.compile(r"QJsonValue\s*\(\s*\)|QJsonArray\s*(?:\(\s*\)|\{\s*\})|-?[\d
 IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
 COMPUTED = re.compile(r"insert\(\s*[A-Za-z_]\w*\s*,\s*|\[\s*[A-Za-z_]\w*\s*\]\s*=\s*")
 MEMBER = re.compile(r"(?:[A-Za-z_]\w*\s*(?:\.|->)\s*)+([A-Za-z_]\w*)")
-WRAPPER = re.compile(r"(?:QJsonValue|QJsonObject|QJsonArray|std::move)\s*\((?=.)", re.S)
+WRAPPER = re.compile(r"(?:QJsonValue|QJsonObject|QJsonArray|std::move)\s*\(")
 NOT_A_VALUE = frozenset({"QJsonValue", "QJsonObject", "QJsonArray", "QString", "int", "double"})
 SAFE_CALLEES = frozenset(
     {"insert", "append", "push_back", "prepend", "emplace_back", "QJsonValue", "QJsonObject",
@@ -295,9 +295,9 @@ class Walk:
                 self.value(definition, split[0] + 1, split[1]),
                 self.value(definition, split[1] + 1, end),
             )
-        wrapped = WRAPPER.fullmatch(text)
-        if wrapped and closing(code, start + wrapped.end(1) - 1, end) == end - 1:
-            return self.value(definition, start + wrapped.end(1), end - 1)
+        wrapped = WRAPPER.match(text)
+        if wrapped and closing(code, start + wrapped.end() - 1, end) == end - 1:
+            return self.value(definition, start + wrapped.end(), end - 1)
         return self._named_value(definition, start, end, text)
 
     def _named_value(self, definition: Definition, start: int, end: int, text: str) -> Value | None:
@@ -363,8 +363,11 @@ class Walk:
         if len(found) != 1:
             return None
         kind, terminator, opening = found[0].group(1), found[0].group(2), found[0].end(2)
-        if self.escapes(definition, name, found[0].end()):
+        assigned = terminator == ";" and kind != "QJsonArray"
+        if self.escapes(definition, name, found[0].end(), assigned=assigned):
             return None
+        if assigned:
+            return self._assigned_variable(definition, name, (found[0].start(), use))
         if kind == "QJsonArray":
             return self._array(definition, name, terminator, opening)
         if terminator == "=":
@@ -443,8 +446,29 @@ class Walk:
                 objects += value.producers
         return objects, rows
 
+    def _assigned_variable(
+        self, definition: Definition, name: str, span: tuple[int, int]
+    ) -> Value | None:
+        """A variable declared without a value: null, or whatever each assignment gave it."""
+        code = self.code(definition)
+        values: list[Producer] = []
+        for write in re.finditer(rf"(?<![\w.>]){name}\s*=(?!=)", code[span[0] : definition.end]):
+            start = span[0] + write.end()
+            value = self.value(definition, start, expression_end(code, start, definition.end))
+            if value is None or value.array:
+                return None
+            values += value.producers
+        if not values:
+            return Value([])
+        return self._with_edits(definition, name, span, Value(values))
+
     def escapes(
-        self, definition: Definition, name: str, declared: int, member: bool = False
+        self,
+        definition: Definition,
+        name: str,
+        declared: int,
+        member: bool = False,
+        assigned: bool = False,
     ) -> bool:
         """Whether a variable is assigned again, handed to a call that may change it, captured
         by a lambda, or loses a key the walk cannot name."""
@@ -456,7 +480,7 @@ class Walk:
         for use in re.finditer(rf"{before}{name}\b", code[declared : definition.end]):
             position, after = declared + use.start(), code[declared + use.end() :][:60].lstrip()
             if re.match(r"=(?!=)", after):
-                if member:
+                if member or assigned:
                     continue
                 return True
             if after.startswith((".", "[", "->")):
