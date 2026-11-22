@@ -25,6 +25,7 @@
 #include "automation_hook.h"
 #include "automation_tracker.h"
 #include "automation_delivery.h"
+#include "automation_export.h"
 #include "automation_import.h"
 #include "automation_files.h"
 #include "automation_fx_journal.h"
@@ -292,9 +293,11 @@ const QMap<QString, QString>& toolsetDescriptions() {
        "Brush presets of a granted brush_presets root and brush resources of "
        "the library root, read through the editor's own serializer."},
       {"delivery",
-       "Publication of completed render jobs into a granted output root: a "
-       "preflight of every file and check, and a verified no-replace "
-       "publication with its delivery.json manifest."},
+       "Publication of completed render jobs and structured exports into a "
+       "granted output root: a preflight of every file and check, and a "
+       "verified no-replace publication with its delivery.json manifest. "
+       "Lottie export: a preflight of what is kept and lost, and a contained "
+       "export job."},
       {"conversion",
        "Vectorize and rasterize levels as cancellable jobs in helper "
        "processes, with staged, verified output published as a new level."}};
@@ -461,6 +464,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(jobOperations(), executeJobs, "core");
   add(persistenceOperations(), executePersistence, "core");
   add(deliveryOperations(), executeDelivery, "delivery");
+  add(exportOperations(), executeExport, "delivery");
   add(conversionOperations(), executeConversion, "conversion");
   add(assistantsOperations(), executeAssistants, "assistants");
   add(importOperations(), executeImport, "core");

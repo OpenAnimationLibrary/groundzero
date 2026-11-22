@@ -282,6 +282,7 @@ set(HEADERS
     automation_production.h
     automation_root_publish.h
     automation_delivery.h
+    automation_export.h
     automation_scene_check.h
     automation_assistance.h
     automation_neural.h
@@ -543,6 +544,7 @@ set(SOURCES
     automation_import_job.cpp
     automation_root_publish.cpp
     automation_delivery.cpp
+    automation_export.cpp
     automation_production.cpp
     automation_scene_check.cpp
     automation_assistance.cpp

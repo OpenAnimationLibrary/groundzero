@@ -1,6 +1,7 @@
 #include "automation_helper_launch.h"
 
 #include "automation_conversion.h"
+#include "automation_export.h"
 #include "automation_media_decode.h"
 #include "automation_sandbox.h"
 #include "automation_scene_host.h"
@@ -81,6 +82,10 @@ QVector<HelperPolicy> registeredPolicies() {
       selfHelper(ImageDecode, "parse_helper", false, SharedParseDeadlineMs,
                  SharedParseMemoryBytes, -1),
       host,
+      // The exporter renders raster drawings with the native level writers,
+      // never through OpenGL; the reply is one line.
+      selfHelper(HelperKinds::LottieExport, "parse_helper", false,
+                 LottieExportDeadlineMs, LottieExportMemoryBytes, 1 * MiB),
       // Every drawing of a relink probe's copies; it writes nothing and
       // reads only its staging folder.
       selfHelper(MediaDecodeFull, "parse_helper", false, MediaFullDeadlineMs,
