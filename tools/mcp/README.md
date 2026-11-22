@@ -3418,6 +3418,19 @@ the next render, preflight or probe request tries again. A graphics helper that 
 while the runtime volume has less than 64 MiB free is no verdict either: the result
 is `disk_full`, the reason `disk_full`, and the render preflight's `graphics` check
 fails `io_error` with `details.cause: "disk_full"` instead of reporting missing OpenGL.
+A graphics helper that ends in a crash runs once more before `crashed` is cached; the probe's
+`endings` lists how each run that did not end cleanly ended (`how`, `exit_code`, the `signal` the
+helper noted before dying, `elapsed_ms`, `peak_memory_bytes`, the last bytes of its standard error),
+and `render_unavailable` carries them as `details.probe_endings`, so a pass after a crash stays
+visible.
+`sandbox` reports how this worker contains its helpers: `mode` (`profile` on macOS, `app_container`
+on Windows, `none` elsewhere), whether it is `enforced`, `helpers_contained` (lifetime containment and
+an operating-system sandbox), the `contained_kinds` and the recorded `excluded` starts (the Neural
+helper and the MP4 writer's FFmpeg, which start outside the launcher; on Windows also the scene host).
+A contained helper reads file contents only from the system, the application, its own staging
+folder, the worker's input roots and the files its start names, writes only its staging folder, opens
+no network connection, signals no other process and executes nothing but its own program; one that
+cannot apply its profile ends with the cause `sandbox_failed`, never `crashed`.
 The `offscreen_gl` entry of `graphics` is a check the worker runs in its own process, on its
 application thread: it rasterizes a fixed vector drawing through the native
 offscreen GL path (`TOfflineGL`, as the tracker reads a vector frame) and compares
