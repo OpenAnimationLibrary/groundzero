@@ -51,6 +51,12 @@ if TYPE_CHECKING:
 
 FRAME = 6
 SIZE = 256
+# Values the matrix camera needs beyond the preset: at 256 pixels over a quarter inch a unit is
+# 19 pixels, and the SeExpr default sampling radius of 32 units passes the extent limit of 256.
+MATRIX_VALUES: dict[str, dict[str, Any]] = {
+    "STD_seexprColorFx": {"samplingRadius": 8},
+    "STD_seexprGeneratorFx": {"samplingRadius": 8},
+}
 BLOCK = 32
 MARGIN = 1.25
 TYPES_PER_WORKER = 6
@@ -210,7 +216,7 @@ def measure_type(
         source = artwork
     effect = _wired_effect(case, document, kind, source)
     _output(case, document, effect)
-    for name, value in NATIVE_PRESETS[kind].items():
+    for name, value in {**NATIVE_PRESETS[kind], **MATRIX_VALUES.get(kind, {})}.items():
         value = preset_value(case, document, value)
         case.mutate("fx.parameter.set", document, fx_id=effect, parameter=name, value=value)
     preview = preview_pixels(case, document)
