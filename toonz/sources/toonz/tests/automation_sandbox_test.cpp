@@ -121,6 +121,22 @@ HelperLaunch launchFor(const HelperPolicy& policy, const QString& staging) {
   return launch;
 }
 
+// The only programs a self-launched helper may execute: the editor's LZO codec
+// runs two programs of the application directory (tcodec.cpp).
+QString lzoExecution() {
+  QStringList literals;
+  for (const char* name : {"lzocompress", "lzodecompress"}) {
+    const QString path = QFileInfo(QDir(QCoreApplication::applicationDirPath())
+                                       .filePath(name))
+                             .canonicalFilePath();
+    if (!path.isEmpty()) literals.append("(literal \"" + path + "\")");
+  }
+  return literals.isEmpty()
+             ? QString("\n(deny process-exec*)\n")
+             : "\n(deny process-exec* (require-not (require-any " +
+                   literals.join(' ') + ")))\n";
+}
+
 // Every registered kind gets a plan: a profile naming its staging folder and
 // denying the network where the platform enforces, the program and arguments
 // unchanged where it does not. A kind whose policy reads a category the
@@ -158,9 +174,9 @@ void everyRegisteredKindGetsAPlan() {
               "A configured program's profile does not name the program");
     } else {
       require(plan.arguments == launch.arguments &&
-                  plan.profile.contains("\n(deny process-exec*)\n"),
+                  plan.profile.contains(lzoExecution()),
               "A self-launched helper starts through something else or may "
-              "execute a program");
+              "execute a program other than the LZO codec's");
     }
   }
 }
