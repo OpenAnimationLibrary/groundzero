@@ -7303,5 +7303,65 @@
     ]
    }
   ]
+ },
+ {
+  "id": "level-remove-sound-no-replace",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "native": true,
+  "find": "  if (policy == \"replace\")\n    invalidParams(",
+  "replace": "  if (false)\n    invalidParams(",
+  "why": "level.remove refuses replace for a sound source (invalid_params, sound_level).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_level_remove_sound_source"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "level-remove-sound-records",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "native": true,
+  "find": "  document.soundSources.remove(level);\n",
+  "replace": "",
+  "why": "Removing a sound source drops the worker's record of its private file.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "level-remove-sound-usage",
+  "file": "toonz/sources/toonz/automation_level_lifecycle.cpp",
+  "native": true,
+  "find": "      if (m_level->getSoundLevel())",
+  "replace": "      if (false)",
+  "why": "The usage scan of a sound source lists its clips, so refuse sees them and clear removes them.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationAudioTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "audio_level_remove_sound_source"
+    ]
+   }
+  ]
  }
 ]

@@ -2092,7 +2092,12 @@ true (`unsupported_target`, reason `type_change`). Locked exposures refuse with 
 and an object attached to a hook of an exposing column refuses `clear`, or a replacement
 without that hook, with `has_dependents`. Removal takes the level out of the cast only:
 no file is deleted (`files_deleted` is 0), collection memberships stay dormant as in the
-editor, and its handle stops resolving. `drawing.remove` takes the same kind of plan:
+editor, and its handle stops resolving. A sound source is removed the same way:
+`refuse` answers `in_use` while any clip in any sheet plays it (each column's clip frames
+are rows of the usage), `clear` removes those whole clips first (other sources' clips stay,
+a locked column refuses with `locked`), and `replace` is `invalid_params` (reason
+`sound_level`). A lip-sync analysis linked to the removed source answers `stale_analysis`
+at `lipsync.apply`. `drawing.remove` takes the same kind of plan:
 `exposure_policy` `{kind: "refuse"}` (the default), `{kind: "clear"}`, or
 `{kind: "remap", drawing_id}` naming another drawing of the same level; the result lists
 the exposures it rewrote and their columns. In short: `cells.clear` keeps

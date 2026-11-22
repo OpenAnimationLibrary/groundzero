@@ -878,6 +878,49 @@ void gainProfileAdmission(Context& context) {
   context.removeDocument(document.id);
 }
 
+QString removeCode(Dispatcher& dispatcher, Document& document,
+                   const QString& level, const QString& policy) {
+  return rejected(
+      dispatcher, document, "level.remove",
+      addressed(document, {{"level_id", level}, {"exposure_policy", policy}}));
+}
+
+void soundSourceRemoval(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document      = createDocument(context, dispatcher, 24);
+  const QString keep  = importSource(context, dispatcher, document, "Keep",
+                                     wavFile({}, dc16(7, 8000)));
+  const QString drop  = importSource(context, dispatcher, document, "Drop",
+                                     wavFile({}, dc16(9, 8000)));
+  const QString first = createColumn(dispatcher, document);
+  const QString other = createColumn(dispatcher, document);
+  place(dispatcher, document, first, drop, 0, 0, 4);
+  place(dispatcher, document, first, keep, 5, 0, 4);
+  place(dispatcher, document, other, drop, 2, 1, 6);
+  TXshLevel* dropped = document.level(drop);
+  require(removeCode(dispatcher, document, drop, "refuse") == "in_use",
+          "A sound source with clips was removed under refuse");
+  require(removeCode(dispatcher, document, drop, "replace") == "invalid_params",
+          "A sound source was replaced");
+  document.column(other)->getSoundColumn()->lock(true);
+  require(removeCode(dispatcher, document, drop, "clear") == "locked",
+          "A clip in a locked column was cleared");
+  document.column(other)->getSoundColumn()->lock(false);
+  const auto removed = result(
+      dispatcher, "level.remove",
+      addressed(document, {{"level_id", drop}, {"exposure_policy", "clear"}}));
+  auto* sound = document.column(first)->getSoundColumn();
+  require(removed.value("cells_cleared").toInt() == 10 &&
+              sound->getClipCount() == 1 &&
+              sound->getClip(0)->getVisibleStartFrame() == 5 &&
+              document.column(other)->getSoundColumn()->getClipCount() == 0,
+          "Clearing removed other clips or left the source's clips");
+  require(document.scene->getLevelSet()->getLevelCount() == 1 &&
+              !document.soundSources.contains(dropped),
+          "The removed source stayed in the cast or the worker records");
+  context.removeDocument(document.id);
+}
+
 }  // namespace
 
 void runAutomationAudioTests(Context& context) {
@@ -895,6 +938,7 @@ void runAutomationAudioTests(Context& context) {
   soundColumnsNeverAllocateCells(context);
   gainBlockEvaluation(context);
   gainProfileAdmission(context);
+  soundSourceRemoval(context);
   std::cout << "automation-audio-test: parser, clips, mixdown and packages "
                "PASS\n";
 }

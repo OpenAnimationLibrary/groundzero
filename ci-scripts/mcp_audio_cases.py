@@ -9,6 +9,7 @@ import struct
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import mcp_lipsync_cases
 import mcp_movie_cases
 from mcp_audio_model import (
     Clip,
@@ -1101,3 +1102,96 @@ def audio_import_wider_formats_canonical(case: NativeAcceptance) -> None:
         [s["origin"] for s in after["sources"]], [s["origin"] for s in before["sources"]]
     )
     case.assertEqual(_without_ids(after), _without_ids(before))
+
+
+def _removal_scene(
+    case: NativeAcceptance,
+) -> tuple[str, dict[str, str], list[str], dict[str, Source]]:
+    document = _scene(case, 24)
+    sources = {
+        "A": tone(8000, "pcm_s16", 8000, step=31),
+        "B": tone(8000, "pcm_s16", 16000, step=53),
+    }
+    levels = {
+        name: _import(case, document, name, wav_file(s))["level_id"] for name, s in sources.items()
+    }
+    columns = [_column(case, document), _column(case, document)]
+    _place(case, document, columns[0], levels["A"], Clip(sources["A"], 0, 2, 5))
+    _place(case, document, columns[0], levels["B"], Clip(sources["B"], 6, 0, 8))
+    _place(case, document, columns[1], levels["A"], Clip(sources["A"], 3, 0, 10))
+    return document, levels, columns, sources
+
+
+def _removal_refusals(
+    case: NativeAcceptance, document: str, levels: dict[str, str], columns: list[str]
+) -> None:
+    refuse = {"level_id": levels["A"], "exposure_policy": "refuse"}
+    usage = _reject(case, document, "level.remove", refuse, "in_use")["details"]["usage"]
+    rows = [(row["column_id"], row["first_frame"], row["last_frame"]) for row in usage["rows"]]
+    case.assertEqual(rows, [(columns[0], 0, 4), (columns[1], 3, 12)])
+    case.assertEqual(usage["cells"], 15)
+    replace = {
+        "level_id": levels["A"],
+        "exposure_policy": "replace",
+        "replacement_level_id": levels["B"],
+    }
+    error = _reject(case, document, "level.remove", replace, "invalid_params")
+    case.assertEqual(error["details"]["reason"], "sound_level")
+    case.mutate("column.update", document, column_id=columns[1], locked=True)
+    clear = {"level_id": levels["A"], "exposure_policy": "clear"}
+    _reject(case, document, "level.remove", clear, "locked")
+    case.mutate("column.update", document, column_id=columns[1], locked=False)
+
+
+def _stale_link(case: NativeAcceptance, document: str, level: str) -> dict[str, Any]:
+    path = case.inputs / "removed.tsv"
+    path.write_bytes(b"0.000000\tA\n")
+    link = {
+        "document_id": document,
+        "expected_revision": case.revisions[document],
+        "level_id": level,
+    }
+    return case.mutate(
+        "lipsync.import",
+        None,
+        path=str(path),
+        format="rhubarb_tsv",
+        shape_set="rhubarb_basic",
+        source_link=link,
+    )
+
+
+@acceptance_case
+def audio_level_remove_sound_source(case: NativeAcceptance) -> None:
+    """Remove a sound source: refuse while clips play it, or clear them first (P-AU-12)."""
+    document, levels, columns, sources = _removal_scene(case)
+    analysis = _stale_link(case, document, levels["A"])["analysis_id"]
+    _removal_refusals(case, document, levels, columns)
+    clear = {"level_id": levels["A"], "exposure_policy": "clear"}
+    removed = case.mutate("level.remove", document, **clear)
+    case.assertEqual((removed["cells_cleared"], removed["cells_replaced"]), (15, 0))
+    case.assertEqual(removed["usage_before"]["cells"], 15)
+    inspected = _inspect(case, document)
+    case.assertEqual([s["name"] for s in inspected["sources"]], ["B"])
+    clips = [[c["timeline_start_frame"] for c in col["clips"]] for col in inspected["columns"]]
+    case.assertEqual(clips, [[6], []])
+    remaining = [Column([Clip(sources["B"], 6, 0, 8)])]
+    _assert_mix(case, _mixdown(case, document, 0, 13), offline_mix(remaining, 0, 13, 24))
+    gone = {"document_id": document, "level_id": levels["A"]}
+    case.assertEqual(case.failure("level.inspect", gone)["code"], "invalid_handle")
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / "removed"))
+    reopened = case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
+    expected = _without_ids(inspected)
+    expected["columns"] = expected["columns"][:1]  # a trailing empty column is not saved
+    case.assertEqual(_without_ids(_inspect(case, reopened)), expected)
+    unused = {"level_id": levels["B"], "exposure_policy": "refuse"}
+    _reject(case, document, "level.remove", unused, "in_use")
+    case.mutate(
+        "audio.clip.remove", document, clip={"column_id": columns[0], "timeline_start_frame": 6}
+    )
+    case.mutate("level.remove", document, **unused)
+    case.assertEqual(_inspect(case, document)["sources"], [])
+    lips_document, lips_level, lips_column = mcp_lipsync_cases._drawing_scene(case, 24, 1)
+    params = mcp_lipsync_cases._apply_params(lips_level, lips_column, analysis, 24, 0, {"A": 1})
+    error = case.failure("lipsync.apply", case.write_params(lips_document, params))
+    case.assertEqual(error["code"], "stale_analysis", error)

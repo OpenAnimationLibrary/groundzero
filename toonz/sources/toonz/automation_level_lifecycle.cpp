@@ -33,6 +33,8 @@
 #include "toonz/txsheet.h"
 #include "toonz/txshleveltypes.h"
 #include "toonz/txshsimplelevel.h"
+#include "toonz/txshsoundcolumn.h"
+#include "toonz/txshsoundlevel.h"
 
 #include <QElapsedTimer>
 #include <QHash>
@@ -104,10 +106,32 @@ private:
       scanColumn(sheet, owner, index);
   }
 
+  // A sound source's clips, read through the clip list: a sound column's
+  // getCell() allocates a cell per call.
+  void scanSoundColumn(TXsheet& sheet, TXshChildLevel* owner, int index,
+                       TXshSoundColumn& column) {
+    LevelUsageColumn found{
+        &sheet, owner, index, &column, columnLocked(sheet, index, column), {}};
+    for (int clip = 0; clip < column.getClipCount(); ++clip) {
+      const ColumnLevel* range = column.getClip(clip);
+      if (range->getSoundLevel() != m_level) continue;
+      for (int row = range->getVisibleStartFrame();
+           row <= range->getVisibleEndFrame(); ++row)
+        found.rows.push_back(row);
+    }
+    if (found.rows.empty()) return;
+    m_usage.cells += qint64(found.rows.size());
+    m_usage.columns.push_back(std::move(found));
+  }
+
   void scanColumn(TXsheet& sheet, TXshChildLevel* owner, int index) {
     TXshColumn* entry = sheet.getColumn(index);
-    // Sound clips expose no drawings, and their getCell() allocates per call.
-    if (!entry || entry->getSoundColumn()) return;
+    if (!entry) return;
+    if (TXshSoundColumn* sound = entry->getSoundColumn()) {
+      if (m_level->getSoundLevel())
+        scanSoundColumn(sheet, owner, index, *sound);
+      return;
+    }
     TXshCellColumn* column = entry->getCellColumn();
     int first = 0, last = -1;
     if (!column || !column->getRange(first, last)) return;
@@ -819,8 +843,83 @@ void restoreSharedName(TLevelSet& cast, const std::wstring& name) {
   }
 }
 
+// The removal record every policy reports before the level goes.
+QJsonObject removalRecord(Document& document, const QJsonObject& params,
+                          TXshLevel& level, const LevelUsage& usage,
+                          TXshSimpleLevel* replacement) {
+  return {
+      {"removed_level_id", params["level_id"]},
+      {"name", QString::fromStdWString(level.getName())},
+      {"exposure_policy", params.value("exposure_policy")},
+      {"usage_before", levelUsageJson(document, usage)},
+      {"replacement_level_id",
+       replacement ? params["replacement_level_id"] : QJsonValue()},
+      {"type_changed",
+       replacement && replacement->getType() != level.getType()},
+      {"collection_memberships_dormant", dormantMemberships(document, level)},
+      {"files_deleted", 0},
+      {"cast_ids_removed", 1}};
+}
+
+void dropFromCast(Document& document, TXshLevel* level) {
+  eraseLevelHandles(document, level);
+  document.soundSources.remove(level);
+  TLevelSet* cast         = document.scene->getLevelSet();
+  const std::wstring name = level->getName();
+  cast->removeLevel(level);
+  for (int index = 0; index < cast->getLevelCount(); ++index)
+    if (cast->getLevel(index) == level)
+      throw Error("native_error", "The native cast kept the removed level.");
+  restoreSharedName(*cast, name);
+}
+
+// Clear each run of rows a sound source's clips cover, whole clips only.
+void clearSoundClips(const LevelUsage& usage) {
+  for (const LevelUsageColumn& column : usage.columns) {
+    TXshSoundColumn* sound =
+        column.sheet->getColumn(column.index)->getSoundColumn();
+    for (size_t start = 0; start < column.rows.size();) {
+      size_t end = start + 1;
+      while (end < column.rows.size() &&
+             column.rows[end] == column.rows[end - 1] + 1)
+        ++end;
+      sound->clearCells(column.rows[start], int(end - start));
+      start = end;
+    }
+    column.sheet->updateFrameCount();
+  }
+}
+
+// A sound source: refuse while a clip plays it, or clear its clips first;
+// there is no replacement for a source.
+QJsonValue removeSoundLevel(Context& context, Document& document,
+                            TXshSoundLevel* level, const QJsonObject& params) {
+  const QString policy = params.value("exposure_policy").toString();
+  if (policy == "replace")
+    invalidParams(
+        "A sound source has no replacement; refuse while its clips play it "
+        "or clear them.",
+        "sound_level");
+  requirePolicyFields(params, policy);
+  const LevelUsage usage = scanLevelUsage(document, level);
+  requireRemovable(document, usage, policy, nullptr);
+  QJsonObject result = removalRecord(document, params, *level, usage, nullptr);
+  context.markMutationStarted();
+  clearSoundClips(usage);
+  if (scanLevelUsage(document, level).cells != 0)
+    throw Error("native_error",
+                "The native sound columns kept a clip of the source.");
+  result.insert("cells_cleared", usage.cells);
+  result.insert("cells_replaced", 0);
+  dropFromCast(document, level);
+  return result;
+}
+
 QJsonValue removeLevel(Context& context, const QJsonObject& params) {
   Document& document = getDocument(context, params);
+  if (TXshSoundLevel* sound =
+          document.level(params["level_id"].toString())->getSoundLevel())
+    return removeSoundLevel(context, document, sound, params);
   TXshSimpleLevel* level =
       lifecycleLevel(document, params["level_id"].toString());
   const QString policy = params.value("exposure_policy").toString();
@@ -834,30 +933,13 @@ QJsonValue removeLevel(Context& context, const QJsonObject& params) {
     requireReplacement(*level, *replacement, usage,
                        params.value("allow_type_change").toBool());
   requireRemovable(document, usage, policy, replacement);
-  QJsonObject result{
-      {"removed_level_id", params["level_id"]},
-      {"name", QString::fromStdWString(level->getName())},
-      {"exposure_policy", policy},
-      {"usage_before", levelUsageJson(document, usage)},
-      {"replacement_level_id",
-       replacement ? params["replacement_level_id"] : QJsonValue()},
-      {"type_changed",
-       replacement && replacement->getType() != level->getType()},
-      {"collection_memberships_dormant", dormantMemberships(document, *level)},
-      {"files_deleted", 0},
-      {"cast_ids_removed", 1}};
+  QJsonObject result =
+      removalRecord(document, params, *level, usage, replacement);
   context.markMutationStarted();
   const qint64 rewritten = rewriteLevelUsage(usage, replacement);
   result.insert("cells_cleared", replacement ? 0 : rewritten);
   result.insert("cells_replaced", replacement ? rewritten : 0);
-  eraseLevelHandles(document, level);
-  TLevelSet* cast         = document.scene->getLevelSet();
-  const std::wstring name = level->getName();
-  cast->removeLevel(level);
-  for (int index = 0; index < cast->getLevelCount(); ++index)
-    if (cast->getLevel(index) == level)
-      throw Error("native_error", "The native cast kept the removed level.");
-  restoreSharedName(*cast, name);
+  dropFromCast(document, level);
   return result;
 }
 
@@ -1679,7 +1761,8 @@ QJsonArray levelLifecycleOperations() {
       "Remove a level from the cast with an explicit plan for its exposures "
       "in every sheet: refuse while it is exposed (the refusal lists them), "
       "clear them without shifting later cells, or replace them by the same "
-      "drawings of another level. Never deletes a file.",
+      "drawings of another level (a sound source: refuse or clear its clips). "
+      "Never deletes a file.",
       {{"document_id", textSchema()},
        {"level_id", handleSchema()},
        {"exposure_policy", enumSchema({"refuse", "clear", "replace"})},
