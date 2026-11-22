@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from mcp_color_cases import _aov, _conversions, _import, _preflight, _render, _write
-from mcp_fx_authoring_cases import _output, _pixels, _reopen
+from mcp_fx_authoring_cases import _output, _pixels
 from mcp_png import write_fixture
 from mcp_resource_fixtures import cube_text, exr_bytes, warm
 from mcp_seexpr_cases import (
@@ -24,7 +24,7 @@ from mcp_seexpr_cases import (
     _program,
     _refused,
 )
-from mcp_w7_fx_journey_look import Look, node_of_type, output_source
+from mcp_w7_fx_journey_look import Look, node_of_type, output_source, reopen
 
 if TYPE_CHECKING:
     from mcp_w7_journey_base import JourneyCase
@@ -68,7 +68,7 @@ def procedure(case: JourneyCase) -> list[str]:
     case.assertEqual(_inspect(case, document, effect)["document_text"], good)
     before = _pixels(case, document, 0)
     case.assertEqual(_pixels(case, document, 0), before)
-    restored, _names = _reopen(case, document)
+    restored = reopen(case, document, "procedure-reopen")
     case.assertEqual(_pixels(case, restored, 0), before)
     node = node_of_type(case, restored, GENERATOR)
     _apply(case, restored, node, heavy_program())

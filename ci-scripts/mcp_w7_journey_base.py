@@ -486,7 +486,9 @@ def drive(
     }
     for mode in modes:
         if mode == "live":
-            report["modes"][mode] = live(arguments, report["modes"].get("worker", {}))
+            report["modes"][mode] = live(
+                arguments, report["modes"].get("worker") or report["modes"].get("sdk", {})
+            )
         else:
             report["modes"][mode] = run_mode(arguments, mode, name, compose, setup)
     passed = set(modes) == set(MODES) and all(

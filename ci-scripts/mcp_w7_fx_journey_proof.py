@@ -19,11 +19,11 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_color_cases import _store
 from mcp_finishing_cases import _artwork, _create
-from mcp_fx_authoring_cases import _node, _output, _reopen
+from mcp_fx_authoring_cases import _node, _output
 from mcp_particles_cases import _parameters
 from mcp_resource_fixtures import cube_text
 from mcp_scene_access_cases import _project, open_scene, project_id
-from mcp_w7_fx_journey_look import Look, node_of_type
+from mcp_w7_fx_journey_look import Look, node_of_type, reopen
 from mcp_w7_journey_base import Launch
 
 if TYPE_CHECKING:
@@ -75,7 +75,7 @@ def twice_and_reopened(case: JourneyCase, look: Look) -> list[str]:
     first, digests = render(case, look.document)
     second, again = render(case, look.document)
     case.assertEqual(again, digests, "two renders of one revision differ")
-    restored, _names = _reopen(case, look.document)
+    restored = reopen(case, look.document, "look-reopen-two")
     look.document = restored
     third, reopened = render(case, restored)
     case.assertEqual(reopened, digests, "the reopened render differs")

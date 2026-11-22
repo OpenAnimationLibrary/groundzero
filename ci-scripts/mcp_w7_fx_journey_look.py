@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from mcp_finishing_cases import _artwork, _preflight_failure
-from mcp_fx_authoring_cases import _graph, _node, _pixels, _reopen
+from mcp_fx_authoring_cases import _graph, _node, _pixels
 from mcp_particles_cases import (
     FRAME,
     PARTICLES,
@@ -70,6 +70,13 @@ class Look:
 def node_of_type(case: JourneyCase, document: str, kind: str) -> str:
     """The first effect of a type in the document's graph."""
     return next(node["fx_id"] for node in _graph(case, document)["effects"] if node["type"] == kind)
+
+
+def reopen(case: JourneyCase, document: str, name: str) -> str:
+    """Save a copy under a name of its own, discard the document and open the copy."""
+    saved = case.mutate("scene.save_copy", document, directory=str(case.workspace / name))
+    case.mutate("scene.discard", document)
+    return case.mutate("scene.open", None, path=saved["package_directory"])["document_id"]
 
 
 def output_source(case: JourneyCase, document: str) -> str:
@@ -199,7 +206,7 @@ def sequential(case: JourneyCase) -> list[str]:
 def reopened(case: JourneyCase, look: Look) -> list[str]:
     """Save the look and reopen it: the rain frame equals the one rendered before."""
     before = _pixels(case, look.document, FRAME)
-    document, _names = _reopen(case, look.document)
+    document = reopen(case, look.document, "look-reopen-one")
     look.document = document
     look.particles = node_of_type(case, document, PARTICLES)
     case.assertEqual(_pixels(case, document, FRAME), before)

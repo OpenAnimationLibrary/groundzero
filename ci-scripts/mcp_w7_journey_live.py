@@ -92,10 +92,20 @@ class LiveScene:
     def inspect(self) -> dict[str, Any]:
         return self.bridge.success("live.inspect", {"scene_epoch": self.status()["scene_epoch"]})
 
-    def refused(self, tool: str, fields: dict[str, Any]) -> dict[str, Any]:
-        """A live write that must be refused and must leave the fingerprint as it was."""
+    def refused(
+        self, tool: str, fields: dict[str, Any], base: tuple[str, ...] | None = None
+    ) -> dict[str, Any]:
+        """A live write that must be refused and must leave the fingerprint as it was.
+
+        Args:
+            tool: The live tool.
+            fields: The tool's own arguments.
+            base: The write fields it takes (all four of `write_fields` when omitted).
+        """
         before = self.inspect()
-        response = self.bridge.call(tool, {**write_fields(before), **fields})
+        common = write_fields(before)
+        selected = common if base is None else {key: common[key] for key in base}
+        response = self.bridge.call(tool, {**selected, **fields})
         require("error" in response, f"{tool} was accepted: {response.get('result')}")
         after = self.inspect()
         require(
@@ -144,7 +154,9 @@ def recovery(scene: LiveScene) -> list[str]:
         "live.recovery.status", {"scene_epoch": scene.status()["scene_epoch"]}
     )
     require(status.get("state") in RECOVERY_STATES, f"live.recovery.status: {status}")
-    error = scene.refused("live.recovery.retry", {})
+    error = scene.refused(
+        "live.recovery.retry", {}, base=("instance_id", "scene_epoch", "operation_id")
+    )
     require(error.get("details", {}).get("reason") == "recovery_mode_disabled", f"{error}")
     return [
         f"live.recovery.status reads (state {status['state']}); live.recovery.retry is refused "

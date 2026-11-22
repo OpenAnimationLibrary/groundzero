@@ -112,9 +112,7 @@ def collect(case: JourneyCase, document: str, root: Path) -> tuple[Collected, li
     case.assertEqual((planned["ready"], planned["first_failure"]), (True, None), planned)
     saved = case.mutate("scene.save_copy", document, directory=PACKAGE, root=COLLECTIONS)
     case.assertIs(saved["registered"], True)
-    case.assertEqual(
-        (saved["location"]["root"], saved["location"]["path"]), (COLLECTIONS, PACKAGE)
-    )
+    case.assertEqual((saved["location"]["root"], saved["location"]["path"]), (COLLECTIONS, PACKAGE))
     case.assertEqual(state(case, document)["frames"], before["frames"])
     again = _preflight(case, document, PACKAGE, root=COLLECTIONS)
     case.assertEqual(_failed(again, "collision"), {"state": "fail", "code": "already_exists"})
