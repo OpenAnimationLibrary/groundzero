@@ -579,10 +579,15 @@ const LottieExport::Loss *findLoss(const LottieExport::Result &result,
 const LottieExport::LossTarget &singleTarget(
     const LottieExport::Result &result, const char *code, bool approximated,
     const char *what) {
+  const std::string text = std::string(what) + ": loss " + code;
   const LottieExport::Loss *loss = findLoss(result, code);
-  require(loss != nullptr, what);
-  require(loss->m_approximated == approximated, what);
-  require(loss->m_count >= 1 && loss->m_targets.size() == 1, what);
+  require(loss != nullptr, (text + " is missing").c_str());
+  require(loss->m_approximated == approximated,
+          (text + " has the other treatment").c_str());
+  require(loss->m_count >= 1 && loss->m_targets.size() == 1,
+          (text + " has " + std::to_string(loss->m_targets.size()) +
+           " targets and count " + std::to_string(loss->m_count))
+              .c_str());
   return loss->m_targets.front();
 }
 
@@ -721,7 +726,8 @@ void testLosses() {
       },
       column0, "losses: fx");
 
-  // A level of another type names the level
+  // A level of another type names the level (a mesh level would not sit in a
+  // level column: setCell makes it a mesh column)
   {
     ToonzScene scene;
     TProjectManager::instance()->initializeScene(&scene);
@@ -730,7 +736,7 @@ void testLosses() {
     TXsheet *xsh            = scene.getXsheet();
     TXshSimpleLevel *other = new TXshSimpleLevel(L"M");
     other->setScene(&scene);
-    other->setType(MESH_XSHLEVEL);
+    other->setType(TZI_XSHLEVEL);
     xsh->setCell(0, 1, TXshCell(other, TFrameId(1)));
     LottieExport::Result result = exportBoth(xsh, "losses: other level");
     const LottieExport::LossTarget &found =
