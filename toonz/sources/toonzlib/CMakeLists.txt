@@ -767,6 +767,19 @@ if(BUILD_RELIABILITY_TESTS)
     set_tests_properties(soundrate PROPERTIES TIMEOUT 60)
 endif()
 
+# Renders movies with sound through MovieRenderer and compares the audio that
+# ffmpeg decodes from them with the scene's mix of the rendered frames
+if(BUILD_FFMPEG_TESTS)
+    find_program(FFMPEG_TEST_EXECUTABLE ffmpeg)
+    if(FFMPEG_TEST_EXECUTABLE)
+        add_executable(movieaudio_test tests/movieaudio_test.cpp)
+        target_link_libraries(movieaudio_test PRIVATE
+            toonzlib tnzbase tnzcore image Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+        add_test(NAME movieaudio COMMAND movieaudio_test "${FFMPEG_TEST_EXECUTABLE}")
+        set_tests_properties(movieaudio PROPERTIES TIMEOUT 300)
+    endif()
+endif()
+
 # Optional benchmark of scene save and load (master plan E6, see
 # doc/scene_io_profile.md). It prints timings and fails on a failed phase or
 # a round-trip mismatch.

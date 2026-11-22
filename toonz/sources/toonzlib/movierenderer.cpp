@@ -18,6 +18,7 @@
 #include "toonz/toonzscene.h"
 #include "toonz/sceneproperties.h"
 #include "toonz/txsheet.h"
+#include "toonz/txshsoundcolumn.h"
 #include "toonz/tcamera.h"
 #include "toonz/preferences.h"
 #include "toonz/trasterimageutils.h"
@@ -135,7 +136,6 @@ public:
   std::vector<TLevelWriterP> m_cancelWriters;
 
   int m_renderSessionId;
-  long m_whiteSample;
 
   int m_savingThreadsCount;
   bool m_firstCompletedRaster;
@@ -207,7 +207,6 @@ MovieRenderer::Imp::Imp(ToonzScene *scene, const TFilePath &moviePath,
     , m_xDpi(72)
     , m_yDpi(72)
     , m_renderSessionId(RenderSessionId++)
-    , m_whiteSample(0)
     , m_savingThreadsCount(0)
     , m_firstCompletedRaster(
           true)         //< I know, sounds weird - it's just set to false
@@ -352,43 +351,29 @@ void MovieRenderer::Imp::addSoundtrack(int r0, int r1, double fps,
                                        int boardDuration) {
   TCG_ASSERT(r0 <= r1, return);
 
-  TXsheet::SoundProperties *prop =
-      new TXsheet::SoundProperties();  // Ownership will be surrendered ...
-  prop->m_frameRate = fps;
-
-  TSoundTrack *snd = m_scene->getXsheet()->makeSound(prop);  // ... here
-  if (!snd) {
-    // No soundtrack
-    m_whiteSample = (r1 - r0 + 1) * 918;  // 918?? wtf... I don't think it has
-    return;  // any arcane meaning - but i'm not touching it.
-  }  // My impression would be that... no sound implies
-     // no access to m_whiteSample, no?
-
-  double samplePerFrame = snd->getSampleRate() / fps;
-
-  // Extract the useful part of scene soundtrack
-  TSoundTrackP snd1 = snd->extract((TINT32)(r0 * samplePerFrame),
-                                   (TINT32)(r1 * samplePerFrame));
-  assert(!m_st);
-  if (!m_st) {
-    // First, add white sound before the 'from' instant
-    m_st          = TSoundTrack::create(snd1->getFormat(), m_whiteSample);
-    m_whiteSample = 0;  // Why?  Probably being pedantic here... I guess
+  // The sound columns switched on for rendering, as TXsheet::makeSound()
+  // selects them for a render
+  TXsheet *xsh = m_scene->getXsheet();
+  std::vector<TXshSoundColumn *> sounds;
+  for (int i = 0; i < xsh->getColumnCount(); ++i) {
+    TXshColumn *column     = xsh->getColumn(i);
+    TXshSoundColumn *sound = column ? column->getSoundColumn() : nullptr;
+    if (sound && !sound->isEmpty() && sound->isPreviewVisible())
+      sounds.push_back(sound);
   }
+  if (sounds.empty()) return;  // No soundtrack
 
-  // Then, add the rest
-  TINT32 fromSample = m_st->getSampleCount();
-  TINT32 numSample =
-      std::max(TINT32((r1 - r0 + 1) * samplePerFrame), snd1->getSampleCount());
-
-  m_st = TSop::insertBlank(m_st, fromSample, numSample + m_whiteSample);
-  m_st->copy(snd1, TINT32(fromSample + m_whiteSample));
+  // The mix of exactly the frames r0 to r1 at the scene's rate, in the
+  // sound's own format whatever audio output device there is. Frame r1 is
+  // the last of the range: the mix runs to the start of frame r1 + 1.
+  assert(!m_st);
+  m_st = sounds[0]->mixingTogetherOffline(sounds, r0, r1 + 1, fps);
+  if (!m_st) return;
 
   // insert blank sound for clapperboard
   if (boardDuration > 0)
-    m_st = TSop::insertBlank(m_st, 0, TINT32(boardDuration * samplePerFrame));
-
-  m_whiteSample = 0;
+    m_st = TSop::insertBlank(
+        m_st, 0, TINT32(boardDuration * (m_st->getSampleRate() / fps)));
 }
 
 //---------------------------------------------------------
