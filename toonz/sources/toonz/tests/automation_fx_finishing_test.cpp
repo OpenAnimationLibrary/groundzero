@@ -670,9 +670,9 @@ void recipeCatalog(Context& context) {
   require(listed.value("profile") == "builtin-2d-v2",
           "Recipes report the profile");
   const QJsonArray recipes = listed.value("recipes").toArray();
-  require(recipes.size() == 24 && recipes.size() <= 64,
-          "Twenty-four recipes ship: five FX, three scene, four seeded cel "
-          "finishing, four titles, five procedural and three particle "
+  require(recipes.size() == 23 && recipes.size() <= 64,
+          "Twenty-three recipes ship: five FX, three scene, four seeded cel "
+          "finishing, four titles, four procedural and three particle "
           "recipes");
   std::map<QString, QSet<QString>> parameters;
   for (const QJsonValue& value : automationFxCatalog(makeAutomationEffect)
