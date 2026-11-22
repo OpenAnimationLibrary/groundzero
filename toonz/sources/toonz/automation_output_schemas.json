@@ -117086,6 +117086,36 @@
         "minItems": 2,
         "type": "array"
       },
+      "reopened": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_in": {
+            "const": "scene_host"
+          },
+          "drawings": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "frames": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "levels_loaded": {
+            "maximum": 256,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked_in",
+          "levels_loaded",
+          "frames",
+          "drawings"
+        ],
+        "type": "object"
+      },
       "retained_level_folders": {
         "items": {
           "maxLength": 1024,
@@ -117181,7 +117211,8 @@
       "revision",
       "sidecar_file_revision",
       "thumbnail",
-      "warnings"
+      "warnings",
+      "reopened"
     ],
     "type": "object"
   },

@@ -2350,7 +2350,11 @@ the icon `templates/sceneIcons/<name> .png`. The document is first saved and
 verified as a private package; its files go into a level folder
 `<name>_r<revision>` (the name in ASCII letters, digits, space, dash and
 underscore) that the scene names as `$scenefolder/<folder>/...`, so no template
-refers to anything outside the Library. `target.mode: "new"` creates an item with
+refers to anything outside the Library. Before any Library file changes, the
+staged template is reopened from its private copy in a scene host and must load
+every level with the document's sheets, levels, frames, effects and drawings
+(`reopened` in the result); otherwise the call returns `invalid_package` with
+`details.stage: "reopen"`. `target.mode: "new"` creates an item with
 a new id at revision 1 (`on_collision` `reject` or `suffix`, the native numbering)
 and never overwrites; the item becomes visible last, when its `.tnz` appears.
 `target.mode: "new_revision"` takes the `item_id`, `expected_item_revision`,

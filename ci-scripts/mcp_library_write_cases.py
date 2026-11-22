@@ -456,3 +456,25 @@ def library_failed_step_rolls_back(case: NativeAcceptance) -> None:
     )
     case.assertEqual(tree_digest(root / "templates"), before)
     case.assertEqual(_status(case, "rolled-back")["verdict"]["kind"], "not_applied")
+
+
+@acceptance_case(worker_only=FAULTS)
+def library_publish_refuses_a_template_that_does_not_reopen(case: NativeAcceptance) -> None:
+    """A staged template whose level files are lost before the scene host reopens it is
+    refused before any Library file changes (AM-W7L-9, PRD-08 #3, F2)."""
+    root = library_root(case)
+    _faulted(case, root, "library:reopen", "unreopened")
+    document = character(case)
+    before = tree_digest(root)
+    params = case.write_params(
+        document,
+        {"name": "Hero", "kind": "rig", "target": {"mode": "new", "on_collision": "reject"}},
+    )
+    params["operation_id"] = "unreopened"
+    refused = case.failure("library.publish", params)
+    case.assertEqual((refused["code"], refused["details"]["stage"]), ("invalid_package", "reopen"))
+    case.assertGreater(refused["details"]["levels_failed"], 0)
+    case.assertEqual(tree_digest(root), before)
+    published = publish_new(case, document)
+    case.assertEqual(published["reopened"]["checked_in"], "scene_host")
+    case.assertEqual(published["reopened"]["drawings"], published["drawings"])

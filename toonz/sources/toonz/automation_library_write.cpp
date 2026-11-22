@@ -6,6 +6,7 @@
 #include "automation_library_items.h"
 #include "automation_library_write.h"
 #include "automation_package.h"
+#include "automation_scene_host.h"
 #include "automation_shared.h"
 #include "automation_studio_write.h"
 
@@ -237,6 +238,38 @@ void writePrivateBytes(const QString& path, const QByteArray& bytes) {
                 {{"stage", "stage"}, {"published", false}});
 }
 
+// The reopen check (AM-W7L-9): the staged template, opened from its private
+// copy in a scene host, must load every level and hold the document's sheets,
+// levels, frames, effects, sound levels and drawings.
+QJsonObject requireReopened(Context& context, Document& document,
+                            const QString& scene, int drawings) {
+  const QJsonObject report = reopenInSceneHost(context, scene);
+  QJsonObject expected     = readOnlyCounts(document);
+  expected.insert("drawings", drawings);
+  const QJsonObject counts = report.value("counts").toObject();
+  QJsonArray differences;
+  for (const char* key :
+       {"sheets", "levels", "frames", "fx_nodes", "sound_levels", "drawings"})
+    if (counts.value(QLatin1String(key)) != expected.value(QLatin1String(key)))
+      differences.append(QJsonObject{{"count", QString(key)},
+                                     {"document", expected.value(key)},
+                                     {"template", counts.value(key)}});
+  const int failed =
+      report.value("load").toObject().value("levels_failed").toInt();
+  if (failed > 0 || !differences.isEmpty())
+    throw Error("invalid_package",
+                "The staged template does not reopen as the document; "
+                "nothing was published.",
+                {{"stage", "reopen"},
+                 {"levels_failed", failed},
+                 {"differences", differences}});
+  return {
+      {"checked_in", "scene_host"},
+      {"levels_loaded", report.value("load").toObject().value("levels_loaded")},
+      {"frames", counts.value("frames")},
+      {"drawings", counts.value("drawings")}};
+}
+
 // A template written in private storage in the Library's own layout:
 // <name>.tnz, its level folder, the sidecar and the icon.
 struct StagedTemplate final {
@@ -247,6 +280,7 @@ struct StagedTemplate final {
   int levels = 0, drawings = 0;
   qint64 bytes = 0;
   QJsonArray files;
+  QJsonObject reopened;
 };
 
 QByteArray templateScene(const QString& package, const QString& folder) {
@@ -313,6 +347,11 @@ StagedTemplate stageTemplate(Context& context, Document& document,
   staged.bytes           = verified.bytes;
   staged.files           = publishedFiles(root, name, folder);
   if (!thumbnail.bytes.isEmpty()) staged.files.append(iconPath(name));
+  // Test fault: the staged level files go missing before the reopen check.
+  if (writeFaultFires(context, "library:reopen"))
+    removeApprovedTree(QDir(root).filePath(folder));
+  staged.reopened = requireReopened(
+      context, document, QDir(root).filePath(name + ".tnz"), verified.drawings);
   if (staged.folderRevision == "unreadable" || staged.bytes > PackageMaxBytes)
     throw Error("resource_limit", "The template exceeds the package limits.",
                 {{"limit", "package_bytes"}});
@@ -1066,6 +1105,7 @@ QJsonObject publicationResult(const Plan& plan, const LibrarySidecar& sidecar,
                                   {"path", iconPath(plan.name)},
                                   {"file_revision", staged.iconRevision}})},
           {"published_files", staged.files},
+          {"reopened", staged.reopened},
           {"levels", staged.levels},
           {"drawings", staged.drawings},
           {"bytes", double(staged.bytes)},

@@ -7210,5 +7210,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "library-reopen-check-compares",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "  if (failed > 0 || !differences.isEmpty())\n",
+  "replace": "  if (false)\n",
+  "why": "A staged template that does not reopen in a scene host as the document is never published (AM-W7L-9, PRD-08 #3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_publish_refuses_a_template_that_does_not_reopen"
+    ]
+   }
+  ]
  }
 ]
