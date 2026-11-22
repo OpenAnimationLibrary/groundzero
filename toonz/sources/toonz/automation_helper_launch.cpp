@@ -40,6 +40,30 @@ HelperPolicy mediaTool(const QString& kind, const QStringList& reads,
   return policy;
 }
 
+// A configured program run in a job directory, which it reads and writes
+// (contract w7-audio §4, §5): the bounds are the largest a run may ask for.
+HelperPolicy jobProgram(const QString& kind, const QString& processClass,
+                        int deadlineMs, qint64 memoryBytes,
+                        qint64 outputBytes) {
+  HelperPolicy policy;
+  policy.kind              = kind;
+  policy.processClass      = processClass;
+  policy.configuredProgram = true;
+  policy.reads             = QStringList{processClass, "staging"};
+  policy.writesStaging     = true;
+  policy.deadlineMs        = deadlineMs;
+  policy.memoryBytes       = memoryBytes;
+  policy.outputBytes       = outputBytes;
+  return policy;
+}
+
+HelperPolicy lipsyncProbe() {
+  HelperPolicy policy = mediaTool(HelperKinds::LipsyncToolsProbe,
+                                  {"lipsync_tools"}, 10000, 64 * 1024);
+  policy.processClass = "lipsync_tools";
+  return policy;
+}
+
 QVector<HelperPolicy> registeredPolicies() {
   using namespace HelperKinds;
   HelperPolicy host =
@@ -62,7 +86,12 @@ QVector<HelperPolicy> registeredPolicies() {
                  ConversionHelperOutputBytes),
       // The deadline covers the whole verification: two hashes and the probe.
       mediaTool(MovieProbe, {"media_tools", "named_files"}, 60000, 1 * MiB),
-      mediaTool(MediaToolsProbe, {"media_tools"}, 10000, 1 * MiB)};
+      mediaTool(MediaToolsProbe, {"media_tools"}, 10000, 1 * MiB),
+      jobProgram(ProgramFfprobe, "media_tools", 10000, 1024 * MiB, 1 * MiB),
+      jobProgram(ProgramFfmpeg, "media_tools", 600000, 1024 * MiB, 64 * 1024),
+      jobProgram(ProgramRhubarb, "lipsync_tools", 600000, 2048 * MiB,
+                 1 * MiB),
+      lipsyncProbe()};
 }
 
 [[noreturn]] void refuseLaunch(const HelperLaunch& launch,
@@ -81,6 +110,42 @@ void requireFits(const HelperPolicy& policy, const HelperLaunch& launch) {
                                               : "staging_not_allowed");
   if (!launch.readPaths.isEmpty() && !policy.reads.contains("named_files"))
     refuseLaunch(launch, "named_files_not_allowed");
+  if (policy.configuredProgram && !launch.environment.isEmpty())
+    refuseLaunch(launch, "environment_not_allowed");
+}
+
+// R-PROG-8 (contract w7-audio §2): a configured program inherits nothing from
+// the worker, so no DYLD_, LD_, proxy or user variable changes what it runs.
+QProcessEnvironment programEnvironment(const QString& staging) {
+  QProcessEnvironment environment;
+#ifdef _WIN32
+  const QString system = QProcessEnvironment::systemEnvironment().value(
+      "SystemRoot", "C:\\Windows");
+  environment.insert("PATH", system + "\\System32");
+  // The Windows loader and C runtime look the system folder up through it.
+  environment.insert("SystemRoot", system);
+#else
+  environment.insert("PATH", "/usr/bin:/bin");
+#endif
+  environment.insert("LC_ALL", "C");
+  if (staging.isEmpty()) return environment;
+  environment.insert("HOME", staging);
+#ifdef _WIN32
+  environment.insert("TEMP", staging);
+  environment.insert("TMP", staging);
+#else
+  environment.insert("TMPDIR", staging);
+#endif
+  return environment;
+}
+
+QProcessEnvironment helperEnvironment(const HelperLaunch& launch) {
+  auto environment = QProcessEnvironment::systemEnvironment();
+  environment.remove("GROUNDZERO_AUTOMATION_CONTROL_FD");
+  for (auto entry = launch.environment.cbegin();
+       entry != launch.environment.cend(); ++entry)
+    environment.insert(entry.key(), entry.value());
+  return environment;
 }
 
 }  // namespace
@@ -100,12 +165,9 @@ const HelperPolicy& helperPolicy(const QString& kind) {
 const HelperPolicy& startHelper(QProcess& process, const HelperLaunch& launch) {
   const HelperPolicy& policy = helperPolicy(launch.kind);
   requireFits(policy, launch);
-  auto environment = QProcessEnvironment::systemEnvironment();
-  environment.remove("GROUNDZERO_AUTOMATION_CONTROL_FD");
-  for (auto entry = launch.environment.cbegin();
-       entry != launch.environment.cend(); ++entry)
-    environment.insert(entry.key(), entry.value());
-  process.setProcessEnvironment(environment);
+  process.setProcessEnvironment(
+      policy.configuredProgram ? programEnvironment(launch.stagingDirectory)
+                               : helperEnvironment(launch));
   if (!launch.stagingDirectory.isEmpty())
     process.setWorkingDirectory(launch.stagingDirectory);
   process.setProcessChannelMode(QProcess::SeparateChannels);
