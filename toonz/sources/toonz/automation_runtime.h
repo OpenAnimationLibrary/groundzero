@@ -43,6 +43,10 @@ struct GraphicsProbe final {
   QString renderer;
   QString version;
   qint64 elapsedMs = 0;
+  // How each helper run that did not end cleanly ended (HelperEnding::toJson),
+  // in order, kept even when a later run gave a verdict: a pass after a
+  // crash shows the crash.
+  QJsonArray endings;
 
   QJsonObject toJson() const;
 };

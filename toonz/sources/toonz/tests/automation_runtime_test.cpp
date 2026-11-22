@@ -9,6 +9,7 @@
 #include <QTemporaryDir>
 
 #include <cmath>
+#include <csignal>
 #include <iostream>
 #include <stdexcept>
 
@@ -141,6 +142,21 @@ void graphicsProbeCaching(Context& context) {
           "A crashed probe helper was not reported as crashed");
   require(!graphicsState(context).usable(),
           "A crashed probe left graphics usable");
+  // Both runs of a crashing helper are reported, each with how it ended.
+  const QJsonArray endings =
+      graphicsReport(context).value("probe").toObject().value("endings")
+          .toArray();
+  require(endings.size() == 2, "A crashed probe did not report both endings");
+  for (const QJsonValue& entry : endings) {
+    const QJsonObject ending = entry.toObject();
+    require(ending.value("how") == "crashed" &&
+                ending.value("elapsed_ms").toDouble() >= 0,
+            "A crashed probe ending does not say how the helper ended");
+#ifndef _WIN32
+    require(ending.value("signal").toInt() == SIGABRT,
+            "A crashed probe ending does not carry the fatal signal");
+#endif
+  }
 #endif
   ensureGraphicsProbe(context, true);
   if (ready) {

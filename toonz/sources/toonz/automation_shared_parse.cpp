@@ -52,6 +52,11 @@
 #include <unistd.h>
 #endif
 
+#ifndef _WIN32
+#include <csignal>
+#include <unistd.h>
+#endif
+
 namespace GroundzeroAutomation {
 namespace {
 
@@ -66,6 +71,9 @@ constexpr int MaxPoseEntries     = 4096;
 constexpr int MaxThumbnailBytes  = 1024 * 1024;
 constexpr int TimeoutExit        = 124;
 constexpr int MemoryExit         = 125;
+constexpr int StderrTailBytes    = 512;
+// The helper's fatal-signal note on standard error (noteFatalSignal).
+constexpr char FatalSignalNote[] = "gz-fatal-signal:";
 
 [[noreturn]] void outOfBounds(const QString& message) {
   throw Error("resource_limit", message);
@@ -374,11 +382,63 @@ void startSelfWatchdog(int deadlineMs) {
   }).detach();
 }
 
+#ifndef _WIN32
+// Async-signal-safe: one line on standard error, then the default action, so
+// the supervisor learns which signal ended the helper (QProcess reports only
+// that it crashed).
+void noteFatalSignal(int number) {
+  const char digits[] = {char('0' + (number / 10) % 10), char('0' + number % 10),
+                         '\n'};
+  ssize_t written = write(STDERR_FILENO, FatalSignalNote,
+                          sizeof(FatalSignalNote) - 1);
+  written += write(STDERR_FILENO, digits, sizeof(digits));
+  static_cast<void>(written);
+  std::signal(number, SIG_DFL);
+  std::raise(number);
+}
+#endif
+
+void installFatalSignalNote() {
+#ifndef _WIN32
+  for (const int number : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP})
+    std::signal(number, noteFatalSignal);
+#endif
+}
+
 struct HelperRun final {
   QByteArray output;
   QString cause;
   qint64 elapsedMs = 0;
+  HelperEnding ending;
 };
+
+QString processErrorName(const QProcess& helper) {
+  switch (helper.error()) {
+  case QProcess::FailedToStart: return "failed_to_start";
+  case QProcess::Crashed: return "crashed";
+  case QProcess::Timedout: return "timed_out";
+  case QProcess::WriteError: return "write_error";
+  case QProcess::ReadError: return "read_error";
+  case QProcess::UnknownError: return {};
+  }
+  return {};
+}
+
+int noteSignal(const QByteArray& standardError) {
+  const int at = standardError.lastIndexOf(FatalSignalNote);
+  if (at < 0) return 0;
+  const int begin = at + int(sizeof(FatalSignalNote)) - 1;
+  const int end   = standardError.indexOf('\n', begin);
+  return end < 0 ? 0 : standardError.mid(begin, end - begin).toInt();
+}
+
+// The last StderrTailBytes bytes, kept while the helper runs so a chatty
+// helper cannot grow the supervisor's buffer.
+void keepTail(QByteArray& tail, const QByteArray& more) {
+  tail += more;
+  if (tail.size() > 4 * StderrTailBytes)
+    tail = tail.right(2 * StderrTailBytes);
+}
 
 QString exitCause(const QProcess& helper) {
   if (helper.exitStatus() == QProcess::CrashExit) return "crashed";
@@ -388,12 +448,28 @@ QString exitCause(const QProcess& helper) {
 }
 
 QString breach(const QProcess& helper, const QElapsedTimer& timer,
-               qint64 output, const HelperPolicy& policy) {
+               qint64 output, const HelperPolicy& policy,
+               qint64* peakMemory = nullptr) {
   if (output > policy.outputBytes) return "crashed";
   if (timer.elapsed() > policy.deadlineMs) return "timeout";
-  if (processMemoryBytes(helper.processId()) > policy.memoryBytes)
-    return "memory";
+  const qint64 memory = processMemoryBytes(helper.processId());
+  if (peakMemory && memory > *peakMemory) *peakMemory = memory;
+  if (memory > policy.memoryBytes) return "memory";
   return {};
+}
+
+// Fill the ending of a helper that has stopped.
+void recordEnding(HelperEnding& ending, const QProcess& helper,
+                  const QElapsedTimer& timer, const QByteArray& standardError,
+                  const QString& how) {
+  const bool exited = how == "exited" || how == "exit_status";
+  ending.how          = how;
+  ending.exitCode     = exited ? helper.exitCode() : -1;
+  ending.signal       = noteSignal(standardError);
+  ending.processError = processErrorName(helper);
+  ending.elapsedMs    = timer.elapsed();
+  ending.stderrTail =
+      QString::fromUtf8(standardError.right(StderrTailBytes)).left(512);
 }
 
 HelperRun superviseHelper(QProcess& helper, const HelperLaunch& launch) {
@@ -401,23 +477,41 @@ HelperRun superviseHelper(QProcess& helper, const HelperLaunch& launch) {
   timer.start();
   const HelperPolicy& policy = startHelper(helper, launch);
   HelperRun run;
+  QByteArray standardError;
   if (!helper.waitForStarted(policy.deadlineMs)) {
-    run.cause = "crashed";
+    run.cause     = "crashed";
+    run.elapsedMs = timer.elapsed();
+    recordEnding(run.ending, helper, timer, standardError,
+                 helper.error() == QProcess::FailedToStart ? "failed_to_start"
+                                                           : "start_timeout");
     return run;
   }
+  run.ending.startMs = timer.elapsed();
+  qint64 peakMemory  = -1;
   while (helper.state() != QProcess::NotRunning) {
     helper.waitForFinished(20);
     run.output += helper.readAllStandardOutput();
-    run.cause = breach(helper, timer, run.output.size(), policy);
+    keepTail(standardError, helper.readAllStandardError());
+    run.cause = breach(helper, timer, run.output.size(), policy, &peakMemory);
     if (run.cause.isEmpty()) continue;
     helper.kill();
     helper.waitForFinished(3000);
+    keepTail(standardError, helper.readAllStandardError());
     run.elapsedMs = timer.elapsed();
+    recordEnding(run.ending, helper, timer, standardError,
+                 "killed_by_worker");
+    run.ending.peakMemoryBytes = peakMemory;
     return run;
   }
   run.output += helper.readAllStandardOutput();
+  keepTail(standardError, helper.readAllStandardError());
   run.cause     = exitCause(helper);
   run.elapsedMs = timer.elapsed();
+  const bool crashed = helper.exitStatus() == QProcess::CrashExit;
+  recordEnding(run.ending, helper, timer, standardError,
+               crashed ? "crashed"
+                       : helper.exitCode() == 0 ? "exited" : "exit_status");
+  run.ending.peakMemoryBytes = peakMemory;
   return run;
 }
 
@@ -428,6 +522,9 @@ HelperLaunch helperLaunch(const Context& context, const QString& directory,
   launch.kind             = kind == "gl_probe" ? HelperKinds::GraphicsProbe
                                                : HelperKinds::ParseHelper;
   launch.stagingDirectory = directory;
+  // The graphics probe's standard error says why it ended (a loader or Qt
+  // message), which a bare "crashed" cannot.
+  launch.standardError    = kind == "gl_probe";
   launch.arguments        = QStringList{"--automation-worker", "--workspace",
                                         directory, "--parse-helper", kind};
 #ifdef BUILD_UI_PORT_TESTS
@@ -598,13 +695,36 @@ HelperProbeRun runProbeHelper(Context& context, const QString& kind) {
   HelperProbeRun result;
   result.cause              = run.cause;
   result.elapsedMs          = run.elapsedMs;
+  result.ending             = run.ending;
   const QJsonDocument reply = QJsonDocument::fromJson(run.output);
-  if (run.cause.isEmpty() && !reply.isObject()) result.cause = "crashed";
+  if (run.cause.isEmpty() && !reply.isObject()) {
+    result.cause      = "crashed";
+    result.ending.how = "no_reply";
+  }
   if (reply.isObject()) result.reply = reply.object();
   return result;
 }
 
+QJsonObject HelperEnding::toJson() const {
+  const auto optionalNumber = [](qint64 value) {
+    return value < 0 ? QJsonValue(QJsonValue::Null) : QJsonValue(double(value));
+  };
+  return {{"how", how},
+          {"exit_code", exitCode < 0 ? QJsonValue(QJsonValue::Null)
+                                     : QJsonValue(exitCode)},
+          {"signal", signal <= 0 ? QJsonValue(QJsonValue::Null)
+                                 : QJsonValue(signal)},
+          {"process_error", processError.isEmpty()
+                                ? QJsonValue(QJsonValue::Null)
+                                : QJsonValue(processError)},
+          {"start_ms", optionalNumber(startMs)},
+          {"elapsed_ms", double(elapsedMs)},
+          {"peak_memory_bytes", optionalNumber(peakMemoryBytes)},
+          {"stderr_tail", stderrTail.left(512)}};
+}
+
 int runSharedParseHelper(Context& context, const QString& kind, QFile& output) {
+  installFatalSignalNote();
   startSelfWatchdog(helperDeadlineMs(kind));
 #ifdef BUILD_UI_PORT_TESTS
   injectChildFault(context.childFault);
