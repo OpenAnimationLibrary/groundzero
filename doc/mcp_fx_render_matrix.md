@@ -28,9 +28,9 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 95 | 0 | 9 | 0 | 104 | 0 | macOS-20261121-210101 |
-| Linux | incomplete | 0 | 0 | 0 | 0 | 208 | 0 | none |
-| Windows | incomplete | 0 | 0 | 0 | 0 | 208 | 0 | none |
+| macOS | incomplete | 114 | 0 | 12 | 0 | 126 | 22 | macOS-20261121-210101 |
+| Linux | incomplete | 0 | 0 | 0 | 0 | 252 | 0 | none |
+| Windows | incomplete | 0 | 0 | 0 | 0 | 252 | 0 | none |
 
 ## Formats and the widest tolerance each may state
 
@@ -97,6 +97,17 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_dotScreenFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_motionLinesFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_burstLinesFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_diamondGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_squareGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_multiLinearGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_multiRadialGradientFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_cloudsFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_starGlowFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_adjustLevelsFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_colourOverrideFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_outBorderFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_calligraphicFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_paletteFilterFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 
 ## Tolerance and observed difference of every cell that ran
 
@@ -206,23 +217,47 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_motionLinesFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
 | `STD_burstLinesFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_burstLinesFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
+| `STD_diamondGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_diamondGradientFx` | mp4 | macOS | passed | block_error 2.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.512, block_error 0.715, max_error 3, decoded_differing_bytes 0 |
+| `STD_squareGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_squareGradientFx` | mp4 | macOS | passed | block_error 3.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 0.828, block_error 1.095, max_error 6, decoded_differing_bytes 0 |
+| `STD_multiLinearGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_multiLinearGradientFx` | mp4 | macOS | passed | block_error 3.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 0.844, block_error 1.344, max_error 5, decoded_differing_bytes 0 |
+| `STD_multiRadialGradientFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_multiRadialGradientFx` | mp4 | macOS | passed | block_error 3.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.096, block_error 1.421, max_error 12, decoded_differing_bytes 0 |
+| `STD_cloudsFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_cloudsFx` | mp4 | macOS | passed | block_error 2.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.479, block_error 0.705, max_error 3, decoded_differing_bytes 0 |
+| `STD_starGlowFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_starGlowFx` | mp4 | macOS | passed | block_error 2.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.001, block_error 0.017, max_error 5, decoded_differing_bytes 0 |
+| `STD_adjustLevelsFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_adjustLevelsFx` | mp4 | macOS | passed | block_error 5.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.675, block_error 3.01, max_error 47, decoded_differing_bytes 0 |
+| `STD_colourOverrideFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_colourOverrideFx` | mp4 | macOS | passed | block_error 4.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.5, block_error 1.982, max_error 40, decoded_differing_bytes 0 |
+| `STD_outBorderFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_outBorderFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
+| `STD_calligraphicFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_calligraphicFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
+| `STD_paletteFilterFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_paletteFilterFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
 
 ## Cells that did not pass
 
 | Status | Format | Platform | Cells | Reason |
 | --- | --- | --- | --- | --- |
-| not tested | exr_float | Linux | 52 | added to the grid; no run has covered it yet |
-| not tested | exr_float | Windows | 52 | added to the grid; no run has covered it yet |
-| not tested | exr_float | macOS | 52 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Linux | 52 | added to the grid; no run has covered it yet |
-| not tested | exr_half | Windows | 52 | added to the grid; no run has covered it yet |
-| not tested | exr_half | macOS | 52 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Linux | 52 | added to the grid; no run has covered it yet |
-| not tested | mp4 | Windows | 52 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Linux | 52 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | Windows | 52 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Linux | 63 | added to the grid; no run has covered it yet |
+| not tested | exr_float | Windows | 63 | added to the grid; no run has covered it yet |
+| not tested | exr_float | macOS | 63 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Linux | 63 | added to the grid; no run has covered it yet |
+| not tested | exr_half | Windows | 63 | added to the grid; no run has covered it yet |
+| not tested | exr_half | macOS | 63 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Linux | 63 | added to the grid; no run has covered it yet |
+| not tested | mp4 | Windows | 63 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Linux | 63 | added to the grid; no run has covered it yet |
+| not tested | png_sequence | Windows | 63 | added to the grid; no run has covered it yet |
 | unverified | mp4 | macOS | 2 | the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 2 | the block tolerance 1.0 does not separate this picture from STD_calligraphicFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_dotScreenFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_outBorderFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 10.0 does not separate this picture from STD_burstLinesFx's (block error 9.938); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 15.0 does not separate this picture from screenFx's (block error 5.533); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_backlitFx's (block error 3.277); the movie cannot confirm it, the PNG cell of the type is the check |
@@ -326,6 +361,22 @@ References are kept per platform and compared exactly on that platform. Fewer th
 - cpu: `arm64 (built for arm64)`
 - qt: `built 5.15.19, running 5.15.19`
 - graphics_backend: `cocoa, probe {'elapsed_ms': 751, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
+- plugins: `policy builtin_only`
+- fonts: `usable True`
+- media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
+- codec: `mp4 encoder libx264, available True`
+- render_profiles: `rgba8-png, opaque8-mp4, rgba-half-exr, rgba-float-exr`
+
+### Run `macOS-20261121-204543` on macOS
+
+- recorded: 2026-11-21 20:45:43
+- reason: Titles S4a admits twelve gradient, level and palette-aware types (w8-fx-families S4a)
+- covered: 12 of 50 types
+- build: `groundzero 1.8 digest 70574ce8ac94a49c2c3ac02b7bcf426b7fa51ba9e0a6a1b550b0a7b65fe9fe9f`
+- operating_system: `macos 27.2`
+- cpu: `arm64 (built for arm64)`
+- qt: `built 5.15.19, running 5.15.19`
+- graphics_backend: `cocoa, probe {'elapsed_ms': 495, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
 - plugins: `policy builtin_only`
 - fonts: `usable True`
 - media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`

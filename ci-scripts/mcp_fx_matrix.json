@@ -153,6 +153,24 @@
     "codec": "mp4 encoder libx264, available True",
     "render_profiles": "rgba8-png, opaque8-mp4, rgba-half-exr, rgba-float-exr"
    }
+  },
+  "macOS-20261121-204543": {
+   "platform": "macOS",
+   "recorded": "2026-11-21 20:45:43",
+   "reason": "Titles S4a admits twelve gradient, level and palette-aware types (w8-fx-families S4a)",
+   "covered": "12 of 50 types",
+   "identity": {
+    "build": "groundzero 1.8 digest 70574ce8ac94a49c2c3ac02b7bcf426b7fa51ba9e0a6a1b550b0a7b65fe9fe9f",
+    "operating_system": "macos 27.2",
+    "cpu": "arm64 (built for arm64)",
+    "qt": "built 5.15.19, running 5.15.19",
+    "graphics_backend": "cocoa, probe {'elapsed_ms': 495, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}",
+    "plugins": "policy builtin_only",
+    "fonts": "usable True",
+    "media_tools": "ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a",
+    "codec": "mp4 encoder libx264, available True",
+    "render_profiles": "rgba8-png, opaque8-mp4, rgba-half-exr, rgba-float-exr"
+   }
   }
  },
  "cells": {
@@ -4702,6 +4720,977 @@
      },
      "reason": "the block tolerance 1.0 does not separate this picture from STD_dotScreenFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check",
      "run": "macOS-20261121-210101"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_diamondGradientFx": {
+   "png_sequence": {
+    "macOS": {
+     "reference": "89e81e3accba0921b72b614a5463ed82af22920b3a7f902c7e6cf9657e0e4fdf",
+     "status": "passed",
+     "tolerance": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0,
+      "why": ""
+     },
+     "observed": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "reference": "89e81e3accba0921b72b614a5463ed82af22920b3a7f902c7e6cf9657e0e4fdf",
+     "decoded_reference": "9c436204812b516baec4121cf0d731a1731106ee7a35e252916ec537d4743721",
+     "separation": {
+      "nearest_other_block_error": 50.17,
+      "nearest_other_type": "STD_squareGradientFx"
+     },
+     "status": "passed",
+     "tolerance": {
+      "block_error": 2.0,
+      "mean_error": 2.0,
+      "decoded_differing_bytes": 0,
+      "why": "set per cell from the recorded run: the observed error times 1.25, rounded up, plus one code value; the largest of 16 pixel blocks bounds a misplaced or missing effect, the mean error the whole frame; the decoded bytes must equal the stored decode (determinism only)"
+     },
+     "observed": {
+      "mean_error": 0.512,
+      "block_error": 0.715,
+      "max_error": 3,
+      "decoded_differing_bytes": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_squareGradientFx": {
+   "png_sequence": {
+    "macOS": {
+     "reference": "5618b6a73552f3ad6f43fc63353c499cd25fa1e7ad14a734274f80052a73b83d",
+     "status": "passed",
+     "tolerance": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0,
+      "why": ""
+     },
+     "observed": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "reference": "5618b6a73552f3ad6f43fc63353c499cd25fa1e7ad14a734274f80052a73b83d",
+     "decoded_reference": "f0ad13d3c558fa7eef418140d759bbb7df37db22f5615837b07958123c42ca47",
+     "separation": {
+      "nearest_other_block_error": 49.721,
+      "nearest_other_type": "STD_diamondGradientFx"
+     },
+     "status": "passed",
+     "tolerance": {
+      "block_error": 3.0,
+      "mean_error": 3.0,
+      "decoded_differing_bytes": 0,
+      "why": "set per cell from the recorded run: the observed error times 1.25, rounded up, plus one code value; the largest of 16 pixel blocks bounds a misplaced or missing effect, the mean error the whole frame; the decoded bytes must equal the stored decode (determinism only)"
+     },
+     "observed": {
+      "mean_error": 0.828,
+      "block_error": 1.095,
+      "max_error": 6,
+      "decoded_differing_bytes": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_multiLinearGradientFx": {
+   "png_sequence": {
+    "macOS": {
+     "reference": "d8ccc02f9a0670fdd590a849237fdf793f4ce7cc9c34318324159d382d9ca7e8",
+     "status": "passed",
+     "tolerance": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0,
+      "why": ""
+     },
+     "observed": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "reference": "d8ccc02f9a0670fdd590a849237fdf793f4ce7cc9c34318324159d382d9ca7e8",
+     "decoded_reference": "df6a0bc58415acdeb2fe0f6435364468b23d0b465355486ac0976c3652ad1484",
+     "separation": {
+      "nearest_other_block_error": 55.502,
+      "nearest_other_type": "STD_diamondGradientFx"
+     },
+     "status": "passed",
+     "tolerance": {
+      "block_error": 3.0,
+      "mean_error": 3.0,
+      "decoded_differing_bytes": 0,
+      "why": "set per cell from the recorded run: the observed error times 1.25, rounded up, plus one code value; the largest of 16 pixel blocks bounds a misplaced or missing effect, the mean error the whole frame; the decoded bytes must equal the stored decode (determinism only)"
+     },
+     "observed": {
+      "mean_error": 0.844,
+      "block_error": 1.344,
+      "max_error": 5,
+      "decoded_differing_bytes": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_multiRadialGradientFx": {
+   "png_sequence": {
+    "macOS": {
+     "reference": "8d9be2c54c444f8bdf4e6aa79d6004ccd71c2bcfa5c866bed33ae6c9d5215625",
+     "status": "passed",
+     "tolerance": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0,
+      "why": ""
+     },
+     "observed": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "reference": "8d9be2c54c444f8bdf4e6aa79d6004ccd71c2bcfa5c866bed33ae6c9d5215625",
+     "decoded_reference": "167a2553104f269047fae357b0899012a8f9237b49a37c4b3fc4656143ff4218",
+     "separation": {
+      "nearest_other_block_error": 86.251,
+      "nearest_other_type": "STD_diamondGradientFx"
+     },
+     "status": "passed",
+     "tolerance": {
+      "block_error": 3.0,
+      "mean_error": 3.0,
+      "decoded_differing_bytes": 0,
+      "why": "set per cell from the recorded run: the observed error times 1.25, rounded up, plus one code value; the largest of 16 pixel blocks bounds a misplaced or missing effect, the mean error the whole frame; the decoded bytes must equal the stored decode (determinism only)"
+     },
+     "observed": {
+      "mean_error": 1.096,
+      "block_error": 1.421,
+      "max_error": 12,
+      "decoded_differing_bytes": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_cloudsFx": {
+   "png_sequence": {
+    "macOS": {
+     "reference": "35cd8d19a4e3dd412f8697238de24cd120751757ad872b36034597f6ae274c30",
+     "status": "passed",
+     "tolerance": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0,
+      "why": ""
+     },
+     "observed": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "reference": "35cd8d19a4e3dd412f8697238de24cd120751757ad872b36034597f6ae274c30",
+     "decoded_reference": "707841f27d7773df424ef9f0ffc4b36be7e17e992facea6eeb64adb838691be4",
+     "separation": {
+      "nearest_other_block_error": 63.511,
+      "nearest_other_type": "STD_calligraphicFx"
+     },
+     "status": "passed",
+     "tolerance": {
+      "block_error": 2.0,
+      "mean_error": 2.0,
+      "decoded_differing_bytes": 0,
+      "why": "set per cell from the recorded run: the observed error times 1.25, rounded up, plus one code value; the largest of 16 pixel blocks bounds a misplaced or missing effect, the mean error the whole frame; the decoded bytes must equal the stored decode (determinism only)"
+     },
+     "observed": {
+      "mean_error": 0.479,
+      "block_error": 0.705,
+      "max_error": 3,
+      "decoded_differing_bytes": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_starGlowFx": {
+   "png_sequence": {
+    "macOS": {
+     "reference": "b69fb6e3b9bbf4aaca7bd00174352576ede903b9c9883c3e72be01264be29b53",
+     "status": "passed",
+     "tolerance": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0,
+      "why": ""
+     },
+     "observed": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "reference": "b69fb6e3b9bbf4aaca7bd00174352576ede903b9c9883c3e72be01264be29b53",
+     "decoded_reference": "c1f7d702a80ae5e7dc52d62ef2577cbbb25c045d6dda3a49a872130518f48cc0",
+     "separation": {
+      "nearest_other_block_error": 49.824,
+      "nearest_other_type": "STD_squareGradientFx"
+     },
+     "status": "passed",
+     "tolerance": {
+      "block_error": 2.0,
+      "mean_error": 2.0,
+      "decoded_differing_bytes": 0,
+      "why": "set per cell from the recorded run: the observed error times 1.25, rounded up, plus one code value; the largest of 16 pixel blocks bounds a misplaced or missing effect, the mean error the whole frame; the decoded bytes must equal the stored decode (determinism only)"
+     },
+     "observed": {
+      "mean_error": 0.001,
+      "block_error": 0.017,
+      "max_error": 5,
+      "decoded_differing_bytes": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_adjustLevelsFx": {
+   "png_sequence": {
+    "macOS": {
+     "reference": "a6b30cd0b92ae846a9821bbf446725ae1c56492cca4f449b20d9cd43ac9d1556",
+     "status": "passed",
+     "tolerance": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0,
+      "why": ""
+     },
+     "observed": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "reference": "a6b30cd0b92ae846a9821bbf446725ae1c56492cca4f449b20d9cd43ac9d1556",
+     "decoded_reference": "ef1f16e3289f6028621572d413f7913a7262cb1d86c5eb8c3526811166eeeefc",
+     "separation": {
+      "nearest_other_block_error": 125.887,
+      "nearest_other_type": "STD_squareGradientFx"
+     },
+     "status": "passed",
+     "tolerance": {
+      "block_error": 5.0,
+      "mean_error": 4.0,
+      "decoded_differing_bytes": 0,
+      "why": "set per cell from the recorded run: the observed error times 1.25, rounded up, plus one code value; the largest of 16 pixel blocks bounds a misplaced or missing effect, the mean error the whole frame; the decoded bytes must equal the stored decode (determinism only)"
+     },
+     "observed": {
+      "mean_error": 1.675,
+      "block_error": 3.01,
+      "max_error": 47,
+      "decoded_differing_bytes": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_colourOverrideFx": {
+   "png_sequence": {
+    "macOS": {
+     "reference": "0d918444ae6a2e3cb9d189f78f3a5bcadf3dd9346efe89e646b3819399f20da6",
+     "status": "passed",
+     "tolerance": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0,
+      "why": ""
+     },
+     "observed": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "reference": "0d918444ae6a2e3cb9d189f78f3a5bcadf3dd9346efe89e646b3819399f20da6",
+     "decoded_reference": "045e299c2a61e36eb8dafbde961566216a1fdd8aee3a52f3bbea2d58adde589d",
+     "separation": {
+      "nearest_other_block_error": 84.667,
+      "nearest_other_type": "STD_calligraphicFx"
+     },
+     "status": "passed",
+     "tolerance": {
+      "block_error": 4.0,
+      "mean_error": 2.0,
+      "decoded_differing_bytes": 0,
+      "why": "set per cell from the recorded run: the observed error times 1.25, rounded up, plus one code value; the largest of 16 pixel blocks bounds a misplaced or missing effect, the mean error the whole frame; the decoded bytes must equal the stored decode (determinism only)"
+     },
+     "observed": {
+      "mean_error": 0.5,
+      "block_error": 1.982,
+      "max_error": 40,
+      "decoded_differing_bytes": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_outBorderFx": {
+   "png_sequence": {
+    "macOS": {
+     "reference": "f0651da1d48878091665e5c0980aacedcbc85fadc897fd3faaa6617014f89b19",
+     "status": "passed",
+     "tolerance": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0,
+      "why": ""
+     },
+     "observed": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "reference": "f0651da1d48878091665e5c0980aacedcbc85fadc897fd3faaa6617014f89b19",
+     "decoded_reference": "3381de4ca9f3a477f25989dfc8b744e7916046b7aa369f61a9a2f7dc0963ec9e",
+     "separation": {
+      "nearest_other_block_error": 0.0,
+      "nearest_other_type": "STD_calligraphicFx"
+     },
+     "status": "unverified",
+     "tolerance": {
+      "block_error": 1.0,
+      "mean_error": 1.0,
+      "decoded_differing_bytes": 0,
+      "why": "set per cell from the recorded run: the observed error times 1.25, rounded up, plus one code value; the largest of 16 pixel blocks bounds a misplaced or missing effect, the mean error the whole frame; the decoded bytes must equal the stored decode (determinism only)"
+     },
+     "observed": {
+      "mean_error": 0.0,
+      "block_error": 0.0,
+      "max_error": 0,
+      "decoded_differing_bytes": 0
+     },
+     "reason": "the block tolerance 1.0 does not separate this picture from STD_calligraphicFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check",
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_calligraphicFx": {
+   "png_sequence": {
+    "macOS": {
+     "reference": "e5acb1e6ecd6e415dd049ec51328ef182ade1c9a77579dfcf8acdbfcb17d173d",
+     "status": "passed",
+     "tolerance": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0,
+      "why": ""
+     },
+     "observed": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "reference": "e5acb1e6ecd6e415dd049ec51328ef182ade1c9a77579dfcf8acdbfcb17d173d",
+     "decoded_reference": "3381de4ca9f3a477f25989dfc8b744e7916046b7aa369f61a9a2f7dc0963ec9e",
+     "separation": {
+      "nearest_other_block_error": 0.0,
+      "nearest_other_type": "STD_outBorderFx"
+     },
+     "status": "unverified",
+     "tolerance": {
+      "block_error": 1.0,
+      "mean_error": 1.0,
+      "decoded_differing_bytes": 0,
+      "why": "set per cell from the recorded run: the observed error times 1.25, rounded up, plus one code value; the largest of 16 pixel blocks bounds a misplaced or missing effect, the mean error the whole frame; the decoded bytes must equal the stored decode (determinism only)"
+     },
+     "observed": {
+      "mean_error": 0.0,
+      "block_error": 0.0,
+      "max_error": 0,
+      "decoded_differing_bytes": 0
+     },
+     "reason": "the block tolerance 1.0 does not separate this picture from STD_outBorderFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check",
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_half": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "exr_float": {
+    "macOS": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   }
+  },
+  "STD_paletteFilterFx": {
+   "png_sequence": {
+    "macOS": {
+     "reference": "07e16856171832824f38166970e87a0324ea16a293e12da8ed06b6b4f172a3b5",
+     "status": "passed",
+     "tolerance": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0,
+      "why": ""
+     },
+     "observed": {
+      "max_color": 0,
+      "max_alpha": 0,
+      "differing_pixels": 0
+     },
+     "run": "macOS-20261121-204543"
+    },
+    "Linux": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    },
+    "Windows": {
+     "status": "not_tested",
+     "reason": "added to the grid; no run has covered it yet"
+    }
+   },
+   "mp4": {
+    "macOS": {
+     "reference": "07e16856171832824f38166970e87a0324ea16a293e12da8ed06b6b4f172a3b5",
+     "decoded_reference": "3381de4ca9f3a477f25989dfc8b744e7916046b7aa369f61a9a2f7dc0963ec9e",
+     "separation": {
+      "nearest_other_block_error": 0.0,
+      "nearest_other_type": "STD_calligraphicFx"
+     },
+     "status": "unverified",
+     "tolerance": {
+      "block_error": 1.0,
+      "mean_error": 1.0,
+      "decoded_differing_bytes": 0,
+      "why": "set per cell from the recorded run: the observed error times 1.25, rounded up, plus one code value; the largest of 16 pixel blocks bounds a misplaced or missing effect, the mean error the whole frame; the decoded bytes must equal the stored decode (determinism only)"
+     },
+     "observed": {
+      "mean_error": 0.0,
+      "block_error": 0.0,
+      "max_error": 0,
+      "decoded_differing_bytes": 0
+     },
+     "reason": "the block tolerance 1.0 does not separate this picture from STD_calligraphicFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check",
+     "run": "macOS-20261121-204543"
     },
     "Linux": {
      "status": "not_tested",

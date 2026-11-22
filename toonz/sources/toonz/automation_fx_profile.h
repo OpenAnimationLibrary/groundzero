@@ -77,6 +77,10 @@ void clampAutomationFxValues(TFx* fx);
 // Per-type profile facts for fx.catalog, fx.graph and render preflight.
 QJsonObject automationFxProfileDescription(const QString& type);
 QJsonArray automationFxProfileDiagnostics(TFx* fx);
+// Whether fx's Source chain (port 0, upstream) reaches a level column holding
+// a Toonz raster or vector level: palette-aware effects act only there
+// (w8-fx-families section 4). Implemented by the titles family.
+bool automationFxToonzLevelSourceReached(TFx* fx);
 std::vector<AutomationFxExtent> automationFxExtents(const std::string& type);
 // Whether fx.catalog lists the type's parameters only when a call names it
 // (the deformers, whose parameter lists are long).

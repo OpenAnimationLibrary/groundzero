@@ -3,7 +3,7 @@
  "claims": {
   "protocol_version": 6,
   "fx_profile": "builtin-2d-v2",
-  "fx_builtins": 52
+  "fx_builtins": 63
  },
  "platforms": {
   "qualified": [
@@ -422,11 +422,6 @@
    "toolset": "audio",
    "writes": true
   },
-  "audio.gain.set": {
-   "origin": "worker",
-   "toolset": "audio",
-   "writes": true
-  },
   "audio.import": {
    "origin": "worker",
    "toolset": "audio",
@@ -441,11 +436,6 @@
    "origin": "worker",
    "toolset": "audio",
    "writes": true
-  },
-  "audio.waveform": {
-   "origin": "worker",
-   "toolset": "audio",
-   "writes": false
   },
   "automation.capabilities": {
    "origin": "worker",
@@ -572,21 +562,6 @@
    "toolset": "core",
    "writes": true
   },
-  "cast.collection.create": {
-   "origin": "worker",
-   "toolset": "cast",
-   "writes": true
-  },
-  "cast.collection.delete": {
-   "origin": "worker",
-   "toolset": "cast",
-   "writes": true
-  },
-  "cast.collection.update": {
-   "origin": "worker",
-   "toolset": "cast",
-   "writes": true
-  },
   "cast.consolidate": {
    "origin": "worker",
    "toolset": "cast",
@@ -602,39 +577,9 @@
    "toolset": "cast",
    "writes": true
   },
-  "cast.folder.create": {
-   "origin": "worker",
-   "toolset": "cast",
-   "writes": true
-  },
-  "cast.folder.remove": {
-   "origin": "worker",
-   "toolset": "cast",
-   "writes": true
-  },
-  "cast.folder.rename": {
-   "origin": "worker",
-   "toolset": "cast",
-   "writes": true
-  },
-  "cast.levels.update": {
-   "origin": "worker",
-   "toolset": "cast",
-   "writes": true
-  },
   "cast.list": {
    "origin": "worker",
    "toolset": "core",
-   "writes": false
-  },
-  "cast.organization": {
-   "origin": "worker",
-   "toolset": "cast",
-   "writes": false
-  },
-  "cast.removal.plan": {
-   "origin": "worker",
-   "toolset": "cast",
    "writes": false
   },
   "cast.usage": {

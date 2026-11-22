@@ -478,6 +478,14 @@ QJsonArray automationFxProfileDiagnostics(TFx* fx) {
     if (input && !input->isConnected())
       result.append(missingInput(fx->getFxType(), port));
   }
+  if (listed(profile->dependencies, "toonz_level_source") &&
+      !automationFxToonzLevelSourceReached(fx))
+    result.append(QJsonObject{
+        {"code", "TOONZ_LEVEL_SOURCE_REQUIRED"},
+        {"message",
+         "This effect acts only on a Toonz raster or vector level: its "
+         "Source chain does not reach one, so it passes the image through "
+         "unchanged."}});
   return result;
 }
 

@@ -11,6 +11,11 @@
 #include "tparamcontainer.h"
 #include "tparamset.h"
 #include "tspectrumparam.h"
+#include "toonz/tcolumnfx.h"
+#include "toonz/txshcell.h"
+#include "toonz/txshlevelcolumn.h"
+#include "toonz/txshleveltypes.h"
+#include "toonz/txshsimplelevel.h"
 #include "tstream.h"
 
 #include <QFontDatabase>
@@ -392,24 +397,112 @@ void kindsMatchByTypeOrName() {
           "Ranges take the range kind by native type");
 }
 
+bool hasDiagnostic(TFx* fx, const char* code) {
+  for (const QJsonValue& item : automationFxProfileDiagnostics(fx))
+    if (item.toObject().value("code") == code) return true;
+  return false;
+}
+
+TXshLevelColumnP levelColumn(int type) {
+  TXshSimpleLevelP level(new TXshSimpleLevel(L"diagnostic"));
+  level->setType(type);
+  TXshLevelColumnP column(new TXshLevelColumn());
+  column->setCell(0, TXshCell(TXshLevelP(level.getPointer()), TFrameId(1)));
+  return column;
+}
+
+// TOONZ_LEVEL_SOURCE_REQUIRED (FXR-09 F2), the base-approved FX API hook: a
+// palette effect whose Source chain reaches a Toonz raster or vector level
+// column, through pass-through effects too, has no diagnostic; one on a
+// full-colour level or with no Source has it.
+void toonzLevelSourceDiagnostic() {
+  const TFxP recolor = create("STD_colourOverrideFx");
+  const char* code   = "TOONZ_LEVEL_SOURCE_REQUIRED";
+  require(hasDiagnostic(recolor.getPointer(), code),
+          "A palette effect with no Source is diagnosed");
+  const TXshLevelColumnP toonz = levelColumn(TZP_XSHLEVEL);
+  recolor->getInputPort(0)->setFx(toonz->getLevelColumnFx());
+  require(!hasDiagnostic(recolor.getPointer(), code),
+          "A Toonz raster level column is a palette source");
+  const TFxP blur               = create("STD_blurFx");
+  const TXshLevelColumnP vector = levelColumn(PLI_XSHLEVEL);
+  blur->getInputPort(0)->setFx(vector->getLevelColumnFx());
+  recolor->getInputPort(0)->setFx(blur.getPointer());
+  require(!hasDiagnostic(recolor.getPointer(), code),
+          "A vector level reached through a pass-through effect is a source");
+  const TXshLevelColumnP raster = levelColumn(OVL_XSHLEVEL);
+  blur->getInputPort(0)->setFx(raster->getLevelColumnFx());
+  require(hasDiagnostic(recolor.getPointer(), code),
+          "A full-colour raster level is not a palette source");
+  const TFxP gradient = create("STD_diamondGradientFx");
+  require(!hasDiagnostic(gradient.getPointer(), code),
+          "Types without the dependency are never diagnosed");
+  recolor->getInputPort(0)->setFx(nullptr);
+}
+
+// Every admitted titles type validates at its clamped native defaults, and
+// fx.parameter.* can edit each of its public parameters.
+void titlesRowsAdmitTheirDefaults() {
+  for (const AutomationFxFamily* family : automationFxFamilies()) {
+    if (std::string(family->name) != "titles") continue;
+    for (const AutomationFxTypeProfile& row : family->types) {
+      const TFxP fx = create(row.type);
+      clampAutomationFxValues(fx.getPointer());
+      validateAutomationFxProfile(fx.getPointer());
+      TParamContainer* params = fx->getParams();
+      for (int index = 0; index < params->getParamCount(); ++index) {
+        const TParamVar* entry = params->getParamVar(index);
+        if (entry->isHidden() || entry->isObsolete()) continue;
+        require(!automationFxParameterSchema(fx.getPointer(), entry->getParam(),
+                                             entry->getName())
+                     .isEmpty(),
+                std::string(row.type) + " admits " + entry->getName());
+      }
+    }
+  }
+}
+
+void cloudsKeepMinBelowMax() {
+  const TFxP clouds = create("STD_cloudsFx");
+  auto* low = dynamic_cast<TDoubleParam*>(clouds->getParams()->getParam("min"));
+  auto* high =
+      dynamic_cast<TDoubleParam*>(clouds->getParams()->getParam("max"));
+  validateAutomationFxProfile(clouds.getPointer());
+  low->setDefaultValue(0.6);
+  high->setDefaultValue(0.6);
+  requireCode([&] { validateAutomationFxProfile(clouds.getPointer()); },
+              "PARAMETER_CONSTRAINT", "Clouds min equal to max");
+  low->setDefaultValue(0.2);
+  key(high, 0, 0.9);
+  key(high, 10, 0.1);
+  requireCode([&] { validateAutomationFxProfile(clouds.getPointer()); },
+              "PARAMETER_CONSTRAINT", "Clouds max keyed below min");
+}
+
 }  // namespace
 
 void runAutomationFxTitleKindsTests() {
   kindsMatchByTypeOrName();
-  const AutomationFxFamily family = titleKindFamily();
-  ScopedAutomationFxFamilies scope({&family});
-  require(automationFxRegistryProblems().isEmpty(),
-          "The test rows are sound: " +
-              automationFxRegistryProblems().join("; ").toStdString());
-  rangeKind();
-  rangeSpeedHandles();
-  spectrumKind();
-  textKind();
-  fontKind();
-  styleIndexKind();
-  presetsKeepTheKinds();
+  {
+    const AutomationFxFamily family = titleKindFamily();
+    ScopedAutomationFxFamilies scope({&family});
+    require(automationFxRegistryProblems().isEmpty(),
+            "The test rows are sound: " +
+                automationFxRegistryProblems().join("; ").toStdString());
+    rangeKind();
+    rangeSpeedHandles();
+    spectrumKind();
+    textKind();
+    fontKind();
+    styleIndexKind();
+    presetsKeepTheKinds();
+  }
+  toonzLevelSourceDiagnostic();
+  titlesRowsAdmitTheirDefaults();
+  cloudsKeepMinBelowMax();
   std::cout << "automation-fx-title-kinds-test: range, spectrum, text, font, "
-               "style index list and presets PASS\n";
+               "style index list, presets, Toonz level source, titles rows and "
+               "clouds order PASS\n";
 }
 
 }  // namespace GroundzeroAutomation

@@ -139,6 +139,24 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
         "thickness": 12,
         "seed": 9,
     },
+    # Gradients, levels and palette-aware effects (w8-fx-families S4a).
+    "STD_diamondGradientFx": {
+        "size": 30,
+        "colors": [
+            {"position": 0, "color": [255, 220, 120, 255]},
+            {"position": 1, "color": [20, 40, 160, 255]},
+        ],
+    },
+    "STD_squareGradientFx": {"size": 40},
+    "STD_multiLinearGradientFx": {"period": 20, "wave_amplitude": 4},
+    "STD_multiRadialGradientFx": {"period": 15},
+    "STD_cloudsFx": {"size": 20, "evolution": 5},
+    "STD_starGlowFx": {"gain": 4, "verticalLength": 12, "horizontalLength": 12},
+    "STD_adjustLevelsFx": {"out_rgb": [40, 200], "gamma_rgb": 1.5},
+    "STD_colourOverrideFx": {"style1": 1, "color1": [255, 0, 0, 255]},
+    "STD_outBorderFx": {"Thickness": 12},
+    "STD_calligraphicFx": {"Thickness": 12, "Color_Index": [1]},
+    "STD_paletteFilterFx": {"keep": 1, "indexes": [1, [2, 3]]},
 }
 
 ORIGINAL_TYPES = (

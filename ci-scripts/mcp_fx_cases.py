@@ -267,7 +267,9 @@ def fx_native_connection_refusal_keeps_the_previous_link(case: NativeAcceptance)
 
 def _first_parameter(entry: dict[str, Any], animatable: bool) -> dict[str, Any] | None:
     for parameter in entry["parameters"]:
-        if parameter["supported"] and (not animatable or parameter["animatable"]):
+        # A static parameter (a spectrum) is natively animatable but takes no keys.
+        static = parameter["schema"].get("static", False)
+        if parameter["supported"] and (not animatable or (parameter["animatable"] and not static)):
             if not animatable or parameter["schema"].get("type") in ("number", "array"):
                 return parameter
     return None
