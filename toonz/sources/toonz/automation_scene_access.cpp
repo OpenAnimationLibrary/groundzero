@@ -1512,6 +1512,22 @@ QJsonArray documentRows(Context& context) {
   return rows;
 }
 
+QJsonObject reopenInSceneHost(Context& context, const QString& scenePath) {
+  const QByteArray sceneBytes =
+      readSource(scenePath, SceneFileLimitBytes, "scene_limit");
+  const QJsonObject load = loadParams(
+      context, scenePath, {},
+      {{"project_id", "standalone"}, {"project_binding", "override"}},
+      sceneBytes);
+  auto host = startHost(
+      context, "reopen_" + QUuid::createUuid().toString(QUuid::WithoutBraces),
+      sceneBytes);
+  // openHost removes the host when the open fails.
+  const QJsonObject report = openHost(context, *host, load);
+  removeHost(*host);
+  return report;
+}
+
 QJsonObject readOnlyCapabilities(Context&) {
   return {{"available", true},
           {"max_documents", ReadOnlyDocumentLimit},

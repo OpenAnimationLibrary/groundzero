@@ -1082,6 +1082,11 @@
    "toolset": "sheet",
    "writes": true
   },
+  "library.delete": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
   "library.inspect": {
    "origin": "worker",
    "toolset": "shared-library",
@@ -1091,6 +1096,21 @@
    "origin": "worker",
    "toolset": "shared-library",
    "writes": false
+  },
+  "library.preview": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": false
+  },
+  "library.publish": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "library.rename": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
   },
   "library.thumbnail": {
    "origin": "worker",
@@ -4632,9 +4652,24 @@
    }
   },
   {
+   "id": "library.template_lifecycle",
+   "domain": "Production assets and timing",
+   "outcome": "Publish a document as a new Library template or a new revision with a fresh level folder, and preview, rename or delete templates with recovery copies, plan digests, known consumers and journal-backed outcomes.",
+   "classification": "exposed",
+   "tools": [
+    "library.preview",
+    "library.publish",
+    "library.rename",
+    "library.delete"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "library.publish_and_insert",
    "domain": "Production assets and timing",
-   "outcome": "Insert Library items into a scene and publish templates, poses and studio palettes.",
+   "outcome": "Insert Library items into a scene and publish and load pose sets.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {

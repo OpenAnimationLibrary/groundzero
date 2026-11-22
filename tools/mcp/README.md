@@ -2342,6 +2342,48 @@ palette in memory can still overwrite the change when it saves.
 `studio_palette.folder.delete` removes an empty folder (only the .DS_Store,
 Thumbs.db or desktop.ini files of the system may be in it), never `Global Palettes`.
 
+Library templates are written the same way, under `--shared-write library`.
+`library.publish` writes a document's root sheet as `templates/<name>.tnz` with
+its sidecar `<name>.libinfo` and, with `thumbnail_artifact_id` (a PNG frame of a
+render job this worker still holds; `artifacts_unavailable` after `job.discard`),
+the icon `templates/sceneIcons/<name> .png`. The document is first saved and
+verified as a private package; its files go into a level folder
+`<name>_r<revision>` (the name in ASCII letters, digits, space, dash and
+underscore) that the scene names as `$scenefolder/<folder>/...`, so no template
+refers to anything outside the Library. Before any Library file changes, the
+staged template is reopened from its private copy in a scene host and must load
+every level with the document's sheets, levels, frames, effects and drawings
+(`reopened` in the result); otherwise the call returns `invalid_package` with
+`details.stage: "reopen"`. `target.mode: "new"` creates an item with
+a new id at revision 1 (`on_collision` `reject` or `suffix`, the native numbering)
+and never overwrites; the item becomes visible last, when its `.tnz` appears.
+`target.mode: "new_revision"` takes the `item_id`, `expected_item_revision`,
+`expected_file_revision`, `write_policy: "write_through"` and the `plan_digest` of
+`library.preview`: the new revision gets a fresh level folder, the earlier ones
+stay for scenes that still read them (listed in the sidecar as
+`supersededLevelFolder` elements, which the editor skips), and the previous
+`.tnz`, sidecar and icon are kept in recovery. `library.rename` moves the sidecar,
+icon and template to a new name, keeping id, revision and level folder;
+`library.delete` moves the template, sidecar, icon and the level folder into
+recovery, except a folder another item's sidecar claims, which stays and is
+reported, and refuses an item a scanned scene names unless
+`on_known_consumers: "proceed"`. Every result lists the files it touched with
+their revisions (`shared_files` in `effects`), the recovery entries and the known
+consumers, whose completeness is always `partial` (`unconfigured_projects`: other
+projects are never scanned). A failing step undoes the earlier ones and returns
+`partially_applied` with `outcome: "rolled_back"` (or `partial` with the files
+that could not be restored).
+
+Every shared write (studio palettes and Library) records a journal intent before
+its first file effect: the root's role, each path it may change with the revision
+expected before and planned after, and the recovery folder. `operation.status` of
+such a write reports a `verdict` in any state, judged from the files as they are
+now: `applied` when every path holds its planned revision, `not_applied` when every
+path holds its expected one, `mixed` otherwise, with each path's `found`
+(`planned_revision`, `expected_revision`, `other` or `absent`) in the
+verdict's `shared_files`; a worker that does not hold the root reports
+`not_checked` and leaves the operation for one that does.
+
 User scenes open read-only in the `core` toolset. `project.list` lists the read
 roots (the workspace and each `--input-root`) and the native projects under them,
 at most depth 4, 20,000 entries and 10 seconds per call, paged at 64. A folder is
@@ -3499,8 +3541,9 @@ the adapter and the live editor bridge add the rest.
   `offset_layer.train`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.ik.apply`,
   `rig.inspect`, `rig.pin.clear`, `rig.pin.set`, `rig.skeleton.inspect`, `tracker.analyze`,
   `tracker.apply`, `tracker.regions.set`
-- `shared-library` toolset (26):
-  `library.inspect`, `library.list`, `library.thumbnail`, `palette.color_model.inspect`,
+- `shared-library` toolset (30):
+  `library.delete`, `library.inspect`, `library.list`, `library.preview`, `library.publish`,
+  `library.rename`, `library.thumbnail`, `palette.color_model.inspect`,
   `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`,
   `palette.link.set`, `palette.link.update`, `palette.links`, `palette.reference_colors.apply`,
   `palette.studio.load`, `shared.consumers`, `shared.roots`, `studio_palette.delete`,

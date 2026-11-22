@@ -7172,5 +7172,123 @@
     ]
    }
   ]
+ },
+ {
+  "id": "studio-publish-shared-intent",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "native": true,
+  "find": "      {sharedIntentFile(joined(folder, name), QJsonValue(), bytes.revision)},\n",
+  "replace": "      {},\n",
+  "why": "A studio palette publication names the palette it creates in its journal intent, so a crash after it is judged by that file (R-DUR, decision 7).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_crash_reports_its_files"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "shared-verdict-reads-the-files",
+  "file": "toonz/sources/toonz/automation_journal.cpp",
+  "native": true,
+  "find": "    planned  = planned && now == row.value(\"planned_revision\").toString();\n",
+  "replace": "    planned  = planned;\n",
+  "why": "A shared write is applied only when every planned path holds its planned revision.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationJournalTests"
+    ]
+   },
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_crash_between_commits_reports_each_file"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-delete-keeps-claimed-folder",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "    if (claims.isEmpty())\n",
+  "replace": "    if (true)\n",
+  "why": "library.delete keeps a level folder another item's sidecar claims (PRD-08 F5).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_rename_and_delete_keep_recovery_and_claimed_folders"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-revision-needs-current-plan",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "  if (digest != requiredString(target, \"plan_digest\"))\n",
+  "replace": "  if (false && digest != requiredString(target, \"plan_digest\"))\n",
+  "why": "A new revision is refused when the Library or the document changed since its preview.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_writes_refuse_stale_plans_grants_and_known_consumers"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-failed-step-undoes",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "      restored = m_undo.back()() && restored;\n",
+  "replace": "      restored = restored;\n",
+  "why": "A failing Library commit step undoes the steps before it (PRD-08 F6).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_failed_step_rolls_back"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-records-its-intent",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "  recordSharedIntent(context, Role, plan.root,\n",
+  "replace": "  if (false) recordSharedIntent(context, Role, plan.root,\n",
+  "why": "A Library write records its R-DUR intent before the first file effect (P-LC-12).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_crash_between_commits_reports_each_file"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "library-reopen-check-compares",
+  "file": "toonz/sources/toonz/automation_library_write.cpp",
+  "native": true,
+  "find": "  if (failed > 0 || !differences.isEmpty())\n",
+  "replace": "  if (false)\n",
+  "why": "A staged template that does not reopen in a scene host as the document is never published (AM-W7L-9, PRD-08 #3).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "library_publish_refuses_a_template_that_does_not_reopen"
+    ]
+   }
+  ]
  }
 ]
