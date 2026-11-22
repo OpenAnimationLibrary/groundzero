@@ -1144,6 +1144,13 @@ if(BUILD_RELIABILITY_TESTS)
         toonzlib image tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME level_load_report COMMAND level_load_report_test)
     set_tests_properties(level_load_report PROPERTIES TIMEOUT 30)
+
+    # A generator column computes in float when its effect does
+    add_executable(zerarycolumnfloat_test toonzlib/tests/zerarycolumnfloat_test.cpp)
+    target_link_libraries(zerarycolumnfloat_test PRIVATE
+        toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME zerarycolumnfloat COMMAND zerarycolumnfloat_test)
+    set_tests_properties(zerarycolumnfloat PROPERTIES TIMEOUT 60)
 endif()
 add_subdirectory(toonzfarm/tfarm)
 add_subdirectory(glb)
