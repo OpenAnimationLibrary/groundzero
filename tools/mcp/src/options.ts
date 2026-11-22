@@ -96,19 +96,27 @@ async function toolDirectory(path: string, names: string[]): Promise<string> {
 
 const DIGEST = /^[0-9a-f]{64}$/u;
 
+/** One NAME=HEX entry: a name from `names`, not yet seen, and a 64-digit lowercase digest. */
+function validToolDigest(entry: string, seen: Set<string>, names: string[]): boolean {
+  const [name = "", digest = "", ...rest] = entry.split("=");
+  if (!names.includes(name) || seen.has(name) || !DIGEST.test(digest) || rest.length > 0) {
+    return false;
+  }
+  seen.add(name);
+  return true;
+}
+
 /** NAME=HEX[,NAME=HEX] with each name once from `names`; the worker checks it again. */
 function toolDigests(flag: string, value: string | undefined, names: string[]): string | undefined {
   if (value === undefined) return undefined;
   const seen = new Set<string>();
   for (const entry of value.split(",")) {
-    const [name = "", digest = "", ...rest] = entry.split("=");
-    if (!names.includes(name) || seen.has(name) || !DIGEST.test(digest) || rest.length > 0) {
+    if (!validToolDigest(entry, seen, names)) {
       throw new Error(
         `${flag} takes NAME=HEX pairs separated by commas, each name once from ` +
           `${names.join(", ")}, each HEX 64 lowercase hexadecimal digits`,
       );
     }
-    seen.add(name);
   }
   return value;
 }
@@ -400,6 +408,64 @@ async function sessionWorkspace(
   return { path, source: named, created: false };
 }
 
+interface ConfiguredTools {
+  mediaToolsDirectory?: string;
+  mediaToolsSha256?: string;
+  lipsyncToolsDirectory?: string;
+  lipsyncToolsSha256?: string;
+}
+
+interface ToolSet {
+  directory?: string;
+  digests?: string;
+}
+
+/** One tool folder flag and its approved digests; a digest flag needs its folder flag. */
+async function toolSet(
+  flag: string,
+  folder: string | undefined,
+  digestValue: string | undefined,
+  folderNames: string[],
+  digestNames: string[],
+): Promise<ToolSet> {
+  const approved =
+    folder === undefined
+      ? undefined
+      : await granted(`--${flag}`, toolDirectory(folder, folderNames));
+  const digests = toolDigests(`--${flag}-sha256`, digestValue, digestNames);
+  if (digests !== undefined && approved === undefined) {
+    throw new Error(`--${flag}-sha256 requires --${flag}`);
+  }
+  const set: ToolSet = {};
+  if (approved !== undefined) set.directory = approved;
+  if (digests !== undefined) set.digests = digests;
+  return set;
+}
+
+/** The media and lip-sync tool folders and their approved digests. */
+async function configuredTools(values: LaunchArguments): Promise<ConfiguredTools> {
+  const media = await toolSet(
+    "media-tools",
+    values["media-tools"],
+    values["media-tools-sha256"],
+    ["ffmpeg", "ffprobe"],
+    ["ffmpeg", "ffprobe"],
+  );
+  const lipsync = await toolSet(
+    "lipsync-tools",
+    values["lipsync-tools"],
+    values["lipsync-tools-sha256"],
+    ["rhubarb"],
+    ["rhubarb", "res"],
+  );
+  const tools: ConfiguredTools = {};
+  if (media.directory !== undefined) tools.mediaToolsDirectory = media.directory;
+  if (media.digests !== undefined) tools.mediaToolsSha256 = media.digests;
+  if (lipsync.directory !== undefined) tools.lipsyncToolsDirectory = lipsync.directory;
+  if (lipsync.digests !== undefined) tools.lipsyncToolsSha256 = lipsync.digests;
+  return tools;
+}
+
 async function detachedOptions(
   executable: string,
   values: LaunchArguments,
@@ -411,31 +477,7 @@ async function detachedOptions(
   const grants = grantNames(values.grants);
   const domains = domainNames(values.domains);
   const toolsets = grantedToolsets(toolsetNames(values.toolsets), domains);
-  const media =
-    values["media-tools"] === undefined
-      ? undefined
-      : await granted(
-          "--media-tools",
-          toolDirectory(values["media-tools"], ["ffmpeg", "ffprobe"]),
-        );
-  const lipsync =
-    values["lipsync-tools"] === undefined
-      ? undefined
-      : await granted("--lipsync-tools", toolDirectory(values["lipsync-tools"], ["rhubarb"]));
-  const mediaDigests = toolDigests("--media-tools-sha256", values["media-tools-sha256"], [
-    "ffmpeg",
-    "ffprobe",
-  ]);
-  const lipsyncDigests = toolDigests("--lipsync-tools-sha256", values["lipsync-tools-sha256"], [
-    "rhubarb",
-    "res",
-  ]);
-  if (mediaDigests !== undefined && media === undefined) {
-    throw new Error("--media-tools-sha256 requires --media-tools");
-  }
-  if (lipsyncDigests !== undefined && lipsync === undefined) {
-    throw new Error("--lipsync-tools-sha256 requires --lipsync-tools");
-  }
+  const tools = await configuredTools(values);
   const origin = await sessionWorkspace(values, environment);
   const workspace = origin.path;
   const options: DetachedOptions = {
@@ -446,11 +488,8 @@ async function detachedOptions(
     domains,
     toolsets,
     strictResults: values["strict-results"] === true,
+    ...tools,
   };
-  if (media !== undefined) options.mediaToolsDirectory = media;
-  if (mediaDigests !== undefined) options.mediaToolsSha256 = mediaDigests;
-  if (lipsync !== undefined) options.lipsyncToolsDirectory = lipsync;
-  if (lipsyncDigests !== undefined) options.lipsyncToolsSha256 = lipsyncDigests;
   const shared = await sharedRoots(values, workspace);
   if (shared !== undefined) options.sharedRoots = shared;
   const others = [workspace, ...inputRoots, ...(shared ?? []).map((root) => root.path)];
