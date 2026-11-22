@@ -484,3 +484,50 @@ def storyboard_move_annotation_policy_is_required_and_followed(case: NativeAccep
         sorted(expected, key=lambda m: m["row"]),
     )
     case.assertEqual(_note_rows(case, document), [3, 10])
+
+
+def _gain_at(keys: list[dict[str, Any]], frame: int) -> float:
+    """A constant or linear gain curve at an integer frame; the first value holds before it."""
+    before = [key for key in keys if key["frame"] <= frame]
+    if not before:
+        return keys[0]["value"]
+    key = before[-1]
+    following = next((item for item in keys if item["frame"] > key["frame"]), None)
+    if key["interpolation"] == "constant" or following is None:
+        return key["value"]
+    span = following["frame"] - key["frame"]
+    return key["value"] + (frame - key["frame"]) / span * (following["value"] - key["value"])
+
+
+@acceptance_case(shared_worker=True)
+def storyboard_move_sound_gain_follows_rows(case: NativeAcceptance) -> None:
+    """A sound column's gain curve is a `sound_gain` curve of the plan and, moved exactly, gives
+    at every integer frame the gain the model reads at the row's source (PRD-11 #2)."""
+    document, _level, _column = _scene(case, ROWS12)
+    _clip(case, document, 0, 10)
+    read = {"document_id": document, "expected_revision": case.revisions[document]}
+    sound = case.success("audio.inspect", read)["columns"][0]["column_id"]
+    keys = [
+        {"frame": 0, "value": 0.2, "interpolation": "linear"},
+        {"frame": 11, "value": 1.0, "interpolation": "linear"},
+    ]
+    case.mutate("audio.gain.set", document, column_id=sound, keys=keys)
+    move = _move(*MOVE_ARGS, clips="split_at_cuts")
+    plan = _plan(case, document, move)
+    gains = [curve for curve in plan["curves"] if curve["owner"] == "sound_gain"]
+    case.assertEqual(
+        [(c["column_id"], c["channel"], c["treatment"]) for c in gains],
+        [(sound, "volume", "exact")],
+    )
+    applied = _apply(case, document, move, plan)
+    order = _order(FRAMES, *MOVE_ARGS)
+    read = {"document_id": document, "expected_revision": case.revisions[document]}
+    moved = case.success("audio.inspect", read)["columns"][0]["gain_keys"]
+    for row in range(FRAMES):
+        case.assertAlmostEqual(_gain_at(moved, row), _gain_at(keys, order[row]), delta=1e-6)
+    back = _inverse(applied, clips="split_at_cuts")
+    _apply(case, document, back, _plan(case, document, back))
+    read = {"document_id": document, "expected_revision": case.revisions[document]}
+    restored = case.success("audio.inspect", read)["columns"][0]["gain_keys"]
+    for row in range(FRAMES):
+        case.assertAlmostEqual(_gain_at(restored, row), _gain_at(keys, row), delta=1e-6)
