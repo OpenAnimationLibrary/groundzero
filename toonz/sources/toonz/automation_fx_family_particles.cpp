@@ -427,7 +427,7 @@ QString recipeText(const Recipe& recipe) {
                               {"parameter", recipe.control}}}},
       {"seeds", QJsonArray{QJsonObject{{"name", "seed"},
                                        {"input", "seed"},
-                                       {"step", "seeded"},
+                                       {"step", "particles"},
                                        {"parameter", "random_seed"},
                                        {"default", recipe.seed}}}},
       {"checks", checks(recipe)},
@@ -591,8 +591,8 @@ Row cacheEffect(Row row) {
 }
 
 std::vector<Row> rows() {
-  return {particles(Row("STD_particlesFx", 1, Float::Effect, Platform::None)),
-          cacheEffect(Row("STD_particleCacheFx", 1, Float::Float,
+  return {particles(Row("STD_particlesFx", 1, Float::Wrapper, Platform::None)),
+          cacheEffect(Row("STD_particleCacheFx", 1, Float::Wrapper,
                           Platform::Libm))};
 }
 

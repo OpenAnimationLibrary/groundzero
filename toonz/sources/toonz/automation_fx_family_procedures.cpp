@@ -427,7 +427,7 @@ Row procedure(Row row) {
 }
 
 std::vector<Row> rows() {
-  return {procedure(Row("STD_seexprGeneratorFx", 1, Float::Float,
+  return {procedure(Row("STD_seexprGeneratorFx", 1, Float::Wrapper,
                         Platform::None)),
           procedure(Row("STD_seexprColorFx", 1, Float::Float, Platform::None))
               .dependsOn("whole_source_domain")};
@@ -599,17 +599,17 @@ const char* const kRecipes[] = {
  "controls": [
   {
    "name": "seed",
-   "step": "seeded",
+   "step": "texture",
    "parameter": "seed"
   },
   {
    "name": "width",
-   "step": "wide",
+   "step": "texture",
    "parameter": "width"
   },
   {
    "name": "height",
-   "step": "tall",
+   "step": "texture",
    "parameter": "height"
   }
  ],
@@ -617,7 +617,7 @@ const char* const kRecipes[] = {
   {
    "name": "seed",
    "input": "seed",
-   "step": "seeded",
+   "step": "texture",
    "parameter": "seed",
    "default": 3
   }
