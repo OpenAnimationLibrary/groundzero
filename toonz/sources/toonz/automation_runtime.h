@@ -103,6 +103,23 @@ struct MediaProbe final {
   bool audioEncoderAvailable() const { return !audioEncoder.isEmpty(); }
 };
 
+// The result of the lip-sync tools probe: the pinned tree (R-PROG-2 to
+// R-PROG-5), Rhubarb's version and the recognizers it can run.
+struct LipsyncProbe final {
+  // The pinned tool directory: rhubarb and its res/ tree.
+  ToolTree tree;
+  QString versionLine;
+  // "1.13.0" for the admitted line; empty when the version was not read.
+  QString version;
+  // pocketsphinx needs the models under res/sphinx; phonetic needs none.
+  bool pocketsphinx = false;
+  bool phonetic     = true;
+  // Empty when every check passed; else a reason code: lipsync_tools_missing,
+  // probe_timeout, probe_failed, sandbox_failed or unqualified_version.
+  QString failure;
+  qint64 elapsedMs = 0;
+};
+
 // Per-worker cache of probe results; probes run lazily and are cached for
 // the worker's life.
 struct RuntimeState final {
@@ -121,6 +138,9 @@ struct RuntimeState final {
   std::optional<MediaProbe> media;
   // Set when a re-stat before an mp4 job found a granted file replaced.
   bool mediaChanged = false;
+  std::optional<LipsyncProbe> lipsync;
+  // Set when a re-stat before an analysis found a granted file replaced.
+  bool lipsyncChanged = false;
 };
 
 // Version line and library versions from `-hide_banner -version` output.
@@ -187,7 +207,32 @@ InWorkerGraphicsCheck ensureOffscreenGlCheck(Context& context,
 InWorkerGraphicsCheck ensurePlasticRenderCheck(Context& context,
                                                bool force = false);
 // Run the media probe unless cached; no process starts without --media-tools.
+// A probe whose tree broke a rule the person can fix is taken again.
 bool ensureMediaProbe(Context& context, bool force = false);
+// The media tools probe of this worker; null before the first probe.
+const MediaProbe* mediaProbeResult(Context& context);
+// Why the configured media tools cannot run a decode of a caller's file now,
+// as the R-PROG-12 reason (not_configured, missing, tool_layout,
+// tool_permissions, invalid_signature, quarantined, hash_mismatch, changed,
+// unsupported_containment, probe_failed, decoder_missing), or empty. Probes
+// on first use and re-checks the pinned files (R-PROG-4).
+QString mediaToolsRunReason(Context& context);
+// The tree a --lipsync-tools directory must hold: rhubarb and res/.
+const ToolTreeSpec& lipsyncToolsSpec();
+// Run the lip-sync tools probe unless cached; no process starts without
+// --lipsync-tools.
+bool ensureLipsyncProbe(Context& context, bool force = false);
+// The lip-sync tools probe of this worker; null before the first probe.
+const LipsyncProbe* lipsyncProbeResult(Context& context);
+// Why the configured Rhubarb cannot analyse a caller's audio now, as the
+// R-PROG-12 reason (not_configured, missing, tool_layout, tool_permissions,
+// invalid_signature, quarantined, hash_mismatch, changed,
+// unsupported_containment, probe_failed, unqualified_version), or empty.
+QString lipsyncToolsRunReason(Context& context);
+CapabilityState lipsyncState(Context& context);
+// {state, rhubarb, res, version, recognizers, probed_ms} as runtime.inspect
+// reports it; the parts are null before the first probe.
+QJsonObject lipsyncReport(Context& context);
 CapabilityState graphicsState(Context& context);
 CapabilityState mediaState(Context& context);
 // {state, qpa_platform, probe, required_by, offscreen_gl, plastic_render} as

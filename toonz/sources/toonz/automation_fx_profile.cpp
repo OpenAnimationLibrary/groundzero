@@ -528,8 +528,9 @@ std::vector<AutomationFxExtent> automationFxExtents(const std::string& type) {
 int automationFxMaxGroupPorts(const std::string& type) {
   // The image combinations composite their Source group in port order
   // (common/tfx/binaryFx.cpp); 64 bounds one node's inputs.
-  static const std::set<std::string> combinations{"overFx", "multFx",
-                                                  "screenFx", "blendFx"};
+  static const std::set<std::string> combinations{
+      "overFx", "multFx", "screenFx",     "blendFx", "addFx",
+      "minFx",  "maxFx",  "colorBurnFx", "colorDodgeFx", "subFx"};
   return combinations.count(type) ? 64 : 0;
 }
 

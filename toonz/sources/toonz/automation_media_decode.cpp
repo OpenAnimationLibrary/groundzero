@@ -1,9 +1,11 @@
 #include "automation_media_decode.h"
 #include "automation.h"
+#include "automation_drawing_common.h"
 
 #include "texception.h"
 #include "timage_io.h"
 #include "tlevel_io.h"
+#include "tpalette.h"
 #include "trasterimage.h"
 #include "tsound.h"
 #include "tsound_io.h"
@@ -206,6 +208,171 @@ QJsonObject decode(const QString& path, const QString& format) {
   }
 }
 
+// ------------------------------------------------------------ full mode --
+
+bool writeLine(QFile& output, const QJsonObject& row) {
+  const QByteArray line =
+      QJsonDocument(row).toJson(QJsonDocument::Compact) + '\n';
+  return output.write(line) == line.size() && output.flush();
+}
+
+// The DPI a decoded raster or Toonz raster drawing carries, when it has one.
+void dpiOf(const TImageP& image, QJsonObject& row) {
+  double dpiX = 0, dpiY = 0;
+  if (TRasterImageP raster = image)
+    raster->getDpi(dpiX, dpiY);
+  else if (TToonzImageP toonz = image)
+    toonz->getDpi(dpiX, dpiY);
+  if (dpiX > 0 && dpiY > 0) {
+    row.insert("dpi_x", dpiX);
+    row.insert("dpi_y", dpiY);
+  }
+}
+
+QJsonObject drawingFacts(const TImageP& image) {
+  QJsonObject row{{"width", QJsonValue()},
+                  {"height", QJsonValue()},
+                  {"dpi_x", QJsonValue()},
+                  {"dpi_y", QJsonValue()}};
+  dimensions(image, row);
+  dpiOf(image, row);
+  return row;
+}
+
+// The palette of a level as the persistence profile admits it.
+QJsonObject paletteFacts(TPalette* palette, int maximumFrame) {
+  if (!palette)
+    return {{"present", false},
+            {"styles", 0},
+            {"pages", 0},
+            {"admitted", false},
+            {"detail", "The level has no palette."}};
+  QJsonObject facts{{"present", true},
+                    {"styles", palette->getStyleCount()},
+                    {"pages", palette->getPageCount()}};
+  try {
+    DrawingCommon::validatePaletteProfile(palette, maximumFrame);
+    facts.insert("admitted", true);
+    facts.insert("detail", QString());
+  } catch (const Error& error) {
+    facts.insert("admitted", false);
+    facts.insert("detail", error.message.left(256));
+  }
+  return facts;
+}
+
+// The line that closes a file: its result and what it holds.
+QJsonObject closing(int index, const QString& levelType, int drawings,
+                    const QString& result, const QString& message) {
+  return {{"index", index},
+          {"file_done", true},
+          {"result", result},
+          {"level_type", levelType},
+          {"drawings", drawings},
+          {"palette", QJsonValue()},
+          {"width", QJsonValue()},
+          {"height", QJsonValue()},
+          {"dpi_x", QJsonValue()},
+          {"dpi_y", QJsonValue()},
+          {"message", message.left(512)}};
+}
+
+// A level file: every drawing is decoded in turn and answered as soon as it
+// is, so a crash leaves the drawings before it. Returns false when the
+// protocol output cannot be written.
+bool decodeLevelFull(int index, const QString& path, const QString& format,
+                     QFile& output) {
+  const bool vector          = format == "pli";
+  const QString levelType    = vector ? "vector" : "toonz_raster";
+  const TFilePath file(path.toStdWString());
+  TLevelReaderP reader(file);
+  if (!reader)
+    return writeLine(output, closing(index, levelType, 0, "corrupt",
+                                     "No level reader accepts the file."));
+  const TLevelP level = reader->loadInfo();
+  if (!level || level->getFrameCount() == 0)
+    return writeLine(output, closing(index, levelType, 0, "corrupt",
+                                     "The level lists no frames."));
+  const int drawings = int(level->getFrameCount());
+  QJsonObject last =
+      closing(index, levelType, drawings, "decoded", QString());
+  last.insert("palette",
+              paletteFacts(level->getPalette(),
+                           vector ? DrawingCommon::kMaxVectorFrame : 999999));
+  if (drawings > MediaFullMaxDrawings) {
+    last.insert("result", "too_many_drawings");
+    last.insert("message", "The level lists more than 256 drawings.");
+    return writeLine(output, last);
+  }
+  int corruptCount = 0;
+  for (auto entry = level->begin(); entry != level->end(); ++entry) {
+    const TFrameId frame            = entry->first;
+    const TImageReaderP frameReader = reader->getFrameReader(frame);
+    const TImageP image             = frameReader ? frameReader->load() : TImageP();
+    QJsonObject row = image ? drawingFacts(image) : QJsonObject();
+    row.insert("index", index);
+    row.insert("drawing", QJsonObject{{"number", frame.getNumber()},
+                                      {"suffix", frame.getLetter()}});
+    row.insert("result", image ? "decoded" : "corrupt");
+    row.insert("message", image ? QString() : "The drawing cannot be decoded.");
+    if (!image) ++corruptCount;
+    if (!writeLine(output, row)) return false;
+  }
+  if (corruptCount > 0) {
+    last.insert("result", "corrupt");
+    last.insert("message",
+                QString("%1 drawings cannot be decoded.").arg(corruptCount));
+  }
+  return writeLine(output, last);
+}
+
+// A PNG file: its container and its image, answered in the closing line.
+bool decodeImageFull(int index, const QString& path, QFile& output) {
+  const TFilePath file(path.toStdWString());
+  QJsonObject last = closing(index, "raster", 1, "decoded", QString());
+  const QString damage = containerDamage(path, "png");
+  if (!damage.isEmpty()) {
+    last.insert("result", "corrupt");
+    last.insert("message", damage);
+    return writeLine(output, last);
+  }
+  TImageP image;
+  if (!TImageReader::load(file, image) || !image) {
+    last.insert("result", "corrupt");
+    last.insert("message", "The image cannot be decoded.");
+    return writeLine(output, last);
+  }
+  const QJsonObject facts = drawingFacts(image);
+  for (const QString& key : {"width", "height", "dpi_x", "dpi_y"})
+    last.insert(key, facts.value(key));
+  return writeLine(output, last);
+}
+
+// One file of the manifest; a native failure answers the file corrupt.
+bool decodeFull(int index, const QString& path, const QString& format,
+                QFile& output) {
+#ifdef BUILD_UI_PORT_TESTS
+  crashOnMarker(path);
+#endif
+  const QString levelType = format == "pli"   ? "vector"
+                            : format == "tlv" ? "toonz_raster"
+                                              : "raster";
+  try {
+    return format == "png" ? decodeImageFull(index, path, output)
+                           : decodeLevelFull(index, path, format, output);
+  } catch (const TException& error) {
+    return writeLine(output,
+                     closing(index, levelType, 0, "corrupt",
+                             QString::fromStdWString(error.getMessage())));
+  } catch (const std::exception& error) {
+    return writeLine(output, closing(index, levelType, 0, "corrupt",
+                                     QString::fromUtf8(error.what())));
+  } catch (...) {
+    return writeLine(output, closing(index, levelType, 0, "corrupt",
+                                     "Unrecognized native error."));
+  }
+}
+
 QJsonArray readManifest(Context& context) {
   QFile file(QDir(context.workspace()).filePath("manifest.json"));
   if (!file.open(QIODevice::ReadOnly) || file.size() > MaxManifestBytes)
@@ -233,6 +400,20 @@ int runMediaDecodeHelper(Context& context, QFile& output) {
     const QByteArray line =
         QJsonDocument(row).toJson(QJsonDocument::Compact) + '\n';
     if (output.write(line) != line.size() || !output.flush()) return 2;
+  }
+  return 0;
+}
+
+int runMediaDecodeFullHelper(Context& context, QFile& output) {
+  const QDir directory(context.workspace());
+  for (const QJsonValue& value : readManifest(context)) {
+    const QJsonObject entry = value.toObject();
+    const QString format    = entry.value("format").toString();
+    if (format != "pli" && format != "tlv" && format != "png") return 2;
+    if (!decodeFull(entry.value("index").toInt(-1),
+                    directory.filePath(entry.value("file").toString()), format,
+                    output))
+      return 2;
   }
   return 0;
 }

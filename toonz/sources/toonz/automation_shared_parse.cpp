@@ -367,6 +367,7 @@ QJsonObject helperReply(Context& context, const QString& kind) {
 
 int helperDeadlineMs(const QString& kind) {
   if (kind == "lottie_export") return LottieExportDeadlineMs;
+  if (kind == MediaFullParseKind) return MediaFullDeadlineMs;
   return kind == "gl_probe" ? GraphicsProbeDeadlineMs : SharedParseDeadlineMs;
 }
 
@@ -532,8 +533,10 @@ HelperLaunch helperLaunch(const Context& context, const QString& directory,
   HelperLaunch launch;
   launch.kind = kind == "gl_probe"
                     ? HelperKinds::GraphicsProbe
-                    : kind == "lottie_export" ? HelperKinds::LottieExport
-                                              : HelperKinds::ParseHelper;
+                    : kind == MediaFullParseKind
+                          ? HelperKinds::MediaDecodeFull
+                          : kind == "lottie_export" ? HelperKinds::LottieExport
+                                                    : HelperKinds::ParseHelper;
   launch.stagingDirectory = directory;
   // The graphics probe's standard error says why it ended (a loader or Qt
   // message), which a bare "crashed" cannot.
@@ -745,6 +748,8 @@ int runSharedParseHelper(Context& context, const QString& kind, QFile& output) {
 #endif
   if (kind == "media") return runMediaDecodeHelper(context, output);
   if (kind == "lottie_export") return runLottieExportHelper(context, output);
+  if (kind == MediaFullParseKind)
+    return runMediaDecodeFullHelper(context, output);
 #ifdef BUILD_UI_PORT_TESTS
   if (kind == "sandbox_probe") return runSandboxProbeHelper(output);
 #endif

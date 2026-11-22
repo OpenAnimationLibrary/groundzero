@@ -617,6 +617,34 @@ QJsonObject intakeImportOperation() {
       true);
 }
 
+// live.recovery.status and live.recovery.retry (contract w7-recovery-export,
+// RX-L): the editor's recovery-copy status, and a retry while the mode is on.
+QJsonObject recoveryStatusOperation() {
+  return descriptor(
+      "live.recovery.status",
+      "Read the editor's recovery-copy status for its current scene: state "
+      "(disabled, pending, saving, complete, partial, failed), the attempt and "
+      "save times, the recovery folder when a granted folder holds it, the "
+      "levels it could not copy, and whether recovery mode is on. Writes "
+      "nothing.",
+      {{"scene_epoch", patterned("^[0-9]+$")}}, {"scene_epoch"});
+}
+
+QJsonObject recoveryRetryOperation() {
+  const QJsonObject common = commonWrite();
+  return descriptor(
+      "live.recovery.retry",
+      "Make the editor write its recovery copy again now, only while the "
+      "person's recovery mode is on (else unsupported_target with reason "
+      "recovery_mode_disabled; the preference is never turned on). Returns "
+      "whether the copy is complete and the status after the attempt. Never "
+      "changes the document and adds no undo step. Edit mode only.",
+      {{"instance_id", common.value("instance_id")},
+       {"scene_epoch", common.value("scene_epoch")},
+       {"operation_id", common.value("operation_id")}},
+      {"instance_id", "scene_epoch", "operation_id"}, true);
+}
+
 QJsonArray operations(bool fileTools) {
   QJsonArray result = baseOperations();
   if (fileTools) {
@@ -633,6 +661,10 @@ QJsonArray operations(bool fileTools) {
 QJsonArray intakeOperations() { return {levelSettingsOperation()}; }
 
 QJsonArray intakeFileOperations() { return {intakeImportOperation()}; }
+
+QJsonArray liveRecoveryOperations() {
+  return {recoveryStatusOperation(), recoveryRetryOperation()};
+}
 
 QJsonArray baseOperations() {
   return {

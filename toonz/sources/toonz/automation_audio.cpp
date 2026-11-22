@@ -1,4 +1,5 @@
 #include "automation_audio.h"
+#include "automation_audio_decode.h"
 #include "automation_expression.h"
 #include "automation.h"
 #include "automation_drawing.h"
@@ -398,14 +399,18 @@ QJsonObject sourceJson(Document& document, TXshSoundLevel* level) {
   const int frames         = level->getFrameCount();
   const qint64 count       = track->getSampleCount();
   const QString container  = meta.value("container").toString();
+  const QJsonObject origin = meta.value("origin").toObject();
+  const bool decoded       = origin.value("kind").toString() == "decoded";
   return {{"clip_count", clipCount(*document.scene, level)},
           {"container", container},
-          {"decoded_by", container == "wav" ? "native_wav" : "native_aiff"},
+          {"decoded_by", decoded ? "ffmpeg"
+                         : container == "wav" ? "native_wav"
+                                              : "native_aiff"},
           {"duration_seconds", double(count) / track->getSampleRate()},
           {"format", formatJson(track->getFormat())},
           {"frame_rate", fps},
           {"level_id", document.idForLevel(level)},
-          {"lossy_source", false},
+          {"lossy_source", decoded && origin.value("lossy_source").toBool()},
           {"name", QString::fromStdWString(level->getName())},
           {"native_frame_count", frames},
           {"origin", meta.value("origin")},
@@ -721,13 +726,56 @@ struct ImportedCopy final {
   QJsonObject metadata;
 };
 
+// What an import stores: the file's bytes, their parse and where they came
+// from.
+struct ImportSource final {
+  QByteArray bytes;
+  AutomationAudioInfo info;
+  QJsonObject origin;
+};
+
+ImportSource fileSource(Context& context, const QJsonObject& params) {
+  const QString path = context.resolvePath(requiredString(params, "path"), false);
+  ImportSource source;
+  source.bytes = readSoundFile(path);
+  try {
+    source.info = parseAutomationAudio(source.bytes);
+  } catch (Error& error) {
+    // A compressed file is audio.decode's, not a damaged WAV.
+    if (error.code == "unsupported_format" &&
+        !decodeContainerOf(QFileInfo(path).suffix()).isEmpty())
+      error.details.insert("next", "audio.decode");
+    throw;
+  }
+  source.origin = sourceOrigin(source.bytes, source.info);
+  return source;
+}
+
+// The decoded WAV of a completed audio_decode job, parsed again: the import
+// takes only what the job verified (contract w7-audio §4).
+ImportSource decodedSource(Context& context, const QJsonObject& params) {
+  const QString jobId        = requiredString(params, "decoded_job_id");
+  const DecodedAudio decoded = decodedAudioOfJob(context, jobId);
+  ImportSource source;
+  source.bytes = readSoundFile(decoded.path);
+  source.info  = parseAutomationAudio(source.bytes);
+  if (source.info.container != "wav" || !source.info.canonical.isEmpty() ||
+      QString::fromLatin1(source.info.pcmSha256) != decoded.pcmSha256)
+    throw Error("invalid_asset",
+                "The decoded file changed after its job verified it.",
+                {{"job_id", jobId}});
+  source.origin = decoded.origin;
+  return source;
+}
+
 ImportedCopy importCopy(Context& context, const QJsonObject& params,
                         ToonzScene& scene) {
-  const QString source =
-      context.resolvePath(requiredString(params, "path"), false);
-  const QByteArray bytes         = readSoundFile(source);
-  const AutomationAudioInfo info = parseAutomationAudio(bytes);
-  const QByteArray stored = info.canonical.isEmpty() ? bytes : info.canonical;
+  const ImportSource source = params.contains("decoded_job_id")
+                                  ? decodedSource(context, params)
+                                  : fileSource(context, params);
+  const AutomationAudioInfo& info = source.info;
+  const QByteArray stored =
+      info.canonical.isEmpty() ? source.bytes : info.canonical;
   if (!info.canonical.isEmpty()) {
     const AutomationAudioInfo again = parseAutomationAudio(stored);
     if (!again.canonical.isEmpty() || again.pcmSha256 != info.pcmSha256)
@@ -737,7 +785,7 @@ ImportedCopy importCopy(Context& context, const QJsonObject& params,
   requireAssetGrowth(scene, info.pcmBytes, 0, 1);
   ImportedCopy copy{privateCopyPath(context, info.container),
                     {},
-                    metadata(stored, info, sourceOrigin(bytes, info))};
+                    metadata(stored, info, source.origin)};
   writeFile(copy.path, stored);
   try {
     copy.track = decodeNative(copy.path);
@@ -754,6 +802,9 @@ ImportedCopy importCopy(Context& context, const QJsonObject& params,
 QJsonValue importAudio(Context& context, const QJsonObject& params) {
   Document& document = currentDocument(context, params);
   ToonzScene& scene  = *document.scene;
+  if (params.contains("path") == params.contains("decoded_job_id"))
+    throw Error("invalid_params",
+                "Give exactly one of path and decoded_job_id.");
   requireStableRate(scene);
   const QString name = nameParam(params);
   if (scene.getLevelSet()->hasLevel(name.toStdWString()))
@@ -1453,10 +1504,20 @@ AutomationSoundPaths::~AutomationSoundPaths() {
 
 QJsonArray audioOperations() {
   QJsonArray catalog;
-  catalog.append(tool(
+  QJsonObject importTool = tool(
       "audio.import",
-      "Import a WAV or AIFF file as a sound source after bounded validation.",
-      {{"path", stringSchema(4096)}, {"name", boundedNameSchema(128)}}, true));
+      "Import a WAV or AIFF file, or a decoded audio_decode job, as a sound "
+      "source after bounded validation.",
+      {{"path", stringSchema(4096)},
+       {"decoded_job_id", stringSchema(80)},
+       {"name", boundedNameSchema(128)}},
+      true);
+  // Exactly one of path and decoded_job_id; the handler enforces it.
+  QJsonObject importSchema = importTool.value("inputSchema").toObject();
+  importSchema.insert("required", QJsonArray{"document_id", "expected_revision",
+                                              "operation_id", "name"});
+  importTool.insert("inputSchema", importSchema);
+  catalog.append(importTool);
   catalog.append(tool("audio.inspect",
                       "Inspect sound sources, columns, clips and the mix rule.",
                       {}, false));
@@ -1481,6 +1542,8 @@ QJsonArray audioOperations() {
             {"format_policy", QJsonObject{{"const", "native_mix"}}}},
            true));
   addGainTools(catalog);
+  for (const QJsonValue& decode : audioDecodeOperations())
+    catalog.append(decode);
   return catalog;
 }
 
@@ -1495,6 +1558,7 @@ QJsonValue executeAudio(Context& context, const QString& method,
                {"audio.clip.update", updateClip},
                {"audio.clip.remove", removeClip},
                {"audio.mixdown", mixdown},
+               {"audio.decode", automationDecodeAudio},
                {"audio.gain.set", setAutomationGain},
                {"audio.waveform", automationWaveform}};
   const auto found = handlers.find(method);

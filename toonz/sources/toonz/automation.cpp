@@ -1,4 +1,6 @@
 #include "automation.h"
+#include "automation_audio_decode.h"
+#include "automation_audio_job.h"
 #include "automation_build_identity.h"
 #include "automation_drawing_analysis.h"
 #include "automation_configured_program.h"
@@ -12,6 +14,7 @@
 #include "automation_files.h"
 #include "automation_resources.h"
 #include "automation_fx_color.h"
+#include "automation_fx_seexpr.h"
 #include "automation_grants.h"
 #include "automation_containment.h"
 #include "automation_live_protocol.h"
@@ -100,6 +103,8 @@
 #include "automation_shared.h"
 #include "automation_storyboard.h"
 #include "automation_lipsync.h"
+#include "automation_media_cache.h"
+#include "automation_recovery.h"
 #include "automation_text.h"
 #include "automation_brush.h"
 #include "automation_palette_types.h"
@@ -972,6 +977,7 @@ int domainTestResult(Context& context) {
       {"AutomationPathTests", [&context] { runAutomationPathTests(context); }},
       {"AutomationAudioTests",
        [&context] { runAutomationAudioTests(context); }},
+      {"AutomationAudioDecodeTests", [] { runAutomationAudioDecodeTests(); }},
       {"AutomationRigTests", [&context] { runAutomationRigTests(context); }},
       {"AutomationIkTests", [&context] { runAutomationIkTests(context); }},
       {"AutomationPoseTests", [&context] { runAutomationPoseTests(context); }},
@@ -988,10 +994,16 @@ int domainTestResult(Context& context) {
        [&context] { runAutomationResourceTests(context); }},
       {"AutomationFxColorTests",
        [&context] { runAutomationFxColorTests(context); }},
+      {"AutomationFxSeExprTests",
+       [&context] { runAutomationFxSeExprTests(context); }},
       {"AutomationStoryboardTests",
        [&context] { runAutomationStoryboardTests(context); }},
       {"AutomationLipsyncTests",
        [&context] { runAutomationLipsyncTests(context); }},
+      {"AutomationRecoveryTests",
+       [&context] { runAutomationRecoveryTests(context); }},
+      {"AutomationMediaCacheTests",
+       [&context] { runAutomationMediaCacheTests(context); }},
       {"AutomationProductionTests",
        [&context] { runAutomationProductionTests(context); }},
       {"AutomationAssistanceTests", [] { runAutomationAssistanceTests(); }},
@@ -1212,6 +1224,7 @@ int executeWorker(QApplication& application, QFile& output,
 #endif
   sweepAbandonedRenders(context);
   sweepAbandonedConversions(context);
+  sweepAbandonedAudioJobs(context);
   JobRegistry& jobs = jobRegistry(context);
   prefetchBuildIdentity();
   const bool host = !context.sceneHostDocument.isEmpty();

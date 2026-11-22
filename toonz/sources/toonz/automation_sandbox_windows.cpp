@@ -21,7 +21,7 @@
 #include <userenv.h>
 
 #include <atomic>
-#include <memory>
+#include <string>
 
 namespace GroundzeroAutomation {
 namespace {

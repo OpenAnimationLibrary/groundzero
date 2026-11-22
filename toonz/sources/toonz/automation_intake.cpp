@@ -1919,6 +1919,9 @@ QJsonValue provenance(Context& context, const QJsonObject& params) {
   result.insert("snapshot", record.value("snapshot").isObject()
                                 ? record.value("snapshot")
                                 : QJsonValue());
+  for (const char* key : {"relinked_from", "made_local"})
+    result.insert(key, record.value(key).isObject() ? record.value(key)
+                                                    : QJsonValue());
   result.insert("level_path", levelPathKind(context, document, simple, record));
   result.insert(
       "source_check",
@@ -2220,6 +2223,11 @@ QJsonValue executeSvgExport(Context& context, const QString& method,
                             const QJsonObject& params) {
   if (method == "vector.export_svg") return exportSvg(context, params);
   throw Error("method_not_found", "The SVG operation is not available.");
+}
+
+QString intakeLevelPathKind(Context& context, Document& document,
+                            TXshSimpleLevel* level, const QJsonObject& record) {
+  return levelPathKind(context, document, level, record);
 }
 
 QJsonObject intakeManifest(Document& document) {

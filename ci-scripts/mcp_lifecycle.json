@@ -168,8 +168,8 @@
      "evidence": "mcp_project_write_cases.py"
     },
     "recover": {
-     "disposition": "planned",
-     "outcome": "scene.recover_autosave"
+     "disposition": "unsupported",
+     "reason": "a project folder is not recovered; a scene's recovery copies are the recovery_copy family"
     }
    }
   },
@@ -326,12 +326,15 @@
     },
     "modify": {
      "tools": [
-      "cast.levels.update"
+      "cast.levels.update",
+      "cast.level.relink",
+      "cast.level.make_local"
      ]
     },
     "duplicate": {
-     "disposition": "planned",
-     "outcome": "cast.organize_and_relink"
+     "tools": [
+      "level.duplicate"
+     ]
     },
     "reorder": {
      "tools": [
@@ -730,6 +733,59 @@
       "scene.open"
      ],
      "evidence": "mcp_fx_authoring_cases.py"
+    }
+   }
+  },
+  {
+   "id": "seexpr_program",
+   "name": "SeExpr program (the document of a SeExpr generator or colour effect, with its controls)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "fx.seexpr.inspect",
+      "fx.seexpr.validate"
+     ]
+    },
+    "create": {
+     "tools": [
+      "fx.create"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "modify": {
+     "tools": [
+      "fx.seexpr.apply"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "duplicate": {
+     "tools": [
+      "fx.duplicate"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "reorder": {
+     "tools": [
+      "fx.seexpr.apply"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "remove": {
+     "tools": [
+      "fx.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_seexpr_cases.py"
     }
    }
   },
@@ -1486,7 +1542,8 @@
       "conversion.to_toonz_raster",
       "conversion.svg_import",
       "conversion.svg_export",
-      "cast.duplicates.submit"
+      "cast.duplicates.submit",
+      "cast.relink.probe"
      ]
     },
     "modify": {
@@ -2543,6 +2600,54 @@
       "scene.open"
      ],
      "evidence": "mcp_cast_cases.py"
+    }
+   }
+  },
+  {
+   "id": "recovery_copy",
+   "name": "Editor recovery copy (a folder of the editor's recovery mode)",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "recovery.list",
+      "live.recovery.status"
+     ]
+    },
+    "create": {
+     "tools": [
+      "live.recovery.retry"
+     ]
+    },
+    "modify": {
+     "disposition": "unsupported",
+     "reason": "a recovery copy is written once by the editor and never changed"
+    },
+    "duplicate": {
+     "tools": [
+      "scene.import_editable"
+     ],
+     "evidence": "mcp_recovery_cases.py"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "copies are listed newest first by their folder name"
+    },
+    "remove": {
+     "disposition": "restricted",
+     "reason": "the editor removes recovery copies after 14 days and the person discards them in the editor; the worker deletes nothing in a recovery folder (D-RX7-3)"
+    },
+    "persist": {
+     "disposition": "unsupported",
+     "reason": "a recovery copy is the editor's own persistence of an open scene; scene.save_copy saves the imported draft as a package"
+    },
+    "recover": {
+     "tools": [
+      "recovery.list",
+      "scene.open_read_only",
+      "scene.import_plan",
+      "scene.import_editable"
+     ],
+     "evidence": "mcp_recovery_cases.py"
     }
    }
   }

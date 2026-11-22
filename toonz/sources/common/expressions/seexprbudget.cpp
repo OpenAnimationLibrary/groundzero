@@ -10,12 +10,14 @@ thread_local EvaluationBudgetGuard *currentBudget = nullptr;
 
 EvaluationBudgetGuard::EvaluationBudgetGuard(
     std::size_t operations, const std::function<bool()> &cancelled,
-    std::size_t maxStringBytes, std::size_t maxAstDepth)
+    std::size_t maxStringBytes, std::size_t maxAstDepth,
+    TSeExpr::ErrorKind exhausted)
     : m_remaining(operations)
     , m_cancelled(cancelled)
     , m_previous(currentBudget)
     , m_maxStringBytes(maxStringBytes)
-    , m_maxAstDepth(maxAstDepth) {
+    , m_maxAstDepth(maxAstDepth)
+    , m_exhausted(exhausted) {
   currentBudget = this;
 }
 
@@ -27,12 +29,17 @@ void instructionStep() {
   for (auto *budget = currentBudget; budget; budget = budget->m_previous) {
     if (budget->m_failure) std::rethrow_exception(budget->m_failure);
     if (budget->m_remaining == 0)
-      throw std::runtime_error("Expression instruction budget exceeded.");
+      throw TSeExpr::Failure(
+          budget->m_exhausted,
+          budget->m_exhausted == TSeExpr::ErrorKind::FrameBudget
+              ? "Expression frame instruction budget exceeded."
+              : "Expression instruction budget exceeded.");
     --budget->m_remaining;
     if (budget->m_untilCancellation == 0) {
       budget->m_untilCancellation = 255;
       if (budget->m_cancelled && budget->m_cancelled())
-        throw std::runtime_error("Expression evaluation cancelled.");
+        throw TSeExpr::Failure(TSeExpr::ErrorKind::Cancelled,
+                               "Expression evaluation cancelled.");
     } else {
       --budget->m_untilCancellation;
     }

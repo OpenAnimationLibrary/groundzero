@@ -147,8 +147,13 @@ void catalogProfile(Context&) {
     const QJsonObject entry = value.toObject();
     const QString type      = entry.value("type").toString();
     require(entry.value("available").toBool(), "Admitted effect missing");
-    const int version =
-        type == "STD_iwa_BloomFx" || type == "STD_iwa_AdjustExposureFx" ? 3 : 1;
+    // The ino blends (TBlendForeBackRasterFx) are native version 2; ino clouds
+    // is a generator of version 1.
+    int version = 1;
+    if (type == "STD_iwa_BloomFx" || type == "STD_iwa_AdjustExposureFx")
+      version = 3;
+    else if (type.startsWith("STD_ino") && type != "STD_inopnCloudsFx")
+      version = 2;
     require(entry.value("native_fx_version").toInt() == version,
             "Admitted effect has an unexpected native version");
     for (const char* field : {"seed_parameters", "constraints",
@@ -616,9 +621,9 @@ void recipeCatalog(Context& context) {
   require(listed.value("profile") == "builtin-2d-v2",
           "Recipes report the profile");
   const QJsonArray recipes = listed.value("recipes").toArray();
-  require(recipes.size() == 16 && recipes.size() <= 64,
-          "Sixteen recipes ship: five FX, three scene, four seeded cel "
-          "finishing and four titles recipes");
+  require(recipes.size() == 21 && recipes.size() <= 64,
+          "Twenty-one recipes ship: five FX, three scene, four seeded cel "
+          "finishing, four titles and five procedural recipes");
   std::map<QString, QSet<QString>> parameters;
   for (const QJsonValue& value : automationFxCatalog(makeAutomationEffect)
                                      .toObject()
@@ -669,7 +674,7 @@ void recipeCatalog(Context& context) {
   const std::map<QString, int> categories{
       {"transition", 2}, {"light", 3},         {"shot", 1},       {"rig", 1},
       {"delivery", 1},   {"cel_finishing", 2}, {"stylization", 2}, {"background", 1},
-      {"color", 1},      {"titles", 2}};
+      {"color", 1},      {"titles", 2},        {"procedural", 5}};
   for (const auto& [category, count] : categories)
     require(listAutomationFxRecipes({{"category", category}})
                     .toObject()

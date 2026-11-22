@@ -601,6 +601,9 @@ public:
   bool compiling = false;
   bool evaluating = false;
   bool rejectedReentry = false;
+  // Set only by a failure raised where its cause is known (a budget, a
+  // nonfinite result, a host function); Program::errorKind() derives the rest.
+  ErrorKind errorKind = ErrorKind::None;
 
   bool busy() const { return compiling || evaluating; }
 
@@ -628,6 +631,18 @@ public:
   bool fail(std::string message, int begin = 0, int end = 0) {
     errors.push_back({std::move(message), begin, end});
     return false;
+  }
+
+  bool failWith(ErrorKind kind, std::string message) {
+    errorKind = kind;
+    return fail(std::move(message));
+  }
+
+  // The failure a caught exception stands for, tagged when it carries a kind.
+  bool failFrom(const std::exception &exception) {
+    if (const auto *tagged = dynamic_cast<const Failure *>(&exception))
+      return failWith(tagged->kind(), tagged->what());
+    return fail(exception.what());
   }
 };
 
@@ -774,7 +789,7 @@ bool Program::compile(const std::string &sourceInput,
     outcome.succeeded = true;
     return true;
   } catch (const std::exception &exception) {
-    return m_imp->fail(exception.what());
+    return m_imp->failFrom(exception);
   } catch (...) {
     if (options.exceptionMessage) {
       try {
@@ -853,11 +868,13 @@ bool Program::evaluate(Value &result) {
     return m_imp->rejectReentry("Reentrant evaluation on the same expression program is unsupported.");
   if (!isValid()) return false;
   m_imp->errors.clear();
+  m_imp->errorKind = ErrorKind::None;
   m_imp->rejectedReentry = false;
   Imp::EvaluationScope evaluation(*m_imp);
   try {
     if (m_imp->options.cancelled && m_imp->options.cancelled())
-      return m_imp->fail("Expression evaluation cancelled.");
+      return m_imp->failWith(ErrorKind::Cancelled,
+                             "Expression evaluation cancelled.");
     TSeExprInternal::EvaluationBudgetGuard budget(m_imp->options.maxInstructions,
                                                  m_imp->options.cancelled,
                                                  m_imp->options.maxStringBytes,
@@ -871,7 +888,8 @@ bool Program::evaluate(Value &result) {
       if (std::strlen(text) > m_imp->options.maxStringBytes)
         return m_imp->fail("Expression string size limit exceeded.");
       if (m_imp->options.cancelled && m_imp->options.cancelled())
-        return m_imp->fail("Expression evaluation cancelled.");
+        return m_imp->failWith(ErrorKind::Cancelled,
+                               "Expression evaluation cancelled.");
       result.type = Type::String;
       result.text = text;
       result.number.clear();
@@ -886,9 +904,11 @@ bool Program::evaluate(Value &result) {
       if (m_imp->options.requireFiniteResult &&
           !std::all_of(numbers, numbers + count,
                        [](double value) { return std::isfinite(value); }))
-        return m_imp->fail("Expression result is nonfinite.");
+        return m_imp->failWith(ErrorKind::Nonfinite,
+                               "Expression result is nonfinite.");
       if (m_imp->options.cancelled && m_imp->options.cancelled())
-        return m_imp->fail("Expression evaluation cancelled.");
+        return m_imp->failWith(ErrorKind::Cancelled,
+                               "Expression evaluation cancelled.");
       result.type = m_imp->options.resultType;
       result.number.assign(numbers, numbers + count);
       result.text.clear();
@@ -896,7 +916,7 @@ bool Program::evaluate(Value &result) {
     outcome.succeeded = true;
     return true;
   } catch (const std::exception &exception) {
-    return m_imp->fail(exception.what());
+    return m_imp->failFrom(exception);
   } catch (...) {
     if (m_imp->options.exceptionMessage) {
       try {
@@ -953,6 +973,14 @@ std::string Program::errorMessage() const {
     result += error.message;
   }
   return result;
+}
+
+ErrorKind Program::errorKind() const {
+  if (!m_imp || m_imp->errors.empty()) return ErrorKind::None;
+  if (m_imp->errorKind != ErrorKind::None) return m_imp->errorKind;
+  // Source and parse errors are recorded while compiling, before the program
+  // is valid; an error of a valid program came from an evaluation or binding.
+  return m_imp->valid ? ErrorKind::Other : ErrorKind::Compile;
 }
 
 std::vector<std::string> Program::usedVariables() const {
@@ -1014,5 +1042,50 @@ std::string Program::engineVersion() {
 }
 
 unsigned int Program::functionPolicyVersion() { return 1; }
+
+namespace {
+struct KindName {
+  ErrorKind kind;
+  const char *name;
+};
+const KindName kindNames[] = {{ErrorKind::None, "none"},
+                              {ErrorKind::Compile, "compile"},
+                              {ErrorKind::InstructionBudget, "budget"},
+                              {ErrorKind::FrameBudget, "frame_budget"},
+                              {ErrorKind::Nonfinite, "nonfinite"},
+                              {ErrorKind::SampleRadius, "sample_radius"},
+                              {ErrorKind::Cancelled, "cancelled"},
+                              {ErrorKind::UnsupportedDocument, "unsupported_document"},
+                              {ErrorKind::Other, "other"}};
+}  // namespace
+
+const char *errorKindName(ErrorKind kind) {
+  for (const KindName &entry : kindNames)
+    if (entry.kind == kind) return entry.name;
+  return "other";
+}
+
+ErrorKind parseErrorKind(const std::string &name) {
+  for (const KindName &entry : kindNames)
+    if (name == entry.name) return entry.kind;
+  return ErrorKind::None;
+}
+
+// The guard lives as long as the budget, so its cancel callback is a member
+// that outlives it (the guard keeps a reference to the function).
+class FrameBudget::Imp {
+public:
+  Imp(std::size_t instructions, std::function<bool()> stop)
+      : cancelled(std::move(stop))
+      , guard(instructions, cancelled, 1048576, 128, ErrorKind::FrameBudget) {}
+  std::function<bool()> cancelled;
+  TSeExprInternal::EvaluationBudgetGuard guard;
+};
+
+FrameBudget::FrameBudget(std::size_t instructions,
+                         std::function<bool()> cancelled)
+    : m_imp(new Imp(instructions, std::move(cancelled))) {}
+
+FrameBudget::~FrameBudget() = default;
 
 }  // namespace TSeExpr

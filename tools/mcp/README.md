@@ -754,7 +754,7 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 68 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 113 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
@@ -793,6 +793,26 @@ node. Time Code draws with a fixed family (Helvetica, Arial on Windows); where t
 another, `fx.graph` reports `FONT_SUBSTITUTED` with the family used. These thirteen are
 detached-only: the live FX tools refuse them (`type_not_live`).
 The catalog also admits the colour effects 3D LUT bake, EXR AOV and reference colour match.
+The catalog also admits fourteen procedural background, distortion and cel motion blur effects
+(checker board, spin gradient, four-point gradient, ino clouds, fractal noise, kaleidoscope, alpha
+distance gradient, warp, ripple, random wave, linear wave, Perlin noise, cel directional blur and
+cel radial blur). Fractal noise admits the fractal types 0, 1, 2, 3, 6 and 7 and keeps its
+conical option off (`OUT_OF_RANGE` for another value). Warp reports `REQUIRED_INPUT_MISSING` in
+`fx.graph` until its `warper` input is connected. The two cel blurs are `seeded_stateless`
+(`noiseSeed` and `seed`: an integer from 1 to 1,000, constant keys only). Tile
+(`STD_iwa_TileFx`) is not admitted: it places its tiles from the tile that renders it, which
+differs between renders of the same frame. The fourteen are detached-only: the live FX tools
+refuse them (`type_not_live`).
+The catalog also admits twenty-nine compositing modes: the 22 ino blends (add, color burn,
+color dodge, cross dissolve, darken, darker color, divide, hard light, hard mix, lighten, lighter
+color, linear burn, linear dodge, linear light, multiply, over, overlay, pin light, screen, soft
+light, subtract and vivid light) and the core add, atop, color burn, color dodge, max, min and
+subtract. An ino blend needs its `Back` input: `fx.graph` reports `REQUIRED_INPUT_MISSING` on it
+and a render with `Back` open is refused (`fx_preflight_failed`, reason `missing_input`), because
+the native blends `Fore` onto an uncleared tile. Opacity and gamma adjust keep their native ranges
+(add's opacity 0 to 10); add's `value` is 0 to 100. Every combination but atop takes a `Source`
+group of 2 to 64 ports (`fx.port_group.set`); atop has an `Up` and a `Down`. The 29 are
+detached-only: the live FX tools refuse them (`type_not_live`).
 Deformer points and lengths are admitted within 1,000 inches of the origin (in the
 native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer
 stack layer keeps the parameters of the types it does not use at their defaults, since
@@ -937,6 +957,42 @@ render job of the document, with an optional `mask_resource_id` and normalized `
 helper decodes each sample, scales it to the native 1024 x 1024 bound (`scaled`) and returns
 both statistics and the sample digests the profile carries. A profile is a plain value: the
 samples are not render dependencies. The three effects are not live (`type_not_live`).
+
+The SeExpr generator and colour effects (`STD_seexprGeneratorFx`, `STD_seexprColorFx`) are
+procedures: effect class `procedure`, admitted in an editable document when their program
+validates under procedure policy 1, and not live. A program is a JSON document the effect stores
+as `seexprDocument` (a private parameter: only `fx.seexpr.apply` writes it). Policy 1 runs the
+interpreter only (`backend: llvm` is `UNAVAILABLE_BACKEND`), takes the 99 builtins of the pinned
+function registry plus `animCurve`, `sample_rgb` and `sample_alpha` (the worker hashes its live
+registry at first use; a changed registry answers `UNAVAILABLE_BACKEND` with
+`details.cause: "registry_changed"` and admits no SeExpr effect), refuses `printf` (`sprintf` is
+allowed), and bounds the document to 256 KiB, a channel's source to 64 KiB, 128 active and 512
+stored controls, and a string control that names a file or a directory is refused. `width` and
+`height` are 1 to 4096, `fps` 1 to 240, `samplingRadius` 0 to 256 and `seed` an integer with
+constant keys (replay class `seeded_stateless`). `fx.seexpr.inspect` returns the stored program
+whole with its SHA-256, version, backend, the registry hash, the active and archived controls,
+the limits and the builtins by family, on a read-only scene too (`read_only_render:
+"blocked_external_code"`: a read-only scene's SeExpr effect blocks renders as external code until
+it is imported, and the import keeps the effect only when its program validates).
+`fx.seexpr.validate` runs exactly apply's checks without storing anything and may evaluate the
+draft at up to 64 frames with u = v = 0.5 and no source pixels; a draft that fails is `valid:
+false` with positioned diagnostics (field, begin, end, line, column). `fx.seexpr.apply` checks
+`expected_source_sha256` (`DOCUMENT_CHANGED`), then the policy (`INVALID_DOCUMENT`,
+`RESOURCE_LIMIT`, `UNSUPPORTED_DOCUMENT_VERSION`, `UNAVAILABLE_BACKEND`) before any change, sets
+the program once as one revision, and validates what the effect holds (a failure then is
+`partially_applied`). A control keeps its id and type: a changed type needs a new id and the old
+control goes to `archive` with its keys. Colour controls take `[r, g, b]` as three doubles
+(kind `seexpr_rgb`, never scaled by 255), string controls are part of the program (kind
+`seexpr_string`, changed only by apply), a curve's stops increase strictly with linear keys
+(`PARAMETER_CONSTRAINT`, `seexpr_curve_stops`). `fx.duplicate` rebuilds the controls with the
+effect's own clone, and a macro takes no SeExpr effect. A render gives every SeExpr effect a
+budget of 2000 steps for each output pixel and channel program; a frame that spends it, gives a
+nonfinite colour, samples beyond the radius or holds a program that no longer compiles ends the
+job as `expression_failed` (the failure's `details` hold `fx_id`, `channel` rgb, alpha or document,
+`cause` budget, frame_budget, nonfinite, sample_radius, compile or unsupported_document,
+`frame`, `message`), read from the failure's kind and never from message text. The render's
+`fx_provenance` row adds `document_sha256` and `function_policy`. The recipe
+`procedural-texture` adds a generator with a seeded noise program.
 
 `cast.list`, `cast.usage`, `scene.dependencies`, and `scene.validate` read the
 current detached document. Supply its `document_id` and latest `expected_revision`
@@ -1196,8 +1252,9 @@ end of data segment") is refused as `invalid_asset` with the reason `corrupt_dat
   snapshot's `snapshot` facts, each member's `label`): storage, source directory, each
   drawing's source name, size, SHA-256, decoder and conversion, and whether each source
   still has the size and modification time it had (`unchanged`, `modified`, `missing`,
-  `unreachable`). The drawings are decoded at import, so a later change of a source never
-  changes the document. Records travel with `scene.save_copy` (manifest key `intake`) and
+  `unreachable`). `relinked_from` and `made_local` are null, or the record `cast.level.relink`
+  and `cast.level.make_local` keep. The drawings are decoded at import, so a later change of a
+  source never changes the document. Records travel with `scene.save_copy` (manifest key `intake`) and
   come back with `scene.open`, where `level_path` reads `package`.
 
 `vector.export_svg` writes one vector drawing to a new `.svg` path through the native
@@ -1905,6 +1962,53 @@ every exposure of the duplicates in every sheet to the survivor with the same dr
 merges the tags, remaps collection members and removes the duplicates from the cast; files
 are never deleted. Its `previous` names each duplicate's name, identity, folder and tags,
 the survivor's tags and the collections before the change.
+
+`cast.relink.probe` and `cast.level.relink` replace a drawing level's art with a file from an
+input root, in two steps, and read the input root once. The probe (`level_id`,
+`source_directory` and either `file_names` or `sequence_prefix` with `sequence_extension`
+`png`) takes one `.pli`; one `.tlv` with its `.tpl` of the same name; or PNG files, which are
+drawings 1, 2, ... in the order given or the numbers of the sequence. It starts a
+`relink_probe` job on the analysis lane bound to the document's revision. Each file is copied
+through a pinned descriptor into a private folder of the job and hashed as it is copied (a
+file that changes while copied is `source_changed`; a `.pli` or `.tlv` is at most 256 MiB, a
+PNG 64 MiB, the copies together 1 GiB). The full mode of the media helper then decodes every
+drawing in a contained process (256 drawings, 60 seconds, 1 GiB, no input root, no network): a
+crash, a hang or memory growth ends the job failed with the file named (`invalid_asset`, or
+`resource_limit` with the bound), never the worker. `job.result` lists, against the level,
+the `covered` drawings, the `exposed_missing` drawings (every sheet and sub-xsheet is
+scanned; a blocker), the `unexposed_missing` ones, the `added` ones, the source's `palette`
+(styles, pages, `admitted` by the persistence profile), `size` and `dpi` of the level and the
+source with `same`, `type_match`, the `blockers` (`type_change`, `exposed_missing`,
+`source_corrupt`, `palette_not_admitted`, `mixed_sizes`, `profile_exceeded`,
+`inventory_incomplete`), the `sources` with their SHA-256 and a `probe_digest`. A later write
+ends the job failed (`revision_changed`); `job.cancel` removes the private folder and leaves
+nothing.
+
+`cast.level.relink` (`level_id`, `probe_job_id`, `probe_digest`) applies a completed probe of
+the same revision (`revision_conflict` with `scope: plan` for an older one) from its private
+copies; the input root is not read again, and a copy that no longer matches its hash is
+`artifacts_unavailable` (`reason: copy_changed`). A blocker refuses it by name:
+`incompatible_level` for `type_change`, `missing_drawing`, `unsupported_level`, `invalid_asset`
+or `resource_limit`; a locked exposing column is `locked`; a drawing it would drop that an
+object's hook depends on is `has_dependents`. The level keeps its handle, name, cast identity,
+tags, folder, collections and exposures; its drawings (and, for a `.pli` or `.tlv`, its
+palette) are the source's. It lists `drawings_replaced`, `drawings_dropped` (unexposed
+drawings the source lacks), `drawings_added` and `previous_sources` (the level's intake record
+before the call). The way back is a probe of the previous source or the last saved package;
+no file under any root is written or deleted. A level made by `intake.import` has its intake
+record rewritten to the new copies (`storage: copy`, the new source and members) with
+`relinked_from {source_directory, sources, at_revision}`, where `at_revision` is the revision
+the call was applied to; `intake.provenance` reports it.
+
+`cast.level.make_local` (`level_id`) turns a level imported with `storage: link` into one
+that reads a private copy. It lists the source folder again and requires every recorded source
+to be unchanged by size, modified time and SHA-256 (`source_changed` lists each that differs
+with its reason: `missing`, `unreadable`, `size_or_modified`, `sha256`,
+`changed_during_copy`), copies each file through a pinned descriptor into the private level
+store, then switches the level's path in one change and records `storage: copy` and
+`made_local {from: link, at_revision}`. The input root is only read; any Library origin of
+the level is left as it is. A level that is already local, or has no import record, answers
+`changed: false`; a locked exposing column is `locked`.
 
 The `inbetween` toolset makes vector inbetweens as the editor's Inbetween command does, with
 every choice explicit. `inbetween.review` reads two drawings of one vector level and returns
@@ -2975,13 +3079,39 @@ is `file` or `canonicalized`, `container` and `source_sha256` name the file that
 imported, `conversion` is `none` or `int32_to_float32`, and `lossy` is true when a
 32-bit sample does not convert back to itself; packages keep the origin in their
 `sounds` rows. Compressed AIFC, float64, more than two channels, other WAV encodings
-and other containers return `unsupported_format`; damaged files return
-`invalid_asset`. A document admits 64 sources, 32 sound
+and other containers return `unsupported_format` (a compressed file adds
+`details.next: audio.decode`); damaged files return `invalid_asset`. Give exactly one
+of `path` and `decoded_job_id`, a completed `audio.decode` job of this worker: the
+stored asset is that job's WAV and the source's `origin` is `{kind: "decoded",
+container, codec, source_sha256, decoder_sha256, lossy_source}`, with `decoded_by`
+`ffmpeg` and `lossy_source` set for MP3, Vorbis, Opus and AAC. A document admits 64 sources, 32 sound
 columns and 1024 clips (256 per column). Imports, clip placement and mixdown
 require a frame rate that the scene file stores exactly, such as 23.976, 24 or
 29.97, and return `timing_conflict` otherwise. `scene.settings` refuses a frame
 rate change while any clip exists, because the native change rounds clip
 positions.
+
+`audio.decode` decodes MP3, OGG (`.ogg`, `.oga`, `.opus`), FLAC, M4A and AAC audio
+with the configured FFmpeg as a job on the `audio` lane (one active, `audio_busy`
+otherwise), and needs `--media-tools`, a contained worker and an FFmpeg with the
+container's demuxer and decoder: otherwise it returns `decoder_unavailable` with
+`details.reason` (`not_configured`, `missing`, `tool_layout`, `tool_permissions`,
+`invalid_signature`, `quarantined`, `hash_mismatch`, `changed`,
+`unsupported_containment`, `probe_failed` or `decoder_missing`). The file (at most
+160 MiB) is copied into the job's directory, its signature is checked, ffprobe reads
+its first audio stream (admitted codecs: MP3; Vorbis, Opus or FLAC in Ogg; FLAC; AAC
+or ALAC in M4A; AAC; 8,000–192,000 Hz, 1–8 channels, at most 600 seconds), and FFmpeg
+decodes that stream with a named decoder to 16-bit stereo 44,100 Hz, the editor's own
+parameters. The worker writes `decoded.wav` itself and reads it back through the WAV
+parser before the job completes. `job.result` reports the source and decoded
+formats, digests, `lossy_source`, `resampled`, `downmixed`, the decoder and a short
+standard error excerpt. A job record names no document (`document_id` is null). Bad
+input fails the job as `decoder_failed` with a `cause`: `rejected`, `exit_status`,
+`crashed`, `timeout`, `memory`, `output_limit`, `malformed_output` or
+`sandbox_failed`; a breach of the `deadline_ms` budget (10,000–600,000, default
+120,000) ends it `deadline_exceeded`. `job.cancel` kills FFmpeg, waits for its exit and
+removes the job directory before the job reports `canceled`; `job.discard` removes
+the files of a finished job.
 
 `audio.column.create` appends a sound column with an explicit `volume_permille`
 (0–1000); `audio.column.set_volume` changes it. `audio.clip.place` puts source
@@ -3202,6 +3332,45 @@ hold sticky notes or cell marks; the plan counts both under `annotations`. Panel
 with their rows. A block move permutes rows, so two panels never land on one frame: the plan
 lists `tag_collisions` (empty) and a collision would refuse the call as `already_exists`.
 
+The `maintenance` toolset previews what the editor keeps and cleans up, and changes
+nothing. `recovery.list` reads the folder the editor's recovery mode writes its copies to
+(`<profile>/recovery`), which the person grants as an input root: the worker never reads the
+editor's profile and takes no option for it. Each `<date>_<time>_<scene>` folder with a
+`recovery.ini` is one copy, listed newest first (`offset`, `limit` up to 64, at most 256
+folders; `complete: false` with `reasons` when a bound cut the listing). A copy's `state` is
+`complete`, `partial` (levels with unsaved changes the editor could not copy, listed in
+`uncopied` and, with `copy` and `level_offset`, `level_limit`, in `levels`) or `unreadable` with
+`details.reason` (`manifest_missing`, `manifest_too_large` over 64 KiB, `manifest_format`,
+`manifest_section`, `manifest_version`, `scene_file_missing` and the other reasons the editor's
+own reader would refuse for). `saved_at` and `expires_at` (14 days later: when the editor
+removes it) are UTC. `original_scene` names the saved scene the copy came from, with its
+granted `root` and the `path` below it, and `exists` only when a granted root holds it: a path
+outside the roots is never probed. `rollback_point` is always false: a copy is a recovery
+source, never a rollback point. `recovery.ini` is copied into the worker's private runtime and
+decoded there with `QSettings`, so nothing in the granted folder is touched. A copy opens as
+any read-only scene: `scene.open_read_only` on its `scene_file`, `scene.import_plan` (levels the
+copy refers to by absolute path outside the roots come out as `level_load_failed` losses) and
+`scene.import_editable` into a new draft; the original scene is never replaced. The editor
+deletes recovery copies, the worker never does. `session_marker` says whether the editor's
+`session.lock` is there: an editor is running, or the last session did not end normally.
+
+`media_cache.preview` shows what the editor's own media-cache cleanup would do to its FFmpeg
+import cache, a folder the person grants as an input root (`cache_directory`). It lists the
+generations (`import-v2-*` folders and their `.partial-*` extraction folders) in the order the
+cleanup visits them (last access, then name; `offset`, `limit` up to 256) with `bytes`,
+`last_access` and `lease`: `active` (a reader holds it), `stale` (the process that held it is
+gone), `foreign_host` (another machine's reader: never removed) or `none`. Lease files are read
+without taking the lock and the cache's `.manage.lock` and `.cleanup.lock` are never created, so
+a reader may start after the snapshot (`advisory: true`); `gate` is `free`, `held` or `stale`.
+`target_bytes` (default: the budget in `.policy.json`, shown as `budget_bytes`; none when there
+is none) names the size to evict down to, and `would_remove` lists, in cleanup order, the
+retired folders whose removal lock is free and the inactive generations that would go, with
+their bytes, `would_remove_total`, `would_remove_bytes` and `bytes_after`. Active and
+foreign-host generations are never listed. Entries the cache never writes are only counted
+(`foreign_entries`, with up to 16 names) and never sized. Sizing stops at 4,096 generations,
+200,000 files or 30 seconds: `complete: false` with `reasons`, and no plan. `execution` is
+always `editor_only`: the worker removes nothing, the editor's cleanup does.
+
 The `lipsync` toolset applies mouth timing to a drawing column. `lipsync.import`
 reads a Papagayo `.dat` file (`MohoSwitch1` header, `<frame> <shape>` lines with
 1-based, strictly increasing frames, Preston Blair shapes with `other` as `etc`) or
@@ -3212,6 +3381,24 @@ line. A DAT import needs its `frame_rate`; Rhubarb imports must not give one. Fi
 are limited to 1 MiB and 20,000 cues, and a worker keeps 64 immutable analyses.
 `source_link` binds an analysis to a sound source's PCM digest; `lipsync.inspect`
 pages its cues.
+
+`lipsync.analyze` runs the Rhubarb the person configured with `--lipsync-tools DIR`
+(`rhubarb` and its `res/` directory, version 1.13) on a sound source or on the offline
+mix of a frame range as a job on the `audio` lane, bound to the document revision. The
+worker writes the audio as `input.wav` and the `dialog_text` (0 to 65,536 bytes) as
+`dialog.txt` into the job's directory, runs `rhubarb` with a fixed argument list
+(`recognizer` `pocketsphinx` or `phonetic`, `shape_set` `rhubarb_basic` or
+`rhubarb_extended`), and reads `output.json` only through the strict Rhubarb JSON
+parser (at most 1 MiB and 20,000 cues). A completed job registers an analysis with a
+`source_link` to the audio's PCM digest; `job.result` gives its `analysis_id`, digest,
+cue count, shapes, the Rhubarb and `res/` digests and the PCM and dialog digests, and
+`lipsync.apply` revalidates the link. Without the tools, with a quarantined, changed
+or unqualified Rhubarb, or in a worker that cannot contain its helpers, it returns
+`recognizer_unavailable` with `details.reason`. Failures end the job as
+`recognizer_failed` with a `cause`, as for `audio.decode`. `runtime.inspect` reports
+`lipsync` (state, `rhubarb` and `res` digests, version and recognizers; `probes:
+["lipsync"]` probes it again) and `automation.capabilities` reports
+`lipsync_tools_configured` and `authority.lipsync_tools`.
 
 `lipsync.apply` replaces the cells of one unlocked level column with drawings of a
 vector, Toonz raster or RGBA level, mapped per shape. `expected_frame_rate` must
@@ -3873,6 +4060,18 @@ and open panels, with a `session_token`. `live.session.set` sets the frame, a `n
 dirty flag, the same fingerprint. No other live tool reads or sets the selection,
 frame or clipboard.
 
+`live.recovery.status` reads the editor's recovery-copy status for its current scene: `state`
+(`disabled`, `pending`, `saving`, `complete`, `partial`, `failed`), `attempted_at`, `saved_at`,
+`folder` as `{root, path}` only when a folder the person granted holds it (else null),
+`missing_resources` (the levels the copy could not hold) and `recovery_mode_enabled`. It writes
+nothing and changes no preference. `live.recovery.retry` makes the editor write its recovery copy
+again while recovery mode is on; with the mode off it is `unsupported_target` with
+`details.reason` `recovery_mode_disabled`, and it never turns the mode on. It returns whether the
+copy is `complete` and the `status` after the attempt (at most 8 missing resources), adds no undo
+step and leaves the document's digest as it was (`native_error` and a stopped write session if it
+did not). The retry is the editor's own synchronous save on its application thread, so it takes
+as long as that save does; only the status read is held to the 17 ms step limit.
+
 The editor accepts two authenticated clients sharing handles and operation
 receipts. Each connection permits four pending requests, with 64 KiB requests
 and 1 MiB native responses. Busy GUI work is rejected with `gui_busy`;
@@ -3928,10 +4127,10 @@ the adapter and the live editor bridge add the rest.
   `note.create`, `note.delete`, `note.list`, `note.update`
 - `assistants` toolset (4):
   `assistants.edit`, `assistants.inspect`, `assistants.preview`, `assistants.types`
-- `audio` toolset (10):
+- `audio` toolset (11):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
-  `audio.column.set_volume`, `audio.gain.set`, `audio.import`, `audio.inspect`, `audio.mixdown`,
-  `audio.waveform`
+  `audio.column.set_volume`, `audio.decode`, `audio.gain.set`, `audio.import`, `audio.inspect`,
+  `audio.mixdown`, `audio.waveform`
 - `brush-presets` toolset (11):
   `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`,
   `brush.preset.inspect`, `brush.preset.list`, `brush.preset.update`, `brush.resource.import`,
@@ -3939,11 +4138,12 @@ the adapter and the live editor bridge add the rest.
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`
-- `cast` toolset (13):
+- `cast` toolset (16):
   `cast.collection.create`, `cast.collection.delete`, `cast.collection.update`,
   `cast.consolidate`, `cast.consolidation.plan`, `cast.duplicates.submit`, `cast.folder.create`,
-  `cast.folder.remove`, `cast.folder.rename`, `cast.levels.update`, `cast.organization`,
-  `cast.removal.plan`, `reference.list`
+  `cast.folder.remove`, `cast.folder.rename`, `cast.level.make_local`, `cast.level.relink`,
+  `cast.levels.update`, `cast.organization`, `cast.relink.probe`, `cast.removal.plan`,
+  `reference.list`
 - `conversion` toolset (9):
   `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
   `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,
@@ -3958,8 +4158,9 @@ the adapter and the live editor bridge add the rest.
 - `expressions` toolset (7):
   `curve_data.import`, `curve_data.inspect`, `curve_data.remove`, `expression.bake`,
   `expression.dependencies`, `expression.rebind`, `expression.validate`
-- `fx-finishing` toolset (5):
-  `color.match.analyze`, `fx.recipe.list`, `resource.import`, `resource.list`, `resource.remove`
+- `fx-finishing` toolset (8):
+  `color.match.analyze`, `fx.recipe.list`, `fx.seexpr.apply`, `fx.seexpr.inspect`,
+  `fx.seexpr.validate`, `resource.import`, `resource.list`, `resource.remove`
 - `fx-graph` toolset (7):
   `fx.group.create`, `fx.group.remove`, `fx.group.rename`, `fx.layout.set`, `fx.link.add`,
   `fx.link.remove`, `fx.port_group.set`
@@ -3967,8 +4168,10 @@ the adapter and the live editor bridge add the rest.
   `inbetween.generate`, `inbetween.hints.list`, `inbetween.hints.set`, `inbetween.review`
 - `intake` toolset (4):
   `intake.import`, `intake.preflight`, `intake.provenance`, `intake.refresh`
-- `lipsync` toolset (3):
-  `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
+- `lipsync` toolset (4):
+  `lipsync.analyze`, `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
+- `maintenance` toolset (2):
+  `media_cache.preview`, `recovery.list`
 - `poses` toolset (8):
   `pose.apply`, `pose.base.set`, `pose.capture`, `pose.delete`, `pose.inspect`, `pose.update`,
   `retarget.apply`, `retarget.propose`
@@ -4035,9 +4238,9 @@ the adapter and the live editor bridge add the rest.
   `live.level.settings.set`, `live.object.create`, `live.object.delete`, `live.object.group`,
   `live.object.handles.set`, `live.object.parent`, `live.object.pivot.set`,
   `live.object.rename`, `live.palette.update_style`, `live.raster.patch`, `live.receipt`,
-  `live.scene.output.set`, `live.scene.settings`, `live.session.get`, `live.session.set`,
-  `live.status`, `live.vector.fill`, `live.vector.group.create`, `live.vector.group.remove`,
-  `live.vector.order.move`
+  `live.recovery.retry`, `live.recovery.status`, `live.scene.output.set`, `live.scene.settings`,
+  `live.session.get`, `live.session.set`, `live.status`, `live.vector.fill`,
+  `live.vector.group.create`, `live.vector.group.remove`, `live.vector.order.move`
 <!-- tool-index:end -->
 
 ## Repository checks

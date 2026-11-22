@@ -20,6 +20,7 @@
 #include "automation_curve_data.h"
 #include "automation_resources.h"
 #include "automation_fx_color.h"
+#include "automation_fx_seexpr.h"
 #include "automation_expression.h"
 #include "automation_hook.h"
 #include "automation_tracker.h"
@@ -49,6 +50,8 @@
 #include "automation_annotations.h"
 #include "automation_notes.h"
 #include "automation_lipsync.h"
+#include "automation_media_cache.h"
+#include "automation_recovery.h"
 #include "automation_meta.h"
 #include "automation_palette_types.h"
 #include "automation_runtime.h"
@@ -251,6 +254,9 @@ const QMap<QString, QString>& toolsetDescriptions() {
       {"lipsync",
        "Lip-sync timing import from Papagayo and Rhubarb files and exact "
        "application to drawing columns."},
+      {"maintenance",
+       "Read-only previews of what the editor keeps and cleans up: its "
+       "recovery copies and the media cache it would trim."},
       {"subxsheets",
        "Sub-xsheet definitions: create, inspect, instance timing, rename, "
        "independent clones and deletion."},
@@ -434,6 +440,7 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(fxRecipeOperations(), executeFx, "fx-finishing");
   add(resourceOperations(), executeResources, "fx-finishing");
   add(colorOperations(), executeColor, "fx-finishing");
+  add(seExprOperations(), executeSeExpr, "fx-finishing");
   add(fxGraphOperations(), executeFx, "fx-graph");
   add(withoutVectorWrites(drawingOperations()), executeDrawing, "core");
   add(vectorWritesOf(drawingOperations()), executeDrawing, "vector");
@@ -489,6 +496,8 @@ Dispatcher::Dispatcher(Context& context) : m_context(context) {
   add(remapOperations(), executeRemap, "sheet");
   add(timelineRetimeOperations(), executeTimelineRetime, "sheet");
   add(lipsyncOperations(), executeLipsync, "lipsync");
+  add(recoveryOperations(), executeRecovery, "maintenance");
+  add(mediaCacheOperations(), executeMediaCache, "maintenance");
   add(
       assistanceOperations(),
       [](Context&, const QString& method, const QJsonObject& params) {
@@ -669,6 +678,7 @@ QJsonObject Dispatcher::capabilities(const QJsonObject& params) const {
       {"next_offset", end < m_catalog.size() ? QJsonValue(end) : QJsonValue()},
       {"toolsets", toolsetCatalog()},
       {"media_tools_configured", !m_context.mediaToolsDirectory.isEmpty()},
+      {"lipsync_tools_configured", !m_context.lipsyncToolsDirectory.isEmpty()},
       {"platform", runtimePlatform()},
       {"isolation", "private_process"},
       {"read_only_scenes", readOnlyCapabilities(m_context)},

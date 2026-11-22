@@ -559,7 +559,11 @@
   },
   "audio.import": {
     "handler": "importAudio",
-    "read": []
+    "read": [
+      "codec",
+      "decoder_sha256",
+      "lossy_source"
+    ]
   },
   "audio.inspect": {
     "handler": "inspectAudio",
@@ -3085,6 +3089,7 @@
     "handler": "provenance",
     "read": [
       "alpha",
+      "at_revision",
       "bit_depth",
       "bytes",
       "color_metadata",
@@ -3096,6 +3101,7 @@
       "entries",
       "frame_selected",
       "frames_in_source",
+      "from",
       "generation",
       "height",
       "include_images",
@@ -3110,6 +3116,7 @@
       "palette_mapping",
       "pixel_format",
       "sha256",
+      "source_directory",
       "source_format",
       "source_status",
       "stored_as",
@@ -3186,6 +3193,7 @@
     "handler": "result",
     "read": [
       "added",
+      "admitted",
       "adopted_documents",
       "affine",
       "alpha",
@@ -3194,6 +3202,8 @@
       "artifacts",
       "autocenter",
       "background",
+      "blockers",
+      "bytes",
       "candidates_only",
       "code",
       "color",
@@ -3204,6 +3214,8 @@
       "content_sha256",
       "control_points",
       "count",
+      "covered",
+      "detail",
       "differences",
       "digest_stable",
       "discarded",
@@ -3216,6 +3228,7 @@
       "elapsed_ms",
       "empty_output",
       "end_row",
+      "exposed_missing",
       "failure",
       "format",
       "frame_cost",
@@ -3234,6 +3247,7 @@
       "job_id",
       "kind",
       "last_row",
+      "level",
       "level_id",
       "levels",
       "losses",
@@ -3250,12 +3264,15 @@
       "output_format",
       "package_bytes",
       "package_id",
+      "pages",
       "palette",
       "peak_memory_bytes",
       "plan_digest",
       "position",
+      "present",
       "preserved",
       "preview_artifact_id",
+      "probe_digest",
       "proposals",
       "reasons",
       "regions",
@@ -3263,13 +3280,17 @@
       "requested",
       "row",
       "rows",
+      "same",
       "settings_sha256",
       "sha256",
+      "size",
       "source",
       "source_center_px",
       "source_copy",
       "source_digest",
       "source_revision",
+      "source_type",
+      "sources",
       "staged",
       "staged_files",
       "start_row",
@@ -3284,11 +3305,28 @@
       "tracked",
       "tracked_size",
       "tracking",
+      "type_match",
+      "unexposed_missing",
       "unit",
       "warning",
       "width",
       "x",
-      "y"
+      "y",
+      "analysis_id",
+      "cue_count",
+      "decoded",
+      "decoder",
+      "dialog_sha256",
+      "digest",
+      "downmixed",
+      "input_pcm_sha256",
+      "link",
+      "lossy_source",
+      "recognizer",
+      "resampled",
+      "rhubarb",
+      "shapes_used",
+      "stderr_excerpt"
     ],
     "carried": {
       "requested_ms": "if_block"
@@ -6445,6 +6483,201 @@
       "revision",
       "sha256",
       "suffix"
+    ]
+  },
+  "recovery.list": {
+    "handler": "listRecovery",
+    "read": [
+      "copied_count",
+      "copy",
+      "copy_name",
+      "details",
+      "exists",
+      "expires_at",
+      "folder",
+      "kind",
+      "name",
+      "next_offset",
+      "note",
+      "offset",
+      "open_with",
+      "original",
+      "original_scene",
+      "path",
+      "project_link",
+      "reason",
+      "rollback_point",
+      "root",
+      "rows",
+      "saved_at",
+      "scene_file",
+      "scene_name",
+      "state",
+      "total",
+      "uncopied",
+      "uncopied_count"
+    ]
+  },
+  "cast.relink.probe": {
+    "handler": "executeCastRelink",
+    "read": [
+      "adopted_documents",
+      "count",
+      "document_id",
+      "drawings",
+      "kind",
+      "levels",
+      "losses_applied",
+      "package_bytes",
+      "package_id",
+      "plan_digest",
+      "requested",
+      "requested_ms",
+      "source_copy"
+    ]
+  },
+  "cast.level.relink": {
+    "handler": "executeCastRelink",
+    "read": [
+      "changed",
+      "consumers",
+      "document_id",
+      "drawings_added",
+      "drawings_dropped",
+      "drawings_replaced",
+      "inventory_complete",
+      "level_id",
+      "name",
+      "number",
+      "operation_id",
+      "other_open_documents",
+      "previous_sources",
+      "recorded",
+      "revision",
+      "scope",
+      "sha256",
+      "shared_files_written",
+      "source_directory",
+      "sources",
+      "sources_total",
+      "storage",
+      "suffix",
+      "unopened_or_external"
+    ]
+  },
+  "cast.level.make_local": {
+    "handler": "executeCastLocal",
+    "read": [
+      "bytes",
+      "changed",
+      "consumers",
+      "copied",
+      "document_id",
+      "inventory_complete",
+      "level_id",
+      "name",
+      "operation_id",
+      "other_open_documents",
+      "previous_storage",
+      "revision",
+      "scope",
+      "sha256",
+      "shared_files_written",
+      "unopened_or_external"
+    ]
+  },
+  "media_cache.preview": {
+    "handler": "previewCache",
+    "read": [
+      "bytes",
+      "folder",
+      "kind",
+      "last_access",
+      "lease",
+      "name",
+      "remove_lock",
+      "would_remove"
+    ]
+  },
+  "fx.seexpr.inspect": {
+    "handler": "inspectSeExpr",
+    "read": [
+      "admitted",
+      "backend",
+      "controls",
+      "diagnostics",
+      "document_sha256",
+      "document_text",
+      "evaluable",
+      "field",
+      "fx_id",
+      "message",
+      "registry_sha256"
+    ]
+  },
+  "fx.seexpr.validate": {
+    "handler": "validateSeExpr",
+    "read": [
+      "diagnostics",
+      "draft_sha256",
+      "field",
+      "message",
+      "samples",
+      "valid"
+    ]
+  },
+  "fx.seexpr.apply": {
+    "handler": "applySeExpr",
+    "read": [
+      "after",
+      "after_fx_ids",
+      "aspects",
+      "before",
+      "before_fx_ids",
+      "cause",
+      "change",
+      "document_sha256",
+      "editable",
+      "entries",
+      "evidence_kind",
+      "from_revision",
+      "fx_id",
+      "generator_wrapper",
+      "graph_delta",
+      "group_id",
+      "group_ids",
+      "kind",
+      "linked_group_id",
+      "macro",
+      "max_ports",
+      "member_count_after",
+      "member_count_before",
+      "min_ports",
+      "name_after",
+      "name_before",
+      "parameters_changed",
+      "parameters_truncated",
+      "port",
+      "port_names",
+      "position",
+      "prefix",
+      "tool",
+      "total_entries",
+      "truncated",
+      "x",
+      "y"
+    ]
+  },
+  "audio.decode": {
+    "handler": "automationDecodeAudio",
+    "read": [
+      "document_id"
+    ]
+  },
+  "lipsync.analyze": {
+    "handler": "automationAnalyzeLipsync",
+    "read": [
+      "document_id"
     ]
   }
 }

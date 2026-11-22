@@ -941,6 +941,8 @@ QJsonArray castOperations() {
   for (const QJsonValue& tool : castConsolidateOperations())
     catalog.append(tool);
   for (const QJsonValue& tool : castReferenceOperations()) catalog.append(tool);
+  for (const QJsonValue& tool : castRelinkOperations()) catalog.append(tool);
+  for (const QJsonValue& tool : castLocalOperations()) catalog.append(tool);
   return catalog;
 }
 
@@ -960,6 +962,12 @@ QJsonValue executeCast(Context& context, const QString& method,
     return executeCastRemoval(context, method, params);
   if (method == "reference.list")
     return executeCastReference(context, method, params);
+  if (method == "cast.relink.probe")
+    return executeCastRelink(context, method, params);
+  if (method == "cast.level.relink")
+    return executeCastRelink(context, method, params);
+  if (method == "cast.level.make_local")
+    return executeCastLocal(context, method, params);
   return executeCastConsolidate(context, method, params);
 }
 
