@@ -988,6 +988,20 @@ def _analysis(f: Fixture) -> list[Call]:
     ]
 
 
+def _waveform(f: Fixture) -> list[Call]:
+    mix: dict[str, Any] = {"target_kind": "mix", "start_frame": 0, "end_frame": 5}
+    return [
+        Call("source", _pinned(f, target_kind="source", level_id=f.ids["sound_source"])),
+        Call("mix", _pinned(f, **mix, bucket_count=16)),
+        Call(
+            "unknown source",
+            _pinned(f, target_kind="source", level_id=_missing("level")),
+            "invalid_handle",
+        ),
+        Call("stale", _stale(f, **mix), "revision_conflict"),
+    ]
+
+
 def _assistance(_f: Fixture) -> list[Call]:
     return [
         Call("all", {}),
@@ -1268,6 +1282,7 @@ READ_ONLY_CALLS: dict[str, Callable[[Fixture, str], list[Call]]] = {
     "level.inspect": _ro_levels,
     "cast.list": _ro_pinned,
     "cast.usage": _ro_pinned,
+    "cast.organization": _ro_pinned,
     "scene.dependencies": _ro_pinned,
     "scene.validate": _ro_pinned,
     "fx.graph": _ro_document,
@@ -1374,12 +1389,15 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "camera.list": _pinned_with("stale_revision"),
     "scene.properties.inspect": _pinned_with("stale_revision"),
     "cast.usage": _pinned_with("stale_revision"),
+    "cast.organization": _pinned_with("stale_revision"),
+    "cast.removal.plan": _pinned_with("stale_revision"),
     "scene.dependencies": _pinned_with("stale_revision"),
     "scene.validate": _pinned_with("stale_revision"),
     "text.fonts": _fonts,
     "motion_path.list": _pinned_with("revision_conflict"),
     "motion_path.inspect": _path,
     "audio.inspect": _pinned_with("revision_conflict"),
+    "audio.waveform": _waveform,
     "rig.inspect": _pinned_with("revision_conflict"),
     "deformer.chain.inspect": _deformer_chain,
     "deformer.weights.get": _deformer_weights,

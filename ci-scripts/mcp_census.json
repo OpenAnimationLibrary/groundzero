@@ -422,6 +422,11 @@
    "toolset": "audio",
    "writes": true
   },
+  "audio.gain.set": {
+   "origin": "worker",
+   "toolset": "audio",
+   "writes": true
+  },
   "audio.import": {
    "origin": "worker",
    "toolset": "audio",
@@ -436,6 +441,11 @@
    "origin": "worker",
    "toolset": "audio",
    "writes": true
+  },
+  "audio.waveform": {
+   "origin": "worker",
+   "toolset": "audio",
+   "writes": false
   },
   "automation.capabilities": {
    "origin": "worker",
@@ -562,9 +572,54 @@
    "toolset": "core",
    "writes": true
   },
+  "cast.collection.create": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.collection.delete": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.collection.update": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.folder.create": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.folder.remove": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.folder.rename": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
+  "cast.levels.update": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": true
+  },
   "cast.list": {
    "origin": "worker",
    "toolset": "core",
+   "writes": false
+  },
+  "cast.organization": {
+   "origin": "worker",
+   "toolset": "cast",
+   "writes": false
+  },
+  "cast.removal.plan": {
+   "origin": "worker",
+   "toolset": "cast",
    "writes": false
   },
   "cast.usage": {
@@ -1087,6 +1142,11 @@
    "toolset": "shared-library",
    "writes": true
   },
+  "library.insert": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
   "library.inspect": {
    "origin": "worker",
    "toolset": "shared-library",
@@ -1096,6 +1156,16 @@
    "origin": "worker",
    "toolset": "shared-library",
    "writes": false
+  },
+  "library.pose_set.load": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
+  },
+  "library.pose_set.publish": {
+   "origin": "worker",
+   "toolset": "shared-library",
+   "writes": true
   },
   "library.preview": {
    "origin": "worker",
@@ -2988,9 +3058,41 @@
    }
   },
   {
+   "id": "cast.organize",
+   "domain": "Levels, cast and drawings",
+   "outcome": "Organize the cast into folders, tag levels, set cover drawings and keep named collections, each write returning the previous state.",
+   "classification": "exposed",
+   "tools": [
+    "cast.organization",
+    "cast.folder.create",
+    "cast.folder.rename",
+    "cast.folder.remove",
+    "cast.levels.update",
+    "cast.collection.create",
+    "cast.collection.update",
+    "cast.collection.delete"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "cast.plan_removal",
+   "domain": "Levels, cast and drawings",
+   "outcome": "Plan removing unused levels from a complete usage inventory of every sheet, each level bound to a removal digest level.remove checks.",
+   "classification": "exposed",
+   "tools": [
+    "cast.removal.plan",
+    "level.remove"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "cast.organize_and_relink",
    "domain": "Levels, cast and drawings",
-   "outcome": "Organize the cast into folders and tags, relink missing files, make local copies and merge duplicates.",
+   "outcome": "Relink missing files, make local copies, plan removals and merge duplicates.",
    "classification": "not_exposed",
    "tools": [],
    "disposition": {
@@ -4513,6 +4615,30 @@
    }
   },
   {
+   "id": "audio.gain_curve",
+   "domain": "Production assets and timing",
+   "outcome": "Replace a sound column's constant and linear gain curve, read its keys, and undo a change with the previous keys the write returns.",
+   "classification": "exposed",
+   "tools": [
+    "audio.gain.set"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
+   "id": "audio.waveform",
+   "domain": "Production assets and timing",
+   "outcome": "Read the per-bucket minimum and maximum of a sound source or of the offline mix, with an optional image.",
+   "classification": "exposed",
+   "tools": [
+    "audio.waveform"
+   ],
+   "disposition": {
+    "kind": "implemented"
+   }
+  },
+  {
    "id": "storyboard.panels",
    "domain": "Production assets and timing",
    "outcome": "List, create, edit, move and delete storyboard panels with captions, notes and colors.",
@@ -4625,12 +4751,13 @@
   {
    "id": "audio.wider_formats",
    "domain": "Production assets and timing",
-   "outcome": "Accept AIFC, extensible WAV, 32-bit integer PCM and 32-bit AIFF, which are refused today.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Import uncompressed AIFC, extensible WAV and 32-bit integer WAV or AIFF as canonical WAV or AIFF copies, with the original file and any conversion reported.",
+   "classification": "exposed",
+   "tools": [
+    "audio.import"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {
@@ -4673,12 +4800,15 @@
   {
    "id": "library.publish_and_insert",
    "domain": "Production assets and timing",
-   "outcome": "Insert Library items into a scene and publish and load pose sets.",
-   "classification": "not_exposed",
-   "tools": [],
+   "outcome": "Insert Library templates into a scene as sub-xsheets from a pinned private copy, and publish and load pose sets.",
+   "classification": "exposed",
+   "tools": [
+    "library.insert",
+    "library.pose_set.publish",
+    "library.pose_set.load"
+   ],
    "disposition": {
-    "kind": "planned",
-    "milestone": "W7"
+    "kind": "implemented"
    }
   },
   {

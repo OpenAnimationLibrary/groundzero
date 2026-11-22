@@ -332,6 +332,7 @@ def studio_palette_crash_reports_its_files(case: NativeAcceptance) -> None:
             pass
         else:
             raise AssertionError(f"the worker survived the {point} crash")
+        case.worker.process.wait(timeout=10)
         reader = shared_worker(case, {"studio_palettes": studio}, ("studio_palettes",))
         answer = call(case, reader, "operation.status", {"operation_id": name})
         case.assertEqual(answer["verdict"]["kind"], verdict, answer)

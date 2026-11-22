@@ -220,15 +220,20 @@ QJsonObject sourceObject(Document& document) {
   for (const std::string& tag : document.scene->getUnrecognizedSceneTags())
     if (tags.size() < 32) tags.append(QString::fromStdString(tag).left(128));
   const auto version = document.scene->getVersionNumber();
-  return {{"root", root == source.workerWorkspace ? "workspace" : "input_root"},
-          {"root_path_sha256", hexDigest(root)},
-          {"relative_path", source.scenePath.mid(root.size() + 1)},
-          {"scene_file_revision", source.sceneRevision},
-          {"source_fingerprint", source.fingerprint},
-          {"project_id", source.projectId},
-          {"scene_version",
-           QString("%1.%2").arg(version.first).arg(version.second)},
-          {"unrecognized_scene_tags", tags}};
+  QJsonObject result{
+      {"root", root == source.workerWorkspace ? "workspace" : "input_root"},
+      {"root_path_sha256", hexDigest(root)},
+      {"relative_path", source.scenePath.mid(root.size() + 1)},
+      {"scene_file_revision", source.sceneRevision},
+      {"source_fingerprint", source.fingerprint},
+      {"project_id", source.projectId},
+      {"scene_version",
+       QString("%1.%2").arg(version.first).arg(version.second)},
+      {"unrecognized_scene_tags", tags}};
+  // A private copy of a Library item names the item (AM-W7L-12).
+  if (!source.libraryOrigin.isEmpty())
+    result.insert("library_origin", source.libraryOrigin);
+  return result;
 }
 
 QJsonObject provenanceObject(Document& document, const QString& planDigest,

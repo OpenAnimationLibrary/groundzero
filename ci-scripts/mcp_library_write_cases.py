@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
+from mcp_rig_cases import _column, _keys, _level, _scene
 from mcp_studio_palette_cases import call, refuse, shared_worker, tree_digest
 from mcp_worker import Worker
 
@@ -410,6 +411,8 @@ def library_crash_between_commits_reports_each_file(case: NativeAcceptance) -> N
             pass
         else:
             raise AssertionError(f"the worker survived the {point} crash")
+        # The crash ends the process; wait for it so closing it is not a failure.
+        case.worker.process.wait(timeout=10)
         writer(case, root)
         answer = _status(case, operation)
         case.assertEqual((answer["state"], answer["verdict"]["kind"]), ("interrupted", verdict))
@@ -478,3 +481,297 @@ def library_publish_refuses_a_template_that_does_not_reopen(case: NativeAcceptan
     published = publish_new(case, document)
     case.assertEqual(published["reopened"]["checked_in"], "scene_host")
     case.assertEqual(published["reopened"]["drawings"], published["drawings"])
+
+
+def _poses(case: NativeAcceptance, base: bool = True) -> dict[str, Any]:
+    """A peg and a column whose x and rotation change between frames 0 and 5."""
+    document = _scene(case, "Poses")
+    peg = case.mutate("object.create", document, name="Rig", kind="pegbar")["object_id"]
+    arm = _column(case, document, "Arm", _level(case, document, "Art", 1), [1])["object_id"]
+    _keys(case, document, peg, "x", "inch", f0=0, f5=1)
+    _keys(case, document, arm, "rotation", "degree", f0=0, f5=30)
+    if base:
+        case.mutate("pose.base.set", document, object_ids=[peg, arm], frame=0)
+    return {"document": document, "peg": peg, "arm": arm}
+
+
+def _load(case: NativeAcceptance, document: str, revision: str, **extra: Any) -> dict[str, Any]:
+    params = {"name": "Moves", "expected_file_revision": revision, **extra}
+    params.setdefault("base_policy", "keep_scene_base")
+    return case.mutate("library.pose_set.load", document, **params)
+
+
+def _offsets(case: NativeAcceptance, document: str) -> dict[str, list[float]]:
+    params = {"document_id": document, "expected_revision": case.revisions[document]}
+    found = {}
+    for row in case.success("pose.inspect", params)["poses"]:
+        pose = case.success("pose.inspect", {**params, "pose_id": row["pose_id"]})["pose"]
+        found[pose["name"]] = sorted(entry["offset"] for entry in pose["entries"])
+    return found
+
+
+@acceptance_case
+def library_pose_set_publish_and_load_merge_by_name(case: NativeAcceptance) -> None:
+    """A pose library published as a pose set loads into another rig by name, with each
+    collision policy and base policy deciding, and a new revision keeps the previous file
+    in recovery (PRD-08 #4, F3; DRW-21 #1 import/export, F3; AM-W7L-15)."""
+    root = library_root(case)
+    writer(case, root)
+    source = _poses(case)
+    case.mutate("pose.capture", source["document"], name="Reach", frame=5)
+    published = case.mutate(
+        "library.pose_set.publish",
+        source["document"],
+        name="Moves",
+        target={"mode": "new", "on_collision": "reject"},
+    )
+    case.assertEqual(
+        (published["kind"], published["item_revision"], published["poses"]), ("pose_set", 1, 1)
+    )
+    case.assertEqual(published["published_files"], ["poses/Moves.tposes", "poses/Moves.libinfo"])
+    case.assertEqual(published["file_revision"], file_revision(root / "poses" / "Moves.tposes"))
+    inspected = case.success("library.inspect", {"kind": "pose_set", "name": "Moves"})
+    case.assertEqual([pose["name"] for pose in inspected["pose_set"]["poses"]], ["Reach"])
+    case.assertEqual(inspected["identity"]["kind"], "poseSet")
+    target = _poses(case)
+    case.mutate("pose.capture", target["document"], name="Reach", frame=3)
+    revision = published["file_revision"]
+    clash = case.failure(
+        "library.pose_set.load",
+        case.write_params(
+            target["document"],
+            {
+                "name": "Moves",
+                "expected_file_revision": revision,
+                "collision_policy": "refuse",
+                "base_policy": "keep_scene_base",
+            },
+        ),
+    )
+    case.assertEqual((clash["code"], clash["details"]["names"]), ("name_conflict", ["Reach"]))
+    kept = _load(case, target["document"], revision, collision_policy="skip_existing")
+    case.assertEqual((kept["kept"], kept["changed"]), (["Reach"], False))
+    replaced = _load(case, target["document"], revision, collision_policy="replace_same_name")
+    case.assertEqual((replaced["replaced"], replaced["changed"]), (["Reach"], True))
+    case.assertEqual(_offsets(case, target["document"]), _offsets(case, source["document"]))
+    bare = _poses(case, base=False)
+    needs = case.failure(
+        "library.pose_set.load",
+        case.write_params(
+            bare["document"],
+            {
+                "name": "Moves",
+                "expected_file_revision": revision,
+                "collision_policy": "refuse",
+                "base_policy": "keep_scene_base",
+            },
+        ),
+    )
+    case.assertEqual(needs["details"]["reason"], "base_required")
+    adopted = _load(
+        case,
+        bare["document"],
+        revision,
+        collision_policy="refuse",
+        base_policy="adopt_when_missing",
+    )
+    case.assertEqual((adopted["added"], adopted["base"]), (["Reach"], "adopted_set_base"))
+    case.mutate("pose.capture", source["document"], name="Wave", frame=4)
+    request = {
+        "operation": "library.pose_set.publish",
+        "document_id": source["document"],
+        "expected_revision": case.revisions[source["document"]],
+        "name": "Moves",
+        "target": {
+            "mode": "new_revision",
+            "item_id": published["item_id"],
+            "expected_item_revision": 1,
+            "expected_file_revision": revision,
+        },
+    }
+    planned = preview(case, request)
+    revised = case.mutate(
+        "library.pose_set.publish",
+        source["document"],
+        name="Moves",
+        target={
+            **request["target"],
+            "write_policy": "write_through",
+            "plan_digest": planned["plan_digest"],
+        },
+    )
+    case.assertEqual((revised["item_revision"], revised["poses"]), (2, 2))
+    kept_file = root / revised["effects"]["recovery"][0]["path"]
+    case.assertEqual(file_revision(kept_file), revision)
+
+
+@acceptance_case
+def library_pose_set_load_refuses_changed_and_damaged_files(case: NativeAcceptance) -> None:
+    """A pose set changed since it was pinned, or one the helper cannot read, leaves the
+    document as it was (PRD-08 F1, DRW-21 F3)."""
+    root = library_root(case)
+    writer(case, root)
+    source = _poses(case)
+    case.mutate("pose.capture", source["document"], name="Reach", frame=5)
+    published = case.mutate(
+        "library.pose_set.publish",
+        source["document"],
+        name="Moves",
+        target={"mode": "new", "on_collision": "reject"},
+    )
+    target = _poses(case)
+    before = case.revisions[target["document"]]
+    stale = case.failure(
+        "library.pose_set.load",
+        case.write_params(
+            target["document"],
+            {
+                "name": "Moves",
+                "expected_file_revision": "sha256:" + "0" * 64,
+                "collision_policy": "refuse",
+                "base_policy": "keep_scene_base",
+            },
+        ),
+    )
+    case.assertEqual(
+        (stale["code"], stale["details"]["scope"]), ("revision_conflict", "shared_file")
+    )
+    (root / "poses" / "Moves.tposes").write_bytes(b'<poseSet version="1"><pose><name>')
+    damaged = case.failure(
+        "library.pose_set.load",
+        case.write_params(
+            target["document"],
+            {
+                "name": "Moves",
+                "expected_file_revision": file_revision(root / "poses" / "Moves.tposes"),
+                "collision_policy": "refuse",
+                "base_policy": "keep_scene_base",
+            },
+        ),
+    )
+    case.assertEqual(damaged["code"], "invalid_library_item")
+    case.assertEqual(_offsets(case, target["document"]), {})
+    case.assertEqual(case.revisions[target["document"]], before)
+    case.assertNotEqual(published["file_revision"], file_revision(root / "poses" / "Moves.tposes"))
+
+
+def _open_item(case: NativeAcceptance, name: str, pins: dict[str, Any]) -> dict[str, Any]:
+    item = {"kind": "template", "name": name, **pins}
+    params = {"library_item": item, "project_id": "standalone"}
+    return case.mutate("scene.open_read_only", None, **params)
+
+
+def _pins(case: NativeAcceptance, name: str) -> dict[str, str]:
+    inspected = case.success("library.inspect", {"kind": "template", "name": name})
+    return {
+        "expected_file_revision": inspected["file_revision"],
+        "expected_dependency_digest": inspected["dependency_digest"],
+    }
+
+
+def _imported(case: NativeAcceptance, document: str) -> dict[str, Any]:
+    """Import a read-only document with every listed loss accepted and adopt it."""
+    plan = case.success("scene.import_plan", {"document_id": document})
+    job = case.mutate(
+        "scene.import_editable",
+        None,
+        document_id=document,
+        expected_revision="0",
+        plan_digest=plan["plan_digest"],
+        accept_losses=[row["kind"] for row in plan["losses"]],
+    )["job_id"]
+    case.assertEqual(case.wait_job(job)["status"], "completed")
+    opened = case.mutate("scene.open", None, import_job_id=job)
+    case.revisions[opened["document_id"]] = opened["revision"]
+    return opened
+
+
+@acceptance_case
+def library_insert_via_import(case: NativeAcceptance) -> None:
+    """A published template opens read-only from a pinned private copy, imports as an
+    editable document carrying its Library origin, and inserts as a new sub-xsheet with its
+    levels copied, renamed on collision, at the requested column and frame (PRD-08 #1, #2;
+    AM-W7L-10, AM-W7L-12)."""
+    root = library_root(case)
+    writer(case, root)
+    published = publish_new(case, character(case))
+    opened = _open_item(case, "Hero", _pins(case, "Hero"))
+    origin = opened["library_origin"]
+    case.assertEqual((origin["item_id"], origin["revision"]), (published["item_id"], 1))
+    case.assertEqual(opened["load"]["levels_failed"], 0)
+    source = _imported(case, opened["document_id"])
+    case.assertEqual(source["provenance"]["source"]["library_origin"], origin)
+    target = case.create("Shot")
+    own = case.mutate("level.create", target, name="Hero", format="vector")["level_id"]
+    case.mutate("drawing.create", target, level_id=own, drawing_id=ONE, format="vector")
+    args = {
+        "source_document_id": source["document_id"],
+        "source_revision": case.revisions[source["document_id"]],
+        "name": "HeroRig",
+        "column_index": 0,
+        "start_frame": 2,
+        "camera": "keep_source",
+    }
+    plain = {**args, "source_document_id": target, "source_revision": case.revisions[target]}
+    plain_target = case.create("Other")
+    unrelated = case.failure(
+        "library.insert",
+        case.write_params(plain_target, {**plain, "level_collision": "rename"}),
+    )
+    case.assertEqual(unrelated["details"]["reason"], "no_library_origin")
+    refused = case.failure(
+        "library.insert", case.write_params(target, {**args, "level_collision": "reject"})
+    )
+    case.assertEqual(refused["code"], "name_conflict")
+    inserted = case.mutate("library.insert", target, **args, level_collision="rename")
+    case.assertEqual(inserted["instance_rows"], {"start_row": 2, "end_row": 3})
+    case.assertEqual(
+        [(row["source_name"], row["name"], row["renamed"]) for row in inserted["level_map"]],
+        [("Hero", "Hero_2", True)],
+    )
+    case.assertEqual((inserted["copied_file_residues"], inserted["item_current_revision"]), ([], 1))
+    saved = case.mutate("scene.save_copy", target, directory=str(case.workspace / "shot"))
+    case.assertTrue(saved["verified_drawings"] >= 1)
+    tnz = (case.workspace / "shot" / "scene.tnz").read_text()
+    case.assertIn(published["item_id"], tnz)
+    reopened = case.mutate("scene.open", None, path=str(case.workspace / "shot"))
+    case.assertNotEqual(reopened["document_id"], target)
+
+
+@acceptance_case
+def library_item_revised_before_open_conflicts(case: NativeAcceptance) -> None:
+    """Pins taken before a new revision refuse the open; a template naming a missing level
+    refuses as an invalid item; nothing is opened (PRD-08 F1)."""
+    root = library_root(case)
+    writer(case, root)
+    document = character(case)
+    published = publish_new(case, document)
+    pins = _pins(case, "Hero")
+    publish_revision(case, document, published)
+    stale = case.failure(
+        "scene.open_read_only",
+        case.write_params(
+            None,
+            {
+                "library_item": {"kind": "template", "name": "Hero", **pins},
+                "project_id": "standalone",
+            },
+        ),
+    )
+    case.assertEqual(
+        (stale["code"], stale["details"]["scope"]), ("revision_conflict", "shared_file")
+    )
+    fresh = _pins(case, "Hero")
+    (root / "templates" / "Hero_r2" / "level-0.pli").write_bytes(b"changed")
+    changed = case.failure(
+        "scene.open_read_only",
+        case.write_params(
+            None,
+            {
+                "library_item": {"kind": "template", "name": "Hero", **fresh},
+                "project_id": "standalone",
+            },
+        ),
+    )
+    case.assertEqual(changed["details"]["scope"], "dependencies")
+    case.assertEqual(case.success("automation.list_documents", {})["documents"][1:], [])

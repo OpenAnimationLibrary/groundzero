@@ -15,6 +15,12 @@ QJsonArray libraryWriteOperations();
 QJsonValue executeLibraryWrite(Context& context, const QString& method,
                                const QJsonObject& params);
 
+// The document writes of Library slice 7 (LC-8): library.insert and
+// library.pose_set.load, in the shared-library toolset.
+QJsonArray libraryInsertOperations();
+QJsonValue executeLibraryInsert(Context& context, const QString& method,
+                                const QJsonObject& params);
+
 // The level folder of one revision of a template: the item name in ASCII
 // letters, digits, space, dash and underscore (anything else becomes _), then
 // _r<revision>, so the scene file names it without any escaping.

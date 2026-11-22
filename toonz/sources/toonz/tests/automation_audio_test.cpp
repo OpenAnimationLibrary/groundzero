@@ -2,6 +2,8 @@
 #include "automation_audio.h"
 #include "automation_dispatch.h"
 
+#include "tdoublekeyframe.h"
+#include "tdoubleparam.h"
 #include "tsound.h"
 #include "toonz/levelset.h"
 #include "toonz/toonzscene.h"
@@ -16,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -153,12 +156,42 @@ void acceptedSources() {
           "24-bit AIFF samples are not hashed in native little-endian order");
 }
 
+// A WAVE_FORMAT_EXTENSIBLE file: 40-byte fmt with valid bits and subformat.
+QByteArray extensibleWav(int bits, int valid, quint32 subformat,
+                         const QByteArray& pcm, int channels = 1) {
+  const int align = channels * bits / 8;
+  QByteArray body = "WAVE";
+  body += "fmt " + le(40, 4) + le(0xfffe, 2) + le(channels, 2) + le(8000, 4) +
+          le(8000 * align, 4) + le(align, 2) + le(bits, 2) + le(22, 2) +
+          le(valid, 2) + le(channels == 2 ? 3 : 4, 4) + le(subformat, 4) +
+          QByteArray("\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71", 12);
+  body += "data" + le(pcm.size(), 4) + pcm;
+  return "RIFF" + le(body.size(), 4) + body;
+}
+
+QByteArray aifcFile(const QByteArray& compression, int bits, quint32 frames,
+                    const QByteArray& pcm) {
+  QByteArray body = "AIFC";
+  body += "FVER" + be(4, 4) + be(0xa2805140u, 4);
+  body += "COMM" + be(24, 4) + be(1, 2) + be(frames, 4) + be(bits, 2) +
+          aiffRate(8000) + compression + QByteArray(2, '\0');
+  body += "SSND" + be(8 + pcm.size(), 4) + be(0, 4) + be(0, 4) + pcm;
+  if (body.size() % 2) body += '\0';
+  return "FORM" + be(body.size(), 4) + body;
+}
+
 void unsupportedSources() {
   const QByteArray pcm = dc16(5, 4);
-  expectParse(wavFile({0xfffe, 1, 8000, 16}, pcm), "unsupported_format",
-              "Extensible WAV was admitted");
-  expectParse(wavFile({1, 1, 8000, 32}, pcm), "unsupported_format",
-              "32-bit integer WAV was admitted");
+  expectParse(wavFile({0xfffe, 1, 8000, 16}, pcm), "invalid_asset",
+              "Extensible WAV without its extension was admitted");
+  expectParse(extensibleWav(32, 24, 1, pcm), "unsupported_format",
+              "Extensible WAV with padding bits was admitted");
+  expectParse(extensibleWav(16, 16, 2, pcm), "unsupported_format",
+              "Extensible ADPCM WAV was admitted");
+  expectParse(wavFile({3, 1, 8000, 64}, pcm), "unsupported_format",
+              "64-bit float WAV was admitted");
+  expectParse(aifcFile("ulaw", 16, 4, pcm), "unsupported_format",
+              "Compressed AIFC was admitted");
   expectParse(wavFile({2, 1, 8000, 16}, pcm), "unsupported_format",
               "Compressed WAV was admitted");
   for (int channels = 3; channels <= 9; ++channels)
@@ -166,12 +199,84 @@ void unsupportedSources() {
                 "unsupported_format", "More than two channels were admitted");
   expectParse(wavFile({1, 1, 4000, 16}, pcm), "unsupported_format",
               "A 4000 Hz source was admitted");
-  expectParse(aiffFile("AIFC", 1, 16, 2, pcm), "unsupported_format",
-              "AIFC was admitted");
-  expectParse(aiffFile("AIFF", 1, 32, 1, QByteArray(4, 1)),
-              "unsupported_format", "32-bit AIFF was admitted");
+  expectParse(aiffFile("AIFC", 1, 16, 4, pcm), "invalid_asset",
+              "AIFC without its compression type was admitted");
   expectParse("OggS" + QByteArray(64, 0), "unsupported_format",
               "A non-WAV container was admitted");
+}
+
+QByteArray sha(const QByteArray& bytes) {
+  return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
+}
+
+// Parse a file admitted by canonicalization and require its canonical file
+// to be admitted as it is, with the same PCM.
+AutomationAudioInfo canonicalized(const QByteArray& bytes,
+                                  const QString& container,
+                                  const QByteArray& pcm, const char* message) {
+  const auto info = parseAutomationAudio(bytes);
+  require(!info.canonical.isEmpty() && info.sourceContainer == container &&
+              info.pcmSha256 == sha(pcm),
+          message);
+  const auto stored = parseAutomationAudio(info.canonical);
+  require(stored.canonical.isEmpty() && stored.pcmSha256 == info.pcmSha256 &&
+              stored.container == info.container &&
+              stored.sampleType == info.sampleType &&
+              stored.bitsPerSample == info.bitsPerSample,
+          message);
+  return info;
+}
+
+QByteArray floats(const std::vector<float>& values, bool bigEndian) {
+  QByteArray result;
+  for (float value : values) {
+    quint32 bits = 0;
+    std::memcpy(&bits, &value, 4);
+    result += bigEndian ? be(bits, 4) : le(bits, 4);
+  }
+  return result;
+}
+
+QByteArray ints32(const std::vector<qint64>& values, bool bigEndian) {
+  QByteArray result;
+  for (qint64 value : values)
+    result += bigEndian ? be(quint32(value), 4) : le(quint32(value), 4);
+  return result;
+}
+
+void widerSources() {
+  const QByteArray pcm = samples16({1, -2, 300, -32768});
+  canonicalized(extensibleWav(16, 16, 1, pcm), "wav_extensible", pcm,
+                "Extensible PCM did not canonicalize to its samples");
+  const QByteArray values = floats({0.25f, -1.5f}, false);
+  require(canonicalized(extensibleWav(32, 32, 3, values), "wav_extensible",
+                        values, "Extensible float did not canonicalize")
+                  .sampleType == TSound::FLOAT,
+          "Extensible float is not float");
+  QByteArray swapped = be(1, 2) + be(0xfffe, 2) + be(300, 2) + be(0x8000, 2);
+  canonicalized(aifcFile("NONE", 16, 4, swapped), "aifc", pcm,
+                "AIFC NONE did not canonicalize to little-endian PCM");
+  canonicalized(aifcFile("sowt", 16, 4, pcm), "aifc", pcm,
+                "AIFC sowt did not canonicalize");
+  canonicalized(aifcFile("fl32", 32, 2, floats({0.25f, -1.5f}, true)), "aifc",
+                values, "AIFC fl32 did not canonicalize");
+  const auto signed8 =
+      canonicalized(aifcFile("NONE", 8, 2, "\x80\x7f"), "aifc", "\x80\x7f",
+                    "8-bit AIFC did not keep its samples");
+  require(signed8.container == "aiff" && signed8.sampleType == TSound::INT,
+          "Signed 8-bit AIFC is not stored as AIFF");
+  const auto exact = canonicalized(
+      wavFile({1, 1, 8000, 32}, ints32({0, 256, -2147483648LL}, false)), "wav",
+      floats({0.0f, 256.0f / 2147483648.0f, -1.0f}, false),
+      "32-bit WAV did not convert to float");
+  require(exact.conversion == "int32_to_float32" && !exact.lossy &&
+              exact.sampleType == TSound::FLOAT,
+          "An exact int32 conversion was reported lossy");
+  const auto rounded = canonicalized(
+      aiffFile("AIFF", 1, 32, 2, ints32({2147483647LL, 16777217LL}, true)),
+      "aiff", floats({1.0f, 16777216.0f / 2147483648.0f}, false),
+      "32-bit AIFF did not convert to float");
+  require(rounded.lossy, "A rounded int32 conversion was not reported lossy");
 }
 
 void corruptSources() {
@@ -227,7 +332,7 @@ QJsonObject request(Dispatcher& dispatcher, const QString& method,
                     QJsonObject params) {
   static int sequence = 0;
   if (method != "audio.inspect" && method != "scene.summary" &&
-      method != "column.cells")
+      method != "column.cells" && method != "audio.waveform")
     params.insert("operation_id", "audio-test-" + QString::number(++sequence));
   return dispatcher.dispatch(
       {{"id", "audio"}, {"method", method}, {"params", params}});
@@ -652,11 +757,176 @@ void soundColumnsNeverAllocateCells(Context& context) {
   context.removeDocument(document.id);
 }
 
+// ---------------------------------------------------------------------------
+// Gain curves: the 256-sample block midpoint rule, evaluated independently.
+
+struct ModelKey final {
+  int frame;
+  double value;
+  bool constant;
+};
+
+double modelGain(const std::vector<ModelKey>& keys, double frame) {
+  if (keys.size() == 1) return keys[0].value;
+  frame =
+      std::clamp(frame, double(keys.front().frame), double(keys.back().frame));
+  std::size_t after = 0;
+  while (keys[after].frame < frame) ++after;
+  std::size_t first = after == 0 ? 0 : after - 1;
+  if (keys[after].frame == frame && after + 1 < keys.size()) first = after;
+  const ModelKey& a = keys[first];
+  const ModelKey& b = keys[first + 1];
+  if (a.constant) return frame == b.frame ? b.value : a.value;
+  return a.value +
+         (frame - a.frame) * (b.value - a.value) / (b.frame - a.frame);
+}
+
+std::vector<int> modelGained(std::vector<int> track,
+                             const std::vector<ModelKey>& keys, int from,
+                             double perFrame) {
+  const int count = int(track.size());
+  for (int first = 0; first < count; first += 256) {
+    const int last    = std::min(count, first + 256) - 1;
+    const double raw  = modelGain(keys, from + 0.5 * (first + last) / perFrame);
+    const double gain = std::clamp(raw, 0.0, 1.0);
+    if (gain == 1.0) continue;
+    for (int index = first; index <= last; ++index)
+      track[index] = std::clamp(int(track[index] * gain), -32768, 32767);
+  }
+  return track;
+}
+
+QJsonArray gainKeys(const std::vector<ModelKey>& keys) {
+  QJsonArray result;
+  for (const ModelKey& key : keys)
+    result.append(
+        QJsonObject{{"frame", key.frame},
+                    {"value", key.value},
+                    {"interpolation", key.constant ? "constant" : "linear"}});
+  return result;
+}
+
+void gainBlockEvaluation(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document       = createDocument(context, dispatcher, 23.976);
+  const auto source    = ramp(16000, 11);
+  const QString level  = importSource(context, dispatcher, document, "Gain",
+                                      wavFile({}, samples16(source)));
+  const QString column = createColumn(dispatcher, document, 1000);
+  place(dispatcher, document, column, level, 0, 3, 20);
+  const std::vector<ModelKey> keys{
+      {1, 0.9, false}, {5, 0.25, true}, {9, 0.6, false}, {15, 0.0, false}};
+  const auto set = result(
+      dispatcher, "audio.gain.set",
+      addressed(document, {{"column_id", column}, {"keys", gainKeys(keys)}}));
+  require(set.value("previous_keys").toArray().isEmpty() &&
+              set.value("key_count").toInt() == 4 &&
+              !set.value("older_reader_compatible").toBool(),
+          "audio.gain.set reported a different curve");
+  TDoubleParam* curve =
+      document.column(column)->getSoundColumn()->getVolumeCurve();
+  require(curve->getKeyframeCount() == 4 &&
+              curve->getKeyframe(1).m_type == TDoubleKeyframe::Constant &&
+              curve->getKeyframe(2).m_type == TDoubleKeyframe::Linear &&
+              curve->getKeyframe(3).m_value == 0.0,
+          "The native volume curve differs from the gain keys");
+  const QString output = QDir(context.workspace()).filePath("gain-mix.wav");
+  result(dispatcher, "audio.mixdown",
+         addressed(document, {{"start_frame", 2},
+                              {"end_frame", 17},
+                              {"output_path", output},
+                              {"format_policy", "native_mix"}}));
+  const double perFrame = 8000 / 23.976;
+  const auto plain =
+      modelMix({{{{&source, 0, 3, 20}}, 1.0}}, 2, 18, 23.976, 8000);
+  require(decodedMix(output) == modelGained(plain, keys, 2, perFrame),
+          "The gained mixdown differs from the block midpoint model");
+  context.removeDocument(document.id);
+}
+
+void gainProfileAdmission(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document       = createDocument(context, dispatcher, 24);
+  const QString level  = importSource(context, dispatcher, document, "Ease",
+                                      wavFile({}, dc16(5, 8000)));
+  const QString column = createColumn(dispatcher, document, 1000);
+  place(dispatcher, document, column, level, 0, 0, 10);
+  require(
+      rejected(dispatcher, document, "audio.gain.set",
+               addressed(document, {{"column_id", column},
+                                    {"keys", gainKeys({{4, 0.5, false},
+                                                       {2, 0.5, false}})}})) ==
+          "invalid_params",
+      "Decreasing gain key frames were admitted");
+  TDoubleParam* curve =
+      document.column(column)->getSoundColumn()->getVolumeCurve();
+  require(!curve->hasKeyframes(), "A refused gain write changed the curve");
+  TDoubleKeyframe ease(2, 0.5);
+  ease.m_type = TDoubleKeyframe::EaseInOut;
+  curve->setKeyframe(ease);
+  curve->setKeyframe(TDoubleKeyframe(6, 1.0));
+  require(rejected(dispatcher, document, "audio.inspect",
+                   addressed(document)) == "unsupported_level",
+          "An ease gain key was admitted");
+  curve->clearKeyframes();
+  curve->setKeyframe(TDoubleKeyframe(2.5, 0.5));
+  require(rejected(dispatcher, document, "audio.inspect",
+                   addressed(document)) == "unsupported_level",
+          "A fractional gain key frame was admitted");
+  curve->clearKeyframes();
+  result(dispatcher, "audio.inspect", addressed(document));
+  context.removeDocument(document.id);
+}
+
+QString removeCode(Dispatcher& dispatcher, Document& document,
+                   const QString& level, const QString& policy) {
+  return rejected(
+      dispatcher, document, "level.remove",
+      addressed(document, {{"level_id", level}, {"exposure_policy", policy}}));
+}
+
+void soundSourceRemoval(Context& context) {
+  Dispatcher dispatcher(context);
+  auto& document      = createDocument(context, dispatcher, 24);
+  const QString keep  = importSource(context, dispatcher, document, "Keep",
+                                     wavFile({}, dc16(7, 8000)));
+  const QString drop  = importSource(context, dispatcher, document, "Drop",
+                                     wavFile({}, dc16(9, 8000)));
+  const QString first = createColumn(dispatcher, document);
+  const QString other = createColumn(dispatcher, document);
+  place(dispatcher, document, first, drop, 0, 0, 4);
+  place(dispatcher, document, first, keep, 5, 0, 4);
+  place(dispatcher, document, other, drop, 2, 1, 6);
+  TXshLevel* dropped = document.level(drop);
+  require(removeCode(dispatcher, document, drop, "refuse") == "in_use",
+          "A sound source with clips was removed under refuse");
+  require(removeCode(dispatcher, document, drop, "replace") == "invalid_params",
+          "A sound source was replaced");
+  document.column(other)->getSoundColumn()->lock(true);
+  require(removeCode(dispatcher, document, drop, "clear") == "locked",
+          "A clip in a locked column was cleared");
+  document.column(other)->getSoundColumn()->lock(false);
+  const auto removed = result(
+      dispatcher, "level.remove",
+      addressed(document, {{"level_id", drop}, {"exposure_policy", "clear"}}));
+  auto* sound = document.column(first)->getSoundColumn();
+  require(removed.value("cells_cleared").toInt() == 10 &&
+              sound->getClipCount() == 1 &&
+              sound->getClip(0)->getVisibleStartFrame() == 5 &&
+              document.column(other)->getSoundColumn()->getClipCount() == 0,
+          "Clearing removed other clips or left the source's clips");
+  require(document.scene->getLevelSet()->getLevelCount() == 1 &&
+              !document.soundSources.contains(dropped),
+          "The removed source stayed in the cast or the worker records");
+  context.removeDocument(document.id);
+}
+
 }  // namespace
 
 void runAutomationAudioTests(Context& context) {
   acceptedSources();
   unsupportedSources();
+  widerSources();
   corruptSources();
   sourceLimits();
   importAndRateAdmission(context);
@@ -666,6 +936,9 @@ void runAutomationAudioTests(Context& context) {
   offlineMatchesDeviceMix(context);
   packageRoundTrip(context);
   soundColumnsNeverAllocateCells(context);
+  gainBlockEvaluation(context);
+  gainProfileAdmission(context);
+  soundSourceRemoval(context);
   std::cout << "automation-audio-test: parser, clips, mixdown and packages "
                "PASS\n";
 }

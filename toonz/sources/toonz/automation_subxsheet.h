@@ -110,6 +110,14 @@ QJsonObject exportPackageOperation(const QJsonObject& idSchema);
 QJsonValue exportSubxsheetPackage(Context& context, const QJsonObject& params);
 QJsonObject createFromPackage(Context& context, Document& document,
                               const QJsonObject& params, TXsheet* parent);
+// The same insertion with an editable worker document as the source
+// (AM-W7L-12, library.insert): a private verified copy of its scene is
+// inserted, so the source document is not changed. params take name,
+// parent_sheet_path, column_position, start_row and source {camera,
+// level_collision}.
+QJsonObject createFromDocument(Context& context, Document& document,
+                               const QJsonObject& params, TXsheet* parent,
+                               Document& source);
 // Removes a definition from the cast and forgets every handle of its sheet
 // and of the level; returns how many handles expired. The caller checks that
 // no instance shows it.

@@ -207,8 +207,9 @@
      ]
     },
     "reorder": {
-     "disposition": "planned",
-     "outcome": "cast.organize_and_relink"
+     "tools": [
+      "cast.levels.update"
+     ]
     },
     "remove": {
      "tools": [
@@ -308,6 +309,7 @@
    "cells": {
     "inspect": {
      "tools": [
+      "cast.organization",
       "cast.list",
       "cast.usage",
       "scene.dependencies"
@@ -322,16 +324,18 @@
      ]
     },
     "modify": {
-     "disposition": "planned",
-     "outcome": "cast.organize_and_relink"
+     "tools": [
+      "cast.levels.update"
+     ]
     },
     "duplicate": {
      "disposition": "planned",
      "outcome": "cast.organize_and_relink"
     },
     "reorder": {
-     "disposition": "planned",
-     "outcome": "cast.organize_and_relink"
+     "tools": [
+      "cast.levels.update"
+     ]
     },
     "remove": {
      "tools": [
@@ -941,7 +945,8 @@
    "cells": {
     "inspect": {
      "tools": [
-      "audio.inspect"
+      "audio.inspect",
+      "audio.waveform"
      ]
     },
     "create": {
@@ -951,7 +956,8 @@
     },
     "modify": {
      "tools": [
-      "audio.column.set_volume"
+      "audio.column.set_volume",
+      "audio.gain.set"
      ]
     },
     "duplicate": {
@@ -1399,7 +1405,8 @@
       "studio_palette.publish",
       "studio_palette.import",
       "studio_palette.folder.create",
-      "library.publish"
+      "library.publish",
+      "library.pose_set.publish"
      ]
     },
     "modify": {
@@ -1411,8 +1418,10 @@
      ]
     },
     "duplicate": {
-     "disposition": "planned",
-     "outcome": "library.publish_and_insert"
+     "tools": [
+      "library.insert"
+     ],
+     "evidence": "mcp_library_write_cases.py"
     },
     "reorder": {
      "disposition": "unsupported",
@@ -1428,7 +1437,8 @@
     "persist": {
      "tools": [
       "studio_palette.publish",
-      "library.publish"
+      "library.publish",
+      "library.pose_set.publish"
      ],
      "evidence": [
       "mcp_studio_write_cases.py",
@@ -1436,8 +1446,8 @@
      ]
     },
     "recover": {
-     "disposition": "planned",
-     "outcome": "library.publish_and_insert"
+     "disposition": "no_undo",
+     "reason": "shared writes keep the previous bytes under the root's .groundzero-recovery folder, restored by a person; operation.status reports what an interrupted write changed"
     }
    }
   },
@@ -1762,7 +1772,8 @@
     },
     "create": {
      "tools": [
-      "subxsheet.create"
+      "subxsheet.create",
+      "library.insert"
      ]
     },
     "modify": {
@@ -1863,7 +1874,8 @@
     },
     "create": {
      "tools": [
-      "pose.capture"
+      "pose.capture",
+      "library.pose_set.load"
      ]
     },
     "modify": {
@@ -2386,6 +2398,98 @@
       "scene.open"
      ],
      "evidence": "mcp_plastic_cases.py"
+    }
+   }
+  },
+  {
+   "id": "cast_folder",
+   "name": "Cast folder",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "cast.organization"
+     ]
+    },
+    "create": {
+     "tools": [
+      "cast.folder.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "cast.folder.rename"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "no tool copies a folder; cast.folder.create makes an empty one"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "folders keep the native creation order, and the native level set has no call that moves a folder to another parent"
+    },
+    "remove": {
+     "tools": [
+      "cast.folder.remove"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_cast_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_cast_cases.py"
+    }
+   }
+  },
+  {
+   "id": "cast_collection",
+   "name": "Cast collection",
+   "cells": {
+    "inspect": {
+     "tools": [
+      "cast.organization"
+     ]
+    },
+    "create": {
+     "tools": [
+      "cast.collection.create"
+     ]
+    },
+    "modify": {
+     "tools": [
+      "cast.collection.update"
+     ]
+    },
+    "duplicate": {
+     "disposition": "unsupported",
+     "reason": "no tool copies a collection; cast.collection.create with the same levels makes one"
+    },
+    "reorder": {
+     "disposition": "unsupported",
+     "reason": "collections keep the order they were created in"
+    },
+    "remove": {
+     "tools": [
+      "cast.collection.delete"
+     ]
+    },
+    "persist": {
+     "tools": [
+      "scene.save_copy"
+     ],
+     "evidence": "mcp_cast_cases.py"
+    },
+    "recover": {
+     "tools": [
+      "scene.open"
+     ],
+     "evidence": "mcp_cast_cases.py"
     }
    }
   }

@@ -1,4 +1,5 @@
 #include "automation_curve_data.h"
+#include "automation_cast.h"
 #include "automation_hook.h"
 #include "automation_intake.h"
 #include "automation_path.h"
@@ -472,7 +473,8 @@ Package writePackage(const Context& context, ToonzScene& scene,
   step = {"textures", "assets/textures"};
   PaletteTypes::writeTextureFiles(scene, directory);
   step                     = {"sounds", QString()};
-  const QJsonObject sounds = writeAutomationSounds(scene, directory);
+  const QJsonObject sounds =
+      writeAutomationSounds(scene, directory, extras.soundOrigins);
   packageFault(context, "package:sounds", step);
   step = {"curves", "assets/curves"};
   writeAutomationCurves(scene, extras.curveData, directory);
@@ -497,6 +499,8 @@ Package writePackage(const Context& context, ToonzScene& scene,
     package.manifest.insert(entry.key(), entry.value());
   const QString tags = automationTagsDigest(scene);
   if (!tags.isEmpty()) package.manifest.insert("tags_sha256", tags);
+  const QJsonObject cast = automationCastOrganizationRecord(scene);
+  if (!cast.isEmpty()) package.manifest.insert("cast_organization", cast);
   if (!definitions.isEmpty())
     package.manifest.insert("definitions", definitions);
   if (!extras.curveData.isEmpty())
@@ -712,6 +716,7 @@ std::unique_ptr<ToonzScene> reopenPackage(
     throw Error("invalid_package",
                 "Reopened storyboard panels differ from the published scene.");
   validateAutomationScene(*scene);
+  requireAutomationCastOrganization(package.manifest, *scene);
   requireAutomationSheetRecord(package.manifest, *scene);
   requireAutomationDefinitions(package.manifest, *scene);
   requireLevelSettings(entries, *scene);
@@ -884,6 +889,7 @@ Package publishPackage(Context& context, Document& document,
   written.intake        = intakeManifest(document);
   written.project       = projectManifest(context, document);
   written.curveData     = automationCurveManifest(document);
+  written.soundOrigins  = automationSoundOrigins(document);
   return publishScene(context, *document.scene, document.revisionText(), target,
                       written);
 }
@@ -1175,7 +1181,8 @@ Document& openAdmitted(Context& context, const Admission& admission,
   auto scene = reopenPackage(context, copy, admission.package, checkMacros);
   const QJsonObject project =
       boundProject(context, admission.package.manifest.value("project"));
-  const auto sounds = adoptAutomationSounds(context, *scene);
+  const auto sounds =
+      adoptAutomationSounds(context, *scene, admission.package.manifest);
   context.markMutationStarted();
   Document& document    = context.addDocument(std::move(scene));
   document.soundSources = sounds;
@@ -1545,6 +1552,17 @@ VerifiedPackage writeVerifiedPackage(Context& context, ToonzScene& scene,
   for (const QJsonValue& level : package.manifest.value("levels").toArray())
     result.drawings += level.toObject().value("drawings").toArray().size();
   return result;
+}
+
+std::unique_ptr<ToonzScene> automationSceneCopy(Context& context,
+                                                Document& document,
+                                                const QString& directory) {
+  validateAutomationScene(*document.scene);
+  PackageExtras extras;
+  extras.curveData    = automationCurveManifest(document);
+  const Package whole = writeVerified(
+      context, *document.scene, document.revisionText(), directory, extras);
+  return reopenPackage(context, directory, whole);
 }
 
 DefinitionScene automationDefinitionScene(Context& context, Document& document,

@@ -124,6 +124,9 @@ struct PackageExtras final {
   // The manifest entries of the document's curve data (automation_curve_data.h
   // automationCurveManifest), written as "curves"; empty for none.
   QJsonArray curveData;
+  // automationSoundOrigins of the document, written into the manifest's
+  // sounds rows; empty when unknown.
+  QJsonObject soundOrigins;
 };
 
 // A package written and verified in private storage.
@@ -154,6 +157,14 @@ VerifiedPackage writeVerifiedPackage(Context& context, ToonzScene& scene,
 // an upper bound of the package's size; nothing is written.
 QJsonObject savePreflightOperation();
 QJsonObject savePreflight(Context& context, const QJsonObject& params);
+
+// A private copy of an editable document's scene: the document is written
+// and verified as a package in the existing empty private `directory` and
+// reopened from there, registering nothing. The caller removes `directory`
+// once the copy is no longer used (library.insert, AM-W7L-12).
+std::unique_ptr<ToonzScene> automationSceneCopy(Context& context,
+                                                Document& document,
+                                                const QString& directory);
 
 // The sheet of one sub-xsheet definition as the root sheet of its own scene
 // (subxsheet.export_package): the document is written and verified as a

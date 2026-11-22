@@ -11,6 +11,8 @@ const maxResponseBytes = 9 * 1024 * 1024;
 const maxImageBytes = 4 * 1024 * 1024;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const imageTools = new Set(["artifact.read", "library.thumbnail"]);
+// Tools that return an image only when the call asks for one (include_image).
+const optionalImageTools = new Set(["audio.waveform"]);
 const protocolVersion = "2026-07-28";
 const workerGrants = new Set([
   "--workspace",
@@ -139,6 +141,9 @@ export function bridgeResult(method, response) {
   assert(response.isError === undefined || response.isError === false, "Invalid MCP error flag");
   if (imageTools.has(method)) {
     assert.equal(images.length, 1, `${method} must return one MCP ImageContent`);
+    return { result: { ...metadata, image: images[0] } };
+  }
+  if (optionalImageTools.has(method) && images.length === 1) {
     return { result: { ...metadata, image: images[0] } };
   }
   assert.equal(images.length, 0, "Unexpected image from a tool that declares none");

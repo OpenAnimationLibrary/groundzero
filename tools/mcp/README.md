@@ -316,8 +316,11 @@ the save is named where the package went): `package_directory`, `scene_path` and
 `manifest_sha256`, `files`, `bytes`, `save_mode` and `staging` (`private_rename` in
 the workspace, `private_then_copy` in an output root), and every manifest states
 `save_mode: self_contained` and `not_contained`, the fixed list of what a package
-never holds (reference images, cast collections, FX external resources, models,
-fonts, plugins, project settings and editor view state, each with its reason).
+never holds (reference images, FX external resources, models, fonts, plugins, project
+settings and editor view state, each with its reason). Cast folders, level tags and covers
+and collections are in the package: its manifest records them under `cast_organization`
+when they differ from the native default, and a reopen that reads them back differently is
+`invalid_package`.
 
 `package.remove` (`directory`, optional `root`, `expected_package_id`, `operation_id`)
 removes a package only when its `manifest.json` hashes to `expected_package_id`, that id
@@ -1624,6 +1627,52 @@ delete keep the entries on their objects (a deleted column's entries go with it)
 poses need a base, unique names, existing top-sheet objects, native stage channel names and
 values within ±1,000,000. Pose sets (`.tposes`) are the Library's, not these tools'.
 
+The `cast` toolset organizes the cast as the editor's Cast window does. `cast.organization`
+reads the folder tree (each folder's opaque `folder_id`, which survives renames, its `kind`
+`default`, `audio` or `user`, parent, native path and levels), every level's folder, tags,
+cover drawing, collections and `role` (`sound`; `reference` for a drawing level shown only
+in columns with preview off and camera stand on; `drawing`; `other` for sub-xsheet, palette
+and annotation levels), and the collections with their members and the count of dormant
+members (identities of levels no longer in the cast). It reports `complete: false` with its
+reasons instead of truncating past 256 levels or 258 folders, or when the role walk of every
+sheet stops at 1,000,000 cells or 128 sheets; it also runs on read-only documents.
+`cast.list` rows gain `folder_id`, `collection_ids` and `role`.
+
+`cast.folder.create` adds an empty folder under a folder other than Audio: names are 1 to
+64 ASCII letters, digits, spaces, `_` and `-` without a space at either end (the native save
+keeps only the text before a dot and narrows other characters), unique among siblings
+ignoring case (`name_conflict`), at most 8 deep and 256 user folders. `cast.folder.rename`
+renames a user folder (its sub-folders and levels follow, handles stay); the default and
+Audio folders, and a folder that holds the default one, are `unsupported_target`.
+`cast.folder.remove` removes a user folder and its sub-folders: `levels: "refuse_if_any"`
+answers `in_use` with the level ids, `move_to_default` moves them to the default folder (a
+sound level to Audio). `cast.levels.update` moves 1 to 256 levels to a folder, replaces their
+tags (0 to 32 of 1 to 80 characters, no commas, controls or white space at either end, unique
+ignoring case) or sets or clears one level's `cover` drawing; sound levels stay in Audio and
+only they go there, and a sub-xsheet level stays in the default folder (the native load
+places it nowhere else). `cast.collection.create`, `cast.collection.update` (rename;
+`members` with `mode` `replace`, `add` or `remove`; add and remove keep dormant members,
+replace drops them) and `cast.collection.delete` keep at most 128 collections with names of 1 to 80 characters unique ignoring case;
+members are cast identities, so a level whose identity another level shares is refused. The
+native setters drop or change such values silently, so every value is checked first and the
+stored state compared after. Every write returns `previous` (what it replaced, for the
+inverse call) and `consumers` (`scope: this_document`, whether the usage walk was
+complete, and `unopened_or_external: unknown_for_linked_sources` when a level links to a
+source in an input root). There is no undo: the way back is the inverse call with
+`previous`, or the last saved package.
+
+`cast.removal.plan` (optional `level_ids`, `include_keep_tagged`) runs the native usage
+index of the editor's Cast over the top sheet with every exposed sub-xsheet instance, then
+over each sub-xsheet definition of the cast the top sheet does not reach, within 2,000,000
+cells. Each level gets its `blockers` (`exposed`, `reference_column` when only reference
+columns show it, `locked_column`, `keep_tag` unless `include_keep_tagged`,
+`unsupported_level` for sub-xsheet, palette and annotation levels, `inventory_incomplete`),
+its collection memberships and a `removal_digest` over its identity, every exposure with
+its column's reference and lock state, its keep tag and its collections; `blocked` lists
+each blocker with the first exposing top-sheet column and frame. An inventory stopped by
+its budget or a cycle gives no removable level and null digests; `plan_digest` covers the
+levels' digests. It never changes the document.
+
 The `inbetween` toolset makes vector inbetweens as the editor's Inbetween command does, with
 every choice explicit. `inbetween.review` reads two drawings of one vector level and returns
 the stroke correspondence the native engine uses: manual pairs first, then zone hints (the
@@ -2107,7 +2156,12 @@ true (`unsupported_target`, reason `type_change`). Locked exposures refuse with 
 and an object attached to a hook of an exposing column refuses `clear`, or a replacement
 without that hook, with `has_dependents`. Removal takes the level out of the cast only:
 no file is deleted (`files_deleted` is 0), collection memberships stay dormant as in the
-editor, and its handle stops resolving. `drawing.remove` takes the same kind of plan:
+editor, and its handle stops resolving. A sound source is removed the same way:
+`refuse` answers `in_use` while any clip in any sheet plays it (each column's clip frames
+are rows of the usage), `clear` removes those whole clips first (other sources' clips stay,
+a locked column refuses with `locked`), and `replace` is `invalid_params` (reason
+`sound_level`). A lip-sync analysis linked to the removed source answers `stale_analysis`
+at `lipsync.apply`. `drawing.remove` takes the same kind of plan:
 `exposure_policy` `{kind: "refuse"}` (the default), `{kind: "clear"}`, or
 `{kind: "remap", drawing_id}` naming another drawing of the same level; the result lists
 the exposures it rewrote and their columns. In short: `cells.clear` keeps
@@ -2389,6 +2443,41 @@ projects are never scanned). A failing step undoes the earlier ones and returns
 `partially_applied` with `outcome: "rolled_back"` (or `partial` with the files
 that could not be restored).
 
+Pose sets follow the same rules in `poses/`. `library.pose_set.publish` writes the
+document's pose library as `poses/<name>.tposes` with its sidecar (kind `poseSet`),
+reloaded in a parse helper before the commit; `target.mode: "new_revision"` takes the
+plan of `library.preview` (`operation: "library.pose_set.publish"`) and keeps the
+previous file in recovery. Worker poses carry no thumbnails. `library.rename` and
+`library.delete` take `kind: "pose_set"` for a pose set (the default is `template`).
+`library.pose_set.load` merges a pose set, read at `expected_file_revision` and parsed
+in a parse helper, into the document's pose library as the editor's Load Pose Set
+pairs poses: the k-th pose named N of the set with the k-th scene pose named N.
+`collision_policy` `refuse` returns `name_conflict` with the paired names,
+`replace_same_name` replaces them in place and `skip_existing` keeps the scene's;
+unpaired poses are added at the end. A document without a base pose needs
+`base_policy: "adopt_when_missing"`, which takes the set's base. Thumbnails in the set
+are dropped and counted (`thumbnails_dropped`); the merged library is admitted like
+any pose library or the document is left unchanged.
+
+A template is inserted in three steps that reuse the import path.
+`scene.open_read_only` takes `library_item` (`kind: "template"`, `name`,
+`expected_file_revision` and `expected_dependency_digest` from `library.inspect`)
+instead of `path`: every file of the item is copied into the scene host's private
+folder, each checked against its pinned revision (`revision_conflict` with
+`details.scope` `shared_file` or `dependencies` otherwise), and the copy opens with
+`library_origin` (item id, kind, name, revision, file revision, dependency digest) in
+the result. `scene.import_plan` and `scene.import_editable` make an editable document
+whose import provenance names the item (`library_origin` in its `source`); external-code and
+file-resource effects are the accepted loss `fx_not_admitted`. `library.insert` takes
+that document as `source_document_id` (with `source_revision`) and inserts a private
+verified copy of its scene as a new sub-xsheet `name` at `column_index` and
+`start_frame` of the root sheet or of `sheet_path`, with `camera` `keep_source` or
+`match_parent` and `level_collision` `rename` or `reject`; levels are copied under new
+ids, never linked. The definition records the item as a snapshot and its levels as
+local copies (saved as the native `libraryOrigin` attribute). The result lists
+`level_map`, `dropped_source_data`, `copied_file_residues` (always empty) and
+`item_current_revision`, the item's revision in the Library now, for information.
+
 Every shared write (studio palettes and Library) records a journal intent before
 its first file effect: the root's role, each path it may change with the revision
 expected before and planned after, and the recovery folder. `operation.status` of
@@ -2457,7 +2546,7 @@ goes, and on Windows the worker holds it in a job object that closes with the wo
 
 A read-only document's revision is always `"0"`. `scene.summary` (with optional
 `include_drawings: false` and paging, see below), `camera.inspect`, `level.inspect`, `cast.list`,
-`cast.usage`, `scene.dependencies`, `scene.validate`, `fx.graph`, `scene.inventory`,
+`cast.usage`, `cast.organization`, `scene.dependencies`, `scene.validate`, `fx.graph`, `scene.inventory`,
 `scene.source_status`, `column.cells`, `drawing.inspect`, `palette.inspect`,
 `palette.pages`, `palette.style.sample`, `fx.parameter.get`, `animation.channels`, `animation.keys`,
 `animation.sample`, `expression.validate`, `expression.dependencies`, `vector.inspect`, `vector.structure`, `vector.opacity.inspect`,
@@ -2637,9 +2726,18 @@ The `audio` toolset imports sound and places it on the timeline. `audio.import`
 copies a WAV or AIFF file into the workspace as a sound source after checking its
 structure without the native reader: 8-, 16- or 24-bit PCM or 32-bit float WAV, 8-,
 16- or 24-bit AIFF, mono or stereo, 8000–96000 Hz, at most 160 MiB, 600 seconds and
-128 MiB decoded. Float samples must be finite and within ±2.0. Extensible WAV,
-AIFC, 32-bit integer PCM and 32-bit AIFF return `unsupported_format`;
-damaged files return `invalid_asset`. A document admits 64 sources, 32 sound
+128 MiB decoded. Float samples must be finite and within ±2.0. AIFC with
+uncompressed samples (`NONE`, `sowt` or `fl32`), extensible WAV whose subformat is
+PCM or IEEE float with every container bit valid, and 32-bit integer WAV and AIFF are
+admitted by canonicalization: the worker stores the same samples as plain WAV (signed
+8-bit samples as plain AIFF), and 32-bit integers become float `x / 2^31`. Every
+source reports `origin {kind, container, source_sha256, conversion, lossy}`: `kind`
+is `file` or `canonicalized`, `container` and `source_sha256` name the file that was
+imported, `conversion` is `none` or `int32_to_float32`, and `lossy` is true when a
+32-bit sample does not convert back to itself; packages keep the origin in their
+`sounds` rows. Compressed AIFC, float64, more than two channels, other WAV encodings
+and other containers return `unsupported_format`; damaged files return
+`invalid_asset`. A document admits 64 sources, 32 sound
 columns and 1024 clips (256 per column). Imports, clip placement and mixdown
 require a frame rate that the scene file stores exactly, such as 23.976, 24 or
 29.97, and return `timing_conflict` otherwise. `scene.settings` refuses a frame
@@ -2698,6 +2796,27 @@ mixed frame, or starting just after the last one, can contribute one boundary
 sample, as in the native mix. Mixdowns are limited to 600 seconds and 64 MiB of
 PCM, and a worker writes at most 128 files and 256 MiB. The written file is
 decoded again and compared with the mix before it is published.
+
+`audio.gain.set` replaces a sound column's gain curve, applied over its volume:
+0–4096 keys `{frame, value, interpolation}` at strictly increasing frames, values
+0–1, `constant` (hold until the next key) or `linear` (ramp to it); `[]` clears the
+curve. The native mix scales each block of 256 samples by the curve at the block's
+middle frame. The result returns `previous_keys`, the curve before the write:
+setting them again undoes it. A curve with keys makes `older_reader_compatible`
+false in the result and in `audio.inspect`, whose columns report `gain_keys` and
+`gain_sha256`, since builds without animated gain cannot read it. Expression, ease
+and speed keys are outside the profile: a document holding them is refused as
+`unsupported_level`. Saving refuses gain keys on a column without clips.
+
+`audio.waveform` reads the per-bucket minimum and maximum of each channel of a
+source (`target_kind: "source"`, `level_id`) or of the offline mix of frames
+`[start_frame, end_frame]` (`target_kind: "mix"`, the mix `audio.mixdown` writes),
+in per-mille of full scale rounded half away from zero (float samples can exceed
+±1000). `bucket_count` (1–4096, default 512, never more than the samples) splits
+the samples evenly: bucket b holds samples `[b·N/B, (b+1)·N/B)`. The result names
+the `pcm_sha256` it measured; `include_image: true` (at most 2048 buckets) adds a PNG
+`bucket_count` pixels wide and `image_height` (32–512, default 128) tall, one band
+per channel.
 
 Packages store each sound source as a byte-exact copy, and `scene.open` checks
 every source, clip, volume, mute and lock state and the frame rate. Saving refuses
@@ -3508,9 +3627,10 @@ the adapter and the live editor bridge add the rest.
   `note.create`, `note.delete`, `note.list`, `note.update`
 - `assistants` toolset (4):
   `assistants.edit`, `assistants.inspect`, `assistants.preview`, `assistants.types`
-- `audio` toolset (8):
+- `audio` toolset (10):
   `audio.clip.place`, `audio.clip.remove`, `audio.clip.update`, `audio.column.create`,
-  `audio.column.set_volume`, `audio.import`, `audio.inspect`, `audio.mixdown`
+  `audio.column.set_volume`, `audio.gain.set`, `audio.import`, `audio.inspect`, `audio.mixdown`,
+  `audio.waveform`
 - `brush-presets` toolset (11):
   `brush.preset.apply`, `brush.preset.create`, `brush.preset.delete`, `brush.preset.import`,
   `brush.preset.inspect`, `brush.preset.list`, `brush.preset.update`, `brush.resource.import`,
@@ -3518,6 +3638,10 @@ the adapter and the live editor bridge add the rest.
 - `brushes` toolset (5):
   `brush.erase`, `brush.erase.raster`, `brush.stroke`, `brush.stroke.range`,
   `brush.stroke.raster`
+- `cast` toolset (9):
+  `cast.collection.create`, `cast.collection.delete`, `cast.collection.update`,
+  `cast.folder.create`, `cast.folder.remove`, `cast.folder.rename`, `cast.levels.update`,
+  `cast.organization`, `cast.removal.plan`
 - `conversion` toolset (9):
   `cleanup.preview`, `cleanup.submit`, `conversion.capabilities`, `conversion.publish`,
   `conversion.rasterize`, `conversion.svg_export`, `conversion.svg_import`,
@@ -3556,8 +3680,9 @@ the adapter and the live editor bridge add the rest.
   `offset_layer.train`, `offset_layer.update`, `rig.dependents`, `rig.evaluate`, `rig.ik.apply`,
   `rig.inspect`, `rig.pin.clear`, `rig.pin.set`, `rig.skeleton.inspect`, `tracker.analyze`,
   `tracker.apply`, `tracker.regions.set`
-- `shared-library` toolset (30):
-  `library.delete`, `library.inspect`, `library.list`, `library.preview`, `library.publish`,
+- `shared-library` toolset (33):
+  `library.delete`, `library.insert`, `library.inspect`, `library.list`,
+  `library.pose_set.load`, `library.pose_set.publish`, `library.preview`, `library.publish`,
   `library.rename`, `library.thumbnail`, `palette.color_model.inspect`,
   `palette.color_model.remove`, `palette.color_model.repick`, `palette.color_model.set`,
   `palette.link.set`, `palette.link.update`, `palette.links`, `palette.reference_colors.apply`,

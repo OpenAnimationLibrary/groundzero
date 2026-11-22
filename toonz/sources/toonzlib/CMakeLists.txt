@@ -107,6 +107,7 @@ set(HEADERS
     ../include/toonz/imagestyles.h
     ../include/toonz/levelproperties.h
     ../include/toonz/levelset.h
+    ../include/toonz/castcompatibility.h
     ../include/toonz/levelupdater.h
     ../include/toonz/logger.h
     ../include/toonz/motionpreset.h
@@ -236,6 +237,7 @@ set(SOURCES
     imagestyles.cpp
     levelproperties.cpp
     levelset.cpp
+    castcompatibility.cpp
     levelupdater.cpp
     lut3d.cpp
     colormatch.cpp
@@ -809,6 +811,9 @@ if(BUILD_UI_PORT_TESTS OR BUILD_TESTS)
     add_executable(castworkflow_test tests/castworkflow_test.cpp)
     target_link_libraries(castworkflow_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
     add_test(NAME castworkflow COMMAND castworkflow_test)
+    add_executable(cast_compatibility_test tests/cast_compatibility_test.cpp)
+    target_link_libraries(cast_compatibility_test PRIVATE toonzlib tnzbase tnzcore Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+    add_test(NAME cast_compatibility COMMAND cast_compatibility_test)
 endif()
 
 if(BUILD_UI_PORT_TESTS OR BUILD_TESTS)
