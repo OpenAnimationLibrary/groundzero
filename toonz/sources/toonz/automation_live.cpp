@@ -5,6 +5,7 @@
 #include "automation_live_history.h"
 #include "automation_live_intake.h"
 #include "automation_live_protocol.h"
+#include "automation_live_recovery.h"
 #include "automation_live_security.h"
 #include "automation_live_state.h"
 #include "automation_live_transport.h"
@@ -367,6 +368,8 @@ private:
     QJsonObject result       = ticket->write ? edit(method, params)
                                : method == "live.session.get"
                                    ? sessionGet(*m_scene, params)
+                               : method == "live.recovery.status"
+                                   ? recoveryStatus(*m_scene, params)
                                    : inspectScene(*m_scene, params);
     if (!ticket->write) result.insert("instance_id", m_security->instanceId());
     return {{"result", result}};

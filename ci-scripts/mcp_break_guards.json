@@ -9696,5 +9696,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "live-recovery-retry-needs-recovery-mode",
+  "file": "toonz/sources/toonz/automation_live_recovery.cpp",
+  "native": true,
+  "find": "  if (AutosaveRecovery::status().state == AutosaveRecovery::State::Disabled)\n",
+  "replace": "  if (false)\n",
+  "why": "A retry with recovery mode off is unsupported_target by name; the preference is never turned on (D-RX7-6).",
+  "tests": [
+   {
+    "kind": "live",
+    "names": [
+     "retryRespectsRecoveryMode"
+    ]
+   }
+  ]
  }
 ]

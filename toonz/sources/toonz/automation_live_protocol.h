@@ -42,6 +42,9 @@ QJsonArray fxOperations();
 // the level settings tool, and the import listed only with a granted folder.
 QJsonArray intakeOperations();
 QJsonArray intakeFileOperations();
+// The live recovery tools (run by automation_live_recovery.cpp), registered
+// with the other domains' in automation_live_domains.cpp.
+QJsonArray liveRecoveryOperations();
 QJsonObject capabilities(const QString& mode, bool fileTools = false);
 QJsonObject liveError(const Error& error);
 // The bridge label and build identity this process presents to its peer.

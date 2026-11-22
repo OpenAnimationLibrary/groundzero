@@ -3934,6 +3934,18 @@ and open panels, with a `session_token`. `live.session.set` sets the frame, a `n
 dirty flag, the same fingerprint. No other live tool reads or sets the selection,
 frame or clipboard.
 
+`live.recovery.status` reads the editor's recovery-copy status for its current scene: `state`
+(`disabled`, `pending`, `saving`, `complete`, `partial`, `failed`), `attempted_at`, `saved_at`,
+`folder` as `{root, path}` only when a folder the person granted holds it (else null),
+`missing_resources` (the levels the copy could not hold) and `recovery_mode_enabled`. It writes
+nothing and changes no preference. `live.recovery.retry` makes the editor write its recovery copy
+again while recovery mode is on; with the mode off it is `unsupported_target` with
+`details.reason` `recovery_mode_disabled`, and it never turns the mode on. It returns whether the
+copy is `complete` and the `status` after the attempt (at most 8 missing resources), adds no undo
+step and leaves the document's digest as it was (`native_error` and a stopped write session if it
+did not). The retry is the editor's own synchronous save on its application thread, so it takes
+as long as that save does; only the status read is held to the 17 ms step limit.
+
 The editor accepts two authenticated clients sharing handles and operation
 receipts. Each connection permits four pending requests, with 64 KiB requests
 and 1 MiB native responses. Busy GUI work is rejected with `gui_busy`;
@@ -4099,9 +4111,9 @@ the adapter and the live editor bridge add the rest.
   `live.level.settings.set`, `live.object.create`, `live.object.delete`, `live.object.group`,
   `live.object.handles.set`, `live.object.parent`, `live.object.pivot.set`,
   `live.object.rename`, `live.palette.update_style`, `live.raster.patch`, `live.receipt`,
-  `live.scene.output.set`, `live.scene.settings`, `live.session.get`, `live.session.set`,
-  `live.status`, `live.vector.fill`, `live.vector.group.create`, `live.vector.group.remove`,
-  `live.vector.order.move`
+  `live.recovery.retry`, `live.recovery.status`, `live.scene.output.set`, `live.scene.settings`,
+  `live.session.get`, `live.session.set`, `live.status`, `live.vector.fill`,
+  `live.vector.group.create`, `live.vector.group.remove`, `live.vector.order.move`
 <!-- tool-index:end -->
 
 ## Repository checks

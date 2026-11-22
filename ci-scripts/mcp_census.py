@@ -48,6 +48,7 @@ ADAPTER_TOOL_FILES = {
         "tools/mcp/src/live-fx-tools.ts",
         "tools/mcp/src/live-intake-tools.ts",
         "tools/mcp/src/live-drawing-tools.ts",
+        "tools/mcp/src/live-recovery-tools.ts",
     ),
 }
 PASSED_TEST = re.compile(r"^(test_\w+) \(\S+\) \.\.\. ok$", re.MULTILINE)
