@@ -66,7 +66,7 @@ def fx_over_group_order_and_minimum(case: NativeAcceptance) -> None:
     document = case.create("Over group")
     cards = _cards(case, document)
     over = case.mutate("fx.create", document, type="overFx", name="Stack")["fx_id"]
-    catalog = case.success("fx.catalog", {})["effects"]
+    catalog = case.fx_catalog(full=True)["effects"]
     groups = next(entry for entry in catalog if entry["type"] == "overFx")["port_groups"]
     case.assertEqual(
         groups, [{"prefix": "Source", "min_ports": 2, "max_ports": 64, "editable": True}]

@@ -19,6 +19,7 @@
 #include "automation.h"
 #include "automation_fx.h"
 #include "automation_fx_profile.h"
+#include "automation_fx_profile_types.h"
 #include "automation_live.h"
 #include "automation_live_core.h"
 #include "automation_live_domains.h"
@@ -813,26 +814,65 @@ QJsonObject outputRefusals() {
   return {{"case", "output_refusals"}, {"passed", true}};
 }
 
+// The first admitted seeded type the table does not mark live, or null.
+const GroundzeroAutomation::AutomationFxTypeProfile* seededNotLive() {
+  for (const auto* row : GroundzeroAutomation::automationFxTypeProfiles())
+    if (!row->live && !row->seeds.empty()) return row;
+  return nullptr;
+}
+
+void requireNotLive(const Error& error, const QString& type,
+                    const QString& what) {
+  requireCode(error, "unsupported_target", what);
+  require(error.details.value("reason") == "type_not_live" &&
+              error.details.value("type") == type,
+          what + " was refused without its reason");
+}
+
 // Every admitted type the table does not mark live is refused by name, and
-// the refusal changes nothing (rule 16 of the W7 file map).
+// the refusal changes nothing (rule 16 of the W7 file map): creation of
+// each, and a parameter write and key on a node of one placed natively.
 QJsonObject typesNotLive() {
-  buildFixture();
+  const auto* seeded = seededNotLive();
+  buildFixture([seeded]() {
+    if (!seeded) return;
+    TFxP probe = GroundzeroAutomation::makeAutomationEffect(seeded->type);
+    if (dynamic_cast<TZeraryFx*>(probe.getPointer()))
+      addGenerator(seeded->type, L"Not live", 8);
+    else
+      addEffect(seeded->type, L"Not live");
+  });
   Session session;
   QJsonArray refused;
   for (const QString& type : GroundzeroAutomation::automationFxProfileTypes()) {
     if (GroundzeroAutomation::automationFxTypeLive(type.toStdString()))
       continue;
     const History before = history();
-    const Error error =
-        session.refused("live.fx.create", session.params({{"type", type}}));
-    requireCode(error, "unsupported_target", "creation of " + type);
-    require(error.details.value("reason") == "type_not_live" &&
-                error.details.value("type") == type,
-            "A type that is not live was refused without its reason");
+    requireNotLive(
+        session.refused("live.fx.create", session.params({{"type", type}})),
+        type, "creation of " + type);
     require(history() == before, "A refused live creation changed the history");
     refused.append(type);
   }
-  return {{"case", "types_not_live"}, {"refused", refused}};
+  if (seeded) {
+    const History before = history();
+    const QJsonObject edit{{"fx_id", session.fx("Not live")},
+                           {"parameter", seeded->seeds.front()},
+                           {"value", 2}};
+    requireNotLive(
+        session.refused("live.fx.parameter.set", session.params(edit)),
+        seeded->type, "a parameter write");
+    QJsonObject key = edit;
+    key["frame"]    = 3;
+    requireNotLive(
+        session.refused("live.fx.parameter.set_key", session.params(key)),
+        seeded->type, "a parameter key");
+    require(history() == before, "A refused live parameter write changed it");
+  }
+  return {
+      {"case", "types_not_live"},
+      {"refused", refused},
+      {"parameter_refused", seeded ? QJsonValue(seeded->type) : QJsonValue()}};
 }
 
 QJsonObject generatorUnlink() {

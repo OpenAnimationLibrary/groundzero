@@ -687,13 +687,26 @@ operation ID for different arguments always conflicts.
 
 The native profile supports detached scenes, PNG imports, exposures, camera and
 peg animation, vector strokes and fills, RGBA8 and Toonz raster pixels, and palette
-styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 38 builtins: color
+styles of the `styles-v1` profile (solid and the procedural classes of `palette.style_types`). Its FX catalog, profile `builtin-2d-v2`, admits 52 builtins: color
 card, linear and radial gradients, over, blur, glow, brightness/contrast, HSV
 adjustment, multiply, screen, inside/outside matte, RGB inversion and cross-dissolve,
 plus the finishing filters bloom, light wrap, backlit, body highlight, light spot,
 target spot, directional and local blur, posterize, solarize, sharpen, emboss,
-erode/dilate, matte choke, channel mixer, gamma and exposure, and the seven deformers
-(envelope, envelope plus, curve, free-form, bone, shape-aware and the deformer stack).
+erode/dilate, matte choke, channel mixer, gamma and exposure, the seven deformers
+(envelope, envelope plus, curve, free-form, bone, shape-aware and the deformer stack), and
+fourteen cel, comic and print finishing effects (cel color keep, cel smoother and smoother
+2, watercolour, cel boil, cel edge lines, print process, cel color expand, cel color key,
+cel boundary blur, flow displace, dot screen, motion lines and burst lines). Seven of
+those draw seeded randomness (`replay_class` `seeded_stateless`, `seed_parameters`
+`["seed"]`): a seed is an integer at its native range with constant keys only (another
+interpolation is `UNSUPPORTED_PARAMETER`, at most 64 keys), the same seed gives the same
+pixels on one platform identity and a different seed a different pattern, and every
+render's `fx_provenance` row names the replay class and the seeds (`{"seed": 4}`, or
+`{"seed": [[frame, value], ...]}` when keyed). A `hold` (watercolour, dot screen, motion
+and burst lines) holds the pattern for that many frames. Cel boundary blur keeps
+`amount` times its rounded `repeats` at most 128 (`PARAMETER_CONSTRAINT`,
+`boundary_blur_support`). The fourteen are detached-only: the live FX tools refuse them
+(`type_not_live`).
 Deformer points and lengths are admitted within 1,000 inches of the origin (in the
 native `fxLength` units, 53.33333 per inch) and pin angles within one turn. A deformer
 stack layer keeps the parameters of the types it does not use at their defaults, since
@@ -741,10 +754,11 @@ already be installed on the worker host (`text.fonts` lists them; otherwise
 to 256 palette style indexes from 0 to 4,095 or `[first, last]` ranges, stored as the native
 comma list.
 Parameters still carry `value` and `keyframes`; their removal waits for the next protocol
-version. Each catalog entry gives `parameter_count`; a call without `types` lists every type's
-parameters except the deformers' (`parameters_listed: false` and an empty list, since the
-seven have 457 parameters), and `types` (up to 64 type names) returns those entries with
-every parameter. `fx.parameter.get` returns 64 parameters a page by default (`limit` up to
+version. A call to `fx.catalog` without `types` returns summary entries (type, origin, `hidden`,
+`parameter_count`, `replay_class`, `seed_parameters`, `parameters_listed: false`), 64 a page
+(`limit` up to 64, `offset`), with `next_offset` null on the last page; `types` (up to 64 type
+names, not combined with `offset` or `limit`) returns those entries in full: ports, authoring
+operations, every parameter and the profile's rules. `fx.parameter.get` returns 64 parameters a page by default (`limit` up to
 512, `offset`), with `next_offset` null on the last page. There is no live editor connection or undo history in this profile.
 
 A linear gradient's start and end points must be equal or at least 0.001 apart at
@@ -766,12 +780,14 @@ backlit has no Light, light wrap no Background or local blur no Reference input.
 
 `fx.recipe.list`, in the `fx-finishing` toolset, returns static recipes in the categories
 of the FX recipes (light wrap, backlit rim light, exposure grade, cross dissolve, iris
-wipe) and `shot` (dolly shot assembly), `rig` (pendulum rig) and `delivery` (frame
+wipe; cel edge boil and watercolour wash in `cel_finishing`; comic speed lines and halftone
+print in `stylization`) and `shot` (dolly shot assembly), `rig` (pendulum rig) and `delivery` (frame
 sequence delivery). A recipe lists its brief, its required effect types and whether they
 are available, its `required_capabilities` (the tools its steps call, their toolsets and
 the grants they need: compare them with `automation.capabilities`, since the list does not
 know your session), its inputs with defaults, preconditions, ownership (what it creates and
-edits), steps as ordinary tool calls, controls, seeds and frame units, deliverables each
+edits), steps as ordinary tool calls, controls, seeds (each seeded effect's seed: the
+input that sets it, its default, and the step and parameter it sets) and frame units, deliverables each
 labelled `editable`, `approximated` or `baked`, checks, a `review` and `limits`, what it
 does not do. An argument whose whole value is `${input.<name>}` or `${steps.<id>.<path>}`
 (dotted field names and array indexes) takes that JSON value; a step with `poll` is

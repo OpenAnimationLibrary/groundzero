@@ -814,7 +814,7 @@ def refresh_tools(census: dict[str, Any], capabilities: dict[str, Any] | None) -
 
 def fetch_catalog(executable: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """Start a worker and read its tool catalog and FX catalog."""
-    from mcp_worker import Worker, joined_capabilities
+    from mcp_worker import Worker, joined_capabilities, joined_fx_catalog
 
     with tempfile.TemporaryDirectory(prefix="census-") as scratch:
         base = Path(scratch)
@@ -825,7 +825,9 @@ def fetch_catalog(executable: Path) -> tuple[dict[str, Any], dict[str, Any]]:
             capabilities = joined_capabilities(
                 lambda params: worker.call("automation.capabilities", params)["result"]
             )
-            fx_catalog = worker.call("fx.catalog", {})["result"]
+            fx_catalog = joined_fx_catalog(
+                lambda params: worker.call("fx.catalog", params)["result"]
+            )
         finally:
             worker.close()
     return capabilities, fx_catalog

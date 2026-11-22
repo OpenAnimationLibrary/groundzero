@@ -5,12 +5,14 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import struct
+import zlib
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mcp_case import acceptance_case
-from mcp_png import Pixel, decode_png, fixture_pixel
+from mcp_png import SIGNATURE, Pixel, decode_png, fixture_pixel
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -115,6 +117,27 @@ NATIVE_PRESETS: dict[str, dict[str, Any]] = {
         "a_point6": [4, 200],
         "a_point7": [-196, 200],
         "a_point8": [-196, 0],
+    },
+    # Cel, comic and print finishing (w8-fx-families S2).
+    "STD_celColorKeepFx": {"color001": [255, 0, 0, 255]},
+    "STD_celSmootherFx": {"smoothRange": 24},
+    "STD_celSmoother2Fx": {"smoothRange": 12, "smoothness": 40},
+    "STD_watercolourFx": {"wobble": 8, "granulation": 0.6, "seed": 9},
+    "STD_celBoilFx": {"amplitude": 6, "seed": 9},
+    "STD_celEdgeLinesFx": {"gap": 4, "weight001": 6},
+    "STD_printProcessFx": {"cellSize": 4, "seed": 9},
+    "STD_celColorExpandFx": {"radius": 12},
+    "STD_celColorKeyFx": {"use001": 1, "key001": [255, 0, 0, 255], "threshold001": 0.1},
+    "STD_celBoundaryBlurFx": {"amount": 12},
+    "STD_flowDisplaceFx": {"strength": 24, "noiseAmplitude": 8, "seed": 9},
+    "STD_dotScreenFx": {"spacing": 4, "seed": 9},
+    "STD_motionLinesFx": {"lines": 30, "thickness": 12, "seed": 9},
+    "STD_burstLinesFx": {
+        "innerRadius": 0,
+        "outerRadius": 40,
+        "lines": 30,
+        "thickness": 12,
+        "seed": 9,
     },
 }
 
@@ -303,6 +326,66 @@ def _artwork_fixture(case: NativeAcceptance) -> tuple[str, str]:
         if node.get("column_id") == column["column_id"]
     )
     return document, source
+
+
+def _disk(case: NativeAcceptance, document: str) -> str:
+    """A disk on transparency: color expansion fills transparent pixels, which artwork lacks."""
+    disk = case.mutate("fx.create", document, type="STD_radialGradientFx", frame_count=13)
+    values = {
+        "period": 3,
+        "innerperiod": 3,
+        "color1": [240, 200, 120, 255],
+        "color2": [0, 0, 0, 0],
+    }
+    for name, value in values.items():
+        case.mutate("fx.parameter.set", document, fx_id=disk["fx_id"], parameter=name, value=value)
+    return disk["fx_id"]
+
+
+def _write_staircase(path: Path, size: int = 32) -> None:
+    """Two opaque colors 16 code values apart, split along the diagonal in one-pixel steps.
+
+    The preset's range (24) groups them as one color, the default (6) keeps them apart.
+    """
+    rows = bytearray()
+    for y in range(size):
+        rows.append(0)
+        for x in range(size):
+            rows.extend((200, 80, 60, 255) if x > y else (184, 80, 60, 255))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        checksum = zlib.crc32(kind + data)
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", checksum)
+
+    header = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    path.write_bytes(
+        SIGNATURE
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(bytes(rows)))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _staircase(case: NativeAcceptance, document: str) -> str:
+    """A 32 x 32 raster with a stair-stepped diagonal edge, exposed in a column of its own."""
+    path = case.inputs / "staircase.png"
+    _write_staircase(path)
+    level = case.mutate("level.import", document, path=str(path), name="Staircase", dpi=128)
+    column = case.mutate("column.create", document, name="Staircase")
+    case.mutate(
+        "column.expose",
+        document,
+        column_id=column["column_id"],
+        level_id=level["level_id"],
+        drawing_id={"number": 1, "suffix": ""},
+        start_frame=0,
+        length=13,
+    )
+    return next(
+        node["fx_id"]
+        for node in _graph(case, document)["effects"]
+        if node.get("column_id") == column["column_id"]
+    )
 
 
 def _blur_fixture(case: NativeAcceptance) -> tuple[str, str, str]:
@@ -617,6 +700,6 @@ def presets_cover_native_types(
 @acceptance_case
 def fx_presets_cover_each_admitted_native_type(case: NativeAcceptance) -> None:
     """Require the full admitted catalog and replay presets for the original six factories."""
-    catalog = case.success("fx.catalog", {})
+    catalog = case.fx_catalog()
     case.assertEqual({effect["type"] for effect in catalog["effects"]}, set(NATIVE_PRESETS))
     presets_cover_native_types(case, ORIGINAL_TYPES)

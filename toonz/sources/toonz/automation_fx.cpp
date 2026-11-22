@@ -384,17 +384,14 @@ QJsonArray portGroupsDescription(TFx* fx) {
   return groups;
 }
 
+// A catalog entry is a summary (identity, origin, parameter count, replay
+// class and seeds) unless the call named the type; named entries carry the ports,
+// authoring operations, parameter descriptors and the profile's rules.
 QJsonObject catalogEntry(const QString& type, const EffectFactory& factory,
                          bool full) {
-  TFxP fx = factory(type);
-  QJsonArray parameters = parameterDescriptions(fx.getPointer(), 0);
-  const int count       = parameters.size();
-  // A default catalog stays small: the deformers' long parameter lists come
-  // only when a call names the type.
-  const bool listed =
-      full || !automationFxParametersOnRequest(type.toStdString());
-  if (!listed) parameters = QJsonArray();
-  const std::string plugin = fx->getPluginId();
+  TFxP fx                     = factory(type);
+  const QJsonArray parameters = parameterDescriptions(fx.getPointer(), 0);
+  const std::string plugin    = fx->getPluginId();
   QJsonObject entry{
       {"type", type},
       {"available", true},
@@ -406,15 +403,20 @@ QJsonObject catalogEntry(const QString& type, const EffectFactory& factory,
                              : QJsonValue(QString::fromStdString(plugin))}}},
       {"hidden", TFx::getFxInfo(type.toStdString()).m_isHidden},
       {"native_fx_version", fx->getFxVersion()},
-      {"authoring", QJsonArray{"rename", "enabled.set", "duplicate",
-                               "preset.save", "preset.apply"}},
       {"generator", dynamic_cast<TZeraryFx*>(fx.getPointer()) != nullptr},
-      {"ports", portsDescription(fx.getPointer())},
-      {"port_groups", portGroupsDescription(fx.getPointer())},
-      {"parameters", parameters},
-      {"parameter_count", count},
-      {"parameters_listed", listed}};
+      {"parameter_count", parameters.size()},
+      {"parameters_listed", full}};
   const QJsonObject profile = automationFxProfileDescription(type);
+  if (!full) {
+    for (const char* key : {"replay_class", "seed_parameters"})
+      entry.insert(key, profile.value(key));
+    return entry;
+  }
+  entry.insert("authoring", QJsonArray{"rename", "enabled.set", "duplicate",
+                                       "preset.save", "preset.apply"});
+  entry.insert("ports", portsDescription(fx.getPointer()));
+  entry.insert("port_groups", portGroupsDescription(fx.getPointer()));
+  entry.insert("parameters", parameters);
   for (auto field = profile.begin(); field != profile.end(); ++field)
     entry.insert(field.key(), field.value());
   return entry;
@@ -438,13 +440,31 @@ QStringList requestedTypes(const QJsonObject& params) {
   return result;
 }
 
+constexpr int kCatalogPage = 64;
+
+// Without types: summary entries, kCatalogPage a page; next_offset is null on
+// the last page. With types: full entries for those types, in one page.
 QJsonValue effectCatalog(const EffectFactory& factory,
                          const QJsonObject& params) {
+  const bool named = params.contains("types");
+  if (named && (params.contains("offset") || params.contains("limit")))
+    throw Error("invalid_params",
+                "offset and limit page the catalog; they cannot be combined "
+                "with types.");
+  const QStringList all = requestedTypes(params);
+  const int offset      = integerParam(params, "offset", 0, 4096, 0);
+  const int limit =
+      integerParam(params, "limit", 1, kCatalogPage, kCatalogPage);
+  if (offset > 0 && offset >= all.size())
+    throw Error("invalid_params", "offset is past the last effect type.",
+                {{"type_count", all.size()}});
+  const int end =
+      named ? all.size() : std::min<int>(all.size(), offset + limit);
   QJsonArray effects;
-  const bool full = params.contains("types");
-  for (const auto& type : requestedTypes(params)) {
+  for (int index = offset; index < end; ++index) {
+    const QString& type = all.at(index);
     try {
-      effects.append(catalogEntry(type, factory, full));
+      effects.append(catalogEntry(type, factory, named));
     } catch (const Error& error) {
       if (error.code != "UNAVAILABLE_FX") throw;
       effects.append(QJsonObject{
@@ -455,6 +475,8 @@ QJsonValue effectCatalog(const EffectFactory& factory,
                      {"menu_categories", "not_reported"},
                      {"external_dependencies", QJsonArray{}},
                      {"effects", effects},
+                     {"next_offset", end < all.size() ? QJsonValue(end)
+                                                      : QJsonValue()},
                      {"output_creation_type", "output"}};
 }
 
@@ -1798,7 +1820,8 @@ QJsonArray authoringOperations() {
 TFxP makeAutomationEffect(const QString& type) { return makeEffect(type); }
 
 QJsonValue automationFxCatalog(const EffectFactory& factory) {
-  return effectCatalog(factory, QJsonObject());
+  return effectCatalog(
+      factory, QJsonObject{{"types", QJsonArray::fromStringList(allowedTypes())}});
 }
 
 QJsonObject describeAutomationFx(Document& document, TFx* fx) {
@@ -1944,9 +1967,15 @@ QJsonArray fxOperations() {
       operation(
           "fx.catalog",
           "Discover allowed builtin effects and native typed parameters. "
-          "Without types, the deformers list no parameters "
-          "(parameters_listed false); name them in types for all.",
-          {{"types", QJsonObject{{"type", "array"},
+          "Without types: summaries, 64 a page (offset, next_offset); "
+          "name types for full entries.",
+          {{"offset", QJsonObject{{"type", "integer"},
+                                  {"minimum", 0},
+                                  {"maximum", 4096}}},
+           {"limit", QJsonObject{{"type", "integer"},
+                                 {"minimum", 1},
+                                 {"maximum", kCatalogPage}}},
+           {"types", QJsonObject{{"type", "array"},
                                  {"minItems", 1},
                                  {"maxItems", 64},
                                  {"items", QJsonObject{{"type", "string"},

@@ -16,6 +16,7 @@
 #include <QRegularExpression>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -119,9 +120,13 @@ void requireWithinNative(TFx* fx) {
     if (!bounds.contains("minimum")) continue;
     const double minimum = bounds.value("minimum").toDouble();
     const double maximum = bounds.value("maximum").toDouble();
-    require(minimum <= maximum && std::fabs(minimum) <= 1e5 &&
-                std::fabs(maximum) <= 1e5,
-            "Every admitted bound must be finite and at most 1e5");
+    // Phases are admitted to 1e6 where the native code clamps them there
+    // (fx-finishing S2: motion and burst lines' wavePhase).
+    require(minimum <= maximum && std::fabs(minimum) <= 1e6 &&
+                std::fabs(maximum) <= 1e6,
+            ("Every admitted bound must be finite and at most 1e6: " +
+             entry->getName())
+                .c_str());
     auto* curve = dynamic_cast<TDoubleParam*>(entry->getParam());
     double low, high, step;
     if (curve && curve->getValueRange(low, high, step))
@@ -130,8 +135,9 @@ void requireWithinNative(TFx* fx) {
   }
 }
 
-void catalogProfile(Context& context) {
-  const QJsonObject catalog = executeFx(context, "fx.catalog", {}).toObject();
+void catalogProfile(Context&) {
+  const QJsonObject catalog =
+      automationFxCatalog(makeAutomationEffect).toObject();
   require(catalog.value("profile") == "builtin-2d-v2",
           "The tightened profile must be builtin-2d-v2");
   const QJsonArray effects = catalog.value("effects").toArray();
@@ -148,8 +154,10 @@ void catalogProfile(Context& context) {
     for (const char* field : {"seed_parameters", "constraints",
                               "extent_parameters", "required_inputs"})
       require(entry.value(field).isArray(), "Catalog profile field missing");
-    require(entry.value("replay_class") == "stateless",
-            "S1 effects are stateless");
+    const bool seeded = !entry.value("seed_parameters").toArray().isEmpty();
+    require(entry.value("replay_class") ==
+                (seeded ? "seeded_stateless" : "stateless"),
+            "An effect is seeded_stateless exactly when it lists a seed");
     TFxP fx = makeAutomationEffect(type);
     requireWithinNative(fx.getPointer());
     for (const QJsonValue& extent : entry.value("extent_parameters").toArray())
@@ -561,15 +569,58 @@ void requireRecipe(const QJsonObject& recipe, const Catalog& catalog,
   requireReview(recipe, recipe.value("steps").toArray());
 }
 
+// A recipe lists a seed for every seeded effect it creates (w8-fx-families
+// section 3): the input that sets it, its default, and the step and seed
+// parameter of the table it sets; a recipe without seeded effects lists none.
+void requireSeeds(const QJsonObject& recipe) {
+  std::map<QString, QString> created;
+  for (const QJsonValue& value : recipe.value("steps").toArray()) {
+    const QJsonObject step = value.toObject();
+    if (step.value("tool") == "fx.create")
+      created[step.value("id").toString()] =
+          step.value("arguments").toObject().value("type").toString();
+  }
+  std::map<QString, QJsonObject> inputs;
+  for (const QJsonValue& value : recipe.value("inputs").toArray())
+    inputs[value.toObject().value("name").toString()] = value.toObject();
+  int expected = 0;
+  for (const auto& [step, type] : created) {
+    const AutomationFxTypeProfile* row =
+        findAutomationFxTypeProfile(type.toStdString());
+    if (row) expected += int(row->seeds.size());
+  }
+  const QJsonArray seeds = recipe.value("seeds").toArray();
+  require(seeds.size() == expected,
+          "A recipe lists exactly the seeds of the effects it creates");
+  for (const QJsonValue& value : seeds) {
+    const QJsonObject seed = value.toObject();
+    const QString type     = created[seed.value("step").toString()];
+    const AutomationFxTypeProfile* row =
+        findAutomationFxTypeProfile(type.toStdString());
+    const std::string parameter =
+        seed.value("parameter").toString().toStdString();
+    require(
+        row && std::any_of(row->seeds.begin(), row->seeds.end(),
+                           [&](const char* name) { return parameter == name; }),
+        "A recipe seed names a seed parameter of the table");
+    const QJsonObject schema =
+        inputs[seed.value("input").toString()].value("schema").toObject();
+    require(schema.value("type") == "integer" &&
+                schema.value("default") == seed.value("default"),
+            "A recipe seed's input is an integer with the seed's default");
+  }
+}
+
 void recipeCatalog(Context& context) {
   const QJsonObject listed = listAutomationFxRecipes({}).toObject();
   require(listed.value("profile") == "builtin-2d-v2",
           "Recipes report the profile");
   const QJsonArray recipes = listed.value("recipes").toArray();
-  require(recipes.size() == 8 && recipes.size() <= 64,
-          "Eight recipes ship: five FX and three scene recipes");
+  require(recipes.size() == 12 && recipes.size() <= 64,
+          "Twelve recipes ship: five FX, three scene and four seeded cel "
+          "finishing recipes");
   std::map<QString, QSet<QString>> parameters;
-  for (const QJsonValue& value : executeFx(context, "fx.catalog", {})
+  for (const QJsonValue& value : automationFxCatalog(makeAutomationEffect)
                                      .toObject()
                                      .value("effects")
                                      .toArray())
@@ -611,16 +662,13 @@ void recipeCatalog(Context& context) {
     require(recipe.value("version").toInt() >= 1 &&
                 recipe.value("id").toString().size() <= 64,
             "A recipe has a version and an id of at most 64 characters");
-    require(recipe.value("seeds").toArray().isEmpty(),
-            "No recipe draws random numbers, so none lists a seed");
+    requireSeeds(recipe);
     ids.insert(recipe.value("id").toString());
     requireRecipe(recipe, catalog, parameters);
   }
-  const std::map<QString, int> categories{{"transition", 2},
-                                          {"light", 3},
-                                          {"shot", 1},
-                                          {"rig", 1},
-                                          {"delivery", 1}};
+  const std::map<QString, int> categories{
+      {"transition", 2}, {"light", 3},         {"shot", 1},       {"rig", 1},
+      {"delivery", 1},   {"cel_finishing", 2}, {"stylization", 2}};
   for (const auto& [category, count] : categories)
     require(listAutomationFxRecipes({{"category", category}})
                     .toObject()

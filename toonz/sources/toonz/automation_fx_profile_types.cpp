@@ -12,6 +12,7 @@ namespace GroundzeroAutomation {
 // its entry here (a shared append point), in catalog order.
 const AutomationFxFamily& automationFxFamilyCore();
 const AutomationFxFamily& automationFxFamilyDeformers();
+const AutomationFxFamily& automationFxFamilyCel();
 const AutomationFxFamily& automationFxFamilyTitles();
 
 namespace {
@@ -19,7 +20,7 @@ namespace {
 const std::vector<const AutomationFxFamily*>& productFamilies() {
   static const std::vector<const AutomationFxFamily*> families = {
       &automationFxFamilyCore(), &automationFxFamilyDeformers(),
-      &automationFxFamilyTitles()};
+      &automationFxFamilyCel(), &automationFxFamilyTitles()};
   return families;
 }
 

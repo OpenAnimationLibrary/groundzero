@@ -340,8 +340,8 @@ def fx_parameter_descriptors_separate_defaults_bounds_and_units(case: NativeAcce
     bounds with their source, measure and unit, menu choices by id, origin and hidden status;
     fx.parameter.get adds the sample, whether the parameter is animated and its edit
     constraint (none, a linked group or a locked column)."""
-    catalog = case.success("fx.catalog", {})
-    case.assertLess(len(json.dumps(catalog)), 64 * 1024)
+    case.assertLess(len(json.dumps(case.success("fx.catalog", {}))), 64 * 1024)
+    catalog = case.fx_catalog(full=True)
     case.assertEqual(catalog["menu_categories"], "not_reported")
     entries = {entry["type"]: entry for entry in catalog["effects"] if entry["available"]}
     blur = entries["STD_blurFx"]
