@@ -7113,8 +7113,8 @@
   "id": "fx-provenance-replay-class-from-table",
   "file": "toonz/sources/toonz/automation_fx_profile.cpp",
   "native": true,
-  "find": "          {\"replay_class\", profile ? profile->replayClass : \"stateless\"},",
-  "replace": "          {\"replay_class\", \"stateless\"},",
+  "find": "  QString replayClass = profile ? profile->replayClass : \"stateless\";\n",
+  "replace": "  QString replayClass = \"stateless\";\n",
   "why": "fx_provenance takes the replay class from the profile table (w8-fx-families section 3); a constant would label a seeded type stateless.",
   "tests": [
    {
@@ -7646,7 +7646,7 @@
   "id": "fx-text-needs-a-visible-character",
   "file": "toonz/sources/toonz/automation_fx_kinds_titles.cpp",
   "native": true,
-  "find": "  if (!visible)\n",
+  "find": "  if (!text.isEmpty() && !visible)\n",
   "replace": "  if (false)\n",
   "why": "Whitespace-only text is refused: the Text effect casts an infinite fit ratio to int (stdfx/iwa_textfx.cpp).",
   "tests": [
@@ -8793,8 +8793,8 @@
  {
   "id": "delivery-folder-audio-record",
   "file": "toonz/sources/toonz/automation_delivery.cpp",
-  "find": "          {\"audio\", item.output.audio.isEmpty()\n                        ? QJsonValue()\n                        : QJsonValue(item.output.audio)},\n",
-  "replace": "          {\"audio\", QJsonValue()},\n",
+  "find": "                     {\"audio\", item.output.audio.isEmpty()\n                                   ? QJsonValue()\n                                   : QJsonValue(item.output.audio)},\n",
+  "replace": "                     {\"audio\", QJsonValue()},\n",
   "why": "delivery.json records each folder's audio.wav beside the movie's audio stream.",
   "tests": [
    {
@@ -10217,8 +10217,8 @@
   "id": "fx-filters-blur-reference-refused",
   "file": "toonz/sources/toonz/automation_fx_family_filters.cpp",
   "native": true,
-  "find": "  return row.extent(\"radius\", 0, 50, 1, 1024)\n      .preflightCheck(\"reference_port_open\");\n",
-  "replace": "  return row.extent(\"radius\", 0, 50, 1, 1024);\n",
+  "find": "      .refusedPort(\"Reference\")\n      .preflightCheck(\"reference_port_open\");\n",
+  "replace": "      .refusedPort(\"Reference\");\n",
   "why": "The ino blur does not admit a Reference input: a render with it connected is refused.",
   "tests": [
    {
