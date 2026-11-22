@@ -7429,8 +7429,8 @@
   "id": "fx-toonz-level-source-diagnostic",
   "file": "toonz/sources/toonz/automation_fx_profile.cpp",
   "native": true,
-  "find": "  if (listed(profile->dependencies, \"toonz_level_source\") &&\n",
-  "replace": "  if (false && listed(profile->dependencies, \"toonz_level_source\") &&\n",
+  "find": "  if (automationFxToonzLevelSourceReached(fx)) return {};\n",
+  "replace": "  return {};\n",
   "why": "A palette-aware effect whose Source chain reaches no Toonz raster or vector level column is diagnosed TOONZ_LEVEL_SOURCE_REQUIRED (FXR-09 F2).",
   "tests": [
    {
