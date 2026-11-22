@@ -203,6 +203,26 @@ def inspect_reports_policy_and_backends(case: NativeAcceptance) -> None:
 
 
 @acceptance_case(shared_worker=True)
+def validate_refuses_other_effects_and_unknown_handles(case: NativeAcceptance) -> None:
+    """fx.seexpr.validate names only a SeExpr effect of the document: another effect is
+    UNSUPPORTED_FX and an unknown handle invalid_handle, and nothing changes."""
+    document = _scene(case)
+    _generator(case, document)
+    card = case.mutate("fx.create", document, type="colorCardFx", frame_count=1)["fx_id"]
+    revision = case.revisions[document]
+    draft = _program("[1,0,0]")
+    other = case.failure(
+        "fx.seexpr.validate", {"document_id": document, "fx_id": card, "draft": draft}
+    )
+    case.assertEqual(other["code"], "UNSUPPORTED_FX")
+    unknown = case.failure(
+        "fx.seexpr.validate", {"document_id": document, "fx_id": "fx_missing", "draft": draft}
+    )
+    case.assertEqual(unknown["code"], "invalid_handle")
+    case.assertEqual(case.success("scene.summary", {"document_id": document})["revision"], revision)
+
+
+@acceptance_case(shared_worker=True)
 def llvm_backend_refused(case: NativeAcceptance) -> None:
     """D-SE-2: the interpreter is the only backend, in a build with LLVM too."""
     document = _scene(case)
