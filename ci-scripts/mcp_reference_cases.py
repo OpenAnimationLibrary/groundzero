@@ -246,6 +246,33 @@ def reference_column_pages_and_refuses_what_it_cannot_keep(case: NativeAcceptanc
 
 
 @acceptance_case
+def reference_list_refuses_a_stale_revision_an_unknown_document_and_a_bad_page(
+    case: NativeAcceptance,
+) -> None:
+    """reference.list is a pinned read: a stale revision, no document or a zero limit is refused.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    document = case.create("References")
+    case.mutate("column.create", document, name="Bump")
+    ahead = str(int(case.revisions[document]) + 1)
+    error = case.failure("reference.list", {"document_id": document, "expected_revision": ahead})
+    case.assertEqual(error["code"], "stale_revision", error)
+    case.assertEqual(error["details"]["revision"], case.revisions[document])
+    error = case.failure(
+        "reference.list", {"document_id": "document_absent", "expected_revision": "0"}
+    )
+    case.assertEqual(error["code"], "document_not_found", error)
+    error = case.failure(
+        "reference.list",
+        {"document_id": document, "expected_revision": case.revisions[document], "limit": 0},
+    )
+    case.assertEqual(error["code"], case.schema_code(), error)
+    case.assertEqual(_references(case, document)["total"], 0)
+
+
+@acceptance_case
 def reference_column_never_renders(case: NativeAcceptance) -> None:
     """A scene renders the same bytes with and without its reference column (PRD-14 #4).
 
