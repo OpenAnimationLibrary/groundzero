@@ -8435,5 +8435,70 @@
     ]
    }
   ]
+ },
+ {
+  "id": "program-quarantine-in-tree",
+  "file": "toonz/sources/toonz/automation_configured_program.cpp",
+  "native": true,
+  "find": "  if (quarantined(path)) return \"quarantined\";\n",
+  "replace": "",
+  "why": "A tool tree with a quarantined entry is refused at pin and re-check, before any start (R-PROG-5, AM-W7A-22).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationConfiguredProgramTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "program-quarantine-before-start",
+  "file": "toonz/sources/toonz/automation_configured_program.cpp",
+  "native": true,
+  "find": "  if (quarantined(run.program))\n",
+  "replace": "  if (false)\n",
+  "why": "A quarantined program is refused by name immediately before startHelper() starts it (AM-W7A-22).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationConfiguredProgramTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "program-fixed-environment",
+  "file": "toonz/sources/toonz/automation_helper_launch.cpp",
+  "native": true,
+  "find": "      policy.configuredProgram ? programEnvironment(launch.stagingDirectory)\n                               : helperEnvironment(launch));\n",
+  "replace": "      helperEnvironment(launch));\n",
+  "why": "A configured program inherits nothing from the worker: it starts with the fixed R-PROG-8 environment.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationHelperLaunchTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "program-recheck-rehash",
+  "file": "toonz/sources/toonz/automation_configured_program.cpp",
+  "native": true,
+  "find": "       (!sameContent(scan.executables, tree.executables) ||\n        !sameContent(scan.resources, tree.resources)))) {\n",
+  "replace": "       false)) {\n",
+  "why": "Before every run a changed tool file or resource listing makes the feature unavailable until a restart (R-PROG-4).",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationConfiguredProgramTests",
+     "AutomationRuntimeTests"
+    ]
+   }
+  ]
  }
 ]

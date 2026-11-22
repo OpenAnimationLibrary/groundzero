@@ -86383,6 +86383,67 @@
       "media": {
         "additionalProperties": false,
         "properties": {
+          "audio_decoders": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "aac": {
+                    "type": "boolean"
+                  },
+                  "alac": {
+                    "type": "boolean"
+                  },
+                  "flac": {
+                    "type": "boolean"
+                  },
+                  "mp3float": {
+                    "type": "boolean"
+                  },
+                  "opus": {
+                    "type": "boolean"
+                  },
+                  "vorbis": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audio_demuxers": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "aac": {
+                    "type": "boolean"
+                  },
+                  "flac": {
+                    "type": "boolean"
+                  },
+                  "mov": {
+                    "type": "boolean"
+                  },
+                  "mp3": {
+                    "type": "boolean"
+                  },
+                  "ogg": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ffmpeg": {
             "oneOf": [
               {

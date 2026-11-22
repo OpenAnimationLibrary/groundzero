@@ -37,20 +37,15 @@ QString executableName(const QString& name) {
 #endif
 }
 
+// The probe fixture's mode, written beside the movie it probes: the probe is
+// a configured program and inherits nothing from the worker (R-PROG-8).
 class ProbeMode final {
-  QByteArray m_previous = qgetenv("GROUNDZERO_TEST_PROBE_MODE");
-  bool m_present = qEnvironmentVariableIsSet("GROUNDZERO_TEST_PROBE_MODE");
-
 public:
-  explicit ProbeMode(const QString& mode) {
-    require(qputenv("GROUNDZERO_TEST_PROBE_MODE", mode.toUtf8()),
+  ProbeMode(const QString& directory, const QString& mode) {
+    QFile file(QDir(directory).filePath("probe-mode"));
+    require(file.open(QIODevice::WriteOnly) &&
+                file.write(mode.toUtf8() + "\n") == mode.size() + 1,
             "Cannot select the fixed native probe fixture mode");
-  }
-  ~ProbeMode() {
-    if (m_present)
-      qputenv("GROUNDZERO_TEST_PROBE_MODE", m_previous);
-    else
-      qunsetenv("GROUNDZERO_TEST_PROBE_MODE");
   }
 };
 
@@ -181,7 +176,7 @@ void checkEncodingMetadata(const QJsonObject& result) {
 
 void checkSuccess(Context& context) {
   const Fixture fixture = prepareFixture(context, "valid");
-  const ProbeMode mode("valid");
+  const ProbeMode mode(fixture.directory, "valid");
   const auto outcome = verify(fixture.config, Cancellation::None);
   require(outcome->error.isEmpty(), "Valid probe failed: " + outcome->error);
   const QJsonObject result = outcome->metadata;
@@ -209,7 +204,7 @@ void checkSuccess(Context& context) {
 void checkRejectedProbe(Context& context, const QString& name,
                         const QString& reason) {
   const Fixture fixture = prepareFixture(context, name);
-  const ProbeMode mode(name);
+  const ProbeMode mode(fixture.directory, name);
   const auto outcome = verify(fixture.config, Cancellation::None);
   requireFailure(*outcome, reason);
   require(QFileInfo::exists(fixture.config.moviePath + ".probe-started"),
@@ -218,7 +213,7 @@ void checkRejectedProbe(Context& context, const QString& name,
 
 void checkDeadline(Context& context) {
   const Fixture fixture = prepareFixture(context, "deadline");
-  const ProbeMode mode("delay");
+  const ProbeMode mode(fixture.directory, "delay");
   const auto outcome = verify(fixture.config, Cancellation::None);
   requireFailure(*outcome, "timed out");
   require(outcome->elapsedMs >= 55000,
@@ -229,7 +224,7 @@ void checkDeadline(Context& context) {
 
 void checkCancellation(Context& context, Cancellation cancellation) {
   const Fixture fixture = prepareFixture(context, "cancel");
-  const ProbeMode mode("delay");
+  const ProbeMode mode(fixture.directory, "delay");
   const auto outcome = verify(fixture.config, cancellation);
   requireFailure(*outcome, "canceled");
   require(
@@ -239,7 +234,7 @@ void checkCancellation(Context& context, Cancellation cancellation) {
 
 void checkFileRejection(Context& context, const QString& defect) {
   Fixture fixture = prepareFixture(context, defect);
-  const ProbeMode mode("valid");
+  const ProbeMode mode(fixture.directory, "valid");
   if (defect == "missing")
     require(QFile::remove(fixture.config.moviePath),
             "Cannot remove owned fixture file");

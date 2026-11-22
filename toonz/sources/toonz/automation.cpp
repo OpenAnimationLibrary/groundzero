@@ -1,6 +1,7 @@
 #include "automation.h"
 #include "automation_build_identity.h"
 #include "automation_drawing_analysis.h"
+#include "automation_configured_program.h"
 #include "automation_helper_launch.h"
 #include "automation_jobs.h"
 #include "automation_journal.h"
@@ -140,6 +141,11 @@ struct Options {
   QString workspace;
   QStringList inputRoots;
   QString mediaToolsDirectory;
+  // The raw --media-tools-sha256 and --lipsync-tools-sha256 values, parsed
+  // once every option is known.
+  QString mediaToolsSha256;
+  QString lipsyncToolsDirectory;
+  QString lipsyncToolsSha256;
   QMap<QString, SharedRootGrant> sharedRoots;
   QStringList sharedWrites;
   QMap<QString, OutputRootGrant> outputRoots;
@@ -211,39 +217,65 @@ void addWorkerRoot(Options& options, const QString& key, const QString& path) {
   }
 }
 
-void validateMediaExecutable(const QString& directory, const QString& name) {
-  const QString path = QDir(directory).filePath(name);
+void validateToolExecutable(const QString& option, const QString& directory,
+                            const QString& name) {
+#ifdef _WIN32
+  const QString file = name + ".exe";
+#else
+  const QString file = name;
+#endif
+  const QString path = QDir(directory).filePath(file);
   const QFileInfo executable(path);
   if (!executable.isFile() || executable.isSymLink() ||
       !executable.isExecutable() || executable.canonicalFilePath() != path)
     throw Error("invalid_argument",
-                "--media-tools requires regular executable ffmpeg and ffprobe "
-                "files directly inside its directory; links are not admitted.",
-                {{"helper", name}});
+                option + " requires a regular executable " + file +
+                    " directly inside its directory; links are not admitted.",
+                {{"helper", file}, {"option", option}});
 }
 
-void addMediaTools(Options& options, const QString& path) {
-  if (!options.mediaToolsDirectory.isEmpty())
-    throw Error("invalid_argument", "Specify --media-tools at most once.");
+// A configured program directory (R-PROG-1, R-PROG-2): given once, canonical,
+// with no symlink component, holding each executable as a regular file.
+QString toolDirectory(const QString& option, const QString& current,
+                      const QString& path, const QStringList& executables) {
+  if (!current.isEmpty())
+    throw Error("invalid_argument", "Specify " + option + " at most once.",
+                {{"option", option}});
   QString directory;
   try {
     directory = canonicalWorkerRoot(path);
   } catch (const Error& error) {
     throw Error("invalid_argument",
-                "Invalid --media-tools directory: " + error.message);
+                "Invalid " + option + " directory: " + error.message,
+                {{"option", option}});
   }
   if (QDir::cleanPath(QDir::fromNativeSeparators(path)) != directory)
     throw Error("invalid_argument",
-                "--media-tools must name its canonical directory without "
-                "symlink components.");
-#ifdef _WIN32
-  validateMediaExecutable(directory, "ffmpeg.exe");
-  validateMediaExecutable(directory, "ffprobe.exe");
-#else
-  validateMediaExecutable(directory, "ffmpeg");
-  validateMediaExecutable(directory, "ffprobe");
-#endif
-  options.mediaToolsDirectory = directory;
+                option + " must name its canonical directory without symlink "
+                         "components.",
+                {{"option", option}});
+  for (const QString& name : executables)
+    validateToolExecutable(option, directory, name);
+  return directory;
+}
+
+void addMediaTools(Options& options, const QString& path) {
+  options.mediaToolsDirectory =
+      toolDirectory("--media-tools", options.mediaToolsDirectory, path,
+                    {"ffmpeg", "ffprobe"});
+}
+
+void addLipsyncTools(Options& options, const QString& path) {
+  options.lipsyncToolsDirectory = toolDirectory(
+      "--lipsync-tools", options.lipsyncToolsDirectory, path, {"rhubarb"});
+}
+
+void addToolDigests(QString& field, const QString& option,
+                    const QString& value) {
+  if (!field.isEmpty())
+    throw Error("invalid_argument", "Specify " + option + " at most once.",
+                {{"option", option}});
+  field = value;
 }
 
 void addSharedRoot(Options& options, const QString& value) {
@@ -335,6 +367,12 @@ void addOption(Options& options, const QString& key, const QString& value) {
     addAuthority(options, key, value);
   else if (key == "--media-tools")
     addMediaTools(options, value);
+  else if (key == "--media-tools-sha256")
+    addToolDigests(options.mediaToolsSha256, key, value);
+  else if (key == "--lipsync-tools")
+    addLipsyncTools(options, value);
+  else if (key == "--lipsync-tools-sha256")
+    addToolDigests(options.lipsyncToolsSha256, key, value);
   else if (key == "--shared-root")
     addSharedRoot(options, value);
   else if (key == "--shared-write")
@@ -359,7 +397,9 @@ void addOption(Options& options, const QString& key, const QString& value) {
 
 bool valueOption(const QString& key) {
   return key == "--workspace" || key == "--input-root" ||
-         key == "--media-tools" || key == "--shared-root" ||
+         key == "--media-tools" || key == "--media-tools-sha256" ||
+         key == "--lipsync-tools" || key == "--lipsync-tools-sha256" ||
+         key == "--shared-root" ||
          key == "--shared-write" || key == "--parse-helper" ||
          key == "--conversion-helper" || key == "--output-root" ||
          key == "--output-modify" || key == "--scene-host" ||
@@ -393,6 +433,25 @@ void validateSharedRoots(Options& options) {
         throw Error("invalid_argument",
                     "Shared roots must not overlap one another.");
   }
+}
+
+// Expected digests name tools of a configured directory (R-PROG-3).
+void validateToolDigests(const Options& options) {
+  if (!options.mediaToolsSha256.isEmpty()) {
+    if (options.mediaToolsDirectory.isEmpty())
+      throw Error("invalid_argument",
+                  "--media-tools-sha256 requires --media-tools.",
+                  {{"option", "--media-tools-sha256"}});
+    parseToolDigests("--media-tools-sha256", options.mediaToolsSha256,
+                     {"ffmpeg", "ffprobe"});
+  }
+  if (options.lipsyncToolsSha256.isEmpty()) return;
+  if (options.lipsyncToolsDirectory.isEmpty())
+    throw Error("invalid_argument",
+                "--lipsync-tools-sha256 requires --lipsync-tools.",
+                {{"option", "--lipsync-tools-sha256"}});
+  parseToolDigests("--lipsync-tools-sha256", options.lipsyncToolsSha256,
+                   {"rhubarb", "res"});
 }
 
 // Output roots lie outside the workspace, every input root, every shared root
@@ -526,7 +585,9 @@ Options parseOptions(const QStringList& arguments) {
       throw Error("invalid_argument",
                   "Worker accepts --workspace DIR, --grants LIST, --domains "
                   "LIST, repeated --input-root DIR, optional --media-tools "
-                  "DIR, repeated --shared-root ROLE=DIR, repeated "
+                  "DIR with --media-tools-sha256 NAME=HEX,..., optional "
+                  "--lipsync-tools DIR with --lipsync-tools-sha256 "
+                  "NAME=HEX,..., repeated --shared-root ROLE=DIR, repeated "
                   "--shared-write ROLE, repeated --output-root NAME=DIR and "
                   "repeated --output-modify NAME.");
     addOption(options, key, arguments[++index]);
@@ -536,10 +597,12 @@ Options parseOptions(const QStringList& arguments) {
                 "Automation worker requires --workspace DIR.");
   if (!options.sceneHost.isEmpty() &&
       (!options.mediaToolsDirectory.isEmpty() ||
+       !options.lipsyncToolsDirectory.isEmpty() ||
        !options.sharedRoots.isEmpty() || !options.outputRoots.isEmpty()))
     throw Error("invalid_argument",
-                "A scene host never receives media tools, shared or output "
-                "roots.");
+                "A scene host never receives media or lip-sync tools, shared "
+                "or output roots.");
+  validateToolDigests(options);
   validateWorkerInstance(options);
   validateSharedRoots(options);
   validateOutputRoots(options);
@@ -949,6 +1012,8 @@ int domainTestResult(Context& context) {
        [] { runAutomationRenderProfileTests(); }},
       {"AutomationCompareTests", [] { runAutomationCompareTests(); }},
       {"AutomationHelperLaunchTests", [] { runAutomationHelperLaunchTests(); }},
+      {"AutomationConfiguredProgramTests",
+       [] { runAutomationConfiguredProgramTests(); }},
       {"AutomationJobsTests", [&context] { runAutomationJobsTests(context); }},
       {"AutomationJournalTests",
        [&context] { runAutomationJournalTests(context); }},
@@ -1091,6 +1156,15 @@ int executeWorker(QApplication& application, QFile& output,
   Context context(options.workspace, options.inputRoots, helpersContained,
                   runtime);
   context.mediaToolsDirectory = options.mediaToolsDirectory;
+  if (!options.mediaToolsSha256.isEmpty())
+    context.mediaToolsSha256 =
+        parseToolDigests("--media-tools-sha256", options.mediaToolsSha256,
+                         {"ffmpeg", "ffprobe"});
+  context.lipsyncToolsDirectory = options.lipsyncToolsDirectory;
+  if (!options.lipsyncToolsSha256.isEmpty())
+    context.lipsyncToolsSha256 =
+        parseToolDigests("--lipsync-tools-sha256", options.lipsyncToolsSha256,
+                         {"rhubarb", "res"});
 #ifdef BUILD_UI_PORT_TESTS
   if (options.testRenderDeadlineMs > 0)
     context.renderDeadlineMs = options.testRenderDeadlineMs;

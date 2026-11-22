@@ -120,6 +120,62 @@ test.skipIf(process.platform === "win32")("rejects non-executable media tools", 
   ).rejects.toThrow("Invalid --media-tools directory");
 });
 
+test("passes configured lip-sync tools and expected digests to the worker", async () => {
+  const path = await workspace();
+  const media = await workspace();
+  await mediaTools(media);
+  const lipsync = await workspace();
+  const rhubarb = mediaTool(lipsync, "rhubarb");
+  await writeFile(rhubarb, "fixture", { mode: 0o700 });
+  files.push(rhubarb);
+  const digest = "a".repeat(64);
+  const options = await parseOptions([
+    "--executable",
+    process.execPath,
+    "--workspace",
+    path,
+    "--media-tools",
+    media,
+    "--media-tools-sha256",
+    `ffmpeg=${digest},ffprobe=${digest}`,
+    "--lipsync-tools",
+    lipsync,
+    "--lipsync-tools-sha256",
+    `rhubarb=${digest},res=${digest}`,
+  ]);
+  assert(!("liveSession" in options));
+  expect(workerArguments(options)).toEqual(
+    expect.arrayContaining([
+      "--media-tools-sha256",
+      `ffmpeg=${digest},ffprobe=${digest}`,
+      "--lipsync-tools",
+      lipsync,
+      "--lipsync-tools-sha256",
+      `rhubarb=${digest},res=${digest}`,
+    ]),
+  );
+});
+
+test("refuses lip-sync tools without rhubarb and malformed expected digests", async () => {
+  const path = await workspace();
+  const empty = await workspace();
+  const args = ["--executable", process.execPath, "--workspace", path];
+  await expect(parseOptions([...args, "--lipsync-tools", empty])).rejects.toThrow(
+    "Invalid --lipsync-tools directory",
+  );
+  const digest = "a".repeat(64);
+  await expect(
+    parseOptions([...args, "--lipsync-tools-sha256", `rhubarb=${digest}`]),
+  ).rejects.toThrow("--lipsync-tools-sha256 requires --lipsync-tools");
+  const media = await workspace();
+  await mediaTools(media);
+  for (const value of [`ffmpeg=${digest},ffmpeg=${digest}`, `rhubarb=${digest}`, "ffmpeg=AB"]) {
+    await expect(
+      parseOptions([...args, "--media-tools", media, "--media-tools-sha256", value]),
+    ).rejects.toThrow("--media-tools-sha256 takes NAME=HEX pairs");
+  }
+});
+
 /** A machine with no installed application and an empty home folder. */
 async function bareMachine(): Promise<LaunchEnvironment> {
   const home = await workspace();

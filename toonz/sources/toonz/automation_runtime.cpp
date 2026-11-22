@@ -175,6 +175,23 @@ QString parseEncoder(const QByteArray& output, const QString& codec) {
   return {};
 }
 
+QStringList parseFfmpegList(const QByteArray& output) {
+  QStringList names;
+  bool rows = false;
+  for (const QString& raw : QString::fromUtf8(output).split('\n')) {
+    const QString line = raw.trimmed();
+    if (!rows) {
+      rows = line.startsWith("---");
+      continue;
+    }
+    const QStringList fields = line.split(' ', Qt::SkipEmptyParts);
+    if (fields.size() < 2 || names.size() >= 4096) continue;
+    for (const QString& name : fields[1].split(',', Qt::SkipEmptyParts))
+      if (name.size() <= 64) names.append(name);
+  }
+  return names;
+}
+
 QString classifyRenderer(const QString& vendor, const QString& renderer) {
   for (const char* marker :
        {"llvmpipe", "softpipe", "SwiftShader", "Software", "GDI Generic"})
@@ -376,87 +393,31 @@ struct CommandRun final {
 
 CommandRun runMediaCommand(const QString& program,
                            const QStringList& arguments) {
-  HelperLaunch launch;
-  launch.kind      = HelperKinds::MediaToolsProbe;
-  launch.program   = program;
-  launch.arguments = arguments;
-  QProcess process;
-  QElapsedTimer timer;
-  timer.start();
-  const HelperPolicy& policy = startHelper(process, launch);
-  CommandRun run;
-  if (!process.waitForStarted(policy.deadlineMs)) {
-    run.failure = "probe_failed";
-    return run;
-  }
-  while (process.state() != QProcess::NotRunning) {
-    process.waitForFinished(20);
-    run.output += process.readAllStandardOutput();
-    if (run.output.size() > policy.outputBytes)
-      run.failure = "probe_output_limit";
-    else if (timer.elapsed() > policy.deadlineMs)
-      run.failure = "probe_timeout";
-    if (run.failure.isEmpty()) continue;
-    process.kill();
-    process.waitForFinished(3000);
-    return run;
-  }
-  run.output += process.readAllStandardOutput();
-  if (run.output.size() > policy.outputBytes)
-    run.failure = "probe_output_limit";
-  else if (process.exitStatus() != QProcess::NormalExit ||
-           process.exitCode() != 0)
-    run.failure = "probe_failed";
-  return run;
+  ProgramRun run;
+  run.kind      = HelperKinds::MediaToolsProbe;
+  run.program   = program;
+  run.arguments = arguments;
+  const ProgramResult result = runProgram(run);
+  CommandRun command;
+  command.output = result.standardOutput;
+  if (result.cause == "timeout")
+    command.failure = "probe_timeout";
+  else if (result.cause == "output_limit")
+    command.failure = "probe_output_limit";
+  else if (!result.cause.isEmpty())
+    command.failure = "probe_failed";
+  return command;
 }
 
-struct FileStat final {
-  bool exists   = false;
-  qint64 size   = 0;
-  quint64 inode = 0;
-  qint64 mtime  = 0;
-};
-
-FileStat statFile(const QString& path) {
-  FileStat result;
-#ifdef _WIN32
-  const QFileInfo info(path);
-  result.exists = info.isFile();
-  result.size   = info.size();
-  result.mtime  = info.lastModified().toMSecsSinceEpoch();
-#else
-  struct stat status{};
-  if (::stat(QFile::encodeName(path).constData(), &status) != 0) return result;
-  result.exists = S_ISREG(status.st_mode);
-  result.size   = qint64(status.st_size);
-  result.inode  = quint64(status.st_ino);
-#ifdef __APPLE__
-  result.mtime = qint64(status.st_mtimespec.tv_sec) * 1000 +
-                 status.st_mtimespec.tv_nsec / 1000000;
-#else
-  result.mtime =
-      qint64(status.st_mtim.tv_sec) * 1000 + status.st_mtim.tv_nsec / 1000000;
-#endif
-#endif
-  return result;
-}
-
-QString hashFile(const QString& path) {
-  QFile file(path);
-  QCryptographicHash hash(QCryptographicHash::Sha256);
-  if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) return {};
-  return QString::fromLatin1(hash.result().toHex());
-}
-
-MediaFile identify(const QString& directory, const QString& name) {
-  const QString path    = QDir(directory).filePath(executableName(name));
-  const FileStat status = statFile(path);
+MediaFile identify(const ToolTree& tree, const QString& name) {
   MediaFile file;
-  file.file    = executableName(name);
-  file.size    = status.size;
-  file.inode   = status.inode;
-  file.mtimeMs = status.mtime;
-  file.sha256  = status.exists ? hashFile(path) : QString();
+  file.file = executableName(name);
+  if (const PinnedFile* pinned = tree.executable(name)) {
+    file.size    = pinned->size;
+    file.inode   = pinned->inode;
+    file.mtimeMs = pinned->mtimeMs;
+    file.sha256  = pinned->sha256;
+  }
   return file;
 }
 
@@ -484,13 +445,52 @@ QString probeEncoder(MediaProbe& probe, const QString& directory) {
   return probe.encoder.isEmpty() ? "codec_unavailable" : QString();
 }
 
+// The decoders and demuxers audio.decode needs; a failed listing leaves the
+// list empty, which makes every container decoder_missing and leaves the mp4
+// capability as it is.
+void probeAudioCodecs(MediaProbe& probe, const QString& directory) {
+  const QString ffmpeg = QDir(directory).filePath(probe.ffmpeg.file);
+  const CommandRun decoders =
+      runMediaCommand(ffmpeg, {"-hide_banner", "-decoders"});
+  if (decoders.failure.isEmpty())
+    probe.decoders = parseFfmpegList(decoders.output);
+  const CommandRun demuxers =
+      runMediaCommand(ffmpeg, {"-hide_banner", "-demuxers"});
+  if (demuxers.failure.isEmpty())
+    probe.demuxers = parseFfmpegList(demuxers.output);
+}
+
 QString firstFailure(const QStringList& failures) {
   for (const QString& failure : failures)
     if (!failure.isEmpty()) return failure;
   return {};
 }
 
+QJsonObject listed(const QStringList& names, const QStringList& available) {
+  QJsonObject result;
+  for (const QString& name : names)
+    result.insert(name, available.contains(name));
+  return result;
+}
+
 }  // namespace
+
+const ToolTreeSpec& mediaToolsSpec() {
+  static const ToolTreeSpec spec{"--media-tools", {"ffmpeg", "ffprobe"},
+                                 false};
+  return spec;
+}
+
+const QStringList& audioDecoderNames() {
+  static const QStringList names{"mp3float", "vorbis", "opus",
+                                 "flac",     "aac",    "alac"};
+  return names;
+}
+
+const QStringList& audioDemuxerNames() {
+  static const QStringList names{"mp3", "ogg", "flac", "mov", "aac"};
+  return names;
+}
 
 bool ensureMediaProbe(Context& context, bool force) {
   RuntimeState& state     = runtimeState(context);
@@ -499,20 +499,24 @@ bool ensureMediaProbe(Context& context, bool force) {
   QElapsedTimer timer;
   timer.start();
   MediaProbe probe;
-  probe.ffmpeg  = identify(directory, "ffmpeg");
-  probe.ffprobe = identify(directory, "ffprobe");
-  const QString missing =
-      probe.ffmpeg.sha256.isEmpty() || probe.ffprobe.sha256.isEmpty()
-          ? QString("media_tools_missing")
-          : QString();
+  probe.tree =
+      pinToolTree(mediaToolsSpec(), directory, context.mediaToolsSha256);
+  probe.ffmpeg  = identify(probe.tree, "ffmpeg");
+  probe.ffprobe = identify(probe.tree, "ffprobe");
+  // No command runs on a tree that breaks a rule: a quarantined program
+  // would wait for a dialog nobody answers (probe P-AU-5).
+  const QString tree =
+      probe.tree.failure == "missing" ? QString("media_tools_missing")
+                                      : probe.tree.failure;
   const QString ffmpeg =
-      missing.isEmpty() ? probeVersion(probe.ffmpeg, directory) : QString();
+      tree.isEmpty() ? probeVersion(probe.ffmpeg, directory) : QString();
   const QString ffprobe =
-      missing.isEmpty() ? probeVersion(probe.ffprobe, directory) : QString();
-  const QString encoder = missing.isEmpty() && ffmpeg.isEmpty()
+      tree.isEmpty() ? probeVersion(probe.ffprobe, directory) : QString();
+  const QString encoder = tree.isEmpty() && ffmpeg.isEmpty()
                               ? probeEncoder(probe, directory)
                               : QString();
-  probe.failure         = firstFailure({missing, ffmpeg, ffprobe, encoder});
+  if (tree.isEmpty() && ffmpeg.isEmpty()) probeAudioCodecs(probe, directory);
+  probe.failure         = firstFailure({tree, ffmpeg, ffprobe, encoder});
   probe.elapsedMs       = timer.elapsed();
   state.media           = probe;
   state.mediaChanged    = false;
@@ -522,21 +526,13 @@ bool ensureMediaProbe(Context& context, bool force) {
 bool mediaToolsUnchanged(Context& context) {
   RuntimeState& state = runtimeState(context);
   if (!state.media || state.mediaChanged) return !state.mediaChanged;
-  const QString directory = context.mediaToolsDirectory;
-  for (MediaFile* file : {&state.media->ffmpeg, &state.media->ffprobe}) {
-    const QString path    = QDir(directory).filePath(file->file);
-    const FileStat status = statFile(path);
-    if (status.exists && status.size == file->size &&
-        status.inode == file->inode && status.mtime == file->mtimeMs)
-      continue;
-    if (!status.exists || hashFile(path) != file->sha256) {
-      state.mediaChanged = true;
-      return false;
-    }
-    file->inode   = status.inode;
-    file->mtimeMs = status.mtime;
-  }
-  return true;
+  const QString failure = recheckToolTree(mediaToolsSpec(), state.media->tree);
+  if (failure == "changed") state.mediaChanged = true;
+  state.media->ffmpeg.inode    = identify(state.media->tree, "ffmpeg").inode;
+  state.media->ffmpeg.mtimeMs  = identify(state.media->tree, "ffmpeg").mtimeMs;
+  state.media->ffprobe.inode   = identify(state.media->tree, "ffprobe").inode;
+  state.media->ffprobe.mtimeMs = identify(state.media->tree, "ffprobe").mtimeMs;
+  return failure.isEmpty();
 }
 
 CapabilityState mediaState(Context& context) {
@@ -557,8 +553,11 @@ CapabilityState mediaState(Context& context) {
   }
   capability.installed  = !state.media->ffmpeg.sha256.isEmpty() &&
                           !state.media->ffprobe.sha256.isEmpty();
+  const QString tree    = state.media->tree.failure;
   const QString failure = state.mediaChanged ? QString("media_tools_changed")
-                                             : state.media->failure;
+                          : !tree.isEmpty() && tree != "missing"
+                              ? tree
+                              : state.media->failure;
   capability.verified   = failure.isEmpty() ? "passed" : "failed";
   if (!failure.isEmpty()) capability.reasons.append(failure);
   return capability;
@@ -601,6 +600,14 @@ QJsonObject mediaReport(Context& context) {
           {"ffprobe", probed ? QJsonValue(state.media->ffprobe.toJson())
                              : QJsonValue(QJsonValue::Null)},
           {"mp4", mp4Report(context)},
+          {"audio_decoders",
+           probed ? QJsonValue(listed(audioDecoderNames(),
+                                      state.media->decoders))
+                  : QJsonValue(QJsonValue::Null)},
+          {"audio_demuxers",
+           probed ? QJsonValue(listed(audioDemuxerNames(),
+                                      state.media->demuxers))
+                  : QJsonValue(QJsonValue::Null)},
           {"probed_ms", probed ? QJsonValue(double(state.media->elapsedMs))
                                : QJsonValue(QJsonValue::Null)}};
 }

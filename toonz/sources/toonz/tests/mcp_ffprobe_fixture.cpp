@@ -26,17 +26,14 @@
 
 namespace {
 
-std::string fixtureMode() {
-#ifdef _WIN32
-  char mode[64]{};
-  const DWORD length =
-      GetEnvironmentVariableA("GROUNDZERO_TEST_PROBE_MODE", mode, sizeof(mode));
-  if (length == 0 || length >= sizeof(mode))
+// The probe mode a test chose: the file probe-mode beside the movie. A
+// configured program inherits no environment from the worker (R-PROG-8), so
+// the movie probe's mode cannot travel in a variable.
+std::string fixtureMode(const std::filesystem::path& movie) {
+  std::ifstream file(movie.parent_path() / "probe-mode");
+  std::string mode;
+  if (!std::getline(file, mode) || mode.empty() || mode.size() > 63)
     throw std::runtime_error("A bounded probe fixture mode is required");
-#else
-  const char* mode = std::getenv("GROUNDZERO_TEST_PROBE_MODE");
-  if (!mode) throw std::runtime_error("Probe fixture mode is required");
-#endif
   return mode;
 }
 
@@ -328,7 +325,7 @@ int main(int argc, char* argv[]) {
     const Invocation call = invocation(argc, argv);
     if (isEncoder(call)) return stallEncoder(call);
     validateInvocation(call);
-    return execute(fixtureMode(), call.movie);
+    return execute(fixtureMode(call.movie), call.movie);
   } catch (const std::exception& error) {
     std::cerr << "mcp_ffprobe_fixture: " << error.what() << '\n';
     return 64;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "automation.h"
+#include "automation_configured_program.h"
 
 #include <QByteArray>
 #include <QJsonArray>
@@ -72,12 +73,19 @@ struct MediaFile final {
   QJsonObject toJson() const;
 };
 
-// The result of the media probe: identities, versions and the mp4 encoder.
+// The result of the media probe: identities, versions, the mp4 encoder and
+// the audio decoders and demuxers audio.decode names.
 struct MediaProbe final {
+  // The pinned tool directory (R-PROG-2 to R-PROG-5).
+  ToolTree tree;
   MediaFile ffmpeg;
   MediaFile ffprobe;
   QString muxerCodec;
   QString encoder;
+  // Every name `ffmpeg -decoders` and `-demuxers` list; empty when the
+  // command failed.
+  QStringList decoders;
+  QStringList demuxers;
   // Empty when every command succeeded; else a reason code.
   QString failure;
   qint64 elapsedMs = 0;
@@ -116,6 +124,15 @@ VersionReport parseVersionOutput(const QByteArray& output);
 QString parseMuxerDefaultVideoCodec(const QByteArray& output);
 // The first non-experimental video encoder `-encoders` lists for codec.
 QString parseEncoder(const QByteArray& output, const QString& codec);
+// Every name `-decoders` or `-demuxers` lists after its "------" line; a
+// demuxer row naming several formats ("mov,mp4,m4a") gives each of them.
+QStringList parseFfmpegList(const QByteArray& output);
+// The audio decoders audio.decode names explicitly and the demuxers it
+// forces, each reported by the media probe (contract w7-audio §4).
+const QStringList& audioDecoderNames();
+const QStringList& audioDemuxerNames();
+// The tree a --media-tools directory must hold.
+const ToolTreeSpec& mediaToolsSpec();
 // hardware, software or unknown from GL_VENDOR and GL_RENDERER.
 QString classifyRenderer(const QString& vendor, const QString& renderer);
 
@@ -170,7 +187,8 @@ QJsonObject mp4Report(Context& context);
 QJsonValue mediaToolIdentity(Context& context);
 // Whether the native mp4 level writer is registered in this process.
 bool mp4WriterRegistered();
-// Re-stat both media files and re-hash on change; false when either changed.
+// Re-check the pinned media tools before a run (R-PROG-4): false when a file
+// changed or the tree breaks a rule now.
 bool mediaToolsUnchanged(Context& context);
 // Whether the last graphics probe gave no verdict because its helper died
 // with the runtime volume full (BUGS W6D-3): the caller reports the full disk,

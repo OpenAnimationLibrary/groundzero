@@ -257,7 +257,7 @@ function requirePipes(child: ChildProcess): asserts child is ChildProcessWithout
 /** Return the native worker arguments that fix every filesystem grant at launch.
  *
  * Args:
- *   options: Validated canonical workspace, input, media and shared-root grants.
+ *   options: Validated canonical workspace, input, media, lip-sync and shared-root grants.
  * Returns:
  *   Arguments after the executable: the launch authority, always explicit, then the roots,
  *   read-only shared roots unless granted for writing.
@@ -267,6 +267,9 @@ export function workerArguments(options: WorkerOptions): string[] {
   args.push("--grants", options.grants.join(","), "--domains", options.domains.join(","));
   for (const root of options.inputRoots) args.push("--input-root", root);
   if (options.mediaToolsDirectory) args.push("--media-tools", options.mediaToolsDirectory);
+  if (options.mediaToolsSha256) args.push("--media-tools-sha256", options.mediaToolsSha256);
+  if (options.lipsyncToolsDirectory) args.push("--lipsync-tools", options.lipsyncToolsDirectory);
+  if (options.lipsyncToolsSha256) args.push("--lipsync-tools-sha256", options.lipsyncToolsSha256);
   return [...args, ...sharedRootArguments(options), ...outputRootArguments(options)];
 }
 

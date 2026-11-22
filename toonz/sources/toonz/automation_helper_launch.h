@@ -29,6 +29,15 @@ inline constexpr char ConversionHelper[] = "conversion_helper";
 inline constexpr char MovieProbe[] = "movie_probe";
 // The configured FFmpeg programs reporting their versions and abilities.
 inline constexpr char MediaToolsProbe[] = "media_tools_probe";
+// The configured ffprobe checking a private copy of a compressed audio file
+// in its job directory (audio.decode).
+inline constexpr char ProgramFfprobe[] = "program:ffprobe";
+// The configured ffmpeg decoding that copy into its job directory.
+inline constexpr char ProgramFfmpeg[] = "program:ffmpeg";
+// The configured Rhubarb analysing a job's input.wav (lipsync.analyze).
+inline constexpr char ProgramRhubarb[] = "program:rhubarb";
+// The configured Rhubarb reporting its version.
+inline constexpr char LipsyncToolsProbe[] = "lipsync_tools_probe";
 }  // namespace HelperKinds
 
 // What one kind of helper may do. The policy is declarative: the launcher
@@ -45,8 +54,9 @@ struct HelperPolicy final {
   bool configuredProgram = false;
   // What it reads: application (this executable and its bundle), staging
   // (its staging directory), input_roots (the worker's input roots),
-  // media_tools (the configured media tools directory), named_files (files
-  // the start names in HelperLaunch::readPaths).
+  // media_tools (the configured media tools directory), lipsync_tools (the
+  // configured lip-sync tools directory and its res/ tree), named_files
+  // (files the start names in HelperLaunch::readPaths).
   QStringList reads;
   // True when its staging directory is its one writable directory; false
   // when it writes no file.
@@ -72,8 +82,12 @@ struct HelperLaunch final {
   QString stagingDirectory;
   // Files outside its categories the helper reads (named_files).
   QStringList readPaths;
-  // Variables added to the worker's environment, which the helper inherits
-  // without the worker's private control channel.
+  // Variables added to the worker's environment, which a self-launched
+  // helper inherits without the worker's private control channel. A
+  // configured program inherits nothing and takes none: it starts with the
+  // fixed environment of R-PROG-8 (contract w7-audio §2), PATH of the system
+  // directories, LC_ALL=C and, when the start has a staging directory, HOME
+  // and TMPDIR (Windows TEMP and TMP) set to it.
   QHash<QString, QString> environment;
   // True: standard input is a pipe the caller writes; false: null device.
   bool standardInput = false;
@@ -101,7 +115,8 @@ const HelperPolicy& helperPolicy(const QString& kind);
 //   Error: internal_error, before anything starts, when the kind is not
 //   registered or the start does not fit the policy (a program for a
 //   self-launched kind or none for a configured one, no staging directory
-//   for a kind that writes it, named files the policy does not read).
+//   for a kind that writes it, named files the policy does not read, added
+//   environment variables for a configured program).
 const HelperPolicy& startHelper(QProcess& process, const HelperLaunch& launch);
 
 #ifdef BUILD_UI_PORT_TESTS

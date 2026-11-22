@@ -1,5 +1,7 @@
 #include "automation_helper_launch.h"
 
+#include <QDir>
+#include <QFile>
 #include <QProcess>
 #include <QSet>
 #include <QTemporaryDir>
@@ -26,13 +28,17 @@ Error refused(const std::function<void()>& call) {
 
 // The kinds every launch site starts (automation_shared_parse.cpp,
 // automation_intake.cpp, automation_scene_access.cpp,
-// automation_conversion.cpp, automation_media.cpp, automation_runtime.cpp).
+// automation_conversion.cpp, automation_media.cpp, automation_runtime.cpp;
+// the program:* and lipsync_tools_probe kinds through the configured-program
+// runner, automation_configured_program.cpp).
 const QStringList& launchedKinds() {
   static const QStringList kinds{
       HelperKinds::ParseHelper,      HelperKinds::GraphicsProbe,
       HelperKinds::ImageDecode,      HelperKinds::SceneHost,
       HelperKinds::ConversionHelper, HelperKinds::MovieProbe,
-      HelperKinds::MediaToolsProbe};
+      HelperKinds::MediaToolsProbe,  HelperKinds::ProgramFfprobe,
+      HelperKinds::ProgramFfmpeg,    HelperKinds::ProgramRhubarb,
+      HelperKinds::LipsyncToolsProbe};
   return kinds;
 }
 
@@ -58,8 +64,8 @@ void policiesAreComplete() {
   const QStringList classes{"parse_helper",      "media_tools",
                             "neural_helper",     "scene_host",
                             "conversion_helper", "lipsync_tools"};
-  const QStringList categories{"application", "staging", "input_roots",
-                               "media_tools", "named_files"};
+  const QStringList categories{"application", "staging",     "input_roots",
+                               "media_tools", "lipsync_tools", "named_files"};
   for (const HelperPolicy& policy : helperPolicies()) {
     require(classes.contains(policy.processClass),
             "A helper policy names a process class tools cannot declare");
@@ -72,8 +78,12 @@ void policiesAreComplete() {
       require(categories.contains(read),
               "A helper policy reads an unknown category");
     if (policy.configuredProgram)
-      require(!policy.writesStaging && policy.reads.contains("media_tools"),
-              "A configured program may write or reads outside its tools");
+      require((policy.reads.contains("media_tools") ||
+               policy.reads.contains("lipsync_tools")) &&
+                  policy.writesStaging == policy.reads.contains("staging") &&
+                  !policy.reads.contains("application") &&
+                  !policy.reads.contains("input_roots"),
+              "A configured program reads outside its tools and staging");
     else
       require(policy.writesStaging && policy.reads.contains("application") &&
                   policy.reads.contains("staging"),
@@ -116,6 +126,10 @@ void startsOutsideThePolicyAreRefused() {
   probe.readPaths = QStringList{"/nonexistent-movie.mp4"};
   require(refusalReason(probe) == "named_files_not_allowed",
           "A helper read a named file its policy does not allow");
+  probe.readPaths.clear();
+  probe.environment = {{"DYLD_INSERT_LIBRARIES", "/nonexistent.dylib"}};
+  require(refusalReason(probe) == "environment_not_allowed",
+          "A configured program was given variables of the caller's choosing");
   HelperLaunch unknown;
   unknown.kind = "unregistered_helper";
   QProcess process;
@@ -126,26 +140,46 @@ void startsOutsideThePolicyAreRefused() {
 }
 
 #ifndef _WIN32
-// A configured program starts with the worker's environment less its control
-// channel, the start's additions, a null standard input and its arguments.
-void startConfiguresTheProcess() {
-  qputenv("GROUNDZERO_AUTOMATION_CONTROL_FD", "9");
-  HelperLaunch launch;
-  launch.kind      = HelperKinds::MovieProbe;
+QByteArray shellOutput(HelperLaunch launch, const QString& script) {
   launch.program   = "/bin/sh";
-  launch.arguments = QStringList{
-      "-c",
-      "printf '%s|%s|' \"${GROUNDZERO_AUTOMATION_CONTROL_FD-unset}\" "
-      "\"$HELPER_TEST\"; cat; printf end"};
-  launch.readPaths   = QStringList{"/bin/sh"};
-  launch.environment = {{"HELPER_TEST", "added"}};
+  launch.arguments = QStringList{"-c", script};
   QProcess process;
   const HelperPolicy& policy = startHelper(process, launch);
-  qunsetenv("GROUNDZERO_AUTOMATION_CONTROL_FD");
   require(process.waitForFinished(10000) && policy.kind == launch.kind,
           "The started helper did not finish");
-  require(process.readAllStandardOutput() == "unset|added|end",
-          "The helper's environment or standard input is not the policy's");
+  return process.readAllStandardOutput();
+}
+
+// A configured program starts with the fixed R-PROG-8 environment and nothing
+// of the worker's: no control channel, no variable the worker holds; with a
+// staging directory it runs there and finds it as HOME and TMPDIR, with a
+// null standard input.
+void startConfiguresTheProcess() {
+  qputenv("GROUNDZERO_AUTOMATION_CONTROL_FD", "9");
+  qputenv("GROUNDZERO_HELPER_TEST_MARKER", "inherited");
+  const QString script =
+      "printf '%s|%s|%s|%s|%s|%s|' \"${GROUNDZERO_AUTOMATION_CONTROL_FD-unset}\" "
+      "\"${GROUNDZERO_HELPER_TEST_MARKER-unset}\" \"$PATH\" \"${LC_ALL-unset}\" "
+      "\"${HOME-unset}\" \"${TMPDIR-unset}\"; cat; printf '|'; pwd -P";
+  HelperLaunch probe;
+  probe.kind      = HelperKinds::MovieProbe;
+  probe.readPaths = QStringList{"/bin/sh"};
+  const QByteArray fixed = shellOutput(probe, script);
+  QTemporaryDir staging;
+  require(staging.isValid(), "No staging directory for the launch test");
+  const QString directory = QDir(staging.path()).canonicalPath();
+  HelperLaunch program;
+  program.kind             = HelperKinds::ProgramFfmpeg;
+  program.stagingDirectory = directory;
+  const QByteArray job     = shellOutput(program, script);
+  qunsetenv("GROUNDZERO_AUTOMATION_CONTROL_FD");
+  qunsetenv("GROUNDZERO_HELPER_TEST_MARKER");
+  require(fixed.startsWith("unset|unset|/usr/bin:/bin|C|unset|unset||"),
+          "A configured program inherited the worker's environment");
+  const QByteArray home = QFile::encodeName(directory);
+  require(job == "unset|unset|/usr/bin:/bin|C|" + home + "|" + home + "||" +
+                     home + "\n",
+          "A configured program's environment or directory is not R-PROG-8's");
 }
 #endif
 

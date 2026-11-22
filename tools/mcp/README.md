@@ -269,6 +269,23 @@ argument naming a canonical directory containing regular executable `ffmpeg` and
 fixed for the session and does not add an input root. Without it, media helpers
 are disabled; the worker does not discover them through `PATH`.
 
+Configured programs (FFmpeg now, Rhubarb with `--lipsync-tools DIR` for lip-sync
+analysis) follow one rule. Their directory comes only from the launch option. On
+first use the worker checks the tree (regular files and directories only, no links,
+nothing writable by group or others, no `com.apple.quarantine` attribute, a code
+signature that verifies when the program has one) and pins the SHA-256 of each
+program; `--media-tools-sha256 ffmpeg=HEX,ffprobe=HEX` and
+`--lipsync-tools-sha256 rhubarb=HEX,res=HEX` give expected digests, and a mismatch
+makes the feature unavailable. Before every run the tree is checked again; a file
+that changed keeps the feature unavailable until a new worker starts. A quarantined
+program is never started, so no system dialog can appear: remove the attribute
+(`xattr -d com.apple.quarantine FILE`) or install the program from a trusted source.
+Every run gets a fixed environment (`PATH=/usr/bin:/bin`, `LC_ALL=C`, and `HOME` and
+`TMPDIR` set to its job directory), a null standard input, a fixed argument list and
+parent-enforced bounds on time, memory and output. `runtime.inspect probes:
+["media"]` also reports `audio_decoders` and `audio_demuxers`, the FFmpeg decoders
+and demuxers compressed audio import needs.
+
 Shared studio palettes and the Library are reachable only through explicit
 `--shared-root ROLE=DIR` arguments, at most one per role: `studio_palettes`,
 `project_palettes`, `library` or `brush_presets`. Each directory must be canonical, must not be a
