@@ -6446,5 +6446,38 @@
       "sha256",
       "suffix"
     ]
+  },
+  "recovery.list": {
+    "handler": "listRecovery",
+    "read": [
+      "copied_count",
+      "copy",
+      "copy_name",
+      "details",
+      "exists",
+      "expires_at",
+      "folder",
+      "kind",
+      "name",
+      "next_offset",
+      "note",
+      "offset",
+      "open_with",
+      "original",
+      "original_scene",
+      "path",
+      "project_link",
+      "reason",
+      "rollback_point",
+      "root",
+      "rows",
+      "saved_at",
+      "scene_file",
+      "scene_name",
+      "state",
+      "total",
+      "uncopied",
+      "uncopied_count"
+    ]
   }
 }

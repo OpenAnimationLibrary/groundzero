@@ -3176,6 +3176,28 @@ hold sticky notes or cell marks; the plan counts both under `annotations`. Panel
 with their rows. A block move permutes rows, so two panels never land on one frame: the plan
 lists `tag_collisions` (empty) and a collision would refuse the call as `already_exists`.
 
+The `maintenance` toolset previews what the editor keeps and cleans up, and changes
+nothing. `recovery.list` reads the folder the editor's recovery mode writes its copies to
+(`<profile>/recovery`), which the person grants as an input root: the worker never reads the
+editor's profile and takes no option for it. Each `<date>_<time>_<scene>` folder with a
+`recovery.ini` is one copy, listed newest first (`offset`, `limit` up to 64, at most 256
+folders; `complete: false` with `reasons` when a bound cut the listing). A copy's `state` is
+`complete`, `partial` (levels with unsaved changes the editor could not copy, listed in
+`uncopied` and, with `copy` and `level_offset`, `level_limit`, in `levels`) or `unreadable` with
+`details.reason` (`manifest_missing`, `manifest_too_large` over 64 KiB, `manifest_format`,
+`manifest_section`, `manifest_version`, `scene_file_missing` and the other reasons the editor's
+own reader would refuse for). `saved_at` and `expires_at` (14 days later: when the editor
+removes it) are UTC. `original_scene` names the saved scene the copy came from, with its
+granted `root` and the `path` below it, and `exists` only when a granted root holds it: a path
+outside the roots is never probed. `rollback_point` is always false: a copy is a recovery
+source, never a rollback point. `recovery.ini` is copied into the worker's private runtime and
+decoded there with `QSettings`, so nothing in the granted folder is touched. A copy opens as
+any read-only scene: `scene.open_read_only` on its `scene_file`, `scene.import_plan` (levels the
+copy refers to by absolute path outside the roots come out as `level_load_failed` losses) and
+`scene.import_editable` into a new draft; the original scene is never replaced. The editor
+deletes recovery copies, the worker never does. `session_marker` says whether the editor's
+`session.lock` is there: an editor is running, or the last session did not end normally.
+
 The `lipsync` toolset applies mouth timing to a drawing column. `lipsync.import`
 reads a Papagayo `.dat` file (`MohoSwitch1` header, `<frame> <shape>` lines with
 1-based, strictly increasing frames, Preston Blair shapes with `other` as `etc`) or
@@ -3943,6 +3965,8 @@ the adapter and the live editor bridge add the rest.
   `intake.import`, `intake.preflight`, `intake.provenance`, `intake.refresh`
 - `lipsync` toolset (3):
   `lipsync.apply`, `lipsync.import`, `lipsync.inspect`
+- `maintenance` toolset (1):
+  `recovery.list`
 - `poses` toolset (8):
   `pose.apply`, `pose.base.set`, `pose.capture`, `pose.delete`, `pose.inspect`, `pose.update`,
   `retarget.apply`, `retarget.propose`

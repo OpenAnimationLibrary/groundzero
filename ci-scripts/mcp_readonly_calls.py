@@ -228,6 +228,19 @@ def _projects(_f: Fixture) -> list[Call]:
     ]
 
 
+def _recovery(f: Fixture) -> list[Call]:
+    listed = {"recovery_directory": str(f.case.inputs)}
+    missing = {"recovery_directory": str(f.case.inputs / "absent")}
+    return [
+        Call("folder without copies", listed),
+        Call("outside every root", {"recovery_directory": "/etc"}, "path_denied"),
+        Call("missing folder", missing, "not_found"),
+        Call("absent copy", {**listed, "copy": "20260101_000000_x"}, "not_found"),
+        Call("not a recovery folder name", {**listed, "copy": "x"}, "invalid_params"),
+        Call("offset past the list", {**listed, "offset": 5}, "invalid_params"),
+    ]
+
+
 def _describe(_f: Fixture) -> list[Call]:
     return [
         Call("two tools", {"names": ["scene.summary", "tool.describe"]}),
@@ -1385,6 +1398,7 @@ READ_CALLS: dict[str, Callable[[Fixture], list[Call]]] = {
     "scene.inventory": _editable_inventory,
     "scene.source_status": _editable_source_status,
     "project.list": _projects,
+    "recovery.list": _recovery,
     "scene.summary": _per_document,
     "camera.inspect": _per_document,
     "level.inspect": _level,

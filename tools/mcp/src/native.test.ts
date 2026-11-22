@@ -732,6 +732,7 @@ const TOOLSET_BUDGET_BYTES: Record<string, number> = {
   inbetween: 94_100,
   intake: 102_800,
   lipsync: 103_300,
+  maintenance: 101_000,
   poses: 92_900,
   raster: 108_900,
   rigging: 112_800,
