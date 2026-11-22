@@ -324,7 +324,7 @@ QJsonArray storyboardOperations() {
                           {"color", colorSchema()}};
   QJsonObject update = panel;
   update.insert("new_panel_frame", frame);
-  return {
+  QJsonArray catalog{
       tool("storyboard.panels",
            "List storyboard panels: spans, captions, notes, colors and the "
            "drawing each panel shows.",
@@ -339,6 +339,8 @@ QJsonArray storyboardOperations() {
       tool("storyboard.panel.delete",
            "Remove a panel boundary; cells, sound and curves are unchanged.",
            {{"panel_frame", frame}}, {"panel_frame"}, true)};
+  for (const QJsonValue& move : storyboardMoveOperations()) catalog.append(move);
+  return catalog;
 }
 
 QJsonValue executeStoryboard(Context& context, const QString& method,
@@ -347,7 +349,9 @@ QJsonValue executeStoryboard(Context& context, const QString& method,
       handlers{{"storyboard.panels", listPanels},
                {"storyboard.panel.create", createPanel},
                {"storyboard.panel.update", updatePanel},
-               {"storyboard.panel.delete", deletePanel}};
+               {"storyboard.panel.delete", deletePanel},
+               {"storyboard.move_plan", storyboardMovePlan},
+               {"storyboard.move_range", storyboardMoveRange}};
   const auto found = handlers.find(method);
   if (found == handlers.end())
     throw Error("unknown_method", "Unknown detached storyboard operation.");

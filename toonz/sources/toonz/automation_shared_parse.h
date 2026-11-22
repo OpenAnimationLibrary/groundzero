@@ -3,9 +3,11 @@
 #include "automation.h"
 
 #include <QByteArray>
+#include <QJsonObject>
 #include <QList>
 #include <QPair>
 #include <QElapsedTimer>
+#include <QString>
 
 #include <memory>
 
@@ -78,6 +80,31 @@ QJsonObject parseHelperInputs(Context& context, const QString& kind,
 //   Process exit code; 0 when a reply was written.
 int runSharedParseHelper(Context& context, const QString& kind, QFile& output);
 
+// How a helper process ended, kept so that a result that says only "crashed"
+// can be traced to its cause (contract w7-helper-sandbox section 7).
+struct HelperEnding final {
+  // exited, exit_status, crashed, failed_to_start, start_timeout, no_reply,
+  // killed_by_worker or sandbox_failed.
+  QString how;
+  // The exit code of a process that exited; -1 when it did not.
+  int exitCode = -1;
+  // The fatal signal the helper noted on standard error before it died; 0
+  // when none was noted (a kill from outside leaves no note).
+  int signal = 0;
+  // The process error QProcess reported: failed_to_start, crashed,
+  // timed_out, write_error, read_error; empty for none.
+  QString processError;
+  // Milliseconds until the process reported started; -1 when it never did.
+  qint64 startMs = -1;
+  qint64 elapsedMs = 0;
+  // Largest memory footprint the supervisor polled; -1 when never read.
+  qint64 peakMemoryBytes = -1;
+  // The last bytes the helper wrote to standard error.
+  QString stderrTail;
+
+  QJsonObject toJson() const;
+};
+
 // Bounded outcome of a probe helper, which reads no input file.
 struct HelperProbeRun final {
   // The helper's JSON reply; empty when it wrote none.
@@ -85,6 +112,8 @@ struct HelperProbeRun final {
   // Empty, crashed, timeout or memory.
   QString cause;
   qint64 elapsedMs = 0;
+  // How the helper ended; how is empty when no process was started.
+  HelperEnding ending;
 };
 
 // Run this executable in helper mode `kind` in a private directory, with the

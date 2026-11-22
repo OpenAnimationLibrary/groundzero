@@ -54,6 +54,9 @@ constexpr int MaxSoundFormats      = 64;
 constexpr int MaxLibraryVersions   = 16;
 constexpr int GraphicsProbeSize    = 16;
 constexpr int MaxGraphicsElapsedMs = GraphicsProbeDeadlineMs;
+// A helper that ended in a crash is run once more before the worker caches
+// "crashed" for its life (a transient end must not disable rendering).
+constexpr int MaxGraphicsProbeRuns = 2;
 const QStringList GraphicsResults{
     "context_ready", "no_context", "no_framebuffer", "readback_mismatch",
     "crashed",       "timeout",    "memory",         "disk_full"};
@@ -113,7 +116,8 @@ QJsonObject GraphicsProbe::toJson() const {
           {"version", version.left(256)},
           {"renderer_class", classifyRenderer(vendor, renderer)},
           {"elapsed_ms",
-           double(std::clamp<qint64>(elapsedMs, 0, MaxGraphicsElapsedMs))}};
+           double(std::clamp<qint64>(elapsedMs, 0, MaxGraphicsElapsedMs))},
+          {"endings", endings}};
 }
 
 QJsonObject InWorkerGraphicsCheck::toJson() const {
@@ -243,14 +247,22 @@ bool ensureGraphicsProbe(Context& context, bool force) {
            ProbeHelperFreeBytes;
   };
   HelperProbeRun run;
-  try {
-    run = runProbeHelper(context, "gl_probe");
-  } catch (const Error& error) {
-    // The helper's private folder could not be made.
-    if (error.code != "io_error" || !diskFull()) throw;
-    run.cause = "crashed";
+  QJsonArray endings;
+  for (int runs = 1; runs <= MaxGraphicsProbeRuns; ++runs) {
+    run = HelperProbeRun();
+    try {
+      run = runProbeHelper(context, "gl_probe");
+    } catch (const Error& error) {
+      // The helper's private folder could not be made.
+      if (error.code != "io_error" || !diskFull()) throw;
+      run.cause = "crashed";
+    }
+    if (run.cause.isEmpty()) break;
+    if (!run.ending.how.isEmpty()) endings.append(run.ending.toJson());
+    if (run.cause != "crashed" || diskFull()) break;
   }
   GraphicsProbe probe;
+  probe.endings   = endings;
   probe.elapsedMs = run.elapsedMs;
   probe.result =
       run.cause.isEmpty() ? run.reply.value("result").toString() : run.cause;

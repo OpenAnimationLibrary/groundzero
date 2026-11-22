@@ -4867,6 +4867,44 @@
     "handler": "listPanels",
     "read": []
   },
+  "storyboard.move_plan": {
+    "handler": "storyboardMovePlan",
+    "read": [
+      "admissible",
+      "annotation_policy",
+      "annotations",
+      "blocking",
+      "budgets",
+      "clip_splits",
+      "columns",
+      "curve_count",
+      "curve_counts",
+      "curves",
+      "document_id",
+      "in_place",
+      "inverse",
+      "next_offset",
+      "offset",
+      "panels",
+      "permutation",
+      "plan_digest",
+      "range",
+      "revision",
+      "sound_clip_policy",
+      "tag_collisions",
+      "timing_policy"
+    ]
+  },
+  "storyboard.move_range": {
+    "handler": "storyboardMoveRange",
+    "read": [
+      "changed",
+      "counts",
+      "curves_baked",
+      "inverse",
+      "plan_digest"
+    ]
+  },
   "studio_palette.delete": {
     "handler": "deletePalette",
     "read": []

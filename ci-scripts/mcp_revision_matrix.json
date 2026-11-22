@@ -2605,6 +2605,37 @@
      }
     }
    ]
+  },
+  "storyboard_move": {
+   "extends": "audio_clip",
+   "steps": [
+    {
+     "tool": "storyboard.panel.create",
+     "args": {
+      "panel_frame": 0,
+      "caption": "Open",
+      "notes": "",
+      "color": {
+       "r": 10,
+       "g": 20,
+       "b": 30
+      }
+     }
+    },
+    {
+     "tool": "storyboard.move_plan",
+     "args": {
+      "first_frame": 0,
+      "last_frame": 5,
+      "insertion_frame": 12,
+      "timing_policy": "exact",
+      "sound_clip_policy": "split_at_cuts"
+     },
+     "save": {
+      "move_digest": "plan_digest"
+     }
+    }
+   ]
   }
  },
  "tools": {
@@ -10273,6 +10304,48 @@
    "noop": {
     "policy": "preserves",
     "documented": "Not stated; the rule applies: a call that changes nothing leaves the revision alone."
+   }
+  },
+  "storyboard.move_range": {
+   "group": "production",
+   "kind": "document",
+   "fixture": "storyboard_move",
+   "domain": "Audio, storyboard and lip-sync",
+   "class": "content",
+   "changes": "exposures, sound clips, panels and animation curves of a frame range",
+   "bumps": "document revision",
+   "reads": [
+    {
+     "tool": "storyboard.panels"
+    }
+   ],
+   "success": {
+    "args": {
+     "first_frame": 0,
+     "last_frame": 5,
+     "insertion_frame": 12,
+     "timing_policy": "exact",
+     "sound_clip_policy": "split_at_cuts",
+     "plan_digest": "$move_digest"
+    }
+   },
+   "reject": [
+    {
+     "args": {
+      "first_frame": 0,
+      "last_frame": 5,
+      "insertion_frame": 12,
+      "timing_policy": "exact",
+      "sound_clip_policy": "split_at_cuts",
+      "plan_digest": "0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "code": "revision_conflict"
+    }
+   ],
+   "noop": {
+    "policy": "rejects",
+    "code": "revision_conflict",
+    "documented": "Stated: the repeat quotes the digest of the sheet before the move (scope plan) and is rejected; a rejected call changes nothing."
    }
   },
   "vector.edit": {

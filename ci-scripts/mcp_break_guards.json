@@ -8502,6 +8502,199 @@
   ]
  },
  {
+  "id": "storyboard-move-plan-digest-recompute",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "  if (plan.digest != plan.request.digest)\n",
+  "replace": "  if (false)\n",
+  "why": "A move applies only for the digest of the plan recomputed now, so curves are baked only as the caller reviewed them.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_refusals_change_nothing"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-move-locks-refuse",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "  if (locked) refuseLocked(plan);\n",
+  "replace": "  if (locked && false) refuseLocked(plan);\n",
+  "why": "A locked column, object or channel refuses the whole move with its targets.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_refusals_change_nothing"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-move-inadmissible-plan-refused",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "  if (!plan.admissible)\n",
+  "replace": "  if (false)\n",
+  "why": "A plan with a blocking item (a curve to bake, a clip across a cut) is not applied.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_sound_clips_split_or_reject",
+     "storyboard_move_reports_reasons_and_bakes_reviewed_curves"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-move-clip-policy-reject",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "      if (!plan.request.split)\n",
+  "replace": "      if (false)\n",
+  "why": "sound_clip_policy reject blocks a clip that crosses a cut.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_sound_clips_split_or_reject"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-move-locked-object",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "    if (!object || !object->isLocked() || seen.contains(object)) continue;\n",
+  "replace": "    if (true) continue;\n",
+  "why": "A locked stage object, the camera included, blocks the move of its curves, which the editor command does not check.",
+  "tests": [
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-core-bake-opt-in",
+  "file": "toonz/sources/toonz/storyboardtimingcore.cpp",
+  "native": true,
+  "find": "    if (entry.baked && !allowBake)\n",
+  "replace": "    if (false)\n",
+  "why": "A curve that cannot move exactly blocks the plan unless the caller chose to bake.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_reports_reasons_and_bakes_reviewed_curves"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-core-cut-representable",
+  "file": "toonz/sources/toonz/storyboardtimingcore.cpp",
+  "native": true,
+  "find": "      if (!canCut(curve, frame)) {\n",
+  "replace": "      if (false) {\n",
+  "why": "A curve whose interpolation a cut would change is not moved exactly.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_reports_reasons_and_bakes_reviewed_curves"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-move-annotation-policy-required",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "  if ((plan.notesInRange > 0 || plan.marksInRange > 0) &&\n      !plan.request.hasAnnotationPolicy)\n",
+  "replace": "  if (false)\n",
+  "why": "A move over sticky notes or cell marks needs an explicit annotation_policy.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_annotation_policy_is_required_and_followed"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "storyboard-move-notes-follow-rows",
+  "file": "toonz/sources/toonz/automation_storyboard_move.cpp",
+  "native": true,
+  "find": "    if (plan.request.moveNotes && moved != row) {\n",
+  "replace": "    if (false) {\n",
+  "why": "Under move_with_rows a sticky note in the moved rows goes where its row goes.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "storyboard_move_annotation_policy_is_required_and_followed"
+    ]
+   },
+   {
+    "kind": "domain",
+    "names": [
+     "AutomationStoryboardTests"
+    ]
+   }
+  ]
+ },
+ {
   "id": "movie-audio-encoder-input-reported",
   "file": "toonz/sources/toonz/automation_render.cpp",
   "find": "    audio.insert(\"encoder_input_pcm_sha256\", encoderInputSha256);\n",
