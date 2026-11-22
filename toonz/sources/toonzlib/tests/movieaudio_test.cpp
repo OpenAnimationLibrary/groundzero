@@ -6,7 +6,8 @@
 // the scene's mix of exactly the rendered frames r0 to r1: the same sample
 // rate and channel count, no lag, the length of the range and every frame
 // audible, the last one included. The expected mix is computed here from the
-// clip's samples; the native offline mix must equal it sample for sample.
+// clip's samples; the native offline mix, and the soundtrack the renderer
+// hands to the movie writer, must equal it sample for sample.
 //
 // The movie's audio is AAC, a lossy codec, so it is compared with a bound
 // instead of bit for bit. Measured with FFmpeg 8.1 on these fixtures: every
@@ -189,8 +190,11 @@ public:
   }
 };
 
-void render(Scene& s, const Case& c, const QString& path) {
+// Renders the scene and returns the soundtrack the renderer handed to the
+// movie writer
+TSoundTrackP render(Scene& s, const Case& c, const QString& path) {
   Listener listener;
+  TSoundTrackP handed;
   {
     MovieRenderer renderer(&s.scene, TFilePath(path.toStdWString()), 1, false);
     renderer.setRenderSettings(TRenderSettings());
@@ -206,10 +210,12 @@ void render(Scene& s, const Case& c, const QString& path) {
     timer.start();
     while (!listener.finished && timer.elapsed() < 120000)
       QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 50);
+    handed = renderer.getSoundTrack();
   }
   require(listener.finished, "the render did not finish");
   require(listener.status == MovieRenderer::CompletionStatus::Completed,
           "the render failed: " + ::to_string(listener.error));
+  return handed;
 }
 
 QByteArray run(const QString& program, const QStringList& args) {
@@ -332,6 +338,25 @@ void checkNativeMix(Scene& s, const Case& c,
           std::string(c.name) + ": the native mix differs from the model");
 }
 
+// The renderer hands the writer exactly the model's mix, byte for byte, or
+// nothing when no sound is switched on for rendering
+void checkHandedTrack(const Case& c, const TSoundTrackP& handed,
+                      const std::vector<int16_t>& expected) {
+  const std::string name = c.name;
+  if (expected.empty()) {
+    require(!handed, name + ": a soundtrack was handed to the writer");
+    return;
+  }
+  require(handed && int(handed->getSampleRate()) == c.rate &&
+              handed->getChannelCount() == c.channels &&
+              handed->getBitPerSample() == 16,
+          name + ": the handed soundtrack has another format");
+  require(size_t(handed->getSampleCount()) * c.channels == expected.size() &&
+              std::memcmp(handed->getRawData(), expected.data(),
+                          expected.size() * 2) == 0,
+          name + ": the handed soundtrack differs from the model");
+}
+
 void runCase(const Case& c, const QDir& directory, const QString& ffmpeg,
              const QString& ffprobe) {
   const QString path = directory.filePath(QString(c.name) + ".mp4");
@@ -342,7 +367,7 @@ void runCase(const Case& c, const QDir& directory, const QString& ffmpeg,
     expected = expectedMix(c, s.clip, s.column->getVolume());
     checkNativeMix(s, c, expected);
   }
-  render(s, c, path);
+  checkHandedTrack(c, render(s, c, path), expected);
   const std::vector<Stream> streams = audioStreams(ffprobe, path);
   if (!s.column || !c.audible) {
     require(streams.empty(), std::string(c.name) +
