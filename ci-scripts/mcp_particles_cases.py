@@ -86,8 +86,9 @@ Fixture = tuple[str, str, str, str]
 
 
 def _parameters(case: NativeAcceptance, document: str, effect: str, frame: int = 0) -> dict:
+    # The particle node has more than the 64 parameters of a default page.
     entries = case.success(
-        "fx.parameter.get", {"document_id": document, "fx_id": effect, "frame": frame}
+        "fx.parameter.get", {"document_id": document, "fx_id": effect, "frame": frame, "limit": 512}
     )["parameters"]
     return {entry["name"]: entry for entry in entries}
 

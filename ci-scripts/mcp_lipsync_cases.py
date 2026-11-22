@@ -651,8 +651,8 @@ def _digest_and_change_reasons(case: NativeAcceptance) -> None:
             ["xattr", "-w", "com.apple.quarantine", "0081;00000000;Safari;", str(program)],
             check=True,
         )
-        # A fixture that a missed check could start fails to exec instead of running.
-        program.chmod(READABLE)
+        # The worker refuses a tool that is not executable when it starts (--lipsync-tools), so
+        # the fixture stays executable: a missed quarantine check would analyse instead.
         _recognizer_worker(case, marked)
         document, level = _voice_scene(case)
         case.assertIn(_refused(case, document, level), {"quarantined", "tool_permissions"})
