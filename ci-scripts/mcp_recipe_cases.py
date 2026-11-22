@@ -59,7 +59,8 @@ def _revise(
 ) -> None:
     control = recipe["controls"][0]
     effect = results[control["step"]]["fx_id"]
-    params = {"document_id": document, "fx_id": effect, "frame": 0}
+    # The particle node has more than the 64 parameters of a default page.
+    params = {"document_id": document, "fx_id": effect, "frame": 0, "limit": 512}
     entries = case.success("fx.parameter.get", params)["parameters"]
     entry = next(item for item in entries if item["name"] == control["parameter"])
     value = _revised(entry["schema"], entry["value"])

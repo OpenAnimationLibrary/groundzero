@@ -221,7 +221,12 @@ def _check_structure(
     # The null layer of the vector column moves as far as the document's placements say
     placements = case.success(
         "rig.evaluate",
-        {"document_id": document, "object_ids": [scene["column"]["object_id"]], "frames": [0, 3]},
+        {
+            "document_id": document,
+            "expected_revision": case.revisions[document],
+            "object_ids": [scene["column"]["object_id"]],
+            "frames": [0, 3],
+        },
     )["samples"]
     expected = (placements[1]["placement"]["dx_inch"] - placements[0]["placement"]["dx_inch"]) * (
         PIXELS_PER_INCH
@@ -397,7 +402,7 @@ def export_publishes_only_through_delivery(case: NativeAcceptance) -> None:
     again = case.write_params(None, {"destination": {"root": ROOT, "path": "take"}, "items": items})
     case.assertEqual(case.failure("delivery.publish", again)["code"], "already_exists")
     canceled = _submit(case, document, plan, options={"images": "files", "name": "take"})
-    case.success("job.cancel", {"job_id": canceled["job_id"]})
+    case.success("job.cancel", case.write_params(None, {"job_id": canceled["job_id"]}))
     final = case.wait_job(canceled["job_id"])
     if final["status"] == "canceled":
         directory = case.workspace / "renders" / canceled["job_id"]
