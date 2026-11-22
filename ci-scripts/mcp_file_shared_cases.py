@@ -485,3 +485,98 @@ def shared_writes_hold_the_file_boundary(case: NativeAcceptance) -> None:
     for probe in _write_probes(roots, writer):
         with case.subTest(method=probe.method, probe=probe.label):
             _run_write(case, writer, roots, probe)
+
+
+def _library_write_probes(roots: Roots, writer: Writer) -> list[WriteProbe]:
+    templates = roots.library / "templates"
+    stray = roots.outside / f"stray{roots.tag}.tnz"
+    stray.write_text("<tnz/>")
+    link = templates / f"Linked{roots.tag}.tnz"
+    revision = "sha256:" + "0" * 64
+    commit = {"write_policy": "write_through", "plan_digest": "plan:" + "0" * 64}
+    return [
+        WriteProbe(
+            "rename a template that is a link outside",
+            "library.rename",
+            {"name": link.stem, "new_name": "Taken", "expected_file_revision": revision, **commit},
+            LINKED | ABSENT,
+            _link(link, stray),
+        ),
+        WriteProbe(
+            "delete a template that is a link outside",
+            "library.delete",
+            {
+                "name": link.stem,
+                "expected_file_revision": revision,
+                "on_known_consumers": "reject",
+                **commit,
+            },
+            LINKED | ABSENT,
+        ),
+        WriteProbe(
+            "preview a rename through a link",
+            "library.preview",
+            {
+                "request": {
+                    "operation": "library.rename",
+                    "name": link.stem,
+                    "new_name": "Taken",
+                    "expected_file_revision": revision,
+                }
+            },
+            LINKED | ABSENT,
+        ),
+        WriteProbe(
+            "rename with dot-dot",
+            "library.rename",
+            {"name": "Rig/../Rig", "new_name": "X", "expected_file_revision": revision, **commit},
+            SCHEMA,
+        ),
+        WriteProbe(
+            "publish under a name with a slash",
+            "library.publish",
+            {
+                "document_id": writer.document,
+                "name": "a/b",
+                "kind": "rig",
+                "target": {"mode": "new", "on_collision": "reject"},
+            },
+            SCHEMA,
+        ),
+    ]
+
+
+@acceptance_case
+def library_writes_hold_the_file_boundary(case: NativeAcceptance) -> None:
+    """Refuse links outside the root and traversal under every Library write.
+
+    Args:
+        case: A fresh native-worker acceptance fixture.
+    """
+    roots = Roots(
+        case.directory / "studio",
+        case.directory / "library",
+        case.directory / "outside",
+        None,
+        uuid.uuid4().hex[:6],
+    )
+    (roots.library / "templates").mkdir(parents=True)
+    roots.outside.mkdir()
+    worker = shared_worker(case, {"library": roots.library}, ("library",))
+    writer = Writer(case, worker)
+    for probe in _library_write_probes(roots, writer):
+        with case.subTest(method=probe.method, probe=probe.label):
+            if probe.setup is not None:
+                probe.setup()
+            params = dict(probe.params)
+            if "document_id" in params:
+                params["expected_revision"] = writer.revision
+            if probe.method != "library.preview":
+                params["operation_id"] = writer.operation()
+            before = Observation(case, [roots.library, roots.outside, case.workspace], worker)
+            error = worker.call(probe.method, params).get("error")
+            case.assertIsNotNone(error, f"{probe.label} was admitted")
+            assert error is not None
+            case.assertIn(error["code"], probe.codes, f"{probe.label}: {error}")
+            quiet, detail = before.unchanged()
+            case.assertTrue(quiet, f"{probe.label} left traces: {detail}")

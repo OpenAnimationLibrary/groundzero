@@ -410,6 +410,8 @@ def library_crash_between_commits_reports_each_file(case: NativeAcceptance) -> N
             pass
         else:
             raise AssertionError(f"the worker survived the {point} crash")
+        # The crash ends the process; wait for it so closing it is not a failure.
+        case.worker.process.wait(timeout=10)
         writer(case, root)
         answer = _status(case, operation)
         case.assertEqual((answer["state"], answer["verdict"]["kind"]), ("interrupted", verdict))
