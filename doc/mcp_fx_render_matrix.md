@@ -28,7 +28,7 @@ otherwise. A run on one platform is no evidence about another.
 
 | Platform | Label | Passed | Failed | Unverified | Unavailable | Not tested | Older run | Latest run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| macOS | incomplete | 71 | 0 | 5 | 0 | 132 | 62 | macOS-20261121-001707 |
+| macOS | incomplete | 95 | 0 | 9 | 0 | 104 | 76 | macOS-20261121-201453 |
 | Linux | incomplete | 0 | 0 | 0 | 0 | 208 | 0 | none |
 | Windows | incomplete | 0 | 0 | 0 | 0 | 208 | 0 | none |
 
@@ -83,20 +83,20 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_boneDeformerFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_shapeAwareDeformerFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 | `STD_deformerStackFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_celColorKeepFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_celSmootherFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_celSmoother2Fx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_watercolourFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_celBoilFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_celEdgeLinesFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_printProcessFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_celColorExpandFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_celColorKeyFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_celBoundaryBlurFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_flowDisplaceFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_dotScreenFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_motionLinesFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
-| `STD_burstLinesFx` | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celColorKeepFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celSmootherFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celSmoother2Fx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_watercolourFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celBoilFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celEdgeLinesFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_printProcessFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celColorExpandFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celColorKeyFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_celBoundaryBlurFx` | passed | not tested | not tested | passed | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_flowDisplaceFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_dotScreenFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_motionLinesFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
+| `STD_burstLinesFx` | passed | not tested | not tested | unverified | not tested | not tested | not tested | not tested | not tested | not tested | not tested | not tested |
 
 ## Tolerance and observed difference of every cell that ran
 
@@ -178,6 +178,34 @@ otherwise. A run on one platform is no evidence about another.
 | `STD_shapeAwareDeformerFx` | mp4 | macOS | passed | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.249, block_error 4.619, max_error 74, decoded_differing_bytes 0 |
 | `STD_deformerStackFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
 | `STD_deformerStackFx` | mp4 | macOS | passed | block_error 7.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.249, block_error 4.619, max_error 74, decoded_differing_bytes 0 |
+| `STD_celColorKeepFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_celColorKeepFx` | mp4 | macOS | passed | block_error 4.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.279, block_error 2.145, max_error 43, decoded_differing_bytes 0 |
+| `STD_celSmootherFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_celSmootherFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.399, block_error 3.276, max_error 45, decoded_differing_bytes 0 |
+| `STD_celSmoother2Fx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_celSmoother2Fx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.5, block_error 3.255, max_error 46, decoded_differing_bytes 0 |
+| `STD_watercolourFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_watercolourFx` | mp4 | macOS | passed | block_error 4.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.685, block_error 2.398, max_error 13, decoded_differing_bytes 0 |
+| `STD_celBoilFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_celBoilFx` | mp4 | macOS | passed | block_error 9.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.524, block_error 6.325, max_error 65, decoded_differing_bytes 0 |
+| `STD_celEdgeLinesFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_celEdgeLinesFx` | mp4 | macOS | passed | block_error 7.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.801, block_error 4.226, max_error 56, decoded_differing_bytes 0 |
+| `STD_printProcessFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_printProcessFx` | mp4 | macOS | passed | block_error 6.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.896, block_error 3.904, max_error 40, decoded_differing_bytes 0 |
+| `STD_celColorExpandFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_celColorExpandFx` | mp4 | macOS | passed | block_error 6.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.089, block_error 3.409, max_error 54, decoded_differing_bytes 0 |
+| `STD_celColorKeyFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_celColorKeyFx` | mp4 | macOS | passed | block_error 5.0, mean_error 3.0, decoded_differing_bytes 0 | mean_error 1.178, block_error 3.141, max_error 64, decoded_differing_bytes 0 |
+| `STD_celBoundaryBlurFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_celBoundaryBlurFx` | mp4 | macOS | passed | block_error 5.0, mean_error 4.0, decoded_differing_bytes 0 | mean_error 1.601, block_error 3.024, max_error 47, decoded_differing_bytes 0 |
+| `STD_flowDisplaceFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_flowDisplaceFx` | mp4 | macOS | unverified | block_error 10.0, mean_error 2.0, decoded_differing_bytes 0 | mean_error 0.784, block_error 6.678, max_error 255, decoded_differing_bytes 0 |
+| `STD_dotScreenFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_dotScreenFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
+| `STD_motionLinesFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_motionLinesFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
+| `STD_burstLinesFx` | png_sequence | macOS | passed | max_color 0, max_alpha 0, differing_pixels 0 | max_color 0, max_alpha 0, differing_pixels 0 |
+| `STD_burstLinesFx` | mp4 | macOS | unverified | block_error 1.0, mean_error 1.0, decoded_differing_bytes 0 | mean_error 0.0, block_error 0.0, max_error 0, decoded_differing_bytes 0 |
 
 ## Cells that did not pass
 
@@ -191,10 +219,11 @@ otherwise. A run on one platform is no evidence about another.
 | not tested | exr_half | macOS | 52 | added to the grid; no run has covered it yet |
 | not tested | mp4 | Linux | 52 | added to the grid; no run has covered it yet |
 | not tested | mp4 | Windows | 52 | added to the grid; no run has covered it yet |
-| not tested | mp4 | macOS | 14 | added to the grid; no run has covered it yet |
 | not tested | png_sequence | Linux | 52 | added to the grid; no run has covered it yet |
 | not tested | png_sequence | Windows | 52 | added to the grid; no run has covered it yet |
-| not tested | png_sequence | macOS | 14 | added to the grid; no run has covered it yet |
+| unverified | mp4 | macOS | 2 | the block tolerance 1.0 does not separate this picture from STD_burstLinesFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 1.0 does not separate this picture from STD_dotScreenFx's (block error 0.0); the movie cannot confirm it, the PNG cell of the type is the check |
+| unverified | mp4 | macOS | 1 | the block tolerance 10.0 does not separate this picture from STD_burstLinesFx's (block error 9.938); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 15.0 does not separate this picture from screenFx's (block error 5.533); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from STD_backlitFx's (block error 3.277); the movie cannot confirm it, the PNG cell of the type is the check |
 | unverified | mp4 | macOS | 1 | the block tolerance 6.0 does not separate this picture from blendFx's (block error 3.491); the movie cannot confirm it, the PNG cell of the type is the check |
@@ -249,6 +278,22 @@ References are kept per platform and compared exactly on that platform. Fewer th
 - cpu: `arm64 (built for arm64)`
 - qt: `built 5.15.19, running 5.15.19`
 - graphics_backend: `cocoa, probe {'elapsed_ms': 781, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
+- plugins: `policy builtin_only`
+- fonts: `usable True`
+- media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
+- codec: `mp4 encoder libx264, available True`
+- render_profiles: `rgba8-png, opaque8-mp4, rgba-half-exr, rgba-float-exr`
+
+### Run `macOS-20261121-201453` on macOS
+
+- recorded: 2026-11-21 20:14:53
+- reason: Record the 14 S2 cel and comic types on macOS
+- covered: 14 of 52 types
+- build: `groundzero 1.8 digest bb56a0ce4af7e1639533c32f80420a8e3e6a3a40953110c15bfe637fc8a8eb23`
+- operating_system: `macos 27.2`
+- cpu: `arm64 (built for arm64)`
+- qt: `built 5.15.19, running 5.15.19`
+- graphics_backend: `cocoa, probe {'elapsed_ms': 498, 'renderer': 'Apple M2 Max', 'renderer_class': 'hardware', 'result': 'context_ready', 'vendor': 'Apple', 'version': '2.1 Metal - 91.7'}`
 - plugins: `policy builtin_only`
 - fonts: `usable True`
 - media_tools: `ffmpeg not configured, sha256 2ce81b92499c1b6b96eb060c69723114bd0da13f1bfbd9da26dee24d099e644a`
