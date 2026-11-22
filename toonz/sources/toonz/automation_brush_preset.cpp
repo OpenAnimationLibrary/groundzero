@@ -4,6 +4,7 @@
 #include "automation_journal.h"
 #include "automation_shared.h"
 #include "automation_shared_parse.h"
+#include "automation_studio_write.h"
 
 #include "tfilepath.h"
 #include "tstream.h"
@@ -17,6 +18,7 @@
 #include <QUuid>
 
 #include <map>
+#include <memory>
 
 namespace GroundzeroAutomation {
 using namespace DrawingCommon;
@@ -389,27 +391,33 @@ QString recoveryName(const PresetFile& file) {
          "-" + file.revision.mid(7, 16) + ".txt";
 }
 
+// The presets root's cross-worker lock, which a later writer reclaims from a
+// holder of this host whose process is gone, as for every shared root
+// (D-LP-11). A live holder is refused as before: revision_conflict, locked.
+std::unique_ptr<SharedRootLock> lockPresets(const Context& context,
+                                            const QString& root) {
+  try {
+    return std::make_unique<SharedRootLock>(context, root, "brush_presets");
+  } catch (const Error& error) {
+    if (error.code != "locked") throw;
+    refuse("revision_conflict", "Another writer holds the presets root.",
+           {{"reason", "locked"}});
+  }
+}
+
 QString commitPreset(Context& context, const QString& root,
                      const PresetFile& file, const QByteArray& bytes) {
   QDir directory(root);
-  QFile lock(directory.filePath(".groundzero.lock"));
-  if (!lock.open(QIODevice::WriteOnly | QIODevice::NewOnly))
-    refuse("revision_conflict", "Another writer holds the presets root.",
-           {{"reason", "locked"}});
+  const std::unique_ptr<SharedRootLock> lock = lockPresets(context, root);
   const QString staged =
       directory.filePath(".groundzero-stage-" +
                          QUuid::createUuid().toString(QUuid::WithoutBraces));
-  // The staged file and the lock go on every exit, a refused journal record
-  // included.
+  // The staged file goes on every exit, a refused journal record included;
+  // the lock after it.
   struct Cleanup final {
-    QFile& lock;
     QString staged;
-    ~Cleanup() {
-      QFile::remove(staged);
-      lock.close();
-      lock.remove();
-    }
-  } cleanup{lock, staged};
+    ~Cleanup() { QFile::remove(staged); }
+  } cleanup{staged};
   recordSharedStage(context, "brush_presets", root, staged);
   QFile stage(staged);
   const bool written = stage.open(QIODevice::WriteOnly | QIODevice::NewOnly) &&

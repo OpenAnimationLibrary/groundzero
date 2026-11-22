@@ -7417,5 +7417,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "shared-lock-reclaims-dead-holder",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "native": true,
+  "find": "  if (staleLock(current) && QFile::remove(m_path) && create(holder)) return;\n",
+  "replace": "  if (false) return;\n",
+  "why": "W7L-3: a shared root's lock left by a dead writer of this host (the brush presets root included) is reclaimed by the next writer.",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "brush_preset_lock_of_a_crashed_writer_is_reclaimed"
+    ]
+   }
+  ]
  }
 ]

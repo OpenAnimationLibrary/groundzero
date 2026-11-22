@@ -192,3 +192,21 @@ def brush_resource_crash_reports_its_files(case: NativeAcceptance) -> None:
         [("brushtips/tip_001.png", "absent"), ("brushtips/tip_002.png", "absent")],
     )
     case.assertEqual(list(library.glob("brushtips/*")), [])
+
+
+@acceptance_case(worker_only=FAULTS)
+def brush_preset_lock_of_a_crashed_writer_is_reclaimed(case: NativeAcceptance) -> None:
+    """A preset writer killed while holding the presets root's lock leaves it; the next writer
+    on the same root reclaims it from the dead holder and writes, and the lock goes (W7L-3)."""
+    root = case.directory / "presets-lock"
+    root.mkdir()
+    (root / "brush_vector.txt").write_bytes(stored("brush_vector.txt"))
+    revision = file_revision(root / "brush_vector.txt")
+    roots = {"brush_presets": root}
+    _crash(case, roots, "journal:shared-intent", "brush.preset.create", _create(revision, "held"))
+    case.assertTrue((root / ".groundzero.lock").is_file())
+    writer = shared_worker(case, roots, PRESETS)
+    created = call(case, writer, "brush.preset.create", _create(revision, "after-crash"))
+    case.assertEqual(created["file_revision_before"], revision)
+    case.assertEqual(file_revision(root / "brush_vector.txt"), created["file_revision"])
+    case.assertFalse((root / ".groundzero.lock").exists())
