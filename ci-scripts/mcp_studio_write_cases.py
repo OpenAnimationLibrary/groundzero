@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from mcp_case import acceptance_case
 from mcp_palette_link_cases import PALETTE_ID, WARM, WARM_STYLES, level, pin, refuse, studio_text
 from mcp_studio_palette_cases import call, shared_worker, tree_digest
+from mcp_worker import Worker
 
 if TYPE_CHECKING:
     from mcp_acceptance import NativeAcceptance
@@ -287,3 +288,52 @@ def shared_consumers_lists_documents_and_scanned_palettes(case: NativeAcceptance
     case.schema_failure(
         "shared.consumers", {"target": {"kind": "studio_palette", "palette_id": "bad id"}}
     )
+
+
+@acceptance_case(worker_only="needs --test-write-fault, which the adapter never passes")
+def studio_palette_crash_reports_its_files(case: NativeAcceptance) -> None:
+    """The studio palette writers record the same intents: a worker killed after publishing
+    a palette is reported as applied, one killed before as not applied (decision 7)."""
+    studio = case.directory / "studio"
+    (studio / "Global Palettes").mkdir(parents=True)
+    (studio / WARM).write_bytes(studio_text(PALETTE_ID, WARM_STYLES))
+    for point, verdict in (
+        ("journal:shared-intent", "not_applied"),
+        ("journal:handler", "applied"),
+    ):
+        name = "Hero-" + point.split(":")[1]
+        case.worker.close()
+        case.worker = Worker(
+            case.executable,
+            case.workspace,
+            case.inputs,
+            case.directory / f"studio-{verdict}.stderr.log",
+            shared_roots={"studio_palettes": studio},
+            shared_write=("studio_palettes",),
+            test_arguments=("--test-write-fault", f"{point}:crash", "--test-fault-operation", name),
+        )
+        case.addCleanup(case.worker.close)
+        document = case.create("Palette")
+        level = case.mutate("level.create", document, name="Ink", format="vector")["level_id"]
+        params = case.write_params(
+            document,
+            {
+                "level_id": level,
+                "root": "studio_palettes",
+                "folder": "Global Palettes",
+                "name": name,
+                "on_collision": "reject",
+            },
+        )
+        params["operation_id"] = name
+        try:
+            case.worker.call("studio_palette.publish", params)
+        except (RuntimeError, TimeoutError):
+            pass
+        else:
+            raise AssertionError(f"the worker survived the {point} crash")
+        reader = shared_worker(case, {"studio_palettes": studio}, ("studio_palettes",))
+        answer = call(case, reader, "operation.status", {"operation_id": name})
+        case.assertEqual(answer["verdict"]["kind"], verdict, answer)
+        row = answer["verdict"]["evidence"]["shared_files"][0]
+        case.assertEqual(row["path"], f"Global Palettes/{name}.tpl")

@@ -7108,5 +7108,21 @@
     ]
    }
   ]
+ },
+ {
+  "id": "studio-publish-shared-intent",
+  "file": "toonz/sources/toonz/automation_studio_write.cpp",
+  "native": true,
+  "find": "      {sharedIntentFile(joined(folder, name), QJsonValue(), bytes.revision)},\n",
+  "replace": "      {},\n",
+  "why": "A studio palette publication names the palette it creates in its journal intent, so a crash after it is judged by that file (R-DUR, decision 7).",
+  "tests": [
+   {
+    "kind": "acceptance",
+    "names": [
+     "studio_palette_crash_reports_its_files"
+    ]
+   }
+  ]
  }
 ]
